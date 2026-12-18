@@ -1,0 +1,15 @@
+# Build outputs and temporary files
+build/
+*.o
+*.d
+*.spv
+*.log
+*.xwd
+*.aux
+*.blg
+*.out
+*.toc
+*.bbl
+__pycache__/
+*.pyc
+.DS_Store

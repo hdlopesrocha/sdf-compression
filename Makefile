@@ -1,0 +1,72 @@
+CXX ?= g++
+CXXFLAGS ?= -std=c++20 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -MMD -MP
+INCLUDES := -Ithird_party/vk -Isrc -Ithird_party -Ithird_party/imgui -Ithird_party/imgui/backends
+DEFINES := -DGLFW_INCLUDE_VULKAN -DNOMINMAX
+LDFLAGS := -lvulkan -lglfw -lz -lm -lpthread
+BUILD := build
+OBJ := $(BUILD)/obj
+
+SHADER_SRC := $(wildcard shaders/*.comp shaders/*.vert shaders/*.frag)
+SHADER_SPV := $(patsubst shaders/%.comp,$(BUILD)/shaders/%.spv,$(filter %.comp,$(SHADER_SRC))) \
+              $(patsubst shaders/%.vert,$(BUILD)/shaders/%.spv,$(filter %.vert,$(SHADER_SRC))) \
+              $(patsubst shaders/%.frag,$(BUILD)/shaders/%.spv,$(filter %.frag,$(SHADER_SRC)))
+SHADER_DEPS := $(wildcard shaders/common/*.glsl shaders/*.glsl)
+
+IMGUI_SRC := third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp \
+             third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp \
+             third_party/imgui/backends/imgui_impl_glfw.cpp \
+             third_party/imgui/backends/imgui_impl_vulkan.cpp
+IMGUI_OBJ := $(patsubst %.cpp,$(OBJ)/%.o,$(IMGUI_SRC))
+
+CORE_SRC := src/core/Vulkan.cpp src/core/Png.cpp src/core/GpuScan.cpp
+MESH_SRC := src/mesh/Mesh.cpp src/mesh/GpuBvh.cpp
+COMP_SRC := $(wildcard src/compression/*.cpp)
+RT_SRC := $(wildcard src/runtime/*.cpp)
+APP_SRC := $(wildcard src/app/*.cpp)
+LIB_SRC := $(CORE_SRC) $(MESH_SRC) $(COMP_SRC) $(RT_SRC)
+LIB_OBJ := $(patsubst %.cpp,$(OBJ)/%.o,$(LIB_SRC))
+APP_OBJ := $(patsubst %.cpp,$(OBJ)/%.o,$(APP_SRC))
+
+.PHONY: all app shaders clean test
+all: app
+
+app: $(BUILD)/sdfc
+shaders: $(SHADER_SPV)
+
+$(BUILD)/sdfc: $(LIB_OBJ) $(APP_OBJ) $(IMGUI_OBJ)
+	@mkdir -p $(dir $@)
+	$(CXX) $^ -o $@ $(LDFLAGS)
+
+$(OBJ)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $(DEFINES) -c $< -o $@
+
+$(BUILD)/shaders/%.spv: shaders/%.comp $(SHADER_DEPS)
+	@mkdir -p $(dir $@)
+	glslc -Ishaders -O --target-env=vulkan1.2 $< -o $@
+
+$(BUILD)/shaders/%.spv: shaders/%.vert $(SHADER_DEPS)
+	@mkdir -p $(dir $@)
+	glslc -Ishaders -O --target-env=vulkan1.2 $< -o $@
+
+$(BUILD)/shaders/%.spv: shaders/%.frag $(SHADER_DEPS)
+	@mkdir -p $(dir $@)
+	glslc -Ishaders -O --target-env=vulkan1.2 $< -o $@
+
+
+$(OBJ)/tests/%.o: tests/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $(DEFINES) -c $< -o $@
+
+test: app shaders
+	python3 tests/run_tests.py
+
+clean:
+	rm -rf $(BUILD)
+
+ifeq ($(filter clean,$(MAKECMDGOALS)),)
+-include $(shell find $(OBJ) -name '*.d' 2>/dev/null)
+endif
+
+
+
