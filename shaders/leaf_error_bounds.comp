@@ -1,0 +1,98 @@
+#version 450
+layout(local_size_x = 32) in;
+
+#include "common/expr_buffers.glsl"
+#include "common/refgrid.glsl"
+#include "common/residual.glsl"
+
+// bindings: 0-2 expr, 5 ref grid
+layout(std430, binding = 3) buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 4) readonly buffer Residuals { ResidualData gResiduals[]; };
+layout(std430, binding = 6) writeonly buffer ErrOut { float gErr[]; };
+layout(std430, binding = 7) writeonly buffer RmsOut { float gRms[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    int totalNodes;
+    int lodCount;
+    int gridDim;
+    int pad;
+    int opOffset;
+    int opCount;
+    int instOffset;
+    int instCount;
+    int defOffset;
+    int defCount;
+    int lodDepth[8];
+    float margin;
+    float padf;
+    int pad2;
+    int pad3;
+} pc;
+
+void main() {
+    int nodeIdx = int(gl_GlobalInvocationID.x);
+    if (nodeIdx >= pc.totalNodes) return;
+    GpuNode node = gNodes[nodeIdx];
+    if (node.cp.x >= 0) return; // internal nodes aggregated bottom-up later
+    int depth = node.info.y;
+    int maxAvail = pc.lodCount - 1;
+    for (int l = 0; l < pc.lodCount; ++l) {
+        if (pc.lodDepth[l] >= depth) { maxAvail = l; break; }
+    }
+    node.info.x = maxAvail;
+    gNodes[nodeIdx] = node;
+
+    int path[12];
+    int plen = 0;
+    int cur = nodeIdx;
+    while (cur >= 0 && plen < 12) {
+        path[plen++] = cur;
+        cur = gNodes[cur].cp.y;
+    }
+    ExprView v;
+    v.opOffset = pc.opOffset; v.opCount = pc.opCount;
+    v.instOffset = pc.instOffset; v.instCount = pc.instCount;
+    v.defOffset = pc.defOffset; v.defCount = pc.defCount;
+
+    float maxAbs[8];
+    float sumSq[8];
+    for (int l = 0; l < 8; ++l) { maxAbs[l] = 0.0; sumSq[l] = 0.0; }
+    vec3 center = node.centerHalf.xyz;
+    float hext = max(node.centerHalf.w, 1e-6);
+    const float uu[4] = float[4](-0.75, -0.25, 0.25, 0.75);
+    float cum[11];
+    float contrib[11];
+    for (int iz = 0; iz < 4; ++iz)
+    for (int iy = 0; iy < 4; ++iy)
+    for (int ix = 0; ix < 4; ++ix) {
+        vec3 u = vec3(uu[ix], uu[iy], uu[iz]);
+        vec3 p = center + hext * u;
+        float ref = sampleRefGrid(p, pc.gridMin.xyz, pc.gridMax.xyz, pc.gridDim);
+        for (int d = 0; d < 11; ++d) { contrib[d] = 0.0; cum[d] = 0.0; }
+        for (int k = 0; k < plen; ++k) {
+            GpuNode nk = gNodes[path[k]];
+            int nd = nk.info.y;
+            if (nd >= 1 && nk.cp.z >= 0) {
+                vec3 uk = (p - nk.centerHalf.xyz) / max(nk.centerHalf.w, 1e-8);
+                if (abs(uk.x) < 1.0 && abs(uk.y) < 1.0 && abs(uk.z) < 1.0)
+                    contrib[nd] += evalResidual(gResiduals[nk.cp.z], uk, 2, false);
+            }
+        }
+        cum[0] = evalExpression(v, p);
+        for (int d = 1; d <= depth && d < 11; ++d) cum[d] = cum[d - 1] + contrib[d];
+        for (int l = 0; l < pc.lodCount; ++l) {
+            int cutoff = min(pc.lodDepth[l], depth);
+            float field = cum[cutoff];
+            float err = abs(field - ref);
+            maxAbs[l] = max(maxAbs[l], err);
+            sumSq[l] += err * err;
+        }
+    }
+    for (int l = 0; l < pc.lodCount; ++l) {
+        int off = nodeIdx * pc.lodCount + l;
+        gErr[off] = maxAbs[l] * pc.margin + 1e-5;
+        gRms[off] = sqrt(sumSq[l] / 64.0);
+    }
+}

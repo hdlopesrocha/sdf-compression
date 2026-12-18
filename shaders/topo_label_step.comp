@@ -1,0 +1,30 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer LabelIn { int gIn[]; };
+layout(std430, binding = 1) writeonly buffer LabelOut { int gOut[]; };
+
+layout(push_constant, std430) uniform PC {
+    int N;
+    int pad;
+} pc;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    int N = pc.N;
+    uint total = uint(N) * uint(N) * uint(N);
+    if (idx >= total) return;
+    int label = gIn[idx];
+    if (label < 0) { gOut[idx] = -1; return; }
+    int ix = int(idx % uint(N));
+    int iy = int((idx / uint(N)) % uint(N));
+    int iz = int(idx / (uint(N) * uint(N)));
+    int best = label;
+    if (ix > 0)     { int v = gIn[idx - 1u]; if (v >= 0) best = min(best, v); }
+    if (ix < N - 1) { int v = gIn[idx + 1u]; if (v >= 0) best = min(best, v); }
+    if (iy > 0)     { int v = gIn[idx - uint(N)]; if (v >= 0) best = min(best, v); }
+    if (iy < N - 1) { int v = gIn[idx + uint(N)]; if (v >= 0) best = min(best, v); }
+    if (iz > 0)     { int v = gIn[idx - uint(N) * uint(N)]; if (v >= 0) best = min(best, v); }
+    if (iz < N - 1) { int v = gIn[idx + uint(N) * uint(N)]; if (v >= 0) best = min(best, v); }
+    gOut[idx] = best;
+}

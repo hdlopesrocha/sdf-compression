@@ -1,0 +1,31 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Mask { uint gMask[]; };
+layout(std430, binding = 1) readonly buffer Label { int gLabel[]; };
+layout(std430, binding = 2) writeonly buffer Partials { float gPartials[]; };
+
+layout(push_constant, std430) uniform PC {
+    int N;
+    int pad;
+} pc;
+
+shared float sVal[64];
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint group = gl_WorkGroupID.x;
+    uint lid = gl_LocalInvocationID.x;
+    uint total = uint(pc.N) * uint(pc.N) * uint(pc.N);
+    float v = 0.0;
+    if (idx < total) {
+        if (gMask[idx] != 0u && gLabel[idx] == int(idx)) v = 1.0;
+    }
+    sVal[lid] = v;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) sVal[lid] += sVal[lid + stride];
+        barrier();
+    }
+    if (lid == 0u) gPartials[group] = sVal[0];
+}

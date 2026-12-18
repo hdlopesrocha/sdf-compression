@@ -1,0 +1,39 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Partials { float gPartials[]; };
+layout(std430, binding = 1) writeonly buffer Out { float gOut[]; };
+
+layout(push_constant, std430) uniform PC {
+    int numGroups;
+    int pad;
+} pc;
+
+shared float sSum[64];
+shared float sSq[64];
+shared float sMax[64];
+
+void main() {
+    uint lid = gl_LocalInvocationID.x;
+    float sum = 0.0, sq = 0.0, mx = 0.0;
+    for (int i = int(lid); i < pc.numGroups; i += 64) {
+        sum += gPartials[i * 3 + 0];
+        sq += gPartials[i * 3 + 1];
+        mx = max(mx, gPartials[i * 3 + 2]);
+    }
+    sSum[lid] = sum; sSq[lid] = sq; sMax[lid] = mx;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            sSum[lid] += sSum[lid + stride];
+            sSq[lid] += sSq[lid + stride];
+            sMax[lid] = max(sMax[lid], sMax[lid + stride]);
+        }
+        barrier();
+    }
+    if (lid == 0u) {
+        gOut[0] = sSum[0];
+        gOut[1] = sSq[0];
+        gOut[2] = sMax[0];
+    }
+}

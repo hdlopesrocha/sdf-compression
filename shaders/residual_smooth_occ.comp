@@ -1,0 +1,28 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Pairs { uvec2 gPairs[]; };
+layout(std430, binding = 1) readonly buffer CellValues { float gCellValues[]; };
+layout(std430, binding = 2) writeonly buffer Smoothed { float gSmoothed[]; };
+
+layout(push_constant, std430) uniform PC {
+    int occCount;
+    float alpha;
+    int pad0;
+    int pad1;
+} pc;
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= pc.occCount) return;
+    int occ = int(gPairs[i].y);
+    int nodeIdx = occ >> 3;
+    int corner = occ & 7;
+    int base = nodeIdx * 8;
+    float c = gCellValues[occ];
+    float n1 = gCellValues[base + (corner ^ 1)];
+    float n2 = gCellValues[base + (corner ^ 2)];
+    float n3 = gCellValues[base + (corner ^ 4)];
+    float avg = (n1 + n2 + n3) / 3.0;
+    gSmoothed[occ] = pc.alpha * c + (1.0 - pc.alpha) * avg;
+}

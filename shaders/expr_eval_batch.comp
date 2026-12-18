@@ -1,0 +1,46 @@
+#version 450
+layout(local_size_x = 128) in;
+
+#include "common/expr_buffers.glsl"
+
+layout(std430, binding = 3) readonly buffer SamplePos { vec4 gPos[]; };
+layout(std430, binding = 4) readonly buffer SampleRef { float gRef[]; };
+layout(std430, binding = 5) readonly buffer Views { ExprView gViews[]; };
+layout(std430, binding = 6) buffer Loss { float gLoss[]; };
+
+layout(push_constant, std430) uniform PC {
+    int candidateCount;
+    int sampleCount;
+    float delta;
+    float pad;
+} pc;
+
+shared float sdata[128];
+
+void main() {
+    uint c = gl_WorkGroupID.x;
+    if (c >= uint(pc.candidateCount)) return;
+    ExprView v = gViews[c];
+    float acc = 0.0;
+    float wsum = 0.0;
+    for (uint s = gl_LocalInvocationID.x; s < uint(pc.sampleCount); s += 128u) {
+        vec4 sp = gPos[s];
+        float d = evalExpression(v, sp.xyz);
+        float e = d - gRef[s];
+        float ae = abs(e);
+        float h = (ae <= pc.delta) ? 0.5 * e * e : pc.delta * (ae - 0.5 * pc.delta);
+        float w = sp.w > 0.0 ? sp.w : 1.0;
+        acc += h * w;
+        wsum += w;
+    }
+    sdata[gl_LocalInvocationID.x] = acc;
+    barrier();
+    for (uint stride = 64u; stride > 0u; stride >>= 1u) {
+        if (gl_LocalInvocationID.x < stride) sdata[gl_LocalInvocationID.x] += sdata[gl_LocalInvocationID.x + stride];
+        barrier();
+    }
+    if (gl_LocalInvocationID.x == 0) {
+        // Each workgroup owns one candidate, so a plain store is sufficient (no atomics).
+        gLoss[c] = sdata[0] / float(pc.sampleCount);
+    }
+}

@@ -1,0 +1,24 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Pairs { uvec2 gPairs[]; };
+layout(std430, binding = 1) readonly buffer Scan { uint gScan[]; };
+layout(std430, binding = 2) readonly buffer VertexValues { float gVertexValues[]; };
+layout(std430, binding = 3) buffer CellValues { float gCellValues[]; };
+layout(std430, binding = 4) readonly buffer Flags { uint gFlags[]; };
+
+layout(push_constant, std430) uniform PC {
+    int occCount;
+    int pad;
+} pc;
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= pc.occCount) return;
+    int occ = int(gPairs[i].y);
+    // Exclusive scan of group-leader flags: leaders get their group id directly; other
+    // group members get (current group id + 1) and must subtract one.
+    int vid = int(gScan[i]) - ((gFlags[i] != 0u) ? 0 : 1);
+    vid = max(vid, 0);
+    gCellValues[occ] = gVertexValues[vid];
+}

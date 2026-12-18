@@ -1,0 +1,75 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#define SDFC_ALG_BINDING 7
+#include "common/field_eval.glsl"
+#include "common/refgrid.glsl"
+
+layout(std430, binding = 6) writeonly buffer Partials { float gPartials[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    vec4 rootCenterHalf;
+    vec4 foldPlane;
+    int dim;
+    int stride;
+    int pointCount;
+    int cutoffDepth;
+    int opOffset;
+    int opCount;
+    int instOffset;
+    int instCount;
+    int defOffset;
+    int defCount;
+    int terms;
+    int reduced;
+    int foldEnabled;
+    int pad1;
+} pc;
+
+shared float sSum[64];
+shared float sSq[64];
+shared float sMax[64];
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    uint group = gl_WorkGroupID.x;
+    uint lid = gl_LocalInvocationID.x;
+    float sum = 0.0, sq = 0.0, mx = 0.0;
+    if (int(gid) < pc.pointCount) {
+        int ns = (pc.dim - 1) / pc.stride + 1;
+        int ix = int(gid) % ns;
+        int iy = (int(gid) / ns) % ns;
+        int iz = int(gid) / (ns * ns);
+        ivec3 gc = ivec3(min(ix * pc.stride, pc.dim - 1), min(iy * pc.stride, pc.dim - 1), min(iz * pc.stride, pc.dim - 1));
+        vec3 t = vec3(gc) / float(pc.dim - 1);
+        vec3 p = mix(pc.gridMin.xyz, pc.gridMax.xyz, t);
+        float ref = gRefGrid[(gc.z * pc.dim + gc.y) * pc.dim + gc.x];
+        ExprView v;
+        v.opOffset = pc.opOffset; v.opCount = pc.opCount;
+        v.instOffset = pc.instOffset; v.instCount = pc.instCount;
+        v.defOffset = pc.defOffset; v.defCount = pc.defCount;
+        float comp = evalCompressedGlobal(v, p, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, pc.reduced != 0, pc.foldPlane, pc.foldEnabled);
+        float e = comp - ref;
+        sum = e;
+        sq = e * e;
+        mx = abs(e);
+    }
+    sSum[lid] = sum; sSq[lid] = sq; sMax[lid] = mx;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            sSum[lid] += sSum[lid + stride];
+            sSq[lid] += sSq[lid + stride];
+            sMax[lid] = max(sMax[lid], sMax[lid + stride]);
+        }
+        barrier();
+    }
+    if (lid == 0u) {
+        int o = int(group) * 3;
+        gPartials[o + 0] = sSum[0];
+        gPartials[o + 1] = sSq[0];
+        gPartials[o + 2] = sMax[0];
+    }
+}

@@ -1,0 +1,88 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+#include "common/expr_buffers.glsl"
+#include "common/nodes.glsl"
+#include "common/residual.glsl"
+#include "common/runtime_params.glsl"
+#define SDFC_ALG_BINDING 9
+#include "common/alg_field.glsl"
+
+layout(std430, binding = 5) readonly buffer Activation { float gActivation[]; };
+layout(std430, binding = 6) readonly buffer Params { RuntimeParams gP; };
+layout(std430, binding = 7) readonly buffer Points { vec4 gPoints[]; };
+layout(std430, binding = 8) writeonly buffer OutValues { float gOut[]; };
+layout(std430, binding = 10) readonly buffer LodStates { GpuLodState gState[]; };
+
+layout(push_constant, std430) uniform PC {
+    int count;
+    int operationIdx;
+    int pad0;
+    int pad1;
+} pc;
+
+vec3 foldWorld(vec3 p) {
+    if (gP.symFlags.x != 0) {
+        float sd = dot(p, gP.symPlane.xyz) - gP.symPlane.w;
+        if (sd < 0.0) p -= 2.0 * sd * gP.symPlane.xyz;
+        int rotN = gP.symFlags.z;
+        if (rotN > 1) {
+            float sector = 6.28318530718 / float(rotN);
+            float ang = mod(atan(p.z, p.x), sector);
+            float r = length(p.xz);
+            p.x = r * cos(ang); p.z = r * sin(ang);
+        }
+        if (gP.symFlags.w != 0) {
+            if (gP.symPeriod.x > 1e-5) p.x -= gP.symPeriod.x * round(p.x / gP.symPeriod.x);
+            if (gP.symPeriod.y > 1e-5) p.y -= gP.symPeriod.y * round(p.y / gP.symPeriod.y);
+            if (gP.symPeriod.z > 1e-5) p.z -= gP.symPeriod.z * round(p.z / gP.symPeriod.z);
+        }
+    }
+    return p;
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (int(gid) >= pc.count) return;
+    vec3 p = foldWorld(gPoints[gid].xyz);
+    ExprView v;
+    v.opOffset = 0; v.opCount = int(gP.extra.x);
+    v.instOffset = 0; v.instCount = int(gP.extra.y);
+    v.defOffset = 0; v.defCount = int(gP.extra.z);
+    vec4 A = gP.evalA[pc.operationIdx];
+    vec4 B = gP.evalB[pc.operationIdx];
+    int terms = int(A.x);
+    bool reduced = A.z > 0.5;
+    if (gAlg[0] != 0u) {
+        int lodCount = max(gP.lodInfo.x, 1);
+        int cutoff = 0;
+        if (gAlg[0] == 4u) {
+            int l = clamp(gState[0].selectedLod, 0, lodCount - 1);
+            if (l < 4) cutoff = (l == 0) ? gP.lodDepths0.x : (l == 1 ? gP.lodDepths0.y : (l == 2 ? gP.lodDepths0.z : gP.lodDepths0.w));
+            else cutoff = (l == 4) ? gP.lodDepths1.x : (l == 5 ? gP.lodDepths1.y : (l == 6 ? gP.lodDepths1.z : gP.lodDepths1.w));
+        }
+        gOut[gid] = evalAlgField(p, cutoff);
+        return;
+    }
+    float d = evalExpression(v, p);
+    vec3 rel = abs(p - gP.rootCenterHalf.xyz);
+    if (all(lessThanEqual(rel, vec3(gP.rootCenterHalf.w)))) {
+        int cur = 0;
+        for (int i = 0; i < 12 && cur >= 0; ++i) {
+            GpuNode n = gNodes[cur];
+            if (n.info.y > 0 && n.cp.z >= 0) {
+                float act = gActivation[cur];
+                if (act > 0.002) {
+                    vec3 u = (p - n.centerHalf.xyz) / max(n.centerHalf.w, 1e-8);
+                    d += act * evalResidual(gResiduals[n.cp.z], u, terms, reduced);
+                }
+            }
+            if (n.cp.x < 0) break;
+            vec3 c = n.centerHalf.xyz;
+            int oct = ((p.x >= c.x) ? 1 : 0) | ((p.y >= c.y) ? 2 : 0) | ((p.z >= c.z) ? 4 : 0);
+            cur = n.cp.x + oct;
+        }
+    }
+    gOut[gid] = d;
+}

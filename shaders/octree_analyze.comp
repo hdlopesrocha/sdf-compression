@@ -1,0 +1,146 @@
+#version 450
+layout(local_size_x = 32) in;
+
+#include "common/expr_buffers.glsl"
+#include "common/refgrid.glsl"
+
+// binding 0,1,2 expression; binding 5 ref grid
+layout(std430, binding = 3) buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 7) writeonly buffer Stats { NodeStats gStats[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    vec4 foldPlane;
+    int nodeStart;
+    int nodeCount;
+    int gridDim;
+    int opOffset;
+    int opCount;
+    int instOffset;
+    int instCount;
+    int defOffset;
+    int defCount;
+    float waveletGain;
+    int foldEnabled;
+    int pad1;
+    int pad2;
+} pc;
+
+float refAt(vec3 p) {
+    return sampleRefGrid(p, pc.gridMin.xyz, pc.gridMax.xyz, pc.gridDim);
+}
+
+void gradCurvAt(vec3 p, float delta, out float gmag, out float curv) {
+    float f0 = refAt(p);
+    vec3 dx = vec3(delta, 0.0, 0.0), dy = vec3(0.0, delta, 0.0), dz = vec3(0.0, 0.0, delta);
+    float fxp = refAt(p + dx), fxm = refAt(p - dx);
+    float fyp = refAt(p + dy), fym = refAt(p - dy);
+    float fzp = refAt(p + dz), fzm = refAt(p - dz);
+    vec3 g = vec3(fxp - fxm, fyp - fym, fzp - fzm) / (2.0 * delta);
+    gmag = length(g);
+    float hxx = (fxp - 2.0 * f0 + fxm) / (delta * delta);
+    float hyy = (fyp - 2.0 * f0 + fym) / (delta * delta);
+    float hzz = (fzp - 2.0 * f0 + fzm) / (delta * delta);
+    float hxy = (refAt(p + dx + dy) - refAt(p + dx - dy) - refAt(p - dx + dy) + refAt(p - dx - dy)) / (4.0 * delta * delta);
+    float hxz = (refAt(p + dx + dz) - refAt(p + dx - dz) - refAt(p - dx + dz) + refAt(p - dx - dz)) / (4.0 * delta * delta);
+    float hyz = (refAt(p + dy + dz) - refAt(p + dy - dz) - refAt(p - dy + dz) + refAt(p - dy - dz)) / (4.0 * delta * delta);
+    float frob2 = hxx*hxx + hyy*hyy + hzz*hzz + 2.0 * (hxy*hxy + hxz*hxz + hyz*hyz);
+    curv = sqrt(max(frob2, 0.0));
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.nodeCount)) return;
+    int ni = pc.nodeStart + int(gid);
+    GpuNode node = gNodes[ni];
+    vec3 center = node.centerHalf.xyz;
+    float hext = max(node.centerHalf.w, 1e-6);
+
+    ExprView v;
+    v.opOffset = pc.opOffset; v.opCount = pc.opCount;
+    v.instOffset = pc.instOffset; v.instCount = pc.instCount;
+    v.defOffset = pc.defOffset; v.defCount = pc.defCount;
+
+    float cell = (pc.gridMax.x - pc.gridMin.x) / float(pc.gridDim - 1);
+    float minAbsRef = 1e30;
+    float maxBaseErr = 0.0;
+    float sumSq = 0.0;
+    const float uu[3] = float[3](-0.72, 0.0, 0.72);
+    int cnt = 0;
+    for (int iz = 0; iz < 3; ++iz)
+    for (int iy = 0; iy < 3; ++iy)
+    for (int ix = 0; ix < 3; ++ix) {
+        vec3 p = center + hext * vec3(uu[ix], uu[iy], uu[iz]);
+        float ref = refAt(p);
+        minAbsRef = min(minAbsRef, abs(ref));
+        float base = evalExpression(v, p);
+        float e = abs(base - ref);
+        maxBaseErr = max(maxBaseErr, e);
+        sumSq += e * e;
+        cnt++;
+    }
+    float rmsBase = sqrt(sumSq / float(cnt));
+
+    float delta = max(cell * 0.75, hext * 0.15);
+    float g0, c0, g1, c1;
+    gradCurvAt(center, delta, g0, c0);
+    vec3 off = vec3(0.55, 0.55, 0.35) * hext;
+    gradCurvAt(center + off, delta, g1, c1);
+
+    int primCount = 0;
+    for (int i = 0; i < pc.instCount; ++i) {
+        GpuPrimInstance inst = gInsts[pc.instOffset + i];
+        GpuPrimDef def = gDefs[pc.defOffset + inst.primDef];
+        vec3 lc = vec3(
+            inst.invM[0] * center.x + inst.invM[1] * center.y + inst.invM[2] * center.z + inst.invM[3],
+            inst.invM[4] * center.x + inst.invM[5] * center.y + inst.invM[6] * center.z + inst.invM[7],
+            inst.invM[8] * center.x + inst.invM[9] * center.y + inst.invM[10] * center.z + inst.invM[11]);
+        float r0 = length(vec3(inst.invM[0], inst.invM[1], inst.invM[2]));
+        float r1 = length(vec3(inst.invM[4], inst.invM[5], inst.invM[6]));
+        float r2 = length(vec3(inst.invM[8], inst.invM[9], inst.invM[10]));
+        float localRadius = hext * 1.7320508 * max(r0, max(r1, r2));
+        float bound = estimatePrimBoundRadius(def);
+        bool hits = false;
+        if ((inst.foldFlags & (FOLD_REPEAT_X | FOLD_REPEAT_Y | FOLD_REPEAT_Z | FOLD_RADIAL)) != 0u) {
+            hits = true;
+        } else if ((inst.foldFlags & (FOLD_MIRROR_X | FOLD_MIRROR_Y | FOLD_MIRROR_Z)) != 0u) {
+            hits = length(lc) <= bound * 2.0 + localRadius;
+        } else {
+            hits = length(lc) <= bound + localRadius;
+        }
+        if (hits) primCount++;
+    }
+
+    bool nearSurf = minAbsRef <= hext * 0.95 + cell * 0.35;
+    if (pc.foldEnabled != 0 && node.info.y > 0) {
+        float sd = dot(center, pc.foldPlane.xyz) - pc.foldPlane.w;
+        if (sd < -1e-5) {
+            nearSurf = false;
+            node.cp.w = int(uint(node.cp.w) | NODE_FLAG_MIRROR_SKIP);
+        } else {
+            node.cp.w = int(uint(node.cp.w) & ~NODE_FLAG_MIRROR_SKIP);
+        }
+    }
+    if (nearSurf) node.cp.w = int(uint(node.cp.w) | NODE_FLAG_NEAR_SURF);
+    else node.cp.w = int(uint(node.cp.w) & ~NODE_FLAG_NEAR_SURF);
+    node.info.z = primCount;
+
+    NodeStats s;
+    s.fitErrorBefore = maxBaseErr;
+    s.fitErrorAfter = maxBaseErr;
+    s.rmsBefore = rmsBase;
+    s.rmsAfter = rmsBase;
+    s.gradientMean = 0.5 * (g0 + g1);
+    s.gradientMax = max(g0, g1);
+    s.curvatureMean = 0.5 * (c0 + c1);
+    s.curvatureMax = max(c0, c1);
+    s.waveletDetail = clamp(s.curvatureMean * 1.5 + max(0.0, c1 - c0), 0.0, 2.0);
+    s.minAbsRef = minAbsRef;
+    s.surfaceProximity = min(minAbsRef / hext, 100.0);
+    s.primitiveCount = primCount;
+    s.explanation = 0;
+    s.pad0 = 0; s.pad1 = 0.0; s.pad2 = 0.0;
+    gNodes[ni] = node;
+    gStats[ni] = s;
+}

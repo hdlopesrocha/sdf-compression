@@ -1,0 +1,104 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+#include "common/runtime_params.glsl"
+
+layout(std430, binding = 0) readonly buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 1) readonly buffer ErrorBounds { float gErr[]; };
+layout(std430, binding = 2) buffer LodStates { GpuLodState gState[]; };
+layout(std430, binding = 3) readonly buffer Params { RuntimeParams gP; };
+
+float screenSpaceError(int nodeIdx, int lod, int lodCount, vec3 center, float halfExt) {
+    float err = gErr[nodeIdx * lodCount + min(lod, lodCount - 1)];
+    if (gP.misc.x != 0) {
+        return err * gP.camRight.w / max(gP.camUp.w, 1e-5);
+    }
+    float dist = length(center - gP.camPos.xyz) - halfExt;
+    dist = max(dist, 0.05);
+    float tanHalf = max(gP.camForward.w, 1e-5);
+    return err * gP.camRight.w / (2.0 * dist * tanHalf);
+}
+
+int lowestLodBelow(float threshold, int nodeIdx, int minLod, int hi, int lodCount, vec3 center, float halfExt) {
+    for (int l = minLod; l <= hi; ++l) {
+        if (screenSpaceError(nodeIdx, l, lodCount, center, halfExt) <= threshold) return l;
+    }
+    return hi;
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    int nodeCount = gP.lodInfo.z;
+    if (int(gid) >= nodeCount) return;
+    GpuNode node = gNodes[gid];
+    if (node.cp.x >= 0) return; // only leaves are selected; internal nodes keep override state only
+
+    int lodCount = max(gP.lodInfo.x, 1);
+    int available = clamp(gP.lodInfo.y, 1, lodCount);
+    int minLod = clamp(gP.lodParams.z, 0, lodCount - 1);
+    int maxLodCfg = clamp(gP.lodParams.w, minLod, lodCount - 1);
+    int maxAvail = min(min(node.info.x, maxLodCfg), available - 1);
+    maxAvail = max(maxAvail, minLod);
+
+    GpuLodState st = gState[gid];
+    int overrideLod = st.overrideLod;
+    if (overrideLod < 0) {
+        int cur = node.cp.y;
+        for (int iter = 0; iter < 12 && cur >= 0; ++iter) {
+            GpuLodState ps = gState[cur];
+            if (ps.overrideLod >= 0) { overrideLod = ps.overrideLod; break; }
+            cur = gNodes[cur].cp.y;
+        }
+    }
+
+    vec3 center = node.centerHalf.xyz;
+    float halfExt = node.centerHalf.w;
+    int oldLod = clamp(st.selectedLod, 0, lodCount - 1);
+    int target = oldLod;
+
+    if (overrideLod >= 0) {
+        target = clamp(overrideLod, 0, maxAvail);
+    } else {
+        int mode = gP.lodParams.x;
+        if (mode == 1) {
+            target = clamp(gP.lodParams.y, minLod, maxAvail);
+        } else if (mode == 2) {
+            float dist = length(center - gP.camPos.xyz) - halfExt;
+            dist = max(dist, 0.0);
+            int desired = gP.lodParams.w - int(floor(dist * gP.targetParams.w));
+            target = clamp(desired, minLod, maxAvail);
+        } else {
+            float targetPix = max(gP.targetParams.x, 1e-4);
+            float hyst = clamp(gP.targetParams.y, 0.0, 0.9);
+            int desired = lowestLodBelow(targetPix, int(gid), minLod, maxAvail, lodCount, center, halfExt);
+            bool prevValid = oldLod >= minLod && oldLod <= maxAvail;
+            if (prevValid && desired != oldLod) {
+                if (desired > oldLod) {
+                    float ssePrev = screenSpaceError(int(gid), oldLod, lodCount, center, halfExt);
+                    if (ssePrev > targetPix * (1.0 + hyst)) target = desired;
+                    else target = oldLod;
+                } else {
+                    int coarsen = lowestLodBelow(targetPix * (1.0 - hyst), int(gid), minLod, maxAvail, lodCount, center, halfExt);
+                    target = (coarsen < oldLod) ? coarsen : oldLod;
+                }
+            } else target = prevValid ? desired : desired;
+        }
+    }
+
+    bool transitionsOn = (gP.misc.y != 0) && (gP.misc.z != 0) && (gP.targetParams.z > 0.005);
+    if (target != oldLod) {
+        st.prevLod = oldLod;
+        st.selectedLod = target;
+        st.transition = transitionsOn ? 0.0 : 1.0;
+    } else {
+        if (transitionsOn && st.transition < 1.0) {
+            st.transition = min(1.0, st.transition + gP.imgInfo.z / max(gP.targetParams.z, 0.001));
+            if (st.transition >= 1.0) { st.prevLod = target; st.transition = 1.0; }
+        } else {
+            st.transition = 1.0;
+        }
+    }
+    // Preserve overrideLod field.
+    gState[gid] = st;
+}

@@ -1,0 +1,30 @@
+#version 450
+layout(local_size_x = 64) in;
+
+// In-place bitonic compare-exchange stage. Pairs are disjoint, so this is race-free.
+layout(std430, binding = 0) buffer Pairs { uvec2 gPairs[]; };
+
+layout(push_constant, std430) uniform PC {
+    uint M;
+    uint k;
+    uint j;
+    uint pad;
+} pc;
+
+bool lessPair(uvec2 a, uvec2 b) {
+    if (a.x != b.x) return a.x < b.x;
+    return a.y < b.y;
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pc.M / 2) return;
+    uint a = (gid / pc.j) * (2 * pc.j) + (gid % pc.j);
+    uint b = a ^ pc.j;
+    if (a >= pc.M || b >= pc.M) return;
+    uvec2 pa = gPairs[a];
+    uvec2 pb = gPairs[b];
+    bool dirDesc = ((a & pc.k) != 0);
+    bool doSwap = dirDesc ? lessPair(pa, pb) : lessPair(pb, pa);
+    if (doSwap) { gPairs[a] = pb; gPairs[b] = pa; }
+}

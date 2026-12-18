@@ -1,0 +1,37 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+
+layout(std430, binding = 3) buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 6) readonly buffer SplitFlags { uint gFlags[]; };
+layout(std430, binding = 7) readonly buffer Scan { uint gScan[]; };
+
+layout(push_constant, std430) uniform PC {
+    int nodeStart;
+    int count;
+    int newBase;
+    int pad;
+} pc;
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.count)) return;
+    if (gFlags[gid] == 0u) return;
+    int ni = pc.nodeStart + int(gid);
+    GpuNode parent = gNodes[ni];
+    int childBase = pc.newBase + 8 * int(gScan[gid]);
+    int depth = parent.info.y + 1;
+    float h2 = parent.centerHalf.w * 0.5;
+    vec3 c = parent.centerHalf.xyz;
+    for (int oct = 0; oct < 8; ++oct) {
+        GpuNode ch;
+        vec3 off = vec3((oct & 1) != 0 ? h2 : -h2, (oct & 2) != 0 ? h2 : -h2, (oct & 4) != 0 ? h2 : -h2);
+        ch.centerHalf = vec4(c + off, h2);
+        ch.cp = ivec4(-1, ni, -1, 0);
+        ch.info = ivec4(0, depth, 0, 0);
+        gNodes[childBase + oct] = ch;
+    }
+    parent.cp.x = childBase;
+    gNodes[ni] = parent;
+}

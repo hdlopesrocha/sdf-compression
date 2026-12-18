@@ -1,0 +1,39 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+
+layout(std430, binding = 3) readonly buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 6) readonly buffer Stats { NodeStats gStats[]; };
+layout(std430, binding = 7) writeonly buffer SplitFlags { uint gFlags[]; };
+
+layout(push_constant, std430) uniform PC {
+    int nodeStart;
+    int count;
+    int maxDepth;
+    float errorTarget;
+    float waveletGain;
+    float memoryWeight;
+    float evalWeight;
+    float geometryWeight;
+} pc;
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.count)) return;
+    int ni = pc.nodeStart + int(gid);
+    GpuNode n = gNodes[ni];
+    NodeStats s = gStats[ni];
+    uint split = 0u;
+    bool leaf = n.cp.x < 0;
+    bool nearSurf = (uint(n.cp.w) & NODE_FLAG_NEAR_SURF) != 0u;
+    bool mirrorSkip = (uint(n.cp.w) & NODE_FLAG_MIRROR_SKIP) != 0u;
+    if (leaf && nearSurf && !mirrorSkip && n.info.y < pc.maxDepth) {
+        float detail = clamp(s.waveletDetail, 0.0, 2.0);
+        float weightScale = (1.0 / max(pc.geometryWeight, 0.05)) * (1.0 + 0.35 * pc.memoryWeight + 0.25 * pc.evalWeight);
+        float target = pc.errorTarget * weightScale / (1.0 + pc.waveletGain * detail);
+        // Nodes that already meet the error target stay as leaves (analytical/residual sufficient).
+        if (s.fitErrorAfter > target) split = 1u;
+    }
+    gFlags[gid] = split;
+}

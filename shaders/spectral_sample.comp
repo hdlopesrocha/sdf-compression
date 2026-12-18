@@ -1,0 +1,52 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer RefGrid { float gRefGrid[]; };
+layout(std430, binding = 1) writeonly buffer OutGrid { float gGrid[]; };
+layout(std430, binding = 2) writeonly buffer OutComplex { float gComplex[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 refMin;
+    vec4 refMax;
+    int refDim;
+    int N;
+    int pad0;
+    int pad1;
+} pc;
+
+float sampleRef(vec3 p) {
+    vec3 rel = clamp((p - pc.refMin.xyz) / (pc.refMax.xyz - pc.refMin.xyz), vec3(0.0), vec3(1.0));
+    vec3 fc = rel * float(pc.refDim - 1);
+    ivec3 i0 = ivec3(floor(fc));
+    ivec3 i1 = min(i0 + 1, ivec3(pc.refDim - 1));
+    vec3 f = fc - vec3(i0);
+    int d = pc.refDim;
+    int o000 = (i0.z * d + i0.y) * d + i0.x;
+    int o100 = (i0.z * d + i0.y) * d + i1.x;
+    int o010 = (i0.z * d + i1.y) * d + i0.x;
+    int o110 = (i0.z * d + i1.y) * d + i1.x;
+    int o001 = (i1.z * d + i0.y) * d + i0.x;
+    int o101 = (i1.z * d + i0.y) * d + i1.x;
+    int o011 = (i1.z * d + i1.y) * d + i0.x;
+    int o111 = (i1.z * d + i1.y) * d + i1.x;
+    float c00 = mix(gRefGrid[o000], gRefGrid[o100], f.x);
+    float c10 = mix(gRefGrid[o010], gRefGrid[o110], f.x);
+    float c01 = mix(gRefGrid[o001], gRefGrid[o101], f.x);
+    float c11 = mix(gRefGrid[o011], gRefGrid[o111], f.x);
+    return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
+}
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint N = uint(pc.N);
+    if (idx >= N * N * N) return;
+    int ix = int(idx % N);
+    int iy = int((idx / N) % N);
+    int iz = int(idx / (N * N));
+    vec3 t = (vec3(ix, iy, iz) + 0.5) / float(N);
+    vec3 p = mix(pc.refMin.xyz, pc.refMax.xyz, t);
+    float v = sampleRef(p);
+    gGrid[idx] = v;
+    gComplex[idx * 2 + 0] = v;
+    gComplex[idx * 2 + 1] = 0.0;
+}

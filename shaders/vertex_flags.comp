@@ -1,0 +1,17 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Pairs { uvec2 gPairs[]; };
+layout(std430, binding = 1) writeonly buffer Flags { uint gFlags[]; };
+
+layout(push_constant, std430) uniform PC {
+    int occCount;
+    int pad;
+} pc;
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= pc.occCount) return;
+    uint isNew = (i == 0 || gPairs[i].x != gPairs[i - 1].x) ? 1u : 0u;
+    gFlags[i] = isNew;
+}

@@ -1,0 +1,84 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#define SDFC_ALG_BINDING 7
+#include "common/field_eval.glsl"
+
+layout(std430, binding = 5) readonly buffer Samples { SurfaceSample gSamples[]; };
+layout(std430, binding = 6) writeonly buffer Partials { float gPartials[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 rootCenterHalf;
+    vec4 foldPlane;
+    int sampleCount;
+    int cutoffDepth;
+    int terms;
+    int reduced;
+    int opOffset;
+    int opCount;
+    int instOffset;
+    int instCount;
+    int defOffset;
+    int defCount;
+    int foldEnabled;
+    int pad1;
+} pc;
+
+shared float sVals[8][64];
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    uint group = gl_WorkGroupID.x;
+    uint lid = gl_LocalInvocationID.x;
+    float a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0, a6 = 0, a7 = 0;
+    if (int(gid) < pc.sampleCount) {
+        SurfaceSample s = gSamples[gid];
+        vec3 p = s.pos.xyz;
+        ExprView v;
+        v.opOffset = pc.opOffset; v.opCount = pc.opCount;
+        v.instOffset = pc.instOffset; v.instCount = pc.instCount;
+        v.defOffset = pc.defOffset; v.defCount = pc.defCount;
+        bool reduced = pc.reduced != 0;
+        float d = evalCompressedGlobal(v, p, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, reduced, pc.foldPlane, pc.foldEnabled);
+        float eps = 0.0007;
+        vec3 dx = vec3(eps, 0, 0), dy = vec3(0, eps, 0), dz = vec3(0, 0, eps);
+        float gx = evalCompressedGlobal(v, p + dx, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, reduced, pc.foldPlane, pc.foldEnabled)
+                 - evalCompressedGlobal(v, p - dx, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, reduced, pc.foldPlane, pc.foldEnabled);
+        float gy = evalCompressedGlobal(v, p + dy, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, reduced, pc.foldPlane, pc.foldEnabled)
+                 - evalCompressedGlobal(v, p - dy, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, reduced, pc.foldPlane, pc.foldEnabled);
+        float gz = evalCompressedGlobal(v, p + dz, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, reduced, pc.foldPlane, pc.foldEnabled)
+                 - evalCompressedGlobal(v, p - dz, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, reduced, pc.foldPlane, pc.foldEnabled);
+        vec3 g = vec3(gx, gy, gz) / (2.0 * eps);
+        float gl = length(g);
+        float refLen = length(s.normal.xyz);
+        vec3 refN = refLen > 1e-8 ? s.normal.xyz / refLen : vec3(0, 1, 0);
+        float angle = 90.0;
+        if (gl > 1e-8) angle = degrees(acos(clamp(dot(g / gl, refN), -1.0, 1.0)));
+        float disp = abs(d);
+        float magDev = abs(gl - 1.0);
+        a0 = disp; a1 = disp * disp; a2 = disp;
+        a3 = angle; a4 = angle * angle; a5 = angle;
+        a6 = magDev; a7 = magDev;
+    }
+    sVals[0][lid] = a0; sVals[1][lid] = a1; sVals[2][lid] = a2;
+    sVals[3][lid] = a3; sVals[4][lid] = a4; sVals[5][lid] = a5;
+    sVals[6][lid] = a6; sVals[7][lid] = a7;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            sVals[0][lid] += sVals[0][lid + stride];
+            sVals[1][lid] += sVals[1][lid + stride];
+            sVals[2][lid] = max(sVals[2][lid], sVals[2][lid + stride]);
+            sVals[3][lid] += sVals[3][lid + stride];
+            sVals[4][lid] += sVals[4][lid + stride];
+            sVals[5][lid] = max(sVals[5][lid], sVals[5][lid + stride]);
+            sVals[6][lid] += sVals[6][lid + stride];
+            sVals[7][lid] = max(sVals[7][lid], sVals[7][lid + stride]);
+        }
+        barrier();
+    }
+    if (lid == 0u) {
+        int o = int(group) * 8;
+        for (int k = 0; k < 8; ++k) gPartials[o + k] = sVals[k][0];
+    }
+}

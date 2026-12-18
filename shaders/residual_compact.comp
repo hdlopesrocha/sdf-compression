@@ -1,0 +1,35 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+
+layout(std430, binding = 3) buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 4) writeonly buffer Residuals { ResidualData gResiduals[]; };
+layout(std430, binding = 8) readonly buffer CellValues { float gCellValues[]; };
+layout(std430, binding = 9) readonly buffer FitFlags { uint gFitFlags[]; };
+layout(std430, binding = 10) readonly buffer Scan { uint gScan[]; };
+
+layout(push_constant, std430) uniform PC {
+    int nodeStart;
+    int count;
+    int residualBase;
+    int maxNewResiduals;
+} pc;
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.count)) return;
+    int ni = pc.nodeStart + int(gid);
+    int rank = int(gScan[gid]);
+    if (gFitFlags[gid] != 0u && rank < pc.maxNewResiduals) {
+        int newIdx = pc.residualBase + rank;
+        ResidualData r;
+        for (int k = 0; k < 8; ++k) r.c[k] = gCellValues[ni * 8 + k];
+        gResiduals[newIdx] = r;
+        gNodes[ni].cp.z = newIdx;
+        gNodes[ni].cp.w = int(uint(gNodes[ni].cp.w) | NODE_FLAG_HAS_RESIDUAL);
+    } else {
+        gNodes[ni].cp.z = -1;
+        gNodes[ni].cp.w = int(uint(gNodes[ni].cp.w) & ~NODE_FLAG_HAS_RESIDUAL);
+    }
+}

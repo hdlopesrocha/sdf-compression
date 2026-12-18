@@ -1,0 +1,405 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "common/types.glsl"
+#include "common/expr_buffers.glsl"
+#include "common/nodes.glsl"
+#include "common/residual.glsl"
+#include "common/runtime_params.glsl"
+#define SDFC_ALG_BINDING 13
+#include "common/alg_field.glsl"
+
+layout(std430, binding = 5) readonly buffer ErrorBounds { float gErr[]; };
+layout(std430, binding = 6) readonly buffer LodStates { GpuLodState gLodState[]; };
+layout(std430, binding = 7) readonly buffer Activation { float gActivation[]; };
+layout(std430, binding = 8) readonly buffer Params { RuntimeParams gP; };
+layout(std430, binding = 9) writeonly buffer Pixels { uint gPixels[]; };
+layout(std430, binding = 10) writeonly buffer Pick { uint gPick[]; };
+layout(std430, binding = 11) buffer Stats { uint gStats[]; };
+layout(std430, binding = 12) readonly buffer RefGrid { float gRef[]; };
+
+struct MarchResult {
+    bool hit;
+    float t;
+    int leaf;
+    int steps;
+    int resAcc;
+    int octSteps;
+    float value;
+    float resMag;
+};
+
+vec3 foldWorld(vec3 p, out bool foldedFlag) {
+    bool folded = false;
+    if (gP.symFlags.x != 0) {
+        float sd = dot(p, gP.symPlane.xyz) - gP.symPlane.w;
+        if (sd < 0.0) { p -= 2.0 * sd * gP.symPlane.xyz; folded = true; }
+        int rotN = gP.symFlags.z;
+        if (rotN > 1) {
+            float sector = 6.28318530718 / float(rotN);
+            float ang = atan(p.z, p.x);
+            ang = mod(ang, sector);
+            float r = length(p.xz);
+            p.x = r * cos(ang);
+            p.z = r * sin(ang);
+        }
+        if (gP.symFlags.w != 0) {
+            if (gP.symPeriod.x > 1e-5) p.x -= gP.symPeriod.x * round(p.x / gP.symPeriod.x);
+            if (gP.symPeriod.y > 1e-5) p.y -= gP.symPeriod.y * round(p.y / gP.symPeriod.y);
+            if (gP.symPeriod.z > 1e-5) p.z -= gP.symPeriod.z * round(p.z / gP.symPeriod.z);
+        }
+    }
+    foldedFlag = folded;
+    return p;
+}
+
+int lodCutoffForLod(int lod) {
+    int l = clamp(lod, 0, 7);
+    if (l < 4) return (l == 0) ? gP.lodDepths0.x : (l == 1 ? gP.lodDepths0.y : (l == 2 ? gP.lodDepths0.z : gP.lodDepths0.w));
+    return (l == 4) ? gP.lodDepths1.x : (l == 5 ? gP.lodDepths1.y : (l == 6 ? gP.lodDepths1.z : gP.lodDepths1.w));
+}
+
+float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduced,
+                out int leafOut, out float resMag, inout int resAcc, inout int octSteps) {
+    bool foldedFlag;
+    vec3 p = foldWorld(pOrig, foldedFlag);
+    if (gAlg[0] != 0u) {
+        // Alternative grid-based compressed field (dense FP32/FP16, narrow-band, wavelet)
+        leafOut = 0;
+        resMag = 0.0;
+        octSteps++;
+        int lodCount = max(gP.lodInfo.x, 1);
+        GpuLodState st = gLodState[0];
+        int sel = clamp(st.selectedLod, 0, lodCount - 1);
+        int cutoff = (gAlg[0] == 4u) ? lodCutoffForLod(sel) : 0;
+        float dg = evalAlgField(p, cutoff);
+        if (gAlg[0] == 4u) {
+            int prev = clamp(st.prevLod, 0, lodCount - 1);
+            bool transOn = (gP.misc.y != 0) && (gP.misc.z != 0) && (gP.targetParams.z > 0.005);
+            if (transOn && sel != prev && st.transition < 0.9995) {
+                float dp = evalAlgField(p, lodCutoffForLod(prev));
+                dg = mix(dp, dg, clamp(st.transition, 0.0, 1.0));
+            }
+        }
+        return dg;
+    }
+    float d = evalExpression(v, p);
+    leafOut = -1;
+    resMag = 0.0;
+    if (!useResiduals) return d;
+    vec3 rel = abs(p - gP.rootCenterHalf.xyz);
+    if (any(greaterThan(rel, vec3(gP.rootCenterHalf.w)))) return d;
+    int cur = 0;
+    float resSum = 0.0;
+    for (int i = 0; i < 12 && cur >= 0; ++i) {
+        GpuNode n = gNodes[cur];
+        octSteps++;
+        if (n.info.y > 0 && n.cp.z >= 0) {
+            float act = gActivation[cur];
+            if (act > 0.002) {
+                vec3 u = (p - n.centerHalf.xyz) / max(n.centerHalf.w, 1e-8);
+                float rv = evalResidual(gResiduals[n.cp.z], u, terms, reduced);
+                d += act * rv;
+                resSum += act * rv;
+                resAcc++;
+            }
+        }
+        if (n.cp.x < 0) { leafOut = cur; break; }
+        vec3 c = n.centerHalf.xyz;
+        int oct = ((p.x >= c.x) ? 1 : 0) | ((p.y >= c.y) ? 2 : 0) | ((p.z >= c.z) ? 4 : 0);
+        cur = n.cp.x + oct;
+    }
+    resMag = resSum;
+    return d;
+}
+
+bool intersectBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax, out float t0, out float t1) {
+    vec3 inv = 1.0 / vec3(abs(rd.x) < 1e-9 ? 1e-9 : rd.x, abs(rd.y) < 1e-9 ? 1e-9 : rd.y, abs(rd.z) < 1e-9 ? 1e-9 : rd.z);
+    vec3 a = (bmin - ro) * inv;
+    vec3 b = (bmax - ro) * inv;
+    vec3 tsm = min(a, b), tbg = max(a, b);
+    t0 = max(max(tsm.x, tsm.y), tsm.z);
+    t1 = min(min(tbg.x, tbg.y), tbg.z);
+    return t1 >= max(t0, 0.0);
+}
+
+MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals, float tMaxLimit, bool allowFallback) {
+    MarchResult r;
+    r.hit = false; r.t = 0.0; r.leaf = -1; r.steps = 0; r.resAcc = 0; r.octSteps = 0; r.value = 0.0; r.resMag = 0.0;
+    vec3 rc = gP.rootCenterHalf.xyz;
+    float rh = gP.rootCenterHalf.w;
+    float t0, t1;
+    if (!intersectBox(ro, rd, rc - vec3(rh), rc + vec3(rh), t0, t1)) return r;
+    float tStart = max(t0, 0.0);
+    float tEnd = t1;
+    if (tMaxLimit > 0.0) tEnd = min(tEnd, tMaxLimit);
+    if (tEnd <= tStart) return r;
+
+    vec4 A = gP.evalA[cfgIdx];
+    vec4 B = gP.evalB[cfgIdx];
+    int terms = int(A.x);
+    bool reduced = A.z > 0.5;
+    int maxSteps = max(int(A.w), 1);
+    float stepScale = max(B.x, 0.05);
+    float eps = max(B.y, 1e-5);
+    float t = tStart;
+    int leaf = -1;
+    float resMag = 0.0;
+    float d = 0.0;
+    for (int s = 0; s < maxSteps; ++s) {
+        vec3 p = ro + rd * t;
+        int curLeaf = -1;
+        d = evalField(p, v, useResiduals, terms, reduced, curLeaf, resMag, r.resAcc, r.octSteps);
+        leaf = curLeaf;
+        r.steps = s + 1;
+        if (d < eps) {
+            if (allowFallback && (terms < 2 || reduced)) {
+                int fullLeaf = curLeaf;
+                float fullMag = resMag;
+                float dfull = evalField(p, v, useResiduals, 2, false, fullLeaf, fullMag, r.resAcc, r.octSteps);
+                if (dfull < eps) { r.hit = true; r.t = t; r.leaf = fullLeaf; r.value = dfull; r.resMag = fullMag; return r; }
+                d = dfull;
+                leaf = fullLeaf;
+            } else {
+                r.hit = true; r.t = t; r.leaf = leaf; r.value = d; r.resMag = resMag; return r;
+            }
+        }
+        float stepLen = d * stepScale;
+        if (allowFallback && (terms < 2 || reduced)) stepLen *= 0.65; // conservative stepping for reduced evaluation quality
+        if (useResiduals && gP.misc.y != 0 && gP.misc.z != 0 && gP.targetParams.z > 0.005) stepLen *= 0.85;
+        stepLen = max(stepLen, eps * 0.5);
+        t += stepLen;
+        if (t > tEnd) break;
+    }
+    r.t = t; r.leaf = leaf; r.value = d; r.resMag = resMag;
+    return r;
+}
+
+vec3 evalNormal(vec3 p, ExprView v) {
+    // Tetrahedral 4-tap gradient (instead of 6 central-difference taps):
+    // for any tetrahedron with vertex directions v_i, grad = sum_i v_i f(p+e v_i) / (4e).
+    float e = 0.0008;
+    int leafTmp; float magTmp; int acc = 0; int oct = 0;
+    vec3 v1 = vec3( 1.0, -1.0, -1.0);
+    vec3 v2 = vec3(-1.0, -1.0,  1.0);
+    vec3 v3 = vec3(-1.0,  1.0, -1.0);
+    vec3 v4 = vec3( 1.0,  1.0,  1.0);
+    float f1 = evalField(p + v1 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
+    float f2 = evalField(p + v2 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
+    float f3 = evalField(p + v3 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
+    float f4 = evalField(p + v4 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
+    vec3 g = (v1 * f1 + v2 * f2 + v3 * f3 + v4 * f4) / (4.0 * e);
+    float l = length(g);
+    return l > 1e-8 ? g / l : vec3(0.0, 1.0, 0.0);
+}
+
+vec3 heatColor(float t) {
+    t = clamp(t, 0.0, 1.0);
+    vec3 c0 = vec3(0.05, 0.1, 0.35);
+    vec3 c1 = vec3(0.0, 0.65, 0.85);
+    vec3 c2 = vec3(0.1, 0.8, 0.25);
+    vec3 c3 = vec3(0.95, 0.85, 0.1);
+    vec3 c4 = vec3(0.9, 0.12, 0.08);
+    if (t < 0.25) return mix(c0, c1, t / 0.25);
+    if (t < 0.5) return mix(c1, c2, (t - 0.25) / 0.25);
+    if (t < 0.75) return mix(c2, c3, (t - 0.5) / 0.25);
+    return mix(c3, c4, (t - 0.75) / 0.25);
+}
+
+vec3 lodPalette(int l) {
+    int k = l & 7;
+    if (k == 0) return vec3(0.65, 0.65, 0.68);
+    if (k == 1) return vec3(0.25, 0.45, 0.95);
+    if (k == 2) return vec3(0.20, 0.80, 0.35);
+    if (k == 3) return vec3(0.95, 0.82, 0.15);
+    if (k == 4) return vec3(0.95, 0.45, 0.12);
+    if (k == 5) return vec3(0.90, 0.18, 0.18);
+    if (k == 6) return vec3(0.72, 0.30, 0.90);
+    return vec3(0.15, 0.85, 0.85);
+}
+
+float sampleRefGridAt(vec3 p) {
+    int dim = int(gP.refInfo.x);
+    vec3 rel = clamp((p - gP.refMin.xyz) / max(gP.refMax.xyz - gP.refMin.xyz, vec3(1e-6)), vec3(0.0), vec3(1.0));
+    vec3 fc = rel * float(dim - 1);
+    ivec3 i0 = ivec3(floor(fc));
+    ivec3 i1 = min(i0 + 1, ivec3(dim - 1));
+    vec3 f = fc - vec3(i0);
+    int d = dim;
+    int o000 = (i0.z*d+i0.y)*d+i0.x, o100 = (i0.z*d+i0.y)*d+i1.x;
+    int o010 = (i0.z*d+i1.y)*d+i0.x, o110 = (i0.z*d+i1.y)*d+i1.x;
+    int o001 = (i1.z*d+i0.y)*d+i0.x, o101 = (i1.z*d+i0.y)*d+i1.x;
+    int o011 = (i1.z*d+i1.y)*d+i0.x, o111 = (i1.z*d+i1.y)*d+i1.x;
+    float c00 = mix(gRef[o000], gRef[o100], f.x);
+    float c10 = mix(gRef[o010], gRef[o110], f.x);
+    float c01 = mix(gRef[o001], gRef[o101], f.x);
+    float c11 = mix(gRef[o011], gRef[o111], f.x);
+    return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    int W = int(gP.imgInfo.x), H = int(gP.imgInfo.y);
+    if (px.x >= W || px.y >= H) return;
+    uint pix = uint(px.y * W + px.x);
+    float ndcX = (float(px.x) + 0.5) / float(W) * 2.0 - 1.0;
+    float ndcY = 1.0 - (float(px.y) + 0.5) / float(H) * 2.0;
+    float aspect = float(W) / float(H);
+    vec3 ro, rd;
+    bool ortho = gP.misc.x != 0;
+    if (ortho) {
+        float oh = gP.camUp.w;
+        ro = gP.camPos.xyz + gP.camRight.xyz * (ndcX * aspect * oh * 0.5) + gP.camUp.xyz * (ndcY * oh * 0.5) - gP.camForward.xyz * 4.0;
+        rd = normalize(gP.camForward.xyz);
+    } else {
+        float tanHalf = gP.camForward.w;
+        ro = gP.camPos.xyz;
+        rd = normalize(gP.camForward.xyz + gP.camRight.xyz * (ndcX * aspect * tanHalf) + gP.camUp.xyz * (ndcY * tanHalf));
+    }
+
+    ExprView v;
+    v.opOffset = 0; v.opCount = 0; v.instOffset = 0; v.instCount = 0; v.defOffset = 0; v.defCount = 0;
+    // counts are stored in extra: x = opCount, y = instCount, z = defCount
+    v.opCount = int(gP.extra.x); v.instCount = int(gP.extra.y); v.defCount = int(gP.extra.z);
+
+    int debugMode = gP.misc.w;
+    bool useResiduals = (debugMode != 2);
+    MarchResult hit = marchRay(ro, rd, v, 0, useResiduals, 0.0, true);
+
+    vec3 bg = mix(vec3(0.06, 0.08, 0.12), vec3(0.16, 0.20, 0.28), clamp(rd.y * 0.5 + 0.5, 0.0, 1.0));
+    vec3 col = bg;
+    uint pickVal = 0u;
+
+    if (!hit.hit) {
+        if (debugMode == 11) {
+            int dim = int(gP.refInfo.x);
+            col = dim > 0 ? bg : (mod(float(px.x + px.y), 16.0) < 8.0 ? vec3(0.35,0.1,0.35) : vec3(0.12,0.05,0.12));
+        }
+        gPixels[pix] = packUnorm4x8(vec4(col, 1.0));
+        gPick[pix] = 0u;
+        atomicAdd(gStats[1], uint(hit.steps));
+        return;
+    }
+
+    vec3 p = ro + rd * hit.t;
+    vec3 n = evalNormal(p, v);
+    vec3 lp = normalize(vec3(0.55, 0.80, 0.35));
+    float diff = max(dot(n, lp), 0.0);
+    float shade = 0.22 + 0.78 * diff;
+    vec3 leafCol0 = vec3(0.82, 0.79, 0.74);
+
+    int lodCount = max(gP.lodInfo.x, 1);
+    GpuNode leafNode = gNodes[max(hit.leaf, 0)];
+    GpuLodState leafState = gLodState[max(hit.leaf, 0)];
+    int selLod = clamp(leafState.selectedLod, 0, lodCount - 1);
+    if (hit.leaf >= 0) pickVal = uint(hit.leaf + 1) | (uint(selLod) << 24);
+
+    // Primary shading (with shadow and optional reflection according to sampling effort)
+    if (debugMode == 1 || debugMode == 2) {
+        vec3 lightCol = vec3(1.0, 0.96, 0.88);
+        float shadowFactor = 1.0;
+        float effort = gP.evalB[0].w;
+        if (effort >= 1.5 && debugMode == 1) {
+            MarchResult sr = marchRay(p + n * 0.004, lp, v, 4, true, 2.5, false);
+            if (sr.hit) shadowFactor = 0.32;
+        }
+        vec3 base = (debugMode == 2) ? vec3(0.95, 0.55, 0.20) : leafCol0;
+        col = base * (0.22 + 0.78 * diff * shadowFactor) + lightCol * pow(max(dot(reflect(-lp, n), -rd), 0.0), 32.0) * 0.18 * shadowFactor;
+        col += vec3(0.06, 0.07, 0.09) * (1.0 - max(dot(n, -rd), 0.0)); // rim/ambient
+        if (debugMode == 1 && effort >= 2.5) {
+            vec3 rdir = reflect(rd, n);
+            vec3 rOrigin = p + n * 0.004;
+            MarchResult rr = marchRay(rOrigin, rdir, v, 2, true, 3.0, false);
+            vec3 rcol = vec3(0.08, 0.10, 0.14);
+            if (rr.hit) {
+                vec3 rn = evalNormal(rOrigin + rdir * rr.t, v);
+                rcol = vec3(0.6, 0.65, 0.7) * (0.25 + 0.75 * max(dot(rn, lp), 0.0));
+            }
+            col = mix(col, rcol, 0.18);
+        }
+    } else if (debugMode == 3) {
+        // Octree wireframe overlay: cell edges on the surface + subtle adaptive cell color
+        vec3 u = (p - leafNode.centerHalf.xyz) / max(leafNode.centerHalf.w, 1e-8);
+        float edge = min(1.0 - abs(u.x), min(1.0 - abs(u.y), 1.0 - abs(u.z)));
+        float cellRand = fract(sin(dot(floor(u * 0.5 + 0.5) + float(hit.leaf % 97), vec3(12.9898,78.233,37.719))) * 43758.5453);
+        vec3 base = mix(vec3(0.35, 0.55, 0.72), vec3(0.45, 0.62, 0.80), cellRand);
+        col = (edge < 0.07) ? vec3(0.03, 0.04, 0.05) : base * shade;
+    } else if (debugMode == 4) {
+        float t = clamp(float(leafNode.info.y) / 7.0, 0.0, 1.0);
+        col = heatColor(t) * shade;
+    } else if (debugMode == 5) {
+        col = lodPalette(selLod) * shade;
+    } else if (debugMode == 6) {
+        float bound = gErr[hit.leaf * lodCount + selLod];
+        float t = clamp((log(max(bound, 1e-6)) / log(10.0) + 4.5) / 4.0, 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 7) {
+        float t = clamp(abs(hit.resMag) / 0.05, 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 8) {
+        float t = clamp(float(leafNode.info.z) / 12.0, 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 9) {
+        float bound = gErr[hit.leaf * lodCount + selLod];
+        float targetPix = max(gP.targetParams.x, 1e-4);
+        float sse;
+        if (ortho) sse = bound * gP.camRight.w / max(gP.camUp.w, 1e-5);
+        else {
+            float dist = max(length(leafNode.centerHalf.xyz - gP.camPos.xyz) - leafNode.centerHalf.w, 0.05);
+            sse = bound * gP.camRight.w / (2.0 * dist * max(gP.camForward.w, 1e-5));
+        }
+        float t = clamp(sse / (targetPix * 4.0), 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 10) {
+        vec3 base = vec3(0.85, 0.50, 0.18);
+        if (gP.symFlags.x != 0) {
+            float sd = dot(p, gP.symPlane.xyz) - gP.symPlane.w;
+            base = sd >= 0.0 ? vec3(0.95, 0.52, 0.15) : vec3(0.20, 0.52, 0.95);
+            if (abs(sd) < 0.006) base = vec3(0.95, 0.95, 0.95);
+            if (gP.symFlags.z > 1) {
+                float stripe = 0.5 + 0.5 * sin(atan(p.z, p.x) * float(gP.symFlags.z) * 4.0);
+                base *= mix(0.65, 1.0, stripe);
+            }
+            if (gP.symFlags.w != 0) {
+                base *= vec3(0.85 + 0.15 * sin(p.x * 60.0), 1.0, 0.85 + 0.15 * sin(p.y * 60.0));
+            }
+        } else {
+            base = vec3(0.45, 0.45, 0.48);
+        }
+        col = base * (0.55 + 0.45 * shade);
+    } else if (debugMode == 11) {
+        int dim = int(gP.refInfo.x);
+        if (dim <= 0) {
+            col = mod(float(px.x + px.y), 16.0) < 8.0 ? vec3(0.4, 0.1, 0.4) : vec3(0.12, 0.05, 0.12);
+        } else {
+            float refValue = sampleRefGridAt(p);
+            float diff = hit.value - refValue;
+            float t = clamp(diff / 0.05, -1.0, 1.0);
+            vec3 cneg = vec3(0.15, 0.40, 0.95), cpos = vec3(0.95, 0.22, 0.12), czero = vec3(0.08, 0.08, 0.08);
+            col = t < 0.0 ? mix(czero, cneg, -t) : mix(czero, cpos, t);
+            col = mix(col, vec3(0.9), clamp(1.0 - abs(t) * 12.0, 0.0, 0.5));
+        }
+    } else if (debugMode == 12) {
+        vec3 c = lodPalette(selLod);
+        if (leafState.transition < 0.995 && leafState.prevLod != leafState.selectedLod) {
+            float stripe = 0.5 + 0.5 * sin((p.x + p.y + p.z) * 300.0);
+            vec3 highlight = mix(vec3(1.0, 0.85, 0.1), vec3(0.95, 0.3, 0.1), stripe);
+            c = mix(highlight, c, leafState.transition);
+        }
+        col = c * (0.55 + 0.45 * shade);
+    } else {
+        col = leafCol0 * shade;
+    }
+
+    // Gentle distance fog for depth perception
+    col = mix(col, bg, clamp((hit.t - 1.0) * 0.12, 0.0, 0.35));
+    col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+    gPixels[pix] = packUnorm4x8(vec4(col, 1.0));
+    gPick[pix] = pickVal;
+
+    atomicAdd(gStats[0], 1u); // hit count
+    atomicAdd(gStats[1], uint(hit.steps));
+    if (hit.steps < max(int(gP.evalA[0].w), 1)) atomicAdd(gStats[2], 1u);
+    atomicAdd(gStats[3], uint(hit.resAcc));
+    atomicAdd(gStats[4], uint(hit.octSteps));
+}

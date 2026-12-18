@@ -1,0 +1,29 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#define BVH_BINDING_BASE 0
+#include "common/bvh.glsl"
+
+layout(std430, binding = 3) writeonly buffer OutGrid { float gOutGrid[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    int dim;
+    int M;
+    int mode;
+    int pad1;
+} pc;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint total = uint(pc.dim) * uint(pc.dim) * uint(pc.dim);
+    if (idx >= total) return;
+    int dim = pc.dim;
+    int ix = int(idx % uint(dim));
+    int iy = int((idx / uint(dim)) % uint(dim));
+    int iz = int(idx / (uint(dim) * uint(dim)));
+    vec3 t = vec3(ix, iy, iz) / float(dim - 1);
+    vec3 p = mix(pc.gridMin.xyz, pc.gridMax.xyz, t);
+    gOutGrid[idx] = exactMeshSDF(p, pc.M);
+}

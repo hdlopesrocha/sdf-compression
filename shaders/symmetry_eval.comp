@@ -1,0 +1,104 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer RefGrid { float gRefGrid[]; };
+layout(std430, binding = 1) writeonly buffer Partials { float gPartials[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    int dim;
+    int mode;   // 0 = reflection, 1 = rotation (param = count), 2 = translation (param = axis)
+    int param;
+    float p0;   // reflection offset or translation period
+    int pad0;
+    int pad1;
+    int pad2;
+    int pad3;
+} pc;
+
+float refAt(vec3 p) {
+    vec3 rel = clamp((p - pc.gridMin.xyz) / (pc.gridMax.xyz - pc.gridMin.xyz), vec3(0.0), vec3(1.0));
+    int d = pc.pad0; // reference grid dimension
+    vec3 fc = rel * float(d - 1);
+    ivec3 i0 = ivec3(floor(fc));
+    ivec3 i1 = min(i0 + 1, ivec3(d - 1));
+    vec3 f = fc - vec3(i0);
+    int o000 = (i0.z * d + i0.y) * d + i0.x;
+    int o100 = (i0.z * d + i0.y) * d + i1.x;
+    int o010 = (i0.z * d + i1.y) * d + i0.x;
+    int o110 = (i0.z * d + i1.y) * d + i1.x;
+    int o001 = (i1.z * d + i0.y) * d + i0.x;
+    int o101 = (i1.z * d + i0.y) * d + i1.x;
+    int o011 = (i1.z * d + i1.y) * d + i0.x;
+    int o111 = (i1.z * d + i1.y) * d + i1.x;
+    float c00 = mix(gRefGrid[o000], gRefGrid[o100], f.x);
+    float c10 = mix(gRefGrid[o010], gRefGrid[o110], f.x);
+    float c01 = mix(gRefGrid[o001], gRefGrid[o101], f.x);
+    float c11 = mix(gRefGrid[o011], gRefGrid[o111], f.x);
+    return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
+}
+
+shared float sDiff[64];
+shared float sAbs[64];
+shared float sCnt[64];
+
+void main() {
+    uint lid = gl_LocalInvocationID.x;
+    uint group = gl_WorkGroupID.x;
+    int N = pc.dim;
+    uint total = uint(N * N * N);
+    uint idx = group * 64u + lid;
+    float diff = 0.0, ab = 0.0, cnt = 0.0;
+    if (idx < total) {
+        int ix = int(idx % uint(N));
+        int iy = int((idx / uint(N)) % uint(N));
+        int iz = int(idx / (uint(N) * uint(N)));
+        vec3 t = (vec3(ix, iy, iz) + 0.5) / float(N);
+        vec3 p = mix(pc.gridMin.xyz, pc.gridMax.xyz, t);
+        vec3 q = p;
+        if (pc.mode == 0) {
+            if (pc.param == 0) q.x = 2.0 * pc.p0 - p.x;
+            else if (pc.param == 1) q.y = 2.0 * pc.p0 - p.y;
+            else q.z = 2.0 * pc.p0 - p.z;
+        } else if (pc.mode == 1) {
+            float ang = 6.28318530718 / float(pc.param);
+            float c = cos(ang), s = sin(ang);
+            q = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+        } else {
+            if (pc.param == 0) q.x += pc.p0;
+            else if (pc.param == 1) q.y += pc.p0;
+            else q.z += pc.p0;
+        }
+        vec3 margin = (pc.gridMax.xyz - pc.gridMin.xyz) / float(N);
+        bool inDomain = all(greaterThanEqual(q, pc.gridMin.xyz + margin * 0.5)) && all(lessThanEqual(q, pc.gridMax.xyz - margin * 0.5));
+        if (inDomain) {
+            float a = refAt(p);
+            float b = refAt(q);
+            // Compare only where either sample is in the narrow band near the surface;
+            // empty far-field distances are nearly translation-invariant and would otherwise
+            // produce false periodicity detections.
+            if (abs(a) < 0.08 || abs(b) < 0.08) {
+                diff = abs(a - b);
+                ab = max(abs(a), abs(b));
+                cnt = 1.0;
+            }
+        }
+    }
+    sDiff[lid] = diff; sAbs[lid] = ab; sCnt[lid] = cnt;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            sDiff[lid] += sDiff[lid + stride];
+            sAbs[lid] += sAbs[lid + stride];
+            sCnt[lid] += sCnt[lid + stride];
+        }
+        barrier();
+    }
+    if (lid == 0u) {
+        int o = int(group) * 3;
+        gPartials[o + 0] = sDiff[0];
+        gPartials[o + 1] = sAbs[0];
+        gPartials[o + 2] = sCnt[0];
+    }
+}

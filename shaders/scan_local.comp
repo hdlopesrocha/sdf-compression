@@ -1,0 +1,43 @@
+#version 450
+layout(local_size_x = 256) in;
+
+layout(std430, binding = 0) readonly buffer In { uint gIn[]; };
+layout(std430, binding = 1) writeonly buffer LocalOut { uint gLocal[]; };
+layout(std430, binding = 2) writeonly buffer BlockOut { uint gBlockSum[]; };
+
+layout(push_constant, std430) uniform PC {
+    uint N;
+    uint numBlocks;
+} pc;
+
+shared uint sScan[256];
+
+void main() {
+    uint b = gl_WorkGroupID.x;
+    uint lid = gl_LocalInvocationID.x;
+    uint base = b * 1024u + lid * 4u;
+    uint vals[4];
+    uint sum = 0u;
+    for (int k = 0; k < 4; ++k) {
+        uint idx = base + uint(k);
+        uint v = (idx < pc.N) ? gIn[idx] : 0u;
+        vals[k] = v;
+        sum += v;
+    }
+    sScan[lid] = sum;
+    barrier();
+    for (uint off = 1u; off < 256u; off <<= 1u) {
+        uint add = (lid >= off) ? sScan[lid - off] : 0u;
+        barrier();
+        sScan[lid] += add;
+        barrier();
+    }
+    uint prefix = (lid > 0u) ? sScan[lid - 1u] : 0u;
+    uint acc = prefix;
+    for (int k = 0; k < 4; ++k) {
+        uint idx = base + uint(k);
+        if (idx < pc.N) gLocal[idx] = acc;
+        acc += vals[k];
+    }
+    if (lid == 255u) gBlockSum[b] = sScan[255];
+}

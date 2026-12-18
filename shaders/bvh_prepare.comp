@@ -1,0 +1,38 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Tris { float gTri[]; };
+layout(std430, binding = 1) writeonly buffer Pairs { uvec2 gPairs[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 bmin;
+    vec4 bmax;
+    uint triCount;
+    uint M;
+} pc;
+
+uint expandBits(uint v) {
+    v &= 0x000003FFu;
+    v = (v ^ (v << 16)) & 0xFF0000FFu;
+    v = (v ^ (v << 8))  & 0x0300F00Fu;
+    v = (v ^ (v << 4))  & 0x030C30C3u;
+    v = (v ^ (v << 2))  & 0x09249249u;
+    return v;
+}
+uint morton3D(uint x, uint y, uint z) {
+    return expandBits(x) | (expandBits(y) << 1) | (expandBits(z) << 2);
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.M) return;
+    if (i >= pc.triCount) { gPairs[i] = uvec2(0xFFFFFFFFu, 0xFFFFFFFFu); return; }
+    int o = int(i) * 9;
+    vec3 a = vec3(gTri[o], gTri[o+1], gTri[o+2]);
+    vec3 b = vec3(gTri[o+3], gTri[o+4], gTri[o+5]);
+    vec3 c = vec3(gTri[o+6], gTri[o+7], gTri[o+8]);
+    vec3 ctr = (a + b + c) / 3.0;
+    vec3 t = clamp((ctr - pc.bmin.xyz) / max(pc.bmax.xyz - pc.bmin.xyz, vec3(1e-6)), vec3(0.0), vec3(1.0));
+    uvec3 q = uvec3(t * 1023.0);
+    gPairs[i] = uvec2(morton3D(q.x, q.y, q.z), i);
+}

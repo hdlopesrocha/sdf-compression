@@ -1,0 +1,39 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+
+layout(std430, binding = 0) readonly buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 1) writeonly buffer Pairs { uvec2 gPairs[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    int nodeStart;
+    int cellCount;
+    int M;
+    int pad;
+} pc;
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.M)) return;
+    int occCount = pc.cellCount * 8;
+    if (int(gid) >= occCount) { gPairs[gid] = uvec2(0xFFFFFFFFu, 0xFFFFFFFFu); return; }
+    int cellGid = int(gid) / 8;
+    int k = int(gid) & 7;
+    int ni = pc.nodeStart + cellGid;
+    GpuNode node = gNodes[ni];
+    uint occId = uint(ni) * 8u + uint(k);
+    if ((uint(node.cp.w) & NODE_FLAG_MIRROR_SKIP) != 0u) {
+        gPairs[gid] = uvec2(0x80000000u | occId, occId);
+        return;
+    }
+    float hext = node.centerHalf.w;
+    float cellSize = max(hext * 2.0, 1e-8);
+    vec3 lf = (node.centerHalf.xyz - vec3(hext) - pc.gridMin.xyz) / cellSize;
+    ivec3 base = ivec3(round(lf));
+    ivec3 q = base + ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+    uint key = uint(q.x) | (uint(q.y) << 10) | (uint(q.z) << 20);
+    gPairs[gid] = uvec2(key, occId);
+}

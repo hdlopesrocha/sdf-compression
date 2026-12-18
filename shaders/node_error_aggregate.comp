@@ -1,0 +1,47 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+
+layout(std430, binding = 3) buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 6) buffer ErrBuf { float gErr[]; };
+layout(std430, binding = 7) buffer RmsBuf { float gRms[]; };
+
+layout(push_constant, std430) uniform PC {
+    int nodeStart;
+    int count;
+    int lodCount;
+    int pad;
+} pc;
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.count)) return;
+    int ni = pc.nodeStart + int(gid);
+    GpuNode n = gNodes[ni];
+    if (n.cp.x < 0) return;
+    int childBase = n.cp.x;
+    int maxAvail = 0;
+    for (int l = 0; l < pc.lodCount; ++l) {
+        float mx = 0.0;
+        float sumSq = 0.0;
+        for (int k = 0; k < 8; ++k) {
+            int ci = childBase + k;
+            int off = ci * pc.lodCount + l;
+            mx = max(mx, gErr[off]);
+            float r = gRms[off];
+            sumSq += r * r;
+        }
+        gErr[ni * pc.lodCount + l] = mx;
+        gRms[ni * pc.lodCount + l] = sqrt(sumSq / 8.0);
+        if (l > 0) {
+            // propagate max available LOD across children
+        }
+    }
+    for (int k = 0; k < 8; ++k) {
+        GpuNode c = gNodes[childBase + k];
+        maxAvail = max(maxAvail, c.info.x);
+    }
+    n.info.x = maxAvail;
+    gNodes[ni] = n;
+}

@@ -1,0 +1,64 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Spectrum { float gSpec[]; };
+layout(std430, binding = 1) writeonly buffer Partials { float gPartials[]; };
+
+layout(push_constant, std430) uniform PC {
+    int N;
+    int pad;
+} pc;
+
+shared float sTotal[64];
+shared float sLow[64];
+shared float sHigh[64];
+shared float sCent[64];
+shared float sAx[3][64];
+shared float sMaxPow[64];
+shared int sMaxIdx[64];
+
+void main() {
+    uint lid = gl_LocalInvocationID.x;
+    uint group = gl_WorkGroupID.x;
+    uint N = uint(pc.N);
+    uint total = N * N * N;
+    uint idx = group * 64u + lid;
+    float tot=0, low=0, high=0, cent=0, ax=0, ay=0, az=0, maxPow=-1.0; int maxIdx=0;
+    if (idx < total) {
+        int ix = int(idx % N), iy = int((idx / N) % N), iz = int(idx / (N * N));
+        int sx = ix <= int(N/2) ? ix : ix - int(N);
+        int sy = iy <= int(N/2) ? iy : iy - int(N);
+        int sz = iz <= int(N/2) ? iz : iz - int(N);
+        float fx = float(sx) / float(N), fy = float(sy) / float(N), fz = float(sz) / float(N);
+        float f = sqrt(fx*fx + fy*fy + fz*fz);
+        float re = gSpec[idx * 2], im = gSpec[idx * 2 + 1];
+        float p = re * re + im * im;
+        tot = p;
+        if (f < 0.08) low = p;
+        if (f > 0.25) high = p;
+        cent = p * f;
+        ax = p * abs(fx); ay = p * abs(fy); az = p * abs(fz);
+        maxPow = p; maxIdx = int(idx);
+    }
+    sTotal[lid] = tot; sLow[lid] = low; sHigh[lid] = high; sCent[lid] = cent;
+    sAx[0][lid] = ax; sAx[1][lid] = ay; sAx[2][lid] = az;
+    sMaxPow[lid] = maxPow; sMaxIdx[lid] = maxIdx;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            sTotal[lid] += sTotal[lid + stride];
+            sLow[lid] += sLow[lid + stride];
+            sHigh[lid] += sHigh[lid + stride];
+            sCent[lid] += sCent[lid + stride];
+            for (int a = 0; a < 3; ++a) sAx[a][lid] += sAx[a][lid + stride];
+            if (sMaxPow[lid + stride] > sMaxPow[lid]) { sMaxPow[lid] = sMaxPow[lid + stride]; sMaxIdx[lid] = sMaxIdx[lid + stride]; }
+        }
+        barrier();
+    }
+    if (lid == 0u) {
+        int o = int(group) * 10;
+        gPartials[o+0] = sTotal[0]; gPartials[o+1] = sLow[0]; gPartials[o+2] = sHigh[0];
+        gPartials[o+3] = sCent[0]; gPartials[o+4] = sAx[0][0]; gPartials[o+5] = sAx[1][0]; gPartials[o+6] = sAx[2][0];
+        gPartials[o+7] = sMaxPow[0]; gPartials[o+8] = float(sMaxIdx[0]); gPartials[o+9] = 0.0;
+    }
+}

@@ -1,0 +1,50 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer InGrid { float gIn[]; };
+layout(std430, binding = 1) writeonly buffer OutApprox { float gApprox[]; };
+layout(std430, binding = 2) writeonly buffer Partials { float gPartials[]; };
+
+layout(push_constant, std430) uniform PC {
+    int inDim;
+    int outDim;
+    int pad0;
+    int pad1;
+} pc;
+
+shared float sE[64];
+
+void main() {
+    uint lid = gl_LocalInvocationID.x;
+    uint group = gl_WorkGroupID.x;
+    int inD = pc.inDim, outD = pc.outDim;
+    uint outTotal = uint(outD) * uint(outD) * uint(outD);
+    uint idx = group * 64u + lid;
+    float energy = 0.0;
+    if (idx < outTotal) {
+        int ix = int(idx % uint(outD)), iy = int((idx / uint(outD)) % uint(outD)), iz = int(idx / (uint(outD) * uint(outD)));
+        float v[8];
+        for (int dz = 0; dz < 2; ++dz) for (int dy = 0; dy < 2; ++dy) for (int dx = 0; dx < 2; ++dx) {
+            int x = ix * 2 + dx, y = iy * 2 + dy, z = iz * 2 + dz;
+            v[dx + 2*dy + 4*dz] = gIn[(z * inD + y) * inD + x];
+        }
+        float a = 0.125 * (v[0]+v[1]+v[2]+v[3]+v[4]+v[5]+v[6]+v[7]);
+        gApprox[idx] = a;
+        float k = 0.35355339059; // 1/sqrt(8)
+        float d0 = k * ( v[0]-v[1]+v[2]-v[3]+v[4]-v[5]+v[6]-v[7]);
+        float d1 = k * ( v[0]+v[1]-v[2]-v[3]+v[4]+v[5]-v[6]-v[7]);
+        float d2 = k * ( v[0]+v[1]+v[2]+v[3]-v[4]-v[5]-v[6]-v[7]);
+        float d3 = k * ( v[0]-v[1]-v[2]+v[3]+v[4]-v[5]-v[6]+v[7]);
+        float d4 = k * ( v[0]-v[1]+v[2]-v[3]-v[4]+v[5]-v[6]+v[7]);
+        float d5 = k * ( v[0]+v[1]-v[2]-v[3]-v[4]-v[5]+v[6]+v[7]);
+        float d6 = k * ( v[0]-v[1]-v[2]+v[3]-v[4]+v[5]+v[6]-v[7]);
+        energy = d0*d0+d1*d1+d2*d2+d3*d3+d4*d4+d5*d5+d6*d6;
+    }
+    sE[lid] = energy;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) sE[lid] += sE[lid + stride];
+        barrier();
+    }
+    if (lid == 0u) gPartials[group] = sE[0];
+}

@@ -1,0 +1,209 @@
+#version 450
+layout(local_size_x = 32) in;
+
+#include "common/hierarchy_comp.glsl"
+
+// bindings: 0-2 expr, 3 nodes, 4 residuals, 5 ref grid
+layout(std430, binding = 6) writeonly buffer CellValues { float gCellValues[]; };
+layout(std430, binding = 7) writeonly buffer ExposedMask { uint gExposedMask[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    vec4 foldPlane;
+    int nodeStart;
+    int nodeCount;
+    int gridDim;
+    int depth;
+    int opOffset;
+    int opCount;
+    int instOffset;
+    int instCount;
+    int defOffset;
+    int defCount;
+    float ridge;
+    int foldEnabled;
+    int pad2;
+    int pad3;
+} pc;
+
+// Does a depth-l cell exist at p? (i.e., its branch refined to at least this depth)
+bool cellExistsAtDepth(vec3 p, int depth) {
+    if (pc.foldEnabled != 0) {
+        float sd = dot(p, pc.foldPlane.xyz) - pc.foldPlane.w;
+        if (sd < 0.0) p -= 2.0 * sd * pc.foldPlane.xyz;
+    }
+    if (any(lessThan(p, pc.gridMin.xyz)) || any(greaterThan(p, pc.gridMax.xyz))) return false;
+    int cur = 0;
+    for (int d = 0; d < depth; ++d) {
+        GpuNode n = gNodes[cur];
+        if (n.cp.x < 0) return false;
+        vec3 c = n.centerHalf.xyz;
+        int oct = ((p.x >= c.x) ? 1 : 0) | ((p.y >= c.y) ? 2 : 0) | ((p.z >= c.z) ? 4 : 0);
+        cur = n.cp.x + oct;
+    }
+    GpuNode leaf = gNodes[cur];
+    return leaf.info.y == depth;
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.nodeCount)) return;
+    int ni = pc.nodeStart + int(gid);
+    GpuNode node = gNodes[ni];
+    if (pc.depth == 0) return;
+    if ((uint(node.cp.w) & NODE_FLAG_MIRROR_SKIP) != 0u) {
+        for (int k = 0; k < 8; ++k) gCellValues[ni * 8 + k] = 0.0;
+        gExposedMask[ni] = 0xFFu;
+        return;
+    }
+
+    ExprView v;
+    v.opOffset = pc.opOffset; v.opCount = pc.opCount;
+    v.instOffset = pc.instOffset; v.instCount = pc.instCount;
+    v.defOffset = pc.defOffset; v.defCount = pc.defCount;
+
+    vec3 center = node.centerHalf.xyz;
+    float hext = max(node.centerHalf.w, 1e-6);
+
+    // Faces bordering a coarser leaf (or outside the root) are exposed: corner values on
+    // those faces are constrained to zero so this level's field matches the coarser field.
+    bool activeNegX = cellExistsAtDepth(center + vec3(-hext * 1.5, 0.0, 0.0), pc.depth);
+    bool activePosX = cellExistsAtDepth(center + vec3( hext * 1.5, 0.0, 0.0), pc.depth);
+    bool activeNegY = cellExistsAtDepth(center + vec3(0.0, -hext * 1.5, 0.0), pc.depth);
+    bool activePosY = cellExistsAtDepth(center + vec3(0.0,  hext * 1.5, 0.0), pc.depth);
+    bool activeNegZ = cellExistsAtDepth(center + vec3(0.0, 0.0, -hext * 1.5), pc.depth);
+    bool activePosZ = cellExistsAtDepth(center + vec3(0.0, 0.0,  hext * 1.5), pc.depth);
+    uint exposedMask = 0u;
+    for (int k = 0; k < 8; ++k) {
+        bool xp = (k & 1) != 0, yp = (k & 2) != 0, zp = (k & 4) != 0;
+        bool exposed = (!xp && !activeNegX) || (xp && !activePosX)
+                    || (!yp && !activeNegY) || (yp && !activePosY)
+                    || (!zp && !activeNegZ) || (zp && !activePosZ);
+        if (exposed) exposedMask |= (1u << k);
+    }
+    gExposedMask[ni] = exposedMask;
+
+    float A[8][8];
+    float b[8];
+    for (int i = 0; i < 8; ++i) {
+        b[i] = 0.0;
+        for (int j = 0; j < 8; ++j) A[i][j] = 0.0;
+    }
+    const float uu[4] = float[4](-0.75, -0.25, 0.25, 0.75);
+    for (int iz = 0; iz < 4; ++iz)
+    for (int iy = 0; iy < 4; ++iy)
+    for (int ix = 0; ix < 4; ++ix) {
+        vec3 u = vec3(uu[ix], uu[iy], uu[iz]);
+        vec3 p = center + hext * u;
+        float ref = sampleRefGrid(p, pc.gridMin.xyz, pc.gridMax.xyz, pc.gridDim);
+        float dprev = evalParentField(v, ni, p);
+        float e = ref - dprev;
+        float x0 = 0.5 - 0.5 * u.x, x1 = 0.5 + 0.5 * u.x;
+        float y0 = 0.5 - 0.5 * u.y, y1 = 0.5 + 0.5 * u.y;
+        float z0 = 0.5 - 0.5 * u.z, z1 = 0.5 + 0.5 * u.z;
+        float N[8];
+        N[0] = x0 * y0 * z0; N[1] = x1 * y0 * z0; N[2] = x0 * y1 * z0; N[3] = x1 * y1 * z0;
+        N[4] = x0 * y0 * z1; N[5] = x1 * y0 * z1; N[6] = x0 * y1 * z1; N[7] = x1 * y1 * z1;
+        for (int i = 0; i < 8; ++i) {
+            if ((exposedMask & (1u << i)) != 0u) continue;
+            b[i] += N[i] * e;
+            for (int j = 0; j < 8; ++j) {
+                if ((exposedMask & (1u << j)) != 0u) continue;
+                A[i][j] += N[i] * N[j];
+            }
+        }
+    }
+    // Gentle smoothness regularization across cube edges: suppresses isolated free-corner
+    // spikes that would otherwise create steep gradients at coarse/fine interfaces.
+    float edgeBeta = 0.35;
+    for (int i = 0; i < 8; ++i) {
+        if ((exposedMask & (1u << i)) != 0u) continue;
+        for (int bit = 1; bit <= 4; bit <<= 1) {
+            int j = i ^ bit;
+            if (j < i) continue;
+            if ((exposedMask & (1u << j)) != 0u) continue;
+            float w = 0.5; // all cube edges equal weight
+            A[i][i] += edgeBeta * w; A[j][j] += edgeBeta * w;
+            A[i][j] -= edgeBeta * w; A[j][i] -= edgeBeta * w;
+        }
+    }
+    float trace = 0.0;
+    for (int i = 0; i < 8; ++i) trace += A[i][i];
+    float lambda = pc.ridge * (trace / 8.0 + 1e-5);
+    for (int i = 0; i < 8; ++i) {
+        if ((exposedMask & (1u << i)) != 0u) {
+            for (int j = 0; j < 8; ++j) { A[i][j] = 0.0; A[j][i] = 0.0; }
+            A[i][i] = 1.0;
+            b[i] = 0.0;
+        } else {
+            A[i][i] += lambda;
+        }
+    }
+
+    float M[8][9];
+    for (int i = 0; i < 8; ++i) {
+        for (int j = 0; j < 8; ++j) M[i][j] = A[i][j];
+        M[i][8] = b[i];
+    }
+    bool singular = false;
+    for (int col = 0; col < 8; ++col) {
+        int piv = col;
+        float pmax = abs(M[col][col]);
+        for (int r = col + 1; r < 8; ++r) {
+            float a = abs(M[r][col]);
+            if (a > pmax) { pmax = a; piv = r; }
+        }
+        if (pmax < 1e-12) { singular = true; break; }
+        if (piv != col) {
+            for (int j = col; j <= 8; ++j) { float t = M[col][j]; M[col][j] = M[piv][j]; M[piv][j] = t; }
+        }
+        float invp = 1.0 / M[col][col];
+        for (int r = col + 1; r < 8; ++r) {
+            float f = M[r][col] * invp;
+            if (f == 0.0) continue;
+            for (int j = col; j <= 8; ++j) M[r][j] -= f * M[col][j];
+        }
+    }
+    float coeff[8];
+    if (!singular) {
+        for (int i = 7; i >= 0; --i) {
+            float s = M[i][8];
+            for (int j = i + 1; j < 8; ++j) s -= M[i][j] * coeff[j];
+            coeff[i] = s / M[i][i];
+        }
+    } else {
+        for (int i = 0; i < 8; ++i) coeff[i] = 0.0;
+    }
+    for (int i = 0; i < 8; ++i) {
+        if ((exposedMask & (1u << i)) != 0u) coeff[i] = 0.0;
+        if (!(coeff[i] == coeff[i] && abs(coeff[i]) < 1e30)) coeff[i] = 0.0;
+        coeff[i] = clamp(coeff[i], -0.65, 0.65);
+    }
+    // Bound per-cell gradient of this level's correction to keep the field close to a valid
+    // distance field; a shared-vertex averaging and smoothing pass follows on the GPU.
+    float maxEdgeDelta = 1.5 * 2.0 * hext;
+    for (int iter = 0; iter < 3; ++iter) {
+        for (int i = 0; i < 8; ++i) {
+            for (int bit = 1; bit <= 4; bit <<= 1) {
+                if ((i & bit) != 0) continue;
+                int j = i | bit;
+                bool ciConst = (exposedMask & (1u << i)) != 0u;
+                bool cjConst = (exposedMask & (1u << j)) != 0u;
+                float d = coeff[j] - coeff[i];
+                float ad = abs(d);
+                if (ad <= maxEdgeDelta) continue;
+                float excess = ad - maxEdgeDelta;
+                float sgn = d > 0.0 ? 1.0 : -1.0;
+                if (ciConst && cjConst) { coeff[i] = 0.0; coeff[j] = 0.0; }
+                else if (ciConst) coeff[j] -= sgn * excess;
+                else if (cjConst) coeff[i] += sgn * excess;
+                else { coeff[i] += sgn * excess * 0.5; coeff[j] -= sgn * excess * 0.5; }
+            }
+        }
+    }
+    for (int i = 0; i < 8; ++i) {
+        if ((exposedMask & (1u << i)) != 0u) coeff[i] = 0.0;
+        gCellValues[ni * 8 + i] = coeff[i];
+    }
+}

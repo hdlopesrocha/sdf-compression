@@ -1,0 +1,36 @@
+#version 450
+layout(local_size_x = 256) in;
+
+layout(std430, binding = 0) readonly buffer BlockSums { uint gBlockSum[]; };
+layout(std430, binding = 1) writeonly buffer BlockOffsets { uint gBlockOff[]; };
+layout(std430, binding = 2) writeonly buffer TotalOut { uint gTotal[]; };
+
+layout(push_constant, std430) uniform PC {
+    uint N;
+    uint numBlocks;
+} pc;
+
+shared uint sScan[256];
+
+void main() {
+    uint lid = gl_LocalInvocationID.x;
+    uint running = 0u;
+    for (uint tile = 0u; tile < pc.numBlocks; tile += 256u) {
+        uint idx = tile + lid;
+        uint v = (idx < pc.numBlocks) ? gBlockSum[idx] : 0u;
+        sScan[lid] = v;
+        barrier();
+        for (uint off = 1u; off < 256u; off <<= 1u) {
+            uint add = (lid >= off) ? sScan[lid - off] : 0u;
+            barrier();
+            sScan[lid] += add;
+            barrier();
+        }
+        if (idx < pc.numBlocks) {
+            gBlockOff[idx] = running + ((lid > 0u) ? sScan[lid - 1u] : 0u);
+        }
+        running += sScan[255];
+        barrier();
+    }
+    if (lid == 0u) gTotal[0] = running;
+}

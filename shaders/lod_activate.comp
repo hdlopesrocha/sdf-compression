@@ -1,0 +1,48 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#include "common/types.glsl"
+#include "common/runtime_params.glsl"
+
+layout(std430, binding = 0) readonly buffer Nodes { GpuNode gNodes[]; };
+layout(std430, binding = 1) readonly buffer LodStates { GpuLodState gState[]; };
+layout(std430, binding = 2) buffer Activation { uint gActivation[]; };
+layout(std430, binding = 3) readonly buffer Params { RuntimeParams gP; };
+
+int lodDepth(int lod) {
+    int l = clamp(lod, 0, 7);
+    if (l < 4) return (l == 0) ? gP.lodDepths0.x : (l == 1 ? gP.lodDepths0.y : (l == 2 ? gP.lodDepths0.z : gP.lodDepths0.w));
+    return (l == 4) ? gP.lodDepths1.x : (l == 5 ? gP.lodDepths1.y : (l == 6 ? gP.lodDepths1.z : gP.lodDepths1.w));
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (int(gid) >= gP.lodInfo.z) return;
+    GpuNode node = gNodes[gid];
+    if (node.cp.x >= 0) return; // process leaves that drive activation
+    int lodCount = max(gP.lodInfo.x, 1);
+    GpuLodState st = gState[gid];
+    int curLod = clamp(st.selectedLod, 0, lodCount - 1);
+    int prevLod = clamp(st.prevLod, 0, lodCount - 1);
+    int curD = lodDepth(curLod);
+    int prevD = lodDepth(prevLod);
+    int minD = min(curD, prevD);
+    int maxD = max(curD, prevD);
+    float trans = clamp(st.transition, 0.0, 1.0);
+    if (curD == prevD) {
+        minD = curD; maxD = curD; trans = 1.0;
+    }
+    bool refining = curD > prevD;
+    int cur = int(gid);
+    for (int iter = 0; iter < 12 && cur >= 0; ++iter) {
+        GpuNode n = gNodes[cur];
+        int dep = n.info.y;
+        float alpha = 0.0;
+        if (dep <= minD) alpha = 1.0;
+        else if (dep <= maxD) alpha = refining ? trans : (1.0 - trans);
+        if (alpha > 0.002 && n.cp.z >= 0) {
+            atomicMax(gActivation[cur], floatBitsToUint(alpha));
+        }
+        cur = n.cp.y;
+    }
+}

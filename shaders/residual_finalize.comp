@@ -1,0 +1,81 @@
+#version 450
+layout(local_size_x = 32) in;
+
+#include "common/hierarchy_comp.glsl"
+
+// bindings: 0-2 expr, 3 nodes, 4 residuals, 5 ref grid
+layout(std430, binding = 6) readonly buffer CellValues { float gCellValues[]; };
+layout(std430, binding = 8) writeonly buffer FitFlags { uint gFitFlags[]; };
+layout(std430, binding = 9) buffer Stats { NodeStats gStats[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    int nodeStart;
+    int nodeCount;
+    int gridDim;
+    int pad;
+    int opOffset;
+    int opCount;
+    int instOffset;
+    int instCount;
+    int defOffset;
+    int defCount;
+    float minGain;
+    float padf;
+    int pad2;
+    int pad3;
+} pc;
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(pc.nodeCount)) return;
+    int ni = pc.nodeStart + int(gid);
+    GpuNode node = gNodes[ni];
+    if ((uint(node.cp.w) & NODE_FLAG_MIRROR_SKIP) != 0u) {
+        gFitFlags[gid] = 0u;
+        return;
+    }
+    ExprView v;
+    v.opOffset = pc.opOffset; v.opCount = pc.opCount;
+    v.instOffset = pc.instOffset; v.instCount = pc.instCount;
+    v.defOffset = pc.defOffset; v.defCount = pc.defCount;
+
+    ResidualData res;
+    float maxAbsC = 0.0;
+    for (int k = 0; k < 8; ++k) {
+        res.c[k] = gCellValues[ni * 8 + k];
+        maxAbsC = max(maxAbsC, abs(res.c[k]));
+    }
+    vec3 center = node.centerHalf.xyz;
+    float hext = max(node.centerHalf.w, 1e-6);
+    const float uu[3] = float[3](-0.7, 0.0, 0.7);
+    float maxBefore = 0.0, maxAfter = 0.0;
+    float sumBefore = 0.0, sumAfter = 0.0;
+    for (int iz = 0; iz < 3; ++iz)
+    for (int iy = 0; iy < 3; ++iy)
+    for (int ix = 0; ix < 3; ++ix) {
+        vec3 u = vec3(uu[ix], uu[iy], uu[iz]);
+        vec3 p = center + hext * u;
+        float ref = sampleRefGrid(p, pc.gridMin.xyz, pc.gridMax.xyz, pc.gridDim);
+        float dprev = evalParentField(v, ni, p);
+        float target = ref - dprev;
+        float errAfter = abs(target - evalResidual(res, u, 2, false));
+        float errBefore = abs(target);
+        maxBefore = max(maxBefore, errBefore);
+        maxAfter = max(maxAfter, errAfter);
+        sumBefore += errBefore * errBefore;
+        sumAfter += errAfter * errAfter;
+    }
+    float rmsBefore = sqrt(sumBefore / 27.0);
+    float rmsAfter = sqrt(sumAfter / 27.0);
+    bool finite = (rmsAfter == rmsAfter) && abs(rmsAfter) < 1e30;
+    // Continuity with shared vertices requires keeping every non-negligible cell; dropping a
+    // cell that was part of the vertex average would create a discontinuity.
+    bool keep = maxAbsC > 2e-5 && finite;
+    gFitFlags[gid] = keep ? 1u : 0u;
+    gStats[ni].fitErrorBefore = maxBefore;
+    gStats[ni].fitErrorAfter = keep ? maxAfter : maxBefore;
+    gStats[ni].rmsBefore = rmsBefore;
+    gStats[ni].rmsAfter = keep ? rmsAfter : rmsBefore;
+}

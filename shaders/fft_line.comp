@@ -1,0 +1,64 @@
+#version 450
+layout(local_size_x = 128) in;
+
+layout(std430, binding = 0) readonly buffer InData { float gIn[]; };
+layout(std430, binding = 1) writeonly buffer OutData { float gOut[]; };
+
+layout(push_constant, std430) uniform PC {
+    int N;
+    int axis;
+    int pad0;
+    int pad1;
+} pc;
+
+shared vec2 s[128];
+
+int bitReverse(int x, int bits) {
+    int r = 0;
+    for (int i = 0; i < bits; ++i) { r = (r << 1) | (x & 1); x >>= 1; }
+    return r;
+}
+
+void main() {
+    int N = pc.N;
+    uint lid = gl_LocalInvocationID.x;
+    uint line = gl_WorkGroupID.x;
+    int a = int(lid);
+    int linesPerAxis = N;
+    int c0 = int(line % uint(linesPerAxis));
+    int c1 = int(line / uint(linesPerAxis));
+    int baseIndex;
+    if (pc.axis == 0) baseIndex = (c1 * N + c0) * N;        // varying x (fastest)
+    else if (pc.axis == 1) baseIndex = (c1 * N) * N + c0;  // varying y: z=c1, x=c0
+    else baseIndex = c1 * N + c0;                          // varying z: y=c1, x=c0
+    int stride = (pc.axis == 0) ? 1 : (pc.axis == 1 ? N : N * N);
+
+    int bits = 0; { int t = N; while (t > 1) { bits++; t >>= 1; } }
+    if (a < N) {
+        int src = bitReverse(a, bits);
+        int idx = baseIndex + src * stride;
+        s[a] = vec2(gIn[idx * 2], gIn[idx * 2 + 1]);
+    }
+    barrier();
+    for (int len = 2; len <= N; len <<= 1) {
+        int halfLen = len >> 1;
+        if (a < N / 2) {
+            int j = a % halfLen;
+            int group = a / halfLen;
+            int i0 = group * len + j;
+            int i1 = i0 + halfLen;
+            float ang = -6.28318530718 * float(j) / float(len);
+            vec2 w = vec2(cos(ang), sin(ang));
+            vec2 u = s[i0];
+            vec2 v = s[i1] * w;
+            s[i0] = u + v;
+            s[i1] = u - v;
+        }
+        barrier();
+    }
+    if (a < N) {
+        int idx = baseIndex + a * stride;
+        gOut[idx * 2] = s[a].x;
+        gOut[idx * 2 + 1] = s[a].y;
+    }
+}

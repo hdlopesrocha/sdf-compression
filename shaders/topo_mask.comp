@@ -1,0 +1,49 @@
+#version 450
+layout(local_size_x = 64) in;
+
+#define SDFC_ALG_BINDING 8
+#include "common/field_eval.glsl"
+#include "common/refgrid.glsl"
+
+layout(std430, binding = 6) writeonly buffer RefMask { uint gRefMask[]; };
+layout(std430, binding = 7) writeonly buffer CompMask { uint gCompMask[]; };
+
+layout(push_constant, std430) uniform PC {
+    vec4 gridMin;
+    vec4 gridMax;
+    vec4 rootCenterHalf;
+    vec4 foldPlane;
+    int N;
+    int gridDim;
+    int cutoffDepth;
+    int terms;
+    int reduced;
+    int opOffset;
+    int opCount;
+    int instOffset;
+    int instCount;
+    int defOffset;
+    int defCount;
+    int foldEnabled;
+    int pad1;
+} pc;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint total = uint(pc.N) * uint(pc.N) * uint(pc.N);
+    if (idx >= total) return;
+    int N = pc.N;
+    int ix = int(idx % uint(N));
+    int iy = int((idx / uint(N)) % uint(N));
+    int iz = int(idx / (uint(N) * uint(N)));
+    vec3 t = (vec3(ix, iy, iz) + 0.5) / float(N);
+    vec3 p = mix(pc.gridMin.xyz, pc.gridMax.xyz, t);
+    float ref = sampleRefGrid(p, pc.gridMin.xyz, pc.gridMax.xyz, pc.gridDim);
+    ExprView v;
+    v.opOffset = pc.opOffset; v.opCount = pc.opCount;
+    v.instOffset = pc.instOffset; v.instCount = pc.instCount;
+    v.defOffset = pc.defOffset; v.defCount = pc.defCount;
+    float comp = evalCompressedGlobal(v, p, pc.rootCenterHalf.xyz, pc.rootCenterHalf.w, pc.cutoffDepth, pc.terms, pc.reduced != 0, pc.foldPlane, pc.foldEnabled);
+    gRefMask[idx] = ref < 0.0 ? 1u : 0u;
+    gCompMask[idx] = comp < 0.0 ? 1u : 0u;
+}

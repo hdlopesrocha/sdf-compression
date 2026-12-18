@@ -1,0 +1,66 @@
+#version 450
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer RefMask { uint gRefMask[]; };
+layout(std430, binding = 1) readonly buffer CompMask { uint gCompMask[]; };
+layout(std430, binding = 2) writeonly buffer Partials { float gPartials[]; };
+
+layout(push_constant, std430) uniform PC {
+    int N;
+    int pad;
+} pc;
+
+shared float sVals[7][64];
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    uint group = gl_WorkGroupID.x;
+    uint lid = gl_LocalInvocationID.x;
+    int N = pc.N;
+    int total = N * N * N;
+    float a0=0,a1=0,a2=0,a3=0,a4=0,a5=0,a6=0;
+    if (int(gid) < total) {
+        int ix = int(gid % uint(N));
+        int iy = int((gid / uint(N)) % uint(N));
+        int iz = int(gid / (uint(N) * uint(N)));
+        bool r = gRefMask[gid] != 0u;
+        bool c = gCompMask[gid] != 0u;
+        bool thin = false;
+        if (r) {
+            for (int axis = 0; axis < 3; ++axis) {
+                for (int s = -1; s <= 1; s += 2) {
+                    int nx = ix + (axis == 0 ? s * 2 : 0);
+                    int ny = iy + (axis == 1 ? s * 2 : 0);
+                    int nz = iz + (axis == 2 ? s * 2 : 0);
+                    if (nx < 0 || ny < 0 || nz < 0 || nx >= N || ny >= N || nz >= N) {
+                        // outside bounds counts as outside
+                        thin = true;
+                    } else {
+                        int ni = (nz * N + ny) * N + nx;
+                        if (gRefMask[ni] == 0u) thin = true;
+                    }
+                }
+            }
+        }
+        a0 = r ? 1.0 : 0.0;
+        a1 = c ? 1.0 : 0.0;
+        a2 = (r && c) ? 1.0 : 0.0;
+        a3 = (r || c) ? 1.0 : 0.0;
+        a4 = (r != c) ? 1.0 : 0.0;
+        a5 = thin ? 1.0 : 0.0;
+        a6 = (thin && c) ? 1.0 : 0.0;
+    }
+    sVals[0][lid]=a0; sVals[1][lid]=a1; sVals[2][lid]=a2; sVals[3][lid]=a3;
+    sVals[4][lid]=a4; sVals[5][lid]=a5; sVals[6][lid]=a6;
+    barrier();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            for (int k = 0; k < 7; ++k) sVals[k][lid] += sVals[k][lid + stride];
+        }
+        barrier();
+    }
+    if (lid == 0u) {
+        int o = int(group) * 7;
+        for (int k = 0; k < 7; ++k) gPartials[o + k] = sVals[k][0];
+    }
+}
