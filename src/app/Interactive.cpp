@@ -137,6 +137,8 @@ public:
     int materialEditLayer = 0; // 0 primary, 1 secondary
     int lockLodSlider = 0;
     bool lockEnabled = false;
+    int lockLodNode = -1;
+    int lodSliderDomainMax = -1;
     int previewLod = 0;
     bool manualPreview = false;
     double lastCompressMs = 0.0;
@@ -509,6 +511,7 @@ void InteractiveEditor::doCompress() {
         assetLoaded = true;
         selectedNode = -1;
         lockEnabled = false;
+        lockLodNode = -1;
         loadedAIdx = -1;
         activeA = -1;
         if (!out.asset.hasReferenceGrid) applyReferenceGrid(rt, out.asset);
@@ -525,7 +528,7 @@ void InteractiveEditor::doLoadAsset() {
     std::string err, inf;
     if (!loadAsset(assetBuf, asset, &err, &inf)) { status = "Load failed: " + err; return; }
     if (!rt.loadAsset(asset)) { status = "Runtime load failed"; return; }
-    assetLoaded = true; selectedNode = -1; lockEnabled = false; loadedAIdx = -1; activeA = -1;
+    assetLoaded = true; selectedNode = -1; lockEnabled = false; lockLodNode = -1; loadedAIdx = -1; activeA = -1;
     if (!asset.hasReferenceGrid) applyReferenceGrid(rt, asset);
     dirty = true;
     status = "Loaded " + std::string(assetBuf) + " | " + inf;
@@ -609,6 +612,7 @@ bool InteractiveEditor::loadCompareEntryIntoA(int idx) {
     assetLoaded = true;
     selectedNode = -1;
     lockEnabled = false;
+    lockLodNode = -1;
     dirty = true;
     status = fmt("A = %s | core %.1f KB (%.2fx grid) | surface rms %.5f max %.5f | normal %.2f deg | LODs %d",
                  e.name.c_str(), e.asset.meta.totalCompressedBytes / 1024.0, e.asset.meta.compressionRatioVsGrid,
@@ -803,12 +807,52 @@ void InteractiveEditor::buildUI(int ctrlW) {
         int mode = (int)rcfg.lodMode;
         if (ImGui::Combo("LOD mode", &mode, "Auto screen-space\0Manual global\0Distance fallback\0")) { rcfg.lodMode = (LodMode)mode; dirty = true; }
         const auto& asset = rt.asset();
-        int maxL = assetLoaded ? std::max(asset.maxLods - 1, 0) : 4;
-        if (ImGui::SliderInt("Manual global LOD", &rcfg.manualLod, 0, maxL)) dirty = true;
-        if (ImGui::SliderInt("Min LOD", &rcfg.minLod, 0, maxL)) dirty = true;
-        if (ImGui::SliderInt("Max LOD", &rcfg.maxLod, 0, maxL)) dirty = true;
-        if (rcfg.minLod > rcfg.maxLod) rcfg.maxLod = rcfg.minLod;
-        rcfg.manualLod = std::clamp(rcfg.manualLod, 0, maxL);
+        auto availableLodMax = [](const CompressedAsset& a) {
+            int count = std::max(a.maxLods, 1);
+            int avail = a.meta.availableLods > 0 ? std::clamp(a.meta.availableLods, 1, count) : count;
+            return std::max(avail - 1, 0);
+        };
+        int maxL = assetLoaded ? availableLodMax(asset) : 4;
+        // In split/wipe comparison both runtimes share the LOD controls; let the slider range cover
+        // whichever loaded algorithm exposes more LODs so neither viewport gets locked to the other's count.
+        if (assetLoaded && compareViewMode != 0 && activeB >= 0 && activeB != activeA &&
+            activeB < (int)compareEntries.size() && compareEntries[activeB].hasAsset) {
+            maxL = std::max(maxL, availableLodMax(compareEntries[activeB].asset));
+        }
+        maxL = std::max(maxL, 0);
+        // Keep slider values inside the current domain without jumping the other constraint slider.
+        // When the domain grows (e.g. switching from a 1-LOD asset to a 5-LOD asset), restore the
+        // full range if the user was already at the previous full range.
+        if (lodSliderDomainMax != maxL) {
+            if (lodSliderDomainMax < 0 || rcfg.maxLod >= lodSliderDomainMax) rcfg.maxLod = maxL;
+            rcfg.minLod = std::clamp(rcfg.minLod, 0, maxL);
+            rcfg.maxLod = std::clamp(rcfg.maxLod, rcfg.minLod, maxL);
+            rcfg.manualLod = std::clamp(rcfg.manualLod, 0, maxL);
+            lodSliderDomainMax = maxL;
+        } else {
+            rcfg.minLod = std::clamp(rcfg.minLod, 0, maxL);
+            rcfg.maxLod = std::clamp(rcfg.maxLod, rcfg.minLod, maxL);
+            rcfg.manualLod = std::clamp(rcfg.manualLod, 0, maxL);
+        }
+        bool noLodChoice = maxL <= 0;
+        if (noLodChoice) ImGui::BeginDisabled();
+        if (ImGui::SliderInt("Manual global LOD", &rcfg.manualLod, 0, maxL)) {
+            rcfg.manualLod = std::clamp(rcfg.manualLod, 0, maxL);
+            if (rcfg.lodMode != LodMode::Manual) rcfg.lodMode = LodMode::Manual;
+            dirty = true;
+        }
+        if (ImGui::SliderInt("Min LOD", &rcfg.minLod, 0, maxL)) {
+            rcfg.minLod = std::clamp(rcfg.minLod, 0, maxL);
+            if (rcfg.minLod > rcfg.maxLod) rcfg.maxLod = rcfg.minLod; // push max instead of snapping back
+            dirty = true;
+        }
+        if (ImGui::SliderInt("Max LOD", &rcfg.maxLod, 0, maxL)) {
+            rcfg.maxLod = std::clamp(rcfg.maxLod, 0, maxL);
+            if (rcfg.maxLod < rcfg.minLod) rcfg.minLod = rcfg.maxLod; // push min instead of snapping back
+            dirty = true;
+        }
+        if (noLodChoice) ImGui::EndDisabled();
+        if (noLodChoice && assetLoaded) ImGui::TextDisabled("Only LOD 0 is available for the loaded/compared assets.");
         if (ImGui::SliderFloat("Target screen-space error (px)", &rcfg.targetPixelError, 0.1f, 8.0f, "%.2f")) dirty = true;
         if (ImGui::SliderFloat("Hysteresis strength", &rcfg.hysteresisStrength, 0.0f, 0.8f, "%.2f")) dirty = true;
         if (ImGui::SliderFloat("Distance falloff", &rcfg.distanceLodFalloff, 0.1f, 8.0f, "%.2f")) dirty = true;
@@ -1273,8 +1317,16 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::Checkbox("Half residual storage (validated)", &ccfg.halfResiduals);
         ImGui::Checkbox("Embed reference grid", &ccfg.embedReference);
         ImGui::Checkbox("Embed validation samples", &ccfg.includeValidationSamples);
-        ImGui::Checkbox("Progressive", &ccfg.progressive);
-        if (ccfg.progressive) ImGui::SliderInt("Stop after LOD", &ccfg.stopAfterLod, 0, std::max(ccfg.maxLods - 1, 0));
+        if (ImGui::Checkbox("Progressive", &ccfg.progressive) && !ccfg.progressive) ccfg.stopAfterLod = -1;
+        if (ccfg.progressive) {
+            int maxStopLod = std::max(ccfg.maxLods - 1, 0);
+            if (ccfg.stopAfterLod < 0 || ccfg.stopAfterLod > maxStopLod) ccfg.stopAfterLod = maxStopLod;
+            if (maxStopLod <= 0) ImGui::BeginDisabled();
+            if (ImGui::SliderInt("Stop after LOD", &ccfg.stopAfterLod, 0, maxStopLod))
+                ccfg.stopAfterLod = std::clamp(ccfg.stopAfterLod, 0, maxStopLod);
+            if (maxStopLod <= 0) ImGui::EndDisabled();
+            if (maxStopLod <= 0) ImGui::TextDisabled("Only LOD 0 is configured; increase Max LODs to select a stop level.");
+        }
         ImGui::Text("Objective weights");
         ImGui::SliderFloat("Geometry weight", &ccfg.weights.geometry, 0.0f, 3.0f);
         ImGui::SliderFloat("Normal weight", &ccfg.weights.normal, 0.0f, 2.0f);
@@ -1443,24 +1495,48 @@ void InteractiveEditor::buildUI(int ctrlW) {
                 ImGui::Text("ancestors:");
                 int depthGuard = 0;
                 while (cur >= 0 && depthGuard++ < 10) {
-                    if (ImGui::SmallButton(fmt("node %d##anc%d", cur, cur).c_str())) { selectedNode = cur; }
+                    if (ImGui::SmallButton(fmt("node %d##anc%d", cur, cur).c_str())) { selectedNode = cur; lockLodNode = -1; }
                     ImGui::SameLine();
                     cur = asset.octree.nodes[cur].parent;
                 }
                 ImGui::NewLine();
+                int assetAvailCount = std::max(asset.maxLods, 1);
+                if (asset.meta.availableLods > 0) assetAvailCount = std::clamp(asset.meta.availableLods, 1, assetAvailCount);
+                int assetAvailMax = std::max(assetAvailCount - 1, 0);
+                int nodeAvailMax = std::clamp(std::min(n.maxAvailableLod, assetAvailMax), 0, assetAvailMax);
+                if (lockLodNode != selectedNode) {
+                    lockLodNode = selectedNode;
+                    int existingOverride = rt.getNodeOverride(selectedNode);
+                    lockEnabled = existingOverride >= 0;
+                    int initialLod = existingOverride >= 0 ? existingOverride : rt.nodeLodState(selectedNode).selectedLod;
+                    lockLodSlider = std::clamp(initialLod, 0, nodeAvailMax);
+                }
+                if (lockLodSlider > nodeAvailMax) {
+                    lockLodSlider = nodeAvailMax;
+                    if (lockEnabled) rt.setNodeOverride(selectedNode, lockLodSlider);
+                    dirty = true;
+                }
                 if (ImGui::Checkbox("Lock region LOD", &lockEnabled)) {
                     if (lockEnabled) rt.setNodeOverride(selectedNode, lockLodSlider);
                     else rt.setNodeOverride(selectedNode, -1);
                     dirty = true;
                 }
                 ImGui::SameLine();
-                if (ImGui::SliderInt("Region LOD##lock", &lockLodSlider, 0, asset.maxLods - 1)) {
-                    if (lockEnabled) { rt.setNodeOverride(selectedNode, lockLodSlider); dirty = true; }
+                bool nodeHasLodChoice = nodeAvailMax > 0;
+                if (!nodeHasLodChoice) ImGui::BeginDisabled();
+                if (ImGui::SliderInt("Region LOD##lock", &lockLodSlider, 0, nodeAvailMax)) {
+                    lockLodSlider = std::clamp(lockLodSlider, 0, nodeAvailMax);
+                    if (!lockEnabled) lockEnabled = true;
+                    rt.setNodeOverride(selectedNode, lockLodSlider);
+                    dirty = true;
                 }
+                if (!nodeHasLodChoice) ImGui::EndDisabled();
                 if (ImGui::Button("Unlock region")) { rt.setNodeOverride(selectedNode, -1); lockEnabled = false; dirty = true; }
                 ImGui::SameLine();
                 if (ImGui::Button("Compare LODs (step global)")) {
-                    rcfg.lodMode = LodMode::Manual; rcfg.manualLod = (rcfg.manualLod + 1) % asset.maxLods; dirty = true;
+                    rcfg.lodMode = LodMode::Manual;
+                    rcfg.manualLod = (rcfg.manualLod + 1) % (assetAvailMax + 1);
+                    dirty = true;
                 }
             } else {
                 ImGui::TextDisabled("Click the rendered surface to select an octree node.");
