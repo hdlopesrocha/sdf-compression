@@ -1,0 +1,294 @@
+#pragma once
+#include "../core/Config.hpp"
+#include "../mesh/Mesh.hpp"
+#include <vector>
+#include <array>
+#include <string>
+#include <cstdint>
+#include <limits>
+
+namespace sdfc {
+
+struct GpuNode {
+    Vec4 centerHalf;
+    int32_t firstChild;
+    int32_t parent;
+    int32_t residualIndex;
+    uint32_t flags;
+    int32_t maxAvailableLod;
+    int32_t depth;
+    int32_t primitiveCount;
+    int32_t explanation;
+};
+static_assert(sizeof(GpuNode) == 48);
+
+// Adaptive trilinear residual cell: 8 corner values, index = ix + 2*iy + 4*iz.
+struct ResidualData {
+    float c[8] = {0,0,0,0,0,0,0,0};
+};
+static_assert(sizeof(ResidualData) == 32);
+
+struct NodeStatsData {
+    float fitErrorBefore = 0, fitErrorAfter = 0;
+    float rmsBefore = 0, rmsAfter = 0;
+    float gradientMean = 0, gradientMax = 0;
+    float curvatureMean = 0, curvatureMax = 0;
+    float waveletDetail = 0;
+    float minAbsRef = 0;
+    float surfaceProximity = 0;
+    int32_t primitiveCount = 0;
+    int32_t explanation = 0;
+    int32_t pad0 = 0;
+    float pad1 = 0, pad2 = 0;
+};
+static_assert(sizeof(NodeStatsData) == 64);
+
+struct GpuLodState {
+    int32_t selectedLod = 0;
+    int32_t prevLod = 0;
+    int32_t overrideLod = -1;
+    float transition = 1.0f;
+};
+static_assert(sizeof(GpuLodState) == 16);
+
+// ---------------- Expression ----------------
+struct Expression {
+    std::vector<PrimitiveDef> defs;
+    std::vector<PrimitiveInstance> insts;
+    std::vector<ExprInstr> ops;
+
+    void clear() { defs.clear(); insts.clear(); ops.clear(); }
+    bool empty() const { return ops.empty(); }
+    int primitiveCount() const;
+    int opCount() const { return (int)ops.size(); }
+    int instructionCost() const;
+    float estimatedEvalCost() const;
+    bool isPlainUnion() const;
+
+    // Append a primitive to the chain: first => prim; else chainOp(previous, prim)
+    uint32_t appendPrimitive(const PrimitiveDef& def, const PrimitiveInstance& inst,
+                             ExprOp chainOp = ExprOp::Union, float k = 0.0f,
+                             bool shareDefs = true, bool shareInstances = true);
+    // Rebuild expression from a subset of chain primitives.
+    void keepChainPrimitives(const std::vector<int>& keepIndices, const std::vector<ExprOp>& chainOps, const std::vector<float>& chainKs);
+    void dedupe(bool shareDefs = true, bool shareInstances = true);
+    // Returns cost of primitive type in relative units
+    static float primitiveCost(PrimType t);
+    static const char* primitiveTypeName(PrimType t);
+    static const char* opName(ExprOp op);
+};
+
+// Build instance transform from local axes and world position/scale.
+// World point p -> local = R^T * (p - center) / scale.
+PrimitiveInstance makeInstance(const PrimitiveDef& def, const Vec3& center, const Mat3& rot, const Vec3& scale);
+void mirrorInstanceX(PrimitiveInstance& inst, float planeX = 0.0f); // reflect final world shape across x=planeX (keeps local shape)
+PrimitiveDef makeSphere(float r);
+PrimitiveDef makeEllipsoid(float rx, float ry, float rz);
+PrimitiveDef makeBox(const Vec3& halfExtents);
+PrimitiveDef makeRoundedBox(const Vec3& halfExtents, float rounding);
+PrimitiveDef makeCapsule(float halfHeight, float radius);
+PrimitiveDef makeCylinder(float halfHeight, float radius);
+PrimitiveDef makeCone(float halfHeight, float r1, float r2);
+PrimitiveDef makeTorus(float majorRadius, float minorRadius);
+PrimitiveDef makePlane(float offset);
+
+// ---------------- Octree ----------------
+enum NodeFlags : uint32_t {
+    NodeLeaf = 1u << 0, NodeHasResidual = 1u << 1, NodeNearSurf = 1u << 2,
+    NodeMirrorSkip = 1u << 3, NodeMirrored = 1u << 4, NodeLocked = 1u << 5
+};
+
+enum NodeExplanation : int32_t {
+    ExplainUnresolved = 0,
+    ExplainAnalyticalSufficient = 1,
+    ExplainResidualPolynomial = 2,
+    ExplainSubdivided = 3,
+    ExplainFarField = 4,
+    ExplainMirrorSkipped = 5,
+    ExplainBudgetLimited = 6
+};
+
+struct OctreeNode {
+    Vec3 center{};
+    float half = 0.0f;
+    int32_t parent = -1;
+    int32_t firstChild = -1;
+    int32_t depth = 0;
+    uint32_t flags = 0;
+    int32_t residualIndex = -1;
+    int32_t maxAvailableLod = 0;
+    int32_t primitiveCount = 0;
+    int32_t explanation = ExplainUnresolved;
+    float memoryBytes = 0.0f;
+    float evalCost = 0.0f;
+    float gradientMagMean = 0.0f, gradientMagMax = 0.0f;
+    float curvatureMean = 0.0f, curvatureMax = 0.0f;
+    float waveletDetail = 0.0f;
+    float surfaceProximity = 0.0f;
+    float fitErrorBefore = 0.0f, fitErrorAfter = 0.0f;
+    std::array<float, kMaxLods> errorBound{};
+    std::array<float, kMaxLods> rmsError{};
+    bool isLeaf() const { return firstChild < 0; }
+    bool hasResidual() const { return residualIndex >= 0; }
+};
+
+struct OctreeData {
+    std::vector<OctreeNode> nodes;
+    std::vector<ResidualData> residuals;
+    int maxLods = 0;
+    std::vector<int> lodDepth; // cutoff octree depth for each LOD
+    std::vector<float> errorBounds; // nodes * maxLods flat (conservative)
+    std::vector<float> rmsErrors;   // nodes * maxLods flat
+    int leafCount = 0;
+
+    float errorBound(int node, int lod) const { return errorBounds[(size_t)node * maxLods + std::min(lod, maxLods - 1)]; }
+    float rmsError(int node, int lod) const { return rmsErrors[(size_t)node * maxLods + std::min(lod, maxLods - 1)]; }
+    void allocateBounds() {
+        errorBounds.assign((size_t)nodes.size() * maxLods, 0.0f);
+        rmsErrors.assign((size_t)nodes.size() * maxLods, 0.0f);
+    }
+};
+
+struct SpectralInfo {
+    bool enabled = false;
+    bool fftComputed = false;
+    bool waveletComputed = false;
+    int gridSize = 0;
+    float spectralCentroid = 0.0f;   // normalized [0,1]
+    float highFreqRatio = 0.0f;
+    float lowFreqRatio = 0.0f;
+    float anisotropy = 0.0f;         // directional energy imbalance
+    float dominantFreqX = 0, dominantFreqY = 0, dominantFreqZ = 0;
+    float waveletEnergy[5] = {0,0,0,0,0};
+    float meanDetailScore = 0.0f;
+    float compressionGuidanceWeight = 0.0f;
+    float fftTimeMs = 0.0f;
+    float waveletTimeMs = 0.0f;
+};
+
+// Alternative compressed-field payload (grid / narrow-band / wavelet algorithms).
+// gpuWords holds the complete GPU-ready representation including a 16-word header
+// (see Algorithms.hpp for the word layout). storedFieldBytes is the compressed core
+// field payload size used for compression accounting (zlib blob size for Deflate16).
+struct AlgorithmData {
+    CompressionAlgorithm algorithm = CompressionAlgorithm::Hybrid;
+    int evaluatorType = 0; // 0 expression/octree (Hybrid or Analytical), 1 grid32, 2 grid16, 3 narrowband, 4 wavelet
+    int gridDim = 0;
+    Vec3 gridMin{}, gridMax{};
+    int bandBlock = 8;
+    int bandBricksAxis = 0;
+    float bandWidth = 0.0f;
+    int waveletLevels = 0;
+    float waveletThreshold = 0.0f;
+    uint64_t keptBricks = 0;
+    uint64_t keptDetailCells = 0;
+    std::vector<uint32_t> gpuWords;
+    std::vector<uint8_t> compressedBlob; // Deflate16 only (kept for re-saving)
+    uint64_t storedFieldBytes = 0;
+    uint64_t runtimeFieldBytes = 0;
+    bool zlibStored = false;
+};
+
+struct CompressionMetadata {
+    std::string sourcePath;
+    std::string preset = "balanced";
+    std::string algorithmName = "hybrid";
+    int algorithmId = 0;
+    int fieldGridDim = 0;
+    double algorithmBuildTimeSec = 0.0;
+    uint64_t storedFieldBytes = 0;
+    uint64_t runtimeFieldBytes = 0;
+    uint64_t keptBricks = 0;
+    uint64_t keptDetailCells = 0;
+    float bandWidth = 0.0f;
+    float waveletThreshold = 0.0f;
+    int waveletLevels = 0;
+    std::string coordinateSystem = "normalized-y-up";
+    ObjectiveWeights weights;
+    int maxPrimitivesRequested = 0;
+    int maxLods = 0;
+    int maxOctreeDepth = 0;
+    double referenceBuildTimeSec = 0.0;
+    double spectralTimeSec = 0.0;
+    double symmetryTimeSec = 0.0;
+    double primitiveDiscoveryTimeSec = 0.0;
+    double octreeBuildTimeSec = 0.0;
+    double residualFitTimeSec = 0.0;
+    double errorBoundsTimeSec = 0.0;
+    double validationTimeSec = 0.0;
+    double totalCompressionTimeSec = 0.0;
+    int primitiveCount = 0;
+    int primitiveDefCount = 0;
+    int exprNodeCount = 0;
+    int octreeNodeCount = 0;
+    int octreeLeafCount = 0;
+    uint64_t residualRecordCount = 0;
+    uint64_t residualBytes = 0;
+    uint64_t octreeBytes = 0;
+    uint64_t expressionBytes = 0;
+    uint64_t totalCompressedBytes = 0;
+    uint64_t referenceGridBytes = 0;
+    uint64_t referenceSampleBytes = 0;
+    uint64_t originalMeshBytes = 0;
+    uint64_t uncompressedGridBytes = 0;
+    int32_t sourceTriangles = 0;
+    int32_t sourceVertices = 0;
+    float compressionRatioVsGrid = 0.0f;
+    float compressionRatioVsMesh = 0.0f;
+    bool symmetryDetected = false;
+    bool repetitionDetected = false;
+    bool halfResidualsEnabled = false;
+    bool halfResidualsValidated = false;
+    bool transitionSafe = false;
+    bool targetSatisfiedFinest = false;
+    std::string feasibilityNotes;
+    std::string thresholdReport;
+    std::string validationReportText;
+    std::vector<std::string> stageReport;
+    bool progressive = false;
+    int availableLods = 0;
+};
+
+struct CompressedAsset {
+    static constexpr uint32_t kFormatVersion = 1;
+    std::string magic = "SDFC";
+
+    AABB originalBounds;
+    AABB normalizedBounds;
+    Vec3 originalCenter{};
+    float normalizationScale = 1.0f;
+    Vec3 rootMin{-0.62f, -0.62f, -0.62f};
+    Vec3 rootMax{0.62f, 0.62f, 0.62f};
+    float rootHalf = 0.62f;
+    int maxLods = 0;
+    int maxOctreeDepth = 0;
+    std::vector<int> lodDepth;
+
+    Expression expr;
+    OctreeData octree;
+    AlgorithmData alg;
+    SymmetryInfo symmetry;
+    SpectralInfo spectral;
+    CompressionMetadata meta;
+    ValidationMetrics validation;
+    std::vector<ValidationMetrics> perLodMetrics;
+
+    std::vector<SurfaceSample> refSurfaceSamples;
+    bool hasReferenceSamples = false;
+    std::vector<float> refGrid;
+    int refGridDim = 0;
+    Vec3 refGridMin{}, refGridMax{};
+    bool hasReferenceGrid = false;
+    bool transitionSafe = false;
+
+    uint64_t serializedSizeEstimate() const;
+    std::vector<GpuNode> packGpuNodes() const;
+    void packExpressionBuffers(std::vector<GpuPrimDef>& defs, std::vector<GpuPrimInstance>& insts, std::vector<GpuExprInst>& ops) const;
+};
+
+// Packing helpers
+GpuPrimDef toGpuPrimDef(const PrimitiveDef& d);
+GpuPrimInstance toGpuPrimInstance(const PrimitiveInstance& i);
+GpuExprInst toGpuExprInst(const ExprInstr& op);
+
+} // namespace sdfc

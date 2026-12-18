@@ -1,0 +1,342 @@
+#include "Representation.hpp"
+#include "../core/Util.hpp"
+#include <cmath>
+#include <algorithm>
+#include <cstring>
+
+namespace sdfc {
+
+int Expression::primitiveCount() const {
+    int n = 0;
+    for (auto& op : ops) if (op.op == ExprOp::Prim) n++;
+    return n;
+}
+
+static float opCost(ExprOp op) {
+    switch (op) {
+        case ExprOp::Prim: return 1.0f;
+        case ExprOp::Union: case ExprOp::Intersect: case ExprOp::Subtract: return 1.0f;
+        default: return 2.5f; // smooth ops use polynomial smin
+    }
+}
+
+int Expression::instructionCost() const {
+    float c = 0;
+    for (auto& op : ops) c += opCost(op.op);
+    return (int)std::ceil(c);
+}
+
+float Expression::estimatedEvalCost() const {
+    float c = 0;
+    for (auto& op : ops) {
+        if (op.op == ExprOp::Prim) {
+            if (op.arg < insts.size()) {
+                const auto& inst = insts[op.arg];
+                if (inst.primDef < defs.size()) c += primitiveCost(defs[inst.primDef].type);
+            }
+        } else c += opCost(op.op);
+    }
+    return c;
+}
+
+bool Expression::isPlainUnion() const {
+    if (ops.empty()) return false;
+    int prims = 0, unions = 0;
+    for (auto& op : ops) {
+        if (op.op == ExprOp::Prim) prims++;
+        else if (op.op == ExprOp::Union || op.op == ExprOp::SmoothUnion) unions++;
+        else return false;
+    }
+    return prims == unions + 1;
+}
+
+float Expression::primitiveCost(PrimType t) {
+    switch (t) {
+        case PrimType::Sphere: return 1.0f;
+        case PrimType::Box: return 1.3f;
+        case PrimType::Capsule: return 1.5f;
+        case PrimType::Cylinder: return 1.6f;
+        case PrimType::RoundedBox: return 2.2f;
+        case PrimType::Torus: return 1.8f;
+        case PrimType::Cone: return 2.6f;
+        case PrimType::Ellipsoid: return 3.2f;
+        case PrimType::Plane: return 0.7f;
+        default: return 1.0f;
+    }
+}
+
+const char* Expression::primitiveTypeName(PrimType t) {
+    switch (t) {
+        case PrimType::Sphere: return "sphere";
+        case PrimType::Ellipsoid: return "ellipsoid";
+        case PrimType::Box: return "box";
+        case PrimType::RoundedBox: return "rounded_box";
+        case PrimType::Capsule: return "capsule";
+        case PrimType::Cylinder: return "cylinder";
+        case PrimType::Cone: return "cone";
+        case PrimType::Torus: return "torus";
+        case PrimType::Plane: return "plane";
+        default: return "unknown";
+    }
+}
+
+const char* Expression::opName(ExprOp op) {
+    switch (op) {
+        case ExprOp::Prim: return "prim";
+        case ExprOp::Union: return "union";
+        case ExprOp::Intersect: return "intersect";
+        case ExprOp::Subtract: return "subtract";
+        case ExprOp::SmoothUnion: return "smooth_union";
+        case ExprOp::SmoothSubtract: return "smooth_subtract";
+        case ExprOp::SmoothIntersect: return "smooth_intersect";
+        default: return "?";
+    }
+}
+
+static bool sameDef(const PrimitiveDef& a, const PrimitiveDef& b) {
+    if (a.type != b.type) return false;
+    for (int i = 0; i < 8; ++i) if (std::fabs(a.p[i] - b.p[i]) > 1e-6f) return false;
+    return true;
+}
+static bool sameInstance(const PrimitiveInstance& a, const PrimitiveInstance& b) {
+    if (a.primDef != b.primDef || a.foldFlags != b.foldFlags) return false;
+    if (std::fabs(a.distScale - b.distScale) > 1e-6f) return false;
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) if (std::fabs(a.invRot.m[i][j] - b.invRot.m[i][j]) > 1e-6f) return false;
+        if (std::fabs(a.invTrans[i] - b.invTrans[i]) > 1e-6f) return false;
+    }
+    for (int i = 0; i < 4; ++i) if (std::fabs(a.foldParams[i] - b.foldParams[i]) > 1e-6f) return false;
+    return true;
+}
+
+void Expression::dedupe(bool shareDefs, bool shareInstances) {
+    if (!shareDefs && !shareInstances) return;
+    // Dedupe instances first, remapping their primDef indices separately below.
+    if (shareInstances) {
+        std::vector<PrimitiveInstance> newInsts;
+        std::vector<int> remap(insts.size(), 0);
+        for (size_t i = 0; i < insts.size(); ++i) {
+            int found = -1;
+            for (size_t j = 0; j < newInsts.size(); ++j) if (sameInstance(insts[i], newInsts[j])) { found = (int)j; break; }
+            if (found < 0) { found = (int)newInsts.size(); newInsts.push_back(insts[i]); }
+            remap[i] = found;
+        }
+        insts = std::move(newInsts);
+        for (auto& op : ops) if (op.op == ExprOp::Prim) op.arg = (uint32_t)remap[op.arg];
+    }
+    if (shareDefs) {
+        // Map old def indices to new via instances.
+        std::vector<int> defRemap(defs.size(), -1);
+        std::vector<PrimitiveDef> newDefs;
+        for (auto& inst : insts) {
+            int old = (int)inst.primDef;
+            if (old < 0 || old >= (int)defs.size()) continue;
+            if (defRemap[old] < 0) {
+                int found = -1;
+                for (size_t j = 0; j < newDefs.size(); ++j) if (sameDef(defs[old], newDefs[j])) { found = (int)j; break; }
+                if (found < 0) { found = (int)newDefs.size(); newDefs.push_back(defs[old]); }
+                defRemap[old] = found;
+            }
+            inst.primDef = (uint32_t)defRemap[old];
+        }
+        defs = std::move(newDefs);
+    }
+}
+
+uint32_t Expression::appendPrimitive(const PrimitiveDef& def, const PrimitiveInstance& inst,
+                                     ExprOp chainOp, float k, bool shareDefs, bool shareInstances) {
+    // Find or add def
+    uint32_t defIdx = (uint32_t)defs.size();
+    if (shareDefs) {
+        for (size_t i = 0; i < defs.size(); ++i) if (sameDef(defs[i], def)) { defIdx = (uint32_t)i; break; }
+    }
+    if (defIdx == defs.size()) defs.push_back(def);
+    PrimitiveInstance ii = inst;
+    ii.primDef = defIdx;
+    uint32_t instIdx = (uint32_t)insts.size();
+    if (shareInstances) {
+        for (size_t i = 0; i < insts.size(); ++i) if (sameInstance(insts[i], ii)) { instIdx = (uint32_t)i; break; }
+    }
+    if (instIdx == insts.size()) insts.push_back(ii);
+    ExprInstr prim; prim.op = ExprOp::Prim; prim.arg = instIdx; prim.k = 0;
+    ops.push_back(prim);
+    if (ops.size() > 1 || chainOp != ExprOp::Union) {
+        // If this is the first primitive (only one Prim instruction and no ops) we don't add a boolean op.
+    }
+    int primCount = 0;
+    for (auto& o : ops) if (o.op == ExprOp::Prim) primCount++;
+    if (primCount > 1) {
+        ExprInstr op; op.op = chainOp; op.arg = 0; op.k = k;
+        ops.push_back(op);
+    }
+    return instIdx;
+}
+
+void Expression::keepChainPrimitives(const std::vector<int>& keepIndices,
+                                     const std::vector<ExprOp>& chainOps,
+                                     const std::vector<float>& chainKs) {
+    // Rebuild a chain expression keeping specified primitive ordinals (0..P-1).
+    Expression out;
+    int ordinal = 0;
+    std::vector<uint32_t> keptInst;
+    std::vector<ExprOp> opsUsed;
+    std::vector<float> ksUsed;
+    bool first = true;
+    for (size_t i = 0; i < ops.size(); ++i) {
+        if (ops[i].op != ExprOp::Prim) continue;
+        bool keep = std::find(keepIndices.begin(), keepIndices.end(), ordinal) != keepIndices.end();
+        if (keep) {
+            uint32_t instIdx = out.insts.size();
+            // copy instance and def from source
+            PrimitiveInstance inst = insts[ops[i].arg];
+            PrimitiveDef def = defs[inst.primDef];
+            inst.primDef = 0;
+            // find or add
+            uint32_t dIdx = (uint32_t)out.defs.size();
+            for (size_t d = 0; d < out.defs.size(); ++d) if (sameDef(out.defs[d], def)) { dIdx = (uint32_t)d; break; }
+            if (dIdx == out.defs.size()) out.defs.push_back(def);
+            inst.primDef = dIdx;
+            out.insts.push_back(inst);
+            ExprInstr pi; pi.op = ExprOp::Prim; pi.arg = instIdx; pi.k = 0;
+            out.ops.push_back(pi);
+            if (!first) {
+                ExprOp co = ExprOp::Union; float ck = 0.0f;
+                int ci = ordinal - 1;
+                if (ci >= 0 && ci < (int)chainOps.size()) { co = chainOps[ci]; ck = ci < (int)chainKs.size() ? chainKs[ci] : 0.0f; }
+                ExprInstr oi; oi.op = co; oi.arg = 0; oi.k = ck;
+                out.ops.push_back(oi);
+            }
+            first = false;
+        }
+        ordinal++;
+    }
+    *this = std::move(out);
+}
+
+PrimitiveInstance makeInstance(const PrimitiveDef& def, const Vec3& center, const Mat3& rot, const Vec3& scale) {
+    PrimitiveInstance inst;
+    (void)def;
+    Mat3 rT = rot.transpose();
+    // local = diag(1/scale) * R^T * (p - center)
+    Mat3 invRot;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            invRot.m[i][j] = rT.m[i][j] / scale[i];
+    inst.invRot = invRot;
+    inst.invTrans = -(invRot * center);
+    inst.distScale = std::min(scale.x, std::min(scale.y, scale.z));
+    inst.primDef = 0;
+    inst.foldFlags = 0;
+    return inst;
+}
+
+void mirrorInstanceX(PrimitiveInstance& inst, float planeX) {
+    // Reflect the world-space mapping across plane x = planeX.
+    // World shape S = { p : local(p) in shape }. Mirrored shape S' = M(S).
+    // Local'(p) = Local(M(p)), M(p) = (2*planeX - p.x, p.y, p.z).
+    // invM' = invM * M_linear, with translation adjusted by M(p) = M_lin p + (2*planeX,0,0).
+    Mat3 M = inst.invRot;
+    // Multiply invRot by diag(-1,1,1)
+    M.m[0][0] *= -1.0f; M.m[1][0] *= -1.0f; M.m[2][0] *= -1.0f;
+    inst.invRot = M;
+    // local'(p) = invRot_new * p + invTrans + invRot_old * (2*planeX,0,0)
+    // invRot_old * (2*planeX,0,0) = -invRot_new * (2*planeX,0,0)
+    inst.invTrans = inst.invTrans - inst.invRot * Vec3{2.0f * planeX, 0.0f, 0.0f};
+}
+
+PrimitiveDef makeSphere(float r) { PrimitiveDef d; d.type = PrimType::Sphere; d.p[0] = r; return d; }
+PrimitiveDef makeEllipsoid(float rx, float ry, float rz) { PrimitiveDef d; d.type = PrimType::Ellipsoid; d.p[0]=rx; d.p[1]=ry; d.p[2]=rz; return d; }
+PrimitiveDef makeBox(const Vec3& h) { PrimitiveDef d; d.type = PrimType::Box; d.p[0]=h.x; d.p[1]=h.y; d.p[2]=h.z; return d; }
+PrimitiveDef makeRoundedBox(const Vec3& h, float r) { PrimitiveDef d; d.type = PrimType::RoundedBox; d.p[0]=h.x; d.p[1]=h.y; d.p[2]=h.z; d.p[3]=r; return d; }
+PrimitiveDef makeCapsule(float hh, float r) { PrimitiveDef d; d.type = PrimType::Capsule; d.p[0]=hh; d.p[1]=r; return d; }
+PrimitiveDef makeCylinder(float hh, float r) { PrimitiveDef d; d.type = PrimType::Cylinder; d.p[0]=hh; d.p[1]=r; return d; }
+PrimitiveDef makeCone(float hh, float r1, float r2) { PrimitiveDef d; d.type = PrimType::Cone; d.p[0]=hh; d.p[1]=r1; d.p[2]=r2; return d; }
+PrimitiveDef makeTorus(float R, float r) { PrimitiveDef d; d.type = PrimType::Torus; d.p[0]=R; d.p[1]=r; return d; }
+PrimitiveDef makePlane(float off) { PrimitiveDef d; d.type = PrimType::Plane; d.p[0]=off; return d; }
+
+GpuPrimDef toGpuPrimDef(const PrimitiveDef& d) {
+    GpuPrimDef g{};
+    g.type = (uint32_t)d.type;
+    for (int i = 0; i < 8; ++i) g.p[i] = d.p[i];
+    // Precompute inverse radii for ellipsoid distance eval (avoids divisions per field sample);
+    // p[4..7] are unused by all other primitive types and remain available for packing hints.
+    if (d.type == PrimType::Ellipsoid) {
+        for (int k = 0; k < 3; ++k) g.p[4 + k] = 1.0f / std::max(d.p[k], 1e-5f);
+    }
+    return g;
+}
+GpuPrimInstance toGpuPrimInstance(const PrimitiveInstance& i) {
+    GpuPrimInstance g{};
+    g.primDef = i.primDef;
+    g.foldFlags = i.foldFlags;
+    g.invM[0] = i.invRot.m[0][0]; g.invM[1] = i.invRot.m[0][1]; g.invM[2] = i.invRot.m[0][2]; g.invM[3] = i.invTrans.x;
+    g.invM[4] = i.invRot.m[1][0]; g.invM[5] = i.invRot.m[1][1]; g.invM[6] = i.invRot.m[1][2]; g.invM[7] = i.invTrans.y;
+    g.invM[8] = i.invRot.m[2][0]; g.invM[9] = i.invRot.m[2][1]; g.invM[10]= i.invRot.m[2][2]; g.invM[11]= i.invTrans.z;
+    g.distScale = i.distScale;
+    for (int k = 0; k < 4; ++k) g.foldParams[k] = i.foldParams[k];
+    return g;
+}
+GpuExprInst toGpuExprInst(const ExprInstr& op) {
+    GpuExprInst g{};
+    g.op = (uint32_t)op.op;
+    g.arg = op.arg;
+    g.k = op.k;
+    g.pad = 0;
+    return g;
+}
+
+std::vector<GpuNode> CompressedAsset::packGpuNodes() const {
+    std::vector<GpuNode> out(octree.nodes.size());
+    for (size_t i = 0; i < octree.nodes.size(); ++i) {
+        const auto& n = octree.nodes[i];
+        GpuNode& g = out[i];
+        g.centerHalf = Vec4(n.center, n.half);
+        g.firstChild = n.firstChild;
+        g.parent = n.parent;
+        g.residualIndex = n.residualIndex;
+        g.flags = n.flags | (n.isLeaf() ? 1u : 0u) | (n.hasResidual() ? 2u : 0u);
+        g.maxAvailableLod = n.maxAvailableLod;
+        g.depth = n.depth;
+        g.primitiveCount = n.primitiveCount;
+        g.explanation = n.explanation;
+    }
+    return out;
+}
+
+void CompressedAsset::packExpressionBuffers(std::vector<GpuPrimDef>& defs, std::vector<GpuPrimInstance>& insts, std::vector<GpuExprInst>& ops) const {
+    defs.resize(expr.defs.size());
+    for (size_t i = 0; i < expr.defs.size(); ++i) defs[i] = toGpuPrimDef(expr.defs[i]);
+    insts.resize(expr.insts.size());
+    for (size_t i = 0; i < expr.insts.size(); ++i) insts[i] = toGpuPrimInstance(expr.insts[i]);
+    ops.resize(expr.ops.size());
+    for (size_t i = 0; i < expr.ops.size(); ++i) ops[i] = toGpuExprInst(expr.ops[i]);
+    // Flag left-deep chain expressions (the format produced by the compressor) in ops[0].pad.
+    // The shader can then evaluate with two registers instead of a dynamically indexed stack.
+    bool chain = !ops.empty();
+    int primCount = 0;
+    for (const auto& op : expr.ops) if (op.op == ExprOp::Prim) primCount++;
+    if (chain) {
+        chain = primCount > 0 && ops.size() == (size_t)(2 * primCount - 1);
+        if (chain) {
+            for (size_t i = 0; i < ops.size(); ++i) {
+                bool expectPrim = (i == 0) || (i % 2 == 1);
+                bool isPrim = ops[i].op == (uint32_t)ExprOp::Prim;
+                if (expectPrim != isPrim) { chain = false; break; }
+            }
+        }
+        ops[0].pad = chain ? 1.0f : 0.0f;
+    }
+}
+
+uint64_t CompressedAsset::serializedSizeEstimate() const {
+    uint64_t s = 256;
+    s += expr.defs.size() * sizeof(GpuPrimDef) + expr.insts.size() * sizeof(GpuPrimInstance) + expr.ops.size() * sizeof(GpuExprInst);
+    s += octree.nodes.size() * 128; // compact node metadata estimate
+    s += octree.residuals.size() * (meta.halfResidualsEnabled ? 24 : sizeof(ResidualData));
+    s += octree.errorBounds.size() * 4 + octree.rmsErrors.size() * 4;
+    if (hasReferenceGrid) s += refGrid.size() * 4;
+    if (hasReferenceSamples) s += refSurfaceSamples.size() * sizeof(SurfaceSample);
+    return s;
+}
+
+} // namespace sdfc
