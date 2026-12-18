@@ -496,3 +496,159 @@ bool decodeSelfOptCoefficients(const AlgorithmData& alg, int nodeIndex, std::vec
 }
 
 } // namespace sdfc
+
+namespace sdfc {
+
+const char* symbolFamilyName(int family) {
+    switch (family) {
+        case SymbolFamilyBlock: return "reconstructed-block";
+        case SymbolFamilyCosine: return "sparse-cosine";
+        default: return "unknown";
+    }
+}
+
+const char* symbolModelKindName(int kind) {
+    switch (kind) {
+        case SymbolModelDictBlock: return "dictionary-block";
+        case SymbolModelDictCosine: return "dictionary-cosine";
+        case SymbolModelLocalBlock: return "local-block-fallback";
+        case SymbolModelPoly: return "quadratic-fallback";
+        case SymbolModelRootBlock: return "root-coarse-block-fallback";
+        default: return "unknown";
+    }
+}
+
+const char* symbolDecisionName(int code) {
+    switch (code) {
+        case SymbolDecisionLeaf: return "symbol leaf";
+        case SymbolDecisionResidualLeaf: return "symbol+residual leaf";
+        case SymbolDecisionLocalBlock: return "local block fallback";
+        case SymbolDecisionPolyFallback: return "quadratic fallback";
+        case SymbolDecisionSubdivided: return "subdivided";
+        case SymbolDecisionDepthLimited: return "depth limited";
+        case SymbolDecisionBudgetLimited: return "budget limited";
+        case SymbolDecisionErrorLimited: return "error limited";
+        default: return "unknown";
+    }
+}
+
+static bool decodeSymbolCoeffRange(const AlgorithmData& alg, int offset, int count, float step,
+                                   std::vector<float>& out) {
+    out.clear();
+    if (count <= 0) return true;
+    const auto& w = alg.gpuWords;
+    int bits = alg.gpuWords.size() > 5 ? (int)alg.gpuWords[5] : 16;
+    if (bits != 8 && bits != 16 && bits != 32) bits = 16;
+    int per = bits == 32 ? 1 : (bits == 16 ? 2 : 4);
+    int wordsNeeded = (count + per - 1) / per;
+    if (offset < 0 || (size_t)offset + (size_t)wordsNeeded > w.size()) return false;
+    out.resize(count);
+    for (int k = 0; k < count; ++k) {
+        if (bits == 32) {
+            out[k] = bitsToFloatLocal(w[(size_t)offset + k]);
+        } else if (bits == 16) {
+            uint32_t word = w[(size_t)offset + (k >> 1)];
+            uint32_t u = (k & 1) ? (word >> 16) : (word & 0xFFFFu);
+            int sig = (int)u; if (sig >= 32768) sig -= 65536;
+            out[k] = (float)sig * step;
+        } else {
+            uint32_t word = w[(size_t)offset + (k >> 2)];
+            uint32_t u = (word >> ((k & 3) * 8)) & 0xFFu;
+            int sig = (int)u; if (sig >= 128) sig -= 256;
+            out[k] = (float)sig * step;
+        }
+    }
+    return true;
+}
+
+bool decodeSymbolNode(const AlgorithmData& alg, int nodeIndex, SymbolNodeInfo& out) {
+    out = SymbolNodeInfo();
+    if (alg.evaluatorType != 7 || nodeIndex < 0) return false;
+    const auto& w = alg.gpuWords;
+    if (w.size() < 16 || w[0] != 7u) return false;
+    int descBase = (int)w[1];
+    int nodeCount = (int)w[3];
+    if (nodeIndex >= nodeCount) return false;
+    size_t base = (size_t)descBase + (size_t)nodeIndex * 12;
+    if (base + 11 >= w.size()) return false;
+    uint32_t w0 = w[base + 0];
+    out.kind = (int)(w0 & 0xFFu);
+    out.flags = (w0 >> 8) & 0xFFu;
+    out.transformId = (int)((w0 >> 16) & 0xFFu);
+    out.residualLayers = (int)((w0 >> 24) & 0xFu);
+    out.residualKind = (int)((w0 >> 28) & 0xFu);
+    uint32_t w1 = w[base + 1];
+    out.symbolIndex = (int)(w1 & 0xFFFFu);
+    out.offsetX = (int)(int8_t)((w1 >> 16) & 0xFFu);
+    out.offsetY = (int)(int8_t)((w1 >> 24) & 0xFFu);
+    uint32_t w2 = w[base + 2];
+    out.offsetZ = (int)(int8_t)(w2 & 0xFFu);
+    out.amplitude = (float)((int)(int8_t)((w2 >> 8) & 0xFFu)) / 64.0f;
+    out.coeffWordOffset = (int)w[base + 3];
+    out.coeffCount = (int)w[base + 4];
+    out.step = bitsToFloatLocal(w[base + 5]);
+    out.localLip = bitsToFloatLocal(w[base + 6]);
+    out.certifiedBound = bitsToFloatLocal(w[base + 7]);
+    out.empiricalError = bitsToFloatLocal(w[base + 8]);
+    out.evalCost = bitsToFloatLocal(w[base + 9]);
+    uint32_t meta = w[base + 10];
+    out.candidateCount = (int)(meta & 63u);
+    out.shortlistCount = (int)((meta >> 6) & 63u);
+    out.decisionCode = (int)((meta >> 12) & 7u);
+    out.boundType = (int)((meta >> 15) & 1u);
+    out.fieldLip = decodeHalfBits((uint16_t)(meta >> 16));
+    uint32_t qw = w[base + 11];
+    out.quatX = (int)(int8_t)(qw & 0xFFu);
+    out.quatY = (int)(int8_t)((qw >> 8) & 0xFFu);
+    out.quatZ = (int)(int8_t)((qw >> 16) & 0xFFu);
+    out.quatW = (int)(int8_t)((qw >> 24) & 0xFFu);
+    out.boundaryError = 0.0f;
+    out.quantBits = (int)w[5];
+    out.hasValidDescriptor = true;
+    return true;
+}
+
+bool decodeSymbolNodeCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out) {
+    out.clear();
+    SymbolNodeInfo info;
+    if (!decodeSymbolNode(alg, nodeIndex, info)) return false;
+    int header = ((info.kind == SymbolModelDictBlock || info.kind == SymbolModelDictCosine) &&
+                  info.residualKind == SymbolResidualCosine && info.coeffCount > 0) ? 2 : 0;
+    int off = info.coeffWordOffset + header;
+    if (info.coeffCount > 0 && off < info.coeffWordOffset) return false;
+    return decodeSymbolCoeffRange(alg, off, info.coeffCount, info.step, out);
+}
+
+bool decodeSymbolDictEntry(const AlgorithmData& alg, int dictIndex, SymbolDictEntryInfo& out) {
+    out = SymbolDictEntryInfo();
+    if (alg.evaluatorType != 7 || dictIndex < 0) return false;
+    const auto& w = alg.gpuWords;
+    if (w.size() < 16 || w[0] != 7u) return false;
+    int dictBase = (int)w[2];
+    int dictCount = (int)w[9];
+    if (dictIndex >= dictCount) return false;
+    size_t base = (size_t)dictBase + (size_t)dictIndex * 8;
+    if (base + 7 >= w.size()) return false;
+    uint32_t w0 = w[base + 0];
+    out.family = (int)(w0 & 0xFFu);
+    out.flags = (w0 >> 8) & 0xFFFFFFu;
+    out.coeffWordOffset = (int)w[base + 1];
+    out.coeffCount = (int)w[base + 2];
+    out.step = bitsToFloatLocal(w[base + 3]);
+    out.localLip = bitsToFloatLocal(w[base + 4]);
+    out.modeMask = w[base + 5];
+    out.error = bitsToFloatLocal(w[base + 6]);
+    out.usageCount = (int)w[base + 7];
+    out.quantBits = (int)w[5];
+    out.hasValidEntry = true;
+    return true;
+}
+
+bool decodeSymbolDictCoefficients(const AlgorithmData& alg, int dictIndex, std::vector<float>& out) {
+    out.clear();
+    SymbolDictEntryInfo info;
+    if (!decodeSymbolDictEntry(alg, dictIndex, info)) return false;
+    return decodeSymbolCoeffRange(alg, info.coeffWordOffset, info.coeffCount, info.step, out);
+}
+
+} // namespace sdfc

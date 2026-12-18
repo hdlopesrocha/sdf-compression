@@ -160,15 +160,58 @@
   safety, hard memory & node-count budgets with bounded-heuristic status, 8/32-bit quantization,
   v1.2/v1.1 compatibility and malformed FLDD rejection.
 
+### Phase 14 — JPEG-inspired SDF symbol dictionary (experimental, implemented)
+* Wrote the Phase-A design report `docs/report/sdf_symbol_dictionary_design.tex` (compiled PDF, 8 pages)
+  before code. Added independent `CompressionAlgorithm::Symbol` (enum 9, CLI `symbol`/aliases,
+  evaluator type 7) implemented in `src/compression/SymbolBuilder.*` and
+  `shaders/common/symbol_field.glsl`.
+* Implemented deterministic multi-scale normalized 4³ patch extraction, zero-plane centering,
+  surface-aware k-means with deterministic farthest-first initialization and adaptive cluster splits;
+  each cluster produces both reconstructed quantized 4³ block symbols (Approach A) and sparse 3×3×3
+  tensor-cosine transform-domain symbols (Approach B), plus global duplicate/near-duplicate merging,
+  unused-symbol pruning, frequency ordering and bounded leaf reassignment.
+* Implemented region matching with rotation-invariant descriptors, 48 signed-axis permutations,
+  gradient-aligned continuous quaternion rotations (4 signed bytes), analytic + local-search
+  translations, quantized amplitude, sparse 4³ DCT-II progressive residual layers (64-bit masks,
+  up to 64 coefficients, 3 layers), local 4³ block, quadratic and root coarse block (8³ tight-memory /
+  16³ normal) fallbacks, rate-distortion objective/presets, and explicit budgets/fallback decisions.
+* Implemented absolute regional LOD replacement with product-octant smooth spatial blending,
+  forced-fine temporal transition mixing, backward-filled LOD depth cutoffs for monotone refinement,
+  independent evaluation-LOD residual/fallback truncation and reduced precision; certified
+  Lipschitz+covering bounds separate from empirical bounds, conservative classification and
+  ray-march safe stepping/fallback.
+* Added FLDD type 7 (16-word header, 12-word descriptors, 8-word dictionary entries, shared packed
+  coefficient pool, raw/zlib disk modes), format v1.4 META statistics and descriptive validation with
+  v1.1–v1.3 compatibility, CLI flags/stats, compare/benchmark/JSON/report integration, interactive
+  editor controls/inspection and debug modes 23–35. Final bunny compare: core 650.9 KB (12.58× vs
+  128³ grid; smallest accurate multi-LOD representation), surface RMS 0.001540, max 0.008353, normal
+  9.87°, IoU 0.9870, components 2/2, thin recall 0.9824, thresholds satisfied, transitions safe;
+  monotone LOD RMS 0.00905 → 0.00370 → 0.00165 → 0.00154; 52 dictionary symbols referenced by 1,391
+  nodes plus 1,200 block/root and 1,154 quadratic fallbacks; certified bounds 0.2564/0.2097 vs
+  empirical 0.0040/0.0040 (valid but loose; refinement target NOT met); fit 15.84 s, optimize 0.034 s,
+  `bounded_greedy`; zlib stored field 350.0 KB vs 435.1 KB runtime; ray time 203.5 ms finest under
+  shared load.
+* Tests expanded to 154 checks: type-7 header/descriptor/dictionary/coefficient-mask parsing, bounds
+  and transforms, selftest, debug modes 23–35 with fallback differential, evaluation LOD and LOD0 vs
+  finest activation, 11 synthetic geometry classes (sphere, box, rounded box, capsule, cylinder,
+  torus, thin slab, high curvature, disconnected, repeated/symmetric, irregular smooth) with topology
+  and shared-symbol reuse, cross-depth continuity, classification/bound safety, merge tolerance,
+  memory/node limits, 8/32-bit quantization, raw/zlib disk-vs-runtime separation, deterministic
+  FLDD/OCTREE, empty/single/capacity dictionaries, mixed toggles, v1.3/v1.2/v1.1 compatibility and
+  malformed FLDD/CRC rejection.
+
 ### Known gaps / possible future work
 * `maxPrimitiveEval` is plumbed through runtime params but the expression evaluator does not yet
   cull primitives from a plain-union graph.
-* Recursive/self-optimizing certified bounds are valid but loose due to accumulated path Lipschitz
-  constants and 5³ lattice covering radius; local interval/trilinear bounds and denser adaptive
-  validation could tighten them. Both construct on CPU over the cached GPU reference grid; smooth
-  blending/fallback traversal is slower than hybrid/wavelet. Self-optimizing shared-template reuse is
-  exact/canonical; approximate inter-node symmetry sharing and more aggressive global subtree
-  optimization (multi-parent branching) are future work.
+* Recursive/self-optimizing/symbol certified bounds are valid but loose due to accumulated path/
+  covering Lipschitz constants and lattice covering radius; local interval/trilinear bounds and denser
+  adaptive validation could tighten them. All construct on CPU over the cached GPU reference grid;
+  smooth blending/fallback traversal is slower than hybrid/wavelet, and symbol dictionary rendering is
+  the slowest measured because of multi-family dispatch, 4³ DCT residual evaluation, conservative
+  stepping and near-hit fallback. Symbol dictionary merging is configurable tolerance-based, root
+  coarse block adds ~8 KB, and shared cross-asset dictionaries/more accurate symbol base residuals
+  remain future work. Self-optimizing shared-template reuse is exact/canonical; approximate
+  inter-node symmetry sharing and more aggressive global subtree optimization are future work.
 * Topology validation is sampled on a 48³ grid and connected-component propagation runs a fixed 144
   iterations.
 * Rotational/translation repetition folding in the evaluator exists as domain-fold code but

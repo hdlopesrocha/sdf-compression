@@ -16,10 +16,11 @@ The suite builds/runs the real CLI and checks:
 3. File format integrity: corrupted payload rejected by CRC32; newer major version rejected with a
    clear message; newer minor version accepted.
 4. All 12 core debug visualization modes render non-trivial images; modes 4/5 and reference-difference
-   mode differ as expected. Recursive debug modes 13–17 and self-optimizing debug modes 13–22
-   (representation family, parent/child, spectral/wavelet distribution, certified vs empirical
-   bounds, fallback, candidate/Pareto count, shared/transform reuse, optimization decision,
-   estimated evaluation cost, per-region memory) are exercised, including a fallback difference.
+   mode differ as expected. Recursive debug modes 13–17, self-optimizing debug modes 13–22 and symbol
+   debug modes 23–35 (symbol index, frequency, dictionary entry visualization, reconstruction error,
+   original-vs-reconstructed patch indicator, residual magnitude, quantization error, boundaries,
+   dictionary reuse, encoded storage, evaluation cost, certified-vs-empirical error, active refinement
+   level) are exercised, including fallback differences.
 5. Runtime LOD selection: manual global LOD (LOD 0 has zero residual accesses; highest LOD uses
    residuals), screen-space target error, camera distance, orthographic camera and distance fallback
    all change selected LOD distribution appropriately.
@@ -38,15 +39,17 @@ The suite builds/runs the real CLI and checks:
     camera distances, all representation rows, evaluation LOD table and operation config table.
 12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
     renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
-13. Multi-algorithm comparison (`sdfc compare`): all nine algorithms including the uncompressed
+13. Multi-algorithm comparison (`sdfc compare`): all ten algorithms including the uncompressed
     `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
     maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
-    wavelet/recursive/self-optimizing have 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
-    all assets reload with algorithm metadata; near-surface and far-field queries agree across
-    runtime evaluators; manual LOD0 vs finest renders differ for hybrid, wavelet and recursive;
-    wavelet and recursive auto-LOD respond to target pixel error; corrupted field chunks fail
-    checksum validation. Recursive comparisons verify certified vs empirical bounds, transitions,
-    traversal/evaluation/bandwidth metrics, bounds/resolution/distance sections and LOD images.
+    wavelet/recursive/self-optimizing/symbol have 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
+    all assets reload with algorithm metadata; near-surface and far-field queries agree across all
+    runtime evaluators; manual LOD0 vs finest renders differ for hybrid, wavelet, recursive,
+    self-optimizing and symbol; auto-LOD responds to target pixel error including symbol; corrupted
+    field chunks fail checksum validation. Recursive/self-optimizing comparisons verify certified vs
+    empirical bounds, transitions, traversal/evaluation/bandwidth metrics, bounds/resolution/distance
+    sections and LOD images; symbol comparisons verify thresholds, dictionary/cosine/block node
+    diversity, residual layers, fallbacks, global optimization status and LOD map generation.
 14. Interactive editor split-screen comparison smoke test loads two algorithm assets, renders 4
     frames with both runtimes, and exits cleanly (`view --compare-dir ... --compare-view split ...`).
 15. Algorithm quality regression checks: narrow-band coarse proxy volume SDF RMS < 0.05 and ray steps
@@ -78,10 +81,33 @@ The suite builds/runs the real CLI and checks:
     8-vs-32-bit quantization payload difference, reload/validation, v1.2/v1.1 compatibility, and
     malformed FLDD header/descriptor rejection.
 
-The load path also validates expression-chain structure and self-optimizing FLDD payload ids, counts,
-coefficient ranges, steps, bounds, transforms, hierarchy relationships and expression consistency.
-The optimized raymarch shaders, recursive field evaluator and self-optimizing field evaluator are
-exercised by all render, query, validation, comparison, and selftest checks above.
+20. Symbol-dictionary bunny asset: info metadata, FLDD type-7 header/12-word descriptors/8-word
+    dictionary entries/coefficient pool consistency, mask popcounts, certified>=empirical bounds,
+    field-Lipschitz and transform/quaternion metadata, root coarse block, shared dictionary usage
+    and duplicate-symbol uniqueness; runtime selftest; debug modes 23–35 with fallback differential;
+    evaluation-term truncation (terms 0 vs 2); LOD0 zero residual accesses vs finest refinement;
+    far-field/near-surface query agreement; rotation/reflection/offset transforms and shared-symbol
+    reuse; monotone per-LOD validation and safe temporal transitions.
+21. Symbol synthetic geometry suite (sphere, box, rounded box, capsule, cylinder, torus, thin slab,
+    high-curvature torus, disconnected/symmetric pair, repeated row, irregular smooth; 48³ grid,
+    depth 4, 3 LODs): threshold satisfaction, component/IoU/thin-recall preservation, cross-depth
+    boundary continuity, zero-crossing classification safety with embedded reference grid, and
+    aggregate dictionary block/cosine families, residual layers 1–3, fallbacks, transformed nodes and
+    shared-symbol reuse.
+22. Symbol dictionary operations and format/safety: configurable merge tolerance actually merges
+    near-duplicate templates and remaps references; hard memory and max-node budgets enforce
+    budget-limited leaves and `bounded_heuristic` status; 8- vs 32-bit quantization payload/precision;
+    raw vs zlib disk-vs-runtime representation; byte-identical deterministic FLDD/OCTREE across runs;
+    empty/single/capacity-4 dictionaries; residual/cosine/block/global toggles; v1.3/v1.2/v1.1
+    compatibility; malformed header/descriptor/kind/step/symbol-index/dictionary-family/CRC payloads
+    rejected descriptively.
+
+The load path also validates expression-chain structure, self-optimizing FLDD payload ids/counts/
+coefficient ranges/steps/bounds/transforms/hierarchy/expression consistency, and symbol FLDD header
+math/dictionary families/masks/descriptors/quaternions/residual masks/bounds/coefficient ranges.
+The optimized raymarch shaders, recursive field evaluator, self-optimizing field evaluator and
+symbol-dictionary field evaluator are exercised by all render, query, validation, comparison and
+selftest checks above.
 
 ## Feature-region coverage
 
@@ -94,7 +120,9 @@ exercised by all render, query, validation, comparison, and selftest checks abov
 * **Symmetrical geometry and repeated features**: `assets/symmetric_blob.obj` tests automatic
   reflection detection, one-sided folded storage, reflected evaluation equivalence, and radial
   rotational repetition detection; primitive dictionary dedupe/similar-component analysis for
-  repeated primitives.
+  repeated primitives; symbol dictionary tests synthetic repeated/symmetric rows and pairs with
+  shared-symbol usage up to 112 regions and confirms dictionary rotation/reflection/offset/quaternion
+  matching across scales.
 * **Complex irregular surface**: `rabbit.obj` full pipeline and benchmarks across viewports and
   camera distances.
 
@@ -105,17 +133,17 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reports **125 passed, 0 failed** checks (shared-machine runtime varies
+`python3 tests/run_tests.py` reports **154 passed, 0 failed** checks (shared-machine runtime varies
 with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
-format integrity/versioning and v1.1 compatibility, all core and recursive debug modes,
-manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/self-optimizing (override,
-evaluation LOD, hysteresis, temporal transitions with ray-march stability, roundtrip), collision
-query precision, symmetric folded compression and repetition detection, presets/FP16/unsatisfiable
-thresholds, progressive LOD cap, benchmark reporting, eight-algorithm comparison benchmark/JSON/
-images/rendering sensitivity/bounds/transitions/traversal/bandwidth metrics, runtime agreement across
-algorithms, wavelet and recursive auto-LOD selection, FLDD corruption rejection, narrow-band
-far-field proxy and wavelet dilation quality, reflection/shadow ray path, seven recursive synthetic
-SDF cases plus seven self-optimizing synthetic cases with continuity/classification-safety/bounds/
-sharing/quantization/memory/node-budget/back-compat/corruption tests, and the interactive editor
-single and split-view comparison smoke launches. Regenerate figures/report with
-`docs/report/generate_figures.py` and `docs/report/generate_report.py`.
+format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
+debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/
+self-optimizing/symbol (override, evaluation LOD, hysteresis, temporal transitions with ray-march
+stability, roundtrip), collision query precision, symmetric folded compression and repetition
+detection, presets/FP16/unsatisfiable thresholds, progressive LOD cap, benchmark reporting,
+ten-algorithm comparison benchmark/JSON/images/rendering sensitivity/bounds/transitions/traversal/
+bandwidth metrics, runtime agreement across algorithms, auto-LOD selection, FLDD corruption rejection,
+narrow-band far-field proxy and wavelet dilation quality, reflection/shadow ray path, seven recursive
+synthetic SDF cases, seven self-optimizing synthetic cases, eleven symbol synthetic geometry classes
+plus memory/node budgets/quantization/entropy/determinism/empty-capacity/mixed toggles/merge/
+compatibility/corruption tests, and interactive editor single and split-view comparison smoke launches.
+Regenerate figures/report with `docs/report/generate_figures.py` and `docs/report/generate_report.py`.

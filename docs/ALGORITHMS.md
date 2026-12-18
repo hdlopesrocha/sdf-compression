@@ -19,24 +19,26 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `wavelet` | Sparse 3D Haar/Walsh–Hadamard wavelet: 26-neighbour detail-cell dilation, presence bitsets, popcount prefix ranks, per-level int8 details, threshold 0.0038 | 5 (cutoffs 3–7) | 1,910.1 KB field (268,691 of 299,593 detail cells) | Haar 1910; Mallat 1989; Laney et al. 2002; Jones 2004 |
 | `recursive` | Parent-predicted octree of quantized local models (constant/linear/quadratic/windowed spectral/root CSG); smooth octant blending; certified classification/bounds; memory budget | 5 (cutoffs 0,2,3,5,6) | 3,573.2 KB core: 1,235.6 KB FLDD descriptors+coeffs (156,757 coefficients, 29,161 descriptors) + 2,335.2 KB octree/bounds | Recursive SDF correction; ADF/octree ideas (Frisken 2000; Museth 2013); GPU FFT spectral guidance |
 | `self_optimizing` | Self-optimizing function-discovery tree: per-region automatic choice of analytic primitive/composed CSG, linear/quadratic, local cosine spectral, Haar/WHT trilinear cell, or root expression; Pareto rate-distortion selection; bounded global hierarchy optimization; canonical shared templates; certified vs empirical bounds; Lipschitz-aware stepping | 5 (cutoffs 0,2,3,5,6) | 4,070.8 KB core: 1,691.5 KB FLDD descriptors+deduplicated coeff pool (272,238 logical coefficients, 29,681 descriptors) + 2,376.8 KB octree/bounds + 1.4 KB expression | Modular mathematical function discovery; parent-predicted residuals; Pareto/rate-distortion optimization; ADF/octree/spectral/wavelet ideas |
+| `symbol` | JPEG-inspired learned SDF symbol dictionary: reference patches clustered into 4³ reconstructed block symbols and sparse 3³ cosine transform-domain symbols; regions reference shared symbols through signed-permutation/quaternion rotation, offset, amplitude and optional progressive sparse 4³ DCT residual layers; local block, quadratic and root coarse-block fallbacks; bounded global dictionary splitting/pruning/merging/reassignment; certified vs empirical bounds | 5 (cutoffs 0,3,4,5,6) | 650.9 KB core: 6.1 KB dictionary headers+coeffs (52 symbols: 30 block, 22 cosine) + 259.5 KB node fallback/residual coeff words (3,745 descriptors) + 299.9 KB octree/bounds; stored disk 350.0 KB zlib ↔ 435.1 KB runtime words | JPEG/DCT transform coding (Ahmed 1974; Taubman 2002), vector quantization/dictionary learning, adaptive SDFs (Frisken 2000; Museth 2013), gradient-aligned quaternion transforms |
 | `analytical` | Shared primitive dictionary + postfix CSG expression graph (10 primitives, 19 ops), no residuals | 1 | 2.5 KB core (1.4 KB expression) | Ricci 1973; constructive solid geometry |
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
 
-All algorithms produce the same versioned `.sdfc` asset format (format v1.3 adds `self_optimizing` statistics while remaining backward compatible with v1.1/v1.2; `FLDD` carries evaluator types 1–6) and share one GPU runtime evaluator, validation pipeline and interactive editor.
+All algorithms produce the same versioned `.sdfc` asset format (format v1.4 adds `symbol` statistics while remaining backward compatible with v1.1–v1.3; `FLDD` carries evaluator types 1–7) and share one GPU runtime evaluator, validation pipeline and interactive editor.
 
 ## Key measured results (AMD RADV Rembrandt, 128³ reference grid, 12,000 validation samples)
 
 | Algorithm | Core KB | Ratio vs grid | Surface RMS | Surface max | Normal mean | IoU | Finest ray ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 8.00 |
-| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 6.09 |
-| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 9.48 |
-| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 7.30 |
-| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 18.99 |
-| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 56.31 |
-| `self_optimizing` | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69° | 0.9930 | 107.95 |
-| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 13.84 |
-| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 15.92 |
+| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 8.83 |
+| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 5.39 |
+| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 7.34 |
+| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 7.41 |
+| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 39.59 |
+| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 82.68 |
+| `self_optimizing` | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69° | 0.9930 | 112.87 |
+| `symbol` | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87° | 0.9870 | 203.53 |
+| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 20.82 |
+| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 17.82 |
 
 Honest notes:
 - `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
@@ -51,6 +53,22 @@ Honest notes:
   on synthetic repeated/symmetric cases). Multi-family type dispatch, Lipschitz-aware stepping and
   near-hit fallback make rendering slower than hybrid/wavelet (see compare JSON traversal,
   evaluation, fallback and bandwidth counters); batching/tighter local bounds are future work.
+- `symbol` is a deterministic learned dictionary of normalized local SDF patterns. On the bunny its
+  dictionary has 52 entries (30 reconstructed 4³ blocks, 22 sparse 3³ cosine entries, 6.1 KB total)
+  shared by 1,391 referenced nodes (1,255 block + 136 cosine; maximum symbol usage 112) while 1,200
+  local/root coarse-block fallbacks and 1,154 quadratic fallbacks cover irregular/far-field regions;
+  1,391 dictionary nodes use additive residual layers (4 with 1 layer, 187 with 2, 1,200 with 3) and
+  all 3,745 nodes have certified Lipschitz+covering bounds (certified near 0.2564 / far 0.2097 vs
+  empirical leaf max 0.0040 / 0.0040, so `conservative refinement target NOT met` is reported while
+  measured thresholds pass). It has the smallest accurate core among all multi-LOD compressed
+  algorithms (650.9 KB, 12.58× vs grid), but its multi-family type dispatch, conservative stepping,
+  near-hit fallback and 4³ residual/DCT evaluation make ray marching the slowest measured (final
+  shared-load run 203.5 ms finest / 156.7 ms auto, 17.18 avg steps, 15.70 model evals, fallback hit
+  fraction 1.0 because certified bounds exceed the empirical fallback threshold). Dictionary
+  optimization is bounded greedy (split 16, pruned 12, reassigned 15, merged 0 at default tolerance;
+  tighter/looser merge tolerance is configurable); disk payload is zlib-compressed (350.0 KB stored
+  vs 435.1 KB runtime words). Synthetic tests cover sphere, box, rounded box, capsule, cylinder,
+  torus, thin slab, high-curvature, disconnected, repeated, symmetric and irregular smooth geometry.
 - `narrowband` stores a 32³ FP16 far-field proxy (64 KB extra) evaluated conservatively (0.95 scale)
   when a brick is absent. Volume SDF RMS is now 0.0201 (max 0.1323; previously 0.1906 / 0.6638
   with constant ±0.10), average ray steps dropped from 6.22 to 3.94, and far-field queries track the
@@ -157,6 +175,98 @@ continuity). Rendering is more expensive than recursive/hybrid (average 8.36 mar
 model evaluations/pixel, estimated evaluator traffic 851.7 MB/frame; 107.95 ms finest under the
 shared-machine load of the final benchmark run, with auto-LOD 73.37 ms and avg LOD 3.25), reflecting
 multi-family branching, conservative stepping and near-hit fallback.
+
+## Investigation findings: JPEG-inspired SDF symbol dictionary (new experimental algorithm)
+
+The symbol algorithm (`--algorithm symbol`, aliases `symbols`, `dictionary`, `codebook`, `sym`) is an
+independent implementation specified in `docs/report/sdf_symbol_dictionary_design.tex` (compiled PDF
+before implementation). It treats the SDF as a vocabulary of reusable local patterns:
+* **Training:** normalized 4³ reference patches are extracted deterministically at several octree
+  scales, centered at the local zero plane using mean/gradient translation, and clustered with
+  deterministic farthest-first $K$-means, surface-aware distance weighting and adaptive cluster
+  splitting up to `symbolMaxSymbols`. Every cluster produces both a quantized reconstructed-block
+  symbol (family 0, 4³ normalized values; Approach A) and a sparse 3×3×3 tensor-cosine transform
+  symbol (family 1, energy-selected mode mask up to 27 coefficients; Approach B). The rate-distortion
+  objective chooses between them per region; bunny statistics show block symbols dominate selection
+  (1,255 nodes) with cosine symbols used where smooth spectral patterns win (136 nodes), so the
+  implementation supports and measures both rather than assuming one universal family.
+* **Matching and transforms:** each region samples a 4³ lattice plus interior 3³ points and 7 gradient
+  probes. A rotation-invariant descriptor (amplitude-normalized mean/range/gradient magnitude/
+  Laplacian/zero-crossing) shortlists dictionary entries. Matching searches all 48 signed-axis
+  permutations/reflections, aligns the permutation gradient to the target gradient with a continuous
+  quaternion rotation (quantized signed bytes in descriptor word 11), aligns the zero plane with an
+  analytic translation offset (normalized int8 /64, range ±~2) plus local perturbation search, and
+  fits a quantized positive amplitude. This preserves local signed-distance meaning; anisotropic
+  scaling is intentionally not used. Transform tests on synthetic and bunny data exercise rotations,
+  reflections, offsets and amplitudes.
+* **Residuals and mixed fallbacks:** after symbol quantization, residual target samples are transformed
+  with an orthonormal 4³ DCT-II; selected modes (64-bit mask stored in the pool, up to 64 coefficients
+  ordered by importance/ascending mode) are quantized and split into up to three progressive layers.
+  The smallest layer satisfying the target or the best rate-distortion objective is chosen; evaluation
+  `terms` 0/1/2 truncates within the stored layer independent of geometric LOD. If a region remains
+  poorly represented, local 4³ block (normalized residual), quadratic polynomial, or a root coarse
+  block fallback (8³ on tight memory, 16³ normally; root block is chosen by best error for LOD0 to
+  stabilize transitions) is selected and its fallback reason/decision code recorded. Regions are not
+  forced into the dictionary and the mixed strategy is measurable in metadata.
+* **Global dictionary optimization:** construction tracks usage and applies bounded global
+  splitting (deterministic adaptive growth), near-duplicate merging (configurable tolerance),
+  unused-symbol pruning, frequency-descending dictionary ordering and bounded leaf reassignment with
+  dictionary amortization; time budgets stop deterministically and report `bounded_greedy`,
+  `bounded_heuristic`, `budget_limited` or `disabled`. Splitting/pruning/merging/reassignment counts
+  are serialized; dictionary learning is deterministic.
+* **Bounds, safety and LOD:** every model stores a local Lipschitz derivative bound (block slopes,
+  cosine frequency sum, DCT polynomial derivative bound, fallback derivative bounds) and a
+  Lipschitz+covering certified bound separate from empirical error; conservative classification uses
+  the covering margin and zero-crossing regions are never classified. Descriptors carry FP16 field
+  Lipschitz metadata; ray marching uses certified bounds when usable, otherwise empirical margins with
+  finest/full-quality fallback near uncertain hits and explicit fallback flags. Regional absolute
+  models replace coarser regions at higher LOD (`0,3,4,5,6` cutoffs for maxDepth6/5 LODs) with smooth
+  product-octant spatial blending near midplanes and forced fine-field temporal mixing at the first
+  fractional activation boundary; continuity is validated across adaptive-depth faces and temporal
+  shifts, and transition validation reports safe.
+* **GPU/runtime and format:** `FLDD` evaluator type 7 uses a 16-word header, 12-word descriptors
+  (kind/flags/transform/offsets/amplitude/quaternion/residual metadata + pool offset/count/step/
+  bounds/cost/candidate metadata), 8-word dictionary entries (family/offset/count/step/Lipschitz/
+  mode-mask/error/usage) and a shared packed coefficient pool; bounded iterative traversal uses the
+  shared-memory stack with no shader recursion. On-disk payloads support `raw` and `zlib` entropy
+  modes; the latter inflates once at load into random-access runtime words (no per-sample entropy
+  decoding). Format v1.4 appends symbol metadata and validates dictionary families/counts/masks,
+  descriptor kinds, transforms, bounds, coefficient ranges, residual masks, node counts, CRC and
+  zlib payloads while keeping v1.1–v1.3 assets loadable.
+* **CLI/editor:** full compress/info/validate/render/query/selftest/compare/benchmark/JSON integration;
+  CLI flags for symbol targets, dictionary size/patches/iterations/shortlist/coeffs/residual
+  terms/layers/quantization/memory/error-weight/merge-tolerance/entropy/family/fallback/global toggles;
+  editor controls, per-region dictionary/model inspection and debug modes 23–35 (symbol index,
+  frequency, dictionary entry visualization, reconstruction error, original-vs-reconstructed patch
+  indicator, residual magnitude, quantization error, boundaries, reuse, encoded storage, evaluation
+  cost, certified-vs-empirical error, active refinement level).
+
+Measured on the Stanford bunny (balanced preset, 12,000 validation samples, 128³ grid, default zlib
+disk mode): core 650.9 KB (12.58× vs grid; file 1,031.2 KB including validation samples), stored field
+350.0 KB zlib vs 435.1 KB runtime words, 5 LODs with monotone refinement: LOD0 surface RMS 0.009053 /
+max 0.039097 / normal 18.90° / IoU 0.9167; LOD1 0.003701 / 0.020017 / 13.44° / 0.9685; LOD2 0.001653 /
+0.008353 / 10.12° / 0.9851; LOD3 0.001540 / 0.008353 / 9.87° / 0.9870; LOD4 same (tree depth5).
+Finest: surface RMS 0.001540, max 0.008353, SDF RMS 0.001218, normal mean 9.87°, gradient deviation
+0.081, IoU 0.9870, components 2/2, thin recall 0.9824, thresholds SATISFIED, transition safe. Tree:
+3,745 nodes (3,277 leaves, 468 subdivided; depth-limited 0, budget-limited 0), 3,745 descriptors,
+52 dictionary entries (30 block/22 cosine, 6,208 B headers+coeffs), 600 training patches, 41,647
+candidate matches, 1,255 block + 136 cosine nodes, 1,391 residual nodes (layers L1/L2/L3 = 4/187/1,200),
+1,200 local/root block fallbacks, 1,154 quadratic fallbacks, 2,167 classified leaves, 3,745
+certified-bound nodes/0 empirical-only, entropy 2.22 bits/node; global optimization: split 16,
+pruned 12, merged 0, reassigned 15, status `bounded_greedy` (fit 15.84 s, optimize 0.034 s under
+shared load). Certified logical bounds near 0.2564 / far 0.2097 vs empirical leaf max 0.0040 /
+0.0040; the report explicitly states the conservative refinement target is NOT met. Runtime is the
+slowest measured due to multi-family dispatch, 61.2 avg traversal steps, 17.18 avg march steps, 15.70
+model evaluations/pixel, fallbackHitFrac 1.0 (certified bounds exceed fallback threshold) and
+estimated traffic 1,334 MB/frame: final shared-load run 203.5 ms finest / 156.7 ms auto (avg LOD 1.83);
+timings vary with load. Synthetic tests (sphere, box, rounded box, capsule, cylinder, torus, thin
+slab, high-curvature, disconnected/symmetric/repeated, irregular smooth) pass measured thresholds and
+topology with shared symbols reused up to 112 regions, cross-depth continuity ≤4.2×10⁻⁵, hard memory
+and node budgets enforced, 8/32-bit quantization valid, deterministic FLDD/OCTREE, and 6 malformed
+FLDD/CRC cases rejected. Honest tradeoffs: root coarse block adds ~8 KB; certified bounds are very
+loose; fallback dominates irregular/far-field cells rather than forcing dictionary fit; ray marching
+is slower; dictionary merging is tolerance-based and global reassignment is bounded-sample greedy;
+generalization beyond tested meshes and shared dictionaries across assets remain future work.
 
 ## Investigation findings: better algorithms and recommended optimizations
 

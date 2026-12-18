@@ -160,6 +160,89 @@ def parse_selfopt_fldd(secs, node_count):
     return {"alg": alg, "etype": etype, "gridDim": gridDim, "gpuWords": gpuWords, "header": hdr,
             "payloadOff": payload_off, "descs": descs, "zlibMode": zlibMode}
 
+def parse_symbol_fldd(secs, node_count):
+    f = secs["FLDD"]
+    off = 0
+    def rd(fmt):
+        nonlocal off
+        sz = struct.calcsize("<" + fmt)
+        v = struct.unpack_from("<" + fmt, f, off)
+        off += sz
+        return v if len(v) > 1 else v[0]
+    alg = rd("I"); etype = rd("I"); gridDim = rd("i")
+    gmin = rd("3f"); gmax = rd("3f")
+    bandW = rd("f"); bandB = rd("i"); bricks = rd("i"); wlev = rd("i"); wthr = rd("f")
+    keptB = rd("Q"); keptD = rd("Q"); stored = rd("Q"); runtime = rd("Q")
+    zlibMode = rd("I"); gpuWords = rd("I"); headerWords = rd("I")
+    hdr = list(struct.unpack_from("<16I", f, off)); off += 64
+    raw_payload = f[off:]
+    if zlibMode:
+        payloadWords, blobSize = struct.unpack_from("<II", raw_payload, 0)
+        blob = raw_payload[8:8 + blobSize]
+        data = zlib.decompress(blob)
+        payload_words = list(struct.unpack("<%dI" % payloadWords, data[:payloadWords * 4]))
+    else:
+        payload_words = list(struct.unpack("<%dI" % (gpuWords - 16), raw_payload[:(gpuWords - 16) * 4]))
+    allw = hdr + payload_words
+    allw_bytes = struct.pack("<%dI" % len(allw), *allw)
+    descBase, dictBase, coeffBase, dictCount = hdr[1], hdr[2], hdr[8], hdr[9]
+    def u2(fn): return struct.unpack("<f", struct.pack("<I", fn))[0]
+    descs = []
+    if etype == 7:
+        for i in range(node_count):
+            base = descBase + i * 12
+            w = struct.unpack_from("<12I", allw_bytes, base * 4)
+            w0 = w[0]
+            w1 = w[1]; w2 = w[2]
+            meta = w[10]
+            def s8(x):
+                v = x & 0xFF
+                return v - 256 if v >= 128 else v
+            descs.append({
+                "kind": w0 & 255, "flags": (w0 >> 8) & 255,
+                "transform": (w0 >> 16) & 255, "residualLayers": (w0 >> 24) & 15,
+                "residualKind": (w0 >> 28) & 15,
+                "symbolIndex": w1 & 0xFFFF, "offsetX": s8(w1 >> 16), "offsetY": s8(w1 >> 24),
+                "offsetZ": s8(w2), "amplitudeRaw": s8(w2 >> 8), "amplitude": s8(w2 >> 8) / 64.0,
+                "quat": (s8(w[11]), s8(w[11] >> 8), s8(w[11] >> 16), s8(w[11] >> 24)),
+                "coeffOffset": w[3], "coeffCount": w[4], "step": u2(w[5]),
+                "localLip": u2(w[6]), "certBound": u2(w[7]), "empErr": u2(w[8]),
+                "evalCost": u2(w[9]), "candidateCount": meta & 63,
+                "shortlistCount": (meta >> 6) & 63, "decision": (meta >> 12) & 7,
+                "boundType": (meta >> 15) & 1, "fieldLip": half_from_u16((meta >> 16) & 0xFFFF),
+            })
+        dicts = []
+        for d in range(dictCount):
+            base = dictBase + d * 8
+            w = struct.unpack_from("<8I", allw_bytes, base * 4)
+            dicts.append({"family": w[0] & 255, "flags": (w[0] >> 8) & 0xFFFFFF,
+                          "wordOffset": w[1], "coeffCount": w[2], "step": u2(w[3]),
+                          "lip": u2(w[4]), "mask": w[5], "error": u2(w[6]), "usage": w[7] & 0xFFFF})
+    else:
+        dicts = []
+    return {"alg": alg, "etype": etype, "gridDim": gridDim, "gpuWords": gpuWords,
+            "header": hdr, "descs": descs, "dicts": dicts, "zlibMode": zlibMode,
+            "allWords": allw}
+
+def symbol_coeffs_from_words(allw, offset, count, quantBits, skipHeader=0):
+    base = offset + skipHeader
+    per = 1 if quantBits == 32 else (2 if quantBits == 16 else 4)
+    vals = []
+    for k in range(count):
+        if quantBits == 32:
+            vals.append(u2f(allw[base + k]))
+        elif quantBits == 16:
+            word = allw[base + (k >> 1)]
+            u = (word >> 16) if (k & 1) else (word & 0xFFFF)
+            s = u - 65536 if u >= 32768 else u
+            vals.append(s)
+        else:
+            word = allw[base + (k >> 2)]
+            u = (word >> ((k & 3) * 8)) & 0xFF
+            s = u - 256 if u >= 128 else u
+            vals.append(s)
+    return vals
+
 def find_section_file_offset(raw, want_tag):
     pos = 20
     while pos + 16 <= len(raw):
@@ -173,8 +256,25 @@ def find_section_file_offset(raw, want_tag):
             break
     return None, 0
 
-def strip_meta_tail(raw, strip_selfopt=False, strip_recursive=False, new_minor=None):
+def _strip_symbol_tail(out):
+    pos, ln = find_section_file_offset(out, "META")
+    meta = out[pos:pos + ln]
+    block = None
+    for st in [b"bounded_greedy", b"budget_limited", b"bounded_heuristic", b"disabled", b"not_run"]:
+        idx = meta.rfind(st)
+        if idx >= 0 and idx + len(st) == len(meta) - 8:
+            block = 156 + len(st)
+            break
+    if block is None:
+        return out, False
+    newlen = ln - block
+    out = bytearray(out[:pos - 8]) + struct.pack("<Q", newlen) + out[pos:pos + newlen] + out[pos + ln:]
+    return out, True
+
+def strip_meta_tail(raw, strip_selfopt=False, strip_recursive=False, new_minor=None, strip_symbol=True):
     out = bytearray(raw)
+    if strip_symbol:
+        out, _ = _strip_symbol_tail(out)
     if strip_selfopt:
         # Locate trailing self-opt metadata block using its final globalStatus string.
         pos, ln = find_section_file_offset(out, "META")
@@ -266,6 +366,73 @@ def merge_meshes(parts):
     for v, f in parts:
         off = len(V); V += v; F += [(a + off, b + off, c + off) for a, b, c in f]
     return V, F
+
+def revolve_mesh(profile, nu=20):
+    V = []; F = []; rings = len(profile)
+    for (r, y) in profile:
+        for i in range(nu):
+            ph = 2 * math.pi * i / nu
+            V.append((r * math.cos(ph), y, r * math.sin(ph)))
+    for j in range(rings - 1):
+        for i in range(nu):
+            a = j * nu + i; b = j * nu + (i + 1) % nu
+            c = (j + 1) * nu + i; d = (j + 1) * nu + (i + 1) % nu
+            if profile[j][0] < 1e-8 and profile[j + 1][0] < 1e-8: continue
+            if profile[j][0] < 1e-8: F.append((a, c, d))
+            elif profile[j + 1][0] < 1e-8: F.append((a, c, b))
+            else:
+                F.append((a, c, d)); F.append((a, d, b))
+    return V, F
+
+def cylinder_mesh(r=0.4, h=0.5, nu=20):
+    return revolve_mesh([(0.0, -h), (r, -h), (r, h), (0.0, h)], nu)
+
+def capsule_mesh(r=0.22, h=0.42, nu=20, ncap=6):
+    prof = [(0.0, -h - r)]
+    for k in range(1, ncap + 1):
+        th = math.pi / 2 * k / ncap
+        prof.append((r * math.sin(th), -h - r * math.cos(th)))
+    for k in range(ncap, -1, -1):
+        th = math.pi / 2 * k / ncap
+        prof.append((r * math.sin(th), h + r * math.cos(th)))
+    prof.append((0.0, h + r))
+    return revolve_mesh(prof, nu)
+
+def rounded_box_mesh(half=0.55, p=4):
+    V, F = sphere_mesh((0, 0, 0), 1.0, nu=24, nv=12)
+    V2 = []
+    for x, y, z in V:
+        l = (abs(x) ** p + abs(y) ** p + abs(z) ** p) ** (1.0 / p)
+        if l < 1e-9: V2.append((0, 0, 0))
+        else: V2.append((x / l * half * 1.4142, y / l * half * 1.4142, z / l * half * 1.4142))
+    return V2, F
+
+def irregular_smooth_mesh():
+    V, F = sphere_mesh((0, 0, 0), 0.8, nu=24, nv=14)
+    V2 = []
+    for x, y, z in V:
+        rr = math.sqrt(x * x + y * y + z * z)
+        if rr < 1e-9: V2.append((0, 0, 0)); continue
+        nx, ny, nz = x / rr, y / rr, z / rr
+        th = math.acos(max(-1.0, min(1.0, ny))); ph = math.atan2(nz, nx)
+        s = 1.0 + 0.16 * math.sin(3 * th) + 0.09 * math.cos(4 * ph) * math.sin(2 * th) + 0.06 * math.cos(5 * th + 3 * ph)
+        V2.append((x * s, y * s, z * s))
+    return V2, F
+
+def symbol_fldd_layout(raw, node_count):
+    fpos, flen = find_section_file_offset(raw, "FLDD")
+    f = raw[fpos:fpos + flen]; off = 0
+    def skip(fmt):
+        nonlocal off
+        sz = struct.calcsize("<" + fmt); off += sz
+    skip("I"); skip("I"); skip("i"); skip("3f"); skip("3f")
+    skip("f"); skip("i"); skip("i"); skip("i"); skip("f")
+    skip("Q"); skip("Q"); skip("Q"); skip("Q")
+    skip("I"); skip("I"); skip("I")
+    hdr_off_file = fpos + off
+    hdr = list(struct.unpack_from("<16I", raw, hdr_off_file))
+    payload_off = hdr_off_file + 64
+    return hdr_off_file, payload_off, hdr
 
 def main():
     shader_arg = ["--shader-dir", SHADERS]
@@ -475,9 +642,9 @@ def main():
     alg_md = os.path.join(TMP, "ALGORITHM_BENCHMARK.md")
     cmp_out, _, cmp_dt = run(["compare", "--input", RABBIT, "--preset", "balanced", "--algorithms", "all",
                               "--out-assets", alg_dir, "--out", alg_md, "--images", alg_img,
-                              "--validation-samples", "4000", "--no-spectral"] + shader_arg, timeout=300)
+                              "--validation-samples", "4000", "--no-spectral"] + shader_arg, timeout=420)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
-    alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing"]
+    alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -485,8 +652,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 9 and all(n in jalg for n in alg_names), "compare: JSON summary contains 9 algorithms")
-    if len(jalg) == 9:
+    check(len(jalg) == 10 and all(n in jalg for n in alg_names), "compare: JSON summary contains 10 algorithms")
+    if len(jalg) == 10:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -538,10 +705,27 @@ def main():
               and so["selfOptFitTimeSec"] >= 0 and so["selfOptOptimizeTimeSec"] >= 0,
               "self_optimizing: certified bounds stored separately from empirical errors and transitions safe",
               f"near={so['boundNear']:.5f} (emp {so['boundNearEmpirical']:.5f}), status={so['selfOptGlobalStatus']}")
+        sy = jalg["symbol"]
+        sy_fam = sy["symbolBlockSymbols"] + sy["symbolCosineSymbols"]
+        sy_dict_nodes = sy["symbolBlockNodes"] + sy["symbolCosineNodes"]
+        check(sy["thresholdSatisfied"] and sy["lods"] >= 4 and sy["surfaceRms"] < 0.01 and sy["surfaceMax"] < 0.025
+              and sy["componentsRef"] == sy["componentsComp"],
+              "symbol: multi-LOD bunny asset meets geometry/topology thresholds",
+              f"rms={sy['surfaceRms']:.5f}, max={sy['surfaceMax']:.5f}, lods={sy['lods']}, comps={sy['componentsRef']}/{sy['componentsComp']}")
+        check(sy_fam > 0 and sy["symbolCandidateEvals"] > 0 and sy_dict_nodes > 0 and sy["symbolResidualNodes"] > 0
+              and (sy["symbolFallbackBlockNodes"] + sy["symbolFallbackPolyNodes"]) > 0
+              and sy["symbolOptimizationStatus"] in ["bounded_greedy", "bounded_heuristic", "disabled", "budget_limited"]
+              and sy["symbolSplitSymbols"] > 0 and sy["symbolPrunedSymbols"] > 0,
+              "symbol: learned dictionary, shared references, residual layers, fallbacks and global optimization recorded",
+              f"dict={sy_fam}, dictNodes={sy_dict_nodes}, res={sy['symbolResidualNodes']}, fallback={sy['symbolFallbackBlockNodes']}+{sy['symbolFallbackPolyNodes']}, status={sy['symbolOptimizationStatus']}")
+        check(sy["boundCertified"] and sy["boundNear"] >= sy["boundNearEmpirical"] - 1e-9
+              and sy["transitionSafe"] and sy["symbolDictBytes"] > 0 and sy["symbolCandidateEvals"] > 0,
+              "symbol: certified bounds separated from empirical errors and transitions safe",
+              f"near={sy['boundNear']:.5f} (emp {sy['boundNearEmpirical']:.5f}), dict={sy['symbolDictBytes']/1024:.1f}KB")
         check(all(os.path.exists(os.path.join(alg_img, n + "_render.png")) and os.path.exists(os.path.join(alg_img, n + "_diff.png")) for n in alg_names),
               "compare: per-algorithm render and reference-difference images generated")
         check(os.path.exists(os.path.join(alg_img, "wavelet_lodmap.png")) and os.path.exists(os.path.join(alg_img, "hybrid_lodmap.png"))
-              and os.path.exists(os.path.join(alg_img, "recursive_lodmap.png")),
+              and os.path.exists(os.path.join(alg_img, "recursive_lodmap.png")) and os.path.exists(os.path.join(alg_img, "symbol_lodmap.png")),
               "compare: LOD distribution images generated for multi-LOD algorithms")
     # Reload each generated asset with info and verify algorithm name / LOD metadata
     reload_ok = True
@@ -558,13 +742,13 @@ def main():
     # Runtime agreement near a surface sample point across independent representations
     probe = "0.2699608,-0.4110642,0.2583072"
     probe_vals = {}
-    for n in ["none", "uniform16", "deflate16", "narrowband", "wavelet", "hybrid", "recursive", "self_optimizing"]:
+    for n in ["none", "uniform16", "deflate16", "narrowband", "wavelet", "hybrid", "recursive", "self_optimizing", "symbol"]:
         pth = os.path.join(alg_dir, n + ".sdfc")
         qo, _, _ = run(["query", pth, "--points", probe, "--manual-lod", "10"] + shader_arg)
         m = re.search(r"sdf=([-0-9.]+)", qo)
         if m:
             probe_vals[n] = abs(float(m.group(1)))
-    check(len(probe_vals) == 8 and max(probe_vals.values()) < 0.02,
+    check(len(probe_vals) == 9 and max(probe_vals.values()) < 0.02,
           "algorithms: near-surface query agrees across all runtime evaluators",
           ", ".join(f"{k}={v:.4f}" for k, v in probe_vals.items()))
     # Far-field query: narrow-band coarse proxy must track the dense reference (not constant band)
@@ -592,6 +776,14 @@ def main():
     check("none" in soff and "self_optimizing" in soff and abs(soff["none"] - soff["self_optimizing"]) < 0.05,
           "self_optimizing: far-field runtime query agrees with uncompressed reference",
           f"none={soff.get('none')}, self={soff.get('self_optimizing')}")
+    syff = {}
+    for n in ["none", "symbol"]:
+        qo, _, _ = run(["query", os.path.join(alg_dir, n + ".sdfc"), "--points", "0.4,0.4,0.4", "--manual-lod", "4"] + shader_arg)
+        m = re.search(r"sdf=([-0-9.]+)", qo)
+        if m: syff[n] = float(m.group(1))
+    check("none" in syff and "symbol" in syff and abs(syff["none"] - syff["symbol"]) < 0.05,
+          "symbol: far-field runtime query agrees with uncompressed reference",
+          f"none={syff.get('none')}, symbol={syff.get('symbol')}")
     # Reflection/ shadow path smoke (sampling effort 3) and difference from primary-only render
     hpth = os.path.join(alg_dir, "hybrid.sdfc")
     p_base = os.path.join(TMP, "hyb_eff1.png"); p_refl = os.path.join(TMP, "hyb_eff3.png")
@@ -607,7 +799,7 @@ def main():
     else:
         check(False, "reflection/shadow ray path renders correctly with sampling effort 3", "no output image")
     # Manual LOD0 vs finest changes rendering for wavelet and hybrid
-    for n in ["wavelet", "hybrid", "recursive", "self_optimizing"]:
+    for n in ["wavelet", "hybrid", "recursive", "self_optimizing", "symbol"]:
         pth = os.path.join(alg_dir, n + ".sdfc")
         p0 = os.path.join(TMP, f"{n}_l0.png"); p4 = os.path.join(TMP, f"{n}_lmax.png")
         run(["render", "--asset", pth, "--out", p0, "--width", "160", "--height", "120", "--lod", "manual", "--manual-lod", "0", "--eval-effort", "1"] + shader_arg)
@@ -642,6 +834,15 @@ def main():
     check(mst and msl and float(mst.group(1)) > float(msl.group(1)),
           "self_optimizing: auto screen-space LOD selection adapts to pixel error target",
           f"{mst.group(1) if mst else '?'} vs {msl.group(1) if msl else '?'}")
+    sypth = os.path.join(alg_dir, "symbol.sdfc")
+    sy_tight, _, _ = run(["render", "--asset", sypth, "--out", os.path.join(TMP, "syt.png"), "--width", "160", "--height", "120",
+                          "--lod", "auto", "--target-px", "0.2", "--settle", "2", "--eval-effort", "1"] + shader_arg)
+    sy_loose, _, _ = run(["render", "--asset", sypth, "--out", os.path.join(TMP, "syl.png"), "--width", "160", "--height", "120",
+                          "--lod", "auto", "--target-px", "4.0", "--settle", "2", "--eval-effort", "1"] + shader_arg)
+    msyt = re.search(r"selectedLOD avg=([0-9.]+)", sy_tight); msyl = re.search(r"selectedLOD avg=([0-9.]+)", sy_loose)
+    check(msyt and msyl and float(msyt.group(1)) > float(msyl.group(1)),
+          "symbol: auto screen-space LOD selection adapts to pixel error target",
+          f"{msyt.group(1) if msyt else '?'} vs {msyl.group(1) if msyl else '?'}")
     # Format integrity for the new FLDD grid section
     wdata = bytearray(open(wpth, "rb").read()); wdata[len(wdata)//2] ^= 0x33
     wbad = os.path.join(TMP, "wavelet_bad.sdfc"); open(wbad, "wb").write(wdata)
@@ -1122,6 +1323,368 @@ def main():
               "self_optimizing: v1.2/v1.1 assets load compatibly and malformed FLDD payloads are rejected descriptively")
     except Exception as e:
         check(False, "self_optimizing: serialization compatibility and corruption validation", str(e)[:160])
+
+    # ------------------------------------------------------------------ 11f. JPEG-inspired symbol dictionary algorithm
+    sy_path = os.path.join(alg_dir, "symbol.sdfc")
+    sy_info, _, _ = run(["info", sy_path])
+    check("algorithm: symbol" in sy_info and "Symbol dictionary:" in sy_info
+          and "candidates=" in sy_info and "status=" in sy_info and "entropy=" in sy_info
+          and "residual layers" in sy_info,
+          "symbol: info reports dictionary/candidate/fallback/residual/entropy metadata")
+    try:
+        sy_secs, sy_rmin, sy_rmax, sy_maxlods, sy_maxdepth, sy_nodes, sy_leaves = parse_octree_asset(sy_path)
+        sy_fldd = parse_symbol_fldd(sy_secs, len(sy_nodes))
+        sy_hdr = sy_fldd["header"]; sy_desc = sy_fldd["descs"]; sy_dict = sy_fldd["dicts"]; sy_words = sy_fldd["allWords"]
+        sy_kinds = sorted(set(d["kind"] for d in sy_desc))
+        sy_fams = sorted(set(d["family"] for d in sy_dict))
+        sy_cert = [d for d in sy_desc if (d["flags"] & 8)]
+        sy_mask_ok = True
+        for d in sy_desc:
+            if d["kind"] in (0, 1) and d["residualKind"] == 1:
+                if d["coeffCount"] <= 0 or d["coeffOffset"] + 2 > len(sy_words):
+                    sy_mask_ok = False; continue
+                lo = sy_words[d["coeffOffset"]]; hi = sy_words[d["coeffOffset"] + 1]
+                if bin(lo).count("1") + bin(hi).count("1") != d["coeffCount"]:
+                    sy_mask_ok = False
+        sy_tr_ok = all(math.isfinite(d["localLip"]) and math.isfinite(d["certBound"]) and math.isfinite(d["empErr"]) and
+                       d["fieldLip"] >= 1.0 - 1e-3 and d["candidateCount"] >= 1 and d["shortlistCount"] >= 1
+                       and math.isfinite(d["step"]) and d["step"] > 0 for d in sy_desc)
+        sy_bound_ok = len(sy_cert) > 0 and all(d["certBound"] + 2e-5 >= d["empErr"] for d in sy_cert)
+        sy_usage_ok = sum(dict_d["usage"] for dict_d in sy_dict) == sum(1 for d in sy_desc if d["kind"] in (0, 1)) \
+                      and any(d["usage"] >= 2 for d in sy_dict)
+        sy_transforms = [d for d in sy_desc if d["kind"] in (0, 1) and
+                         (d["transform"] != 0 or tuple(d["quat"]) != (0, 0, 0, 127) or
+                          d["offsetX"] != 0 or d["offsetY"] != 0 or d["offsetZ"] != 0)]
+        check(sy_fldd["etype"] == 7 and sy_hdr[0] == 7 and sy_hdr[1] == 16 and sy_hdr[2] == 16 + 12 * len(sy_nodes)
+              and sy_hdr[3] == len(sy_nodes) and sy_hdr[8] == sy_hdr[2] + 8 * len(sy_dict)
+              and sy_hdr[9] == len(sy_dict) and sy_hdr[5] == 16 and sy_hdr[7] >= sy_maxdepth and sy_hdr[7] <= 8
+              and sy_hdr[10] == sy_maxlods and sy_hdr[8] + sy_hdr[11] <= len(sy_words)
+              and {0, 1, 2, 3, 4}.issubset(set(sy_kinds)) and sy_fams == [0, 1],
+              "symbol: FLDD type-7 header, 12-word descriptors, 8-word dictionary entries and coefficient pool consistent",
+              f"nodes={len(sy_nodes)}, dict={len(sy_dict)}, kinds={sy_kinds}, families={sy_fams}")
+        check(sy_mask_ok and sy_tr_ok and sy_bound_ok and sy_usage_ok and sy_desc[0]["kind"] == 4
+              and sy_desc[0]["coeffCount"] == 4096,
+              "symbol: dictionary masks, bounds, transforms, shared-template usage and root coarse block valid",
+              f"models block={sum(1 for d in sy_desc if d['kind']==0)}, cosine={sum(1 for d in sy_desc if d['kind']==1)}, residual={sum(1 for d in sy_desc if d['residualKind']==1)}, transformed={len(sy_transforms)}, cert={len(sy_cert)}")
+        # Duplicate-symbol detection invariant: no two stored entries are identical after quantization.
+        sy_seen = set(); sy_dup = False
+        for d in sy_dict:
+            vals = symbol_coeffs_from_words(sy_words, d["wordOffset"], d["coeffCount"], sy_fldd["header"][5])
+            key = (d["family"], d["mask"], round(d["step"], 12), tuple(vals))
+            if key in sy_seen: sy_dup = True
+            sy_seen.add(key)
+        check(not sy_dup and len(sy_dict) == len(sy_seen),
+              "symbol: dictionary duplicate detection/pruning leaves unique stored entries",
+              f"{len(sy_dict)} unique entries")
+    except Exception as e:
+        check(False, "symbol: FLDD type-7 payload parses consistently", str(e)[:200])
+    sy_self, _, _ = run(["selftest", sy_path] + shader_arg)
+    check("SELFTEST PASSED" in sy_self and "[FAIL]" not in sy_self,
+          "symbol: runtime selftest (LOD0/finest, transitions, override, eval LOD, roundtrip)")
+    sy_dbg_ok = True; sy_dbg = {}
+    for mode in range(23, 36):
+        dp = os.path.join(TMP, f"sy_dbg{mode}.png")
+        run(["render", "--asset", sy_path, "--out", dp, "--width", "128", "--height", "96",
+             "--debug", str(mode), "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1"] + shader_arg)
+        if not os.path.exists(dp): sy_dbg_ok = False; continue
+        im = load_rgb(dp); sy_dbg[mode] = im
+        if im.std() < 2.0: sy_dbg_ok = False
+    check(sy_dbg_ok and len(sy_dbg) == 13,
+          "symbol: debug views 23-35 (index, frequency, dictionary entry, error, patch compare, residual, quant, boundaries, reuse, storage, cost, bounds, refinement) render")
+    sfb1 = os.path.join(TMP, "sy_fb_a.png"); sfb2 = os.path.join(TMP, "sy_fb_b.png")
+    run(["render", "--asset", sy_path, "--out", sfb1, "--width", "128", "--height", "96", "--debug", "17",
+         "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1", "--eval-terms", "1"] + shader_arg)
+    run(["render", "--asset", sy_path, "--out", sfb2, "--width", "128", "--height", "96", "--debug", "17",
+         "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1", "--eval-terms", "1", "--no-conservative-fallback"] + shader_arg)
+    sfb_diff = float(np.abs(load_rgb(sfb1) - load_rgb(sfb2)).mean()) if os.path.exists(sfb1) and os.path.exists(sfb2) else 0.0
+    check(sfb_diff > 0.08, "symbol: conservative near-hit fallback is exercised and visible", f"mean diff={sfb_diff:.2f}")
+    rq0s, _, _ = run(["query", sy_path, "--manual-lod", "4", "--points", qpts, "--terms", "0"] + shader_arg)
+    rq2s, _, _ = run(["query", sy_path, "--manual-lod", "4", "--points", qpts, "--terms", "2"] + shader_arg)
+    check(rq0s != rq2s, "symbol: evaluation LOD (terms 0 vs 2) truncates residual/fallback terms at fixed geometric LOD")
+    s0o, _, _ = run(["render", "--asset", sy_path, "--out", os.path.join(TMP, "sy_l0.png"), "--width", "128", "--height", "96",
+                     "--lod", "manual", "--manual-lod", "0", "--eval-effort", "1"] + shader_arg)
+    s4o, _, _ = run(["render", "--asset", sy_path, "--out", os.path.join(TMP, "sy_l4.png"), "--width", "128", "--height", "96",
+                     "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1"] + shader_arg)
+    sm0 = re.search(r"avg residual accesses ([0-9.]+)", s0o); sm4 = re.search(r"avg residual accesses ([0-9.]+)", s4o)
+    check(sm0 and sm4 and float(sm0.group(1)) == 0.0 and float(sm4.group(1)) > 0.0,
+          "symbol: LOD0 uses root coarse block only; finest LOD activates dictionary/residual refinements",
+          f"L0={sm0.group(1) if sm0 else '?'}, finest={sm4.group(1) if sm4 else '?'}")
+
+    # Synthetic geometry suite (existing 7 + rounded box, capsule, cylinder, irregular smooth)
+    sy_objs = {}
+    extra_meshes = {
+        "rounded_box": rounded_box_mesh(),
+        "capsule": capsule_mesh(),
+        "cylinder": cylinder_mesh(),
+        "irregular_smooth": irregular_smooth_mesh(),
+    }
+    for name, (verts, faces) in extra_meshes.items():
+        op = os.path.join(synth_dir, name + ".obj")
+        write_obj(op, verts, faces)
+        sy_objs[name] = op
+    for name in meshes:
+        sy_objs[name] = os.path.join(synth_dir, name + ".obj")
+    sy_common = ["--algorithm", "symbol", "--preset", "balanced", "--grid", "48", "--max-depth", "4",
+                 "--max-lods", "3", "--symbol-target", "0.010", "--target", "0.010",
+                 "--validation-samples", "1200", "--no-spectral", "--no-discovery", "--embed-reference",
+                 "--symbol-fit-time", "15", "--symbol-time-budget", "10"]
+    sy_assets = {}; sy_outs = {}
+    sy_expected_comp = dict(expected_comp)
+    for n in extra_meshes: sy_expected_comp[n] = 1
+    for name, objp in sy_objs.items():
+        astp = os.path.join(synth_dir, "symbol_" + name + ".sdfc")
+        o, _, _ = run(["compress", "--input", objp, "--output", astp] + sy_common + shader_arg, timeout=120)
+        sy_assets[name] = astp; sy_outs[name] = o
+    sy_synth_ok = True; sy_topo_ok = True; sy_detail = []
+    sy_models = {"dict_nodes": 0, "res_nodes": 0, "fallback": 0, "block_symbols": 0, "cosine_symbols": 0,
+                 "max_usage": 0, "transforms": 0, "layers23": 0}
+    for name in sy_objs:
+        o = sy_outs[name]
+        if "Symbol dictionary algorithm:" not in o or "measured thresholds SATISFIED" not in o:
+            sy_synth_ok = False
+        mth = re.search(r"topology: components ref=(\d+) comp=(\d+), IoU=([0-9.]+), thinRecall=([0-9.]+)", o)
+        if not mth or int(mth.group(1)) != sy_expected_comp[name] or int(mth.group(2)) != sy_expected_comp[name] \
+           or float(mth.group(3)) < 0.90 or float(mth.group(4)) < 0.90:
+            sy_topo_ok = False; sy_detail.append(f"{name}:{mth.groups() if mth else 'none'}")
+        try:
+            secs, _, _, _, _, nds, _ = parse_octree_asset(sy_assets[name])
+            fd = parse_symbol_fldd(secs, len(nds))
+            for d in fd["descs"]:
+                if d["kind"] in (0, 1):
+                    sy_models["dict_nodes"] += 1
+                    if d["transform"] != 0 or tuple(d["quat"]) != (0, 0, 0, 127) or d["offsetX"] or d["offsetY"] or d["offsetZ"]:
+                        sy_models["transforms"] += 1
+                    if d["residualLayers"] >= 2: sy_models["layers23"] += 1
+                if d["residualKind"] == 1: sy_models["res_nodes"] += 1
+                if d["kind"] in (2, 3, 4): sy_models["fallback"] += 1
+            for de in fd["dicts"]:
+                sy_models["block_symbols" if de["family"] == 0 else "cosine_symbols"] += 1
+                sy_models["max_usage"] = max(sy_models["max_usage"], de["usage"])
+        except Exception as e:
+            sy_detail.append(f"{name}:parse {e}")
+    check(sy_synth_ok and len(sy_assets) == 11,
+          "symbol synthetic cases (sphere, box, rounded box, capsule, cylinder, torus, thin slab, high-curvature, disconnected, repeated, symmetric, irregular smooth) compress accurately",
+          f"{len(sy_assets)} cases, models={sy_models}")
+    check(sy_topo_ok, "symbol: zero-crossing topology preserved on all synthetic geometry classes (components/IoU/thin recall)",
+          "; ".join(sy_detail))
+    check(sy_models["dict_nodes"] > 0 and sy_models["res_nodes"] > 0 and sy_models["fallback"] > 0
+          and sy_models["block_symbols"] > 0 and sy_models["max_usage"] >= 2 and sy_models["transforms"] > 0
+          and sy_models["layers23"] > 0,
+          "symbol: shared dictionary references, rotations/reflections/offsets, progressive residual layers and fallbacks used across synthetic suite",
+          f"max dictionary usage={sy_models['max_usage']}, transformed nodes={sy_models['transforms']}")
+    # Cross-depth boundary continuity (absolute symbol replacement with smooth spatial octant blending)
+    sy_cont_ok = False; sy_max_delta = 0.0
+    from collections import defaultdict
+    for cname in ["high_curvature_torus", "disconnected", "thin_slab", "smooth_sphere"]:
+        cp = sy_assets[cname]
+        _, _, _, _, _, cnodes, cleaves = parse_octree_asset(cp)
+        cfaces = defaultdict(list)
+        for idx, nd in enumerate(cleaves):
+            c = nd["center"]; h = nd["half"]
+            for side, xx in [("x-", c[0] - h), ("x+", c[0] + h)]:
+                cfaces[("x", round(xx, 5))].append((idx, side, c[1] - h, c[1] + h, c[2] - h, c[2] + h))
+        pairs = []
+        for key, lst in cfaces.items():
+            if len(lst) < 2: continue
+            for ai in range(len(lst)):
+                for bi in range(ai + 1, len(lst)):
+                    A = lst[ai]; B = lst[bi]
+                    if A[1] == B[1]: continue
+                    y0 = max(A[2], B[2]); y1 = min(A[3], B[3]); z0 = max(A[4], B[4]); z1 = min(A[5], B[5])
+                    if y1 - y0 > 1e-4 and z1 - z0 > 1e-4 and cleaves[A[0]]["depth"] != cleaves[B[0]]["depth"]:
+                        pairs.append((key[1], 0.5 * (y0 + y1), 0.5 * (z0 + z1)))
+                        if len(pairs) >= 4: break
+                if len(pairs) >= 4: break
+            if len(pairs) >= 4: break
+        if not pairs: continue
+        eps = 2e-5; pts = []
+        for x, y, z in pairs[:3]:
+            pts += [(x - eps, y, z), (x + eps, y, z), (x, y - eps, z), (x, y + eps, z), (x, y, z - eps), (x, y, z + eps)]
+        qstr = ";".join("%.7f,%.7f,%.7f" % q for q in pts)
+        ok_local = True
+        for lod in ["0", "2"]:
+            qo, _, _ = run(["query", cp, "--manual-lod", lod, "--points", qstr] + shader_arg)
+            vals = [float(x) for x in re.findall(r"sdf=([-0-9.eE+]+)", qo)]
+            if len(vals) != len(pts): ok_local = False; continue
+            for k in range(0, len(vals), 2): sy_max_delta = max(sy_max_delta, abs(vals[k] - vals[k + 1]))
+        if ok_local and sy_max_delta < 1e-3:
+            sy_cont_ok = True; break
+    check(sy_cont_ok, "symbol: smooth hierarchical blending is continuous across adaptive cross-depth region boundaries",
+          f"max |delta| = {sy_max_delta:.6g}")
+    # Classification safety and bounds on disconnected synthetic asset with embedded reference grid
+    try:
+        cpath = sy_assets["disconnected"]
+        csecs, _, _, _, _, cnodes, _ = parse_octree_asset(cpath)
+        cfldd = parse_symbol_fldd(csecs, len(cnodes))
+        crg = parse_refgrid(csecs)
+        classed = [(nd, d) for nd, d in zip(cnodes, cfldd["descs"]) if (d["flags"] & 4)]
+        safe = crg is not None and len(classed) > 0
+        bound_ok = all((d["flags"] & 8) == 0 or d["certBound"] + 1e-5 >= d["empErr"] for d in cfldd["descs"])
+        if safe:
+            for nd, d in classed:
+                c = nd["center"]; h = nd["half"]
+                for ix in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+                    for iy in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+                        for iz in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+                            v = sample_refgrid(crg, (c[0] + ix * h, c[1] + iy * h, c[2] + iz * h))
+                            if (d["flags"] & 1) and v < -1e-4: safe = False
+                            if (d["flags"] & 2) and v > 1e-4: safe = False
+        check(safe and bound_ok, "symbol: certified classified leaves have no reference sign crossing; certified bounds dominate empirical errors",
+              f"classified={len(classed)}, refGrid={crg[0] if crg else 'none'}")
+    except Exception as e:
+        check(False, "symbol: classification safety and bounds", str(e)[:160])
+    # Merge tolerance control: coarser merge tolerance actually merges near-duplicate symbols and validates.
+    sy_merge_path = os.path.join(synth_dir, "symbol_merge_repeated.sdfc")
+    sy_merge_out, _, _ = run(["compress", "--input", sy_objs["repeated_row"], "--output", sy_merge_path]
+                             + sy_common + ["--symbol-merge-tolerance", "0.5"] + shader_arg, timeout=120)
+    mmrg = re.search(r"merged=(\d+)", sy_merge_out)
+    sy_merge_info, _, _ = run(["info", sy_merge_path])
+    check(mmrg and int(mmrg.group(1)) > 0 and "measured thresholds SATISFIED" in sy_merge_out
+          and "algorithm: symbol" in sy_merge_info,
+          "symbol: dictionary merging of near-duplicate templates executes, remaps references and preserves validity",
+          f"merged={mmrg.group(1) if mmrg else '?'}")
+    # Hard memory budget
+    sy_mem_path = os.path.join(synth_dir, "symbol_mem.sdfc")
+    sy_mem_out, _, _ = run(["compress", "--input", sy_objs["high_curvature_torus"], "--output", sy_mem_path]
+                           + sy_common + ["--symbol-memory", "0.01"] + shader_arg, timeout=120)
+    sy_mem_info, _, _ = run(["info", sy_mem_path])
+    mam = re.search(r"Memory: total ([0-9.]+) KB", sy_mem_info)
+    mbl = re.search(r"budgetLim=(\d+)", sy_mem_out); mst = re.search(r"status=([a-z_]+)", sy_mem_out)
+    check(mam and float(mam.group(1)) * 1024.0 <= 0.01 * 1024.0 * 1024.0 * 1.03 and mbl and int(mbl.group(1)) > 0
+          and mst and mst.group(1) == "bounded_heuristic" and "algorithm: symbol" in sy_mem_info,
+          "symbol: hard memory budget enforced with budget-limited leaves and bounded-heuristic status",
+          f"core={mam.group(1) if mam else '?'} KB <= 10.24 KB, budget-limited={mbl.group(1) if mbl else '?'}")
+    # Max node count constraint
+    sy_nodes_path = os.path.join(synth_dir, "symbol_nodes.sdfc")
+    sy_nodes_out, _, _ = run(["compress", "--input", sy_objs["high_curvature_torus"], "--output", sy_nodes_path]
+                             + sy_common + ["--symbol-max-nodes", "40"] + shader_arg, timeout=120)
+    sy_nodes_info, _, _ = run(["info", sy_nodes_path])
+    mnn = re.search(r"octree nodes: (\d+)", sy_nodes_info); mnb = re.search(r"budgetLim=(\d+)", sy_nodes_out)
+    check(mnn and int(mnn.group(1)) <= 40 and mnb and int(mnb.group(1)) > 0,
+          "symbol: maximum node-count constraint enforced with budget-limited leaves",
+          f"nodes={mnn.group(1) if mnn else '?'} <= 40, budget-limited={mnb.group(1) if mnb else '?'}")
+    # Quantization precision (8 vs 32 bit)
+    sy_q = {}; syq_ok = True
+    for bits in (8, 32):
+        qp = os.path.join(synth_dir, f"symbol_sphere_q{bits}.sdfc")
+        qo, _, _ = run(["compress", "--input", sy_objs["smooth_sphere"], "--output", qp]
+                       + sy_common + ["--symbol-quant-bits", str(bits), "--symbol-target", "0.012", "--target", "0.012"] + shader_arg, timeout=120)
+        qi, _, _ = run(["info", qp])
+        ms = re.search(r"Field payload: stored ([0-9.]+) KB", qi)
+        if ms: sy_q[bits] = float(ms.group(1))
+        if f"{bits}-bit quant" not in qi or "measured thresholds SATISFIED" not in qo:
+            syq_ok = False
+    check(syq_ok and 8 in sy_q and 32 in sy_q and sy_q[8] < sy_q[32],
+          "symbol: 8-bit vs 32-bit quantization changes payload while preserving validity",
+          f"8-bit stored {sy_q.get(8, 0):.2f} KB < 32-bit {sy_q.get(32, 0):.2f} KB")
+    # Determinism, raw disk representation, and zlib disk/runtime separation
+    sy_raw1 = os.path.join(synth_dir, "symbol_raw1.sdfc"); sy_raw2 = os.path.join(synth_dir, "symbol_raw2.sdfc")
+    sraw1, _, _ = run(["compress", "--input", sy_objs["repeated_row"], "--output", sy_raw1]
+                      + sy_common + ["--symbol-entropy", "raw"] + shader_arg, timeout=120)
+    sraw2, _, _ = run(["compress", "--input", sy_objs["repeated_row"], "--output", sy_raw2]
+                      + sy_common + ["--symbol-entropy", "raw"] + shader_arg, timeout=120)
+    try:
+        rsec1 = read_sdfc_sections(sy_raw1); rsec2 = read_sdfc_sections(sy_raw2)
+        det_ok = rsec1["FLDD"] == rsec2["FLDD"] and rsec1["OCTR"] == rsec2["OCTR"]
+        ri_raw, _, _ = run(["info", sy_raw1])
+        mraw = re.search(r"Field payload: stored ([0-9.]+) KB, runtime ([0-9.]+) KB", ri_raw)
+        ri_zlib, _, _ = run(["info", sy_assets["repeated_row"]])
+        mz = re.search(r"Field payload: stored ([0-9.]+) KB, runtime ([0-9.]+) KB", ri_zlib)
+        check(det_ok and "algorithm: symbol" in ri_raw,
+              "symbol: dictionary learning and encoding are deterministic (byte-identical FLDD/OCTREE)")
+        check(mraw and mz and abs(float(mraw.group(1)) - float(mraw.group(2))) < 1e-3
+              and float(mz.group(1)) < float(mz.group(2))
+              and abs(float(mraw.group(2)) - float(mz.group(2))) < 0.1,
+              "symbol: raw vs zlib disk entropy mode separates on-disk bytes from inflated runtime words",
+              f"raw stored={mraw.group(1) if mraw else '?'} KB, zlib stored={mz.group(1) if mz else '?'} KB, runtime={mz.group(2) if mz else '?'} KB")
+    except Exception as e:
+        check(False, "symbol: determinism and entropy disk/runtime tests", str(e)[:160])
+    # Empty/single/capacity dictionary and component toggles (mixed representations)
+    def sy_small(args_extra, tag):
+        op = os.path.join(synth_dir, f"symbol_cfg_{tag}.sdfc")
+        oo, _, _ = run(["compress", "--input", sy_objs["smooth_sphere"], "--output", op]
+                       + sy_common + args_extra + shader_arg, timeout=120)
+        ii, _, _ = run(["info", op])
+        return oo, ii, op
+    o0, i0, _ = sy_small(["--symbol-max-symbols", "0"], "empty")
+    p0 = parse_symbol_fldd(read_sdfc_sections(_ if False else os.path.join(synth_dir, "symbol_cfg_empty.sdfc")), len(parse_octree_asset(os.path.join(synth_dir, "symbol_cfg_empty.sdfc"))[5]))
+    o1, i1, _ = sy_small(["--symbol-max-symbols", "1"], "one")
+    p1 = parse_symbol_fldd(read_sdfc_sections(os.path.join(synth_dir, "symbol_cfg_one.sdfc")), len(parse_octree_asset(os.path.join(synth_dir, "symbol_cfg_one.sdfc"))[5]))
+    o4, i4, _ = sy_small(["--symbol-max-symbols", "4"], "four")
+    p4 = parse_symbol_fldd(read_sdfc_sections(os.path.join(synth_dir, "symbol_cfg_four.sdfc")), len(parse_octree_asset(os.path.join(synth_dir, "symbol_cfg_four.sdfc"))[5]))
+    check(p0["etype"] == 7 and len(p0["dicts"]) == 0 and len(p1["dicts"]) <= 1 and len(p1["dicts"]) >= 1
+          and len(p4["dicts"]) <= 4 and len(p4["dicts"]) >= 1 and "algorithm: symbol" in i0
+          and "measured thresholds SATISFIED" in o1 and "measured thresholds SATISFIED" in o4,
+          "symbol: empty, single-symbol and maximum-capacity dictionaries create valid assets",
+          f"entries empty={len(p0['dicts'])}, single={len(p1['dicts'])}, capacity4={len(p4['dicts'])}")
+    ores, ires, presp = sy_small(["--no-symbol-residuals"], "nores")
+    ocos, icos, pcos = sy_small(["--no-symbol-cosine-family"], "nocos")
+    oblk, iblk, pblk = sy_small(["--no-symbol-block-family"], "noblk")
+    onog, inog, pnog = sy_small(["--no-symbol-global"], "noglobal")
+    res_p = parse_symbol_fldd(read_sdfc_sections(presp), len(parse_octree_asset(presp)[5]))
+    cos_p = parse_symbol_fldd(read_sdfc_sections(pcos), len(parse_octree_asset(pcos)[5]))
+    blk_p = parse_symbol_fldd(read_sdfc_sections(pblk), len(parse_octree_asset(pblk)[5]))
+    nog_p = parse_symbol_fldd(read_sdfc_sections(pnog), len(parse_octree_asset(pnog)[5]))
+    check(all(d["residualLayers"] == 0 and d["residualKind"] == 0 for d in res_p["descs"])
+          and all(d["family"] == 0 for d in cos_p["dicts"]) and len(cos_p["dicts"]) > 0
+          and all(d["family"] == 1 for d in blk_p["dicts"]) and len(blk_p["dicts"]) > 0
+          and all(d["kind"] != 0 for d in blk_p["descs"]) and "status=disabled" in inog,
+          "symbol: mixed-representation toggles disable residuals/cosine/block/global optimization independently",
+          f"residual-free nodes=({len(res_p['descs'])}), cosine-only entries={len(cos_p['dicts'])}, block-only entries={len(blk_p['dicts'])}")
+    # Serialization version compatibility and malformed symbol payload rejection
+    try:
+        raw_sym = bytes(open(sy_raw1, "rb").read())
+        v13 = strip_meta_tail(raw_sym, strip_symbol=True, strip_selfopt=False, new_minor=3)
+        v12 = strip_meta_tail(raw_sym, strip_selfopt=True, new_minor=2)
+        v11 = strip_meta_tail(raw_sym, strip_selfopt=True, strip_recursive=True, new_minor=1)
+        p13 = os.path.join(synth_dir, "symbol_v13.sdfc"); open(p13, "wb").write(v13)
+        p12 = os.path.join(synth_dir, "symbol_v12.sdfc"); open(p12, "wb").write(v12)
+        p11 = os.path.join(synth_dir, "symbol_v11.sdfc"); open(p11, "wb").write(v11)
+        o13, r13, _ = run(["info", p13], expect_ok=False)
+        o12, r12, _ = run(["info", p12], expect_ok=False)
+        o11, r11, _ = run(["info", p11], expect_ok=False)
+        compat_ok = r13 == 0 and "loaded SDFC v65539" in o13 and "algorithm: symbol" in o13 \
+                    and r12 == 0 and "loaded SDFC v65538" in o12 and "algorithm: symbol" in o12 \
+                    and r11 == 0 and "loaded SDFC v65537" in o11 and "algorithm: symbol" in o11
+        # locate FLDD raw payload for targeted corruption tests
+        sy_raw_asset = os.path.join(synth_dir, "symbol_good_raw.sdfc")
+        run(["compress", "--input", sy_objs["smooth_sphere"], "--output", sy_raw_asset]
+            + sy_common + ["--symbol-entropy", "raw"] + shader_arg, timeout=120)
+        raw_good = bytes(open(sy_raw_asset, "rb").read())
+        gsecs = read_sdfc_sections(sy_raw_asset)
+        _, _, _, _, _, gnodes, _ = parse_octree_asset(sy_raw_asset)
+        gfldd = parse_symbol_fldd(gsecs, len(gnodes))
+        hdr_file, pay_off, ghdr = symbol_fldd_layout(raw_good, len(gnodes))
+        dict_base_file = pay_off + (ghdr[2] - 16) * 4
+        desc_base_file = pay_off + (ghdr[1] - 16) * 4
+        sym_node_idx = next((i for i, d in enumerate(gfldd["descs"]) if d["kind"] in (0, 1)), -1)
+        def crc_fix(b):
+            struct.pack_into("<I", b, 12, zlib.crc32(bytes(b[20:])) & 0xFFFFFFFF)
+            return b
+        bad_cases = []
+        b = bytearray(raw_good); struct.pack_into("<I", b, hdr_file + 12, 9999); bad_cases.append(("header_count", crc_fix(b), "invalid symbol FLDD payload"))
+        b = bytearray(raw_good); b[desc_base_file] = 99; bad_cases.append(("desc_kind", crc_fix(b), "invalid symbol FLDD payload"))
+        b = bytearray(raw_good); struct.pack_into("<I", b, desc_base_file + 20, 0); bad_cases.append(("desc_step", crc_fix(b), "invalid symbol FLDD payload"))
+        b = bytearray(raw_good); b[dict_base_file] = 7; bad_cases.append(("dict_family", crc_fix(b), "invalid symbol FLDD payload"))
+        if sym_node_idx >= 0:
+            b = bytearray(raw_good)
+            off_sym = desc_base_file + sym_node_idx * 48 + 4
+            struct.pack_into("<H", b, off_sym, 0x7FFF)
+            bad_cases.append(("symbol_index", crc_fix(b), "invalid symbol FLDD payload"))
+        b = bytearray(raw_good); b[len(b) // 2] ^= 0x55
+        bad_cases.append(("crc", b, "checksum"))
+        bad_ok = True; bad_detail = []
+        for tag, data, needle in bad_cases:
+            bp = os.path.join(synth_dir, f"symbol_bad_{tag}.sdfc"); open(bp, "wb").write(data)
+            bo, brc, _ = run(["info", bp], expect_ok=False)
+            if brc == 0 or needle.lower() not in bo.lower():
+                bad_ok = False; bad_detail.append(f"{tag}:rc{brc}")
+        check(compat_ok and bad_ok,
+              "symbol: v1.3/v1.2/v1.1 assets load compatibly and malformed dictionary/descriptor/CRC payloads are rejected descriptively",
+              "; ".join(bad_detail) if bad_detail else f"{len(bad_cases)} corruption cases rejected")
+
+    except Exception as e:
+        check(False, "symbol: serialization compatibility and corruption validation", str(e)[:200])
 
     # ------------------------------------------------------------------ 12. Interactive editor smoke test
     if os.environ.get("DISPLAY"):

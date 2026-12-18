@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of nine representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of ten representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime:
 
 * `hybrid` — analytical CSG expression graph + adaptive octree shared-vertex trilinear residuals
@@ -64,6 +64,22 @@ container and evaluated by the same GPU runtime:
   stepping with finest near-hit fallback. Implemented in `src/compression/SelfOptimizingBuilder.*`
   and `shaders/common/self_opt_field.glsl`; payload is `FLDD` evaluator type 6 (16-word header,
   10-word type-tagged descriptors, deduplicated quantized coefficient pool) plus v1.3 metadata.
+* `symbol` — JPEG-inspired learned SDF symbol dictionary: deterministic multi-scale normalized patch
+  extraction and farthest-first $K$-means with adaptive splits train a shared codebook containing
+  both reconstructed 4³ block symbols and sparse 3³ tensor-cosine transform-domain symbols. Regions
+  reference shared symbols via compact descriptors with signed-axis-permutation transforms,
+  gradient-aligned continuous quaternion rotation, analytic + local-search offset, quantized amplitude,
+  optional sparse 4³ DCT-II progressive residual layers (64-bit mode mask, up to 64 coefficients/1–3
+  layers), and mixed local 4³ block, quadratic, constant/root coarse-block (8³ tight-memory / 16³
+  normal) fallbacks. A configurable weighted objective and five presets drive selection; bounded
+  global optimization performs adaptive splitting, near-duplicate merging, unused-symbol pruning,
+  frequency ordering and bounded leaf reassignment. Absolute regional models replace coarse regions
+  at higher LOD with smooth product-octant spatial blending and forced fine-field temporal transition
+  mixing; certified and empirical bounds are separate with conservative Lipschitz-aware stepping and
+  finest/full-quality near-hit fallback. Implemented in `src/compression/SymbolBuilder.*` and
+  `shaders/common/symbol_field.glsl`; payload is `FLDD` evaluator type 7 (16-word header, 12-word
+  descriptors, 8-word dictionary entries, shared packed coefficient pool) plus v1.4 metadata. Disk
+  payloads support raw and zlib entropy modes; zlib is inflated once into random-access runtime words.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -77,7 +93,8 @@ container and evaluated by the same GPU runtime:
 
 Algorithm payloads are packed into a single GPU word buffer (`FLDD` chunk) with a 16-word header;
 the raymarch, field-query and validation shaders branch on the evaluator type (`common/alg_field.glsl`
-for grid/brick/wavelet fields; `common/recursive_field.glsl` for evaluator type 5 recursive models).
+for grid/brick/wavelet fields; `common/recursive_field.glsl` for type 5 recursive models;
+`common/self_opt_field.glsl` for type 6; `common/symbol_field.glsl` for type 7 symbol dictionaries).
 Validation, LOD selection, picking, debug modes, serialization CRC/versioning, and reports work
 uniformly across algorithms. `sdfc compare` compresses every algorithm with shared reference data,
 writes per-algorithm assets/JSON/renders/difference maps and a Markdown benchmark; the interactive
@@ -239,6 +256,61 @@ Field: `D_k(p) = base(p) + Σ_{path nodes depth <= lodDepth[k]} C_d(p)`.
   frequency, certified vs empirical bounds, fallback, candidate/Pareto count, sharing/transforms,
   optimization decisions, estimated evaluation cost and per-region memory.
 
+## Symbol dictionary architecture (`SymbolBuilder` + `symbol_field.glsl`)
+
+* **Patch extraction and dictionary learning:** reference SDF patches are sampled at octree scales
+  (default depths 2–5) as normalized 4×4×4 values, filtered to near-surface cells, clipped to a
+  bounded normalized range and centered at the local zero plane using mean/gradient translation.
+  Patches are capped deterministically and clustered with farthest-first initialization, surface-aware
+  distance weights, plain-mean centroid updates, deterministic load-balanced tie-breaking and adaptive
+  cluster splitting (recording split count). Each cluster yields both a quantized 4³ block entry
+  (Approach A) and an energy-selected sparse 3×3×3 cosine entry (Approach B); quantized templates are
+  deduplicated/merged (exact, plus configurable near-duplicate tolerance during global optimization).
+  Spectral analysis modulates cosine coefficient budget; symmetry/repetition detection tolerance is
+  wired into metadata; no bunny-specific patterns are hardcoded.
+* **Region matching and objective:** each node samples a 4³ lattice, interior 3³ evaluation points and
+  7 gradient probes. Rotation-invariant descriptors prefilter dictionary entries; all 48 signed
+  axis-permutation transforms are tested with gradient-aligned quaternion rotation, analytic
+  zero-plane translation offset and local offset refinement, quantized amplitudes, and amplitude-
+  compensated weighted least squares. Candidates include symbol-only, symbol+progressive sparse 4³
+  DCT residual layers (best base symbol, up to 3 layers truncated by importance-selected mask modes),
+  local 4³ block fallback, quadratic polynomial fallback, and root coarse block fallback (8³ or16³
+  depending on memory budget; chosen by lowest error at root to stabilize LOD0/transitions). Each
+  candidate is evaluated for world max/RMS error, boundary error, normal/gradient probe deviation,
+  exact serialized bytes (including amortized dictionary entry cost) and estimated GPU evaluation cost;
+  the objective weights geometric error, storage, evaluation cost and boundary penalty with presets.
+  Hard budgets cover memory, node count, evaluation cost, fit time and optimization time; failure to
+  expand marks budget/depth-limited leaves and deterministic `bounded_heuristic` status.
+* **Global dictionary optimization:** after construction, usage counts drive near-duplicate merging
+  (remapping node symbol references), unused-symbol pruning, frequency-descending ordering, and a
+  bounded reassignment pass that resamples leaf regions and compares alternative dictionary/fallback
+  models including amortized dictionary cost. Status (`bounded_greedy`, `bounded_heuristic`,
+  `budget_limited`, `disabled`) and split/prune/merge/reassign counters are stored in metadata.
+* **Bounds and ray safety:** every family derives a derivative/Lipschitz bound (finite differences for
+  blocks; frequency-weighted mask sums for cosine symbols; DCT derivative bounds for sparse residuals;
+  analytic quadratic bounds; root/local block slopes) plus empirical error and a Lipschitz+covering
+  certified bound; classification uses the covering margin so zero-crossing cells are never classified.
+  The descriptor packs an FP16 field-Lipschitz estimate; ray marching uses certified bounds when
+  usable, otherwise empirical margins with explicit fallback flags and finest/full-quality near-hit
+  fallback. `FLDD` type 7 validation checks header layout, dictionary families/counts/masks, descriptor
+  kinds/flags/transforms/quaternion normalization, coefficient ranges, residual masks, bounds, node
+  count/parents and expression consistency.
+* **Hierarchy/LOD:** each node stores an absolute normalized local model (not an additive child
+  residual): higher LODs replace coarse regional models with deeper active models. Spatial product-
+  octant smoothstep blending near midplanes provides cross-depth continuity, and temporal transitions
+  linearly mix the coarse node field with the forced fine-field subtree at the first fractional
+  activation boundary. LOD depth cutoffs are filled from the finer depths backward (e.g. 0,3,4,5,6 for
+  maxDepth 6 / 5 LODs) so quality improves monotonically across LODs; evaluation `terms` 0/1/2
+  truncates residual layers/poly fallback independently of geometric LOD.
+* **Editor/debug:** algorithm selector/comparison includes `symbol`; controls cover dictionary size,
+  patches/depths, iterations, shortlist, coefficients, residual terms/layers, quantization, budgets,
+  merge tolerance, entropy mode (raw/zlib), objective preset/weights, family/fallback/global toggles
+  and LOD; per-region inspection shows model kind, dictionary entry metadata/usage/mask, transform/
+  quaternion/offset/amplitude, residual layers/step, bounds/errors, decision/shortlist counts and
+  coefficients. Debug modes 23–35 visualize symbol index, frequency, dictionary entry, reconstruction
+  error, original-vs-reconstructed patch, residual magnitude, quantization error, boundaries, reuse,
+  encoded storage, evaluation cost, certified-vs-empirical error and active refinement level.
+
 ## Runtime
 
 ### GPU LOD selection (`lod_select.comp` + `lod_activate.comp`)
@@ -289,14 +361,15 @@ for measured A/B speed-ups.
 
 ## Debug visualization modes
 
-Implemented in `raymarch.comp` (22 modes): normal shading, analytical base-only surface (recursive/
-self-optimizing root model), octree wireframe overlay, octree depth palette, LOD palette, per-region
-empirical approximation error heatmap, residual/correction magnitude, primitive/coefficient count,
-screen-space error, symmetry/repetition visualization, reference-vs-compressed signed difference
-(embedded/supplied reference grid), LOD transition highlight, selected representation family,
-parent vs child contribution, local spectral/wavelet distribution, certified vs empirical bounds,
-fallback/ray-safety highlight, candidate/Pareto count, shared/transform reuse, hierarchy optimization
-decision, estimated evaluation cost, and per-region memory usage.
+Implemented in `raymarch.comp` (35 modes): modes 1–22 cover normal shading, LOD0/root surface,
+wireframe/depth/LOD palettes, empirical error, residual/correction magnitude, coefficient counts,
+screen-space error, symmetry/repetition, reference-vs-compressed difference, LOD transition, model
+family, parent/child contribution, local spectral/wavelet distribution, certified vs empirical bounds,
+fallback/ray-safety, candidate/Pareto count, shared/transform reuse, hierarchy optimization decision,
+evaluation cost and per-region memory; symbol-specific modes 23–35 cover symbol index, frequency,
+dictionary entry visualization, reconstruction error, original-vs-reconstructed patch indicator,
+residual magnitude, quantization error, symbol boundaries, dictionary reuse, encoded storage,
+evaluation cost, certified vs empirical bounds and active refinement level.
 
 ## Interactive editor
 
@@ -324,13 +397,18 @@ transitions + ray-march stability, evaluation LOD independence and file roundtri
 
 * Hybrid conservative bounds are sampled maxima with margin, not a proof; recursive non-expression
   models store a valid Lipschitz+covering upper bound (expression root is empirical-only), but
-  accumulated path Lipschitz constants make it loose. The threshold report explicitly flags when the
-  conservative refinement target is not met and never conflates empirical and certified bounds.
-* Recursive and self-optimizing construction run on CPU over the cached GPU reference grid; near-
-  midplane smooth blending, conservative Lipschitz stepping and near-hit finest fallback make their
-  rendering slower than hybrid/wavelet on the integrated test GPU (traversal/evaluation counts and
-  estimated bandwidth are reported by compare). Self-optimizing certified bounds are valid but loose,
-  and its shared-template reuse is exact/canonical-equality based (no lossy approximation sharing).
+  accumulated path Lipschitz constants make it loose. Symbol-dictionary certified bounds are likewise
+  valid but very loose due to covering radii and accumulated derivative bounds. The threshold report
+  explicitly flags when the conservative refinement target is not met and never conflates empirical
+  and certified bounds.
+* Recursive, self-optimizing and symbol-dictionary construction run on CPU over the cached GPU
+  reference grid; near-midplane smooth blending, conservative Lipschitz stepping and near-hit finest
+  fallback make their rendering slower than hybrid/wavelet on the integrated test GPU (traversal/
+  evaluation counts and estimated bandwidth are reported by compare). Symbol rendering is the slowest
+  measured due to multi-family dispatch, 4³ residual/DCT evaluation and near-hit fallback. Certified
+  bounds are loose; dictionary sharing/merging is exact or tolerance-based duplicate matching, and
+  the root coarse-block fallback (16³, or 8³ under tight memory) adds ~8 KB to ensure stable LOD0
+  and temporal transitions.
 * Topology metrics depend on the 48³ occupancy sampling; very thin disconnected regions below that
   scale may be misclassified.
 * Repetition detection is reported in metadata; folded one-sided storage is implemented for

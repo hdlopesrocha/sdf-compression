@@ -20,6 +20,7 @@ const char* algorithmName(CompressionAlgorithm a) {
         case CompressionAlgorithm::Deflate16: return "deflate16";
         case CompressionAlgorithm::Recursive: return "recursive";
         case CompressionAlgorithm::SelfOptimizing: return "self_optimizing";
+        case CompressionAlgorithm::Symbol: return "symbol";
         default: return "unknown";
     }
 }
@@ -44,6 +45,8 @@ const char* algorithmDescription(CompressionAlgorithm a) {
             return "Recursive parent-predicted hierarchical SDF: per-region compact local polynomial/spectral/classification approximations, children store quantized corrections relative to parent, smooth hierarchical blending, certified conservative classification and explicit empirical/certified error bounds";
         case CompressionAlgorithm::SelfOptimizing:
             return "Self-optimizing hierarchical SDF: automatic per-region mathematical function discovery (analytic primitives, composed analytical functions, linear/quadratic, local spectral, wavelet/trilinear cells, parent-predicted residuals), rate-distortion/Pareto selection, bounded global hierarchy optimization, shared/symmetry reuse, certified vs empirical bounds and GPU compact type-tagged evaluation";
+        case CompressionAlgorithm::Symbol:
+            return "JPEG-inspired learned SDF symbol dictionary: automatically discovers reusable normalized local SDF patterns (reconstructed 4^3 blocks and sparse 3D cosine coefficients), encodes octree regions as symbol references with signed-axis-permutation rotations/reflections, offsets, amplitude scaling and optional progressive residual layers, with local block/polynomial fallbacks and global dictionary pruning/merging/reassignment";
         default: return "";
     }
 }
@@ -60,6 +63,7 @@ bool parseAlgorithm(const std::string& name, CompressionAlgorithm& out) {
     if (n == "deflate16" || n == "deflate" || n == "zlib" || n == "zlib16") { out = CompressionAlgorithm::Deflate16; return true; }
     if (n == "recursive" || n == "parent_predicted" || n == "parent-predicted" || n == "rec") { out = CompressionAlgorithm::Recursive; return true; }
     if (n == "self_optimizing" || n == "self-optimizing" || n == "selfopt" || n == "self_opt" || n == "self") { out = CompressionAlgorithm::SelfOptimizing; return true; }
+    if (n == "symbol" || n == "symbols" || n == "dictionary" || n == "codebook" || n == "sym") { out = CompressionAlgorithm::Symbol; return true; }
     return false;
 }
 
@@ -72,6 +76,7 @@ int algorithmEvaluatorType(CompressionAlgorithm a) {
         case CompressionAlgorithm::Wavelet: return 4;
         case CompressionAlgorithm::Recursive: return 5;
         case CompressionAlgorithm::SelfOptimizing: return 6;
+        case CompressionAlgorithm::Symbol: return 7;
         default: return 0;
     }
 }

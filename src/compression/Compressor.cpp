@@ -3,6 +3,7 @@
 #include "Algorithms.hpp"
 #include "RecursiveBuilder.hpp"
 #include "SelfOptimizingBuilder.hpp"
+#include "SymbolBuilder.hpp"
 #include "../core/Util.hpp"
 #include <cmath>
 #include <algorithm>
@@ -119,7 +120,8 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         bool isAnalytical = cfg.algorithm == CompressionAlgorithm::Analytical;
         bool isRecursive = cfg.algorithm == CompressionAlgorithm::Recursive;
         bool isSelfOpt = cfg.algorithm == CompressionAlgorithm::SelfOptimizing;
-        bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt;
+        bool isSymbol = cfg.algorithm == CompressionAlgorithm::Symbol;
+        bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt && !isSymbol;
 
         SpectralInfo spectralInfo;
         SymmetryInfo symInfo;
@@ -128,13 +130,14 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         AlgorithmData algData;
         RecursiveBuildResult recursiveResult;
         SelfOptimizingBuildResult selfOptResult;
+        SymbolBuildResult symbolResult;
         int maxDepthReached = 0;
         double specTime = 0.0, symTime = 0.0, primTime = 0.0;
         double octAnalyzeTime = 0.0, octFitTime = 0.0, octBoundsTime = 0.0;
         double algBuildTime = 0.0;
 
         if (!isGridAlg) {
-            if (isHybrid || isRecursive || isSelfOpt) {
+            if (isHybrid || isRecursive || isSelfOpt || isSymbol) {
                 // 3. Spectral analysis (optional; reused by recursive/self-optimizing model selection)
                 double tSpec0 = nowSeconds();
                 spectralInfo = spectral.analyze(ref, cfg);
@@ -143,11 +146,12 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                     out.stageLog.push_back(fmt("Spectral analysis (N=%d): centroid %.3f, high-freq ratio %.3f, anisotropy %.2f, wavelet detail %.4g (%.3fs)",
                         spectralInfo.gridSize, spectralInfo.spectralCentroid, spectralInfo.highFreqRatio, spectralInfo.anisotropy, spectralInfo.meanDetailScore, specTime));
             }
-            if (isHybrid || isSelfOpt) {
+            if (isHybrid || isSelfOpt || isSymbol) {
                 // 4. Symmetry / repetition detection
                 double tSym0 = nowSeconds();
                 CompressionConfig symCfg = cfg;
                 if (isSelfOpt) symCfg.symmetryThreshold = cfg.selfOptSymmetryTolerance;
+                if (isSymbol) symCfg.symmetryThreshold = cfg.symbolSymmetryTolerance;
                 symInfo = symmetry.detect(ref, symCfg);
                 symTime = nowSeconds() - tSym0;
                 if (isHybrid && symInfo.enabled && symInfo.reflection) {
@@ -182,6 +186,11 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                 } else {
                     primTime = 0.0;
                 }
+            } else if (isSymbol) {
+                // Symbol dictionary compression discovers its own codebook from the reference
+                // grid and does not need the analytical primitive expression graph.
+                expr.clear();
+                primTime = 0.0;
             } else {
                 if (cfg.automaticPrimitiveDiscovery) {
                     primRes = discovery.run(ref, cfg, nullptr);
@@ -202,7 +211,27 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                 expr = primRes.expr;
             }
 
-            if (isSelfOpt) {
+            if (isSymbol) {
+                if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
+                std::string serr;
+                double tsym0 = nowSeconds();
+                if (!buildSymbolAlgorithm(ref, cfg, symInfo, spectralInfo, symbolResult, &serr)) {
+                    out.error = "Symbol dictionary compression failed: " + serr;
+                    ref.destroy();
+                    return false;
+                }
+                algBuildTime = nowSeconds() - tsym0;
+                octAnalyzeTime = symbolResult.fitTimeSec;
+                octFitTime = symbolResult.fitTimeSec;
+                for (auto& l : symbolResult.log) out.stageLog.push_back(l);
+                octTree = std::move(symbolResult.tree);
+                algData = std::move(symbolResult.alg);
+                expr.clear();
+                maxDepthReached = 0;
+                for (const auto& n : octTree.nodes) maxDepthReached = std::max(maxDepthReached, n.depth);
+                out.stageLog.push_back(fmt("Symbol dictionary built in %.3fs total (fit %.3fs, optimize %.3fs, status %s)",
+                    nowSeconds() - tsym0, symbolResult.fitTimeSec, symbolResult.optimizeTimeSec, symbolResult.globalStatus.c_str()));
+            } else if (isSelfOpt) {
                 if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
                 SelfOptimizingBuildResult soRes;
                 std::string serr;
@@ -508,7 +537,49 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         m.residualBytes = a.octree.residuals.size() * (a.meta.halfResidualsEnabled ? 16 : 32);
         m.expressionBytes = a.expr.defs.size() * 40 + a.expr.insts.size() * 76 + a.expr.ops.size() * 16;
         m.octreeBytes = a.octree.nodes.size() * 52 + (uint64_t)a.octree.nodes.size() * (uint64_t)a.maxLods * 6;
-        if (isSelfOpt) {
+        if (isSymbol) {
+            m.residualBytes = 0;
+            m.residualRecordCount = 0;
+            m.fieldGridDim = 0;
+            m.storedFieldBytes = algData.storedFieldBytes;
+            m.runtimeFieldBytes = algData.runtimeFieldBytes;
+            m.symbolDictBytes = symbolResult.dictBytes;
+            m.symbolCoeffBytes = symbolResult.coeffBytes;
+            m.symbolDescriptorCount = symbolResult.descriptorCount;
+            m.symbolPatchCount = symbolResult.patchCount;
+            m.symbolCandidateEvals = symbolResult.candidateEvals;
+            m.symbolBlockSymbols = symbolResult.blockSymbols;
+            m.symbolCosineSymbols = symbolResult.cosineSymbols;
+            m.symbolBlockNodes = symbolResult.blockNodes;
+            m.symbolCosineNodes = symbolResult.cosineNodes;
+            m.symbolResidualNodes = symbolResult.residualNodes;
+            m.symbolFallbackBlockNodes = symbolResult.fallbackBlockNodes;
+            m.symbolFallbackPolyNodes = symbolResult.fallbackPolyNodes;
+            m.symbolLeafNodes = symbolResult.leafNodes;
+            m.symbolSubdividedNodes = symbolResult.subdividedNodes;
+            m.symbolDepthLimited = symbolResult.depthLimited;
+            m.symbolBudgetLimited = symbolResult.budgetLimited;
+            m.symbolClassifiedLeaves = symbolResult.classifiedLeaves;
+            m.symbolBoundCertifiedNodes = symbolResult.boundCertifiedNodes;
+            m.symbolBoundEmpiricalNodes = symbolResult.boundEmpiricalNodes;
+            m.symbolPrunedSymbols = symbolResult.prunedSymbols;
+            m.symbolMergedSymbols = symbolResult.mergedSymbols;
+            m.symbolReassignedNodes = symbolResult.reassignedNodes;
+            m.symbolSplitSymbols = symbolResult.splitSymbols;
+            m.symbolResidualLayer1 = symbolResult.residualLayer1;
+            m.symbolResidualLayer2 = symbolResult.residualLayer2;
+            m.symbolResidualLayer3 = symbolResult.residualLayer3;
+            m.symbolFitTimeSec = symbolResult.fitTimeSec;
+            m.symbolOptimizeTimeSec = symbolResult.optimizeTimeSec;
+            m.symbolBlendDelta = symbolResult.blendDelta;
+            m.symbolEntropyBits = symbolResult.entropyBits;
+            m.symbolQuantBits = symbolResult.quantBits;
+            m.symbolOptimizationStatus = symbolResult.globalStatus;
+            m.symbolGlobalOptimized = symbolResult.globalOptimized;
+            m.symbolBudgetExhausted = symbolResult.budgetExhausted;
+            m.expressionBytes = 0;
+            m.totalCompressedBytes = 1024 + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
+        } else if (isSelfOpt) {
             m.residualBytes = 0;
             m.residualRecordCount = 0;
             m.fieldGridDim = 0;

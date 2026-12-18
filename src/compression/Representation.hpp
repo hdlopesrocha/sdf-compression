@@ -123,7 +123,17 @@ enum NodeExplanation : int32_t {
     ExplainSelfWavelet = 26,
     ExplainSelfComposed = 27,
     ExplainSelfMirrorSkipped = 28,
-    ExplainSelfBudgetLimited = 29
+    ExplainSelfBudgetLimited = 29,
+    // Symbol dictionary algorithm model kinds / decisions.
+    ExplainSymbolBase = 30,
+    ExplainSymbolBlock = 30,
+    ExplainSymbolCosine = 31,
+    ExplainSymbolLocalBlock = 32,
+    ExplainSymbolPoly = 33,
+    ExplainSymbolResidual = 34,
+    ExplainSymbolSubdivided = 35,
+    ExplainSymbolBudgetLimited = 36,
+    ExplainSymbolDepthLimited = 37
 };
 
 struct OctreeNode {
@@ -190,7 +200,7 @@ struct SpectralInfo {
 // field payload size used for compression accounting (zlib blob size for Deflate16).
 struct AlgorithmData {
     CompressionAlgorithm algorithm = CompressionAlgorithm::Hybrid;
-    int evaluatorType = 0; // 0 expression/octree (Hybrid or Analytical), 1 grid32, 2 grid16, 3 narrowband, 4 wavelet, 5 recursive
+    int evaluatorType = 0; // 0 expression/octree (Hybrid/Analytical), 1 grid32, 2 grid16, 3 narrowband, 4 wavelet, 5 recursive, 6 self-optimizing, 7 symbol dictionary
     int gridDim = 0;
     Vec3 gridMin{}, gridMax{};
     int bandBlock = 8;
@@ -251,6 +261,89 @@ struct SelfOptNodeInfo {
 bool decodeSelfOptNode(const AlgorithmData& alg, int nodeIndex, SelfOptNodeInfo& out);
 bool decodeSelfOptCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out);
 const char* selfOptModelTypeName(int type);
+
+// Symbol dictionary FLDD (evaluator type 7) families, flags and decoded descriptors.
+enum SymbolModelKind : int32_t {
+    SymbolModelDictBlock = 0,
+    SymbolModelDictCosine = 1,
+    SymbolModelLocalBlock = 2,
+    SymbolModelPoly = 3,
+    SymbolModelRootBlock = 4
+};
+enum SymbolResidualKind : int32_t {
+    SymbolResidualNone = 0,
+    SymbolResidualCosine = 1
+};
+enum SymbolModelFlags : uint32_t {
+    SymbolFlagClassOutside = 1u << 0,
+    SymbolFlagClassInside = 1u << 1,
+    SymbolFlagCertifiedClass = 1u << 2,
+    SymbolFlagCertifiedError = 1u << 3,
+    SymbolFlagEmpiricalOnly = 1u << 4,
+    SymbolFlagTransform = 1u << 5,
+    SymbolFlagFallback = 1u << 6,
+    SymbolFlagMirrorSkipped = 1u << 7
+};
+enum SymbolDecisionCode : int32_t {
+    SymbolDecisionLeaf = 0,
+    SymbolDecisionResidualLeaf = 1,
+    SymbolDecisionLocalBlock = 2,
+    SymbolDecisionPolyFallback = 3,
+    SymbolDecisionSubdivided = 4,
+    SymbolDecisionDepthLimited = 5,
+    SymbolDecisionBudgetLimited = 6,
+    SymbolDecisionErrorLimited = 7
+};
+enum SymbolDictFamily : int32_t {
+    SymbolFamilyBlock = 0,
+    SymbolFamilyCosine = 1
+};
+struct SymbolNodeInfo {
+    int kind = 0;
+    uint32_t flags = 0;
+    int transformId = 0;
+    int residualLayers = 0;
+    int residualKind = 0;
+    int symbolIndex = 0xFFFF;
+    int offsetX = 0, offsetY = 0, offsetZ = 0; // raw int8 values / 127
+    int quatX = 0, quatY = 0, quatZ = 0, quatW = 127; // raw int8 quaternion bytes / 127
+    float amplitude = 1.0f;
+    int coeffWordOffset = 0;
+    int coeffCount = 0;
+    float step = 1.0f;
+    float localLip = 0.0f;
+    float certifiedBound = 0.0f;
+    float empiricalError = 0.0f;
+    float evalCost = 0.0f;
+    float fieldLip = 1.0f;
+    float boundaryError = 0.0f;
+    int candidateCount = 0;
+    int shortlistCount = 0;
+    int decisionCode = 0;
+    int boundType = 0;
+    int quantBits = 16;
+    bool hasValidDescriptor = false;
+};
+struct SymbolDictEntryInfo {
+    int family = 0;
+    uint32_t flags = 0;
+    int coeffWordOffset = 0;
+    int coeffCount = 0;
+    float step = 1.0f;
+    float localLip = 0.0f;
+    uint32_t modeMask = 0;
+    float error = 0.0f;
+    int usageCount = 0;
+    int quantBits = 16;
+    bool hasValidEntry = false;
+};
+bool decodeSymbolNode(const AlgorithmData& alg, int nodeIndex, SymbolNodeInfo& out);
+bool decodeSymbolNodeCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out);
+bool decodeSymbolDictEntry(const AlgorithmData& alg, int dictIndex, SymbolDictEntryInfo& out);
+bool decodeSymbolDictCoefficients(const AlgorithmData& alg, int dictIndex, std::vector<float>& out);
+const char* symbolFamilyName(int family);
+const char* symbolModelKindName(int kind);
+const char* symbolDecisionName(int code);
 
 // Recursive FLDD (evaluator type 5) local model types and per-node flags.
 enum RecursiveModelType : int32_t {
@@ -336,6 +429,26 @@ struct CompressionMetadata {
     std::string selfOptGlobalStatus = "not_run";
     bool selfOptGlobalOptimized = false;
     bool selfOptBudgetExhausted = false;
+    // Symbol dictionary algorithm statistics (format 1.4)
+    uint64_t symbolDictBytes = 0;
+    uint64_t symbolCoeffBytes = 0;
+    uint64_t symbolDescriptorCount = 0;
+    uint64_t symbolPatchCount = 0;
+    uint64_t symbolCandidateEvals = 0;
+    int symbolBlockSymbols = 0, symbolCosineSymbols = 0;
+    int symbolBlockNodes = 0, symbolCosineNodes = 0, symbolResidualNodes = 0;
+    int symbolFallbackBlockNodes = 0, symbolFallbackPolyNodes = 0;
+    int symbolLeafNodes = 0, symbolSubdividedNodes = 0;
+    int symbolDepthLimited = 0, symbolBudgetLimited = 0;
+    int symbolClassifiedLeaves = 0, symbolBoundCertifiedNodes = 0, symbolBoundEmpiricalNodes = 0;
+    int symbolPrunedSymbols = 0, symbolMergedSymbols = 0, symbolReassignedNodes = 0, symbolSplitSymbols = 0;
+    int symbolResidualLayer1 = 0, symbolResidualLayer2 = 0, symbolResidualLayer3 = 0;
+    float symbolFitTimeSec = 0.0f, symbolOptimizeTimeSec = 0.0f;
+    float symbolBlendDelta = 0.0f, symbolEntropyBits = 0.0f;
+    int symbolQuantBits = 0;
+    std::string symbolOptimizationStatus = "not_run";
+    bool symbolGlobalOptimized = false;
+    bool symbolBudgetExhausted = false;
     std::string coordinateSystem = "normalized-y-up";
     ObjectiveWeights weights;
     int maxPrimitivesRequested = 0;

@@ -5,7 +5,7 @@
 | Offset | Type | Field |
 |---:|---|---|
 | 0 | `char[4]` | Magic `"SDFC"` |
-| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010003` = 1.3; v1.1 and v1.2 assets remain readable) |
+| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010004` = 1.4; v1.1–v1.3 assets remain readable) |
 | 8 | `uint32` | Flags (reserved, 0) |
 | 12 | `uint32` | CRC32 (IEEE) of all bytes from offset 20 to EOF |
 | 16 | `uint32` | Section count |
@@ -25,11 +25,11 @@ are rejected. Sections are written in order:
 | `EXPR` | Expression graph | Primitive dictionary definitions (`type, p[8]`), primitive instances (`primDef, foldFlags, invRot 3×3, invTrans, distScale, foldParams[4]`), postfix ops (`op, arg, k`) |
 | `OCTREE` | Octree + residuals | Node count, residual count, max LODs, LOD depths; compact nodes; residual storage flag (FP32/FP16); residual records (8 corner values each) |
 | `BOUNDS` | Error bounds | Per-node per-LOD conservative error bounds (FP32) and measured RMS errors (FP16), flat node-major arrays |
-| `META` | Compression metadata | Source path, preset, coordinate system, objective weights, limits, stage timings, counts, memory sizes & ratios, symmetry/repetition/spectral flags, feasibility notes, threshold report, per-LOD validation report text, stage log lines, progressive flags, algorithm metadata (v1.1), recursive model/quantization/classification statistics (v1.2, 64 bytes) and self-optimizing candidate/model/Pareto/sharing/optimization/bound/spectral-prediction statistics (v1.3, trailing fields) |
+| `META` | Compression metadata | Source path, preset, coordinate system, objective weights, limits, stage timings, counts, memory sizes & ratios, symmetry/repetition/spectral flags, feasibility notes, threshold report, per-LOD validation report text, stage log lines, progressive flags, algorithm metadata (v1.1), recursive model/quantization/classification statistics (v1.2, 64 bytes), self-optimizing candidate/model/Pareto/sharing/optimization/bound/spectral-prediction statistics (v1.3, trailing fields) and symbol-dictionary entries/families/training/matching/fallback/residual/optimization/entropy statistics (v1.4, trailing fields) |
 | `VALID` | Validation metrics | Finest validation metrics record + vector of per-LOD metrics records (geometry, surface, normals, gradient, topology, runtime, threshold flag & report) |
 | `REFSURF` | Optional reference samples | Count + normalized surface samples (`position vec3 + pad`, `normal vec3 + pad`) for independent validation |
 | `REFGRID` | Optional reference grid | Dim, min/max bounds, count + FP32 sampled SDF grid (used by validation and debug mode 11) |
-| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4) and `recursive` (evaluator type 5) and `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
+| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4), `recursive` (evaluator type 5), `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool) and `symbol` (evaluator type 7, 12-word descriptors + 8-word dictionary entries + shared quantized coefficient pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
 | `END!` | End | Empty sentinel section |
 
 ## Compact octree node encoding (52 bytes/node)
@@ -55,9 +55,9 @@ re-validation confirmed accuracy preservation; otherwise the flag stays FP32.
 ## Algorithm field payloads (`FLDD`, format v1.1+)
 
 The `FLDD` chunk header stores the algorithm enum (0 hybrid, 1 analytical, 2 none, 3 uniform16,
-4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing), evaluator type (0 expression/octree,
+4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol), evaluator type (0 expression/octree,
 1 dense FP32, 2 dense FP16, 3 narrow-band bricks, 4 wavelet, 5 recursive parent-predicted tree,
-6 self-optimizing model-discovery tree), grid resolution,
+6 self-optimizing model-discovery tree, 7 symbol dictionary tree), grid resolution,
 grid domain bounds, narrow-band width/block size/bricks-per-axis, wavelet levels/threshold, kept
 brick/detail counts, stored/runtime field bytes, a zlib flag, the total GPU word count, and the
 16-word GPU header. In raw mode the remaining words
@@ -237,6 +237,96 @@ finite nonnegative bounds and certified>=empirical when flagged; total coefficie
 monotone nonzero parent/child relationships within node bounds; and expression presence when an
 expression model is present. Malformed payloads return a descriptive error rather than crashing.
 
+## Symbol dictionary evaluator payload (format v1.4, `FLDD` type 7)
+
+Symbol assets reuse `OCTREE`, `BOUNDS`, optional `EXPR` (empty in normal symbol assets), `VALID`,
+optional reference data and store one `FLDD` type 7 payload. The tree topology and centres are in the
+existing `OCTREE` `GpuNode` array; node descriptors, dictionary entry headers and packed coefficients
+all live in the FLDD word pool (`gAlg`). On disk `FLDD` may be raw or zlib-compressed (`zlibStored`
+flag in the FSEC header): zlib stores the 16-word header separately followed by inflated payload word
+count, blob size and compressed payload bytes; the loader inflates once into GPU words so shaders
+perform random-access indexing without entropy decoding.
+
+Header (16 words at start of `FLDD` GPU words):
+
+| Word | Meaning |
+|---:|---|
+| 0 | evaluator type `7` |
+| 1 | descriptor base word index (`16`) |
+| 2 | dictionary base word index (`16 + 12 * nodeCount`) |
+| 3 | node count (must equal `OCTREE` node count) |
+| 4 | smooth octant blend band half-width `delta` (float bits, local coordinates) |
+| 5 | quantization bits (`8`, `16`, `32`) |
+| 6 | root node index (`0`) |
+| 7 | configured max octree depth |
+| 8 | coefficient base word index (`dictBase + 8 * dictCount`) |
+| 9 | dictionary entry count |
+| 10 | max LODs |
+| 11 | coefficient pool word count (dictionary payload coefficients plus node residual/fallback coefficients starting at `word 8`; dictionary headers precede the pool) |
+| 12 | reserved (0) |
+| 13 | validity class (`1` = Lipschitz-bounded approximate scalar field with separate empirical/certified bounds) |
+| 14–15 | reserved (0) |
+
+Dictionary entry (8 words, at `dictBase + 8*d`):
+
+| Word | Meaning |
+|---:|---|
+| 0 | family bits 0–7: `0` reconstructed normalized 4³ block, `1` sparse 3³ tensor-cosine basis; bits 8–31 flags |
+| 1 | absolute coefficient pool word offset |
+| 2 | coefficient count (`64` for block; `1..27` for cosine equal to popcount(modeMask)) |
+| 3 | quantization step (float bits; FP32 step 1.0) |
+| 4 | local Lipschitz bound (float bits) |
+| 5 | 27-bit cosine mode mask (`mode = i + 3*j + 9*k`, i,j,k=0..2); 0 for block |
+| 6 | intrinsic reconstruction error (float bits) |
+| 7 | usage/frequency count (low 16 bits; normally <60k) |
+
+Block coefficients are normalized physical SDF values / node half-size in xyz lattice order
+`x + 4*(y + 4*z)` for `x,y,z in 0..3`; cosine coefficients are ordered in ascending mode order for
+set mask bits and evaluated with `cos(pi/2*k*(u+1))` tensor products.
+
+Node descriptor (12 words, at `16 + 12*i`):
+
+| Word | Meaning |
+|---:|---|
+| 0 | `kind` bits 0–7 (`0` dict block, `1` dict cosine, `2` local 4³ block fallback, `3` quadratic polynomial fallback, `4` root coarse block fallback) \| `flags` bits 8–15 (bit0 certified outside, bit1 certified inside, bit2 certified classification, bit3 certified error bound, bit4 empirical-only, bit5 transform applied, bit6 fallback, bit7 mirror-skipped/reserved) \| `transformId` bits 16–23 (0..47 signed-axis permutation/reflection) \| `residualLayers` bits 24–27 (0..3) \| `residualKind` bits 28–31 (`0` none, `1` sparse 4³ DCT residual) |
+| 1 | `symbolIndex` bits 0–15 (`0xFFFF` when not dictionary) \| `offsetX` signed byte bits 16–23 \| `offsetY` signed byte bits 24–31 (normalized offset = raw/64, range ±~1.98) |
+| 2 | `offsetZ` signed byte bits 0–7 \| `amplitudeQ8` signed byte bits 8–15 (value = raw/64, positive) \| reserved bits 16–31 |
+| 3 | coefficient pool word offset: `0` if no residual/fallback coefficients; dictionary residual points to 2-word 64-bit DCT mode-mask header followed by coefficient words; local/root/power fallbacks point directly to coefficient words |
+| 4 | coefficient count: dictionary residual `1..64` (number of set mask modes); local block `64`; quadratic `1..10`; root block `512` (8³) or `4096` (16³) |
+| 5 | quantization step (float bits; `1.0` when no coefficients) |
+| 6 | local Lipschitz derivative bound (float bits, world units) |
+| 7 | certified Lipschitz+covering upper bound (float bits) |
+| 8 | empirical max error (float bits) |
+| 9 | estimated GPU evaluation cost (float bits) |
+| 10 | packed meta: bits 0–5 candidate count, bits 6–11 shortlist count, bits 12–14 decision (`0` symbol leaf, `1` symbol+residual leaf, `2` local block fallback, `3` quadratic fallback, `4` subdivided, `5` depth limited, `6` budget limited, `7` error limited), bit 15 bound type (`1` certified), bits 16–31 field Lipschitz as IEEE FP16 bits |
+| 11 | rotation quaternion packed as four signed bytes `qx,qy,qz,qw` (identity `(0,0,0,127)`, normalized on decode; raw sum of squares must be >64) |
+
+Transform evaluation order: local `u = (p - center)/half`; `a = u + offset`; signed-axis permutation
+and sign flip `b = P(transformId) * a`; quaternion rotation `v = q * b * q^-1` (two cross products);
+dictionary symbol `f(v)` (block trilinear or sparse cosine) scaled by `amplitude * half`; sparse
+residual added in node-local `u`: `half * sum_k c_k * psi_m(u)` for active mask modes where `psi` is
+the continuous orthonormal 4-point DCT-II tensor basis (`t=(u+1)*1.5`, basis `alpha_k cos(pi/4*(t+0.5)*k)`,
+`alpha={0.5,0.7071,0.7071,0.7071}`), with coefficient words stored ascending mode order after the
+64-bit mask header (mask word 0 = modes 0–31, word 1 = modes 32–63). Evaluation `terms` 0/1/2 selects
+one-third/two-thirds/all stored coefficients. Root/local block fallbacks evaluate trilinearly directly
+in node local coordinates (identity transform/amplitude); quadratic coefficients are normalized
+`[c0,x,y,z,x²,xy,xz,y²,yz,z²]` multiplied by `half`, truncated by evaluation `terms` 0/1/2 (constant/
+linear/full). No shader recursion is used: traversal is a bounded shared-memory stack with fast
+single-path descent away from midplanes, spatial octant blending near midplanes, and temporal
+coarse/fine forced-fine mixing at the first fractional activation boundary. Evaluation LOD terms and
+reduced-precision half-quantization are independent of geometric LOD. Export `META` v1.4 appends after
+self-optimizing fields: five `uint64` (dictionary bytes, node coefficient bytes, descriptor count,
+patch count, candidate evaluations), 21 `int32` (block/cosine symbol counts, block/cosine/residual
+fallback block/poly node counts, leaf/subdivided/depth-limited/budget-limited/classified/certified/
+empirical counts, pruned/merged/reassigned/split counts, residual layer 1/2/3 counts), four `float`
+(fit time, optimize time, blend delta, entropy bits/node), `int32` quant bits, length-prefixed
+optimization-status string, and two `uint32` flags (global optimized, budget exhausted). Older
+v1.1–v1.3 assets without this tail remain readable. Loader validation for type 7 checks header layout
+and base arithmetic, node count and parent/child bounds, dictionary family/count/mask popcount and
+coefficient ranges, descriptor kind/flags/transform/residual metadata, amplitude signs, quaternion
+norm, mask/count consistency, bounds semantics (certified >= empirical), step finiteness/positivity,
+root block count, coefficient pool bounds, overflow and CRC32/zlib inflate failures.
+
 ## Extensibility
 
 * Add new section tags: older readers skip them.
@@ -248,4 +338,4 @@ expression model is present. Malformed payloads return a descriptive error rathe
 
 Magic, major version, CRC32, required sections (`INFO`, `EXPR`, `OCTREE`), supported LOD count
 (≤ 8), truncation, expression-chain shape, and presence of `FLDD` for nonzero evaluator types are
-verified; failures return a descriptive error rather than crashing. Missing trailing v1.2/v1.3 metadata fields in older assets are tolerated; self-optimizing FLDD payloads are validated as described above.
+verified; failures return a descriptive error rather than crashing. Missing trailing v1.2/v1.3/v1.4 metadata fields in older assets are tolerated; self-optimizing and symbol FLDD payloads are validated as described above.

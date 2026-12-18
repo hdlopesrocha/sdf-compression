@@ -142,7 +142,8 @@ enum class CompressionAlgorithm : int {
     Deflate16 = 6,     // dense FP16 grid entropy-coded with zlib/deflate, inflated on load
     Recursive = 7,     // recursive parent-predicted compact local-model tree (polynomial/spectral/classification)
     SelfOptimizing = 8, // self-optimizing hierarchical SDF: function discovery + global rate-distortion optimization
-    Count = 9
+    Symbol = 9,         // JPEG-inspired learned SDF symbol dictionary + residuals
+    Count = 10
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };
@@ -226,6 +227,42 @@ struct CompressionConfig {
     float selfOptWeightMemory = 0.1f;
     float selfOptWeightBoundary = 0.2f;
     std::string selfOptParetoSelection = "balanced"; // balanced|accuracy|size|speed|memory
+    // JPEG-inspired SDF symbol dictionary parameters
+    float symbolErrorTarget = 0.0040f;
+    int symbolMaxDepth = 6;
+    int symbolMaxNodes = 60000;
+    int symbolMaxPatches = 600;
+    int symbolMaxSymbols = 64;
+    int symbolDiscoveryIters = 8;
+    int symbolShortlist = 6;
+    int symbolMaxCoeffs = 16;              // sparse cosine coefficients per dictionary symbol
+    int symbolMaxResidualTerms = 24;       // sparse 4^3 DCT residual coefficients (max 64)
+    int symbolMaxResidualLayers = 3;
+    int symbolPatchMinDepth = 2;
+    int symbolPatchMaxDepth = 5;
+    int symbolQuantBits = 16;
+    int64_t symbolMemoryBudgetBytes = 6 * 1024 * 1024;
+    float symbolNormalErrorTarget = 25.0f; // degrees (config/reporting; soft constraints via objective)
+    float symbolEvalCostBudget = 512.0f;
+    float symbolOptimizationTimeSec = 25.0f;
+    float symbolFitTimeSec = 18.0f;
+    float symbolSymmetryTolerance = 0.025f;
+    float symbolMergeTolerance = 0.03f;
+    float symbolBlendDelta = 0.04f;
+    bool symbolGlobalOptimization = true;
+    bool symbolEnableClassification = true;
+    bool symbolEnableBlockFamily = true;
+    bool symbolEnableCosineFamily = true;
+    bool symbolEnableResiduals = true;
+    bool symbolEnableFallbackBlock = true;
+    bool symbolEnableFallbackPoly = true;
+    std::string symbolEntropyMode = "zlib"; // raw|zlib (disk payload; runtime words random-access)
+    std::string symbolParetoSelection = "balanced"; // balanced|accuracy|size|speed|memory
+    float symbolWeightError = 1.0f;
+    float symbolWeightStorage = 1.0f;
+    float symbolWeightEval = 0.2f;
+    float symbolWeightMemory = 0.2f;
+    float symbolWeightBoundary = 0.2f;
     std::string inputPath = "rabbit.obj";
     std::string outputPath = "rabbit.sdfc";
     int referenceGridRes = 128;
@@ -318,6 +355,15 @@ inline CompressionConfig presetConfig(const std::string& name) {
     c.selfOptMaxDepth = c.maxOctreeDepth;
     c.selfOptMemoryBudgetBytes = std::min<int64_t>(c.maxResidualMemoryBytes, 6 * 1024 * 1024);
     c.selfOptSymmetryTolerance = c.symmetryThreshold;
+    c.symbolErrorTarget = c.refinementErrorTarget;
+    c.symbolMaxDepth = c.maxOctreeDepth;
+    c.symbolMemoryBudgetBytes = std::min<int64_t>(c.maxResidualMemoryBytes, 6 * 1024 * 1024);
+    c.symbolSymmetryTolerance = c.symmetryThreshold;
+    c.symbolMaxPatches = (name == "extreme") ? 300 : (name == "high" ? 900 : (name == "reference" ? 1400 : 600));
+    c.symbolMaxSymbols = (name == "extreme") ? 32 : (name == "high" ? 96 : (name == "reference" ? 128 : 64));
+    c.symbolQuantBits = (name == "extreme") ? 8 : 16;
+    c.symbolFitTimeSec = (name == "reference") ? 35.0f : (name == "high" ? 28.0f : 18.0f);
+    c.symbolOptimizationTimeSec = (name == "reference") ? 45.0f : (name == "high" ? 35.0f : 25.0f);
     return c;
 }
 

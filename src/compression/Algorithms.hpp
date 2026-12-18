@@ -14,7 +14,8 @@ namespace sdfc {
 //   word 0  evaluator type: 1 = dense grid FP32, 2 = dense grid FP16,
 //                           3 = narrow-band sparse bricks, 4 = sparse 3D Haar wavelet,
 //                           5 = recursive parent-predicted model tree,
-//                           6 = self-optimizing model discovery tree
+//                           6 = self-optimizing model discovery tree,
+//                           7 = learned symbol dictionary tree
 //   word 1  grid resolution dim (samples per axis; domain [gridMin, gridMax])
 //   word 2  narrow-band brick size in cells (default 8)
 //   word 3  narrow-band bricks per axis
@@ -46,6 +47,11 @@ namespace sdfc {
 //     certifiedBoundBits, empiricalErrorBits, evalCostBits, metadata(candidateCount,
 //     paretoCount, decision, boundType)), followed by deduplicated packed quantized
 //     coefficients. Tree hierarchy/centres reuse the OCTREE GpuNode array.
+//  * Symbol dictionary (type 7): words 16.. hold 12-word node descriptors per
+//    node, 8-word dictionary entry headers, and a packed quantized coefficient
+//    pool (block/cosine symbols, residual layers, local fallbacks). Header:
+//    descBase=16, dictBase=16+12*N, coeffBase=dictBase+8*D, nodeCount, dictCount,
+//    quantBits, blendDelta, maxDepth, maxLods, poolWords, validity class.
 //  * Wavelet (type 4): words 16..47 hold an 8-entry level table, 4 words per level:
 //      bitOffset, prefixOffset, coeffByteBase, scaleBits.
 //    bitOffset: presence bitset over parent cells (raster order), 1 bit/cell.

@@ -233,6 +233,21 @@ std::vector<uint8_t> makeMeta(const CompressedAsset& a) {
     w.i32(m.selfOptQuantBits);
     w.str(m.selfOptGlobalStatus);
     w.u32(m.selfOptGlobalOptimized ? 1u : 0u); w.u32(m.selfOptBudgetExhausted ? 1u : 0u);
+    // symbol dictionary metadata (format 1.4)
+    w.u64(m.symbolDictBytes); w.u64(m.symbolCoeffBytes); w.u64(m.symbolDescriptorCount);
+    w.u64(m.symbolPatchCount); w.u64(m.symbolCandidateEvals);
+    w.i32(m.symbolBlockSymbols); w.i32(m.symbolCosineSymbols);
+    w.i32(m.symbolBlockNodes); w.i32(m.symbolCosineNodes); w.i32(m.symbolResidualNodes);
+    w.i32(m.symbolFallbackBlockNodes); w.i32(m.symbolFallbackPolyNodes);
+    w.i32(m.symbolLeafNodes); w.i32(m.symbolSubdividedNodes);
+    w.i32(m.symbolDepthLimited); w.i32(m.symbolBudgetLimited);
+    w.i32(m.symbolClassifiedLeaves); w.i32(m.symbolBoundCertifiedNodes); w.i32(m.symbolBoundEmpiricalNodes);
+    w.i32(m.symbolPrunedSymbols); w.i32(m.symbolMergedSymbols); w.i32(m.symbolReassignedNodes); w.i32(m.symbolSplitSymbols);
+    w.i32(m.symbolResidualLayer1); w.i32(m.symbolResidualLayer2); w.i32(m.symbolResidualLayer3);
+    w.f32(m.symbolFitTimeSec); w.f32(m.symbolOptimizeTimeSec); w.f32(m.symbolBlendDelta); w.f32(m.symbolEntropyBits);
+    w.i32(m.symbolQuantBits);
+    w.str(m.symbolOptimizationStatus);
+    w.u32(m.symbolGlobalOptimized ? 1u : 0u); w.u32(m.symbolBudgetExhausted ? 1u : 0u);
     return w.buf;
 }
 
@@ -446,6 +461,147 @@ bool validateSelfOptimizingPayload(const CompressedAsset& asset, std::string* er
     return true;
 }
 
+bool validateSymbolPayload(const CompressedAsset& asset, std::string* errorOut) {
+    auto fail = [&](const std::string& msg) { if (errorOut) *errorOut = "invalid symbol FLDD payload: " + msg; return false; };
+    auto fbits = [](uint32_t u) { float f; std::memcpy(&f, &u, 4); return f; };
+    const auto& w = asset.alg.gpuWords;
+    const int N = (int)asset.octree.nodes.size();
+    if (w.size() < 16) return fail("truncated header");
+    if (w[0] != 7u) return fail("evaluator type mismatch");
+    int descBase = (int)w[1];
+    int dictBase = (int)w[2];
+    int nodeCount = (int)w[3];
+    int dictCount = (int)w[9];
+    int coeffBase = (int)w[8];
+    int quantBits = (int)w[5];
+    if (descBase != 16) return fail("descriptor base must be 16");
+    if (nodeCount != N) return fail("node count mismatch");
+    if (dictCount < 0 || dictCount > 100000) return fail("invalid dictionary count");
+    if ((int)w[6] != 0) return fail("root index must be 0");
+    if ((int)w[7] > 8) return fail("max depth out of range");
+    if ((int)w[10] < 1 || (int)w[10] > kMaxLods) return fail("max LODs out of range");
+    if (quantBits != 8 && quantBits != 16 && quantBits != 32) return fail("invalid quantization bits");
+    if (dictBase != descBase + 12 * N) return fail("dictionary base does not follow descriptors");
+    if (coeffBase != dictBase + 8 * dictCount) return fail("coefficient base does not follow dictionary headers");
+    if (N <= 0 || coeffBase < 16 || (size_t)coeffBase > w.size()) return fail("descriptor/dictionary/coefficient layout exceeds payload");
+    if ((size_t)coeffBase + (size_t)w[11] > w.size()) return fail("coefficient pool word count exceeds payload");
+    const int per = quantBits == 32 ? 1 : (quantBits == 16 ? 2 : 4);
+    auto validRange = [&](int off, int count) -> bool {
+        if (count <= 0) return true;
+        if (off < coeffBase) return false;
+        uint64_t words = (uint64_t)(count + per - 1) / (uint64_t)per;
+        return (uint64_t)off + words <= (uint64_t)w.size();
+    };
+    // Dictionary entries.
+    for (int d = 0; d < dictCount; ++d) {
+        size_t base = (size_t)dictBase + (size_t)d * 8;
+        if (base + 7 >= w.size()) return fail("truncated dictionary entry");
+        uint32_t w0 = w[base + 0];
+        int family = (int)(w0 & 0xFFu);
+        int off = (int)w[base + 1];
+        int count = (int)w[base + 2];
+        float step = fbits(w[base + 3]);
+        float lip = fbits(w[base + 4]);
+        uint32_t mask = w[base + 5];
+        float err = fbits(w[base + 6]);
+        if (family != SymbolFamilyBlock && family != SymbolFamilyCosine) return fail("invalid dictionary family identifier");
+        if (!std::isfinite(step) || step <= 0.0f) return fail("invalid dictionary quantization step");
+        if (!std::isfinite(lip) || lip < -1e-4f) return fail("invalid dictionary Lipschitz bound");
+        if (!std::isfinite(err) || err < 0.0f) return fail("invalid dictionary reconstruction error");
+        if (family == SymbolFamilyBlock) {
+            if (count != 64) return fail("dictionary block must contain 64 coefficients");
+            if (mask != 0u) return fail("dictionary block must not carry a cosine mode mask");
+        } else {
+            if (count < 1 || count > 27) return fail("invalid dictionary cosine coefficient count");
+            if ((mask & ~((1u << 27) - 1u)) != 0u) return fail("invalid dictionary cosine mode mask");
+            if (__builtin_popcount(mask) != count) return fail("dictionary cosine mode mask/count mismatch");
+        }
+        if (!validRange(off, count)) return fail("dictionary coefficient range out of bounds");
+    }
+    // Node descriptors.
+    for (int i = 0; i < N; ++i) {
+        const auto& node = asset.octree.nodes[i];
+        if (i == 0) { if (node.parent != -1) return fail("root has a parent"); }
+        else if (node.parent < 0 || node.parent >= i) return fail("invalid/cyclic node parent reference");
+        if (node.firstChild >= 0) {
+            if (node.firstChild + 7 >= N) return fail("child range exceeds node array");
+        } else if (node.depth > (int)w[7]) return fail("leaf depth exceeds header max depth");
+        if (node.depth < 0 || node.depth > 8) return fail("node depth out of range");
+        size_t base = (size_t)descBase + (size_t)i * 12;
+        if (base + 11 >= w.size()) return fail("truncated node descriptor");
+        uint32_t w0 = w[base + 0];
+        int kind = (int)(w0 & 0xFFu);
+        uint32_t flags = (w0 >> 8) & 0xFFu;
+        int transform = (int)((w0 >> 16) & 0xFFu);
+        int resLayers = (int)((w0 >> 24) & 0xFu);
+        int resKind = (int)((w0 >> 28) & 0xFu);
+        if (kind < 0 || kind > 4) return fail("invalid node model kind");
+        if (transform < 0 || transform > 47) return fail("invalid transform identifier");
+        if (resLayers < 0 || resLayers > 3) return fail("invalid residual layer count");
+        if (resKind < 0 || resKind > 1) return fail("invalid residual basis identifier");
+        if ((resKind == 0 && resLayers != 0) || (resKind == 1 && resLayers == 0)) return fail("residual kind/layer metadata mismatch");
+        if ((flags & ~0xFFu) != 0u) return fail("invalid node descriptor flags");
+        int symIndex = (int)(w[base + 1] & 0xFFFFu);
+        int off = (int)w[base + 3];
+        int count = (int)w[base + 4];
+        float step = fbits(w[base + 5]);
+        float lip = fbits(w[base + 6]);
+        float cert = fbits(w[base + 7]);
+        float emp = fbits(w[base + 8]);
+        float evalCost = fbits(w[base + 9]);
+        uint32_t meta = w[base + 10];
+        // word 11 packs the four normalized signed bytes of the symbol rotation quaternion.
+        int qx = (int)(int8_t)(w[base + 11] & 0xFFu);
+        int qy = (int)(int8_t)((w[base + 11] >> 8) & 0xFFu);
+        int qz = (int)(int8_t)((w[base + 11] >> 16) & 0xFFu);
+        int qw = (int)(int8_t)((w[base + 11] >> 24) & 0xFFu);
+        if (qx * qx + qy * qy + qz * qz + qw * qw < 64) return fail("invalid zero quantization of rotation quaternion");
+        if (!std::isfinite(step) || step <= 0.0f) return fail("invalid node quantization step");
+        if (!std::isfinite(lip) || lip < -1e-4f) return fail("invalid node Lipschitz bound");
+        if (!std::isfinite(cert) || !std::isfinite(emp) || !std::isfinite(evalCost)) return fail("non-finite node error/evaluation metadata");
+        if (cert < -1e-6f || emp < -1e-6f || evalCost < -1e-6f) return fail("negative node error/evaluation metadata");
+        if ((flags & SymbolFlagCertifiedError) && cert + 1e-4f < emp) return fail("certified bound below empirical error");
+        int decision = (int)((meta >> 12) & 7u);
+        if (decision < 0 || decision > 7) return fail("invalid decision code");
+        int boundType = (int)((meta >> 15) & 1u);
+        if (boundType == 1 && !(flags & SymbolFlagCertifiedError)) return fail("certified bound type flag mismatch");
+        if (kind == SymbolModelDictBlock || kind == SymbolModelDictCosine) {
+            if (symIndex < 0 || symIndex >= dictCount) return fail("invalid symbol dictionary index");
+            SymbolDictEntryInfo de;
+            if (!decodeSymbolDictEntry(asset.alg, symIndex, de)) return fail("cannot decode referenced dictionary entry");
+            int expectedFamily = (kind == SymbolModelDictBlock) ? SymbolFamilyBlock : SymbolFamilyCosine;
+            if (de.family != expectedFamily) return fail("node model kind does not match dictionary family");
+            if (((int)(int8_t)((w[base + 2] >> 8) & 0xFFu)) <= 0) return fail("invalid non-positive symbol amplitude");
+            if (resKind == 0) {
+                if (count != 0) return fail("symbol node without residual must not carry residual coefficients");
+            } else {
+                if (count < 1 || count > 64) return fail("invalid residual coefficient count");
+                if (off < coeffBase) return fail("residual coefficient range out of bounds");
+                int rw = (count + per - 1) / per;
+                if ((size_t)off + 2u + (size_t)rw > w.size()) return fail("residual coefficient range out of bounds");
+                uint32_t lo = w[(size_t)off], hi = w[(size_t)off + 1];
+                if (lo == 0u && hi == 0u) return fail("empty residual mode mask");
+                int bits = __builtin_popcount(lo) + __builtin_popcount(hi);
+                if (bits != count) return fail("residual mode mask/count mismatch");
+            }
+        } else if (kind == SymbolModelLocalBlock) {
+            if (count != 64) return fail("local block fallback must contain 64 coefficients");
+            if (!validRange(off, count)) return fail("local block coefficient range out of bounds");
+            if (resKind != 0) return fail("local block fallback must not carry residual layers");
+        } else if (kind == SymbolModelRootBlock) {
+            if (count != 512 && count != 4096) return fail("root coarse block fallback must contain 512 or 4096 coefficients");
+            if (!validRange(off, count)) return fail("root coarse block coefficient range out of bounds");
+            if (resKind != 0) return fail("root coarse block fallback must not carry residual layers");
+        } else {
+            if (count < 1 || count > 10) return fail("invalid polynomial fallback coefficient count");
+            if (!validRange(off, count)) return fail("polynomial coefficient range out of bounds");
+            if (resKind != 0) return fail("polynomial fallback must not carry residual layers");
+        }
+    }
+    if ((int)w[13] < 0 || (int)w[13] > 4) return fail("invalid validity class");
+    return true;
+}
+
 bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* errorOut, std::string* infoOut) {
     try {
         std::ifstream f(path, std::ios::binary | std::ios::ate);
@@ -623,6 +779,21 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
                     sr.i32(m.selfOptQuantBits);
                     sr.str(m.selfOptGlobalStatus);
                     { uint32_t g = 0, be = 0; sr.u32(g); sr.u32(be); m.selfOptGlobalOptimized = g != 0; m.selfOptBudgetExhausted = be != 0; }
+                    // symbol dictionary metadata (format 1.4; absent fields keep defaults for older assets)
+                    sr.u64(m.symbolDictBytes); sr.u64(m.symbolCoeffBytes); sr.u64(m.symbolDescriptorCount);
+                    sr.u64(m.symbolPatchCount); sr.u64(m.symbolCandidateEvals);
+                    sr.i32(m.symbolBlockSymbols); sr.i32(m.symbolCosineSymbols);
+                    sr.i32(m.symbolBlockNodes); sr.i32(m.symbolCosineNodes); sr.i32(m.symbolResidualNodes);
+                    sr.i32(m.symbolFallbackBlockNodes); sr.i32(m.symbolFallbackPolyNodes);
+                    sr.i32(m.symbolLeafNodes); sr.i32(m.symbolSubdividedNodes);
+                    sr.i32(m.symbolDepthLimited); sr.i32(m.symbolBudgetLimited);
+                    sr.i32(m.symbolClassifiedLeaves); sr.i32(m.symbolBoundCertifiedNodes); sr.i32(m.symbolBoundEmpiricalNodes);
+                    sr.i32(m.symbolPrunedSymbols); sr.i32(m.symbolMergedSymbols); sr.i32(m.symbolReassignedNodes); sr.i32(m.symbolSplitSymbols);
+                    sr.i32(m.symbolResidualLayer1); sr.i32(m.symbolResidualLayer2); sr.i32(m.symbolResidualLayer3);
+                    sr.f32(m.symbolFitTimeSec); sr.f32(m.symbolOptimizeTimeSec); sr.f32(m.symbolBlendDelta); sr.f32(m.symbolEntropyBits);
+                    sr.i32(m.symbolQuantBits);
+                    sr.str(m.symbolOptimizationStatus);
+                    { uint32_t g = 0, be = 0; sr.u32(g); sr.u32(be); m.symbolGlobalOptimized = g != 0; m.symbolBudgetExhausted = be != 0; }
                     parsed++;
                     break;
                 }
@@ -715,6 +886,9 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
         if (asset.maxLods > kMaxLods) { if (errorOut) *errorOut = fmt("asset requests %d LODs (max supported %d)", asset.maxLods, kMaxLods); return false; }
         if (asset.alg.evaluatorType == 6) {
             if (!validateSelfOptimizingPayload(asset, errorOut)) return false;
+        }
+        if (asset.alg.evaluatorType == 7) {
+            if (!validateSymbolPayload(asset, errorOut)) return false;
         }
         asset.lodDepth.resize(asset.maxLods);
         asset.octree.lodDepth.resize(asset.maxLods);

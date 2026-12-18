@@ -156,6 +156,41 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("no-self-opt-composed")) cfg.selfOptEnableComposed = false;
     if (a.has("no-self-opt-expression")) cfg.selfOptEnableExpression = false;
     if (a.has("no-self-opt-classification")) cfg.selfOptEnableClassification = false;
+    if (a.has("symbol-target")) cfg.symbolErrorTarget = a.getf("symbol-target", cfg.symbolErrorTarget);
+    if (a.has("symbol-max-depth")) cfg.symbolMaxDepth = a.geti("symbol-max-depth", cfg.symbolMaxDepth);
+    if (a.has("symbol-max-nodes")) cfg.symbolMaxNodes = a.geti("symbol-max-nodes", cfg.symbolMaxNodes);
+    if (a.has("symbol-patches")) cfg.symbolMaxPatches = a.geti("symbol-patches", cfg.symbolMaxPatches);
+    if (a.has("symbol-max-symbols")) cfg.symbolMaxSymbols = a.geti("symbol-max-symbols", cfg.symbolMaxSymbols);
+    if (a.has("symbol-discovery-iters")) cfg.symbolDiscoveryIters = a.geti("symbol-discovery-iters", cfg.symbolDiscoveryIters);
+    if (a.has("symbol-shortlist")) cfg.symbolShortlist = a.geti("symbol-shortlist", cfg.symbolShortlist);
+    if (a.has("symbol-max-coeffs")) cfg.symbolMaxCoeffs = a.geti("symbol-max-coeffs", cfg.symbolMaxCoeffs);
+    if (a.has("symbol-max-residual-terms")) cfg.symbolMaxResidualTerms = a.geti("symbol-max-residual-terms", cfg.symbolMaxResidualTerms);
+    if (a.has("symbol-max-residual-layers")) cfg.symbolMaxResidualLayers = a.geti("symbol-max-residual-layers", cfg.symbolMaxResidualLayers);
+    if (a.has("symbol-patch-min-depth")) cfg.symbolPatchMinDepth = a.geti("symbol-patch-min-depth", cfg.symbolPatchMinDepth);
+    if (a.has("symbol-patch-max-depth")) cfg.symbolPatchMaxDepth = a.geti("symbol-patch-max-depth", cfg.symbolPatchMaxDepth);
+    if (a.has("symbol-quant-bits")) cfg.symbolQuantBits = a.geti("symbol-quant-bits", cfg.symbolQuantBits);
+    if (a.has("symbol-memory")) cfg.symbolMemoryBudgetBytes = (int64_t)(std::stof(a.get("symbol-memory")) * 1024.0 * 1024.0);
+    if (a.has("symbol-normal-target")) cfg.symbolNormalErrorTarget = a.getf("symbol-normal-target", cfg.symbolNormalErrorTarget);
+    if (a.has("symbol-eval-budget")) cfg.symbolEvalCostBudget = a.getf("symbol-eval-budget", cfg.symbolEvalCostBudget);
+    if (a.has("symbol-time-budget")) cfg.symbolOptimizationTimeSec = a.getf("symbol-time-budget", cfg.symbolOptimizationTimeSec);
+    if (a.has("symbol-fit-time")) cfg.symbolFitTimeSec = a.getf("symbol-fit-time", cfg.symbolFitTimeSec);
+    if (a.has("symbol-symmetry-tolerance")) cfg.symbolSymmetryTolerance = a.getf("symbol-symmetry-tolerance", cfg.symbolSymmetryTolerance);
+    if (a.has("symbol-merge-tolerance")) cfg.symbolMergeTolerance = a.getf("symbol-merge-tolerance", cfg.symbolMergeTolerance);
+    if (a.has("symbol-blend")) cfg.symbolBlendDelta = a.getf("symbol-blend", cfg.symbolBlendDelta);
+    if (a.has("symbol-entropy")) cfg.symbolEntropyMode = a.get("symbol-entropy", cfg.symbolEntropyMode);
+    if (a.has("symbol-pareto")) cfg.symbolParetoSelection = a.get("symbol-pareto", cfg.symbolParetoSelection);
+    if (a.has("symbol-weight-error")) cfg.symbolWeightError = a.getf("symbol-weight-error", cfg.symbolWeightError);
+    if (a.has("symbol-weight-storage")) cfg.symbolWeightStorage = a.getf("symbol-weight-storage", cfg.symbolWeightStorage);
+    if (a.has("symbol-weight-eval")) cfg.symbolWeightEval = a.getf("symbol-weight-eval", cfg.symbolWeightEval);
+    if (a.has("symbol-weight-memory")) cfg.symbolWeightMemory = a.getf("symbol-weight-memory", cfg.symbolWeightMemory);
+    if (a.has("symbol-weight-boundary")) cfg.symbolWeightBoundary = a.getf("symbol-weight-boundary", cfg.symbolWeightBoundary);
+    if (a.has("no-symbol-global")) cfg.symbolGlobalOptimization = false;
+    if (a.has("no-symbol-classification")) cfg.symbolEnableClassification = false;
+    if (a.has("no-symbol-block-family")) cfg.symbolEnableBlockFamily = false;
+    if (a.has("no-symbol-cosine-family")) cfg.symbolEnableCosineFamily = false;
+    if (a.has("no-symbol-residuals")) cfg.symbolEnableResiduals = false;
+    if (a.has("no-symbol-fallback-block")) cfg.symbolEnableFallbackBlock = false;
+    if (a.has("no-symbol-fallback-poly")) cfg.symbolEnableFallbackPoly = false;
     if (a.has("grid")) cfg.referenceGridRes = a.geti("grid", cfg.referenceGridRes);
     if (a.has("max-primitives")) cfg.maxPrimitives = a.geti("max-primitives", cfg.maxPrimitives);
     if (a.has("max-lods")) cfg.maxLods = a.geti("max-lods", cfg.maxLods);
@@ -189,6 +224,9 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (!a.has("self-opt-target")) cfg.selfOptErrorTarget = cfg.refinementErrorTarget;
     if (!a.has("self-opt-max-depth")) cfg.selfOptMaxDepth = cfg.maxOctreeDepth;
     if (!a.has("self-opt-memory") && a.has("residual-memory")) cfg.selfOptMemoryBudgetBytes = std::min<int64_t>(cfg.maxResidualMemoryBytes, 6 * 1024 * 1024);
+    if (!a.has("symbol-target")) cfg.symbolErrorTarget = cfg.refinementErrorTarget;
+    if (!a.has("symbol-max-depth")) cfg.symbolMaxDepth = cfg.maxOctreeDepth;
+    if (!a.has("symbol-memory") && a.has("residual-memory")) cfg.symbolMemoryBudgetBytes = std::min<int64_t>(cfg.maxResidualMemoryBytes, 6 * 1024 * 1024);
     return cfg;
 }
 
@@ -240,6 +278,19 @@ int cmdCompress(const Args& a) {
                m.selfOptLeafNodes, m.selfOptSubdividedNodes, m.selfOptGlobalCompared, m.selfOptGlobalSubdivided,
                m.selfOptDepthLimited, m.selfOptBudgetLimited, m.selfOptBoundCertifiedNodes, m.selfOptBoundEmpiricalNodes, m.selfOptClassifiedLeaves,
                m.selfOptSpectralPredMAE, m.selfOptFitTimeSec, m.selfOptOptimizeTimeSec, m.selfOptGlobalStatus.c_str(), m.selfOptQuantBits, m.selfOptBlendDelta);
+    }
+    if (m.algorithmId == (int)CompressionAlgorithm::Symbol) {
+        printf("Symbol dictionary: %d entries (block=%d cosine=%d, %llu B headers+coeffs), %llu descriptors, %llu patches, candidates=%llu, nodes block=%d cosine=%d residual=%d fallbackBlock=%d fallbackPoly=%d | decisions leaf=%d subdiv=%d depthLim=%d budgetLim=%d | residual layers L1=%d L2=%d L3=%d | bound certified=%d empirical=%d classified=%d | pruned=%d merged=%d split=%d reassigned=%d | entropy=%.2f bits/node | fit=%.3fs opt=%.3fs status=%s | %d-bit quant blend %.3f entropyMode=%s\n",
+               m.symbolBlockSymbols + m.symbolCosineSymbols, m.symbolBlockSymbols, m.symbolCosineSymbols,
+               (unsigned long long)m.symbolDictBytes, (unsigned long long)m.symbolDescriptorCount,
+               (unsigned long long)m.symbolPatchCount, (unsigned long long)m.symbolCandidateEvals,
+               m.symbolBlockNodes, m.symbolCosineNodes, m.symbolResidualNodes, m.symbolFallbackBlockNodes, m.symbolFallbackPolyNodes,
+               m.symbolLeafNodes, m.symbolSubdividedNodes, m.symbolDepthLimited, m.symbolBudgetLimited,
+               m.symbolResidualLayer1, m.symbolResidualLayer2, m.symbolResidualLayer3,
+               m.symbolBoundCertifiedNodes, m.symbolBoundEmpiricalNodes, m.symbolClassifiedLeaves,
+               m.symbolPrunedSymbols, m.symbolMergedSymbols, m.symbolSplitSymbols, m.symbolReassignedNodes,
+               m.symbolEntropyBits, m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolOptimizationStatus.c_str(),
+               m.symbolQuantBits, m.symbolBlendDelta, (m.storedFieldBytes < m.runtimeFieldBytes ? "zlib" : "raw"));
     }
     printf("Memory: expression %.1f KB, octree+bounds %.1f KB, residual %.1f KB, ref grid %.1f KB, ref samples %.1f KB, total %.1f KB\n",
            m.expressionBytes / 1024.0, m.octreeBytes / 1024.0, m.residualBytes / 1024.0, m.referenceGridBytes / 1024.0, m.referenceSampleBytes / 1024.0, m.totalCompressedBytes / 1024.0);
@@ -345,6 +396,19 @@ int cmdInfo(const Args& a) {
                m.selfOptLeafNodes, m.selfOptSubdividedNodes, m.selfOptGlobalCompared, m.selfOptGlobalSubdivided,
                m.selfOptDepthLimited, m.selfOptBudgetLimited, m.selfOptBoundCertifiedNodes, m.selfOptBoundEmpiricalNodes, m.selfOptClassifiedLeaves,
                m.selfOptSpectralPredMAE, m.selfOptFitTimeSec, m.selfOptOptimizeTimeSec, m.selfOptGlobalStatus.c_str(), m.selfOptQuantBits, m.selfOptBlendDelta);
+    }
+    if (m.algorithmId == (int)CompressionAlgorithm::Symbol) {
+        printf("Symbol dictionary: %d entries (block=%d cosine=%d, %llu B headers+coeffs), %llu descriptors, %llu patches, candidates=%llu, nodes block=%d cosine=%d residual=%d fallbackBlock=%d fallbackPoly=%d | decisions leaf=%d subdiv=%d depthLim=%d budgetLim=%d | residual layers L1=%d L2=%d L3=%d | bound certified=%d empirical=%d classified=%d | pruned=%d merged=%d split=%d reassigned=%d | entropy=%.2f bits/node | fit=%.3fs opt=%.3fs status=%s | %d-bit quant blend %.3f entropyMode=%s\n",
+               m.symbolBlockSymbols + m.symbolCosineSymbols, m.symbolBlockSymbols, m.symbolCosineSymbols,
+               (unsigned long long)m.symbolDictBytes, (unsigned long long)m.symbolDescriptorCount,
+               (unsigned long long)m.symbolPatchCount, (unsigned long long)m.symbolCandidateEvals,
+               m.symbolBlockNodes, m.symbolCosineNodes, m.symbolResidualNodes, m.symbolFallbackBlockNodes, m.symbolFallbackPolyNodes,
+               m.symbolLeafNodes, m.symbolSubdividedNodes, m.symbolDepthLimited, m.symbolBudgetLimited,
+               m.symbolResidualLayer1, m.symbolResidualLayer2, m.symbolResidualLayer3,
+               m.symbolBoundCertifiedNodes, m.symbolBoundEmpiricalNodes, m.symbolClassifiedLeaves,
+               m.symbolPrunedSymbols, m.symbolMergedSymbols, m.symbolSplitSymbols, m.symbolReassignedNodes,
+               m.symbolEntropyBits, m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolOptimizationStatus.c_str(),
+               m.symbolQuantBits, m.symbolBlendDelta, (m.storedFieldBytes < m.runtimeFieldBytes ? "zlib" : "raw"));
     }
     printf("Reference data: grid=%d(%d) samples=%d | half residuals=%d validated=%d | transitionSafe=%d\n",
            (int)asset.hasReferenceGrid, asset.refGridDim, (int)asset.refSurfaceSamples.size(), (int)m.halfResidualsEnabled, (int)m.halfResidualsValidated, (int)asset.transitionSafe);
@@ -475,18 +539,20 @@ struct BoundSummary {
 BoundSummary summarizeBounds(const CompressedAsset& asset) {
     BoundSummary bs;
     const auto& v = asset.validation;
-    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
-    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6) {
+    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7) {
         bool isSo = asset.alg.evaluatorType == 6;
-        bs.kind = isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound";
+        bool isSymbol = asset.alg.evaluatorType == 7;
+        bs.kind = isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound");
         bs.certified = true;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
             if (!n.isLeaf() || (n.flags & NodeMirrorSkip)) continue;
-            RecursiveNodeInfo ri; SelfOptNodeInfo si;
-            bool ok = isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri);
-            uint32_t flags = isSo ? si.flags : ri.flags;
-            float certBound = isSo ? si.certifiedBound : ri.certifiedBound;
+            RecursiveNodeInfo ri; SelfOptNodeInfo si; SymbolNodeInfo syi;
+            bool ok = isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
+                               : (isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri));
+            uint32_t flags = isSymbol ? syi.flags : (isSo ? si.flags : ri.flags);
+            float certBound = isSymbol ? syi.certifiedBound : (isSo ? si.certifiedBound : ri.certifiedBound);
             float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
             float cert = (ok && (flags & RecFlagCertifiedError)) ? certBound : emp;
             if (ok && (flags & RecFlagCertifiedClass)) bs.classifiedLeaves++;
@@ -567,6 +633,7 @@ int cmdBenchmark(const Args& a) {
     };
     const bool isRecursiveAsset = asset.alg.evaluatorType == 5;
     const bool isSelfOptAsset = asset.alg.evaluatorType == 6;
+    const bool isSymbolAsset = asset.alg.evaluatorType == 7;
     auto memoryForLod = [&](int lod) -> uint64_t {
         int depth = lod < (int)asset.lodDepth.size() ? asset.lodDepth[lod] : asset.maxOctreeDepth;
         uint64_t n = asset.meta.expressionBytes + 256;
@@ -586,6 +653,12 @@ int cmdBenchmark(const Args& a) {
                     if (decodeSelfOptNode(asset.alg, (int)ni, si)) {
                         n += 40;
                         n += (uint64_t)si.coeffCount * (si.quantBits == 32 ? 4 : (si.quantBits == 16 ? 2 : 1));
+                    }
+                } else if (isSymbolAsset) {
+                    SymbolNodeInfo yi;
+                    if (decodeSymbolNode(asset.alg, (int)ni, yi)) {
+                        n += 48;
+                        n += (uint64_t)yi.coeffCount * (yi.quantBits == 32 ? 4 : (yi.quantBits == 16 ? 2 : 1));
                     }
                 }
             }
@@ -624,6 +697,20 @@ int cmdBenchmark(const Args& a) {
                   asset.meta.selfOptQuantBits, asset.meta.selfOptBlendDelta);
         md += fmt("- Self-optimizing spectral prediction: %d spectral candidates, mean absolute truncated-spectrum RMS prediction error %.6f\n",
                   asset.meta.selfOptSpectralPredCount, asset.meta.selfOptSpectralPredMAE);
+    }
+    if (isSymbolAsset) {
+        md += fmt("- Symbol dictionary: %d entries (block=%d cosine=%d, %.1f KB headers+coeffs), %llu node descriptors, %llu patches, %llu candidate matches, nodes block=%d cosine=%d residual=%d fallbackBlock=%d fallbackPoly=%d | residual layers L1/L2/L3=%d/%d/%d | decisions leaf=%d subdiv=%d depthLim=%d budgetLim=%d | certified=%d empirical=%d classified=%d | pruned=%d merged=%d split=%d reassigned=%d | entropy %.2f bits/node | fit %.3fs opt %.3fs status %s | %d-bit quant blend %.3f\n",
+                  asset.meta.symbolBlockSymbols + asset.meta.symbolCosineSymbols, asset.meta.symbolBlockSymbols, asset.meta.symbolCosineSymbols,
+                  asset.meta.symbolDictBytes / 1024.0, (unsigned long long)asset.meta.symbolDescriptorCount,
+                  (unsigned long long)asset.meta.symbolPatchCount, (unsigned long long)asset.meta.symbolCandidateEvals,
+                  asset.meta.symbolBlockNodes, asset.meta.symbolCosineNodes, asset.meta.symbolResidualNodes,
+                  asset.meta.symbolFallbackBlockNodes, asset.meta.symbolFallbackPolyNodes,
+                  asset.meta.symbolResidualLayer1, asset.meta.symbolResidualLayer2, asset.meta.symbolResidualLayer3,
+                  asset.meta.symbolLeafNodes, asset.meta.symbolSubdividedNodes, asset.meta.symbolDepthLimited, asset.meta.symbolBudgetLimited,
+                  asset.meta.symbolBoundCertifiedNodes, asset.meta.symbolBoundEmpiricalNodes, asset.meta.symbolClassifiedLeaves,
+                  asset.meta.symbolPrunedSymbols, asset.meta.symbolMergedSymbols, asset.meta.symbolSplitSymbols, asset.meta.symbolReassignedNodes,
+                  asset.meta.symbolEntropyBits, asset.meta.symbolFitTimeSec, asset.meta.symbolOptimizeTimeSec,
+                  asset.meta.symbolOptimizationStatus.c_str(), asset.meta.symbolQuantBits, asset.meta.symbolBlendDelta);
     }
     if (isRecursiveAsset) {
         md += fmt("- Recursive models: constant=%d linear=%d quadratic=%d spectral=%d analytical-root=%d | classified leaves=%d certified leaves=%d budget-limited=%d | %llu coefficients (%llu B) | %d-bit quantized | blend delta %.3f\n",
@@ -948,7 +1035,7 @@ int runSelfTest(const std::string& assetPath) {
                 same = std::fabs(b.octree.residuals[0].c[0] - asset.octree.residuals[0].c[0]) < (asset.meta.halfResidualsEnabled ? 0.05f : 1e-6f);
             }
             same = same && length(b.octree.nodes[0].center - asset.octree.nodes[0].center) < 1e-4f;
-            if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6) {
+            if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7) {
                 same = same && b.alg.evaluatorType == asset.alg.evaluatorType && b.alg.gpuWords.size() == asset.alg.gpuWords.size();
                 if (same && !asset.alg.gpuWords.empty()) same = b.alg.gpuWords[1] == asset.alg.gpuWords[1] && b.alg.gpuWords[3] == asset.alg.gpuWords[3];
             }
@@ -1012,7 +1099,7 @@ int cmdCompare(const Args& a) {
     if (algList == "all") {
         algs = {CompressionAlgorithm::NoCompression, CompressionAlgorithm::Uniform16, CompressionAlgorithm::Deflate16,
                 CompressionAlgorithm::NarrowBand, CompressionAlgorithm::Wavelet, CompressionAlgorithm::Recursive,
-                CompressionAlgorithm::SelfOptimizing, CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid};
+                CompressionAlgorithm::SelfOptimizing, CompressionAlgorithm::Symbol, CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -1154,6 +1241,10 @@ int cmdCompare(const Args& a) {
             double bytesPerModel = 32.0;
             if (r.asset.alg.evaluatorType == 5) {
                 bytesPerModel += (double)r.asset.meta.recursiveModelBytes / (double)std::max<uint64_t>(1, r.asset.meta.recursiveModelDescriptorCount);
+            } else if (r.asset.alg.evaluatorType == 6) {
+                bytesPerModel += (double)r.asset.meta.selfOptModelBytes / (double)std::max<uint64_t>(1, r.asset.meta.selfOptDescriptorCount);
+            } else if (r.asset.alg.evaluatorType == 7) {
+                bytesPerModel += (double)(r.asset.meta.symbolDictBytes + r.asset.meta.symbolCoeffBytes) / (double)std::max<uint64_t>(1, r.asset.meta.symbolDescriptorCount);
             } else if (r.asset.meta.halfResidualsEnabled) bytesPerModel = 16.0;
             double perPixelBytes = (double)r.avgTraversalSteps * 48.0 + (double)r.avgResidualAccess * bytesPerModel;
             double frameBytes = perPixelBytes * 640.0 * 480.0;
@@ -1286,6 +1377,23 @@ int cmdCompare(const Args& a) {
                       sm.selfOptBoundCertifiedNodes, sm.selfOptBoundEmpiricalNodes);
         }
     }
+    {
+        const auto* sy = findResult(results, "symbol");
+        if (sy) {
+            const auto& m = sy->asset.meta;
+            md += fmt("- `symbol` learns a shared dictionary of normalized local SDF patterns from the reference field (reconstructed 4^3 blocks and sparse 3D cosine symbols) and encodes regions via dictionary references, signed-axis-permutation rotations/reflections, local offsets/amplitude, optional progressive cosine residuals and local block/polynomial fallbacks: %d entries (block=%d cosine=%d, %.1f KB headers+coeffs), %llu node descriptors, %llu patches, %llu candidate matches, nodes block=%d cosine=%d residual=%d fallbackBlock=%d fallbackPoly=%d, residual layers L1/L2/L3=%d/%d/%d, decisions leaf=%d subdiv=%d depthLim=%d budgetLim=%d, certified=%d empirical=%d classified=%d, pruned=%d merged=%d split=%d reassigned=%d, entropy %.2f bits/node, status=%s, fit %.3fs optimize %.3fs; %d-bit quantized, blend %.3f, stored field %.1f KB vs runtime %.1f KB (%s).\n",
+                      m.symbolBlockSymbols + m.symbolCosineSymbols, m.symbolBlockSymbols, m.symbolCosineSymbols, m.symbolDictBytes / 1024.0,
+                      (unsigned long long)m.symbolDescriptorCount, (unsigned long long)m.symbolPatchCount, (unsigned long long)m.symbolCandidateEvals,
+                      m.symbolBlockNodes, m.symbolCosineNodes, m.symbolResidualNodes, m.symbolFallbackBlockNodes, m.symbolFallbackPolyNodes,
+                      m.symbolResidualLayer1, m.symbolResidualLayer2, m.symbolResidualLayer3,
+                      m.symbolLeafNodes, m.symbolSubdividedNodes, m.symbolDepthLimited, m.symbolBudgetLimited,
+                      m.symbolBoundCertifiedNodes, m.symbolBoundEmpiricalNodes, m.symbolClassifiedLeaves,
+                      m.symbolPrunedSymbols, m.symbolMergedSymbols, m.symbolSplitSymbols, m.symbolReassignedNodes,
+                      m.symbolEntropyBits, m.symbolOptimizationStatus.c_str(), m.symbolFitTimeSec, m.symbolOptimizeTimeSec,
+                      m.symbolQuantBits, m.symbolBlendDelta, m.storedFieldBytes / 1024.0, m.runtimeFieldBytes / 1024.0,
+                      (m.storedFieldBytes < m.runtimeFieldBytes ? "zlib-compressed disk payload inflated once at load" : "raw"));
+        }
+    }
     if (jdataContainsRecursive(results)) {
         const auto* rr = findResult(results, "recursive");
         if (rr) {
@@ -1343,6 +1451,18 @@ int cmdCompare(const Args& a) {
             json += fmt("      \"selfOptFitTimeSec\": %.5f, \"selfOptOptimizeTimeSec\": %.5f, \"selfOptSpectralPredMAE\": %.6f, \"selfOptSpectralPredCount\": %d, \"selfOptBlendDelta\": %.4f, \"selfOptQuantBits\": %d, \"selfOptGlobalStatus\": \"%s\", \"selfOptGlobalOptimized\": %s, \"selfOptBudgetExhausted\": %s,\n",
                         m.selfOptFitTimeSec, m.selfOptOptimizeTimeSec, m.selfOptSpectralPredMAE, m.selfOptSpectralPredCount, m.selfOptBlendDelta, m.selfOptQuantBits,
                         m.selfOptGlobalStatus.c_str(), m.selfOptGlobalOptimized ? "true" : "false", m.selfOptBudgetExhausted ? "true" : "false");
+            json += fmt("      \"symbolDictBytes\": %llu, \"symbolCoeffBytes\": %llu, \"symbolDescriptorCount\": %llu, \"symbolPatchCount\": %llu, \"symbolCandidateEvals\": %llu,\n",
+                        (unsigned long long)m.symbolDictBytes, (unsigned long long)m.symbolCoeffBytes, (unsigned long long)m.symbolDescriptorCount,
+                        (unsigned long long)m.symbolPatchCount, (unsigned long long)m.symbolCandidateEvals);
+            json += fmt("      \"symbolBlockSymbols\": %d, \"symbolCosineSymbols\": %d, \"symbolBlockNodes\": %d, \"symbolCosineNodes\": %d, \"symbolResidualNodes\": %d, \"symbolFallbackBlockNodes\": %d, \"symbolFallbackPolyNodes\": %d,\n",
+                        m.symbolBlockSymbols, m.symbolCosineSymbols, m.symbolBlockNodes, m.symbolCosineNodes, m.symbolResidualNodes, m.symbolFallbackBlockNodes, m.symbolFallbackPolyNodes);
+            json += fmt("      \"symbolLeafNodes\": %d, \"symbolSubdividedNodes\": %d, \"symbolDepthLimited\": %d, \"symbolBudgetLimited\": %d, \"symbolClassifiedLeaves\": %d, \"symbolBoundCertifiedNodes\": %d, \"symbolBoundEmpiricalNodes\": %d,\n",
+                        m.symbolLeafNodes, m.symbolSubdividedNodes, m.symbolDepthLimited, m.symbolBudgetLimited, m.symbolClassifiedLeaves, m.symbolBoundCertifiedNodes, m.symbolBoundEmpiricalNodes);
+            json += fmt("      \"symbolPrunedSymbols\": %d, \"symbolMergedSymbols\": %d, \"symbolSplitSymbols\": %d, \"symbolReassignedNodes\": %d, \"symbolResidualLayer1\": %d, \"symbolResidualLayer2\": %d, \"symbolResidualLayer3\": %d,\n",
+                        m.symbolPrunedSymbols, m.symbolMergedSymbols, m.symbolSplitSymbols, m.symbolReassignedNodes, m.symbolResidualLayer1, m.symbolResidualLayer2, m.symbolResidualLayer3);
+            json += fmt("      \"symbolFitTimeSec\": %.5f, \"symbolOptimizeTimeSec\": %.5f, \"symbolBlendDelta\": %.4f, \"symbolEntropyBits\": %.4f, \"symbolQuantBits\": %d, \"symbolOptimizationStatus\": \"%s\", \"symbolGlobalOptimized\": %s, \"symbolBudgetExhausted\": %s,\n",
+                        m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolBlendDelta, m.symbolEntropyBits, m.symbolQuantBits,
+                        m.symbolOptimizationStatus.c_str(), m.symbolGlobalOptimized ? "true" : "false", m.symbolBudgetExhausted ? "true" : "false");
             json += "      \"perLod\": [";
             for (size_t l = 0; l < r.asset.perLodMetrics.size(); ++l) {
                 const auto& lm = r.asset.perLodMetrics[l];
@@ -1366,7 +1486,7 @@ void printUsage() {
     printf("                [--max-primitives N] [--max-lods N] [--max-depth D] [--target T] [--grid N]\n");
     printf("                [--half-residuals] [--embed-reference] [--progressive] [--stop-after-lod L]\n");
     printf("                [--no-spectral] [--no-symmetry] [--no-repetition] [--no-discovery] [--report file.md]\n");
-    printf("  sdfc render --asset rabbit.sdfc --out image.png [--width W] [--height H] [--debug 1..17]\n");
+    printf("  sdfc render --asset rabbit.sdfc --out image.png [--width W] [--height H] [--debug 1..35]\n");
     printf("              [--lod auto|manual|distance] [--manual-lod L] [--target-px P] [--min-lod L] [--max-lod L]\n");
     printf("              [--yaw deg] [--pitch deg] [--distance D] [--fov deg] [--ortho] [--settle N]\n");
     printf("              [--eval-terms 0|1|2] [--eval-steps N] [--eval-step-scale S] [--eval-effort 0..3]\n");
@@ -1380,7 +1500,7 @@ void printUsage() {
     printf("  sdfc benchmark [--input rabbit.obj] [--out docs/BENCHMARK.md]\n");
     printf("  sdfc compare [--input rabbit.obj] [--algorithms all|none,uniform16,...] [--out-assets assets/algorithms]\n");
     printf("               [--out docs/ALGORITHM_BENCHMARK.md] [--images docs/report/figures/algorithms] [--no-images]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol]\n");
 }
 
 } // namespace

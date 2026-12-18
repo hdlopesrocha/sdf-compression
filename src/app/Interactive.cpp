@@ -45,19 +45,23 @@ struct ViewportTexture {
     int width = 0, height = 0;
 };
 
-const char* kDebugNames[22] = {
+const char* kDebugNames[35] = {
     "1 Normal shaded SDF", "2 Analytical primitives (LOD0)", "3 Octree wireframe", "4 Octree depth",
     "5 LOD index", "6 Per-region empirical error", "7 Residual/correction magnitude", "8 Primitive/coefficient count per region",
     "9 Screen-space error", "10 Symmetry / repetition", "11 Reference vs compressed difference", "12 LOD transition",
     "13 Selected representation family", "14 Parent vs child contribution", "15 Local spectral/wavelet distribution",
     "16 Certified vs empirical bounds", "17 Uncertain-hit fallback / ray safety",
     "18 Candidate / Pareto count per region", "19 Shared representation / transform reuse",
-    "20 Hierarchy optimization decision", "21 Estimated GPU evaluation cost", "22 Per-region memory usage"
+    "20 Hierarchy optimization decision", "21 Estimated GPU evaluation cost", "22 Per-region memory usage",
+    "23 Symbol index per region", "24 Symbol frequency distribution", "25 Dictionary entry visualization",
+    "26 Symbol reconstruction error", "27 Original vs reconstructed patch", "28 Residual magnitude",
+    "29 Quantization error", "30 Symbol boundaries", "31 Dictionary reuse", "32 Per-region encoded storage",
+    "33 Per-region evaluation cost", "34 Certified vs empirical error", "35 Active refinement level"
 };
 
 const char* kOperationNames[7] = {"Primary", "Secondary", "Reflection", "Refraction", "Shadow", "Collision", "Physics"};
 
-const char* kAlgorithmList[9] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing"};
+const char* kAlgorithmList[10] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol"};
 
 struct CompareEntry {
     int algId = -1;
@@ -519,7 +523,7 @@ void InteractiveEditor::doSaveAsset() {
 
 void InteractiveEditor::ensureCompareEntries() {
     if (!compareEntries.empty()) return;
-    for (int i = 0; i < 9; ++i) {
+    for (int i = 0; i < 10; ++i) {
         CompareEntry e;
         e.algId = i;
         e.name = kAlgorithmList[i];
@@ -839,8 +843,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::InputText("Input OBJ", inputBuf, sizeof(inputBuf));
         ImGui::InputText("Asset file", assetBuf, sizeof(assetBuf));
         ImGui::InputText("Output asset", outputBuf, sizeof(outputBuf));
-        int algIdx = std::clamp((int)ccfg.algorithm, 0, 8);
-        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0")) {
+        int algIdx = std::clamp((int)ccfg.algorithm, 0, 9);
+        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0")) {
             ccfg.algorithm = (CompressionAlgorithm)algIdx;
             dirty = true;
         }
@@ -866,10 +870,14 @@ void InteractiveEditor::buildUI(int ctrlW) {
         }
         ImGui::SliderInt("Max primitives", &ccfg.maxPrimitives, 1, 32);
         ImGui::SliderInt("Max LODs", &ccfg.maxLods, 1, 8);
-        if (ImGui::SliderInt("Max octree depth", &ccfg.maxOctreeDepth, 1, 8)) ccfg.selfOptMaxDepth = ccfg.maxOctreeDepth;
+        if (ImGui::SliderInt("Max octree depth", &ccfg.maxOctreeDepth, 1, 8)) {
+            ccfg.selfOptMaxDepth = ccfg.maxOctreeDepth;
+            ccfg.symbolMaxDepth = ccfg.maxOctreeDepth;
+        }
         if (ImGui::SliderFloat("Geometric error target", &ccfg.refinementErrorTarget, 0.0002f, 0.02f, "%.4f", ImGuiSliderFlags_Logarithmic)) {
             ccfg.recursiveErrorTarget = ccfg.refinementErrorTarget;
             ccfg.selfOptErrorTarget = ccfg.refinementErrorTarget;
+            ccfg.symbolErrorTarget = ccfg.refinementErrorTarget;
         }
         if (ccfg.algorithm == CompressionAlgorithm::Recursive) {
             ImGui::SeparatorText("Recursive parent-predicted controls");
@@ -939,6 +947,55 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::SliderFloat("Evaluation weight", &ccfg.selfOptWeightEval, 0.0f, 5.0f, "%.2f");
             ImGui::SliderFloat("Memory weight", &ccfg.selfOptWeightMemory, 0.0f, 5.0f, "%.2f");
             ImGui::SliderFloat("Boundary weight", &ccfg.selfOptWeightBoundary, 0.0f, 5.0f, "%.2f");
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::Symbol) {
+            ImGui::SeparatorText("Symbol dictionary (JPEG-inspired) controls");
+            ImGui::SliderInt("Max dictionary symbols", &ccfg.symbolMaxSymbols, 0, 128);
+            ImGui::SliderInt("Max training patches", &ccfg.symbolMaxPatches, 32, 1600);
+            ImGui::SliderInt("Patch min depth", &ccfg.symbolPatchMinDepth, 1, 5);
+            ImGui::SliderInt("Patch max depth", &ccfg.symbolPatchMaxDepth, 1, 6);
+            ImGui::SliderInt("Discovery iterations", &ccfg.symbolDiscoveryIters, 1, 16);
+            ImGui::SliderInt("Dictionary shortlist", &ccfg.symbolShortlist, 1, 16);
+            ImGui::SliderInt("Max coefficients/symbol", &ccfg.symbolMaxCoeffs, 1, 27);
+            ImGui::SliderInt("Max residual terms", &ccfg.symbolMaxResidualTerms, 0, 64);
+            ImGui::SliderInt("Max residual layers", &ccfg.symbolMaxResidualLayers, 0, 3);
+            ImGui::SliderInt("Max hierarchy depth", &ccfg.symbolMaxDepth, 1, 8);
+            ImGui::SliderInt("Max nodes", &ccfg.symbolMaxNodes, 64, 120000);
+            int syQ = ccfg.symbolQuantBits == 8 ? 0 : (ccfg.symbolQuantBits == 32 ? 2 : 1);
+            if (ImGui::Combo("Symbol quantization", &syQ, "8-bit\0" "16-bit\0" "32-bit float\0"))
+                ccfg.symbolQuantBits = syQ == 0 ? 8 : (syQ == 2 ? 32 : 16);
+            float syMemMB = (float)ccfg.symbolMemoryBudgetBytes / (1024.0f * 1024.0f);
+            if (ImGui::SliderFloat("Symbol memory budget (MB)", &syMemMB, 0.02f, 32.0f, "%.2f", ImGuiSliderFlags_Logarithmic))
+                ccfg.symbolMemoryBudgetBytes = (int64_t)(syMemMB * 1024.0f * 1024.0f);
+            ImGui::SliderFloat("Normal error target (deg)", &ccfg.symbolNormalErrorTarget, 5.0f, 60.0f, "%.1f");
+            ImGui::SliderFloat("Max GPU path eval cost", &ccfg.symbolEvalCostBudget, 4.0f, 1024.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
+            ImGui::SliderFloat("Dictionary optimize time (s)", &ccfg.symbolOptimizationTimeSec, 1.0f, 90.0f, "%.1f");
+            ImGui::SliderFloat("Symbol fit time (s)", &ccfg.symbolFitTimeSec, 1.0f, 90.0f, "%.1f");
+            ImGui::SliderFloat("Symbol blend band delta", &ccfg.symbolBlendDelta, 0.005f, 0.25f, "%.3f");
+            ImGui::SliderFloat("Symbol merge tolerance (normalized)", &ccfg.symbolMergeTolerance, 0.005f, 0.5f, "%.3f");
+            int entIdx = (ccfg.symbolEntropyMode == "raw") ? 0 : 1;
+            if (ImGui::Combo("Disk entropy coding", &entIdx, "raw\0zlib\0"))
+                ccfg.symbolEntropyMode = entIdx == 0 ? "raw" : "zlib";
+            ImGui::Checkbox("Global dictionary optimization", &ccfg.symbolGlobalOptimization);
+            ImGui::SameLine(); ImGui::Checkbox("Conservative classification", &ccfg.symbolEnableClassification);
+            ImGui::Checkbox("Block symbol family", &ccfg.symbolEnableBlockFamily);
+            ImGui::SameLine(); ImGui::Checkbox("Cosine symbol family", &ccfg.symbolEnableCosineFamily);
+            ImGui::Checkbox("Progressive residual layers", &ccfg.symbolEnableResiduals);
+            ImGui::SameLine(); ImGui::Checkbox("Local block fallback", &ccfg.symbolEnableFallbackBlock);
+            ImGui::SameLine(); ImGui::Checkbox("Polynomial fallback", &ccfg.symbolEnableFallbackPoly);
+            int syPar = 0;
+            if (ccfg.symbolParetoSelection == "accuracy") syPar = 1;
+            else if (ccfg.symbolParetoSelection == "size") syPar = 2;
+            else if (ccfg.symbolParetoSelection == "speed") syPar = 3;
+            else if (ccfg.symbolParetoSelection == "memory") syPar = 4;
+            if (ImGui::Combo("Objective preset", &syPar, "balanced\0accuracy\0size\0speed\0memory\0"))
+                ccfg.symbolParetoSelection = syPar == 1 ? "accuracy" : syPar == 2 ? "size" : syPar == 3 ? "speed" : syPar == 4 ? "memory" : "balanced";
+            ImGui::Text("Objective weights J = e*E + s*S + c*C + b*B");
+            ImGui::SliderFloat("Error weight##sym", &ccfg.symbolWeightError, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Storage weight##sym", &ccfg.symbolWeightStorage, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Evaluation weight##sym", &ccfg.symbolWeightEval, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Memory weight##sym", &ccfg.symbolWeightMemory, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Boundary weight##sym", &ccfg.symbolWeightBoundary, 0.0f, 5.0f, "%.2f");
         }
         float memMB = (float)ccfg.maxResidualMemoryBytes / (1024.0f * 1024.0f);
         if (ImGui::SliderFloat("Max residual memory (MB)", &memMB, 0.1f, 32.0f, "%.2f", ImGuiSliderFlags_Logarithmic))
@@ -1021,6 +1078,43 @@ void InteractiveEditor::buildUI(int ctrlW) {
                         for (size_t k = 0; k < soCoeffs.size() && k < 13; ++k) cs += fmt("%s%.5f", k ? " " : "", soCoeffs[k]);
                         if (soCoeffs.size() > 13) cs += " ...";
                         ImGui::Text("coefficients: %s", cs.c_str());
+                    }
+                }
+                SymbolNodeInfo syInfo;
+                if (decodeSymbolNode(asset.alg, selectedNode, syInfo)) {
+                    ImGui::SeparatorText("Symbol dictionary inspection");
+                    ImGui::Text("model: %s | parent: %d | flags: 0x%x | transform %d | offsets (%d,%d,%d) | amplitude %.3f",
+                                symbolModelKindName(syInfo.kind), n.parent, syInfo.flags, syInfo.transformId,
+                                syInfo.offsetX, syInfo.offsetY, syInfo.offsetZ, syInfo.amplitude);
+                    ImGui::Text("normalized offset (%.3f, %.3f, %.3f) | quaternion bytes (%d,%d,%d,%d)",
+                                syInfo.offsetX / 64.0f, syInfo.offsetY / 64.0f, syInfo.offsetZ / 64.0f,
+                                syInfo.quatX, syInfo.quatY, syInfo.quatZ, syInfo.quatW);
+                    if (syInfo.kind == SymbolModelDictBlock || syInfo.kind == SymbolModelDictCosine) {
+                        SymbolDictEntryInfo de;
+                        if (decodeSymbolDictEntry(asset.alg, syInfo.symbolIndex, de)) {
+                            ImGui::Text("symbol index %d (%s family %d) | usage %d | entry step %.4g | entry error %.5f | entry Lip %.3f",
+                                        syInfo.symbolIndex, symbolFamilyName(de.family), de.family, de.usageCount, de.step, de.error, de.localLip);
+                            ImGui::Text("entry coefficients: %d (%d-bit) | dict coeff offset %d | mask 0x%x",
+                                        de.coeffCount, de.quantBits, de.coeffWordOffset, de.modeMask);
+                        } else {
+                            ImGui::Text("symbol index %d", syInfo.symbolIndex);
+                        }
+                    }
+                    ImGui::Text("residual: kind %d layers %d terms %d | coefficient offset %d | step %.4g | local Lip %.3f | path/field Lip %.3f",
+                                syInfo.residualKind, syInfo.residualLayers, syInfo.coeffCount, syInfo.coeffWordOffset,
+                                syInfo.step, syInfo.localLip, syInfo.fieldLip);
+                    ImGui::Text("empirical error %.6f | certified bound %.6f (%s) | boundary error %.6f | eval cost %.2f",
+                                syInfo.empiricalError, syInfo.certifiedBound,
+                                syInfo.boundType == 1 ? "certified Lipschitz+covering" : "empirical-only",
+                                n.fitErrorBefore, syInfo.evalCost);
+                    ImGui::Text("decision: %s | candidate matches %d | dictionary shortlist %d",
+                                symbolDecisionName(syInfo.decisionCode), syInfo.candidateCount, syInfo.shortlistCount);
+                    std::vector<float> syCoeffs;
+                    if (decodeSymbolNodeCoefficients(asset.alg, selectedNode, syCoeffs) && !syCoeffs.empty()) {
+                        std::string cs;
+                        for (size_t k = 0; k < syCoeffs.size() && k < 12; ++k) cs += fmt("%s%.5f", k ? " " : "", syCoeffs[k]);
+                        if (syCoeffs.size() > 12) cs += " ...";
+                        ImGui::Text("node coefficients: %s", cs.c_str());
                     }
                 }
                 RecursiveNodeInfo recInfo;
@@ -1116,8 +1210,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
 
     // ---------------- Debug visualization ----------------
     if (ImGui::CollapsingHeader("Debug Visualization", ImGuiTreeNodeFlags_DefaultOpen)) {
-        int dm = std::clamp(rcfg.debugMode - 1, 0, 21);
-        if (ImGui::Combo("Mode", &dm, kDebugNames, 22)) { rcfg.debugMode = dm + 1; dirty = true; }
+        int dm = std::clamp(rcfg.debugMode - 1, 0, 34);
+        if (ImGui::Combo("Mode", &dm, kDebugNames, 35)) { rcfg.debugMode = dm + 1; dirty = true; }
         ImGui::SliderFloat("Render scale", &renderScale, 0.25f, 1.0f, "%.2f");
         ImGui::Checkbox("Continuous render", &continuous);
         if (ImGui::Button("Render now")) dirty = true;
@@ -1160,6 +1254,21 @@ void InteractiveEditor::buildUI(int ctrlW) {
                             m.selfOptGlobalStatus.c_str(), m.selfOptFitTimeSec, m.selfOptOptimizeTimeSec, m.selfOptSpectralPredMAE,
                             m.selfOptQuantBits, m.selfOptBlendDelta);
             }
+            if (m.algorithmId == (int)CompressionAlgorithm::Symbol) {
+                ImGui::Text("Symbol dictionary: %d entries (block=%d cosine=%d, %.1f KB) | patches=%llu candidates=%llu",
+                            m.symbolBlockSymbols + m.symbolCosineSymbols, m.symbolBlockSymbols, m.symbolCosineSymbols,
+                            m.symbolDictBytes / 1024.0, (unsigned long long)m.symbolPatchCount, (unsigned long long)m.symbolCandidateEvals);
+                ImGui::Text("Symbol nodes: block=%d cosine=%d residual=%d fallbackBlock=%d fallbackPoly=%d | subdiv=%d depthLim=%d budgetLim=%d",
+                            m.symbolBlockNodes, m.symbolCosineNodes, m.symbolResidualNodes, m.symbolFallbackBlockNodes, m.symbolFallbackPolyNodes,
+                            m.symbolSubdividedNodes, m.symbolDepthLimited, m.symbolBudgetLimited);
+                ImGui::Text("Symbol global opt: pruned=%d merged=%d split=%d reassigned=%d | entropy %.2f bits/node | status=%s",
+                            m.symbolPrunedSymbols, m.symbolMergedSymbols, m.symbolSplitSymbols, m.symbolReassignedNodes,
+                            m.symbolEntropyBits, m.symbolOptimizationStatus.c_str());
+                ImGui::Text("Symbol residual layers L1/L2/L3=%d/%d/%d | certified=%d empirical=%d classified=%d | fit %.3fs opt %.3fs | %d-bit quant blend %.3f",
+                            m.symbolResidualLayer1, m.symbolResidualLayer2, m.symbolResidualLayer3,
+                            m.symbolBoundCertifiedNodes, m.symbolBoundEmpiricalNodes, m.symbolClassifiedLeaves,
+                            m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolQuantBits, m.symbolBlendDelta);
+            }
             ImGui::Text("Residual memory: %.1f KB | compressed core: %.1f KB | original grid: %.1f KB | original OBJ: %.1f KB",
                         m.residualBytes / 1024.0, m.totalCompressedBytes / 1024.0, m.uncompressedGridBytes / 1024.0, m.originalMeshBytes / 1024.0);
             ImGui::Text("Compression ratio: %.2fx vs grid | %.2fx vs mesh | GPU buffers: %.1f MB", m.compressionRatioVsGrid, m.compressionRatioVsMesh, rt.gpuMemoryBytes() / (1024.0 * 1024.0));
@@ -1170,7 +1279,7 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::Text("GPU pass times: select %.2f ms, activate %.2f ms, march %.2f ms (total %.2f ms)", st.lodSelectMs, st.activateMs, st.raymarchMs, st.totalMs);
             const auto& v = asset.validation;
             ImGui::Text("Surface error: rms %.5f, max %.5f | normal err: %.2f deg | grad dev %.3f", v.surfaceRmsDisp, v.surfaceMaxDisp, v.normalMeanDeg, v.gradMagMeanDev);
-            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 21)]);
+            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 34)]);
             ImGui::Text("Topology: IoU %.4f | comps %d/%d | thin recall %.3f", v.occupancyIoU, v.refComponents, v.compComponents, v.thinFeatureRecall);
             if (asset.meta.targetSatisfiedFinest) ImGui::TextColored(ImVec4(0.4f, 1, 0.4f, 1), "Measured thresholds: SATISFIED");
             else ImGui::TextColored(ImVec4(1, 0.45f, 0.35f, 1), "Measured thresholds: UNSATISFIED");
