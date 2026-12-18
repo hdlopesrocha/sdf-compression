@@ -1,0 +1,88 @@
+# Testing
+
+Run the complete suite from the repository root:
+
+```bash
+make test
+# equivalent to: make app shaders && python3 tests/run_tests.py
+```
+
+The suite builds/runs the real CLI and checks:
+
+1. End-to-end compression of `rabbit.obj` produces a 5-LOD asset, measured per-LOD surface RMS
+   decreases with LOD, finest topology IoU > 0.95 and a markdown report is written.
+2. The saved `.sdfc` asset is copied to an empty directory (no OBJ) and still validates with
+   embedded reference data and renders a PNG through the GPU runtime.
+3. File format integrity: corrupted payload rejected by CRC32; newer major version rejected with a
+   clear message; newer minor version accepted.
+4. All 12 debug visualization modes render non-trivial images; modes 4/5 and reference-difference
+   mode differ as expected.
+5. Runtime LOD selection: manual global LOD (LOD 0 has zero residual accesses; highest LOD uses
+   residuals), screen-space target error, camera distance, orthographic camera and distance fallback
+   all change selected LOD distribution appropriately.
+6. `sdfc selftest <asset>`: manual LOD, per-region override lock/release, evaluation LOD
+   independence, hysteresis near a threshold, temporal transitions to completion, ray-march
+   stability during blending, and save/load roundtrip.
+7. Collision/physics field queries change with residual term budget at fixed geometric LOD.
+8. Synthetic mirror-symmetric blob: reflection detection + folded compression stores roughly half
+   the residuals and a smaller asset, reflected runtime queries match, rotational symmetry detected,
+   and accuracy is preserved.
+9. Presets: extreme payload smaller than balanced; extreme uses 4 LODs; validated FP16 residuals
+   enabled; an intentionally under-provisioned configuration reports `UNSATISFIED`.
+10. Progressive asset: `--progressive --stop-after-lod 1` publishes `available: 2` and the runtime
+    caps auto selection to the available LODs.
+11. `sdfc benchmark` writes a report with progressive-improvement PASS, multiple resolutions and
+    camera distances, all representation rows, evaluation LOD table and operation config table.
+12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
+    renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
+13. Multi-algorithm comparison (`sdfc compare`): all seven algorithms including the uncompressed
+    `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
+    maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
+    wavelet has 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
+    all assets reload with algorithm metadata; near-surface queries agree across all runtime
+    evaluators; manual LOD0 vs finest renders differ for hybrid and wavelet; wavelet auto-LOD
+    responds to target pixel error; corrupted field chunks fail checksum validation.
+14. Interactive editor split-screen comparison smoke test loads two algorithm assets, renders 4
+    frames with both runtimes, and exits cleanly (`view --compare-dir ... --compare-view split ...`).
+15. Algorithm quality regression checks: narrow-band coarse proxy volume SDF RMS < 0.05 and ray steps
+    < 5; narrow-band far-field query agrees with the dense field; wavelet 26-neighbour dilation keeps
+    surface max < 0.01 and normal error < 10 degrees; sampling-effort-3 reflection/shadow rendering
+    succeeds and differs from primary-only rendering.
+
+The load path also validates expression-chain structure, and the optimized raymarch shaders
+(tetrahedral normals, chain evaluator, shared-child wavelet fast path) are exercised by all render,
+query, validation, comparison, and selftest checks above.
+
+## Feature-region coverage
+
+* **Smooth surfaces**: analytical base fits large smooth ellipsoid regions accurately; smooth
+  regions stop refining early (leaf depth histogram/explanation classes in benchmark report).
+* **Sharp features / thin structures** (bunny ears, paws, tail): high-curvature/thin regions are
+  refined deeper; thin-feature recall and component counts are reported per LOD.
+* **High-curvature areas**: benchmark section 4 compares average leaf depth in high vs low
+  curvature near-surface regions.
+* **Symmetrical geometry and repeated features**: `assets/symmetric_blob.obj` tests automatic
+  reflection detection, one-sided folded storage, reflected evaluation equivalence, and radial
+  rotational repetition detection; primitive dictionary dedupe/similar-component analysis for
+  repeated primitives.
+* **Complex irregular surface**: `rabbit.obj` full pipeline and benchmarks across viewports and
+  camera distances.
+
+## Runtime selftest details
+
+`sdfc selftest <asset.sdfc>` prints PASS/FAIL lines and exits non-zero on failure. It uses the same
+GPU runtime as the renderer/editor (no CPU reimplementation).
+
+## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
+
+`python3 tests/run_tests.py` completes in about 35 seconds with **73 passed, 0 failed** checks,
+covering: end-to-end compression, progressive LOD accuracy, asset-only validation/rendering without
+the OBJ, format integrity/versioning, all 12 debug modes, manual/auto/ortho/distance LOD selection,
+runtime selftest (manual LOD, per-region override, evaluation LOD, hysteresis, temporal transitions
+with ray-march stability, roundtrip), collision query precision, symmetric folded compression and
+repetition detection, presets/FP16/unsatisfiable thresholds, progressive LOD cap, benchmark
+reporting, multi-algorithm comparison benchmark/JSON/images, runtime agreement across algorithms,
+wavelet LOD selection, FLDD corruption rejection, narrow-band far-field proxy quality, wavelet
+dilation quality, reflection/shadow ray path, and the interactive editor single and split-view
+comparison smoke launches. Regenerate figures/report with `docs/report/generate_figures.py` and
+`docs/report/generate_report.py`.

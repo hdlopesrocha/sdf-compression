@@ -1,0 +1,234 @@
+# Architecture — LOD-Aware Hierarchical SDF Compression
+
+## Goals
+
+* Compressed asset is a **hierarchical executable geometry representation**, ray-marched on the GPU
+  without reconstructing the source mesh.
+* LOD is fundamental to the representation:
+  * **Geometric LOD** controls how much residual geometry is evaluated, independently per octree
+    region (leaf selection).
+  * **Evaluation LOD** controls evaluation effort (residual terms, reduced precision, step/epsilon/
+    max-step settings, sampling effort, conservative cull/fallback), configured independently for
+    primary, secondary, reflection, refraction, shadow, collision and physics operations.
+* LOD 0 is a genuine analytical expression graph; higher LODs are progressive residual corrections
+  in an adaptive octree. Errors are always measured (RMS and conservative max are separate).
+
+## GPU pipeline
+
+```
+OBJ preprocessing (normalization, winding check, boundary-loop hole closing, surface samples)
+ -> GPU BVH: Morton codes -> GPU bitonic sort -> balanced AABB tree (compute)
+ -> GPU reference SDF grid: closest-point distance + 3-ray majority parity sign
+ -> GPU spectral analysis: sampled SDF -> 3D Stockham-style line FFT (shared-memory radix-2)
+    -> power spectrum reductions; 3D Haar DWT detail energy per scale
+ -> GPU symmetry/repetition detection: SDF correlation over candidate mirrors, rotations, periods
+ -> GPU analytical primitive discovery:
+       initial volumetric ellipsoid candidates -> greedy union/subtraction candidate generation
+       from error clusters (ellipsoid/capsule/sphere/rounded-box/cylinder variants) ->
+       batched GPU candidate evaluation with workgroup reductions -> random pattern-search
+       optimization -> objective-weighted primitive acceptance -> pruning -> dictionary dedupe
+ -> GPU adaptive octree:
+       per-level analyze -> per-cell residual LS fit -> occurrence generation & GPU sort ->
+       shared-vertex averaging -> local Lipschitz limiting + smoothing -> error finalize ->
+       prefix-sum residual compaction -> split decision (+1 face-neighbour dilation) ->
+       prefix-sum child allocation (no global atomics)
+ -> leaf error bounds (all LODs) + bottom-up node aggregation
+ -> GPU validation: volume SDF error, surface displacement, normal/gradient error,
+    topology (48^3 occupancy, component labelling, thin-feature recall), transition blending test
+ -> .sdfc serialization
+ -> runtime: lod_select -> lod_activate -> raymarch / field queries
+```
+
+## Multi-algorithm compression frontier
+
+`CompressionConfig::algorithm` selects one of seven representations stored in the same `.sdfc`
+container and evaluated by the same GPU runtime:
+
+* `hybrid` — analytical CSG expression graph + adaptive octree shared-vertex trilinear residuals
+  with progressive LODs (the original pipeline described below).
+* `analytical` — expression graph only, single LOD.
+* `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
+* `uniform16` — dense FP16 grid.
+* `deflate16` — dense FP16 grid with zlib/DEFLATE storage, inflated at load time.
+* `narrowband` — sparse 8³-cell bricks around the ±band surface with FP16 corner values, brick
+  sign bits, and a 32³ FP16 far-field distance proxy sampled conservatively (0.95 scale) for absent
+  bricks; fixes constant-band far-field error and reduces ray-march steps.
+* `wavelet` — sparse 3D Haar/Walsh–Hadamard transform with 26-neighbour detail-cell dilation,
+  per-level presence bitsets, popcount prefix ranks, per-level int8 quantized detail coefficients,
+  two guard words, and progressive LOD cutoffs; dilation removes most cell-boundary artifacts.
+
+Grid-based payloads are packed into a single GPU word buffer (`FLDD` chunk) with a 16-word header;
+the raymarch, field-query and validation shaders branch on the evaluator type in `common/alg_field.glsl`.
+Validation, LOD selection, picking, debug modes, serialization CRC/versioning, and reports work
+uniformly across algorithms. `sdfc compare` compresses every algorithm with shared reference data,
+writes per-algorithm assets/JSON/renders/difference maps and a Markdown benchmark; the interactive
+editor loads the generated assets and renders any two side by side in real time (single/split/wipe).
+Alternative grid/brick/wavelet transforms are currently constructed CPU-side from the downloaded GPU
+reference grid (documented limitation; reference SDF, validation, LOD and rendering are GPU compute).
+See `docs/ALGORITHMS.md` and `docs/report/technical_report.pdf`.
+
+## Analytical representation (`Expression`)
+
+* Shared primitive dictionary: sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus,
+  plane. Each cell stores compact type + shape params (40 B); instances store world→local affine
+  inverse, conservative distance scale, local fold flags/params (reflection, repetition grid,
+  radial fold) (76 B).
+* Postfix instruction stream: `PRIM`, `UNION`, `INTERSECT`, `SUBTRACT`, `SMOOTH_UNION`,
+  `SMOOTH_SUBTRACT`, `SMOOTH_INTERSECT`.
+* Expression optimizer deduplicates primitive definitions and instances, prunes primitives with
+  low benefit relative to objective weights, and compares cost estimates.
+
+## Adaptive octree & residual field
+
+Node record (CPU/serialized compact form derives bounds from lattice coordinates):
+
+* bounds center/half, parent, first child (children allocated contiguously in octant order),
+  depth, flags (`leaf`, `hasResidual`, `nearSurface`, `mirrorSkip`), residual index, max available
+  LOD, primitive overlap count, explanation class.
+* gradient/curvature statistics, local detail score (wavelet/curvature guidance), surface
+  proximity, fit error before/after, memory, eval cost.
+* per-node per-LOD conservative error bound and measured RMS (flat arrays `nodes × maxLods`).
+
+### Progressive shared-vertex trilinear residuals
+
+For each octree depth `d >= 1`, active depth-`d` cells define a continuous piecewise-trilinear
+correction field `C_d(p)` with 8 corner values per cell. Corner values at shared lattice vertices
+are averaged across all incident active cells, so adjacent cells agree exactly (C0 continuity) and
+trilinear gradients are well behaved.
+
+* Faces of active cells adjacent to a coarser leaf (or outside the root) are **exposed**; their
+  four corner values are constrained to zero during the per-cell least-squares fit, so `C_d` matches
+  the coarser field on the interface.
+* Refinement is dilated by one face-neighbour so cells next to high-error cells share vertex values
+  rather than ending up with zero-constrained interfaces near the surface.
+* Per-cell fit: 4³ lattice samples, trilinear basis, ridge + cube-edge smoothness regularization,
+  edge-difference clamp to bound local gradients, solve 8×8 normal equations.
+* Shared-vertex averaging then 2 rounds of per-cell Lipschitz limiting + vertex re-averaging and one
+  light smoothing pass; exposed zero constraints remain enforced.
+* Sparse storage: cells whose correction is negligible are omitted; coefficients can be stored as
+  FP16 only when GPU re-validation shows error is preserved (else FP32 is kept and reported).
+* Distance-field protection: local gradient limiting against parent-field gradients and smoothing
+  keep sampled `|∇D|` near 1; validation reports gradient magnitude deviation.
+
+Field: `D_k(p) = base(p) + Σ_{path nodes depth <= lodDepth[k]} C_d(p)`.
+
+### LOD hierarchy
+
+* Configurable LOD count (1..8). LOD 0 = base expression only (no octree residual).
+* `lodDepth[k]` are strictly increasing depth thresholds; default spacing uses
+  `sqrt(l/(L-1)) * maxDepth` rounded/clamped, ensuring early levels land where measured gains begin
+  and the final level always reaches `maxDepth`. Depth levels deeper than the finest threshold are
+  still available if configured.
+* Per-leaf error bounds are measured on a 4³ lattice over each leaf region for every LOD truncated
+  field, multiplied by a 1.40 safety margin (stored separately from measured RMS). Internal nodes
+  aggregate as max of children; max-available-LOD propagates bottom-up.
+
+### Symmetry folding & repetition
+
+* GPU correlation detection compares reference SDF samples in the surface band under candidate
+  mirror planes (3 axes × offsets), rotation counts (2,3,4,6,8 around Y), and translation periods.
+* When reflection error is below the configured threshold and the plane is axis-aligned through the
+  root centre, compression folds the domain: the octree only refines the positive half, negative
+  depth-1 nodes are mirror-skipped, and the runtime evaluator mirrors points before evaluation.
+  This halves residual records/nodes on symmetric meshes (measured in tests/benchmark).
+* Rotational and translation repetition are detected and stored in metadata; repeated primitive
+  definitions/components are detected and shared/deduplicated.
+
+### Spectral guidance
+
+* 3D FFT (line-per-workgroup radix-2 with shared memory, three axis passes) gives dominant
+  frequency, low/high band ratios, spectral centroid and anisotropy.
+* 3D Haar wavelet decomposition gives detail energy per scale.
+* Guidance enters compression: a wavelet/curvature local detail score is stored per octree node and
+  a spectral guidance weight tightens the refinement threshold where detail is high (mark-split),
+  affecting adaptive subdivision decisions; spectral metadata is serialized and displayed.
+
+## Runtime
+
+### GPU LOD selection (`lod_select.comp` + `lod_activate.comp`)
+
+Per leaf, each frame:
+
+* override search along ancestors (manual per-region lock);
+* selection mode: auto SSE, manual global LOD, or distance fallback;
+* auto: `SSE = errorBound[k] * H / (2 * dist * tan(fov/2))` perspective, or
+  `errorBound[k] * H / orthoHeight` orthographic; pick the lowest LOD satisfying target pixel error,
+  clamped by min/max LOD and node/available LOD caps;
+* hysteresis: refine only when the previous LOD's SSE exceeds `target*(1+h)`, coarsen only when a
+  lower LOD satisfies `target*(1-h)`;
+* temporal transitions: `selectedLod`, `prevLod`, `transition` progression over `transitionDuration`;
+  activation pass computes per-node blend weight (uniform over each node's cell) for continuous
+  progressive residual activation;
+* safe fallback: transitions are only enabled when the asset's transition blend validation passed;
+  otherwise the UI disables transitions and the runtime switches discretely.
+
+### Runtime evaluator optimizations
+
+The ray marcher uses a tetrahedral four-tap gradient normal estimator (instead of six central-difference
+samples). Reflected rays evaluate the normal at the corrected reflected hit point
+(`rayOrigin + rdir * rr.t`). Chain CSG expressions (validated at load time) are evaluated with a two-register chain
+evaluator instead of a dynamically indexed stack; ellipsoid primitive definitions precompute inverse
+radii in unused parameter lanes; the FP32 residual path avoids copying the corner array. The sparse
+wavelet evaluator uses a shared-child fast path (adding coarse-level contributions once when all eight
+trilinear corners share the wavelet child cell), a 3-word vectorized int8 coefficient decoder, and two
+payload guard words. Benchmark timings use 5-frame batched GPU timestamp averages with best-of-three
+selection to reduce shared-machine load sensitivity. See `docs/ALGORITHMS.md` and the technical report
+for measured A/B speed-ups.
+
+### Evaluator / ray marcher (`raymarch.comp`, `field_query.comp`)
+
+* Fetches activation-weighted residuals along the octree path (or base only for LOD 0); folds world
+  point for symmetry domains.
+* Evaluation config fields per operation: residual terms (0 const / 1 linear / 2 quadratic-free
+  trilinear), reduced precision (half-quantized corner values), max steps, step scale, epsilon,
+  sampling effort, max primitive evaluation budget.
+* Conservative fallback: when a reduced-term/precision evaluation is near the surface, hit
+  classification re-evaluates with full terms and FP32; ray steps are scaled conservatively during
+  validated transitions.
+* Primary rays, one shadow ray (sampling effort ≥ 2), optional one reflection bounce (effort ≥ 3)
+  use separate operation configs; collision/physics queries use `field_query.comp` through the same
+  parameter buffer.
+* Outputs: packed RGBA8 image SSBO, 32-bit picking buffer (node id + selected LOD), runtime counters
+  (hits, steps, converged, residual accesses, octree steps); GPU timestamps for select/activate/march.
+
+## Debug visualization modes
+
+Implemented in `raymarch.comp`: normal shading, analytical base-only surface, octree wireframe
+overlay (leaf cell edges + per-cell tint), octree depth palette, LOD palette, approximation error
+heatmap, residual magnitude heatmap, primitive-count heatmap, screen-space error heatmap, symmetry/
+repetition visualization, reference-vs-compressed signed difference (embedded/supplied reference
+grid), and LOD transition highlight.
+
+## Interactive editor
+
+GLFW + Vulkan swapchain + ImGui panel; see README for control list. Every control mutates the live
+`RuntimeConfig`, `CompressionConfig`, or runtime node override buffer and marks the viewport dirty
+(re-render with updated GPU state). Clicking the viewport reads the picking buffer and selects an
+octree node for per-region inspection/override.
+
+The editor also owns a second `GpuRuntime` for real-time algorithm comparison: it loads assets from
+`--compare-dir` (default `assets/algorithms`), displays a table of size/accuracy/live timing/LOD for
+all representations, and renders A or A+B side by side in single/split/wipe modes. Both runtimes
+share the same camera, runtime LOD/evaluation config, and optional external reference grid (from the
+`none` asset) so debug mode 11 difference views work for every algorithm.
+
+## Validation
+
+GPU validation stages: volume SDF errors (strided reference grid), surface displacement & normal
+deviation at area-weighted surface samples, gradient magnitude deviation, topology (occupancy,
+connected components, thin-feature recall on a 48³ grid), and transition blending (average of last
+two LODs: zero-isosurface displacement, gradient deviation, normal deviation, sampled sign
+flips). Runtime selftest validates manual LOD, per-region overrides, hysteresis, temporal
+transitions + ray-march stability, evaluation LOD independence and file roundtrip.
+
+## Limitations / honest notes
+
+* Conservative bounds are sampled maxima with margin, not a proof; the threshold report explicitly
+  flags when the conservative refinement target is not met.
+* Topology metrics depend on the 48³ occupancy sampling; very thin disconnected regions below that
+  scale may be misclassified.
+* Repetition detection is reported in metadata; folded one-sided storage is implemented for
+  bilateral reflection only.
+* Evaluation `maxPrimitiveEval` is stored in runtime params but the current evaluator does not yet
+  skip primitives from the expression graph; reduced term/precision fallback and step budgets are
+  the active evaluation-quality controls.

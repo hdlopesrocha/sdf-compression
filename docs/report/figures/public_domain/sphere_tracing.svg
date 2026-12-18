@@ -1,0 +1,516 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="243.92252mm"
+   height="142.52399mm"
+   viewBox="0 0 243.92252 142.52399"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.4 (dcaf3e7d9e, 2026-05-05)"
+   sodipodi:docname="drawing-1.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#505050"
+     bordercolor="#ffffff"
+     borderopacity="1"
+     inkscape:showpageshadow="0"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="1"
+     inkscape:deskcolor="#505050"
+     inkscape:document-units="mm"
+     inkscape:zoom="1.7759734"
+     inkscape:cx="468.75701"
+     inkscape:cy="230.57777"
+     inkscape:window-width="1920"
+     inkscape:window-height="1043"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1" />
+  <defs
+     id="defs1" />
+  <g
+     id="g1"
+     inkscape:label="scene">
+    <rect
+       id="rect1"
+       width="243.92252"
+       height="142.52399"
+       fill="#ffffff"
+       x="2.1172305e-08"
+       y="1.836919e-06"
+       style="display:inline;stroke-width:0.212483" />
+    <circle
+       id="circle1"
+       cx="198.06287"
+       cy="66.145836"
+       r="23.8125"
+       fill="#3a3a3a"
+       inkscape:label="circle"
+       style="display:inline;stroke-width:0.264583;fill:#333333" />
+    <rect
+       id="rect2"
+       x="60.479542"
+       y="105.83334"
+       width="79.375"
+       height="15.875"
+       fill="#3a3a3a"
+       inkscape:label="box"
+       style="display:inline;stroke-width:0.264583;fill:#333333" />
+  </g>
+  <g
+     id="g8"
+     inkscape:label="sdf">
+    <g
+       id="g2"
+       inkscape:label="0">
+      <circle
+         id="circle2"
+         cx="47.250374"
+         cy="79.375"
+         r="29.580418"
+         fill="#1f5fd0"
+         fill-opacity="0.07"
+         stroke="#1f5fd0"
+         stroke-width="0.423333"
+         inkscape:label="r"
+         style="display:inline;fill:#0000ff;fill-opacity:0.05;stroke:#0000ff" />
+      <line
+         id="path1"
+         x1="47.250374"
+         y1="79.375"
+         x2="60.479538"
+         y2="105.83334"
+         stroke="#1f5fd0"
+         stroke-width="0.529167"
+         stroke-dasharray="6, 4"
+         inkscape:label="d"
+         style="display:inline;stroke-dasharray:2.64583, 1.05833;stroke-dashoffset:0;stroke:#0000ff" />
+    </g>
+    <g
+       id="g3"
+       inkscape:label="1">
+      <circle
+         id="circle3"
+         cx="76.195786"
+         cy="73.316048"
+         r="32.517292"
+         fill="#1f5fd0"
+         fill-opacity="0.07"
+         stroke="#1f5fd0"
+         stroke-width="0.423333"
+         inkscape:label="r"
+         style="display:inline;stroke:#0000ff;fill:#0000ff;fill-opacity:0.05" />
+      <line
+         id="path2"
+         x1="76.195786"
+         y1="73.31604"
+         x2="76.195786"
+         y2="105.83334"
+         stroke="#1f5fd0"
+         stroke-width="0.529167"
+         stroke-dasharray="6, 4"
+         inkscape:label="d"
+         style="display:inline;stroke-dasharray:2.64583, 1.05833;stroke-dashoffset:0;stroke:#0000ff" />
+    </g>
+    <g
+       id="g4"
+       inkscape:label="2">
+      <circle
+         id="circle4"
+         cx="108.02517"
+         cy="66.648544"
+         r="39.184792"
+         fill="#1f5fd0"
+         fill-opacity="0.07"
+         stroke="#1f5fd0"
+         stroke-width="0.423333"
+         inkscape:label="r"
+         style="display:inline;fill:#0000ff;stroke:#0000ff;fill-opacity:0.05" />
+      <line
+         id="path3"
+         x1="108.02517"
+         y1="66.648544"
+         x2="108.02517"
+         y2="105.83334"
+         stroke="#1f5fd0"
+         stroke-width="0.529167"
+         stroke-dasharray="6, 4"
+         inkscape:label="d"
+         style="display:inline;stroke-dasharray:2.64583, 1.05833;stroke-dashoffset:0;stroke:#0000ff" />
+    </g>
+    <g
+       id="g5"
+       inkscape:label="3">
+      <circle
+         id="circle5"
+         cx="146.38976"
+         cy="58.605209"
+         r="28.389791"
+         fill="#1f5fd0"
+         fill-opacity="0.07"
+         stroke="#1f5fd0"
+         stroke-width="0.423333"
+         inkscape:label="r"
+         style="display:inline;fill:#0000ff;stroke:#0000ff;fill-opacity:0.05" />
+      <line
+         id="path4"
+         x1="146.38976"
+         y1="58.605206"
+         x2="174.48851"
+         y2="62.706249"
+         stroke="#1f5fd0"
+         stroke-width="0.529167"
+         stroke-dasharray="6, 4"
+         inkscape:label="d"
+         style="display:inline;stroke-dasharray:2.64583, 1.05833;stroke-dashoffset:0;stroke:#0000ff" />
+    </g>
+    <g
+       id="g6"
+       inkscape:label="4">
+      <circle
+         id="circle6"
+         cx="174.19745"
+         cy="52.784374"
+         r="3.5454166"
+         fill="#1f5fd0"
+         fill-opacity="0.07"
+         stroke="#1f5fd0"
+         stroke-width="0.423333"
+         inkscape:label="r"
+         style="display:inline;fill:#0000ff;stroke:#0000ff;fill-opacity:0.05" />
+      <line
+         id="path5"
+         x1="174.19745"
+         y1="52.784374"
+         x2="177.29309"
+         y2="54.504166"
+         stroke="#1f5fd0"
+         stroke-width="0.529167"
+         stroke-dasharray="6, 4"
+         inkscape:label="d"
+         style="display:inline;stroke-dasharray:2.64583, 1.05833;stroke-dashoffset:0;stroke:#0000ff" />
+    </g>
+    <g
+       id="g7"
+       inkscape:label="5">
+      <circle
+         id="circle7"
+         cx="177.6635"
+         cy="52.043541"
+         r="0.97895831"
+         fill="#1f5fd0"
+         fill-opacity="0.07"
+         stroke="#1f5fd0"
+         stroke-width="0.423333"
+         inkscape:label="r"
+         style="display:inline;fill:#0000ff;stroke:#0000ff;fill-opacity:0.05" />
+      <line
+         id="path6"
+         x1="177.6635"
+         y1="52.043541"
+         x2="178.4837"
+         y2="52.599167"
+         stroke="#1f5fd0"
+         stroke-width="0.529167"
+         stroke-dasharray="6, 4"
+         style="display:inline;stroke-dasharray:2.64583, 1.05833;stroke-dashoffset:0;stroke:#0000ff"
+         inkscape:label="d" />
+    </g>
+  </g>
+  <g
+     id="g9"
+     inkscape:label="ray">
+    <path
+       style="display:inline;fill:none;fill-rule:evenodd;stroke:#ff7f2a;stroke-width:0.79375;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="M 178.59505,51.861291 47.253821,79.358346"
+       id="path7"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       inkscape:label="ray" />
+    <path
+       style="display:inline;fill:#d40000;fill-opacity:1;stroke:none;stroke-width:1"
+       d="m 58.034468,73.050038 c 1.741617,8.311686 1.741617,8.311686 1.741617,8.311686 l 6.685489,-5.984755 z"
+       id="path8"
+       inkscape:label="arrowTriangle" />
+    <path
+       style="display:inline;fill:none;fill-rule:evenodd;stroke:#d40000;stroke-width:0.820208;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
+       d="M 59.1414,76.865731 47.253821,79.358347"
+       id="path9"
+       inkscape:connector-type="polyline"
+       inkscape:connector-curvature="0"
+       inkscape:label="arrowRay" />
+  </g>
+  <g
+     id="g10"
+     inkscape:label="points">
+    <circle
+       id="circle8"
+       cx="47.250374"
+       cy="79.375"
+       r="1.8520833"
+       fill="#111111"
+       inkscape:label="ro"
+       style="display:inline;stroke-width:0.264583;fill:#333333;fill-opacity:1" />
+    <circle
+       id="circle9"
+       cx="76.195786"
+       cy="73.316048"
+       r="1.3229166"
+       fill="#1f5fd0"
+       inkscape:label="1"
+       style="display:inline;stroke-width:0.264583;fill:#0000ff" />
+    <circle
+       id="circle10"
+       cx="108.02517"
+       cy="66.648537"
+       r="1.3229166"
+       fill="#1f5fd0"
+       inkscape:label="2"
+       style="display:inline;stroke-width:0.264583;fill:#0000ff" />
+    <circle
+       id="circle11"
+       cx="146.38976"
+       cy="58.605209"
+       r="1.3229166"
+       fill="#1f5fd0"
+       inkscape:label="3"
+       style="display:inline;stroke-width:0.264583;fill:#0000ff" />
+    <circle
+       id="circle12"
+       cx="174.19745"
+       cy="52.784374"
+       r="1.3229166"
+       fill="#1f5fd0"
+       inkscape:label="4"
+       style="display:inline;stroke-width:0.264583;fill:#0000ff" />
+    <circle
+       id="circle13"
+       cx="177.6635"
+       cy="52.043541"
+       r="1.3229166"
+       fill="#1f5fd0"
+       inkscape:label="5"
+       style="display:inline;stroke-width:0.264583;fill:#0000ff" />
+  </g>
+  <g
+     id="g11"
+     inkscape:label="texts">
+    <text
+       id="text1"
+       x="43.440392"
+       y="87.320686"
+       font-size="4.7625px"
+       font-weight="bold"
+       fill="#111111"
+       inkscape:label="ro"
+       style="display:inline;stroke-width:0.264583;fill:#333333">ro</text>
+    <text
+       id="text2"
+       x="51.496666"
+       y="73.409988"
+       font-size="4.7625px"
+       font-weight="bold"
+       fill="#dd1111"
+       inkscape:label="rd"
+       style="display:inline;stroke-width:0.264583;fill:#d40000">rd</text>
+    <g
+       id="g13"
+       inkscape:label="dS">
+      <text
+         id="text3"
+         x="55.908119"
+         y="93.668861"
+         font-size="3.70417px"
+         fill="#1f5fd0"
+         inkscape:label="dS0"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">dS0</text>
+      <text
+         id="text4"
+         x="78.238953"
+         y="90.62616"
+         font-size="3.70417px"
+         fill="#1f5fd0"
+         inkscape:label="dS1"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">dS1</text>
+      <text
+         id="text5"
+         x="110.06833"
+         y="87.292404"
+         font-size="3.70417px"
+         fill="#1f5fd0"
+         inkscape:label="dS2"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">dS2</text>
+      <text
+         id="text6"
+         x="156.29388"
+         y="65.48317"
+         font-size="3.70417px"
+         fill="#1f5fd0"
+         inkscape:label="dS3"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">dS3</text>
+      <text
+         id="text7"
+         x="175.96774"
+         y="58.116055"
+         font-size="3.70417px"
+         fill="#1f5fd0"
+         inkscape:label="dS4"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">dS4</text>
+    </g>
+    <g
+       id="g12"
+       inkscape:label="p">
+      <text
+         id="text8"
+         x="78.218399"
+         y="70.518242"
+         font-size="4.23333px"
+         font-weight="bold"
+         fill="#1f5fd0"
+         inkscape:label="p1"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">p1</text>
+      <text
+         id="text9"
+         x="110.04778"
+         y="63.850739"
+         font-size="4.23333px"
+         font-weight="bold"
+         fill="#1f5fd0"
+         inkscape:label="p2"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">p2</text>
+      <text
+         id="text10"
+         x="148.41235"
+         y="55.807404"
+         font-size="4.23333px"
+         font-weight="bold"
+         fill="#1f5fd0"
+         inkscape:label="p3"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">p3</text>
+      <text
+         id="text11"
+         x="172.25261"
+         y="51.368614"
+         font-size="4.23333px"
+         font-weight="bold"
+         fill="#1f5fd0"
+         text-anchor="end"
+         inkscape:label="p4"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">p4</text>
+      <text
+         id="text12"
+         x="180.40237"
+         y="49.567432"
+         font-size="4.23333px"
+         font-weight="bold"
+         fill="#1f5fd0"
+         text-anchor="end"
+         inkscape:label="p5"
+         style="display:inline;stroke-width:0.264583;fill:#0000ff">p5</text>
+    </g>
+    <circle
+       id="circle16"
+       cx="178.616"
+       cy="51.858334"
+       r="1.8520833"
+       fill="#dd1111"
+       inkscape:label="hit"
+       style="display:inline;stroke-width:0.264583;fill:#d40000" />
+    <line
+       id="path21"
+       x1="178.616"
+       y1="51.858334"
+       x2="183.37849"
+       y2="35.983334"
+       stroke="#dd1111"
+       stroke-width="0.3175"
+       inkscape:label="hitLine"
+       style="display:inline;fill:none;stroke:#d40000" />
+    <text
+       id="text14"
+       x="188.35316"
+       y="26.597549"
+       font-size="4.23333px"
+       font-weight="bold"
+       fill="#dd1111"
+       style="text-align:center;text-anchor:middle;display:inline;stroke-width:0.264583;fill:#d40000"
+       inkscape:label="hit"><tspan
+         sodipodi:role="line"
+         x="188.35316"
+         y="26.597549"
+         id="tspan1"
+         style="stroke-width:0.264583;fill:#d40000">p5: влучання</tspan><tspan
+         sodipodi:role="line"
+         id="tspan2"
+         x="188.35316"
+         y="32.457779"
+         style="stroke-width:0.264583;fill:#d40000">(dS &lt; MIN_DIST)</tspan></text>
+    <g
+       id="g14"
+       inkscape:label="legend"
+       style="display:inline">
+      <circle
+         cx="151.31007"
+         cy="105.69547"
+         r="2.1166666"
+         fill="#1f5fd0"
+         fill-opacity="0.12"
+         stroke="#1f5fd0"
+         stroke-width="0.423333"
+         id="circle18"
+         inkscape:label="circle"
+         style="display:inline;stroke-width:0.4;stroke-dasharray:none;fill:#0000ff;stroke:#0000ff" />
+      <text
+         x="158.40599"
+         y="106.88541"
+         font-size="3.70417px"
+         fill="#333333"
+         id="text15"
+         inkscape:label="textCircle"
+         style="display:inline;stroke-width:0.264583">SDF(p): «безпечна» відстань</text>
+      <line
+         x1="147.34132"
+         y1="112.57464"
+         x2="155.27882"
+         y2="112.57464"
+         stroke="#1f5fd0"
+         stroke-width="0.529167"
+         stroke-dasharray="6, 4"
+         id="path23"
+         style="display:inline;stroke-width:0.8;stroke-dasharray:1.6;stroke-dashoffset:0;stroke:#0000ff"
+         inkscape:label="radius" />
+      <text
+         x="158.38031"
+         y="113.76459"
+         font-size="3.70417px"
+         fill="#333333"
+         id="text16"
+         style="display:inline;stroke-width:0.264583"
+         inkscape:label="textRadius">dS: дистанція до найближчої поверхні</text>
+      <line
+         x1="147.34132"
+         y1="98.816307"
+         x2="155.27882"
+         y2="98.816307"
+         stroke="#e08a00"
+         stroke-width="0.79375"
+         id="path24"
+         style="display:inline;stroke-width:0.8;stroke-dasharray:none;stroke:#ff7f2a"
+         inkscape:label="ray" />
+      <text
+         x="158.3622"
+         y="100.00625"
+         font-size="3.70417px"
+         fill="#333333"
+         id="text17"
+         inkscape:label="textRay"
+         style="display:inline;stroke-width:0.264583">Промінь: p = ro + rd * t</text>
+    </g>
+  </g>
+</svg>
