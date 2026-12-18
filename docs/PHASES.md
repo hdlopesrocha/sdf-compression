@@ -130,12 +130,45 @@
   repeated, high-curvature), cross-depth continuity, classification zero-crossing safety, quant
   precision, memory-budget enforcement, reload validation, and v1.1 compatibility.
 
+### Phase 13 — Self-optimizing SDF (experimental, implemented)
+* Wrote the initial design report `docs/report/self_optimizing_sdf.tex` (compiled PDF) before code.
+* Added independent `CompressionAlgorithm::SelfOptimizing` (enum 8, CLI `self_optimizing`/aliases)
+  with modular candidate families (`src/compression/SelfOptimizingBuilder.*`): analytical primitives,
+  composed two-primitive CSG, constant/linear/quadratic, adaptive cosine spectral modulated by GPU FFT
+  statistics, Haar/WHT trilinear wavelet cells, root analytical expression, and parent-predicted
+  residuals. Candidates are quantized (8/16/32 bit), evaluated consistently for volume/near/normal/
+  gradient/boundary/size/evaluation cost, filtered by hard safety constraints and ranked on a Pareto
+  frontier with configurable multi-objective weights and presets.
+* Implemented bounded global hierarchy optimization with explicit leaf/subdivision/global decision
+  codes, hard depth/node/memory/evaluation-cost/fit-time/time budgets, deterministic
+  bounded-heuristic status, parent-prediction toggle, canonical axis-flip template sharing and
+  symmetry/repetition metadata reuse.
+* Added certified Lipschitz+covering bounds with per-family model derivative bounds, separate
+  empirical bounds/classification, FP16 field-Lipschitz metadata, and conservative Lipschitz-aware
+  ray stepping with empirical fallback and finest near-hit fallback.
+* Added `FLDD` evaluator type 6 (16-word header, 10-word descriptors, deduplicated coefficient pool)
+  in `shaders/common/self_opt_field.glsl`, integrated in field_eval/raymarch/field_query/validation,
+  updated format to v1.3 with backward-compatible v1.2/v1.1 loading and descriptive payload validation.
+* Added CLI/format/compare/benchmark integration, editor controls, per-region recursive inspection,
+  and debug modes 13–22. Final bunny compare: 4,070.8 KB core (2.01× grid), 5 LODs, surface RMS
+  0.000922, max 0.006015, normal 8.69°, IoU 0.9930, thresholds satisfied, transitions safe; model mix
+  includes quadratic/spectral/wavelet/primitive/composed/expression; certified bounds 0.090438 near /
+  0.099843 far vs empirical 0.010421 / 0.009432; fit 6.94 s, optimize 3.28 s, `bounded_dp`.
+* Tests expanded to 125 checks: self-optimizing bunny format/FLDD parsing/metadata/bounds/selftest/
+  debug modes 13–22/evaluation LOD/LOD0-vs-finest, seven synthetic cases (smooth, sharp, thin,
+  disconnected, symmetric, repeated, torus), shared-template reuse, continuity, classification
+  safety, hard memory & node-count budgets with bounded-heuristic status, 8/32-bit quantization,
+  v1.2/v1.1 compatibility and malformed FLDD rejection.
+
 ### Known gaps / possible future work
 * `maxPrimitiveEval` is plumbed through runtime params but the expression evaluator does not yet
   cull primitives from a plain-union graph.
-* Recursive certified bounds are valid but loose due to accumulated path Lipschitz constants;
-  local interval/trilinear-cell bounds could tighten them. Recursive construction is CPU-side and
-  its smooth blending/fallback traversal is slower than hybrid/wavelet on the integrated GPU.
+* Recursive/self-optimizing certified bounds are valid but loose due to accumulated path Lipschitz
+  constants and 5³ lattice covering radius; local interval/trilinear bounds and denser adaptive
+  validation could tighten them. Both construct on CPU over the cached GPU reference grid; smooth
+  blending/fallback traversal is slower than hybrid/wavelet. Self-optimizing shared-template reuse is
+  exact/canonical; approximate inter-node symmetry sharing and more aggressive global subtree
+  optimization (multi-parent branching) are future work.
 * Topology validation is sampled on a 48³ grid and connected-component propagation runs a fixed 144
   iterations.
 * Rotational/translation repetition folding in the evaluator exists as domain-fold code but

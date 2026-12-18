@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of eight representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of nine representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime:
 
 * `hybrid` — analytical CSG expression graph + adaptive octree shared-vertex trilinear residuals
@@ -54,6 +54,16 @@ container and evaluated by the same GPU runtime:
   (16-word header + 32-byte model descriptors + shared coefficient pool) plus existing
   `OCTREE`/`BOUNDS`/`EXPR` sections. Implemented in `src/compression/RecursiveBuilder.*` and
   `shaders/common/recursive_field.glsl`; recursion runs CPU-side over the cached GPU reference grid.
+* `self_optimizing` — automatic mathematical function discovery and rate-distortion hierarchy
+  optimization: modular candidate families (local analytical primitives, two-primitive composed CSG,
+  constant/linear/quadratic, local cosine spectral, Haar/WHT trilinear wavelet cell, root expression),
+  consistent multi-metric evaluation with hard validity constraints, Pareto frontier + configurable
+  objective, bounded global hierarchy DP comparing optimized leaves vs simpler parents with children,
+  canonical template sharing with local axis-flip transforms, symmetry/repetition metadata reuse,
+  separated empirical vs certified Lipschitz+covering bounds, and conservative Lipschitz-aware ray
+  stepping with finest near-hit fallback. Implemented in `src/compression/SelfOptimizingBuilder.*`
+  and `shaders/common/self_opt_field.glsl`; payload is `FLDD` evaluator type 6 (16-word header,
+  10-word type-tagged descriptors, deduplicated quantized coefficient pool) plus v1.3 metadata.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -186,6 +196,49 @@ Field: `D_k(p) = base(p) + Σ_{path nodes depth <= lodDepth[k]} C_d(p)`.
   spectral distribution and certified bounds; mode 17 highlights fallback hits. The editor exposes
   recursive construction controls and per-region decoded model/coefficient/bound/Lipschitz inspection.
 
+## Self-optimizing algorithm architecture (`SelfOptimizingBuilder` + `self_opt_field.glsl`)
+
+* **Discovery pipeline:** CPU sampling over the cached GPU reference SDF (`sampleGridCPU`) fits the
+  modular `CandidateFamily` implementations relative to ancestor models: `ConstantFamily`,
+  `LinearFamily`, `QuadraticFamily`, `SpectralFamily` (energy-ranked cosine modes, global GPU FFT
+  statistics modulate the budget, truncated-spectrum prediction recorded), `WaveletFamily`
+  (Haar/WHT-equivalent multilinear modes with sparse selection), `PrimitiveFamily` (bounded coordinate
+  fitting for all nine primitive types with local translation/scale), `ComposedFamily` (two-primitive
+  sum/union/smooth-union compositions) and `ExpressionFamily` (existing GPU-discovered CSG graph at
+  root). A new family only implements the `CandidateFamily` interface; evaluation, quantization,
+  Pareto selection, packing and GPU dispatch are shared.
+* **Candidate evaluation and selection:** candidates are quantized first, then evaluated on the same
+  5³ active-sampling lattice and gradient probes for volume/near-surface/zero error, normal and
+  gradient deviation, boundary error, exact serialized bytes (octree node + bounds + descriptor +
+  coefficients), and estimated evaluation cost. Hard constraints include finite parameters, max
+  error, gradient/Lipschitz stability, sign safety away from the zero crossing and boundary limits.
+  Non-dominated candidates in (error, bytes, evaluation cost, boundary error) form a Pareto frontier;
+  the weighted objective (error/storage/evaluation/memory/boundary weights with balanced/accuracy/
+  size/speed/memory presets) picks the selected model.
+* **Global hierarchy and budgets:** a bounded depth-first DP compares optimized leaf options against a
+  simpler parent plus optimized children, chooses internal models by objective, and stops on maximum
+  depth/nodes/memory/evaluation-cost/fit-time/total-time budgets with explicit decision codes and
+  `bounded_dp` / `bounded_heuristic` status. Parent prediction can be disabled for absolute leaf
+  fitting. A post-pass canonicalizes polynomial/spectral/wavelet coefficients under local axis
+  flips and deduplicates identical templates in the coefficient pool (shared flag, transform mask,
+  bytes saved); unique templates keep their own coefficients. Symmetry/repetition metadata from the
+  existing GPU detector uses the configured tolerance; repeated/mirrored templates share through
+  canonicalization without altering world-space gradients.
+* **Bounds and ray safety:** empirical max/RMS, per-family model Lipschitz bounds, path Lipschitz
+  bounds and Lipschitz+covering certified upper bounds are stored; classification uses the covering
+  margin so zero-crossing regions are never classified inside/outside. The descriptor packs an FP16
+  local field-Lipschitz estimate for stepping; ray marching uses a conservative error-margin step
+  with the certified bound when usable and an empirical margin with fallback flag otherwise, plus
+  full-quality/finer hierarchy fallback at uncertain hits. `FLDD` type 6 validation rejects invalid
+  ids, ranges, counts, steps, bounds, parent/child cycles and expression inconsistencies.
+* **Editor/debug:** algorithm selector includes `self_optimizing`; controls cover candidate-family
+  toggles, budgets, weights, Pareto preset, sharing, global optimization, quantization, blending,
+  symmetry tolerance and LOD; per-region inspection shows family, parent, transform/shared state,
+  candidate/Pareto counts, decision, coefficients, bound type/values, Lipschitz, memory and eval cost.
+  Debug modes 13–22 visualize representation family, parent/child contribution, spectral/wavelet
+  frequency, certified vs empirical bounds, fallback, candidate/Pareto count, sharing/transforms,
+  optimization decisions, estimated evaluation cost and per-region memory.
+
 ## Runtime
 
 ### GPU LOD selection (`lod_select.comp` + `lod_activate.comp`)
@@ -236,13 +289,14 @@ for measured A/B speed-ups.
 
 ## Debug visualization modes
 
-Implemented in `raymarch.comp` (17 modes): normal shading, analytical base-only surface (recursive:
-root model), octree wireframe overlay, octree depth palette, LOD palette, per-region empirical
-approximation error heatmap, residual/correction magnitude, primitive/coefficient count,
+Implemented in `raymarch.comp` (22 modes): normal shading, analytical base-only surface (recursive/
+self-optimizing root model), octree wireframe overlay, octree depth palette, LOD palette, per-region
+empirical approximation error heatmap, residual/correction magnitude, primitive/coefficient count,
 screen-space error, symmetry/repetition visualization, reference-vs-compressed signed difference
-(embedded/supplied reference grid), LOD transition highlight, recursive model type, parent vs child
-contribution, local spectral distribution, conservative certified bounds, and uncertain-hit fallback
-highlight.
+(embedded/supplied reference grid), LOD transition highlight, selected representation family,
+parent vs child contribution, local spectral/wavelet distribution, certified vs empirical bounds,
+fallback/ray-safety highlight, candidate/Pareto count, shared/transform reuse, hierarchy optimization
+decision, estimated evaluation cost, and per-region memory usage.
 
 ## Interactive editor
 
@@ -272,9 +326,11 @@ transitions + ray-march stability, evaluation LOD independence and file roundtri
   models store a valid Lipschitz+covering upper bound (expression root is empirical-only), but
   accumulated path Lipschitz constants make it loose. The threshold report explicitly flags when the
   conservative refinement target is not met and never conflates empirical and certified bounds.
-* Recursive construction runs on CPU over the cached GPU reference grid; near-midplane smooth
-  blending and near-hit finest fallback make recursive rendering slower than hybrid/wavelet on the
-  integrated test GPU (traversal/evaluation counts and estimated bandwidth are reported by compare).
+* Recursive and self-optimizing construction run on CPU over the cached GPU reference grid; near-
+  midplane smooth blending, conservative Lipschitz stepping and near-hit finest fallback make their
+  rendering slower than hybrid/wavelet on the integrated test GPU (traversal/evaluation counts and
+  estimated bandwidth are reported by compare). Self-optimizing certified bounds are valid but loose,
+  and its shared-template reuse is exact/canonical-equality based (no lossy approximation sharing).
 * Topology metrics depend on the 48³ occupancy sampling; very thin disconnected regions below that
   scale may be misclassified.
 * Repetition detection is reported in metadata; folded one-sided storage is implemented for

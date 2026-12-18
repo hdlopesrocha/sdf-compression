@@ -126,6 +126,78 @@ def parse_recursive_fldd(secs, node_count):
     return {"alg": alg, "etype": etype, "gridDim": gridDim, "gpuWords": gpuWords, "header": hdr,
             "payloadOff": payload_off, "descs": descs, "zlibMode": zlibMode}
 
+def half_from_u16(u):
+    return float(np.frombuffer(struct.pack("<H", u & 0xFFFF), dtype=np.float16)[0])
+
+def parse_selfopt_fldd(secs, node_count):
+    f = secs["FLDD"]
+    off = 0
+    def rd(fmt):
+        nonlocal off
+        sz = struct.calcsize("<" + fmt)
+        v = struct.unpack_from("<" + fmt, f, off)
+        off += sz
+        return v if len(v) > 1 else v[0]
+    alg = rd("I"); etype = rd("I"); gridDim = rd("i")
+    gmin = rd("3f"); gmax = rd("3f")
+    bandW = rd("f"); bandB = rd("i"); bricks = rd("i"); wlev = rd("i"); wthr = rd("f")
+    keptB = rd("Q"); keptD = rd("Q"); stored = rd("Q"); runtime = rd("Q")
+    zlibMode = rd("I"); gpuWords = rd("I"); headerWords = rd("I")
+    hdr = list(struct.unpack_from("<16I", f, off)); off += 64
+    payload_off = off
+    desc_off = payload_off + (hdr[1] - 16) * 4
+    descs = []
+    for i in range(node_count):
+        w = struct.unpack_from("<10I", f, desc_off + i * 40)
+        meta = w[9]
+        descs.append({"type": w[0] & 255, "flags": (w[0] >> 8) & 0xFFFFFF,
+                      "transform": ((w[0] >> 8) & 0xFFFFFF) >> 8 & 7,
+                      "wordOffset": w[1], "coeffCount": w[2], "step": u2f(w[3]), "lip": u2f(w[4]),
+                      "aux": w[5], "certBound": u2f(w[6]), "empErr": u2f(w[7]), "evalCost": u2f(w[8]),
+                      "candidateCount": meta & 63, "paretoCount": (meta >> 6) & 63,
+                      "decision": (meta >> 12) & 7, "boundType": (meta >> 15) & 1,
+                      "fieldLip": half_from_u16((meta >> 16) & 0xFFFF)})
+    return {"alg": alg, "etype": etype, "gridDim": gridDim, "gpuWords": gpuWords, "header": hdr,
+            "payloadOff": payload_off, "descs": descs, "zlibMode": zlibMode}
+
+def find_section_file_offset(raw, want_tag):
+    pos = 20
+    while pos + 16 <= len(raw):
+        tagv, = struct.unpack_from("<I", raw, pos)
+        tag = struct.pack(">I", tagv).decode("latin1")
+        ln, = struct.unpack_from("<Q", raw, pos + 8)
+        if tag == want_tag:
+            return pos + 16, ln
+        pos += 16 + ln
+        if tag == "END!":
+            break
+    return None, 0
+
+def strip_meta_tail(raw, strip_selfopt=False, strip_recursive=False, new_minor=None):
+    out = bytearray(raw)
+    if strip_selfopt:
+        # Locate trailing self-opt metadata block using its final globalStatus string.
+        pos, ln = find_section_file_offset(out, "META")
+        meta = out[pos:pos + ln]
+        block = None
+        for st in [b"bounded_dp", b"bounded_heuristic", b"disabled", b"not_run"]:
+            idx = meta.rfind(st)
+            if idx >= 0 and idx + len(st) == len(meta) - 8:
+                block = 164 + len(st)
+                break
+        if block is None:
+            raise RuntimeError("could not locate self-opt metadata block")
+        newlen = ln - block
+        out = bytearray(out[:pos - 8]) + struct.pack("<Q", newlen) + out[pos:pos + newlen] + out[pos + ln:]
+    if strip_recursive:
+        pos, ln = find_section_file_offset(out, "META")
+        newlen = ln - 64
+        out = bytearray(out[:pos - 8]) + struct.pack("<Q", newlen) + out[pos:pos + newlen] + out[pos + ln:]
+    if new_minor is not None:
+        struct.pack_into("<I", out, 4, (1 << 16) | new_minor)
+        struct.pack_into("<I", out, 12, zlib.crc32(bytes(out[20:])) & 0xFFFFFFFF)
+    return out
+
 def parse_refgrid(secs):
     rg = secs.get("RGRD")
     if rg is None:
@@ -405,7 +477,7 @@ def main():
                               "--out-assets", alg_dir, "--out", alg_md, "--images", alg_img,
                               "--validation-samples", "4000", "--no-spectral"] + shader_arg, timeout=300)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
-    alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive"]
+    alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -413,8 +485,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 8 and all(n in jalg for n in alg_names), "compare: JSON summary contains 8 algorithms")
-    if len(jalg) == 8:
+    check(len(jalg) == 9 and all(n in jalg for n in alg_names), "compare: JSON summary contains 9 algorithms")
+    if len(jalg) == 9:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -452,6 +524,20 @@ def main():
         check("4b. Error bounds and transition stability" in cmp_txt and "4c. Auto-LOD sensitivity" in cmp_txt
               and "Avg traversal steps" in cmp_txt and "Est. evaluator bandwidth" in cmp_txt,
               "compare: report includes bounds, transitions, traversal, bandwidth and resolution/distance sensitivity")
+        so = jalg["self_optimizing"]
+        so_families = so["selfOptPrimitiveNodes"] + so["selfOptSpectralNodes"] + so["selfOptWaveletNodes"] + so["selfOptQuadraticNodes"]
+        check(so["thresholdSatisfied"] and so["lods"] >= 4 and so["surfaceRms"] < 0.01 and so["surfaceMax"] < 0.025,
+              "self_optimizing: multi-LOD bunny asset meets geometry thresholds",
+              f"rms={so['surfaceRms']:.5f}, max={so['surfaceMax']:.5f}, lods={so['lods']}")
+        check(so["selfOptCandidateEvaluations"] > 0 and so["selfOptParetoFrontierTotal"] > 0
+              and so["selfOptGlobalCompared"] > 0 and so["selfOptGlobalStatus"] in ["bounded_dp", "bounded_heuristic", "disabled"]
+              and so_families > 0 and so["selfOptPrimitiveNodes"] > 0 and so["selfOptWaveletNodes"] > 0,
+              "self_optimizing: candidate discovery, Pareto frontier, global optimization and model-family diversity recorded",
+              f"cand={so['selfOptCandidateEvaluations']}, models={so_families}")
+        check(so["boundCertified"] and so["boundNear"] > so["boundNearEmpirical"] - 1e-9 and so["transitionSafe"]
+              and so["selfOptFitTimeSec"] >= 0 and so["selfOptOptimizeTimeSec"] >= 0,
+              "self_optimizing: certified bounds stored separately from empirical errors and transitions safe",
+              f"near={so['boundNear']:.5f} (emp {so['boundNearEmpirical']:.5f}), status={so['selfOptGlobalStatus']}")
         check(all(os.path.exists(os.path.join(alg_img, n + "_render.png")) and os.path.exists(os.path.join(alg_img, n + "_diff.png")) for n in alg_names),
               "compare: per-algorithm render and reference-difference images generated")
         check(os.path.exists(os.path.join(alg_img, "wavelet_lodmap.png")) and os.path.exists(os.path.join(alg_img, "hybrid_lodmap.png"))
@@ -472,13 +558,13 @@ def main():
     # Runtime agreement near a surface sample point across independent representations
     probe = "0.2699608,-0.4110642,0.2583072"
     probe_vals = {}
-    for n in ["none", "uniform16", "deflate16", "narrowband", "wavelet", "hybrid", "recursive"]:
+    for n in ["none", "uniform16", "deflate16", "narrowband", "wavelet", "hybrid", "recursive", "self_optimizing"]:
         pth = os.path.join(alg_dir, n + ".sdfc")
         qo, _, _ = run(["query", pth, "--points", probe, "--manual-lod", "10"] + shader_arg)
         m = re.search(r"sdf=([-0-9.]+)", qo)
         if m:
             probe_vals[n] = abs(float(m.group(1)))
-    check(len(probe_vals) == 7 and max(probe_vals.values()) < 0.02,
+    check(len(probe_vals) == 8 and max(probe_vals.values()) < 0.02,
           "algorithms: near-surface query agrees across all runtime evaluators",
           ", ".join(f"{k}={v:.4f}" for k, v in probe_vals.items()))
     # Far-field query: narrow-band coarse proxy must track the dense reference (not constant band)
@@ -498,6 +584,14 @@ def main():
     check("none" in rff and "recursive" in rff and abs(rff["none"] - rff["recursive"]) < 0.05,
           "recursive: far-field runtime query agrees with uncompressed reference",
           f"none={rff.get('none')}, recursive={rff.get('recursive')}")
+    soff = {}
+    for n in ["none", "self_optimizing"]:
+        qo, _, _ = run(["query", os.path.join(alg_dir, n + ".sdfc"), "--points", "0.4,0.4,0.4", "--manual-lod", "4"] + shader_arg)
+        m = re.search(r"sdf=([-0-9.]+)", qo)
+        if m: soff[n] = float(m.group(1))
+    check("none" in soff and "self_optimizing" in soff and abs(soff["none"] - soff["self_optimizing"]) < 0.05,
+          "self_optimizing: far-field runtime query agrees with uncompressed reference",
+          f"none={soff.get('none')}, self={soff.get('self_optimizing')}")
     # Reflection/ shadow path smoke (sampling effort 3) and difference from primary-only render
     hpth = os.path.join(alg_dir, "hybrid.sdfc")
     p_base = os.path.join(TMP, "hyb_eff1.png"); p_refl = os.path.join(TMP, "hyb_eff3.png")
@@ -513,7 +607,7 @@ def main():
     else:
         check(False, "reflection/shadow ray path renders correctly with sampling effort 3", "no output image")
     # Manual LOD0 vs finest changes rendering for wavelet and hybrid
-    for n in ["wavelet", "hybrid", "recursive"]:
+    for n in ["wavelet", "hybrid", "recursive", "self_optimizing"]:
         pth = os.path.join(alg_dir, n + ".sdfc")
         p0 = os.path.join(TMP, f"{n}_l0.png"); p4 = os.path.join(TMP, f"{n}_lmax.png")
         run(["render", "--asset", pth, "--out", p0, "--width", "160", "--height", "120", "--lod", "manual", "--manual-lod", "0", "--eval-effort", "1"] + shader_arg)
@@ -539,6 +633,15 @@ def main():
     check(mrt and mrl and float(mrt.group(1)) > float(mrl.group(1)),
           "recursive: auto screen-space LOD selection adapts to pixel error target",
           f"{mrt.group(1) if mrt else '?'} vs {mrl.group(1) if mrl else '?'}")
+    sopath = os.path.join(alg_dir, "self_optimizing.sdfc")
+    s_tight, _, _ = run(["render", "--asset", sopath, "--out", os.path.join(TMP, "st.png"), "--width", "160", "--height", "120",
+                         "--lod", "auto", "--target-px", "0.2", "--settle", "2", "--eval-effort", "1"] + shader_arg)
+    s_loose, _, _ = run(["render", "--asset", sopath, "--out", os.path.join(TMP, "sl.png"), "--width", "160", "--height", "120",
+                         "--lod", "auto", "--target-px", "4.0", "--settle", "2", "--eval-effort", "1"] + shader_arg)
+    mst = re.search(r"selectedLOD avg=([0-9.]+)", s_tight); msl = re.search(r"selectedLOD avg=([0-9.]+)", s_loose)
+    check(mst and msl and float(mst.group(1)) > float(msl.group(1)),
+          "self_optimizing: auto screen-space LOD selection adapts to pixel error target",
+          f"{mst.group(1) if mst else '?'} vs {msl.group(1) if msl else '?'}")
     # Format integrity for the new FLDD grid section
     wdata = bytearray(open(wpth, "rb").read()); wdata[len(wdata)//2] ^= 0x33
     wbad = os.path.join(TMP, "wavelet_bad.sdfc"); open(wbad, "wb").write(wdata)
@@ -753,29 +856,272 @@ def main():
     check(len(rvlods) == 3 and rvlods[-1]["surface_rms"] < 0.01 and "certified leaf bounds" in vout_r
           and "measured thresholds SATISFIED" in vout_r and "UNSATISFIED:" not in vout_r,
           "recursive: serialized asset re-validates all LODs with certified bound reporting")
-    # Format backward compatibility: strip the v1.2 trailing recursive META fields -> v1.1 still loads
-    raw = bytearray(open(sph_path, "rb").read())
-    pos = 20; meta_meta = None
-    while pos + 16 <= len(raw):
-        tagv, = struct.unpack_from("<I", raw, pos)
-        tag = struct.pack(">I", tagv).decode("latin1")
-        ln, = struct.unpack_from("<Q", raw, pos + 8)
-        if tag == "META":
-            meta_meta = (pos, ln); break
-        pos += 16 + ln
-    bcompat_ok = False
-    if meta_meta:
-        mpos, mlen = meta_meta
-        newlen = mlen - 64
-        oldfile = raw
-        newfile = bytearray(oldfile[:mpos + 8]) + struct.pack("<Q", newlen) + oldfile[mpos + 16:mpos + 16 + newlen] + oldfile[mpos + 16 + mlen:]
-        struct.pack_into("<I", newfile, 4, (1 << 16) | 1)
-        struct.pack_into("<I", newfile, 12, zlib.crc32(bytes(newfile[20:])) & 0xFFFFFFFF)
-        oldp = os.path.join(TMP, "recursive_v11.sdfc")
-        open(oldp, "wb").write(newfile)
+    # Format backward compatibility: strip v1.3 self-optimizing + v1.2 recursive META tails -> v1.1 still loads
+    bcompat_ok = False; v12_ok = False
+    try:
+        raw = bytes(open(sph_path, "rb").read())
+        v12 = strip_meta_tail(raw, strip_selfopt=True, new_minor=2)
+        v11 = strip_meta_tail(raw, strip_selfopt=True, strip_recursive=True, new_minor=1)
+        p12 = os.path.join(TMP, "recursive_v12.sdfc"); open(p12, "wb").write(v12)
+        oi12, orc12, _ = run(["info", p12], expect_ok=False)
+        v12_ok = orc12 == 0 and "loaded SDFC v65538" in oi12 and "algorithm: recursive" in oi12
+        oldp = os.path.join(TMP, "recursive_v11.sdfc"); open(oldp, "wb").write(v11)
         oi, orc, _ = run(["info", oldp], expect_ok=False)
         bcompat_ok = orc == 0 and "loaded SDFC v65537" in oi and "algorithm: recursive" in oi
-    check(bcompat_ok, "format: v1.1 asset without recursive META fields loads compatibly")
+    except Exception as e:
+        print("backcompat helper failed", e)
+    check(v12_ok and bcompat_ok, "format: v1.2 and v1.1 assets without newer META tails load compatibly")
+
+    # ------------------------------------------------------------------ 11e. Self-optimizing SDF algorithm
+    so_info, _, _ = run(["info", sopath])
+    check("algorithm: self_optimizing" in so_info and "Self-optimizing:" in so_info
+          and "candidates=" in so_info and "pareto=" in so_info and "status=" in so_info
+          and "spectralPredMAE=" in so_info,
+          "self_optimizing: info reports candidate/Pareto/optimization/bound/spectral-prediction metadata")
+    try:
+        so_secs, so_rmin, so_rmax, so_maxlods, so_maxdepth, so_nodes, so_leaves = parse_octree_asset(sopath)
+        so_fldd = parse_selfopt_fldd(so_secs, len(so_nodes))
+        so_hdr = so_fldd["header"]
+        so_desc = so_fldd["descs"]
+        so_types = sorted(set(d["type"] for d in so_desc))
+        so_coeff_sum = sum(d["coeffCount"] for d in so_desc)
+        so_cert = [d for d in so_desc if (d["flags"] & 8)]
+        so_bound_ok = len(so_cert) > 0 and all(d["certBound"] + 2e-5 >= d["empErr"] and
+                                               math.isfinite(d["certBound"]) and math.isfinite(d["empErr"]) for d in so_cert)
+        so_meta_ok = all(math.isfinite(d["evalCost"]) and d["fieldLip"] >= 1.0 - 1e-4 and
+                         d["candidateCount"] >= 1 and d["paretoCount"] >= 1 and d["decision"] <= 7
+                         for d in so_desc)
+        check(so_fldd["etype"] == 6 and so_hdr[0] == 6 and so_hdr[1] == 16
+              and so_hdr[2] == 16 + 10 * len(so_nodes) and so_hdr[3] == len(so_nodes)
+              and so_hdr[5] == 16 and so_hdr[7] == so_maxdepth and so_coeff_sum == so_hdr[8]
+              and len(so_types) >= 4,
+              "self_optimizing: FLDD type-6 header, 10-word descriptors, coefficient pool and metadata are consistent",
+              f"nodes={len(so_nodes)}, coeffs={so_coeff_sum}, types={so_types}")
+        check(so_bound_ok and so_meta_ok,
+              "self_optimizing: certified bounds/envelopes, field-Lipschitz and candidate/Pareto metadata valid",
+              f"{len(so_cert)} certified descriptors")
+    except Exception as e:
+        check(False, "self_optimizing: FLDD type-6 payload parses consistently", str(e)[:160])
+    s_selftest, _, _ = run(["selftest", sopath] + shader_arg)
+    check("SELFTEST PASSED" in s_selftest and "[FAIL]" not in s_selftest,
+          "self_optimizing: runtime selftest (LOD, transitions, override, evaluation LOD, roundtrip)")
+    so_dbg_ok = True; so_dbg = {}
+    for mode in [13, 14, 15, 16, 17, 18, 19, 20, 21, 22]:
+        dp = os.path.join(TMP, f"so_dbg{mode}.png")
+        extra = ["--eval-terms", "1"] if mode == 17 else []
+        run(["render", "--asset", sopath, "--out", dp, "--width", "160", "--height", "120",
+             "--debug", str(mode), "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1"] + extra + shader_arg)
+        if not os.path.exists(dp): so_dbg_ok = False; continue
+        im = load_rgb(dp); so_dbg[mode] = im
+        if im.std() < 2.0: so_dbg_ok = False
+    check(so_dbg_ok and len(so_dbg) == 10,
+          "self_optimizing: debug views for representation, candidate/Pareto count, bounds, sharing, decisions, cost, memory and fallback render")
+    dpnf = os.path.join(TMP, "so_dbg17_nofb.png")
+    run(["render", "--asset", sopath, "--out", dpnf, "--width", "160", "--height", "120", "--debug", "17",
+         "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1", "--eval-terms", "1", "--no-conservative-fallback"] + shader_arg)
+    sfbdiff = float(np.abs(so_dbg[17] - load_rgb(dpnf)).mean()) if 17 in so_dbg and os.path.exists(dpnf) else 0.0
+    check(sfbdiff > 0.3, "self_optimizing: conservative ray-safety fallback is exercised and visible", f"mean diff={sfbdiff:.2f}")
+    rq0s, _, _ = run(["query", sopath, "--manual-lod", "4", "--points", qpts, "--terms", "0"] + shader_arg)
+    rq2s, _, _ = run(["query", sopath, "--manual-lod", "4", "--points", qpts, "--terms", "2"] + shader_arg)
+    check(rq0s != rq2s, "self_optimizing: evaluation LOD (terms 0 vs 2) truncates model degree at fixed geometric LOD")
+    s0o, _, _ = run(["render", "--asset", sopath, "--out", os.path.join(TMP, "so_l0.png"), "--width", "160", "--height", "120",
+                     "--lod", "manual", "--manual-lod", "0", "--eval-effort", "1"] + shader_arg)
+    s4o, _, _ = run(["render", "--asset", sopath, "--out", os.path.join(TMP, "so_l4.png"), "--width", "160", "--height", "120",
+                     "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1"] + shader_arg)
+    sm0 = re.search(r"avg residual accesses ([0-9.]+)", s0o); sm4 = re.search(r"avg residual accesses ([0-9.]+)", s4o)
+    check(sm0 and sm4 and float(sm0.group(1)) == 0.0 and float(sm4.group(1)) > 0.0,
+          "self_optimizing: manual LOD 0 activates only root model; finest LOD activates corrections",
+          f"L0={sm0.group(1) if sm0 else '?'}, L4={sm4.group(1) if sm4 else '?'}")
+
+    # Self-optimizing synthetic function-discovery cases
+    so_dir = os.path.join(TMP, "so_synth")
+    os.makedirs(so_dir, exist_ok=True)
+    common_so = ["--algorithm", "self_optimizing", "--preset", "balanced", "--grid", "48", "--max-depth", "4",
+                 "--max-lods", "3", "--self-opt-target", "0.012", "--target", "0.012",
+                 "--self-opt-time-budget", "20", "--self-opt-fit-time", "12",
+                 "--validation-samples", "1200", "--no-spectral", "--no-discovery", "--embed-reference"]
+    so_assets = {}; so_outs = {}
+    for name, (verts, faces) in meshes.items():
+        objp = os.path.join(synth_dir, name + ".obj")
+        astp = os.path.join(so_dir, name + ".sdfc")
+        o, _, _ = run(["compress", "--input", objp, "--output", astp] + common_so + shader_arg, timeout=120)
+        so_assets[name] = astp; so_outs[name] = o
+    so_synth_ok = True; so_topo_ok = True; so_detail = []
+    so_fam_totals = [0] * 8; so_cand_total = 0; so_pareto_total = 0; so_shared_total = 0
+    for name in meshes:
+        o = so_outs[name]
+        if "Self-optimizing algorithm:" not in o or "measured thresholds SATISFIED" not in o:
+            so_synth_ok = False
+        mf = re.search(r"modelTypes const=(\d+) linear=(\d+) quad=(\d+) spectral=(\d+) wavelet=(\d+) primitive=(\d+) composed=(\d+) expr=(\d+)", o)
+        if mf:
+            for k in range(8): so_fam_totals[k] += int(mf.group(k + 1))
+        mc = re.search(r"candidates=(\d+) pareto=(\d+) shared=(\d+)", o)
+        if mc:
+            so_cand_total += int(mc.group(1)); so_pareto_total += int(mc.group(2)); so_shared_total += int(mc.group(3))
+        mth = re.search(r"topology: components ref=(\d+) comp=(\d+), IoU=([0-9.]+), thinRecall=([0-9.]+)", o)
+        if not mth or int(mth.group(1)) != expected_comp[name] or int(mth.group(2)) != expected_comp[name] \
+           or float(mth.group(3)) < 0.90 or float(mth.group(4)) < 0.90:
+            so_topo_ok = False; so_detail.append(f"{name}:{mth.groups() if mth else 'none'}")
+    check(so_synth_ok and len(so_assets) == len(meshes),
+          "self_optimizing synthetic cases (smooth, sharp, thin, disconnected, symmetric, repeated, high-curvature) compress accurately",
+          f"{len(meshes)} cases")
+    check(so_topo_ok, "self_optimizing: zero-crossing topology preserved on synthetic cases (components/IoU/thin recall)",
+          "; ".join(so_detail))
+    so_indep_path = os.path.join(so_dir, "repeated_independent.sdfc")
+    so_indep_out, _, _ = run(["compress", "--input", os.path.join(synth_dir, "repeated_row.obj"), "--output", so_indep_path] + common_so + ["--no-self-opt-sharing"] + shader_arg, timeout=120)
+    so_sh = re.search(r"logical coefficients \((\d+) unique words\)", so_outs["repeated_row"])
+    so_in = re.search(r"logical coefficients \((\d+) unique words\)", so_indep_out)
+    so_indep_ok = bool(re.search(r"shared=0\b", so_indep_out) and so_sh and so_in and int(so_in.group(1)) > int(so_sh.group(1)))
+    check(so_cand_total > 0 and so_pareto_total > 0 and so_shared_total > 0 and
+          sum(1 for v in so_fam_totals if v > 0) >= 4 and so_fam_totals[5] > 0 and so_fam_totals[6] > 0 and
+          so_indep_ok,
+          "self_optimizing: multiple mathematical families selected, Pareto frontiers evaluated, shared vs independent templates compared",
+          f"families={so_fam_totals}, cand={so_cand_total}, pareto={so_pareto_total}, shared={so_shared_total}, unique shared/indep={so_sh.group(1) if so_sh else '?'}/{so_in.group(1) if so_in else '?'}")
+    so_box_out = so_outs["sharp_box"]
+    check(re.search(r"primitive=(\d+)", so_box_out) and int(re.search(r"primitive=(\d+)", so_box_out).group(1)) >= 1,
+          "self_optimizing: analytical primitive discovered for a planar box SDF")
+    # Cross-depth continuity on an adaptive synthetic self-optimizing asset
+    cont_so_ok = False; max_delta_so = 0.0
+    for cname in ["high_curvature_torus", "disconnected", "thin_slab"]:
+        cp = so_assets[cname]
+        _, _, _, _, _, cnodes, cleaves = parse_octree_asset(cp)
+        from collections import defaultdict
+        cfaces = defaultdict(list)
+        for idx, nd in enumerate(cleaves):
+            c = nd["center"]; h = nd["half"]
+            for side, xx in [("x-", c[0] - h), ("x+", c[0] + h)]:
+                cfaces[("x", round(xx, 5))].append((idx, side, c[1] - h, c[1] + h, c[2] - h, c[2] + h))
+        pairs = []
+        for key, lst in cfaces.items():
+            if len(lst) < 2: continue
+            for ai in range(len(lst)):
+                for bi in range(ai + 1, len(lst)):
+                    A = lst[ai]; B = lst[bi]
+                    if A[1] == B[1]: continue
+                    y0 = max(A[2], B[2]); y1 = min(A[3], B[3]); z0 = max(A[4], B[4]); z1 = min(A[5], B[5])
+                    if y1 - y0 > 1e-4 and z1 - z0 > 1e-4 and cleaves[A[0]]["depth"] != cleaves[B[0]]["depth"]:
+                        pairs.append((key[1], 0.5 * (y0 + y1), 0.5 * (z0 + z1)))
+                        if len(pairs) >= 4: break
+                if len(pairs) >= 4: break
+            if len(pairs) >= 4: break
+        if not pairs: continue
+        eps = 2e-5; pts = []
+        for x, y, z in pairs[:3]:
+            pts += [(x - eps, y, z), (x + eps, y, z), (x, y - eps, z), (x, y + eps, z), (x, y, z - eps), (x, y, z + eps)]
+        qstr = ";".join("%.7f,%.7f,%.7f" % q for q in pts)
+        ok_local = True
+        for lod in ["0", "2"]:
+            qo, _, _ = run(["query", cp, "--manual-lod", lod, "--points", qstr] + shader_arg)
+            vals = [float(x) for x in re.findall(r"sdf=([-0-9.eE+]+)", qo)]
+            if len(vals) != len(pts): ok_local = False; continue
+            for k in range(0, len(vals), 2): max_delta_so = max(max_delta_so, abs(vals[k] - vals[k + 1]))
+        if ok_local and max_delta_so < 1e-3:
+            cont_so_ok = True; break
+    check(cont_so_ok, "self_optimizing: smooth hierarchical blending is continuous across adaptive cross-depth boundaries",
+          f"max |delta| = {max_delta_so:.6g}")
+    # Classification safety and certified/empirical bound consistency on synthetic embedded-reference asset
+    try:
+        cpath = so_assets["disconnected"]
+        csecs, crmin, crmax, _, _, cnodes, _ = parse_octree_asset(cpath)
+        cfldd = parse_selfopt_fldd(csecs, len(cnodes))
+        crg = parse_refgrid(csecs)
+        classed = [(nd, d) for nd, d in zip(cnodes, cfldd["descs"]) if (d["flags"] & 4)]
+        safe = crg is not None and len(classed) > 0
+        bound_ok = all((d["flags"] & 8) == 0 or d["certBound"] + 1e-5 >= d["empErr"] for d in cfldd["descs"])
+        if safe:
+            for nd, d in classed:
+                c = nd["center"]; h = nd["half"]
+                for ix in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+                    for iy in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+                        for iz in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+                            v = sample_refgrid(crg, (c[0] + ix * h, c[1] + iy * h, c[2] + iz * h))
+                            if (d["flags"] & 1) and v < -1e-4: safe = False
+                            if (d["flags"] & 2) and v > 1e-4: safe = False
+        check(safe and bound_ok, "self_optimizing: certified classification leaves have no reference sign crossing; certified bounds dominate empirical errors",
+              f"classified={len(classed)}, refGrid={crg[0] if crg else 'none'}")
+    except Exception as e:
+        check(False, "self_optimizing: classification safety and bounds", str(e)[:160])
+    # Memory budget and max node constraints
+    torus_obj = os.path.join(synth_dir, "high_curvature_torus.obj")
+    so_mem_path = os.path.join(so_dir, "torus_mem.sdfc")
+    so_mem_out, _, _ = run(["compress", "--input", torus_obj, "--output", so_mem_path, "--algorithm", "self_optimizing",
+                            "--preset", "balanced", "--grid", "48", "--max-depth", "4", "--max-lods", "3",
+                            "--self-opt-target", "0.002", "--target", "0.002", "--self-opt-quant-bits", "16",
+                            "--self-opt-memory", "0.02", "--validation-samples", "800", "--no-spectral", "--no-discovery"] + shader_arg, timeout=120)
+    so_mem_info, _, _ = run(["info", so_mem_path])
+    mm = re.search(r"Memory: total ([0-9.]+) KB", so_mem_info)
+    mb = re.search(r"budgetLimited=(\d+)", so_mem_out); mstat = re.search(r"status=([a-z_]+)", so_mem_out)
+    check(mm and float(mm.group(1)) * 1024.0 <= 0.02 * 1024.0 * 1024.0 * 1.03 and mb and int(mb.group(1)) > 0
+          and mstat and mstat.group(1) == "bounded_heuristic",
+          "self_optimizing: hard memory budget enforced; bounded-heuristic fallback status reported",
+          f"core={mm.group(1) if mm else '?'} KB <= 20.48 KB, budget-limited={mb.group(1) if mb else '?'}")
+    so_nodes_path = os.path.join(so_dir, "torus_nodes.sdfc")
+    so_nodes_out, _, _ = run(["compress", "--input", torus_obj, "--output", so_nodes_path, "--algorithm", "self_optimizing",
+                              "--preset", "balanced", "--grid", "48", "--max-depth", "4", "--max-lods", "3",
+                              "--self-opt-target", "0.002", "--target", "0.002", "--self-opt-max-nodes", "50",
+                              "--validation-samples", "800", "--no-spectral", "--no-discovery"] + shader_arg, timeout=120)
+    so_nodes_info, _, _ = run(["info", so_nodes_path])
+    mn = re.search(r"octree nodes: (\d+)", so_nodes_info)
+    mnb = re.search(r"budgetLimited=(\d+)", so_nodes_out)
+    check(mn and int(mn.group(1)) <= 50 and mnb and int(mnb.group(1)) > 0,
+          "self_optimizing: maximum node-count constraint enforced with budget-limited leaves",
+          f"nodes={mn.group(1) if mn else '?'} <= 50")
+    # Quantization precision control
+    soq = {}
+    soq_ok = True
+    for bits in [8, 32]:
+        qp = os.path.join(so_dir, f"box_q{bits}.sdfc")
+        qo, _, _ = run(["compress", "--input", os.path.join(synth_dir, "sharp_box.obj"), "--output", qp,
+                        "--algorithm", "self_optimizing", "--preset", "balanced", "--grid", "48", "--max-depth", "4",
+                        "--max-lods", "3", "--self-opt-target", "0.012", "--target", "0.012",
+                        "--self-opt-quant-bits", str(bits), "--validation-samples", "800",
+                        "--no-spectral", "--no-discovery"] + shader_arg, timeout=120)
+        qi, _, _ = run(["info", qp])
+        if os.path.exists(qp): soq[bits] = os.path.getsize(qp)
+        if f"{bits}-bit quant" not in qi or "measured thresholds SATISFIED" not in qo:
+            soq_ok = False
+    check(soq_ok and 8 in soq and 32 in soq and soq[8] < soq[32],
+          "self_optimizing: 8- vs 32-bit parameter quantization changes payload while preserving validity",
+          f"8-bit {soq.get(8, 0)/1024:.2f} KB < 32-bit {soq.get(32, 0)/1024:.2f} KB")
+    # Serialization compatibility (v1.2 and v1.1) and invalid FLDD rejection
+    try:
+        rawso = bytes(open(sopath, "rb").read())
+        v12so = strip_meta_tail(rawso, strip_selfopt=True, new_minor=2)
+        v11so = strip_meta_tail(rawso, strip_selfopt=True, strip_recursive=True, new_minor=1)
+        p12 = os.path.join(so_dir, "so_v12.sdfc"); open(p12, "wb").write(v12so)
+        p11 = os.path.join(so_dir, "so_v11.sdfc"); open(p11, "wb").write(v11so)
+        o12, r12, _ = run(["info", p12], expect_ok=False)
+        o11, r11, _ = run(["info", p11], expect_ok=False)
+        compat_ok = r12 == 0 and "loaded SDFC v65538" in o12 and "algorithm: self_optimizing" in o12 \
+                    and r11 == 0 and "loaded SDFC v65537" in o11 and "algorithm: self_optimizing" in o11
+        # Corrupt FLDD header node count and a descriptor model type; must fail validation descriptor.
+        bad_ok = True
+        for mode in ["count", "type"]:
+            b = bytearray(rawso)
+            fpos, flen = find_section_file_offset(b, "FLDD")
+            if fpos is None: bad_ok = False; break
+            # FLDD payload starts with fixed fields; locate 16-word GPU header offset by parsing section header fields
+            f = bytes(b[fpos:fpos + flen]); off = 0
+            def rd(fmt):
+                nonlocal off
+                sz = struct.calcsize("<" + fmt); off += sz
+                return sz
+            rd("I"); rd("I"); rd("i"); rd("3f"); rd("3f"); rd("f"); rd("i"); rd("i"); rd("i"); rd("f"); rd("Q"); rd("Q"); rd("Q"); rd("Q"); rd("I"); rd("I"); rd("I")
+            hdr_off = fpos + off
+            if mode == "count":
+                struct.pack_into("<I", b, hdr_off + 12, 9999)
+            else:
+                # descriptor base is word1 (=16) relative to GPU word array start at hdr_off
+                struct.pack_into("<I", b, hdr_off + 16 * 4, 250)
+            struct.pack_into("<I", b, 12, zlib.crc32(bytes(b[20:])) & 0xFFFFFFFF)
+            bp = os.path.join(so_dir, f"so_bad_{mode}.sdfc"); open(bp, "wb").write(b)
+            bo, brc, _ = run(["info", bp], expect_ok=False)
+            if brc == 0 or "invalid self-optimizing FLDD payload" not in bo:
+                bad_ok = False
+        check(compat_ok and bad_ok,
+              "self_optimizing: v1.2/v1.1 assets load compatibly and malformed FLDD payloads are rejected descriptively")
+    except Exception as e:
+        check(False, "self_optimizing: serialization compatibility and corruption validation", str(e)[:160])
 
     # ------------------------------------------------------------------ 12. Interactive editor smoke test
     if os.environ.get("DISPLAY"):

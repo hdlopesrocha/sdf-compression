@@ -208,7 +208,7 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     p.refMin = Vec4(refMin, 0);
     p.refMax = Vec4(refMax, 0);
     p.extra = Vec4((float)assetRef.expr.ops.size(), (float)assetRef.expr.insts.size(), (float)assetRef.expr.defs.size(),
-                   assetRef.alg.evaluatorType == 5 ? 1.0f : 0.0f);
+                   (assetRef.alg.evaluatorType == 5 || assetRef.alg.evaluatorType == 6) ? 1.0f : 0.0f);
     return p;
 }
 

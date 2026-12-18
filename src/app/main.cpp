@@ -120,6 +120,42 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("no-recursive-spectral")) cfg.recursiveEnableSpectral = false;
     if (a.has("no-recursive-analytical")) cfg.recursiveEnableAnalytical = false;
     if (a.has("no-recursive-classification")) cfg.recursiveEnableClassification = false;
+    if (a.has("self-opt-target")) cfg.selfOptErrorTarget = a.getf("self-opt-target", cfg.selfOptErrorTarget);
+    if (a.has("self-opt-max-depth")) cfg.selfOptMaxDepth = a.geti("self-opt-max-depth", cfg.selfOptMaxDepth);
+    if (a.has("self-opt-max-nodes")) cfg.selfOptMaxNodes = a.geti("self-opt-max-nodes", cfg.selfOptMaxNodes);
+    if (a.has("self-opt-max-candidates")) cfg.selfOptMaxCandidatesPerRegion = a.geti("self-opt-max-candidates", cfg.selfOptMaxCandidatesPerRegion);
+    if (a.has("self-opt-max-primitives")) cfg.selfOptMaxPrimitives = a.geti("self-opt-max-primitives", cfg.selfOptMaxPrimitives);
+    if (a.has("self-opt-polynomial-order")) cfg.selfOptPolynomialOrder = a.geti("self-opt-polynomial-order", cfg.selfOptPolynomialOrder);
+    if (a.has("self-opt-spectral-budget")) cfg.selfOptSpectralBudget = a.geti("self-opt-spectral-budget", cfg.selfOptSpectralBudget);
+    if (a.has("self-opt-wavelet-budget")) cfg.selfOptWaveletBudget = a.geti("self-opt-wavelet-budget", cfg.selfOptWaveletBudget);
+    if (a.has("self-opt-fitting-iters")) cfg.selfOptFittingIterations = a.geti("self-opt-fitting-iters", cfg.selfOptFittingIterations);
+    if (a.has("self-opt-candidate-budget")) cfg.selfOptCandidateEvalBudget = a.geti("self-opt-candidate-budget", cfg.selfOptCandidateEvalBudget);
+    if (a.has("self-opt-primitive-depth")) cfg.selfOptPrimitiveMaxDepth = a.geti("self-opt-primitive-depth", cfg.selfOptPrimitiveMaxDepth);
+    if (a.has("self-opt-symmetry-tolerance")) cfg.selfOptSymmetryTolerance = a.getf("self-opt-symmetry-tolerance", cfg.selfOptSymmetryTolerance);
+    if (a.has("self-opt-memory")) cfg.selfOptMemoryBudgetBytes = (int64_t)(std::stof(a.get("self-opt-memory")) * 1024.0 * 1024.0);
+    if (a.has("self-opt-eval-budget")) cfg.selfOptEvalCostBudget = a.getf("self-opt-eval-budget", cfg.selfOptEvalCostBudget);
+    if (a.has("self-opt-time-budget")) cfg.selfOptTimeBudgetSec = a.getf("self-opt-time-budget", cfg.selfOptTimeBudgetSec);
+    if (a.has("self-opt-fit-time")) cfg.selfOptFitTimeBudgetSec = a.getf("self-opt-fit-time", cfg.selfOptFitTimeBudgetSec);
+    if (a.has("self-opt-quant-bits")) cfg.selfOptQuantBits = a.geti("self-opt-quant-bits", cfg.selfOptQuantBits);
+    if (a.has("self-opt-blend")) cfg.selfOptBlendDelta = a.getf("self-opt-blend", cfg.selfOptBlendDelta);
+    if (a.has("self-opt-weight-error")) cfg.selfOptWeightError = a.getf("self-opt-weight-error", cfg.selfOptWeightError);
+    if (a.has("self-opt-weight-storage")) cfg.selfOptWeightStorage = a.getf("self-opt-weight-storage", cfg.selfOptWeightStorage);
+    if (a.has("self-opt-weight-eval")) cfg.selfOptWeightEval = a.getf("self-opt-weight-eval", cfg.selfOptWeightEval);
+    if (a.has("self-opt-weight-memory")) cfg.selfOptWeightMemory = a.getf("self-opt-weight-memory", cfg.selfOptWeightMemory);
+    if (a.has("self-opt-weight-boundary")) cfg.selfOptWeightBoundary = a.getf("self-opt-weight-boundary", cfg.selfOptWeightBoundary);
+    if (a.has("self-opt-pareto")) cfg.selfOptParetoSelection = a.get("self-opt-pareto", cfg.selfOptParetoSelection);
+    if (a.has("no-self-opt-parent-prediction")) cfg.selfOptParentPrediction = false;
+    if (a.has("no-self-opt-boundary")) cfg.selfOptBoundaryConstraints = false;
+    if (a.has("no-self-opt-sharing")) cfg.selfOptSharedRepresentation = false;
+    if (a.has("no-self-opt-global")) cfg.selfOptGlobalOptimization = false;
+    if (a.has("no-self-opt-primitives")) cfg.selfOptEnablePrimitives = false;
+    if (a.has("no-self-opt-linear")) cfg.selfOptEnableLinear = false;
+    if (a.has("no-self-opt-quadratic")) cfg.selfOptEnableQuadratic = false;
+    if (a.has("no-self-opt-spectral")) cfg.selfOptEnableSpectral = false;
+    if (a.has("no-self-opt-wavelet")) cfg.selfOptEnableWavelet = false;
+    if (a.has("no-self-opt-composed")) cfg.selfOptEnableComposed = false;
+    if (a.has("no-self-opt-expression")) cfg.selfOptEnableExpression = false;
+    if (a.has("no-self-opt-classification")) cfg.selfOptEnableClassification = false;
     if (a.has("grid")) cfg.referenceGridRes = a.geti("grid", cfg.referenceGridRes);
     if (a.has("max-primitives")) cfg.maxPrimitives = a.geti("max-primitives", cfg.maxPrimitives);
     if (a.has("max-lods")) cfg.maxLods = a.geti("max-lods", cfg.maxLods);
@@ -150,6 +186,9 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("w-topology")) cfg.weights.topology = a.getf("w-topology", cfg.weights.topology);
     if (a.has("w-memory")) cfg.weights.memory = a.getf("w-memory", cfg.weights.memory);
     if (a.has("w-eval")) cfg.weights.evaluation = a.getf("w-eval", cfg.weights.evaluation);
+    if (!a.has("self-opt-target")) cfg.selfOptErrorTarget = cfg.refinementErrorTarget;
+    if (!a.has("self-opt-max-depth")) cfg.selfOptMaxDepth = cfg.maxOctreeDepth;
+    if (!a.has("self-opt-memory") && a.has("residual-memory")) cfg.selfOptMemoryBudgetBytes = std::min<int64_t>(cfg.maxResidualMemoryBytes, 6 * 1024 * 1024);
     return cfg;
 }
 
@@ -190,6 +229,17 @@ int cmdCompress(const Args& a) {
                (unsigned long long)m.recursiveCoeffCount, (unsigned long long)m.recursiveModelBytes, (unsigned long long)m.recursiveModelDescriptorCount,
                m.recursiveConstantNodes, m.recursiveLinearNodes, m.recursiveQuadraticNodes, m.recursiveSpectralNodes, m.recursiveExpressionNodes,
                m.recursiveClassifiedLeaves, m.recursiveCertifiedLeaves, m.recursiveBudgetLimitedLeaves, m.recursiveQuantBits, m.recursiveBlendDelta);
+    }
+    if (m.algorithmId == (int)CompressionAlgorithm::SelfOptimizing) {
+        printf("Self-optimizing: %llu logical coeffs (%llu B unique pool), %llu descriptors, candidates=%llu pareto=%llu shared=%d saved=%llu B symmetry-skipped=%d | models const=%d lin=%d quad=%d spec=%d wavelet=%d primitive=%d composed=%d expr=%d | decisions leaf=%d subdiv=%d globalCompare=%d globalSubdiv=%d depthLim=%d budgetLim=%d | bound certified=%d empirical=%d classified=%d | spectralPredMAE=%.5f | fit=%.3fs opt=%.3fs status=%s | %d-bit quant blend %.3f\n",
+               (unsigned long long)m.selfOptCoeffCount, (unsigned long long)m.selfOptModelBytes, (unsigned long long)m.selfOptDescriptorCount,
+               (unsigned long long)m.selfOptCandidateEvaluations, (unsigned long long)m.selfOptParetoFrontierTotal,
+               m.selfOptSharedNodes, (unsigned long long)m.selfOptSharedBytesSaved, m.selfOptSymmetrySkippedNodes,
+               m.selfOptConstNodes, m.selfOptLinearNodes, m.selfOptQuadraticNodes, m.selfOptSpectralNodes,
+               m.selfOptWaveletNodes, m.selfOptPrimitiveNodes, m.selfOptComposedNodes, m.selfOptExpressionNodes,
+               m.selfOptLeafNodes, m.selfOptSubdividedNodes, m.selfOptGlobalCompared, m.selfOptGlobalSubdivided,
+               m.selfOptDepthLimited, m.selfOptBudgetLimited, m.selfOptBoundCertifiedNodes, m.selfOptBoundEmpiricalNodes, m.selfOptClassifiedLeaves,
+               m.selfOptSpectralPredMAE, m.selfOptFitTimeSec, m.selfOptOptimizeTimeSec, m.selfOptGlobalStatus.c_str(), m.selfOptQuantBits, m.selfOptBlendDelta);
     }
     printf("Memory: expression %.1f KB, octree+bounds %.1f KB, residual %.1f KB, ref grid %.1f KB, ref samples %.1f KB, total %.1f KB\n",
            m.expressionBytes / 1024.0, m.octreeBytes / 1024.0, m.residualBytes / 1024.0, m.referenceGridBytes / 1024.0, m.referenceSampleBytes / 1024.0, m.totalCompressedBytes / 1024.0);
@@ -284,6 +334,17 @@ int cmdInfo(const Args& a) {
                (unsigned long long)m.recursiveCoeffCount, (unsigned long long)m.recursiveModelBytes, (unsigned long long)m.recursiveModelDescriptorCount,
                m.recursiveConstantNodes, m.recursiveLinearNodes, m.recursiveQuadraticNodes, m.recursiveSpectralNodes, m.recursiveExpressionNodes,
                m.recursiveClassifiedLeaves, m.recursiveCertifiedLeaves, m.recursiveBudgetLimitedLeaves, m.recursiveQuantBits, m.recursiveBlendDelta);
+    }
+    if (m.algorithmId == (int)CompressionAlgorithm::SelfOptimizing) {
+        printf("Self-optimizing: %llu logical coeffs (%llu B unique pool), %llu descriptors, candidates=%llu pareto=%llu shared=%d saved=%llu B symmetry-skipped=%d | models const=%d lin=%d quad=%d spec=%d wavelet=%d primitive=%d composed=%d expr=%d | decisions leaf=%d subdiv=%d globalCompare=%d globalSubdiv=%d depthLim=%d budgetLim=%d | bound certified=%d empirical=%d classified=%d | spectralPredMAE=%.5f | fit=%.3fs opt=%.3fs status=%s | %d-bit quant blend %.3f\n",
+               (unsigned long long)m.selfOptCoeffCount, (unsigned long long)m.selfOptModelBytes, (unsigned long long)m.selfOptDescriptorCount,
+               (unsigned long long)m.selfOptCandidateEvaluations, (unsigned long long)m.selfOptParetoFrontierTotal,
+               m.selfOptSharedNodes, (unsigned long long)m.selfOptSharedBytesSaved, m.selfOptSymmetrySkippedNodes,
+               m.selfOptConstNodes, m.selfOptLinearNodes, m.selfOptQuadraticNodes, m.selfOptSpectralNodes,
+               m.selfOptWaveletNodes, m.selfOptPrimitiveNodes, m.selfOptComposedNodes, m.selfOptExpressionNodes,
+               m.selfOptLeafNodes, m.selfOptSubdividedNodes, m.selfOptGlobalCompared, m.selfOptGlobalSubdivided,
+               m.selfOptDepthLimited, m.selfOptBudgetLimited, m.selfOptBoundCertifiedNodes, m.selfOptBoundEmpiricalNodes, m.selfOptClassifiedLeaves,
+               m.selfOptSpectralPredMAE, m.selfOptFitTimeSec, m.selfOptOptimizeTimeSec, m.selfOptGlobalStatus.c_str(), m.selfOptQuantBits, m.selfOptBlendDelta);
     }
     printf("Reference data: grid=%d(%d) samples=%d | half residuals=%d validated=%d | transitionSafe=%d\n",
            (int)asset.hasReferenceGrid, asset.refGridDim, (int)asset.refSurfaceSamples.size(), (int)m.halfResidualsEnabled, (int)m.halfResidualsValidated, (int)asset.transitionSafe);
@@ -415,17 +476,20 @@ BoundSummary summarizeBounds(const CompressedAsset& asset) {
     BoundSummary bs;
     const auto& v = asset.validation;
     bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
-    if (asset.alg.evaluatorType == 5) {
-        bs.kind = "Lipschitz+covering certified leaf bound";
+    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6) {
+        bool isSo = asset.alg.evaluatorType == 6;
+        bs.kind = isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound";
         bs.certified = true;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
-            if (!n.isLeaf()) continue;
-            RecursiveNodeInfo ri;
-            bool ok = decodeRecursiveNode(asset.alg, (int)i, ri);
+            if (!n.isLeaf() || (n.flags & NodeMirrorSkip)) continue;
+            RecursiveNodeInfo ri; SelfOptNodeInfo si;
+            bool ok = isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri);
+            uint32_t flags = isSo ? si.flags : ri.flags;
+            float certBound = isSo ? si.certifiedBound : ri.certifiedBound;
             float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
-            float cert = (ok && (ri.flags & RecFlagCertifiedError)) ? ri.certifiedBound : emp;
-            if (ok && (ri.flags & RecFlagCertifiedClass)) bs.classifiedLeaves++;
+            float cert = (ok && (flags & RecFlagCertifiedError)) ? certBound : emp;
+            if (ok && (flags & RecFlagCertifiedClass)) bs.classifiedLeaves++;
             if (n.flags & NodeNearSurf) {
                 bs.nearBound = std::max(bs.nearBound, cert);
                 bs.nearEmpirical = std::max(bs.nearEmpirical, emp);
@@ -502,6 +566,7 @@ int cmdBenchmark(const Args& a) {
         return rc;
     };
     const bool isRecursiveAsset = asset.alg.evaluatorType == 5;
+    const bool isSelfOptAsset = asset.alg.evaluatorType == 6;
     auto memoryForLod = [&](int lod) -> uint64_t {
         int depth = lod < (int)asset.lodDepth.size() ? asset.lodDepth[lod] : asset.maxOctreeDepth;
         uint64_t n = asset.meta.expressionBytes + 256;
@@ -515,6 +580,12 @@ int cmdBenchmark(const Args& a) {
                     if (decodeRecursiveNode(asset.alg, (int)ni, ri)) {
                         n += 32;
                         n += (uint64_t)ri.coeffCount * (ri.quantBits == 32 ? 4 : (ri.quantBits == 16 ? 2 : 1));
+                    }
+                } else if (isSelfOptAsset) {
+                    SelfOptNodeInfo si;
+                    if (decodeSelfOptNode(asset.alg, (int)ni, si)) {
+                        n += 40;
+                        n += (uint64_t)si.coeffCount * (si.quantBits == 32 ? 4 : (si.quantBits == 16 ? 2 : 1));
                     }
                 }
             }
@@ -541,6 +612,19 @@ int cmdBenchmark(const Args& a) {
               asset.spectral.waveletEnergy[0], asset.spectral.waveletEnergy[1], asset.spectral.waveletEnergy[2], asset.spectral.waveletEnergy[3]);
     md += fmt("- Half-precision residuals: enabled=%d validated=%d | LOD transitions safe=%d | Measured thresholds satisfied=%d\n",
               (int)asset.meta.halfResidualsEnabled, (int)asset.meta.halfResidualsValidated, (int)asset.transitionSafe, (int)asset.validation.thresholdSatisfied);
+    if (isSelfOptAsset) {
+        md += fmt("- Self-optimizing models: constant=%d linear=%d quadratic=%d spectral=%d wavelet=%d primitive=%d composed=%d expr=%d | candidates=%llu pareto=%llu shared=%d saved=%llu B symmetry-skipped=%d | decisions leaf=%d subdiv=%d globalCompare=%d globalSubdiv=%d depthLim=%d budgetLim=%d | certified=%d empirical=%d classified=%d | fit %.3fs optimize %.3fs status %s | %d-bit quantized | blend %.3f\n",
+                  asset.meta.selfOptConstNodes, asset.meta.selfOptLinearNodes, asset.meta.selfOptQuadraticNodes, asset.meta.selfOptSpectralNodes,
+                  asset.meta.selfOptWaveletNodes, asset.meta.selfOptPrimitiveNodes, asset.meta.selfOptComposedNodes, asset.meta.selfOptExpressionNodes,
+                  (unsigned long long)asset.meta.selfOptCandidateEvaluations, (unsigned long long)asset.meta.selfOptParetoFrontierTotal,
+                  asset.meta.selfOptSharedNodes, (unsigned long long)asset.meta.selfOptSharedBytesSaved, asset.meta.selfOptSymmetrySkippedNodes,
+                  asset.meta.selfOptLeafNodes, asset.meta.selfOptSubdividedNodes, asset.meta.selfOptGlobalCompared, asset.meta.selfOptGlobalSubdivided,
+                  asset.meta.selfOptDepthLimited, asset.meta.selfOptBudgetLimited, asset.meta.selfOptBoundCertifiedNodes, asset.meta.selfOptBoundEmpiricalNodes,
+                  asset.meta.selfOptClassifiedLeaves, asset.meta.selfOptFitTimeSec, asset.meta.selfOptOptimizeTimeSec, asset.meta.selfOptGlobalStatus.c_str(),
+                  asset.meta.selfOptQuantBits, asset.meta.selfOptBlendDelta);
+        md += fmt("- Self-optimizing spectral prediction: %d spectral candidates, mean absolute truncated-spectrum RMS prediction error %.6f\n",
+                  asset.meta.selfOptSpectralPredCount, asset.meta.selfOptSpectralPredMAE);
+    }
     if (isRecursiveAsset) {
         md += fmt("- Recursive models: constant=%d linear=%d quadratic=%d spectral=%d analytical-root=%d | classified leaves=%d certified leaves=%d budget-limited=%d | %llu coefficients (%llu B) | %d-bit quantized | blend delta %.3f\n",
                   asset.meta.recursiveConstantNodes, asset.meta.recursiveLinearNodes, asset.meta.recursiveQuadraticNodes,
@@ -574,9 +658,9 @@ int cmdBenchmark(const Args& a) {
         if (lod >= 0) {
             int depth = lod < (int)asset.lodDepth.size() ? asset.lodDepth[lod] : asset.maxOctreeDepth;
             for (const auto& node : asset.octree.nodes) {
-                if (node.depth <= depth && (isRecursiveAsset || node.hasResidual())) residualsActive++;
+                if (node.depth <= depth && (isRecursiveAsset || isSelfOptAsset || node.hasResidual())) residualsActive++;
             }
-        } else residualsActive = isRecursiveAsset ? (int)asset.octree.nodes.size() : (int)asset.octree.residuals.size();
+        } else residualsActive = (isRecursiveAsset || isSelfOptAsset) ? (int)asset.octree.nodes.size() : (int)asset.octree.residuals.size();
         uint64_t mem = lod >= 0 ? memoryForLod(lod) : asset.meta.totalCompressedBytes;
         md += fmt("| %s | %.1f | %d | %d | %.6f | %.6f | %.6f | %.2f | %.3f | %.4f | %d/%d | %.3f | %.1f | %.2f |\n",
                   name.c_str(), mem / 1024.0, asset.meta.primitiveCount, residualsActive,
@@ -594,7 +678,7 @@ int cmdBenchmark(const Args& a) {
         rt.renderFrame(640, 480, cam, rc, 0.016f, 5);
         const auto& st = rt.stats();
         ValidationMetrics m{}; if (!perLod.empty()) m = perLod.back();
-        size_t autoActive = isRecursiveAsset ? asset.octree.nodes.size() : asset.octree.residuals.size();
+        size_t autoActive = (isRecursiveAsset || isSelfOptAsset) ? asset.octree.nodes.size() : asset.octree.residuals.size();
         md += fmt("| Auto-selected LOD (target 1.0 px) | %.1f | %d | %zu | %.6f | %.6f | %.6f | %.2f | %.3f | %.4f | %d/%d | %.3f | %.1f | %.2f |\n\n",
                   asset.meta.totalCompressedBytes / 1024.0, asset.meta.primitiveCount, autoActive,
                   m.surfaceMeanDisp, m.surfaceRmsDisp, m.surfaceMaxDisp, m.normalMeanDeg, m.gradMagMeanDev, m.occupancyIoU,
@@ -864,8 +948,8 @@ int runSelfTest(const std::string& assetPath) {
                 same = std::fabs(b.octree.residuals[0].c[0] - asset.octree.residuals[0].c[0]) < (asset.meta.halfResidualsEnabled ? 0.05f : 1e-6f);
             }
             same = same && length(b.octree.nodes[0].center - asset.octree.nodes[0].center) < 1e-4f;
-            if (asset.alg.evaluatorType == 5) {
-                same = same && b.alg.evaluatorType == 5 && b.alg.gpuWords.size() == asset.alg.gpuWords.size();
+            if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6) {
+                same = same && b.alg.evaluatorType == asset.alg.evaluatorType && b.alg.gpuWords.size() == asset.alg.gpuWords.size();
                 if (same && !asset.alg.gpuWords.empty()) same = b.alg.gpuWords[1] == asset.alg.gpuWords[1] && b.alg.gpuWords[3] == asset.alg.gpuWords[3];
             }
         }
@@ -928,7 +1012,7 @@ int cmdCompare(const Args& a) {
     if (algList == "all") {
         algs = {CompressionAlgorithm::NoCompression, CompressionAlgorithm::Uniform16, CompressionAlgorithm::Deflate16,
                 CompressionAlgorithm::NarrowBand, CompressionAlgorithm::Wavelet, CompressionAlgorithm::Recursive,
-                CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid};
+                CompressionAlgorithm::SelfOptimizing, CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -1186,6 +1270,22 @@ int cmdCompare(const Args& a) {
     md += "- `narrowband` stores only 8^3-cell bricks intersecting the surface band as FP16 plus brick sign bits; surface metrics remain at the dense-grid baseline while far-field volume error (volume SDF RMS) reflects the band clamping.\n";
     md += "- `wavelet` is a sparse 3D Haar/Walsh-Hadamard wavelet representation with per-level int8 quantized details and bitset/prefix-rank indexing. It supports progressive LOD reconstruction and achieves a compact, accurate surface; its per-sample cost is higher than dense trilinear lookup because of the multi-level sparse traversal.\n";
     md += "- `hybrid` is the analytical primitive base plus adaptive octree shared-vertex trilinear residuals; it provides the richest LOD hierarchy (5 LODs on the balanced preset) and the most accurate normals.\n";
+    {
+        const auto* so = findResult(results, "self_optimizing");
+        if (so) {
+            const auto& sm = so->asset.meta;
+            md += fmt("- `self_optimizing` automatically discovers per-region models among analytical primitives, composed analytical functions, linear/quadratic polynomials, local cosine spectral, wavelet/trilinear cells and parent-predicted residuals: %llu logical coefficients (%llu B unique pool), %llu descriptors, %llu candidate evaluations, %llu Pareto-frontier evaluations, shared nodes=%d (saved %llu B), symmetry/repetition reuse transformed nodes=%d, decisions leaf=%d subdiv=%d globalCompare=%d globalSubdiv=%d depth-limited=%d budget-limited=%d, global status=%s, fit %.3fs, optimize %.3fs, spectral prediction MAE=%.6f (%d spectral candidates); models const=%d linear=%d quad=%d spectral=%d wavelet=%d primitive=%d composed=%d expr=%d; certified-bound nodes=%d, empirical-only=%d.\n",
+                      (unsigned long long)sm.selfOptCoeffCount, (unsigned long long)sm.selfOptModelBytes, (unsigned long long)sm.selfOptDescriptorCount,
+                      (unsigned long long)sm.selfOptCandidateEvaluations, (unsigned long long)sm.selfOptParetoFrontierTotal,
+                      sm.selfOptSharedNodes, (unsigned long long)sm.selfOptSharedBytesSaved, sm.selfOptTransformedNodes,
+                      sm.selfOptLeafNodes, sm.selfOptSubdividedNodes, sm.selfOptGlobalCompared, sm.selfOptGlobalSubdivided,
+                      sm.selfOptDepthLimited, sm.selfOptBudgetLimited, sm.selfOptGlobalStatus.c_str(), sm.selfOptFitTimeSec, sm.selfOptOptimizeTimeSec,
+                      sm.selfOptSpectralPredMAE, sm.selfOptSpectralPredCount,
+                      sm.selfOptConstNodes, sm.selfOptLinearNodes, sm.selfOptQuadraticNodes, sm.selfOptSpectralNodes,
+                      sm.selfOptWaveletNodes, sm.selfOptPrimitiveNodes, sm.selfOptComposedNodes, sm.selfOptExpressionNodes,
+                      sm.selfOptBoundCertifiedNodes, sm.selfOptBoundEmpiricalNodes);
+        }
+    }
     if (jdataContainsRecursive(results)) {
         const auto* rr = findResult(results, "recursive");
         if (rr) {
@@ -1232,6 +1332,17 @@ int cmdCompare(const Args& a) {
                         m.recursiveConstantNodes, m.recursiveLinearNodes, m.recursiveQuadraticNodes, m.recursiveSpectralNodes, m.recursiveExpressionNodes,
                         m.recursiveBlendDelta, (unsigned long long)m.octreeBytes, (unsigned long long)m.residualBytes, (unsigned long long)m.expressionBytes,
                         m.octreeNodeCount, m.octreeLeafCount);
+            json += fmt("      \"selfOptCoeffCount\": %llu, \"selfOptModelBytes\": %llu, \"selfOptDescriptorCount\": %llu, \"selfOptCandidateEvaluations\": %llu, \"selfOptParetoFrontierTotal\": %llu, \"selfOptSharedNodes\": %d, \"selfOptSharedBytesSaved\": %llu, \"selfOptTransformedNodes\": %d, \"selfOptSymmetrySkippedNodes\": %d,\n",
+                        (unsigned long long)m.selfOptCoeffCount, (unsigned long long)m.selfOptModelBytes, (unsigned long long)m.selfOptDescriptorCount,
+                        (unsigned long long)m.selfOptCandidateEvaluations, (unsigned long long)m.selfOptParetoFrontierTotal,
+                        m.selfOptSharedNodes, (unsigned long long)m.selfOptSharedBytesSaved, m.selfOptTransformedNodes, m.selfOptSymmetrySkippedNodes);
+            json += fmt("      \"selfOptConstNodes\": %d, \"selfOptLinearNodes\": %d, \"selfOptQuadraticNodes\": %d, \"selfOptSpectralNodes\": %d, \"selfOptWaveletNodes\": %d, \"selfOptPrimitiveNodes\": %d, \"selfOptComposedNodes\": %d, \"selfOptExpressionNodes\": %d,\n",
+                        m.selfOptConstNodes, m.selfOptLinearNodes, m.selfOptQuadraticNodes, m.selfOptSpectralNodes, m.selfOptWaveletNodes, m.selfOptPrimitiveNodes, m.selfOptComposedNodes, m.selfOptExpressionNodes);
+            json += fmt("      \"selfOptLeafNodes\": %d, \"selfOptSubdividedNodes\": %d, \"selfOptGlobalCompared\": %d, \"selfOptGlobalSubdivided\": %d, \"selfOptDepthLimited\": %d, \"selfOptBudgetLimited\": %d, \"selfOptClassifiedLeaves\": %d, \"selfOptBoundCertifiedNodes\": %d, \"selfOptBoundEmpiricalNodes\": %d,\n",
+                        m.selfOptLeafNodes, m.selfOptSubdividedNodes, m.selfOptGlobalCompared, m.selfOptGlobalSubdivided, m.selfOptDepthLimited, m.selfOptBudgetLimited, m.selfOptClassifiedLeaves, m.selfOptBoundCertifiedNodes, m.selfOptBoundEmpiricalNodes);
+            json += fmt("      \"selfOptFitTimeSec\": %.5f, \"selfOptOptimizeTimeSec\": %.5f, \"selfOptSpectralPredMAE\": %.6f, \"selfOptSpectralPredCount\": %d, \"selfOptBlendDelta\": %.4f, \"selfOptQuantBits\": %d, \"selfOptGlobalStatus\": \"%s\", \"selfOptGlobalOptimized\": %s, \"selfOptBudgetExhausted\": %s,\n",
+                        m.selfOptFitTimeSec, m.selfOptOptimizeTimeSec, m.selfOptSpectralPredMAE, m.selfOptSpectralPredCount, m.selfOptBlendDelta, m.selfOptQuantBits,
+                        m.selfOptGlobalStatus.c_str(), m.selfOptGlobalOptimized ? "true" : "false", m.selfOptBudgetExhausted ? "true" : "false");
             json += "      \"perLod\": [";
             for (size_t l = 0; l < r.asset.perLodMetrics.size(); ++l) {
                 const auto& lm = r.asset.perLodMetrics[l];
@@ -1269,7 +1380,7 @@ void printUsage() {
     printf("  sdfc benchmark [--input rabbit.obj] [--out docs/BENCHMARK.md]\n");
     printf("  sdfc compare [--input rabbit.obj] [--algorithms all|none,uniform16,...] [--out-assets assets/algorithms]\n");
     printf("               [--out docs/ALGORITHM_BENCHMARK.md] [--images docs/report/figures/algorithms] [--no-images]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing]\n");
 }
 
 } // namespace

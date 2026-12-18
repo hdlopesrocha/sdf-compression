@@ -2,6 +2,7 @@
 #include "Serialization.hpp"
 #include "Algorithms.hpp"
 #include "RecursiveBuilder.hpp"
+#include "SelfOptimizingBuilder.hpp"
 #include "../core/Util.hpp"
 #include <cmath>
 #include <algorithm>
@@ -117,7 +118,8 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         bool isHybrid = cfg.algorithm == CompressionAlgorithm::Hybrid;
         bool isAnalytical = cfg.algorithm == CompressionAlgorithm::Analytical;
         bool isRecursive = cfg.algorithm == CompressionAlgorithm::Recursive;
-        bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive;
+        bool isSelfOpt = cfg.algorithm == CompressionAlgorithm::SelfOptimizing;
+        bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt;
 
         SpectralInfo spectralInfo;
         SymmetryInfo symInfo;
@@ -125,14 +127,15 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         OctreeData octTree;
         AlgorithmData algData;
         RecursiveBuildResult recursiveResult;
+        SelfOptimizingBuildResult selfOptResult;
         int maxDepthReached = 0;
         double specTime = 0.0, symTime = 0.0, primTime = 0.0;
         double octAnalyzeTime = 0.0, octFitTime = 0.0, octBoundsTime = 0.0;
         double algBuildTime = 0.0;
 
         if (!isGridAlg) {
-            if (isHybrid || isRecursive) {
-                // 3. Spectral analysis (optional; reused by recursive local spectral model selection)
+            if (isHybrid || isRecursive || isSelfOpt) {
+                // 3. Spectral analysis (optional; reused by recursive/self-optimizing model selection)
                 double tSpec0 = nowSeconds();
                 spectralInfo = spectral.analyze(ref, cfg);
                 specTime = nowSeconds() - tSpec0;
@@ -140,12 +143,14 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                     out.stageLog.push_back(fmt("Spectral analysis (N=%d): centroid %.3f, high-freq ratio %.3f, anisotropy %.2f, wavelet detail %.4g (%.3fs)",
                         spectralInfo.gridSize, spectralInfo.spectralCentroid, spectralInfo.highFreqRatio, spectralInfo.anisotropy, spectralInfo.meanDetailScore, specTime));
             }
-            if (isHybrid) {
+            if (isHybrid || isSelfOpt) {
                 // 4. Symmetry / repetition detection
                 double tSym0 = nowSeconds();
-                symInfo = symmetry.detect(ref, cfg);
+                CompressionConfig symCfg = cfg;
+                if (isSelfOpt) symCfg.symmetryThreshold = cfg.selfOptSymmetryTolerance;
+                symInfo = symmetry.detect(ref, symCfg);
                 symTime = nowSeconds() - tSym0;
-                if (symInfo.enabled && symInfo.reflection) {
+                if (isHybrid && symInfo.enabled && symInfo.reflection) {
                     int axis = -1;
                     for (int a = 0; a < 3; ++a) if (std::fabs(symInfo.mirrorNormal[a]) > 0.999f) axis = a;
                     bool centered = std::fabs(symInfo.mirrorOffset) < 1e-3f;
@@ -164,13 +169,15 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
             // 5. Analytical primitive discovery / fitting (LOD 0)
             double tPrim0 = nowSeconds();
             PrimitiveDiscoveryResult primRes;
-            if (isRecursive) {
-                if (cfg.recursiveEnableAnalytical && cfg.automaticPrimitiveDiscovery) {
+            if (isRecursive || isSelfOpt) {
+                bool enableExpr = isRecursive ? cfg.recursiveEnableAnalytical : cfg.selfOptEnableExpression;
+                if (enableExpr && cfg.automaticPrimitiveDiscovery) {
                     primRes = discovery.run(ref, cfg, nullptr);
                     expr = primRes.expr;
                     primTime = nowSeconds() - tPrim0;
                     for (auto& l : primRes.log) out.stageLog.push_back(l);
-                    out.stageLog.push_back(fmt("Recursive analytical root candidate: %d primitives, %d shared defs, %d graph ops, fit loss %.6f -> %.6f in %.3fs",
+                    out.stageLog.push_back(fmt("%s analytical root candidate: %d primitives, %d shared defs, %d graph ops, fit loss %.6f -> %.6f in %.3fs",
+                        isSelfOpt ? "Self-optimizing" : "Recursive",
                         expr.primitiveCount(), (int)expr.defs.size(), expr.opCount(), primRes.initialLoss, primRes.finalLoss, primTime));
                 } else {
                     primTime = 0.0;
@@ -195,7 +202,29 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                 expr = primRes.expr;
             }
 
-            if (isRecursive) {
+            if (isSelfOpt) {
+                if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
+                SelfOptimizingBuildResult soRes;
+                std::string serr;
+                double ts0 = nowSeconds();
+                if (!buildSelfOptimizingAlgorithm(ref, cfg, expr, symInfo, spectralInfo, soRes, &serr)) {
+                    out.error = "Self-optimizing compression failed: " + serr;
+                    ref.destroy();
+                    return false;
+                }
+                algBuildTime = soRes.buildTimeSec;
+                octAnalyzeTime = soRes.fitTimeSec;
+                octFitTime = soRes.fitTimeSec;
+                for (auto& l : soRes.log) out.stageLog.push_back(l);
+                octTree = std::move(soRes.tree);
+                algData = std::move(soRes.alg);
+                maxDepthReached = 0;
+                for (const auto& n : octTree.nodes) maxDepthReached = std::max(maxDepthReached, n.depth);
+                if (!soRes.usesExpression) expr.clear();
+                selfOptResult = soRes;
+                out.stageLog.push_back(fmt("Self-optimizing hierarchy optimized in %.3fs total (fit %.3fs, optimize %.3fs, status %s)",
+                    nowSeconds() - ts0, soRes.fitTimeSec, soRes.optimizeTimeSec, soRes.globalStatus.c_str()));
+            } else if (isRecursive) {
                 if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
                 RecursiveBuildResult recRes;
                 std::string rerr;
@@ -479,7 +508,49 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         m.residualBytes = a.octree.residuals.size() * (a.meta.halfResidualsEnabled ? 16 : 32);
         m.expressionBytes = a.expr.defs.size() * 40 + a.expr.insts.size() * 76 + a.expr.ops.size() * 16;
         m.octreeBytes = a.octree.nodes.size() * 52 + (uint64_t)a.octree.nodes.size() * (uint64_t)a.maxLods * 6;
-        if (isRecursive) {
+        if (isSelfOpt) {
+            m.residualBytes = 0;
+            m.residualRecordCount = 0;
+            m.fieldGridDim = 0;
+            m.storedFieldBytes = algData.storedFieldBytes;
+            m.runtimeFieldBytes = algData.runtimeFieldBytes;
+            m.selfOptCoeffCount = selfOptResult.coefficientCount;
+            m.selfOptModelBytes = selfOptResult.coefficientBytes;
+            m.selfOptDescriptorCount = selfOptResult.modelDescriptorCount;
+            m.selfOptCandidateEvaluations = selfOptResult.candidateEvaluations;
+            m.selfOptParetoFrontierTotal = selfOptResult.paretoFrontierTotal;
+            m.selfOptSharedBytesSaved = selfOptResult.sharedBytesSaved;
+            m.selfOptSharedNodes = selfOptResult.sharedNodes;
+            m.selfOptTransformedNodes = selfOptResult.transformedNodes;
+            m.selfOptSymmetrySkippedNodes = selfOptResult.symmetrySkippedNodes;
+            m.selfOptConstNodes = selfOptResult.modelNodeCounts[0];
+            m.selfOptLinearNodes = selfOptResult.modelNodeCounts[1];
+            m.selfOptQuadraticNodes = selfOptResult.modelNodeCounts[2];
+            m.selfOptSpectralNodes = selfOptResult.modelNodeCounts[3];
+            m.selfOptExpressionNodes = selfOptResult.modelNodeCounts[4];
+            m.selfOptPrimitiveNodes = selfOptResult.modelNodeCounts[5];
+            m.selfOptWaveletNodes = selfOptResult.modelNodeCounts[6];
+            m.selfOptComposedNodes = selfOptResult.modelNodeCounts[7];
+            m.selfOptLeafNodes = selfOptResult.leafNodes;
+            m.selfOptSubdividedNodes = selfOptResult.subdividedNodes;
+            m.selfOptGlobalCompared = selfOptResult.globalCompared;
+            m.selfOptGlobalSubdivided = selfOptResult.globalSubdivided;
+            m.selfOptDepthLimited = selfOptResult.depthLimited;
+            m.selfOptBudgetLimited = selfOptResult.budgetLimited;
+            m.selfOptClassifiedLeaves = selfOptResult.classifiedLeaves;
+            m.selfOptBoundCertifiedNodes = selfOptResult.boundCertifiedNodes;
+            m.selfOptBoundEmpiricalNodes = selfOptResult.boundEmpiricalNodes;
+            m.selfOptSpectralPredCount = selfOptResult.spectralPredCount;
+            m.selfOptSpectralPredMAE = selfOptResult.spectralPredMAE;
+            m.selfOptFitTimeSec = (float)selfOptResult.fitTimeSec;
+            m.selfOptOptimizeTimeSec = (float)selfOptResult.optimizeTimeSec;
+            m.selfOptBlendDelta = selfOptResult.blendDelta;
+            m.selfOptQuantBits = selfOptResult.quantBits;
+            m.selfOptGlobalStatus = selfOptResult.globalStatus;
+            m.selfOptGlobalOptimized = selfOptResult.globalOptimized;
+            m.selfOptBudgetExhausted = selfOptResult.budgetExhausted;
+            m.totalCompressedBytes = 1024 + m.expressionBytes + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
+        } else if (isRecursive) {
             m.residualBytes = 0;
             m.residualRecordCount = 0;
             m.fieldGridDim = 0;

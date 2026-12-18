@@ -31,5 +31,7 @@ bool buildRecursiveAlgorithm(GpuReference& ref, const CompressionConfig& cfg, co
 
 // CPU expression evaluator shared with the recursive analytical root candidate.
 float evalExpressionCpu(const Expression& expr, const Vec3& p);
+// CPU primitive SDF evaluator shared by local candidate fitting in the self-optimizing algorithm.
+float evalPrimitiveSdfCpu(const PrimitiveDef& d, const Vec3& q);
 
 } // namespace sdfc

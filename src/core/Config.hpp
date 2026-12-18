@@ -141,7 +141,8 @@ enum class CompressionAlgorithm : int {
     Wavelet = 5,       // sparse 3D Haar/Walsh-Hadamard wavelet detail coefficients (multi-level LOD)
     Deflate16 = 6,     // dense FP16 grid entropy-coded with zlib/deflate, inflated on load
     Recursive = 7,     // recursive parent-predicted compact local-model tree (polynomial/spectral/classification)
-    Count = 8
+    SelfOptimizing = 8, // self-optimizing hierarchical SDF: function discovery + global rate-distortion optimization
+    Count = 9
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };
@@ -188,6 +189,43 @@ struct CompressionConfig {
     bool recursiveEnableSpectral = true;
     bool recursiveEnableAnalytical = true;
     bool recursiveEnableClassification = true;
+    // Self-optimizing SDF parameters
+    float selfOptErrorTarget = 0.0040f;
+    int selfOptMaxDepth = 6;
+    int selfOptMaxNodes = 60000;
+    int selfOptMaxCandidatesPerRegion = 16;
+    int selfOptMaxPrimitives = 4;
+    int selfOptPolynomialOrder = 2;
+    int selfOptSpectralBudget = 8;
+    int selfOptWaveletBudget = 8;
+    int selfOptFittingIterations = 4;
+    int selfOptCandidateEvalBudget = 300000;
+    int selfOptPrimitiveMaxDepth = 3;
+    bool selfOptParentPrediction = true;
+    bool selfOptBoundaryConstraints = true;
+    bool selfOptSharedRepresentation = true;
+    bool selfOptGlobalOptimization = true;
+    float selfOptSymmetryTolerance = 0.025f;
+    int64_t selfOptMemoryBudgetBytes = 6 * 1024 * 1024;
+    float selfOptEvalCostBudget = 512.0f;
+    float selfOptTimeBudgetSec = 25.0f;
+    float selfOptFitTimeBudgetSec = 18.0f;
+    int selfOptQuantBits = 16;
+    float selfOptBlendDelta = 0.04f;
+    bool selfOptEnablePrimitives = true;
+    bool selfOptEnableLinear = true;
+    bool selfOptEnableQuadratic = true;
+    bool selfOptEnableSpectral = true;
+    bool selfOptEnableWavelet = true;
+    bool selfOptEnableComposed = true;
+    bool selfOptEnableExpression = true;
+    bool selfOptEnableClassification = true;
+    float selfOptWeightError = 1.0f;
+    float selfOptWeightStorage = 0.5f;
+    float selfOptWeightEval = 0.2f;
+    float selfOptWeightMemory = 0.1f;
+    float selfOptWeightBoundary = 0.2f;
+    std::string selfOptParetoSelection = "balanced"; // balanced|accuracy|size|speed|memory
     std::string inputPath = "rabbit.obj";
     std::string outputPath = "rabbit.sdfc";
     int referenceGridRes = 128;
@@ -276,6 +314,10 @@ inline CompressionConfig presetConfig(const std::string& name) {
         c.weights.evaluation = 0.0f;
     }
     c.recursiveErrorTarget = c.refinementErrorTarget;
+    c.selfOptErrorTarget = c.refinementErrorTarget;
+    c.selfOptMaxDepth = c.maxOctreeDepth;
+    c.selfOptMemoryBudgetBytes = std::min<int64_t>(c.maxResidualMemoryBytes, 6 * 1024 * 1024);
+    c.selfOptSymmetryTolerance = c.symmetryThreshold;
     return c;
 }
 

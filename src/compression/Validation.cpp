@@ -376,23 +376,27 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
         int nearLeaves = 0, farLeaves = 0;
         bool measuredOk = problems.empty();
         bool consOk = false;
-        bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+        bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
         if (gridField) {
             maxNearBound = finest.surfaceMaxDisp * 1.15f; // conservative margin over measured surface max
             nearLeaves = 1;
             maxFarBound = finest.sdfMax;
             farLeaves = 0;
-        } else if (asset.alg.evaluatorType == 5) {
+        } else if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6) {
             float maxNearCert = 0.0f, maxFarCert = 0.0f, maxNearEmp = 0.0f, maxFarEmp = 0.0f;
             int classified = 0;
+            bool isSelf = asset.alg.evaluatorType == 6;
             for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
                 const auto& n = asset.octree.nodes[i];
-                if (!n.isLeaf()) continue;
+                if (!n.isLeaf() || (n.flags & NodeMirrorSkip)) continue;
                 float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
                 RecursiveNodeInfo ri;
-                bool okDesc = decodeRecursiveNode(asset.alg, (int)i, ri);
-                float cert = (okDesc && (ri.flags & RecFlagCertifiedError)) ? ri.certifiedBound : emp;
-                if (okDesc && (ri.flags & RecFlagCertifiedClass)) classified++;
+                SelfOptNodeInfo si;
+                bool okDesc = isSelf ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri);
+                uint32_t flags = isSelf ? si.flags : ri.flags;
+                float certBound = isSelf ? si.certifiedBound : ri.certifiedBound;
+                float cert = (okDesc && (flags & RecFlagCertifiedError)) ? certBound : emp;
+                if (okDesc && (flags & RecFlagCertifiedClass)) classified++;
                 if (n.flags & NodeNearSurf) {
                     maxNearBound = std::max(maxNearBound, cert);
                     maxNearEmp = std::max(maxNearEmp, emp);
@@ -407,7 +411,8 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
             }
             maxNearBound = maxNearCert; maxFarBound = maxFarCert;
             consOk = maxNearCert <= cfg.refinementErrorTarget + 1e-5f;
-            report += fmt("certified leaf bounds (Lipschitz+covering, leaves %d near/%d far, classified=%d): near-surface max=%.5f (target %.5f -> %s), far-field max=%.5f | empirical leaf max near=%.5f far=%.5f",
+            report += fmt("certified leaf bounds (%s, leaves %d near/%d far, classified=%d): near-surface max=%.5f (target %.5f -> %s), far-field max=%.5f | empirical leaf max near=%.5f far=%.5f",
+                          isSelf ? "Lipschitz+covering / empirical-root classified separately" : "Lipschitz+covering",
                           nearLeaves, farLeaves, classified, maxNearCert, cfg.refinementErrorTarget, consOk ? "met" : "NOT met",
                           maxFarCert, maxNearEmp, maxFarEmp);
         } else {
@@ -418,7 +423,7 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
                 else { maxFarBound = std::max(maxFarBound, b); farLeaves++; }
             }
         }
-        if (asset.alg.evaluatorType != 5 && !gridField) {
+        if (asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && !gridField) {
             consOk = maxNearBound <= cfg.refinementErrorTarget * 1.5f + 1e-5f;
         } else if (gridField) {
             consOk = maxNearBound <= cfg.refinementErrorTarget * 1.5f + 1e-5f;
@@ -426,7 +431,7 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
         if (gridField) {
             report += fmt("conservative bound: surface max x1.15=%.5f (target %.5f -> %s), volume max=%.5f",
                           maxNearBound, cfg.refinementErrorTarget, consOk ? "met" : "NOT met", maxFarBound);
-        } else if (asset.alg.evaluatorType != 5) {
+        } else if (asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6) {
             report += fmt("conservative leaf bounds: near-surface max=%.5f (%d leaves, target %.5f -> %s), far-field max=%.5f (%d leaves)",
                           maxNearBound, nearLeaves, cfg.refinementErrorTarget, consOk ? "met" : "NOT met", maxFarBound, farLeaves);
         }

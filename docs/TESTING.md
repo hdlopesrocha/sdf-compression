@@ -16,9 +16,10 @@ The suite builds/runs the real CLI and checks:
 3. File format integrity: corrupted payload rejected by CRC32; newer major version rejected with a
    clear message; newer minor version accepted.
 4. All 12 core debug visualization modes render non-trivial images; modes 4/5 and reference-difference
-   mode differ as expected. Recursive-specific debug modes 13–17 (model type, parent/child
-   contribution, spectral distribution, certified bounds, fallback) are also exercised on the
-   recursive asset, including a fallback-vs-no-fallback difference.
+   mode differ as expected. Recursive debug modes 13–17 and self-optimizing debug modes 13–22
+   (representation family, parent/child, spectral/wavelet distribution, certified vs empirical
+   bounds, fallback, candidate/Pareto count, shared/transform reuse, optimization decision,
+   estimated evaluation cost, per-region memory) are exercised, including a fallback difference.
 5. Runtime LOD selection: manual global LOD (LOD 0 has zero residual accesses; highest LOD uses
    residuals), screen-space target error, camera distance, orthographic camera and distance fallback
    all change selected LOD distribution appropriately.
@@ -37,10 +38,10 @@ The suite builds/runs the real CLI and checks:
     camera distances, all representation rows, evaluation LOD table and operation config table.
 12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
     renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
-13. Multi-algorithm comparison (`sdfc compare`): all eight algorithms including the uncompressed
+13. Multi-algorithm comparison (`sdfc compare`): all nine algorithms including the uncompressed
     `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
     maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
-    wavelet has 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
+    wavelet/recursive/self-optimizing have 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
     all assets reload with algorithm metadata; near-surface and far-field queries agree across
     runtime evaluators; manual LOD0 vs finest renders differ for hybrid, wavelet and recursive;
     wavelet and recursive auto-LOD respond to target pixel error; corrupted field chunks fail
@@ -62,12 +63,25 @@ The suite builds/runs the real CLI and checks:
     depth 4, 3 LODs): threshold satisfaction, component-count/IoU/thin-recall preservation, model
     candidate diversity, LOD error decrease, cross-depth face continuity at LOD0/finest, 8- vs 32-bit
     quantization payload/precision behavior, hard memory-budget enforcement with budget-limited
-    flags, reload validation with embedded reference, and v1.1 backward-compatible loading by
-    stripping the trailing v1.2 recursive META fields.
+    flags, reload validation with embedded reference, and v1.1/v1.2 backward-compatible loading by
+    stripping trailing metadata fields.
+18. Self-optimizing bunny asset: info metadata, FLDD type-6 header/10-word descriptors/coefficient
+    pool/metadata consistency, certified>=empirical bounds and field-Lipschitz metadata, runtime
+    selftest, debug modes 13–22 with fallback differential, evaluation-term truncation, LOD0 vs finest
+    activation, far-field/near-surface query agreement, and family/candidate/Pareto/global/model
+    diversity recorded by compare.
+19. Self-optimizing synthetic SDF cases (smooth sphere, sharp box, thin slab, disconnected/symmetric
+    pair, repeated row, torus; 48³ grid, depth 4, 3 LODs): threshold/topology satisfaction, model
+    family diversity, primitive discovery on a box, shared-template reuse across repeated/symmetric
+    regions, cross-depth boundary continuity at LOD0/finest, certified classification safety, hard
+    memory-budget and max-node enforcement with bounded-heuristic status and budget-limited leaves,
+    8-vs-32-bit quantization payload difference, reload/validation, v1.2/v1.1 compatibility, and
+    malformed FLDD header/descriptor rejection.
 
-The load path also validates expression-chain structure, and the optimized raymarch shaders
-(tetrahedral normals, chain evaluator, shared-child wavelet fast path) are exercised by all render,
-query, validation, comparison, and selftest checks above.
+The load path also validates expression-chain structure and self-optimizing FLDD payload ids, counts,
+coefficient ranges, steps, bounds, transforms, hierarchy relationships and expression consistency.
+The optimized raymarch shaders, recursive field evaluator and self-optimizing field evaluator are
+exercised by all render, query, validation, comparison, and selftest checks above.
 
 ## Feature-region coverage
 
@@ -91,16 +105,17 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reports **101 passed, 0 failed** checks (shared-machine runtime varies
+`python3 tests/run_tests.py` reports **125 passed, 0 failed** checks (shared-machine runtime varies
 with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1 compatibility, all core and recursive debug modes,
-manual/auto/ortho/distance LOD selection, runtime selftest for hybrid and recursive (override,
+manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/self-optimizing (override,
 evaluation LOD, hysteresis, temporal transitions with ray-march stability, roundtrip), collision
 query precision, symmetric folded compression and repetition detection, presets/FP16/unsatisfiable
 thresholds, progressive LOD cap, benchmark reporting, eight-algorithm comparison benchmark/JSON/
 images/rendering sensitivity/bounds/transitions/traversal/bandwidth metrics, runtime agreement across
 algorithms, wavelet and recursive auto-LOD selection, FLDD corruption rejection, narrow-band
 far-field proxy and wavelet dilation quality, reflection/shadow ray path, seven recursive synthetic
-SDF cases with continuity/classification-safety/bounds/quantization/memory-budget tests, and the
-interactive editor single and split-view comparison smoke launches. Regenerate figures/report with
+SDF cases plus seven self-optimizing synthetic cases with continuity/classification-safety/bounds/
+sharing/quantization/memory/node-budget/back-compat/corruption tests, and the interactive editor
+single and split-view comparison smoke launches. Regenerate figures/report with
 `docs/report/generate_figures.py` and `docs/report/generate_report.py`.

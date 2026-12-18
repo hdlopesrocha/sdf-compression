@@ -220,6 +220,19 @@ std::vector<uint8_t> makeMeta(const CompressedAsset& a) {
     w.i32(m.recursiveConstantNodes); w.i32(m.recursiveLinearNodes); w.i32(m.recursiveQuadraticNodes);
     w.i32(m.recursiveSpectralNodes); w.i32(m.recursiveExpressionNodes);
     w.f32(m.recursiveBlendDelta); w.i32(m.recursiveQuantBits);
+    // self-optimizing metadata (format 1.3)
+    w.u64(m.selfOptCoeffCount); w.u64(m.selfOptModelBytes); w.u64(m.selfOptDescriptorCount);
+    w.u64(m.selfOptCandidateEvaluations); w.u64(m.selfOptParetoFrontierTotal); w.u64(m.selfOptSharedBytesSaved);
+    w.i32(m.selfOptSharedNodes); w.i32(m.selfOptTransformedNodes); w.i32(m.selfOptSymmetrySkippedNodes);
+    w.i32(m.selfOptConstNodes); w.i32(m.selfOptLinearNodes); w.i32(m.selfOptQuadraticNodes); w.i32(m.selfOptSpectralNodes);
+    w.i32(m.selfOptWaveletNodes); w.i32(m.selfOptPrimitiveNodes); w.i32(m.selfOptComposedNodes); w.i32(m.selfOptExpressionNodes);
+    w.i32(m.selfOptLeafNodes); w.i32(m.selfOptSubdividedNodes); w.i32(m.selfOptGlobalCompared); w.i32(m.selfOptGlobalSubdivided);
+    w.i32(m.selfOptDepthLimited); w.i32(m.selfOptBudgetLimited); w.i32(m.selfOptClassifiedLeaves);
+    w.i32(m.selfOptBoundCertifiedNodes); w.i32(m.selfOptBoundEmpiricalNodes); w.i32(m.selfOptSpectralPredCount);
+    w.f32(m.selfOptFitTimeSec); w.f32(m.selfOptOptimizeTimeSec); w.f32(m.selfOptSpectralPredMAE); w.f32(m.selfOptBlendDelta);
+    w.i32(m.selfOptQuantBits);
+    w.str(m.selfOptGlobalStatus);
+    w.u32(m.selfOptGlobalOptimized ? 1u : 0u); w.u32(m.selfOptBudgetExhausted ? 1u : 0u);
     return w.buf;
 }
 
@@ -350,6 +363,87 @@ bool saveAsset(const std::string& path, const CompressedAsset& asset, std::strin
         if (errorOut) *errorOut = e.what();
         return false;
     }
+}
+
+bool validateSelfOptimizingPayload(const CompressedAsset& asset, std::string* errorOut) {
+    auto fail = [&](const std::string& msg) { if (errorOut) *errorOut = "invalid self-optimizing FLDD payload: " + msg; return false; };
+    auto bitsToFloat = [](uint32_t u) { float f; std::memcpy(&f, &u, 4); return f; };
+    const auto& w = asset.alg.gpuWords;
+    const int N = (int)asset.octree.nodes.size();
+    if (w.size() < 16) return fail("truncated header");
+    if (w[0] != 6u) return fail("evaluator type mismatch");
+    if ((int)w[1] != 16) return fail("descriptor base must be 16");
+    if ((int)w[3] != N) return fail("node count mismatch");
+    if ((int)w[6] != 0) return fail("root index must be 0");
+    if ((int)w[7] > 8) return fail("max depth out of range");
+    int quantBits = (int)w[5];
+    if (quantBits != 8 && quantBits != 16 && quantBits != 32) return fail("invalid quantization bits");
+    int descBase = (int)w[1];
+    int coeffBase = (int)w[2];
+    if (coeffBase != descBase + 10 * N) return fail("coefficient base does not follow descriptors");
+    if (N <= 0 || (size_t)coeffBase > w.size()) return fail("descriptor/coefficient pool exceeds payload");
+    const int per = quantBits == 32 ? 1 : (quantBits == 16 ? 2 : 4);
+    int usedExpression = 0;
+    uint64_t totalCoeffCount = 0;
+    for (int i = 0; i < N; ++i) {
+        const auto& node = asset.octree.nodes[i];
+        if (i == 0) { if (node.parent != -1) return fail("root has a parent"); }
+        else {
+            if (node.parent < 0 || node.parent >= i) return fail("invalid/cyclic parent reference");
+        }
+        if (node.firstChild >= 0) {
+            if (node.firstChild + 7 >= N) return fail("child range exceeds node array");
+        } else {
+            if (node.depth > (int)w[7]) return fail("node depth exceeds header max depth");
+        }
+        if (node.depth < 0 || node.depth > 8) return fail("node depth out of range");
+        size_t base = (size_t)descBase + (size_t)i * 10;
+        if (base + 9 >= w.size()) return fail("truncated descriptor");
+        uint32_t w0 = w[base + 0];
+        int type = (int)(w0 & 0xFFu);
+        uint32_t flags = (w0 >> 8) & 0xFFFFFFu;
+        if (type < 0 || type > 7) return fail("invalid representation type identifier");
+        int transform = (int)((flags >> 8) & 7u);
+        if (transform != 0 && !(type == 0 || type == 1 || type == 2 || type == 3 || type == 6)) return fail("invalid transform mask for model type");
+        int offset = (int)w[base + 1];
+        int count = (int)w[base + 2];
+        float step = bitsToFloat(w[base + 3]);
+        float lip = bitsToFloat(w[base + 4]);
+        uint32_t aux = w[base + 5];
+        float cert = bitsToFloat(w[base + 6]);
+        float emp = bitsToFloat(w[base + 7]);
+        float evalCost = bitsToFloat(w[base + 8]);
+        if (!std::isfinite(step) || step <= 0.0f) return fail("invalid quantization step");
+        if (!std::isfinite(lip) || lip < -1e-4f) return fail("invalid Lipschitz bound");
+        if (!std::isfinite(cert) || !std::isfinite(emp) || !std::isfinite(evalCost)) return fail("non-finite error/evaluation metadata");
+        if (cert < -1e-6f || emp < -1e-6f) return fail("negative error bound");
+        if ((flags & SelfFlagCertifiedError) && cert + 1e-4f < emp) return fail("certified bound below empirical error");
+        int maxCount = 0;
+        switch (type) {
+            case SelfModelConstant: maxCount = 1; break;
+            case SelfModelLinear: maxCount = 4; break;
+            case SelfModelQuadratic: maxCount = 10; break;
+            case SelfModelSpectral: maxCount = 27; if ((aux & ~((1u << 27) - 1u)) != 0u) return fail("invalid spectral mode mask"); break;
+            case SelfModelExpression: maxCount = 0; usedExpression++; break;
+            case SelfModelPrimitive: maxCount = 13; if (int(aux & 0xFu) > 8) return fail("invalid primitive identifier"); break;
+            case SelfModelWavelet: maxCount = 8; if ((aux & ~0xFFu) != 0u) return fail("invalid wavelet coefficient mask"); break;
+            case SelfModelComposed: maxCount = 27; {
+                int op = int(aux & 0x7u), t1 = int((aux >> 4) & 0xFu), t2 = int((aux >> 8) & 0xFu);
+                if (op > 4 || t1 > 8 || t2 > 8) return fail("invalid composed primitive metadata");
+                break;
+            }
+        }
+        if (count < 0 || count > maxCount) return fail("invalid parameter count for representation type");
+        if (count > 0) {
+            int wordsNeeded = (count + per - 1) / per;
+            if (offset < coeffBase || (size_t)offset + (size_t)wordsNeeded > w.size()) return fail("coefficient range out of bounds");
+        }
+        totalCoeffCount += (uint64_t)count;
+    }
+    if (totalCoeffCount != (uint64_t)w[8]) return fail("total coefficient count mismatch");
+    if (usedExpression > 0 && asset.expr.empty()) return fail("expression model present without expression graph");
+    if ((int)w[11] != 0 && asset.expr.empty()) return fail("usesExpression flag without expression graph");
+    return true;
 }
 
 bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* errorOut, std::string* infoOut) {
@@ -516,6 +610,19 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
                     sr.i32(m.recursiveConstantNodes); sr.i32(m.recursiveLinearNodes); sr.i32(m.recursiveQuadraticNodes);
                     sr.i32(m.recursiveSpectralNodes); sr.i32(m.recursiveExpressionNodes);
                     sr.f32(m.recursiveBlendDelta); sr.i32(m.recursiveQuantBits);
+                    // self-optimizing metadata (format 1.3; absent fields keep defaults for older assets)
+                    sr.u64(m.selfOptCoeffCount); sr.u64(m.selfOptModelBytes); sr.u64(m.selfOptDescriptorCount);
+                    sr.u64(m.selfOptCandidateEvaluations); sr.u64(m.selfOptParetoFrontierTotal); sr.u64(m.selfOptSharedBytesSaved);
+                    sr.i32(m.selfOptSharedNodes); sr.i32(m.selfOptTransformedNodes); sr.i32(m.selfOptSymmetrySkippedNodes);
+                    sr.i32(m.selfOptConstNodes); sr.i32(m.selfOptLinearNodes); sr.i32(m.selfOptQuadraticNodes); sr.i32(m.selfOptSpectralNodes);
+                    sr.i32(m.selfOptWaveletNodes); sr.i32(m.selfOptPrimitiveNodes); sr.i32(m.selfOptComposedNodes); sr.i32(m.selfOptExpressionNodes);
+                    sr.i32(m.selfOptLeafNodes); sr.i32(m.selfOptSubdividedNodes); sr.i32(m.selfOptGlobalCompared); sr.i32(m.selfOptGlobalSubdivided);
+                    sr.i32(m.selfOptDepthLimited); sr.i32(m.selfOptBudgetLimited); sr.i32(m.selfOptClassifiedLeaves);
+                    sr.i32(m.selfOptBoundCertifiedNodes); sr.i32(m.selfOptBoundEmpiricalNodes); sr.i32(m.selfOptSpectralPredCount);
+                    sr.f32(m.selfOptFitTimeSec); sr.f32(m.selfOptOptimizeTimeSec); sr.f32(m.selfOptSpectralPredMAE); sr.f32(m.selfOptBlendDelta);
+                    sr.i32(m.selfOptQuantBits);
+                    sr.str(m.selfOptGlobalStatus);
+                    { uint32_t g = 0, be = 0; sr.u32(g); sr.u32(be); m.selfOptGlobalOptimized = g != 0; m.selfOptBudgetExhausted = be != 0; }
                     parsed++;
                     break;
                 }
@@ -602,10 +709,13 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
             if (!chain) { if (errorOut) *errorOut = "unsupported non-chain expression graph"; return false; }
         }
         if (asset.alg.evaluatorType != 0 && asset.alg.gpuWords.size() < (size_t)kAlgHeaderWords) {
-            if (errorOut) *errorOut = "grid-based algorithm asset is missing its FLDD field section";
+            if (errorOut) *errorOut = "algorithm asset is missing its FLDD field section";
             return false;
         }
         if (asset.maxLods > kMaxLods) { if (errorOut) *errorOut = fmt("asset requests %d LODs (max supported %d)", asset.maxLods, kMaxLods); return false; }
+        if (asset.alg.evaluatorType == 6) {
+            if (!validateSelfOptimizingPayload(asset, errorOut)) return false;
+        }
         asset.lodDepth.resize(asset.maxLods);
         asset.octree.lodDepth.resize(asset.maxLods);
         if (asset.meta.availableLods <= 0 || asset.meta.availableLods > asset.maxLods) asset.meta.availableLods = asset.maxLods;

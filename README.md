@@ -3,7 +3,7 @@
 A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (default benchmark:
 `rabbit.obj`, the Stanford bunny) into a compact, **executable hierarchical signed distance field**
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
-**eight SDF compression algorithms** (including a no-compression baseline), each measured by the same
+**nine SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A LaTeX technical report with literature citations, public-domain figures, and measured
 results is provided in [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf)
@@ -93,14 +93,15 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 
 | Algorithm | Representation | LODs | Core payload | Ratio vs 128³ grid | Surface RMS | Surface max | Normal mean | Ray ms (finest) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 2.11 |
-| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 2.10 |
-| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 2.06 |
-| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 3.34 |
-| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 5.35° | 24.77 |
-| `recursive` | Recursive parent-predicted octree of quantized local polynomial/spectral/root-expression models with smooth blending and certified bounds | 5 | 3573.2 KB | 2.29× | 0.001164 | 0.006015 | 10.75° | 52.78 |
-| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 11.94 |
-| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 13.63 |
+| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 8.00 |
+| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 6.09 |
+| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 9.48 |
+| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 7.30 |
+| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 5.35° | 18.99 |
+| `recursive` | Recursive parent-predicted octree of quantized local polynomial/spectral/root-expression models with smooth blending and certified bounds | 5 | 3573.2 KB | 2.29× | 0.001164 | 0.006015 | 10.75° | 56.31 |
+| `self_optimizing` | Self-optimizing function discovery: primitives/composed CSG/polynomial/spectral/wavelet cells, Pareto rate-distortion selection, global hierarchy optimization, shared templates, certified bounds | 5 | 4070.8 KB | 2.01× | 0.000922 | 0.006015 | 8.69° | 107.95 |
+| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 13.84 |
+| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 15.92 |
 
 Measurements: Stanford bunny, balanced preset, 12,000 validation samples, AMD Radeon (RADV
 Rembrandt), 640×480 primary rays, camera distance 2.2, finest LOD. See
@@ -111,9 +112,12 @@ and the technical report for full tables, LOD progression, difference maps, and 
 volume SDF RMS from 0.1906 to 0.0201; `wavelet` uses 26-neighbour detail dilation to reduce normal
 error from 16.34° to 5.35°; `recursive` reaches five LODs with 2.29× grid reduction, smooth
 parent-child blending, certified conservative classification/bounds and hard memory budgets, with
-looser certified bounds and slower traversal; `hybrid` meets measured thresholds but reports the
-conservative refinement target as not met). Runtime timings on the shared benchmark machine vary
-with external load; recursive ray time includes near-hit finest fallback and multi-child blending.
+looser certified bounds and slower traversal; `self_optimizing` reaches five LODs with 2.01× grid
+reduction and the best measured surface RMS/normal error among compressed multi-LOD models via
+automatic family discovery (quadratic/spectral/wavelet/primitive/composed), Pareto selection and
+bounded global optimization, with valid-but-loose certified bounds and slower Lipschitz-safe
+rendering; `hybrid` meets measured thresholds but reports the conservative refinement target as not
+met). Runtime timings on the shared benchmark machine vary with external load; recursive/self-optimizing ray times include near-hit finest fallback and multi-child blending.
 
 ## Compression presets
 
@@ -143,6 +147,10 @@ rabbit.obj
  -> recursive: CPU recursion over cached GPU reference SDF + spectral/primitive guidance
     (per-node constant/linear/quadratic/spectral/root-expression model selection ->
      quantization -> conservative classification/bounds -> hard memory budget)
+ -> self_optimizing: modular candidate discovery (primitives/composed CSG/linear/quadratic/
+    spectral/Haar-WHT cell/root expression/parent residual) -> consistent multi-metric evaluation
+    -> hard safety constraints + Pareto frontier + configurable objective -> bounded global hierarchy
+    DP/branch-and-bound -> canonical template sharing/dedup -> certified/empirical bounds
  -> GPU per-leaf / per-LOD conservative error bounds + bottom-up aggregation
  -> GPU validation (geometry, normals, topology, transition blending)
  -> versioned compact .sdfc serialization
@@ -186,6 +194,18 @@ public-domain figures, and plots.
   `FLDD` evaluator type 5 (16-word header + 32-byte model descriptors + shared coefficient pool);
   the GPU evaluator uses a bounded iterative traversal with a shared-memory per-workgroup stack,
   fast single-path descent, and full-quality/finer near-hit fallback.
+* **Self-optimizing models:** per-region automatic selection among constant/linear/quadratic,
+  windowed cosine spectral, Haar/WHT trilinear wavelet cells, local analytical primitives,
+  two-primitive composed analytical functions and the root expression; candidates are quantified
+  (8/16/32 bit), scored for geometric/near-surface/normal/gradient/boundary error, exact serialized
+  bytes and estimated GPU cost, filtered by hard constraints and ranked on a Pareto frontier with
+  configurable weights/presets. A bounded global hierarchy optimizer compares leaf vs parent+children
+  alternatives under depth/node/memory/evaluation-cost/fit-time/time budgets and reports bounded-DP
+  vs bounded-heuristic status. Coefficients are canonicalized/deduplicated across shared templates
+  with local axis-flip transforms. `FLDD` evaluator type 6 stores a 16-word header, 10-word
+  descriptors and a deduplicated coefficient pool; safe ray stepping uses Lipschitz/error metadata
+  with empirical/finest fallback. Format v1.3 appends self-optimizing statistics and remains
+  backward-compatible with v1.2/v1.1 assets.
 
 ## Runtime evaluator
 
@@ -199,20 +219,22 @@ public-domain figures, and plots.
 * Compute shader `raymarch.comp`: sphere tracing with expression graph, octree traversal,
   weighted residual composition, recursive FLDD model tree traversal with smooth blending,
   evaluation term/precision budget, near-hit full evaluation/finer fallback, normals, shadow and
-  reflection rays using their own operation configs, picking buffer, runtime counters and 17 debug
+  reflection rays using their own operation configs, picking buffer, runtime counters and 22 debug
   visualization modes.
 * `field_query.comp` / `GpuRuntime::evaluateQueries`: arbitrary SDF / inside-outside queries using
   the collision or physics evaluation configs.
 
 ## Debug visualization modes
 
-1 normal shaded SDF · 2 analytical primitive base (LOD 0 for recursive) · 3 octree wireframe overlay
+1 normal shaded SDF · 2 analytical primitive base (LOD 0 for recursive/self-optimizing) · 3 octree wireframe overlay
 · 4 octree depth · 5 LOD index · 6 per-region empirical approximation error · 7 residual/correction
 magnitude · 8 primitive/coefficient count per region · 9 screen-space error · 10 symmetry /
 repetition · 11 reference vs compressed difference (uses embedded or supplied reference grid;
-unavailable regions shown as a magenta pattern) · 12 LOD transition highlight · 13 recursive model
-type · 14 parent vs child contribution · 15 local spectral distribution · 16 conservative certified
-bounds · 17 uncertain-hit fallback.
+unavailable regions shown as a magenta pattern) · 12 LOD transition highlight · 13 selected
+representation family (recursive/self-optimizing) · 14 parent vs child contribution · 15 local
+spectral/wavelet distribution · 16 conservative certified bounds · 17 uncertain-hit fallback ·
+18 candidate/Pareto count · 19 shared/transform reuse · 20 hierarchy optimization decision ·
+21 estimated GPU evaluation cost · 22 per-region memory usage.
 
 ## Interactive LOD editor
 
@@ -225,6 +247,11 @@ bounds · 17 uncertain-hit fallback.
 * Recursive algorithm controls: geometric error target, max depth/LODs, residual/spectral coefficient
   budgets, parent prediction strength, subdivision threshold, blend delta, 8/16/32-bit quantization,
   memory budget, basis enable toggles, and analytical-root candidate toggle.
+* Self-optimizing controls: max hierarchy depth/nodes/candidates/primitives, polynomial order,
+  spectral/wavelet budgets, fitting iterations, candidate evaluation budget, primitive fitting depth,
+  memory/evaluation-cost/time/fit-time budgets, symmetry tolerance, Pareto preset, objective weights
+  (error/storage/evaluation/memory/boundary), parent-prediction/boundary/sharing/global-optimization
+  toggles, candidate-family enables, quantization and blend delta.
 * Compression controls (preset, primitive count, LOD count, depth, target error, residual memory,
   time budget, geometry/normal thresholds, reference grid resolution, spectral quality, symmetry /
   repetition / discovery toggles, fit samples/iterations, validation samples, half residuals,
@@ -236,7 +263,9 @@ bounds · 17 uncertain-hit fallback.
   for recursive assets the model type, parent, quantized coefficient count/values, quant step,
   local/path Lipschitz bounds, empirical and certified error bounds, classification flags, spectral
   mode mask, ancestor path selection, lock/unlock region LOD, compare LODs, and the primitive
-  expression graph.
+  expression graph. For self-optimizing assets it shows representation family, parent, aux/flags,
+  transform mask, candidate/Pareto counts, optimization decision, bound type/values, shared offset,
+  field/model Lipschitz estimates, coefficient values, memory and evaluation cost.
 * Live runtime statistics: selected-LOD distribution, primitive/node/residual counts, memory and
   compression ratios, GPU buffer usage, ray-march hit rate, average iterations/steps, residual and
   octree accesses, GPU pass times, validation surface/normal/topology metrics, threshold status.
@@ -257,8 +286,12 @@ bounds · 17 uncertain-hit fallback.
   valid but intentionally loose; they are validated against mesh samples, reported separately from
   empirical errors/RMS, and the threshold report explicitly says `conservative refinement target NOT
   met` when they exceed the target.
-* Recursive construction is CPU-side over the downloaded GPU reference grid (reference BVH/SDF,
-  spectral analysis, validation, LOD selection, primitive discovery and runtime remain GPU compute).
+* Recursive and self-optimizing construction are CPU-side over the downloaded GPU reference grid
+  (reference BVH/SDF, spectral analysis, validation, LOD selection, primitive discovery and runtime
+  remain GPU compute). Self-optimizing candidate discovery/Pareto/DP fitting takes several seconds
+  and its certified bounds are valid but very loose; ray marching uses Lipschitz/error-aware steps
+  with fallback and is slower than hybrid/wavelet (counts/times reported in compare). Shared-template
+  reuse is exact/canonical-equality based.
   Smooth multi-child blending near node midplanes and near-hit finest fallback make recursive
   ray-marching slower than hybrid/wavelet on the integrated test GPU; model evaluation and
   traversal counts/estimated bandwidth are reported in `sdfc compare`.

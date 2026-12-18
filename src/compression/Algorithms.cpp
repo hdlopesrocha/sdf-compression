@@ -19,6 +19,7 @@ const char* algorithmName(CompressionAlgorithm a) {
         case CompressionAlgorithm::Wavelet: return "wavelet";
         case CompressionAlgorithm::Deflate16: return "deflate16";
         case CompressionAlgorithm::Recursive: return "recursive";
+        case CompressionAlgorithm::SelfOptimizing: return "self_optimizing";
         default: return "unknown";
     }
 }
@@ -41,6 +42,8 @@ const char* algorithmDescription(CompressionAlgorithm a) {
             return "Dense FP16 grid entropy-coded with zlib/deflate on disk and inflated into a GPU grid at load time";
         case CompressionAlgorithm::Recursive:
             return "Recursive parent-predicted hierarchical SDF: per-region compact local polynomial/spectral/classification approximations, children store quantized corrections relative to parent, smooth hierarchical blending, certified conservative classification and explicit empirical/certified error bounds";
+        case CompressionAlgorithm::SelfOptimizing:
+            return "Self-optimizing hierarchical SDF: automatic per-region mathematical function discovery (analytic primitives, composed analytical functions, linear/quadratic, local spectral, wavelet/trilinear cells, parent-predicted residuals), rate-distortion/Pareto selection, bounded global hierarchy optimization, shared/symmetry reuse, certified vs empirical bounds and GPU compact type-tagged evaluation";
         default: return "";
     }
 }
@@ -56,6 +59,7 @@ bool parseAlgorithm(const std::string& name, CompressionAlgorithm& out) {
     if (n == "wavelet" || n == "haar" || n == "dwt") { out = CompressionAlgorithm::Wavelet; return true; }
     if (n == "deflate16" || n == "deflate" || n == "zlib" || n == "zlib16") { out = CompressionAlgorithm::Deflate16; return true; }
     if (n == "recursive" || n == "parent_predicted" || n == "parent-predicted" || n == "rec") { out = CompressionAlgorithm::Recursive; return true; }
+    if (n == "self_optimizing" || n == "self-optimizing" || n == "selfopt" || n == "self_opt" || n == "self") { out = CompressionAlgorithm::SelfOptimizing; return true; }
     return false;
 }
 
@@ -67,6 +71,7 @@ int algorithmEvaluatorType(CompressionAlgorithm a) {
         case CompressionAlgorithm::NarrowBand: return 3;
         case CompressionAlgorithm::Wavelet: return 4;
         case CompressionAlgorithm::Recursive: return 5;
+        case CompressionAlgorithm::SelfOptimizing: return 6;
         default: return 0;
     }
 }

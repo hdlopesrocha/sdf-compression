@@ -111,7 +111,19 @@ enum NodeExplanation : int32_t {
     ExplainRecursiveLinear = 11,
     ExplainRecursiveQuadratic = 12,
     ExplainRecursiveSpectral = 13,
-    ExplainRecursiveExpression = 14
+    ExplainRecursiveExpression = 14,
+    // Self-optimizing model families / decisions.
+    ExplainSelfOptimizingBase = 20,
+    ExplainSelfConstant = 20,
+    ExplainSelfLinear = 21,
+    ExplainSelfQuadratic = 22,
+    ExplainSelfSpectral = 23,
+    ExplainSelfExpression = 24,
+    ExplainSelfPrimitive = 25,
+    ExplainSelfWavelet = 26,
+    ExplainSelfComposed = 27,
+    ExplainSelfMirrorSkipped = 28,
+    ExplainSelfBudgetLimited = 29
 };
 
 struct OctreeNode {
@@ -195,6 +207,51 @@ struct AlgorithmData {
     bool zlibStored = false;
 };
 
+// Self-optimizing FLDD (evaluator type 6) local model types and per-node flags.
+enum SelfModelType : int32_t {
+    SelfModelConstant = 0,
+    SelfModelLinear = 1,
+    SelfModelQuadratic = 2,
+    SelfModelSpectral = 3,
+    SelfModelExpression = 4,
+    SelfModelPrimitive = 5,
+    SelfModelWavelet = 6,
+    SelfModelComposed = 7
+};
+enum SelfModelFlags : uint32_t {
+    SelfFlagClassOutside = 1u << 0,
+    SelfFlagClassInside = 1u << 1,
+    SelfFlagCertifiedClass = 1u << 2,
+    SelfFlagCertifiedError = 1u << 3,
+    SelfFlagShared = 1u << 4,
+    SelfFlagMirrorSkipped = 1u << 5,
+    SelfFlagSharedTransform = 1u << 6,
+    SelfFlagEmpiricalOnly = 1u << 7
+};
+struct SelfOptNodeInfo {
+    int modelType = 0;
+    uint32_t flags = 0;
+    int coeffWordOffset = 0;
+    int coeffCount = 0;
+    float step = 1.0f;
+    float localLip = 0.0f;
+    uint32_t aux = 0;
+    float certifiedBound = 0.0f;
+    float empiricalError = 0.0f;
+    float evalCost = 0.0f;
+    float fieldLip = 1.0f;
+    int candidateCount = 0;
+    int paretoCount = 0;
+    int decisionCode = 0;
+    int boundType = 0;
+    int transformMask = 0;
+    int quantBits = 16;
+    bool hasValidDescriptor = false;
+};
+bool decodeSelfOptNode(const AlgorithmData& alg, int nodeIndex, SelfOptNodeInfo& out);
+bool decodeSelfOptCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out);
+const char* selfOptModelTypeName(int type);
+
 // Recursive FLDD (evaluator type 5) local model types and per-node flags.
 enum RecursiveModelType : int32_t {
     RecModelConstant = 0,
@@ -256,6 +313,29 @@ struct CompressionMetadata {
     int recursiveExpressionNodes = 0;
     float recursiveBlendDelta = 0.0f;
     int recursiveQuantBits = 0;
+    // Self-optimizing algorithm statistics
+    uint64_t selfOptCoeffCount = 0;
+    uint64_t selfOptModelBytes = 0;
+    uint64_t selfOptDescriptorCount = 0;
+    uint64_t selfOptCandidateEvaluations = 0;
+    uint64_t selfOptParetoFrontierTotal = 0;
+    uint64_t selfOptSharedBytesSaved = 0;
+    int selfOptSharedNodes = 0;
+    int selfOptTransformedNodes = 0;
+    int selfOptSymmetrySkippedNodes = 0;
+    int selfOptConstNodes = 0, selfOptLinearNodes = 0, selfOptQuadraticNodes = 0, selfOptSpectralNodes = 0;
+    int selfOptWaveletNodes = 0, selfOptPrimitiveNodes = 0, selfOptComposedNodes = 0, selfOptExpressionNodes = 0;
+    int selfOptLeafNodes = 0, selfOptSubdividedNodes = 0, selfOptGlobalCompared = 0, selfOptGlobalSubdivided = 0;
+    int selfOptDepthLimited = 0, selfOptBudgetLimited = 0, selfOptClassifiedLeaves = 0;
+    int selfOptBoundCertifiedNodes = 0, selfOptBoundEmpiricalNodes = 0;
+    float selfOptFitTimeSec = 0.0f, selfOptOptimizeTimeSec = 0.0f;
+    float selfOptSpectralPredMAE = 0.0f;
+    int selfOptSpectralPredCount = 0;
+    float selfOptBlendDelta = 0.0f;
+    int selfOptQuantBits = 0;
+    std::string selfOptGlobalStatus = "not_run";
+    bool selfOptGlobalOptimized = false;
+    bool selfOptBudgetExhausted = false;
     std::string coordinateSystem = "normalized-y-up";
     ObjectiveWeights weights;
     int maxPrimitivesRequested = 0;

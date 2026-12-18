@@ -7,6 +7,7 @@
 #include "residual.glsl"
 #include "alg_field.glsl"
 #include "recursive_field.glsl"
+#include "self_opt_field.glsl"
 
 // Evaluate the compressed field at p for a global LOD cutoff depth:
 // D(p) = base(p) + sum of residuals on the octree path with depth <= cutoffDepth.
@@ -16,6 +17,15 @@ float evalCompressedGlobal(ExprView v, vec3 pOrig, vec3 rootCenter, float rootHa
     if (gAlg[0] == 5u) {
         int leafTmp; float magTmp; float errTmp; int accTmp = 0; int octTmp = 0;
         return evalRecursiveField(v, pOrig, cutoffDepth, terms, reducedPrecision, leafTmp, magTmp, errTmp, accTmp, octTmp);
+    }
+    if (gAlg[0] == 6u) {
+        vec3 p = pOrig;
+        if (foldEnabled != 0) {
+            float sd = dot(p, foldPlane.xyz) - foldPlane.w;
+            if (sd < 0.0) p -= 2.0 * sd * foldPlane.xyz;
+        }
+        int leafTmp; float magTmp; float empTmp; float certTmp; float lipTmp; int accTmp = 0; int octTmp = 0;
+        return evalSelfOptField(v, p, cutoffDepth, terms, reducedPrecision, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp);
     }
     if (gAlg[0] != 0u) return evalAlgField(pOrig, cutoffDepth);
     vec3 p = pOrig;

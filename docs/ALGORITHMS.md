@@ -18,28 +18,39 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `narrowband` | Sparse 8³-cell bricks intersecting a ±0.10 surface band; FP16 corners + brick sign bitmap + 32³ FP16 far-field proxy | 1 | 2,336.1 KB field (1,582 / 4,096 bricks + 64 KB proxy) | Narrow-band level sets (DT-Grid, H-RLE, OpenVDB, Nielsen et al. 2007) |
 | `wavelet` | Sparse 3D Haar/Walsh–Hadamard wavelet: 26-neighbour detail-cell dilation, presence bitsets, popcount prefix ranks, per-level int8 details, threshold 0.0038 | 5 (cutoffs 3–7) | 1,910.1 KB field (268,691 of 299,593 detail cells) | Haar 1910; Mallat 1989; Laney et al. 2002; Jones 2004 |
 | `recursive` | Parent-predicted octree of quantized local models (constant/linear/quadratic/windowed spectral/root CSG); smooth octant blending; certified classification/bounds; memory budget | 5 (cutoffs 0,2,3,5,6) | 3,573.2 KB core: 1,235.6 KB FLDD descriptors+coeffs (156,757 coefficients, 29,161 descriptors) + 2,335.2 KB octree/bounds | Recursive SDF correction; ADF/octree ideas (Frisken 2000; Museth 2013); GPU FFT spectral guidance |
+| `self_optimizing` | Self-optimizing function-discovery tree: per-region automatic choice of analytic primitive/composed CSG, linear/quadratic, local cosine spectral, Haar/WHT trilinear cell, or root expression; Pareto rate-distortion selection; bounded global hierarchy optimization; canonical shared templates; certified vs empirical bounds; Lipschitz-aware stepping | 5 (cutoffs 0,2,3,5,6) | 4,070.8 KB core: 1,691.5 KB FLDD descriptors+deduplicated coeff pool (272,238 logical coefficients, 29,681 descriptors) + 2,376.8 KB octree/bounds + 1.4 KB expression | Modular mathematical function discovery; parent-predicted residuals; Pareto/rate-distortion optimization; ADF/octree/spectral/wavelet ideas |
 | `analytical` | Shared primitive dictionary + postfix CSG expression graph (10 primitives, 19 ops), no residuals | 1 | 2.5 KB core (1.4 KB expression) | Ricci 1973; constructive solid geometry |
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
 
-All algorithms produce the same versioned `.sdfc` asset format (new `FLDD` field chunk for
-grid/brick/wavelet payloads) and share one GPU runtime evaluator, validation pipeline and
-interactive editor.
+All algorithms produce the same versioned `.sdfc` asset format (format v1.3 adds `self_optimizing` statistics while remaining backward compatible with v1.1/v1.2; `FLDD` carries evaluator types 1–6) and share one GPU runtime evaluator, validation pipeline and interactive editor.
 
 ## Key measured results (AMD RADV Rembrandt, 128³ reference grid, 12,000 validation samples)
 
 | Algorithm | Core KB | Ratio vs grid | Surface RMS | Surface max | Normal mean | IoU | Finest ray ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 2.11 |
-| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 2.10 |
-| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 2.06 |
-| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 3.34 |
-| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 24.77 |
-| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 52.78 |
-| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 11.94 |
-| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 13.63 |
+| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 8.00 |
+| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 6.09 |
+| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 9.48 |
+| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 7.30 |
+| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 18.99 |
+| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 56.31 |
+| `self_optimizing` | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69° | 0.9930 | 107.95 |
+| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 13.84 |
+| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 15.92 |
 
 Honest notes:
 - `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
+- `self_optimizing` also builds on the CPU over the reference grid and shares the spectral/primitive
+  discovery, validation, LOD and runtime plumbing. Its octree has 29,681 nodes / 25,971 leaves;
+  29,680 nodes carry valid Lipschitz+covering certified error bounds and one expression root is
+  explicitly empirical-only, while 21,211 leaves are conservatively classified (verified with no
+  sign crossings on test grids). Certified bounds are valid but very loose (near-surface 0.09044,
+  far-field 0.09984 vs empirical leaf maxima 0.01042 / 0.00943), so the report states
+  `conservative refinement target NOT met` while measured thresholds pass. Canonical template
+  sharing is exact-equality based (0 shared on the bunny; 24--71 templates with 416--1,352 B saved
+  on synthetic repeated/symmetric cases). Multi-family type dispatch, Lipschitz-aware stepping and
+  near-hit fallback make rendering slower than hybrid/wavelet (see compare JSON traversal,
+  evaluation, fallback and bandwidth counters); batching/tighter local bounds are future work.
 - `narrowband` stores a 32³ FP16 far-field proxy (64 KB extra) evaluated conservatively (0.95 scale)
   when a brick is absent. Volume SDF RMS is now 0.0201 (max 0.1323; previously 0.1906 / 0.6638
   with constant ±0.10), average ray steps dropped from 6.22 to 3.94, and far-field queries track the
@@ -79,6 +90,73 @@ adaptive-depth boundaries and LOD/transition activation. LOD depth cutoffs use t
 controlled per operation. The flattened payload is `FLDD` evaluator type 5 (16-word header, 8-word
 descriptors, shared quantized coefficient pool) and v1.2 metadata remains backward compatible with
 v1.1 assets.
+
+## Investigation findings: self-optimizing SDF (new experimental algorithm)
+
+The self-optimizing algorithm (`--algorithm self_optimizing`, aliases `self-optimizing`, `selfopt`,
+`self`) is an independently selectable experimental implementation specified in
+`docs/report/self_optimizing_sdf.tex`. It treats compression as automatic mathematical representation
+discovery and rate--distortion hierarchy optimization:
+* For each octree region it fits a modular set of candidate families relative to the inherited parent
+  approximation: constant, linear, quadratic, adaptive windowed tensor-cosine spectral, Haar/WHT
+  trilinear wavelet cells, local analytical primitives (sphere, ellipsoid, box, rounded box, capsule,
+  cylinder, cone, torus, plane with local translation/uniform scale), compact two-primitive composed
+  analytical functions, and the existing GPU-discovered CSG expression graph at the root.
+* Every candidate is evaluated consistently for volume max/RMS error, near-surface/zero error,
+  normal angle deviation, gradient magnitude deviation, boundary error, parameter count, exact
+  serialized bytes and estimated GPU evaluation cost. Hard constraints reject non-finite/unstable
+  gradients, unsafe sign changes away from the zero crossing, excessive boundary error and invalid
+  leaf accuracy. A Pareto frontier of non-dominated candidates is recorded per region
+  (`candidateCount`, `paretoCount`) and a configurable weighted objective
+  $J=\lambda_E E/E_{target}+\lambda_S S/S_0+\lambda_C C/C_0+\lambda_M M/M_0+\lambda_B B/E_{target}$
+  selects among non-dominated candidates (balanced/accuracy/size/speed/memory presets plus CLI/UI
+  weights).
+* Children store only parent-predicted residuals. A bounded dynamic-programming/branch-and-bound
+  pass compares optimized leaves against simpler-parent-plus-optimized-children, chooses internal
+  parent models by the objective, and compares shared/reused canonical coefficient templates under
+  local axis-flip transforms; a post-pass deduplicates coefficient pools and records bytes saved.
+  Hard limits cover maximum depth, node count, memory, GPU path evaluation cost, candidate fit time
+  and total compression time; when a budget expires the algorithm deterministically stops expanding
+  and reports `bounded_heuristic` instead of claiming global optimality (`bounded_dp` when the
+  bounded optimization completed).
+* Error metadata separates empirical sampled maxima/RMS from Lipschitz+covering upper bounds
+  computed from per-family model Lipschitz bounds, the trilinear reference-grid Lipschitz bound,
+  local lattice covering radius and quantization-aware decoded parameters; expression-root models
+  are explicitly empirical-only. Conservative classification guarantees no zero-crossing region is
+  classified inside/outside. Ray marching uses a field-Lipschitz-aware conservative step and falls
+  back to the finest full-quality hierarchy near uncertain hits; the certified bound is used when
+  usable and otherwise an empirical error margin with fallback is flagged.
+* The flattened GPU payload uses `FLDD` evaluator type 6: 16-word header, 10-word descriptors per
+  node, deduplicated packed quantized coefficients, shared-memory iterative traversal (no shader
+  recursion), smooth octant blending, and type-switched evaluation for all families. Format v1.3
+  appends self-optimizing metadata and keeps v1.1/v1.2 assets loadable; malformed self-optimizing
+  payloads (bad ids/counts/ranges/steps/parents/expression) are rejected descriptively.
+* Editor integration: `self_optimizing` in algorithm selector/comparison, controls for all candidate
+  families, budgets, objective weights, Pareto preset, sharing, global optimization, quantization
+  and LOD, per-region candidate/Pareto/model/bounds/transform/coefficient/cost inspection, and debug
+  modes 13--22 (representation, candidate/Pareto count, bounds, sharing, optimization decision,
+  estimated cost, memory, LOD, fallback).
+
+Measured on the Stanford bunny (balanced preset, 12,000 validation samples, 128³ reference grid):
+core 4,070.8 KB (2.01× vs uncompressed grid; 4,451.8 KB on-disk file including validation samples),
+5 LODs, surface RMS 0.000922, surface max 0.006015, normal mean 8.69°, gradient deviation 0.064,
+IoU 0.9930, thin recall 0.992, components 2/2, measured thresholds satisfied, transition validation
+safe. The selected model mix is constant 138, linear 840, quadratic 19,440, spectral 3,219,
+wavelet/trilinear 6,011, local primitive 26, composed analytical 6, expression 1; 29,681 tree nodes
+(25,971 leaves, 3,710 subdivided, 43 depth-limited), 272,238 logical coefficients in a 544,816-byte
+unique coefficient pool (plus 1,187,240 bytes of descriptors), 153,291 candidate evaluations,
+133,013 Pareto-frontier evaluations, 21,211 conservatively classified leaves, 29,680 certified-bound
+nodes and one empirical-only expression node. Global optimization compared 49 leaf-vs-subdivision
+alternatives and retained optimized leaves (`bounded_dp`), fit time ~6.94 s and optimization time
+~3.28 s; local spectral truncation prediction MAE 0.000222 over 30,073 spectral candidates. Certified
+bounds are valid but very conservative (near 0.090438, far 0.099843 vs empirical leaf maxima 0.010421
+/ 0.009432), so the report states `conservative refinement target NOT met` while measured thresholds
+pass. Shared template reuse is shape-dependent (bunny 0 shared with canonicalization; synthetic
+repeated/symmetric cases 24--71 shared nodes with 416--1,352 B saved and 3.4e-5 cross-depth
+continuity). Rendering is more expensive than recursive/hybrid (average 8.36 march steps, 33.66
+model evaluations/pixel, estimated evaluator traffic 851.7 MB/frame; 107.95 ms finest under the
+shared-machine load of the final benchmark run, with auto-LOD 73.37 ms and avg LOD 3.25), reflecting
+multi-family branching, conservative stepping and near-hit fallback.
 
 ## Investigation findings: better algorithms and recommended optimizations
 

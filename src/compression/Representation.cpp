@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <bit>
+#include "Serialization.hpp"
 
 namespace sdfc {
 
@@ -408,6 +409,87 @@ bool decodeRecursiveCoefficients(const AlgorithmData& alg, int nodeIndex, std::v
             uint32_t u = (word >> ((k & 3) * 8)) & 0xFFu;
             int s = (int)u; if (s >= 128) s -= 256;
             out[k] = (float)s * info.step;
+        }
+    }
+    return true;
+}
+
+} // namespace sdfc
+
+namespace sdfc {
+
+const char* selfOptModelTypeName(int type) {
+    switch (type) {
+        case SelfModelConstant: return "constant";
+        case SelfModelLinear: return "linear";
+        case SelfModelQuadratic: return "quadratic";
+        case SelfModelSpectral: return "spectral-cosine";
+        case SelfModelExpression: return "analytical-expression";
+        case SelfModelPrimitive: return "local-primitive";
+        case SelfModelWavelet: return "wavelet-trilinear";
+        case SelfModelComposed: return "composed-analytical";
+        default: return "unknown";
+    }
+}
+
+bool decodeSelfOptNode(const AlgorithmData& alg, int nodeIndex, SelfOptNodeInfo& out) {
+    out = SelfOptNodeInfo();
+    if (alg.evaluatorType != 6 || nodeIndex < 0) return false;
+    const auto& w = alg.gpuWords;
+    if (w.size() < 16 || w[0] != 6u) return false;
+    int descBase = (int)w[1];
+    int nodeCount = (int)w[3];
+    if (nodeIndex >= nodeCount) return false;
+    size_t base = (size_t)descBase + (size_t)nodeIndex * 10;
+    if (base + 9 >= w.size()) return false;
+    uint32_t w0 = w[base + 0];
+    out.modelType = (int)(w0 & 0xFFu);
+    out.flags = (w0 >> 8) & 0xFFFFFFu;
+    out.transformMask = (int)((out.flags >> 8) & 7u);
+    out.coeffWordOffset = (int)w[base + 1];
+    out.coeffCount = (int)w[base + 2];
+    out.step = bitsToFloatLocal(w[base + 3]);
+    out.localLip = bitsToFloatLocal(w[base + 4]);
+    out.aux = w[base + 5];
+    out.certifiedBound = bitsToFloatLocal(w[base + 6]);
+    out.empiricalError = bitsToFloatLocal(w[base + 7]);
+    out.evalCost = bitsToFloatLocal(w[base + 8]);
+    uint32_t meta = w[base + 9];
+    out.candidateCount = (int)(meta & 63u);
+    out.paretoCount = (int)((meta >> 6) & 63u);
+    out.decisionCode = (int)((meta >> 12) & 7u);
+    out.boundType = (int)((meta >> 15) & 1u);
+    out.fieldLip = decodeHalfBits((uint16_t)(meta >> 16));
+    out.quantBits = (int)w[5];
+    out.hasValidDescriptor = true;
+    return true;
+}
+
+bool decodeSelfOptCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out) {
+    out.clear();
+    SelfOptNodeInfo info;
+    if (!decodeSelfOptNode(alg, nodeIndex, info)) return false;
+    if (info.coeffCount <= 0) return true;
+    const auto& w = alg.gpuWords;
+    int bits = info.quantBits;
+    if (bits != 8 && bits != 16 && bits != 32) bits = 16;
+    int per = bits == 32 ? 1 : (bits == 16 ? 2 : 4);
+    int wordsNeeded = (info.coeffCount + per - 1) / per;
+    if (info.coeffWordOffset < 0 || (size_t)info.coeffWordOffset + (size_t)wordsNeeded > w.size()) return false;
+    out.resize(info.coeffCount);
+    for (int k = 0; k < info.coeffCount; ++k) {
+        if (bits == 32) {
+            out[k] = bitsToFloatLocal(w[(size_t)info.coeffWordOffset + k]);
+        } else if (bits == 16) {
+            uint32_t word = w[(size_t)info.coeffWordOffset + (k >> 1)];
+            uint32_t u = (k & 1) ? (word >> 16) : (word & 0xFFFFu);
+            int sig = (int)u; if (sig >= 32768) sig -= 65536;
+            out[k] = (float)sig * info.step;
+        } else {
+            uint32_t word = w[(size_t)info.coeffWordOffset + (k >> 2)];
+            uint32_t u = (word >> ((k & 3) * 8)) & 0xFFu;
+            int sig = (int)u; if (sig >= 128) sig -= 256;
+            out[k] = (float)sig * info.step;
         }
     }
     return true;

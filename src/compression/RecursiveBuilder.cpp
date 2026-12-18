@@ -133,6 +133,10 @@ float primitiveSdfCpu(const PrimitiveDef& d, const Vec3& q) {
 
 } // namespace
 
+float evalPrimitiveSdfCpu(const PrimitiveDef& d, const Vec3& q) {
+    return primitiveSdfCpu(d, q);
+}
+
 float evalExpressionCpu(const Expression& expr, const Vec3& p) {
     if (expr.ops.empty()) return 1e9f;
     float acc = 1e9f, rhs = 1e9f;
