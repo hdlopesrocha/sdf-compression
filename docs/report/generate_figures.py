@@ -22,15 +22,16 @@ os.makedirs(FIG, exist_ok=True)
 with open(os.path.join(ROOT, "assets", "algorithms", "comparison.json")) as f:
     DATA = json.load(f)
 ALGS = {a["name"]: a for a in DATA["algorithms"]}
-ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid"]
+ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive", "analytical", "hybrid"]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
-    "narrowband": "#2ca02c", "wavelet": "#ff7f0e", "analytical": "#9467bd",
-    "hybrid": "#d62728",
+    "narrowband": "#2ca02c", "wavelet": "#ff7f0e", "recursive": "#e377c2",
+    "analytical": "#9467bd", "hybrid": "#d62728",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
-    "narrowband": "Narrow-band", "wavelet": "Wavelet", "analytical": "Analytical", "hybrid": "Hybrid (octree+LOD)",
+    "narrowband": "Narrow-band", "wavelet": "Wavelet", "recursive": "Recursive (parent-pred.)",
+    "analytical": "Analytical", "hybrid": "Hybrid (octree+LOD)",
 }
 plt.rcParams.update({
     "font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9,
@@ -121,7 +122,7 @@ save(fig, "storage_performance.png")
 
 # ---------------------------------------------------------------- 4. LOD progression
 fig, axes = plt.subplots(1, 2, figsize=(10.2, 3.7))
-for alg, marker, ls in [("hybrid", "o", "-"), ("wavelet", "s", "--")]:
+for alg, marker, ls in [("hybrid", "o", "-"), ("wavelet", "s", "--"), ("recursive", "^", ":")]:
     per = ALGS[alg]["perLod"]
     lods = [p["lod"] for p in per]
     axes[0].plot(lods, [p["surfaceRms"] for p in per], marker=marker, ls=ls, color=COLORS[alg], label=f"{PRETTY[alg]} RMS")
@@ -140,8 +141,8 @@ plt.tight_layout()
 save(fig, "lod_progression.png")
 
 # ---------------------------------------------------------------- 5. LOD visual montage
-fig, axes = plt.subplots(2, 5, figsize=(13.5, 6.0))
-for r, alg in enumerate(["hybrid", "wavelet"]):
+fig, axes = plt.subplots(3, 5, figsize=(13.5, 8.8))
+for r, alg in enumerate(["hybrid", "recursive", "wavelet"]):
     for l in range(5):
         ax = axes[r][l]
         img = Image.open(os.path.join(FIG, "lod", f"{alg}_lod{l}.png")).convert("RGB")
@@ -187,41 +188,43 @@ def arrow(x1, y1, x2, y2, color="#31527a", style="-|>", lw=1.1, rad=0.0):
 box(2, 52, 16, 7, "Source mesh\n(OBJ, rabbit.obj)", fc="#f5f5f5")
 box(23, 52, 20, 7, "Mesh preprocessing\nnormalize · cap holes · samples")
 box(48, 52, 21, 7, "GPU BVH + 128³ reference SDF\nMorton sort + closest point + parity")
-box(74, 52, 23, 7, "GPU analysis (hybrid)\n3D FFT/wavelet · symmetry · primitives")
+box(74, 52, 23, 7, "GPU analysis\n3D FFT/wavelet · symmetry · primitives")
 arrow(18, 55.5, 23, 55.5); arrow(43, 55.5, 48, 55.5); arrow(69, 55.5, 74, 55.5)
 
 ax.text(2, 49.6, "Compression algorithms (selectable, compared in benchmark and live editor)",
         ha="left", fontsize=9.5, weight="bold", color="#31527a")
 
 algs = [
-    (2, "none / uniform16 /\ndeflate16\n(dense FP32 / FP16 grid,\nzlib entropy coding)", "#e8f1fb"),
-    (21, "narrowband\n(8³-cell sparse bricks,\nFP16 + sign bits)", "#e8f7ea"),
-    (41, "wavelet\n(3D Haar/WHT,\npresence bitsets +\nprefix rank, int8 details)", "#fff1e0"),
-    (61, "analytical\n(shared primitive dictionary\n+ CSG expression graph)", "#f3e9fa"),
-    (80, "hybrid\n(analytical base + adaptive\noctree shared-vertex\ntrilinear residuals, LODs)", "#fdeaea"),
+    (2, "none / uniform16 /\ndeflate16\n(dense grid, zlib)", "#e8f1fb"),
+    (16.8, "narrowband\n(sparse FP16 bricks\n+ sign bits)", "#e8f7ea"),
+    (31.6, "wavelet\n(3D Haar/WHT,\nbitsets + int8\ndetails)", "#fff1e0"),
+    (46.4, "analytical\n(primitive dictionary\n+ CSG graph)", "#f3e9fa"),
+    (61.2, "recursive\n(parent-predicted local\nmodels, quantized\ncorrections, LODs)", "#fce4f1"),
+    (76.0, "hybrid\n(CSG base + adaptive\noctree trilinear\nresiduals, LODs)", "#fdeaea"),
 ]
 for x0, txt, fc in algs:
-    box(x0, 31, 17.5, 13, txt, fc=fc, fs=7.8)
+    box(x0, 31, 13.2, 13, txt, fc=fc, fs=7.4)
 # distribution bus from reference SDF to every compression algorithm
-ax.plot([10.75, 88.75], [46.6, 46.6], color="#6b7f99", lw=0.8, zorder=1)
+centers = [2 + 13.2/2 + i*14.8 for i in range(6)]
+ax.plot([centers[0], centers[-1]], [46.6, 46.6], color="#6b7f99", lw=0.8, zorder=1)
 arrow(58.5, 52, 58.5, 46.6, lw=0.8, color="#6b7f99")
-for x0 in [10.75, 29.75, 49.75, 69.75, 88.75]:
+for x0 in centers:
     arrow(x0, 46.6, x0, 44.4, lw=0.8, color="#6b7f99")
 
 box(2, 20, 28, 8, "GPU validation\nvolume SDF error · surface displacement\nnormals · topology · transition blending", fc="#eef7f8", ec="#1d6f78")
 box(36, 20, 27, 8, "Versioned .sdfc serialization\nheader + CRC32 · INFO/EXPR/OCTREE/BOUNDS\nMETA/VALID/FLDD + optional ref chunks", fc="#f5f5f5")
 box(68, 20, 29, 8, "Real-time interactive comparison\nGLFW + Vulkan + ImGui editor\nsingle / split A|B / wipe views + live stats", fc="#fff8e1", ec="#8a6d1f")
 # algorithm outputs collect into GPU validation
-ax.plot([10.75, 88.75], [29.6, 29.6], color="#6b7f99", lw=0.8, zorder=1)
-for x0 in [10.75, 29.75, 49.75, 69.75, 88.75]:
+ax.plot([centers[0], centers[-1]], [29.6, 29.6], color="#6b7f99", lw=0.8, zorder=1)
+for x0 in centers:
     ax.plot([x0, x0], [31, 29.6], color="#6b7f99", lw=0.8, zorder=1)
 arrow(16, 29.6, 16, 28.2, lw=0.8, color="#6b7f99")
 arrow(30, 24, 36, 24); arrow(63, 24, 68, 24)
 
 box(2, 5, 20, 9, "GPU LOD selection\nlod_select: screen-space error\northo / perspective · hysteresis\noverrides · distance fallback", fc="#e8f1fb")
 box(25, 5, 20, 9, "GPU LOD activation\nlod_activate: per-node weights\nprogressive residual blending\nvalidated transition safety", fc="#e8f1fb")
-box(49, 5, 20, 9, "GPU evaluator & ray marcher\nCSG + octree + trilinear residuals\nor algorithm field (grid / bricks /\nwavelet) · eval LOD per operation", fc="#e8f1fb")
-box(73, 5, 24, 9, "Outputs & queries\n12 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
+box(49, 5, 20, 9, "GPU evaluator & ray marcher\nCSG + octree + trilinear residuals\n+ recursive FLDD models (poly/spectral)\nor grid/brick/wavelet fields", fc="#e8f1fb")
+box(73, 5, 24, 9, "Outputs & queries\n17 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
 arrow(50, 20, 22, 14); arrow(22, 9.5, 25, 9.5); arrow(45, 9.5, 49, 9.5); arrow(69, 9.5, 73, 9.5)
 arrow(84, 20, 84, 14.2, lw=0.8, color="#8a6d1f")
 save(fig, "architecture_pipeline.png")

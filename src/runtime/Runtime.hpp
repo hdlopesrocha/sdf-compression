@@ -30,8 +30,9 @@ struct RuntimeParams {
     Vec4 refMin;
     Vec4 refMax;
     Vec4 extra;
+    IVec4 evalFlags[7]; // x = conservativeFallback enabled
 };
-static_assert(sizeof(RuntimeParams) == 544);
+static_assert(sizeof(RuntimeParams) == 656);
 
 struct FrameStats {
     double lodSelectMs = 0.0;
@@ -44,6 +45,7 @@ struct FrameStats {
     uint32_t converged = 0;
     uint32_t residualAccesses = 0;
     uint32_t octreeSteps = 0;
+    uint32_t fallbackHits = 0;
     int pixels = 0;
     float hitRate = 0.0f;
     float avgSteps = 0.0f;

@@ -15,8 +15,10 @@ The suite builds/runs the real CLI and checks:
    embedded reference data and renders a PNG through the GPU runtime.
 3. File format integrity: corrupted payload rejected by CRC32; newer major version rejected with a
    clear message; newer minor version accepted.
-4. All 12 debug visualization modes render non-trivial images; modes 4/5 and reference-difference
-   mode differ as expected.
+4. All 12 core debug visualization modes render non-trivial images; modes 4/5 and reference-difference
+   mode differ as expected. Recursive-specific debug modes 13–17 (model type, parent/child
+   contribution, spectral distribution, certified bounds, fallback) are also exercised on the
+   recursive asset, including a fallback-vs-no-fallback difference.
 5. Runtime LOD selection: manual global LOD (LOD 0 has zero residual accesses; highest LOD uses
    residuals), screen-space target error, camera distance, orthographic camera and distance fallback
    all change selected LOD distribution appropriately.
@@ -35,19 +37,33 @@ The suite builds/runs the real CLI and checks:
     camera distances, all representation rows, evaluation LOD table and operation config table.
 12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
     renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
-13. Multi-algorithm comparison (`sdfc compare`): all seven algorithms including the uncompressed
+13. Multi-algorithm comparison (`sdfc compare`): all eight algorithms including the uncompressed
     `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
     maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
     wavelet has 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
-    all assets reload with algorithm metadata; near-surface queries agree across all runtime
-    evaluators; manual LOD0 vs finest renders differ for hybrid and wavelet; wavelet auto-LOD
-    responds to target pixel error; corrupted field chunks fail checksum validation.
+    all assets reload with algorithm metadata; near-surface and far-field queries agree across
+    runtime evaluators; manual LOD0 vs finest renders differ for hybrid, wavelet and recursive;
+    wavelet and recursive auto-LOD respond to target pixel error; corrupted field chunks fail
+    checksum validation. Recursive comparisons verify certified vs empirical bounds, transitions,
+    traversal/evaluation/bandwidth metrics, bounds/resolution/distance sections and LOD images.
 14. Interactive editor split-screen comparison smoke test loads two algorithm assets, renders 4
     frames with both runtimes, and exits cleanly (`view --compare-dir ... --compare-view split ...`).
 15. Algorithm quality regression checks: narrow-band coarse proxy volume SDF RMS < 0.05 and ray steps
     < 5; narrow-band far-field query agrees with the dense field; wavelet 26-neighbour dilation keeps
     surface max < 0.01 and normal error < 10 degrees; sampling-effort-3 reflection/shadow rendering
     succeeds and differs from primary-only rendering.
+16. Recursive bunny asset checks: info metadata, FLDD type-5 header/descriptors/coefficient pool
+    consistency, certified bounds >= empirical errors, runtime selftest (LOD/override/transition/eval
+    LOD/roundtrip), evaluation-term changes, debug views 13–17, LOD0 zero residual accesses vs higher
+    LOD corrections, cross-depth adaptive-boundary continuity, and zero-crossing classification
+    safety against the embedded reference grid.
+17. Recursive synthetic SDF cases generated in-test (smooth sphere, sharp box, thin slab,
+    disconnected/two-sphere, symmetric pair, repeated row, high-curvature torus; 48³ reference grid,
+    depth 4, 3 LODs): threshold satisfaction, component-count/IoU/thin-recall preservation, model
+    candidate diversity, LOD error decrease, cross-depth face continuity at LOD0/finest, 8- vs 32-bit
+    quantization payload/precision behavior, hard memory-budget enforcement with budget-limited
+    flags, reload validation with embedded reference, and v1.1 backward-compatible loading by
+    stripping the trailing v1.2 recursive META fields.
 
 The load path also validates expression-chain structure, and the optimized raymarch shaders
 (tetrahedral normals, chain evaluator, shared-child wavelet fast path) are exercised by all render,
@@ -75,14 +91,16 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` completes in about 35 seconds with **73 passed, 0 failed** checks,
-covering: end-to-end compression, progressive LOD accuracy, asset-only validation/rendering without
-the OBJ, format integrity/versioning, all 12 debug modes, manual/auto/ortho/distance LOD selection,
-runtime selftest (manual LOD, per-region override, evaluation LOD, hysteresis, temporal transitions
-with ray-march stability, roundtrip), collision query precision, symmetric folded compression and
-repetition detection, presets/FP16/unsatisfiable thresholds, progressive LOD cap, benchmark
-reporting, multi-algorithm comparison benchmark/JSON/images, runtime agreement across algorithms,
-wavelet LOD selection, FLDD corruption rejection, narrow-band far-field proxy quality, wavelet
-dilation quality, reflection/shadow ray path, and the interactive editor single and split-view
-comparison smoke launches. Regenerate figures/report with `docs/report/generate_figures.py` and
-`docs/report/generate_report.py`.
+`python3 tests/run_tests.py` reports **101 passed, 0 failed** checks (shared-machine runtime varies
+with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
+format integrity/versioning and v1.1 compatibility, all core and recursive debug modes,
+manual/auto/ortho/distance LOD selection, runtime selftest for hybrid and recursive (override,
+evaluation LOD, hysteresis, temporal transitions with ray-march stability, roundtrip), collision
+query precision, symmetric folded compression and repetition detection, presets/FP16/unsatisfiable
+thresholds, progressive LOD cap, benchmark reporting, eight-algorithm comparison benchmark/JSON/
+images/rendering sensitivity/bounds/transitions/traversal/bandwidth metrics, runtime agreement across
+algorithms, wavelet and recursive auto-LOD selection, FLDD corruption rejection, narrow-band
+far-field proxy and wavelet dilation quality, reflection/shadow ray path, seven recursive synthetic
+SDF cases with continuity/classification-safety/bounds/quantization/memory-budget tests, and the
+interactive editor single and split-view comparison smoke launches. Regenerate figures/report with
+`docs/report/generate_figures.py` and `docs/report/generate_report.py`.

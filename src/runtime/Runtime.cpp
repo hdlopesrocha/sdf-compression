@@ -195,6 +195,7 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     auto fillCfg = [&](int idx, const EvalQualityConfig& q) {
         p.evalA[idx] = Vec4((float)q.residualTerms, (float)q.maxPrimitiveEval, q.reducedPrecision ? 1.0f : 0.0f, (float)q.maxSteps);
         p.evalB[idx] = Vec4(q.stepScale, q.epsilon, (float)q.shadowSteps, (float)q.samplingEffort);
+        p.evalFlags[idx] = IVec4(q.conservativeFallback ? 1 : 0, 0, 0, 0);
     };
     fillCfg(0, rcfg.operations.primary);
     fillCfg(1, rcfg.operations.secondary);
@@ -206,7 +207,8 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     p.refInfo = Vec4((float)(haveRefGrid ? refDim : 0), 0, 0, 0);
     p.refMin = Vec4(refMin, 0);
     p.refMax = Vec4(refMax, 0);
-    p.extra = Vec4((float)assetRef.expr.ops.size(), (float)assetRef.expr.insts.size(), (float)assetRef.expr.defs.size(), 0);
+    p.extra = Vec4((float)assetRef.expr.ops.size(), (float)assetRef.expr.insts.size(), (float)assetRef.expr.defs.size(),
+                   assetRef.alg.evaluatorType == 5 ? 1.0f : 0.0f);
     return p;
 }
 
@@ -272,7 +274,7 @@ void GpuRuntime::renderFrame(int w, int h, const CameraState& cam, const Runtime
     }
     double wallMs = (nowSeconds() - wallStart) * 1000.0;
     uint32_t* sc = (uint32_t*)statsBuf.mapped;
-    st.hits = sc[0]; st.totalSteps = sc[1]; st.converged = (int)sc[2]; st.residualAccesses = sc[3]; st.octreeSteps = sc[4];
+    st.hits = sc[0]; st.totalSteps = sc[1]; st.converged = (int)sc[2]; st.residualAccesses = sc[3]; st.octreeSteps = sc[4]; st.fallbackHits = sc[5];
     st.pixels = w * h;
     st.hitRate = (float)st.hits / (float)std::max(w * h, 1);
     st.avgSteps = (float)st.totalSteps / (float)std::max(w * h, 1);

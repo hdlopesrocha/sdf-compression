@@ -140,7 +140,8 @@ enum class CompressionAlgorithm : int {
     NarrowBand = 4,    // sparse narrow-band bricks (8^3 cells, FP16) + sign bits
     Wavelet = 5,       // sparse 3D Haar/Walsh-Hadamard wavelet detail coefficients (multi-level LOD)
     Deflate16 = 6,     // dense FP16 grid entropy-coded with zlib/deflate, inflated on load
-    Count = 7
+    Recursive = 7,     // recursive parent-predicted compact local-model tree (polynomial/spectral/classification)
+    Count = 8
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };
@@ -173,6 +174,20 @@ struct CompressionConfig {
     float narrowBandWidth = 0.10f;   // half-width of stored surface band (normalized units)
     int narrowBandBlock = 8;         // brick size in cells
     float waveletThreshold = 0.0038f; // detail-cell coefficient threshold (max |c_m|)
+    // Recursive parent-predicted algorithm parameters
+    float recursiveErrorTarget = 0.0040f;       // permitted geometric error per region (normalized units)
+    int recursiveMaxCoeffs = 10;                // maximum polynomial/spectral coefficients per node
+    float recursivePredictionStrength = 1.0f;   // 0..1: regularize child corrections toward parent prediction
+    int recursiveSpectralBudget = 8;            // maximum local spectral modes per node (0 disables)
+    float recursiveSubdivisionThreshold = 1.0f; // multiplier on error target for subdivision decision
+    int recursiveQuantBits = 16;                // coefficient quantization precision: 8, 16 or 32
+    int64_t recursiveMemoryBudgetBytes = 4 * 1024 * 1024;
+    float recursiveBlendDelta = 0.04f;           // smooth parent/child blending band half-width in local coords
+    bool recursiveEnableLinear = true;
+    bool recursiveEnableQuadratic = true;
+    bool recursiveEnableSpectral = true;
+    bool recursiveEnableAnalytical = true;
+    bool recursiveEnableClassification = true;
     std::string inputPath = "rabbit.obj";
     std::string outputPath = "rabbit.sdfc";
     int referenceGridRes = 128;
@@ -260,6 +275,7 @@ inline CompressionConfig presetConfig(const std::string& name) {
         c.weights.memory = 0.0f;
         c.weights.evaluation = 0.0f;
     }
+    c.recursiveErrorTarget = c.refinementErrorTarget;
     return c;
 }
 

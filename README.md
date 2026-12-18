@@ -3,11 +3,13 @@
 A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (default benchmark:
 `rabbit.obj`, the Stanford bunny) into a compact, **executable hierarchical signed distance field**
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
-**seven SDF compression algorithms** (including a no-compression baseline), each measured by the same
+**eight SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A LaTeX technical report with literature citations, public-domain figures, and measured
 results is provided in [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf)
-(source [`docs/report/technical_report.tex`](docs/report/technical_report.tex)).
+(source [`docs/report/technical_report.tex`](docs/report/technical_report.tex)). The initial design
+report for the recursive representation is in
+[`docs/report/recursive_design_report.pdf`](docs/report/recursive_design_report.pdf).
 
 LOD is built into the compressed representation:
 
@@ -43,6 +45,11 @@ The build is self-contained; third-party ImGui sources are vendored under `third
 # 1) Compress rabbit.obj -> rabbit.sdfc (analytical + adaptive residual hierarchy + validation)
 ./build/sdfc compress --input rabbit.obj --output rabbit.sdfc \
     --preset balanced --embed-reference --report docs/COMPRESSION_REPORT.md
+
+# 1b) Recursive parent-predicted models (all algorithms: --algorithm recursive)
+./build/sdfc compress --input rabbit.obj --output rabbit_recursive.sdfc \
+    --algorithm recursive --preset balanced --recursive-target 0.004 \
+    --recursive-quant-bits 16 --recursive-memory 4
 
 # 2) Inspect the asset (no OBJ needed)
 ./build/sdfc info rabbit.sdfc
@@ -86,23 +93,27 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 
 | Algorithm | Representation | LODs | Core payload | Ratio vs 128³ grid | Surface RMS | Surface max | Normal mean | Ray ms (finest) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 0.52 |
-| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 0.62 |
-| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 0.33 |
-| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 0.51 |
-| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 5.35° | 6.96 |
-| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 2.13 |
-| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 2.52 |
+| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 2.11 |
+| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 2.10 |
+| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 2.06 |
+| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 3.34 |
+| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 5.35° | 24.77 |
+| `recursive` | Recursive parent-predicted octree of quantized local polynomial/spectral/root-expression models with smooth blending and certified bounds | 5 | 3573.2 KB | 2.29× | 0.001164 | 0.006015 | 10.75° | 52.78 |
+| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 11.94 |
+| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 13.63 |
 
 Measurements: Stanford bunny, balanced preset, 12,000 validation samples, AMD Radeon (RADV
 Rembrandt), 640×480 primary rays, camera distance 2.2, finest LOD. See
 [`docs/ALGORITHM_BENCHMARK.md`](docs/ALGORITHM_BENCHMARK.md),
 [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md), [`assets/algorithms/comparison.json`](assets/algorithms/comparison.json),
 and the technical report for full tables, LOD progression, difference maps, and honest limitations
-(`analytical` fails thresholds; `narrowband` now uses a 32³ conservative far-field proxy that cuts
+(`analytical` fails thresholds; `narrowband` uses a 32³ conservative far-field proxy that cuts
 volume SDF RMS from 0.1906 to 0.0201; `wavelet` uses 26-neighbour detail dilation to reduce normal
-error from 16.34° to 5.35° at ~404 KB extra payload; `hybrid` meets measured thresholds but reports
-the conservative refinement target as not met).
+error from 16.34° to 5.35°; `recursive` reaches five LODs with 2.29× grid reduction, smooth
+parent-child blending, certified conservative classification/bounds and hard memory budgets, with
+looser certified bounds and slower traversal; `hybrid` meets measured thresholds but reports the
+conservative refinement target as not met). Runtime timings on the shared benchmark machine vary
+with external load; recursive ray time includes near-hit finest fallback and multi-child blending.
 
 ## Compression presets
 
@@ -127,8 +138,11 @@ rabbit.obj
  -> GPU symmetry / repetition detection (reference SDF correlation)
  -> GPU analytical primitive discovery / fitting (batched GPU evaluation + reductions)
  -> GPU adaptive octree (prefix-sum child allocation, no global atomics)
- -> hierarchical shared-vertex trilinear residual fields per depth
+ -> hybrid: hierarchical shared-vertex trilinear residual fields per depth
     (per-cell least squares -> vertex averaging -> gradient limiting -> smoothing)
+ -> recursive: CPU recursion over cached GPU reference SDF + spectral/primitive guidance
+    (per-node constant/linear/quadratic/spectral/root-expression model selection ->
+     quantization -> conservative classification/bounds -> hard memory budget)
  -> GPU per-leaf / per-LOD conservative error bounds + bottom-up aggregation
  -> GPU validation (geometry, normals, topology, transition blending)
  -> versioned compact .sdfc serialization
@@ -164,6 +178,14 @@ public-domain figures, and plots.
 * **Per-region LOD continuity**: the activation pass writes a per-node activation weight from the
   leaves that need it; residual nodes are weighted uniformly over their cell, so LOD cuts and
   temporal transitions remain continuous across neighbouring regions.
+* **Recursive parent-predicted models**: root/child models $S_{child}=S_{parent}+R_{child}$ built
+  from constant/linear/quadratic/windowed-cosine/root-CSG candidates, 8/16/32-bit quantized with
+  per-node step, conservative outside/inside classification with Lipschitz covering margin, separate
+  empirical vs Lipschitz+covering certified bounds, hard memory budget, and smooth octant weights
+  over a blend band crossing adaptive-depth boundaries and LOD transitions. The flattened payload is
+  `FLDD` evaluator type 5 (16-word header + 32-byte model descriptors + shared coefficient pool);
+  the GPU evaluator uses a bounded iterative traversal with a shared-memory per-workgroup stack,
+  fast single-path descent, and full-quality/finer near-hit fallback.
 
 ## Runtime evaluator
 
@@ -175,19 +197,22 @@ public-domain figures, and plots.
 * Compute shader `lod_activate.comp`: per-node residual activation weights (progressive activation
   for transitions, uniform per node).
 * Compute shader `raymarch.comp`: sphere tracing with expression graph, octree traversal,
-  weighted residual composition, evaluation term/precision budget, near-hit full evaluation
-  fallback, normals, shadow and reflection rays using their own operation configs, picking buffer,
-  runtime counters and 12 debug visualization modes.
+  weighted residual composition, recursive FLDD model tree traversal with smooth blending,
+  evaluation term/precision budget, near-hit full evaluation/finer fallback, normals, shadow and
+  reflection rays using their own operation configs, picking buffer, runtime counters and 17 debug
+  visualization modes.
 * `field_query.comp` / `GpuRuntime::evaluateQueries`: arbitrary SDF / inside-outside queries using
   the collision or physics evaluation configs.
 
 ## Debug visualization modes
 
-1 normal shaded SDF · 2 analytical primitive base (LOD 0) · 3 octree wireframe overlay · 4 octree
-depth · 5 LOD index · 6 per-region approximation error · 7 residual magnitude · 8 primitive count per
-region · 9 screen-space error · 10 symmetry / repetition · 11 reference vs compressed difference
-(uses embedded or supplied reference grid; unavailable regions shown as a magenta pattern) · 12 LOD
-transition highlight.
+1 normal shaded SDF · 2 analytical primitive base (LOD 0 for recursive) · 3 octree wireframe overlay
+· 4 octree depth · 5 LOD index · 6 per-region empirical approximation error · 7 residual/correction
+magnitude · 8 primitive/coefficient count per region · 9 screen-space error · 10 symmetry /
+repetition · 11 reference vs compressed difference (uses embedded or supplied reference grid;
+unavailable regions shown as a magenta pattern) · 12 LOD transition highlight · 13 recursive model
+type · 14 parent vs child contribution · 15 local spectral distribution · 16 conservative certified
+bounds · 17 uncertain-hit fallback.
 
 ## Interactive LOD editor
 
@@ -196,16 +221,22 @@ transition highlight.
 * Global LOD controls (auto / manual / distance, min/max LOD, target pixel error, hysteresis,
   transition duration, transitions toggle gated by validated safety, ortho camera, symmetry toggle).
 * Evaluation LOD controls per operation (residual terms, reduced precision, max steps, step scale,
-  epsilon, sampling effort).
+  epsilon, sampling effort, conservative near-hit fallback).
+* Recursive algorithm controls: geometric error target, max depth/LODs, residual/spectral coefficient
+  budgets, parent prediction strength, subdivision threshold, blend delta, 8/16/32-bit quantization,
+  memory budget, basis enable toggles, and analytical-root candidate toggle.
 * Compression controls (preset, primitive count, LOD count, depth, target error, residual memory,
   time budget, geometry/normal thresholds, reference grid resolution, spectral quality, symmetry /
   repetition / discovery toggles, fit samples/iterations, validation samples, half residuals,
   embedded reference data, progressive stop-after-LOD, objective weights, root extent) and
   Compress & Load / Load Asset / Save Asset buttons.
 * Per-region inspection: click the rendered surface to pick the octree leaf; inspect current LOD,
-  available LODs, per-LOD conservative bounds and measured RMS, primitive overlap count, memory,
-  residual size, eval cost, gradient/curvature/detail stats, residual corner values, ancestor path
-  selection, lock/unlock region LOD, compare LODs, and inspect the primitive expression graph.
+  available LODs, per-LOD empirical bounds and measured RMS, primitive overlap count, memory,
+  residual/coefficient size, eval cost, gradient/curvature/detail stats, residual corner values, and
+  for recursive assets the model type, parent, quantized coefficient count/values, quant step,
+  local/path Lipschitz bounds, empirical and certified error bounds, classification flags, spectral
+  mode mask, ancestor path selection, lock/unlock region LOD, compare LODs, and the primitive
+  expression graph.
 * Live runtime statistics: selected-LOD distribution, primitive/node/residual counts, memory and
   compression ratios, GPU buffer usage, ray-march hit rate, average iterations/steps, residual and
   octree accesses, GPU pass times, validation surface/normal/topology metrics, threshold status.
@@ -219,10 +250,18 @@ transition highlight.
 
 ## Notes and limitations
 
-* Conservative per-leaf error bounds are sampled maxima over the leaf lattice multiplied by a 1.40
-  safety margin; they are validated against mesh surface samples and reported separately from RMS
-  errors. When the requested refinement target is not achieved by the conservative bounds the
-  threshold report explicitly says `conservative refinement target NOT met`.
+* Conservative per-leaf error bounds for hybrid are sampled maxima over the leaf lattice multiplied
+  by a 1.40 safety margin; recursive models instead store a valid Lipschitz+covering upper bound
+  computed from local lattice error, reference-grid Lipschitz bound and accumulated model Lipschitz
+  path (the expression-root candidate is explicitly empirical-only). Recursive certified bounds are
+  valid but intentionally loose; they are validated against mesh samples, reported separately from
+  empirical errors/RMS, and the threshold report explicitly says `conservative refinement target NOT
+  met` when they exceed the target.
+* Recursive construction is CPU-side over the downloaded GPU reference grid (reference BVH/SDF,
+  spectral analysis, validation, LOD selection, primitive discovery and runtime remain GPU compute).
+  Smooth multi-child blending near node midplanes and near-hit finest fallback make recursive
+  ray-marching slower than hybrid/wavelet on the integrated test GPU; model evaluation and
+  traversal counts/estimated bandwidth are reported in `sdfc compare`.
 * Topology validation uses a sampled 48³ occupancy grid with GPU connected-component labelling
   (144 iterations); component counts on very thin features can depend on that sampling resolution.
 * The interactive editor renders `rabbit.obj`-scale assets at interactive rates on the test GPU
@@ -236,5 +275,5 @@ transition highlight.
   the core compressed payload excludes it and is reported separately.
 * Alternative grid/brick/wavelet field payload construction currently runs on CPU from the
   GPU-computed reference grid; BVH/reference-SDF generation, hybrid compression, validation, LOD
-  selection and runtime rendering are GPU compute. See `docs/ALGORITHMS.md` and the technical report
+  selection and runtime rendering are GPU compute; recursive model fitting/recursion also runs CPU-side over the cached GPU reference grid. See `docs/ALGORITHMS.md` and the technical report
   for all measured trade-offs and limitations.

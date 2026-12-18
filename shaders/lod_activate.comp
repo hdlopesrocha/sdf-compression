@@ -40,7 +40,7 @@ void main() {
         float alpha = 0.0;
         if (dep <= minD) alpha = 1.0;
         else if (dep <= maxD) alpha = refining ? trans : (1.0 - trans);
-        if (alpha > 0.002 && n.cp.z >= 0) {
+        if (alpha > 0.002 && (n.cp.z >= 0 || gP.extra.w != 0)) {
             atomicMax(gActivation[cur], floatBitsToUint(alpha));
         }
         cur = n.cp.y;

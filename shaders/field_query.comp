@@ -14,6 +14,8 @@ layout(std430, binding = 6) readonly buffer Params { RuntimeParams gP; };
 layout(std430, binding = 7) readonly buffer Points { vec4 gPoints[]; };
 layout(std430, binding = 8) writeonly buffer OutValues { float gOut[]; };
 layout(std430, binding = 10) readonly buffer LodStates { GpuLodState gState[]; };
+#define SDFC_REC_ACTIVATION
+#include "common/recursive_field.glsl"
 
 layout(push_constant, std430) uniform PC {
     int count;
@@ -54,6 +56,11 @@ void main() {
     vec4 B = gP.evalB[pc.operationIdx];
     int terms = int(A.x);
     bool reduced = A.z > 0.5;
+    if (gAlg[0] == 5u) {
+        int leafTmp; float magTmp; float errTmp; int accTmp = 0; int octTmp = 0;
+        gOut[gid] = evalRecursiveField(v, p, -1, terms, reduced, leafTmp, magTmp, errTmp, accTmp, octTmp);
+        return;
+    }
     if (gAlg[0] != 0u) {
         int lodCount = max(gP.lodInfo.x, 1);
         int cutoff = 0;

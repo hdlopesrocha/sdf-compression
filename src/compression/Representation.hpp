@@ -105,7 +105,13 @@ enum NodeExplanation : int32_t {
     ExplainSubdivided = 3,
     ExplainFarField = 4,
     ExplainMirrorSkipped = 5,
-    ExplainBudgetLimited = 6
+    ExplainBudgetLimited = 6,
+    // Recursive algorithm local model types (disjoint from hybrid explanation values).
+    ExplainRecursiveConstant = 10,
+    ExplainRecursiveLinear = 11,
+    ExplainRecursiveQuadratic = 12,
+    ExplainRecursiveSpectral = 13,
+    ExplainRecursiveExpression = 14
 };
 
 struct OctreeNode {
@@ -172,7 +178,7 @@ struct SpectralInfo {
 // field payload size used for compression accounting (zlib blob size for Deflate16).
 struct AlgorithmData {
     CompressionAlgorithm algorithm = CompressionAlgorithm::Hybrid;
-    int evaluatorType = 0; // 0 expression/octree (Hybrid or Analytical), 1 grid32, 2 grid16, 3 narrowband, 4 wavelet
+    int evaluatorType = 0; // 0 expression/octree (Hybrid or Analytical), 1 grid32, 2 grid16, 3 narrowband, 4 wavelet, 5 recursive
     int gridDim = 0;
     Vec3 gridMin{}, gridMax{};
     int bandBlock = 8;
@@ -189,6 +195,39 @@ struct AlgorithmData {
     bool zlibStored = false;
 };
 
+// Recursive FLDD (evaluator type 5) local model types and per-node flags.
+enum RecursiveModelType : int32_t {
+    RecModelConstant = 0,
+    RecModelLinear = 1,
+    RecModelQuadratic = 2,
+    RecModelSpectral = 3,
+    RecModelExpression = 4
+};
+enum RecursiveModelFlags : uint32_t {
+    RecFlagClassOutside = 1u << 0,
+    RecFlagClassInside = 1u << 1,
+    RecFlagCertifiedClass = 1u << 2,
+    RecFlagCertifiedError = 1u << 3
+};
+
+// Decoded view of a recursive FLDD model descriptor (8 words per node).
+struct RecursiveNodeInfo {
+    int modelType = 0;
+    uint32_t flags = 0;
+    int coeffWordOffset = 0;
+    int coeffCount = 0;
+    float step = 1.0f;
+    float localLip = 0.0f;
+    uint32_t modeMask = 0;
+    float certifiedBound = 0.0f;
+    float empiricalError = 0.0f;
+    int quantBits = 16;
+    bool hasValidDescriptor = false;
+};
+bool decodeRecursiveNode(const AlgorithmData& alg, int nodeIndex, RecursiveNodeInfo& out);
+bool decodeRecursiveCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out);
+const char* recursiveModelTypeName(int type);
+
 struct CompressionMetadata {
     std::string sourcePath;
     std::string preset = "balanced";
@@ -203,6 +242,20 @@ struct CompressionMetadata {
     float bandWidth = 0.0f;
     float waveletThreshold = 0.0f;
     int waveletLevels = 0;
+    // Recursive algorithm statistics
+    uint64_t recursiveCoeffCount = 0;
+    uint64_t recursiveModelBytes = 0;
+    uint64_t recursiveModelDescriptorCount = 0;
+    int recursiveCertifiedLeaves = 0;
+    int recursiveClassifiedLeaves = 0;
+    int recursiveBudgetLimitedLeaves = 0;
+    int recursiveConstantNodes = 0;
+    int recursiveLinearNodes = 0;
+    int recursiveQuadraticNodes = 0;
+    int recursiveSpectralNodes = 0;
+    int recursiveExpressionNodes = 0;
+    float recursiveBlendDelta = 0.0f;
+    int recursiveQuantBits = 0;
     std::string coordinateSystem = "normalized-y-up";
     ObjectiveWeights weights;
     int maxPrimitivesRequested = 0;

@@ -1,6 +1,7 @@
 #include "Compressor.hpp"
 #include "Serialization.hpp"
 #include "Algorithms.hpp"
+#include "RecursiveBuilder.hpp"
 #include "../core/Util.hpp"
 #include <cmath>
 #include <algorithm>
@@ -115,28 +116,31 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
 
         bool isHybrid = cfg.algorithm == CompressionAlgorithm::Hybrid;
         bool isAnalytical = cfg.algorithm == CompressionAlgorithm::Analytical;
-        bool isGridAlg = !isHybrid && !isAnalytical;
+        bool isRecursive = cfg.algorithm == CompressionAlgorithm::Recursive;
+        bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive;
 
         SpectralInfo spectralInfo;
         SymmetryInfo symInfo;
         Expression expr;
         OctreeData octTree;
         AlgorithmData algData;
+        RecursiveBuildResult recursiveResult;
         int maxDepthReached = 0;
         double specTime = 0.0, symTime = 0.0, primTime = 0.0;
         double octAnalyzeTime = 0.0, octFitTime = 0.0, octBoundsTime = 0.0;
         double algBuildTime = 0.0;
 
         if (!isGridAlg) {
-            if (isHybrid) {
-                // 3. Spectral analysis (optional)
+            if (isHybrid || isRecursive) {
+                // 3. Spectral analysis (optional; reused by recursive local spectral model selection)
                 double tSpec0 = nowSeconds();
                 spectralInfo = spectral.analyze(ref, cfg);
                 specTime = nowSeconds() - tSpec0;
                 if (cfg.spectralAnalysis)
                     out.stageLog.push_back(fmt("Spectral analysis (N=%d): centroid %.3f, high-freq ratio %.3f, anisotropy %.2f, wavelet detail %.4g (%.3fs)",
                         spectralInfo.gridSize, spectralInfo.spectralCentroid, spectralInfo.highFreqRatio, spectralInfo.anisotropy, spectralInfo.meanDetailScore, specTime));
-
+            }
+            if (isHybrid) {
                 // 4. Symmetry / repetition detection
                 double tSym0 = nowSeconds();
                 symInfo = symmetry.detect(ref, cfg);
@@ -160,25 +164,58 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
             // 5. Analytical primitive discovery / fitting (LOD 0)
             double tPrim0 = nowSeconds();
             PrimitiveDiscoveryResult primRes;
-            if (cfg.automaticPrimitiveDiscovery) {
-                primRes = discovery.run(ref, cfg, nullptr);
+            if (isRecursive) {
+                if (cfg.recursiveEnableAnalytical && cfg.automaticPrimitiveDiscovery) {
+                    primRes = discovery.run(ref, cfg, nullptr);
+                    expr = primRes.expr;
+                    primTime = nowSeconds() - tPrim0;
+                    for (auto& l : primRes.log) out.stageLog.push_back(l);
+                    out.stageLog.push_back(fmt("Recursive analytical root candidate: %d primitives, %d shared defs, %d graph ops, fit loss %.6f -> %.6f in %.3fs",
+                        expr.primitiveCount(), (int)expr.defs.size(), expr.opCount(), primRes.initialLoss, primRes.finalLoss, primTime));
+                } else {
+                    primTime = 0.0;
+                }
             } else {
-                if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
-                out.stageLog.push_back("Primitive discovery disabled: using single bounding ellipsoid");
-                Vec3 bmin = mesh.normalizedBounds.bmin, bmax = mesh.normalizedBounds.bmax;
-                Vec3 c = (bmin + bmax) * 0.5f, e = (bmax - bmin) * 0.5f * 0.9f;
-                PrimitiveDef def = makeEllipsoid(std::max(e.x, 0.02f), std::max(e.y, 0.02f), std::max(e.z, 0.02f));
-                PrimitiveInstance inst = makeInstance(def, c, Mat3::identity(), Vec3{1,1,1});
-                primRes.expr.appendPrimitive(def, inst, ExprOp::Union, 0.0f);
-                primRes.log.push_back("fallback ellipsoid");
+                if (cfg.automaticPrimitiveDiscovery) {
+                    primRes = discovery.run(ref, cfg, nullptr);
+                } else {
+                    if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
+                    out.stageLog.push_back("Primitive discovery disabled: using single bounding ellipsoid");
+                    Vec3 bmin = mesh.normalizedBounds.bmin, bmax = mesh.normalizedBounds.bmax;
+                    Vec3 c = (bmin + bmax) * 0.5f, e = (bmax - bmin) * 0.5f * 0.9f;
+                    PrimitiveDef def = makeEllipsoid(std::max(e.x, 0.02f), std::max(e.y, 0.02f), std::max(e.z, 0.02f));
+                    PrimitiveInstance inst = makeInstance(def, c, Mat3::identity(), Vec3{1,1,1});
+                    primRes.expr.appendPrimitive(def, inst, ExprOp::Union, 0.0f);
+                    primRes.log.push_back("fallback ellipsoid");
+                }
+                primTime = nowSeconds() - tPrim0;
+                for (auto& l : primRes.log) out.stageLog.push_back(l);
+                out.stageLog.push_back(fmt("Analytical base: %d primitives, %d shared defs, %d graph ops, LOD0 fit loss %.6f -> %.6f in %.3fs",
+                    primRes.expr.primitiveCount(), (int)primRes.expr.defs.size(), primRes.expr.opCount(), primRes.initialLoss, primRes.finalLoss, primTime));
+                expr = primRes.expr;
             }
-            primTime = nowSeconds() - tPrim0;
-            for (auto& l : primRes.log) out.stageLog.push_back(l);
-            out.stageLog.push_back(fmt("Analytical base: %d primitives, %d shared defs, %d graph ops, LOD0 fit loss %.6f -> %.6f in %.3fs",
-                primRes.expr.primitiveCount(), (int)primRes.expr.defs.size(), primRes.expr.opCount(), primRes.initialLoss, primRes.finalLoss, primTime));
-            expr = primRes.expr;
 
-            if (isHybrid) {
+            if (isRecursive) {
+                if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
+                RecursiveBuildResult recRes;
+                std::string rerr;
+                double tr0 = nowSeconds();
+                if (!buildRecursiveAlgorithm(ref, cfg, expr, spectralInfo, recRes, &rerr)) {
+                    out.error = "Recursive compression failed: " + rerr;
+                    ref.destroy();
+                    return false;
+                }
+                algBuildTime = recRes.buildTimeSec;
+                octFitTime = recRes.buildTimeSec;
+                for (auto& l : recRes.log) out.stageLog.push_back(l);
+                octTree = std::move(recRes.tree);
+                algData = std::move(recRes.alg);
+                maxDepthReached = 0;
+                for (const auto& n : octTree.nodes) maxDepthReached = std::max(maxDepthReached, n.depth);
+                if (!recRes.usesExpression) expr.clear();
+                // Save recursive stats for metadata below.
+                recursiveResult = recRes;
+            } else if (isHybrid) {
                 // 6. Adaptive octree + hierarchical trilinear residuals (time-budget aware)
                 double tOct0 = nowSeconds();
                 CompressionConfig octCfg = cfg;
@@ -442,7 +479,27 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         m.residualBytes = a.octree.residuals.size() * (a.meta.halfResidualsEnabled ? 16 : 32);
         m.expressionBytes = a.expr.defs.size() * 40 + a.expr.insts.size() * 76 + a.expr.ops.size() * 16;
         m.octreeBytes = a.octree.nodes.size() * 52 + (uint64_t)a.octree.nodes.size() * (uint64_t)a.maxLods * 6;
-        if (isGridAlg) {
+        if (isRecursive) {
+            m.residualBytes = 0;
+            m.residualRecordCount = 0;
+            m.fieldGridDim = 0;
+            m.storedFieldBytes = algData.storedFieldBytes;
+            m.runtimeFieldBytes = algData.runtimeFieldBytes;
+            m.recursiveCoeffCount = recursiveResult.coefficientCount;
+            m.recursiveModelBytes = recursiveResult.coefficientBytes;
+            m.recursiveModelDescriptorCount = recursiveResult.modelDescriptorCount;
+            m.recursiveCertifiedLeaves = recursiveResult.certifiedLeaves;
+            m.recursiveClassifiedLeaves = recursiveResult.classifiedLeaves;
+            m.recursiveBudgetLimitedLeaves = recursiveResult.budgetLimitedLeaves;
+            m.recursiveConstantNodes = recursiveResult.modelNodeCounts[0];
+            m.recursiveLinearNodes = recursiveResult.modelNodeCounts[1];
+            m.recursiveQuadraticNodes = recursiveResult.modelNodeCounts[2];
+            m.recursiveSpectralNodes = recursiveResult.modelNodeCounts[3];
+            m.recursiveExpressionNodes = recursiveResult.modelNodeCounts[4];
+            m.recursiveBlendDelta = cfg.recursiveBlendDelta;
+            m.recursiveQuantBits = cfg.recursiveQuantBits;
+            m.totalCompressedBytes = 1024 + m.expressionBytes + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
+        } else if (isGridAlg) {
             m.expressionBytes = 0;
             m.residualBytes = 0;
             m.octreeBytes = 0;

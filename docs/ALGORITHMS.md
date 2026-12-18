@@ -17,6 +17,7 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `deflate16` | FP16 grid compressed with zlib/DEFLATE on disk, inflated at load | 1 | 3,181.5 KB stored → 4,096.1 KB runtime | RFC 1950/1951 |
 | `narrowband` | Sparse 8³-cell bricks intersecting a ±0.10 surface band; FP16 corners + brick sign bitmap + 32³ FP16 far-field proxy | 1 | 2,336.1 KB field (1,582 / 4,096 bricks + 64 KB proxy) | Narrow-band level sets (DT-Grid, H-RLE, OpenVDB, Nielsen et al. 2007) |
 | `wavelet` | Sparse 3D Haar/Walsh–Hadamard wavelet: 26-neighbour detail-cell dilation, presence bitsets, popcount prefix ranks, per-level int8 details, threshold 0.0038 | 5 (cutoffs 3–7) | 1,910.1 KB field (268,691 of 299,593 detail cells) | Haar 1910; Mallat 1989; Laney et al. 2002; Jones 2004 |
+| `recursive` | Parent-predicted octree of quantized local models (constant/linear/quadratic/windowed spectral/root CSG); smooth octant blending; certified classification/bounds; memory budget | 5 (cutoffs 0,2,3,5,6) | 3,573.2 KB core: 1,235.6 KB FLDD descriptors+coeffs (156,757 coefficients, 29,161 descriptors) + 2,335.2 KB octree/bounds | Recursive SDF correction; ADF/octree ideas (Frisken 2000; Museth 2013); GPU FFT spectral guidance |
 | `analytical` | Shared primitive dictionary + postfix CSG expression graph (10 primitives, 19 ops), no residuals | 1 | 2.5 KB core (1.4 KB expression) | Ricci 1973; constructive solid geometry |
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
 
@@ -28,15 +29,17 @@ interactive editor.
 
 | Algorithm | Core KB | Ratio vs grid | Surface RMS | Surface max | Normal mean | IoU | Finest ray ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `none` (uncompressed) | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 0.52 |
-| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 0.62 |
-| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 0.33 |
-| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 0.51 |
-| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 6.96 |
-| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 2.13 |
-| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 2.52 |
+| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 2.11 |
+| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 2.10 |
+| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 2.06 |
+| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 3.34 |
+| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 24.77 |
+| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 52.78 |
+| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 11.94 |
+| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 13.63 |
 
 Honest notes:
+- `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
 - `narrowband` stores a 32³ FP16 far-field proxy (64 KB extra) evaluated conservatively (0.95 scale)
   when a brick is absent. Volume SDF RMS is now 0.0201 (max 0.1323; previously 0.1906 / 0.6638
   with constant ±0.10), average ray steps dropped from 6.22 to 3.94, and far-field queries track the
@@ -55,6 +58,27 @@ Honest notes:
 - Ratios are versus the 8,192,000-byte 128³ FP32 grid; the raw OBJ is 2,352 KB, so dense/grid
   compressed assets can be larger than the raw OBJ (ratio vs OBJ < 1×); the table in
   `ALGORITHM_BENCHMARK.md` reports both ratios.
+
+## Investigation findings: recursive parent-predicted compression (new algorithm)
+
+The recursive algorithm (`--algorithm recursive`, aliases `parent_predicted`/`parent-predicted`) was
+specified in the Phase-A design report (`docs/report/recursive_design_report.pdf`) before
+implementation. Each region stores the simplest compact local correction relative to the inherited
+parent field, $S_{child}=S_{parent}+R_{child}$: candidates are constant (1 coefficient), linear (4),
+quadratic (10), windowed tensor-cosine spectral (adaptive mode mask, up to the spectral budget,
+modulated by global GPU FFT statistics) and, at the root, the existing GPU-discovered CSG expression
+graph. Coefficients are quantized with 8/16/32-bit signed fixed point or FP32 and evaluated exactly
+from decoded values; a memory budget is enforced during construction. Conservative classification
+outside/inside uses the 5³ lattice covering radius and reference-grid Lipschitz bound; a zero-crossing
+region can never be classified. Empirical errors drive model selection/LOD bounds, while a separate
+Lipschitz+covering certified upper bound is stored per node. Child regions blend with octant
+smoothstep weights over a small band around node midplanes, giving continuous fields across
+adaptive-depth boundaries and LOD/transition activation. LOD depth cutoffs use the existing
+`lod_select`/`lod_activate` pipeline; evaluation `residualTerms` 0/1/2 truncates model degree,
+`reducedPrecision` half-quantizes decoded coefficients, and near-hit full-quality/finer fallback is
+controlled per operation. The flattened payload is `FLDD` evaluator type 5 (16-word header, 8-word
+descriptors, shared quantized coefficient pool) and v1.2 metadata remains backward compatible with
+v1.1 assets.
 
 ## Investigation findings: better algorithms and recommended optimizations
 

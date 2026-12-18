@@ -18,6 +18,7 @@ const char* algorithmName(CompressionAlgorithm a) {
         case CompressionAlgorithm::NarrowBand: return "narrowband";
         case CompressionAlgorithm::Wavelet: return "wavelet";
         case CompressionAlgorithm::Deflate16: return "deflate16";
+        case CompressionAlgorithm::Recursive: return "recursive";
         default: return "unknown";
     }
 }
@@ -38,6 +39,8 @@ const char* algorithmDescription(CompressionAlgorithm a) {
             return "Sparse 3D Haar/Walsh-Hadamard wavelet transform with 26-neighbour detail-cell dilation: per-level presence bitsets + popcount prefix ranks + per-level int8 quantized coefficients; progressive reconstruction LODs";
         case CompressionAlgorithm::Deflate16:
             return "Dense FP16 grid entropy-coded with zlib/deflate on disk and inflated into a GPU grid at load time";
+        case CompressionAlgorithm::Recursive:
+            return "Recursive parent-predicted hierarchical SDF: per-region compact local polynomial/spectral/classification approximations, children store quantized corrections relative to parent, smooth hierarchical blending, certified conservative classification and explicit empirical/certified error bounds";
         default: return "";
     }
 }
@@ -52,6 +55,7 @@ bool parseAlgorithm(const std::string& name, CompressionAlgorithm& out) {
     if (n == "narrowband" || n == "narrow" || n == "nb") { out = CompressionAlgorithm::NarrowBand; return true; }
     if (n == "wavelet" || n == "haar" || n == "dwt") { out = CompressionAlgorithm::Wavelet; return true; }
     if (n == "deflate16" || n == "deflate" || n == "zlib" || n == "zlib16") { out = CompressionAlgorithm::Deflate16; return true; }
+    if (n == "recursive" || n == "parent_predicted" || n == "parent-predicted" || n == "rec") { out = CompressionAlgorithm::Recursive; return true; }
     return false;
 }
 
@@ -62,6 +66,7 @@ int algorithmEvaluatorType(CompressionAlgorithm a) {
         case CompressionAlgorithm::Deflate16: return 2;
         case CompressionAlgorithm::NarrowBand: return 3;
         case CompressionAlgorithm::Wavelet: return 4;
+        case CompressionAlgorithm::Recursive: return 5;
         default: return 0;
     }
 }

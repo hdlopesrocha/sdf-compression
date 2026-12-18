@@ -41,11 +41,19 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of seven representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of eight representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime:
 
 * `hybrid` — analytical CSG expression graph + adaptive octree shared-vertex trilinear residuals
   with progressive LODs (the original pipeline described below).
+* `recursive` — parent-predicted adaptive octree: each node stores a compact local correction model
+  (constant/linear/quadratic/windowed spectral/root CSG expression) relative to the inherited parent
+  field, quantized with 8/16/32-bit fixed point/FP32; conservative classification, certified
+  Lipschitz+covering bounds separate from empirical errors, hard memory budget, and smooth octant
+  blending with bounded shared-memory iterative GPU traversal. Payload: `FLDD` evaluator type 5
+  (16-word header + 32-byte model descriptors + shared coefficient pool) plus existing
+  `OCTREE`/`BOUNDS`/`EXPR` sections. Implemented in `src/compression/RecursiveBuilder.*` and
+  `shaders/common/recursive_field.glsl`; recursion runs CPU-side over the cached GPU reference grid.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -57,8 +65,9 @@ container and evaluated by the same GPU runtime:
   per-level presence bitsets, popcount prefix ranks, per-level int8 quantized detail coefficients,
   two guard words, and progressive LOD cutoffs; dilation removes most cell-boundary artifacts.
 
-Grid-based payloads are packed into a single GPU word buffer (`FLDD` chunk) with a 16-word header;
-the raymarch, field-query and validation shaders branch on the evaluator type in `common/alg_field.glsl`.
+Algorithm payloads are packed into a single GPU word buffer (`FLDD` chunk) with a 16-word header;
+the raymarch, field-query and validation shaders branch on the evaluator type (`common/alg_field.glsl`
+for grid/brick/wavelet fields; `common/recursive_field.glsl` for evaluator type 5 recursive models).
 Validation, LOD selection, picking, debug modes, serialization CRC/versioning, and reports work
 uniformly across algorithms. `sdfc compare` compresses every algorithm with shared reference data,
 writes per-algorithm assets/JSON/renders/difference maps and a Markdown benchmark; the interactive
@@ -143,6 +152,40 @@ Field: `D_k(p) = base(p) + Σ_{path nodes depth <= lodDepth[k]} C_d(p)`.
   a spectral guidance weight tightens the refinement threshold where detail is high (mark-split),
   affecting adaptive subdivision decisions; spectral metadata is serialized and displayed.
 
+## Recursive parent-predicted model tree (`RecursiveBuilder` + `recursive_field.glsl`)
+
+* **Construction:** CPU recursion over the downloaded GPU reference SDF grid
+  (`GpuReference::sampleGridCPU`); optional GPU-discovered CSG expression root candidate; GPU
+  spectral statistics modulate the local spectral budget. Nodes fit regularized least-squares
+  constant/linear/quadratic/windowed-cosine models on a 5³ local lattice; coefficients are quantized
+  (8/16/32-bit step) and all errors are recomputed from decoded values. A region is a leaf if a
+  candidate meets the geometric error target (cheapest qualifying model) or is conservatively
+  classified outside/inside using the lattice covering radius and reference Lipschitz bound;
+  otherwise it subdivides until max depth or the hard memory budget (overloads flagged
+  `budgetLimited`). Child models fit only `reference - parentTotal`; every active node's model is
+  stored so descendants refine an increasingly accurate parent.
+* **Error bounds:** `empError`/`rmsError` (lattice samples) drive selection and per-LOD effective
+  bounds (`BOUNDS`); `certifiedBound = emp + (L_ref + pathLip) * r_cov + eps` is stored in
+  descriptor word 6 with a certified flag (expression-root candidate is empirical-only). Path
+  Lipschitz sums are conservative, so certified bounds are valid but loose and reported separately.
+* **Flattened layout:** existing `OCTREE` `GpuNode` array stores hierarchy/centers; `FLDD` type 5
+  stores a 16-word header, 8-word model descriptors per node (type/flags, coefficient offset/count,
+  step, local Lipschitz, spectral mode mask, certified and empirical bounds) and a shared pool of
+  packed quantized coefficients. `residualIndex=-1`; `explanation=10..14` encodes recursive model
+  type; `gradientMagMean/Max` store local/path Lipschitz values. No per-region dense volumes exist.
+* **Runtime:** `evalRecursiveField` traverses the tree iteratively with a per-workgroup shared-memory
+  stack (bounded depth/capacity/visited count) and a fast single-path descent away from midplanes.
+  Points within blend band `delta` of node midplanes evaluate up to 8 octant children with smoothstep
+  product weights (partition of unity). Inactive/lower-LOD children inherit the parent total; the
+  existing activation buffer (`lod_activate` with a recursive-algorithm flag in `RuntimeParams`) and
+  validation depth-cutoff mode both control LOD/temporal transitions. `recursiveTerms` 0/1/2 truncates
+  model degree (constant/linear/full spectral), `reducedPrecision` half-quantizes decoded coefficients.
+  Near candidate hits, reduced evaluation quality or near-final internal models trigger full-quality
+  finest-hierarchy fallback (controlled by `conservativeFallback`); ray steps use a conservative
+  0.85 scale. Debug modes 13–16 inspect recursive model type, parent-vs-child contribution, local
+  spectral distribution and certified bounds; mode 17 highlights fallback hits. The editor exposes
+  recursive construction controls and per-region decoded model/coefficient/bound/Lipschitz inspection.
+
 ## Runtime
 
 ### GPU LOD selection (`lod_select.comp` + `lod_activate.comp`)
@@ -193,11 +236,13 @@ for measured A/B speed-ups.
 
 ## Debug visualization modes
 
-Implemented in `raymarch.comp`: normal shading, analytical base-only surface, octree wireframe
-overlay (leaf cell edges + per-cell tint), octree depth palette, LOD palette, approximation error
-heatmap, residual magnitude heatmap, primitive-count heatmap, screen-space error heatmap, symmetry/
-repetition visualization, reference-vs-compressed signed difference (embedded/supplied reference
-grid), and LOD transition highlight.
+Implemented in `raymarch.comp` (17 modes): normal shading, analytical base-only surface (recursive:
+root model), octree wireframe overlay, octree depth palette, LOD palette, per-region empirical
+approximation error heatmap, residual/correction magnitude, primitive/coefficient count,
+screen-space error, symmetry/repetition visualization, reference-vs-compressed signed difference
+(embedded/supplied reference grid), LOD transition highlight, recursive model type, parent vs child
+contribution, local spectral distribution, conservative certified bounds, and uncertain-hit fallback
+highlight.
 
 ## Interactive editor
 
@@ -223,8 +268,13 @@ transitions + ray-march stability, evaluation LOD independence and file roundtri
 
 ## Limitations / honest notes
 
-* Conservative bounds are sampled maxima with margin, not a proof; the threshold report explicitly
-  flags when the conservative refinement target is not met.
+* Hybrid conservative bounds are sampled maxima with margin, not a proof; recursive non-expression
+  models store a valid Lipschitz+covering upper bound (expression root is empirical-only), but
+  accumulated path Lipschitz constants make it loose. The threshold report explicitly flags when the
+  conservative refinement target is not met and never conflates empirical and certified bounds.
+* Recursive construction runs on CPU over the cached GPU reference grid; near-midplane smooth
+  blending and near-hit finest fallback make recursive rendering slower than hybrid/wavelet on the
+  integrated test GPU (traversal/evaluation counts and estimated bandwidth are reported by compare).
 * Topology metrics depend on the 48³ occupancy sampling; very thin disconnected regions below that
   scale may be misclassified.
 * Repetition detection is reported in metadata; folded one-sided storage is implemented for

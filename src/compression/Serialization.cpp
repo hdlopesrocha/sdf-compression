@@ -215,6 +215,11 @@ std::vector<uint8_t> makeMeta(const CompressedAsset& a) {
     w.str(m.algorithmName); w.i32(m.algorithmId); w.i32(m.fieldGridDim); w.f64(m.algorithmBuildTimeSec);
     w.u64(m.storedFieldBytes); w.u64(m.runtimeFieldBytes); w.u64(m.keptBricks); w.u64(m.keptDetailCells);
     w.f32(m.bandWidth); w.f32(m.waveletThreshold); w.i32(m.waveletLevels);
+    w.u64(m.recursiveCoeffCount); w.u64(m.recursiveModelBytes); w.u64(m.recursiveModelDescriptorCount);
+    w.i32(m.recursiveCertifiedLeaves); w.i32(m.recursiveClassifiedLeaves); w.i32(m.recursiveBudgetLimitedLeaves);
+    w.i32(m.recursiveConstantNodes); w.i32(m.recursiveLinearNodes); w.i32(m.recursiveQuadraticNodes);
+    w.i32(m.recursiveSpectralNodes); w.i32(m.recursiveExpressionNodes);
+    w.f32(m.recursiveBlendDelta); w.i32(m.recursiveQuantBits);
     return w.buf;
 }
 
@@ -505,6 +510,12 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
                     sr.str(m.algorithmName); sr.i32(m.algorithmId); sr.i32(m.fieldGridDim); sr.f64(m.algorithmBuildTimeSec);
                     sr.u64(m.storedFieldBytes); sr.u64(m.runtimeFieldBytes); sr.u64(m.keptBricks); sr.u64(m.keptDetailCells);
                     sr.f32(m.bandWidth); sr.f32(m.waveletThreshold); sr.i32(m.waveletLevels);
+                    // recursive metadata (format 1.2; absent fields remain default for older assets)
+                    sr.u64(m.recursiveCoeffCount); sr.u64(m.recursiveModelBytes); sr.u64(m.recursiveModelDescriptorCount);
+                    sr.i32(m.recursiveCertifiedLeaves); sr.i32(m.recursiveClassifiedLeaves); sr.i32(m.recursiveBudgetLimitedLeaves);
+                    sr.i32(m.recursiveConstantNodes); sr.i32(m.recursiveLinearNodes); sr.i32(m.recursiveQuadraticNodes);
+                    sr.i32(m.recursiveSpectralNodes); sr.i32(m.recursiveExpressionNodes);
+                    sr.f32(m.recursiveBlendDelta); sr.i32(m.recursiveQuantBits);
                     parsed++;
                     break;
                 }

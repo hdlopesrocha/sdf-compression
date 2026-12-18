@@ -48,7 +48,7 @@
 * GPU evaluator with expression graph, octree traversal, residual composition, activation weights,
   symmetry folding, evaluation budgets and conservative fallback.
 * Compute ray marcher with primary/shadow/reflection traces, picking buffer, runtime counters, GPU
-  timestamp profiling; 12 debug visualization modes; headless rendering; arbitrary field queries.
+  timestamp profiling; debug visualization modes (12 originally, expanded to 17 in Phase 12); headless rendering; arbitrary field queries.
 
 ### Phase 7 — Interactive editor (implemented)
 * GLFW + Vulkan swapchain + ImGui viewer/editor: global LOD controls, compression controls,
@@ -106,9 +106,36 @@
   sampling-effort-3 render regression test.
 * Benchmarking uses best-of-three 5-frame timestamp batches; tests expanded to 73 checks (all pass).
 
+### Phase 12 — Recursive parent-predicted SDF compression (implemented)
+* Wrote the initial LaTeX design report (`docs/report/recursive_design_report.pdf`) before code.
+* Added `CompressionAlgorithm::Recursive` (enum 7, CLI `recursive`/`parent_predicted`) with a new
+  `RecursiveBuilder` building over the cached GPU reference grid + spectral/primitive guidance:
+  constant/linear/quadratic/windowed-cosine/root-expression candidates, 8/16/32-bit quantization,
+  conservative outside/inside classification via Lipschitz covering margin, separate empirical and
+  certified Lipschitz+covering bounds, hard memory-budget enforcement with budget-limited flags,
+  and smooth octant blending (`delta 0.04` default) over a flattened octree.
+* Extended format to v1.2 (`FLDD` evaluator type 5: 16-word header, 8-word descriptors/node,
+  shared quantized coefficient pool; recursive META statistics; v1.1 backward-compatible loading).
+* Added `shaders/common/recursive_field.glsl`: bounded shared-memory iterative traversal with
+  fast single-path descent, smooth octant weights, terms/reduced-precision evaluation, LOD and
+  temporal activation, conservative stepping, near-hit full-quality/finer fallback, and integration
+  into raymarch/field-query/validation shaders.
+* Runtime/editor/CLI: recursive controls (depth/LODs, target, coefficient/spectral budgets,
+  prediction strength, subdivision threshold, quantization, memory budget, basis toggles, eval
+  effort, conservative fallback), per-region model/coefficient/bound/Lipschitz inspection, debug
+  modes 13–17, compare integration (bounds/transitions/traversal/evaluations/bandwidth/sensitivity),
+  and updated figures/report.
+* Tests expanded to 101 checks: recursive bunny format/FLDD parsing/bounds, selftest, debug modes,
+  comparison metrics, seven synthetic SDF cases (smooth, sharp, thin, disconnected, symmetric,
+  repeated, high-curvature), cross-depth continuity, classification zero-crossing safety, quant
+  precision, memory-budget enforcement, reload validation, and v1.1 compatibility.
+
 ### Known gaps / possible future work
 * `maxPrimitiveEval` is plumbed through runtime params but the expression evaluator does not yet
   cull primitives from a plain-union graph.
+* Recursive certified bounds are valid but loose due to accumulated path Lipschitz constants;
+  local interval/trilinear-cell bounds could tighten them. Recursive construction is CPU-side and
+  its smooth blending/fallback traversal is slower than hybrid/wavelet on the integrated GPU.
 * Topology validation is sampled on a 48³ grid and connected-component propagation runs a fixed 144
   iterations.
 * Rotational/translation repetition folding in the evaluator exists as domain-fold code but

@@ -17,6 +17,8 @@ layout(std430, binding = 9) writeonly buffer Pixels { uint gPixels[]; };
 layout(std430, binding = 10) writeonly buffer Pick { uint gPick[]; };
 layout(std430, binding = 11) buffer Stats { uint gStats[]; };
 layout(std430, binding = 12) readonly buffer RefGrid { float gRef[]; };
+#define SDFC_REC_ACTIVATION
+#include "common/recursive_field.glsl"
 
 struct MarchResult {
     bool hit;
@@ -27,6 +29,7 @@ struct MarchResult {
     int octSteps;
     float value;
     float resMag;
+    bool fallbackUsed;
 };
 
 vec3 foldWorld(vec3 p, out bool foldedFlag) {
@@ -60,9 +63,19 @@ int lodCutoffForLod(int lod) {
 }
 
 float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduced,
-                out int leafOut, out float resMag, inout int resAcc, inout int octSteps) {
+                out int leafOut, out float resMag, inout int resAcc, inout int octSteps,
+                out float errBoundOut) {
     bool foldedFlag;
     vec3 p = foldWorld(pOrig, foldedFlag);
+    errBoundOut = 0.0;
+    if (gAlg[0] == 5u) {
+        float errBound = 0.0; float rm = 0.0;
+        int recCut = useResiduals ? -1 : 0;
+        float d = evalRecursiveField(v, p, recCut, terms, reduced, leafOut, rm, errBound, resAcc, octSteps);
+        resMag = rm;
+        errBoundOut = errBound;
+        return d;
+    }
     if (gAlg[0] != 0u) {
         // Alternative grid-based compressed field (dense FP32/FP16, narrow-band, wavelet)
         leafOut = 0;
@@ -125,7 +138,7 @@ bool intersectBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax, out float t0, out floa
 
 MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals, float tMaxLimit, bool allowFallback) {
     MarchResult r;
-    r.hit = false; r.t = 0.0; r.leaf = -1; r.steps = 0; r.resAcc = 0; r.octSteps = 0; r.value = 0.0; r.resMag = 0.0;
+    r.hit = false; r.t = 0.0; r.leaf = -1; r.steps = 0; r.resAcc = 0; r.octSteps = 0; r.value = 0.0; r.resMag = 0.0; r.fallbackUsed = false;
     vec3 rc = gP.rootCenterHalf.xyz;
     float rh = gP.rootCenterHalf.w;
     float t0, t1;
@@ -146,25 +159,58 @@ MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals
     int leaf = -1;
     float resMag = 0.0;
     float d = 0.0;
+    float lastErr = 0.0;
     for (int s = 0; s < maxSteps; ++s) {
         vec3 p = ro + rd * t;
         int curLeaf = -1;
-        d = evalField(p, v, useResiduals, terms, reduced, curLeaf, resMag, r.resAcc, r.octSteps);
+        float curErr = 0.0;
+        d = evalField(p, v, useResiduals, terms, reduced, curLeaf, resMag, r.resAcc, r.octSteps, curErr);
+        lastErr = curErr;
         leaf = curLeaf;
         r.steps = s + 1;
+        // Fallback near uncertain hits: when the candidate hit is reached under reduced
+        // evaluation quality, or for the recursive evaluator (uncertain approximate field),
+        // confirm with full evaluation quality / the finest available hierarchy.
         if (d < eps) {
-            if (allowFallback && (terms < 2 || reduced)) {
+            // Uncertain-hit fallback: reduced evaluation quality always falls back to full
+            // precision/terms; recursive fields also refine to the finest hierarchy near hits
+            // when an internal model (not yet a leaf) is active and its empirical error is small.
+            bool recursiveGeomFallback = false;
+            if (gAlg[0] == 5u && curErr <= 0.005) {
+                int cur = max(curLeaf, 0);
+                int activeNode = 0;
+                for (int it = 0; it < 10 && cur >= 0; ++it) {
+                    if (gActivation[cur] > 0.002) { activeNode = cur; break; }
+                    cur = gNodes[cur].cp.y;
+                }
+                recursiveGeomFallback = (gNodes[activeNode].cp.x >= 0) && (gNodes[activeNode].info.y < int(gAlg[7]));
+            }
+            bool fullFallback = allowFallback && (terms < 2 || reduced || recursiveGeomFallback);
+            if (fullFallback) {
                 int fullLeaf = curLeaf;
                 float fullMag = resMag;
-                float dfull = evalField(p, v, useResiduals, 2, false, fullLeaf, fullMag, r.resAcc, r.octSteps);
+                float dfull = 0.0;
+                if (gAlg[0] == 5u) {
+                    bool foldedTmp;
+                    vec3 pf = foldWorld(p, foldedTmp);
+                    float fullErr = 0.0;
+                    dfull = evalRecursiveField(v, pf, int(gAlg[7]), 2, false, fullLeaf, fullMag, fullErr, r.resAcc, r.octSteps);
+                    r.fallbackUsed = true;
+                } else {
+                    float fullErr = 0.0;
+                    dfull = evalField(p, v, useResiduals, 2, false, fullLeaf, fullMag, r.resAcc, r.octSteps, fullErr);
+                    r.fallbackUsed = true;
+                }
                 if (dfull < eps) { r.hit = true; r.t = t; r.leaf = fullLeaf; r.value = dfull; r.resMag = fullMag; return r; }
                 d = dfull;
                 leaf = fullLeaf;
+                resMag = fullMag;
             } else {
                 r.hit = true; r.t = t; r.leaf = leaf; r.value = d; r.resMag = resMag; return r;
             }
         }
         float stepLen = d * stepScale;
+        if (gAlg[0] == 5u) stepLen *= 0.85; // conservative recursive stepping
         if (allowFallback && (terms < 2 || reduced)) stepLen *= 0.65; // conservative stepping for reduced evaluation quality
         if (useResiduals && gP.misc.y != 0 && gP.misc.z != 0 && gP.targetParams.z > 0.005) stepLen *= 0.85;
         stepLen = max(stepLen, eps * 0.5);
@@ -179,15 +225,15 @@ vec3 evalNormal(vec3 p, ExprView v) {
     // Tetrahedral 4-tap gradient (instead of 6 central-difference taps):
     // for any tetrahedron with vertex directions v_i, grad = sum_i v_i f(p+e v_i) / (4e).
     float e = 0.0008;
-    int leafTmp; float magTmp; int acc = 0; int oct = 0;
+    int leafTmp; float magTmp; float eTmp = 0.0; int acc = 0; int oct = 0;
     vec3 v1 = vec3( 1.0, -1.0, -1.0);
     vec3 v2 = vec3(-1.0, -1.0,  1.0);
     vec3 v3 = vec3(-1.0,  1.0, -1.0);
     vec3 v4 = vec3( 1.0,  1.0,  1.0);
-    float f1 = evalField(p + v1 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
-    float f2 = evalField(p + v2 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
-    float f3 = evalField(p + v3 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
-    float f4 = evalField(p + v4 * e, v, true, 2, false, leafTmp, magTmp, acc, oct);
+    float f1 = evalField(p + v1 * e, v, true, 2, false, leafTmp, magTmp, acc, oct, eTmp);
+    float f2 = evalField(p + v2 * e, v, true, 2, false, leafTmp, magTmp, acc, oct, eTmp);
+    float f3 = evalField(p + v3 * e, v, true, 2, false, leafTmp, magTmp, acc, oct, eTmp);
+    float f4 = evalField(p + v4 * e, v, true, 2, false, leafTmp, magTmp, acc, oct, eTmp);
     vec3 g = (v1 * f1 + v2 * f2 + v3 * f3 + v4 * f4) / (4.0 * e);
     float l = length(g);
     return l > 1e-8 ? g / l : vec3(0.0, 1.0, 0.0);
@@ -237,6 +283,20 @@ float sampleRefGridAt(vec3 p) {
     return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
 }
 
+int recDeepestActiveNode(int leaf) {
+    int cur = max(leaf, 0);
+    for (int i = 0; i < 10 && cur >= 0; ++i) {
+        if (gActivation[cur] > 0.002) return cur;
+        cur = gNodes[cur].cp.y;
+    }
+    return 0;
+}
+
+float recNodeFieldValue(int idx, vec3 p, ExprView v, int terms, bool reduced) {
+    float lip = 0.0;
+    return recModelValue(idx, p, terms, reduced, v, lip);
+}
+
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     int W = int(gP.imgInfo.x), H = int(gP.imgInfo.y);
@@ -264,7 +324,7 @@ void main() {
 
     int debugMode = gP.misc.w;
     bool useResiduals = (debugMode != 2);
-    MarchResult hit = marchRay(ro, rd, v, 0, useResiduals, 0.0, true);
+    MarchResult hit = marchRay(ro, rd, v, 0, useResiduals, 0.0, gP.evalFlags[0].x != 0);
 
     vec3 bg = mix(vec3(0.06, 0.08, 0.12), vec3(0.16, 0.20, 0.28), clamp(rd.y * 0.5 + 0.5, 0.0, 1.0));
     vec3 col = bg;
@@ -387,6 +447,98 @@ void main() {
             c = mix(highlight, c, leafState.transition);
         }
         col = c * (0.55 + 0.45 * shade);
+    } else if (debugMode == 13) {
+        // Recursive model type per active region (constant/linear/quadratic/spectral/expression)
+        if (gAlg[0] == 5u) {
+            int ai = recDeepestActiveNode(hit.leaf);
+            uint w0 = gAlg[int(gAlg[1]) + ai * 8];
+            int mtype = int(w0 & 0xFFu);
+            int mflags = int((w0 >> 8u) & 0xFu);
+            vec3 c = vec3(0.55, 0.55, 0.58);
+            if (mtype == 0) c = vec3(0.62, 0.62, 0.65);
+            else if (mtype == 1) c = vec3(0.20, 0.48, 0.95);
+            else if (mtype == 2) c = vec3(0.22, 0.80, 0.36);
+            else if (mtype == 3) c = vec3(0.96, 0.56, 0.12);
+            else if (mtype == 4) c = vec3(0.72, 0.32, 0.92);
+            if ((mflags & 4) != 0) c = mix(c, vec3(0.95, 0.95, 0.95), 0.35); // classified
+            col = c * (0.55 + 0.45 * shade);
+        } else {
+            col = vec3(0.5, 0.5, 0.55) * (0.55 + 0.45 * shade);
+        }
+    } else if (debugMode == 14) {
+        // Parent vs child contribution (recursive): blue = inherited parent, orange = local correction
+        if (gAlg[0] == 5u) {
+            int ai = recDeepestActiveNode(hit.leaf);
+            float total = 0.0, childPart = 0.0;
+            int cur = ai;
+            for (int it = 0; it < 10 && cur >= 0; ++it) {
+                float act = gActivation[cur];
+                if (act > 0.002) {
+                    float part = act * recNodeFieldValue(cur, p, v, 2, false);
+                    total += part;
+                    if (cur == ai) childPart = part;
+                }
+                cur = gNodes[cur].cp.y;
+            }
+            float ratio = clamp(abs(childPart) / (abs(total) + 1e-4), 0.0, 1.0);
+            vec3 c = mix(vec3(0.12, 0.36, 0.88), vec3(0.96, 0.34, 0.10), ratio);
+            col = c * (0.55 + 0.45 * shade);
+        } else {
+            float t = clamp(abs(hit.resMag) / 0.05, 0.0, 1.0);
+            col = mix(vec3(0.12, 0.36, 0.88), vec3(0.96, 0.34, 0.10), t) * (0.55 + 0.45 * shade);
+        }
+    } else if (debugMode == 15) {
+        // Local spectral mode distribution (energy-weighted mean frequency index)
+        if (gAlg[0] == 5u) {
+            int ai = recDeepestActiveNode(hit.leaf);
+            int base = int(gAlg[1]) + ai * 8;
+            uint w0 = gAlg[base];
+            int mtype = int(w0 & 0xFFu);
+            if (mtype == 3) {
+                uint mask = gAlg[base + 5];
+                int count = int(gAlg[base + 2]);
+                int woff = int(gAlg[base + 1]);
+                float step = uintBitsToFloat(gAlg[base + 3]);
+                int qb = int(gAlg[5]);
+                float eSum = 0.0, fSum = 0.0;
+                int ci = 0;
+                for (int mode = 0; mode < 27; ++mode) {
+                    if ((mask & (1u << uint(mode))) == 0u) continue;
+                    if (ci >= count) break;
+                    float cv = recDecodeCoeff(woff, ci, qb, step, false);
+                    int freq = (mode % 3) + ((mode / 3) % 3) + ((mode / 9) % 3);
+                    float e = cv * cv;
+                    eSum += e; fSum += e * float(freq);
+                    ++ci;
+                }
+                float t = eSum > 1e-12 ? clamp((fSum / eSum) / 6.0, 0.0, 1.0) : 0.0;
+                col = heatColor(t) * (0.55 + 0.45 * shade);
+            } else {
+                col = vec3(0.24, 0.24, 0.27) * (0.55 + 0.45 * shade);
+            }
+        } else {
+            col = vec3(0.30, 0.30, 0.35) * (0.55 + 0.45 * shade);
+        }
+    } else if (debugMode == 16) {
+        // Conservative certified error bounds (FLDD descriptor word 6; empirical fallback word 7)
+        if (gAlg[0] == 5u) {
+            int ai = recDeepestActiveNode(hit.leaf);
+            int base = int(gAlg[1]) + ai * 8;
+            uint w0 = gAlg[base];
+            int mflags = int((w0 >> 8u) & 0xFu);
+            float bound = ((mflags & 8) != 0) ? uintBitsToFloat(gAlg[base + 6]) : uintBitsToFloat(gAlg[base + 7]);
+            float t = clamp((log(max(bound, 1e-6)) / log(10.0) + 4.0) / 4.0, 0.0, 1.0);
+            vec3 c = heatColor(t);
+            if ((mflags & 8) == 0) c = mix(c, vec3(0.45, 0.45, 0.48), 0.55); // empirical-only marker
+            col = c * (0.55 + 0.45 * shade);
+        } else {
+            float bound = gErr[hit.leaf * lodCount + selLod];
+            float t = clamp((log(max(bound, 1e-6)) / log(10.0) + 4.0) / 4.0, 0.0, 1.0);
+            col = heatColor(t) * (0.55 + 0.45 * shade);
+        }
+    } else if (debugMode == 17) {
+        vec3 c = hit.fallbackUsed ? vec3(0.95, 0.22, 0.10) : vec3(0.16, 0.62, 0.36);
+        col = c * (0.55 + 0.45 * shade);
     } else {
         col = leafCol0 * shade;
     }
@@ -402,4 +554,5 @@ void main() {
     if (hit.steps < max(int(gP.evalA[0].w), 1)) atomicAdd(gStats[2], 1u);
     atomicAdd(gStats[3], uint(hit.resAcc));
     atomicAdd(gStats[4], uint(hit.octSteps));
+    if (hit.fallbackUsed) atomicAdd(gStats[5], 1u);
 }

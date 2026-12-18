@@ -12,7 +12,8 @@ namespace sdfc {
 // start with a fixed 16-word header:
 //
 //   word 0  evaluator type: 1 = dense grid FP32, 2 = dense grid FP16,
-//                           3 = narrow-band sparse bricks, 4 = sparse 3D Haar wavelet
+//                           3 = narrow-band sparse bricks, 4 = sparse 3D Haar wavelet,
+//                           5 = recursive parent-predicted model tree
 //   word 1  grid resolution dim (samples per axis; domain [gridMin, gridMax])
 //   word 2  narrow-band brick size in cells (default 8)
 //   word 3  narrow-band bricks per axis
@@ -34,6 +35,11 @@ namespace sdfc {
 //      uint32 blocks[kept * 365]  (each brick stores 9^3 = 729 half corner values
 //                                  padded to 730 halfs = 365 words; samples are
 //                                  clamped to [-band, +band] for continuity)
+//  * Recursive (type 5): words 16.. hold 8-word model descriptors per tree node
+//    (modelType|flags, coeffWordOffset, coeffCount, stepBits, localLipBits,
+//     spectralModeMask, certifiedBoundBits, empiricalErrorBits), followed by packed
+//    quantized coefficient words (8/16/32-bit according to header word 5); the tree's
+//    spatial hierarchy is stored in the OCTREE section/GpuNode array.
 //  * Wavelet (type 4): words 16..47 hold an 8-entry level table, 4 words per level:
 //      bitOffset, prefixOffset, coeffByteBase, scaleBits.
 //    bitOffset: presence bitset over parent cells (raster order), 1 bit/cell.

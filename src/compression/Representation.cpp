@@ -3,6 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstring>
+#include <bit>
 
 namespace sdfc {
 
@@ -337,6 +338,79 @@ uint64_t CompressedAsset::serializedSizeEstimate() const {
     if (hasReferenceGrid) s += refGrid.size() * 4;
     if (hasReferenceSamples) s += refSurfaceSamples.size() * sizeof(SurfaceSample);
     return s;
+}
+
+} // namespace sdfc
+
+namespace sdfc {
+
+namespace {
+inline float bitsToFloatLocal(uint32_t u) { return std::bit_cast<float>(u); }
+}
+
+const char* recursiveModelTypeName(int type) {
+    switch (type) {
+        case RecModelConstant: return "constant";
+        case RecModelLinear: return "linear";
+        case RecModelQuadratic: return "quadratic";
+        case RecModelSpectral: return "spectral";
+        case RecModelExpression: return "analytical-expression";
+        default: return "unknown";
+    }
+}
+
+bool decodeRecursiveNode(const AlgorithmData& alg, int nodeIndex, RecursiveNodeInfo& out) {
+    out = RecursiveNodeInfo();
+    if (alg.evaluatorType != 5 || nodeIndex < 0) return false;
+    const auto& w = alg.gpuWords;
+    if (w.size() < 16 || w[0] != 5u) return false;
+    int descBase = (int)w[1];
+    int nodeCount = (int)w[3];
+    if (nodeIndex >= nodeCount) return false;
+    size_t base = (size_t)descBase + (size_t)nodeIndex * 8;
+    if (base + 7 >= w.size()) return false;
+    uint32_t w0 = w[base + 0];
+    out.modelType = (int)(w0 & 0xFFu);
+    out.flags = (w0 >> 8) & 0xFu;
+    out.coeffWordOffset = (int)w[base + 1];
+    out.coeffCount = (int)w[base + 2];
+    out.step = bitsToFloatLocal(w[base + 3]);
+    out.localLip = bitsToFloatLocal(w[base + 4]);
+    out.modeMask = w[base + 5];
+    out.certifiedBound = bitsToFloatLocal(w[base + 6]);
+    out.empiricalError = bitsToFloatLocal(w[base + 7]);
+    out.quantBits = (int)w[5];
+    out.hasValidDescriptor = true;
+    return true;
+}
+
+bool decodeRecursiveCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out) {
+    out.clear();
+    RecursiveNodeInfo info;
+    if (!decodeRecursiveNode(alg, nodeIndex, info)) return false;
+    if (info.coeffCount <= 0) return true;
+    const auto& w = alg.gpuWords;
+    int bits = info.quantBits;
+    if (bits != 8 && bits != 16 && bits != 32) bits = 16;
+    int wordsNeeded = bits == 32 ? info.coeffCount : (info.coeffCount + (bits == 16 ? 2 : 4) - 1) / (bits == 16 ? 2 : 4);
+    if (info.coeffWordOffset < 0 || (size_t)info.coeffWordOffset + (size_t)wordsNeeded > w.size()) return false;
+    out.resize(info.coeffCount);
+    for (int k = 0; k < info.coeffCount; ++k) {
+        if (bits == 32) {
+            out[k] = bitsToFloatLocal(w[(size_t)info.coeffWordOffset + k]);
+        } else if (bits == 16) {
+            uint32_t word = w[(size_t)info.coeffWordOffset + (k >> 1)];
+            uint32_t u = (k & 1) ? (word >> 16) : (word & 0xFFFFu);
+            int s = (int)u; if (s >= 32768) s -= 65536;
+            out[k] = (float)s * info.step;
+        } else {
+            uint32_t word = w[(size_t)info.coeffWordOffset + (k >> 2)];
+            uint32_t u = (word >> ((k & 3) * 8)) & 0xFFu;
+            int s = (int)u; if (s >= 128) s -= 256;
+            out[k] = (float)s * info.step;
+        }
+    }
+    return true;
 }
 
 } // namespace sdfc

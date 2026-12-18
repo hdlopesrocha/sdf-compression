@@ -45,15 +45,17 @@ struct ViewportTexture {
     int width = 0, height = 0;
 };
 
-const char* kDebugNames[12] = {
+const char* kDebugNames[17] = {
     "1 Normal shaded SDF", "2 Analytical primitives (LOD0)", "3 Octree wireframe", "4 Octree depth",
-    "5 LOD index", "6 Per-region approximation error", "7 Residual magnitude", "8 Primitive count per region",
-    "9 Screen-space error", "10 Symmetry / repetition", "11 Reference vs compressed difference", "12 LOD transition"
+    "5 LOD index", "6 Per-region empirical error", "7 Residual/correction magnitude", "8 Primitive/coefficient count per region",
+    "9 Screen-space error", "10 Symmetry / repetition", "11 Reference vs compressed difference", "12 LOD transition",
+    "13 Recursive model type", "14 Parent vs child contribution", "15 Local spectral distribution",
+    "16 Conservative certified bounds", "17 Uncertain-hit fallback"
 };
 
 const char* kOperationNames[7] = {"Primary", "Secondary", "Reflection", "Refraction", "Shadow", "Collision", "Physics"};
 
-const char* kAlgorithmList[7] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16"};
+const char* kAlgorithmList[8] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive"};
 
 struct CompareEntry {
     int algId = -1;
@@ -515,7 +517,7 @@ void InteractiveEditor::doSaveAsset() {
 
 void InteractiveEditor::ensureCompareEntries() {
     if (!compareEntries.empty()) return;
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 8; ++i) {
         CompareEntry e;
         e.algId = i;
         e.name = kAlgorithmList[i];
@@ -815,6 +817,7 @@ void InteractiveEditor::buildUI(int ctrlW) {
             if (ImGui::SliderFloat("Step scale", &eq->stepScale, 0.15f, 1.0f, "%.2f")) dirty = true;
             if (ImGui::SliderFloat("Hit epsilon", &eq->epsilon, 0.00002f, 0.002f, "%.5f", ImGuiSliderFlags_Logarithmic)) dirty = true;
             if (ImGui::SliderInt("Sampling effort (0..3)", &eq->samplingEffort, 0, 3)) dirty = true;
+            if (ImGui::Checkbox("Conservative fallback near uncertain hits", &eq->conservativeFallback)) dirty = true;
             ImGui::TextDisabled("effort>=2: shadows, >=3: reflection bounce");
             if (ImGui::SliderInt("Max primitive eval (cull budget)", &eq->maxPrimitiveEval, 1, 64)) dirty = true;
         }
@@ -834,8 +837,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::InputText("Input OBJ", inputBuf, sizeof(inputBuf));
         ImGui::InputText("Asset file", assetBuf, sizeof(assetBuf));
         ImGui::InputText("Output asset", outputBuf, sizeof(outputBuf));
-        int algIdx = std::clamp((int)ccfg.algorithm, 0, 6);
-        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0")) {
+        int algIdx = std::clamp((int)ccfg.algorithm, 0, 7);
+        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0")) {
             ccfg.algorithm = (CompressionAlgorithm)algIdx;
             dirty = true;
         }
@@ -862,7 +865,29 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::SliderInt("Max primitives", &ccfg.maxPrimitives, 1, 32);
         ImGui::SliderInt("Max LODs", &ccfg.maxLods, 1, 8);
         ImGui::SliderInt("Max octree depth", &ccfg.maxOctreeDepth, 1, 8);
-        ImGui::SliderFloat("Refinement target (error)", &ccfg.refinementErrorTarget, 0.0002f, 0.02f, "%.4f", ImGuiSliderFlags_Logarithmic);
+        if (ImGui::SliderFloat("Geometric error target", &ccfg.refinementErrorTarget, 0.0002f, 0.02f, "%.4f", ImGuiSliderFlags_Logarithmic)) {
+            ccfg.recursiveErrorTarget = ccfg.refinementErrorTarget;
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::Recursive) {
+            ImGui::SeparatorText("Recursive parent-predicted controls");
+            ImGui::SliderInt("Residual coefficient budget", &ccfg.recursiveMaxCoeffs, 1, 27);
+            ImGui::SliderInt("Spectral coefficient budget", &ccfg.recursiveSpectralBudget, 0, 27);
+            ImGui::SliderFloat("Parent prediction strength", &ccfg.recursivePredictionStrength, 0.0f, 1.0f, "%.2f");
+            ImGui::SliderFloat("Subdivision threshold (x target)", &ccfg.recursiveSubdivisionThreshold, 0.25f, 2.5f, "%.2f");
+            ImGui::SliderFloat("Blend band delta (local)", &ccfg.recursiveBlendDelta, 0.005f, 0.25f, "%.3f");
+            int qIdx = ccfg.recursiveQuantBits == 8 ? 0 : (ccfg.recursiveQuantBits == 32 ? 2 : 1);
+            if (ImGui::Combo("Quantization precision", &qIdx, "8-bit signed fixed-point\0" "16-bit signed fixed-point\0" "32-bit float\0")) {
+                ccfg.recursiveQuantBits = qIdx == 0 ? 8 : (qIdx == 2 ? 32 : 16);
+            }
+            float recMemMB = (float)ccfg.recursiveMemoryBudgetBytes / (1024.0f * 1024.0f);
+            if (ImGui::SliderFloat("Recursive memory budget (MB)", &recMemMB, 0.1f, 64.0f, "%.2f", ImGuiSliderFlags_Logarithmic))
+                ccfg.recursiveMemoryBudgetBytes = (int64_t)(recMemMB * 1024.0 * 1024.0);
+            ImGui::Checkbox("Enable linear basis", &ccfg.recursiveEnableLinear);
+            ImGui::Checkbox("Enable quadratic basis", &ccfg.recursiveEnableQuadratic);
+            ImGui::Checkbox("Enable local spectral basis", &ccfg.recursiveEnableSpectral);
+            ImGui::Checkbox("Enable analytical root candidate", &ccfg.recursiveEnableAnalytical);
+            ImGui::Checkbox("Enable conservative classification", &ccfg.recursiveEnableClassification);
+        }
         float memMB = (float)ccfg.maxResidualMemoryBytes / (1024.0f * 1024.0f);
         if (ImGui::SliderFloat("Max residual memory (MB)", &memMB, 0.1f, 32.0f, "%.2f", ImGuiSliderFlags_Logarithmic))
             ccfg.maxResidualMemoryBytes = (int64_t)(memMB * 1024.0 * 1024.0);
@@ -911,12 +936,37 @@ void InteractiveEditor::buildUI(int ctrlW) {
                 ImGui::Text("available LODs: 0..%d | maxAvailableLod=%d", std::min(n.maxAvailableLod, asset.maxLods - 1), n.maxAvailableLod);
                 int curSel = selectedNode >= 0 ? rt.nodeLodState(selectedNode).selectedLod : 0;
                 ImGui::Text("runtime state: selectedLod=%d prevLod=%d transition=%.2f override=%d", curSel, rt.nodeLodState(selectedNode).prevLod, rt.nodeLodState(selectedNode).transition, rt.getNodeOverride(selectedNode));
-                ImGui::Text("primitive overlap count: %d | explanation: %d", n.primitiveCount, n.explanation);
+                ImGui::Text("primitive/coefficient count: %d | explanation: %d", n.primitiveCount, n.explanation);
                 ImGui::Text("memory: %.0f B | residual: %s (%d) | eval cost: %.2f", n.memoryBytes, n.hasResidual() ? "stored" : "none", n.residualIndex, n.evalCost);
-                ImGui::Text("gradient mean/max: %.3f / %.3f | curvature mean/max: %.3f / %.3f", n.gradientMagMean, n.gradientMagMax, n.curvatureMean, n.curvatureMax);
-                ImGui::Text("wavelet detail: %.4f | surface proximity: %.3f | fit err %.5f -> %.5f", n.waveletDetail, n.surfaceProximity, n.fitErrorBefore, n.fitErrorAfter);
+                RecursiveNodeInfo recInfo;
+                if (decodeRecursiveNode(asset.alg, selectedNode, recInfo)) {
+                    ImGui::SeparatorText("Recursive model inspection");
+                    std::string flagsStr;
+                    if (recInfo.flags & RecFlagCertifiedClass) flagsStr += (recInfo.flags & RecFlagClassInside) ? " certified-inside" : " certified-outside";
+                    if (recInfo.flags & RecFlagCertifiedError) flagsStr += " certified-bound";
+                    if (!flagsStr.empty()) flagsStr += " ";
+                    ImGui::Text("model type: %s | parent: %d | flags: 0x%x%s", recursiveModelTypeName(recInfo.modelType), n.parent, recInfo.flags, flagsStr.c_str());
+                    ImGui::Text("corrections: %d coefficients | %d-bit quant | step %.4g | local Lip %.3f | path Lip %.3f",
+                                recInfo.coeffCount, recInfo.quantBits, recInfo.step, recInfo.localLip, n.gradientMagMax);
+                    ImGui::Text("empirical error: %.6f | certified upper bound: %.6f (%s)",
+                                recInfo.empiricalError, recInfo.certifiedBound,
+                                (recInfo.flags & RecFlagCertifiedError) ? "Lipschitz+covering certified" : "empirical only");
+                    ImGui::Text("parent fit error -> this node error: %.6f -> %.6f | blended model weight from parent path", n.fitErrorBefore, n.fitErrorAfter);
+                    if (recInfo.modelType == RecModelSpectral) {
+                        ImGui::Text("spectral mode mask: 0x%x (%d modes)", recInfo.modeMask, __builtin_popcount(recInfo.modeMask));
+                    }
+                    std::vector<float> coeffs;
+                    if (decodeRecursiveCoefficients(asset.alg, selectedNode, coeffs) && !coeffs.empty()) {
+                        std::string cs;
+                        for (size_t k = 0; k < coeffs.size() && k < 10; ++k) cs += fmt("%s%.5f", k ? " " : "", coeffs[k]);
+                        if (coeffs.size() > 10) cs += " ...";
+                        ImGui::Text("coefficients: %s", cs.c_str());
+                    }
+                }
+                ImGui::Text("gradient/Lip path mean/max: %.3f / %.3f | empirical curvature mean/max: %.3f / %.3f", n.gradientMagMean, n.gradientMagMax, n.curvatureMean, n.curvatureMax);
+                ImGui::Text("classification flag: %.0f | surface proximity: %.3f | fit err %.5f -> %.5f", n.waveletDetail, n.surfaceProximity, n.fitErrorBefore, n.fitErrorAfter);
                 if (ImGui::BeginTable("LodBounds", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
-                    ImGui::TableSetupColumn("LOD"); ImGui::TableSetupColumn("conservative bound"); ImGui::TableSetupColumn("rms (measured)");
+                    ImGui::TableSetupColumn("LOD"); ImGui::TableSetupColumn("effective empirical bound"); ImGui::TableSetupColumn("rms (measured)");
                     ImGui::TableHeadersRow();
                     for (int l = 0; l < asset.maxLods; ++l) {
                         ImGui::TableNextRow();
@@ -981,8 +1031,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
 
     // ---------------- Debug visualization ----------------
     if (ImGui::CollapsingHeader("Debug Visualization", ImGuiTreeNodeFlags_DefaultOpen)) {
-        int dm = std::clamp(rcfg.debugMode - 1, 0, 11);
-        if (ImGui::Combo("Mode", &dm, kDebugNames, 12)) { rcfg.debugMode = dm + 1; dirty = true; }
+        int dm = std::clamp(rcfg.debugMode - 1, 0, 16);
+        if (ImGui::Combo("Mode", &dm, kDebugNames, 17)) { rcfg.debugMode = dm + 1; dirty = true; }
         ImGui::SliderFloat("Render scale", &renderScale, 0.25f, 1.0f, "%.2f");
         ImGui::Checkbox("Continuous render", &continuous);
         if (ImGui::Button("Render now")) dirty = true;
@@ -1004,6 +1054,13 @@ void InteractiveEditor::buildUI(int ctrlW) {
                         m.storedFieldBytes / 1024.0, m.runtimeFieldBytes / 1024.0, asset.maxLods);
             ImGui::Text("Primitives: %d (%d shared defs) | expr nodes: %d", m.primitiveCount, m.primitiveDefCount, m.exprNodeCount);
             ImGui::Text("Octree nodes: %d | leaves: %d | residuals: %zu", m.octreeNodeCount, m.octreeLeafCount, asset.octree.residuals.size());
+            if (m.algorithmId == (int)CompressionAlgorithm::Recursive) {
+                ImGui::Text("Recursive: %llu coeffs (%llu KB coeff words) | const=%d lin=%d quad=%d spec=%d expr=%d",
+                            (unsigned long long)m.recursiveCoeffCount, (unsigned long long)m.recursiveModelBytes / 1024,
+                            m.recursiveConstantNodes, m.recursiveLinearNodes, m.recursiveQuadraticNodes, m.recursiveSpectralNodes, m.recursiveExpressionNodes);
+                ImGui::Text("Recursive leaves: classified=%d certified-bound=%d budget-limited=%d | %d-bit quant | blend delta %.3f",
+                            m.recursiveClassifiedLeaves, m.recursiveCertifiedLeaves, m.recursiveBudgetLimitedLeaves, m.recursiveQuantBits, m.recursiveBlendDelta);
+            }
             ImGui::Text("Residual memory: %.1f KB | compressed core: %.1f KB | original grid: %.1f KB | original OBJ: %.1f KB",
                         m.residualBytes / 1024.0, m.totalCompressedBytes / 1024.0, m.uncompressedGridBytes / 1024.0, m.originalMeshBytes / 1024.0);
             ImGui::Text("Compression ratio: %.2fx vs grid | %.2fx vs mesh | GPU buffers: %.1f MB", m.compressionRatioVsGrid, m.compressionRatioVsMesh, rt.gpuMemoryBytes() / (1024.0 * 1024.0));
@@ -1014,7 +1071,7 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::Text("GPU pass times: select %.2f ms, activate %.2f ms, march %.2f ms (total %.2f ms)", st.lodSelectMs, st.activateMs, st.raymarchMs, st.totalMs);
             const auto& v = asset.validation;
             ImGui::Text("Surface error: rms %.5f, max %.5f | normal err: %.2f deg | grad dev %.3f", v.surfaceRmsDisp, v.surfaceMaxDisp, v.normalMeanDeg, v.gradMagMeanDev);
-            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 11)]);
+            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 16)]);
             ImGui::Text("Topology: IoU %.4f | comps %d/%d | thin recall %.3f", v.occupancyIoU, v.refComponents, v.compComponents, v.thinFeatureRecall);
             if (asset.meta.targetSatisfiedFinest) ImGui::TextColored(ImVec4(0.4f, 1, 0.4f, 1), "Measured thresholds: SATISFIED");
             else ImGui::TextColored(ImVec4(1, 0.45f, 0.35f, 1), "Measured thresholds: UNSATISFIED");

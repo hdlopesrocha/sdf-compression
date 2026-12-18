@@ -24,6 +24,7 @@ struct RuntimeParams {
     vec4 refMin;
     vec4 refMax;
     vec4 extra;
+    ivec4 evalFlags[7]; // x = conservativeFallback enabled
 };
 
 #endif

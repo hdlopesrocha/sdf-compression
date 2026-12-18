@@ -88,6 +88,11 @@ void configureRuntimeFromArgs(RuntimeConfig& rc, const Args& a) {
     if (a.has("shadow-steps")) rc.operations.shadow.maxSteps = a.geti("shadow-steps", 48);
     if (a.has("reflection-terms")) rc.operations.reflection.residualTerms = a.geti("reflection-terms", 1);
     if (a.has("no-transitions")) rc.useTransitions = false;
+    if (a.has("no-conservative-fallback")) {
+        rc.operations.primary.conservativeFallback = false;
+        rc.operations.secondary.conservativeFallback = false;
+        rc.operations.reflection.conservativeFallback = false;
+    }
 }
 
 CompressionConfig configureCompressionFromArgs(const Args& a) {
@@ -102,11 +107,27 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("band-width")) cfg.narrowBandWidth = a.getf("band-width", cfg.narrowBandWidth);
     if (a.has("band-block")) cfg.narrowBandBlock = a.geti("band-block", cfg.narrowBandBlock);
     if (a.has("wavelet-threshold")) cfg.waveletThreshold = a.getf("wavelet-threshold", cfg.waveletThreshold);
+    if (a.has("recursive-target")) cfg.recursiveErrorTarget = a.getf("recursive-target", cfg.recursiveErrorTarget);
+    if (a.has("recursive-max-coeffs")) cfg.recursiveMaxCoeffs = a.geti("recursive-max-coeffs", cfg.recursiveMaxCoeffs);
+    if (a.has("recursive-prediction")) cfg.recursivePredictionStrength = a.getf("recursive-prediction", cfg.recursivePredictionStrength);
+    if (a.has("recursive-spectral-budget")) cfg.recursiveSpectralBudget = a.geti("recursive-spectral-budget", cfg.recursiveSpectralBudget);
+    if (a.has("recursive-threshold")) cfg.recursiveSubdivisionThreshold = a.getf("recursive-threshold", cfg.recursiveSubdivisionThreshold);
+    if (a.has("recursive-quant-bits")) cfg.recursiveQuantBits = a.geti("recursive-quant-bits", cfg.recursiveQuantBits);
+    if (a.has("recursive-memory")) cfg.recursiveMemoryBudgetBytes = (int64_t)(std::stof(a.get("recursive-memory")) * 1024.0 * 1024.0);
+    if (a.has("recursive-blend")) cfg.recursiveBlendDelta = a.getf("recursive-blend", cfg.recursiveBlendDelta);
+    if (a.has("no-recursive-linear")) cfg.recursiveEnableLinear = false;
+    if (a.has("no-recursive-quadratic")) cfg.recursiveEnableQuadratic = false;
+    if (a.has("no-recursive-spectral")) cfg.recursiveEnableSpectral = false;
+    if (a.has("no-recursive-analytical")) cfg.recursiveEnableAnalytical = false;
+    if (a.has("no-recursive-classification")) cfg.recursiveEnableClassification = false;
     if (a.has("grid")) cfg.referenceGridRes = a.geti("grid", cfg.referenceGridRes);
     if (a.has("max-primitives")) cfg.maxPrimitives = a.geti("max-primitives", cfg.maxPrimitives);
     if (a.has("max-lods")) cfg.maxLods = a.geti("max-lods", cfg.maxLods);
     if (a.has("max-depth")) cfg.maxOctreeDepth = a.geti("max-depth", cfg.maxOctreeDepth);
-    if (a.has("target")) cfg.refinementErrorTarget = a.getf("target", cfg.refinementErrorTarget);
+    if (a.has("target")) {
+        cfg.refinementErrorTarget = a.getf("target", cfg.refinementErrorTarget);
+        if (!a.has("recursive-target")) cfg.recursiveErrorTarget = cfg.refinementErrorTarget;
+    }
     if (a.has("geometry-threshold")) cfg.geometryErrorThreshold = a.getf("geometry-threshold", cfg.geometryErrorThreshold);
     if (a.has("normal-threshold")) cfg.normalErrorThresholdDeg = a.getf("normal-threshold", cfg.normalErrorThresholdDeg);
     if (a.has("residual-memory")) cfg.maxResidualMemoryBytes = (int64_t)(std::stof(a.get("residual-memory")) * 1024.0 * 1024.0);
@@ -163,6 +184,12 @@ int cmdCompress(const Args& a) {
         printf("Field payload: stored %.1f KB, runtime %.1f KB | grid %d | band width %.3f | wavelet levels %d threshold %.6f | kept bricks %llu, detail cells %llu\n",
                m.storedFieldBytes / 1024.0, m.runtimeFieldBytes / 1024.0, m.fieldGridDim, m.bandWidth, m.waveletLevels, m.waveletThreshold,
                (unsigned long long)m.keptBricks, (unsigned long long)m.keptDetailCells);
+    }
+    if (m.algorithmId == (int)CompressionAlgorithm::Recursive) {
+        printf("Recursive: %llu coefficients (%llu B), %llu descriptors | models const=%d linear=%d quad=%d spectral=%d expr=%d | classified leaves=%d certified leaves=%d budget-limited=%d | %d-bit quant, blend delta %.3f\n",
+               (unsigned long long)m.recursiveCoeffCount, (unsigned long long)m.recursiveModelBytes, (unsigned long long)m.recursiveModelDescriptorCount,
+               m.recursiveConstantNodes, m.recursiveLinearNodes, m.recursiveQuadraticNodes, m.recursiveSpectralNodes, m.recursiveExpressionNodes,
+               m.recursiveClassifiedLeaves, m.recursiveCertifiedLeaves, m.recursiveBudgetLimitedLeaves, m.recursiveQuantBits, m.recursiveBlendDelta);
     }
     printf("Memory: expression %.1f KB, octree+bounds %.1f KB, residual %.1f KB, ref grid %.1f KB, ref samples %.1f KB, total %.1f KB\n",
            m.expressionBytes / 1024.0, m.octreeBytes / 1024.0, m.residualBytes / 1024.0, m.referenceGridBytes / 1024.0, m.referenceSampleBytes / 1024.0, m.totalCompressedBytes / 1024.0);
@@ -252,6 +279,12 @@ int cmdInfo(const Args& a) {
     printf("Symmetry: reflection=%d rotational=%d(N=%u) translation=%d repetition=%d err=%.4f | Spectral: centroid=%.3f high=%.3f anisotropy=%.2f\n",
            (int)asset.symmetry.reflection, (int)asset.symmetry.rotational, asset.symmetry.rotationCount, (int)asset.symmetry.translationPeriodic, (int)asset.symmetry.repetitionDetected,
            asset.symmetry.symmetryError, asset.spectral.spectralCentroid, asset.spectral.highFreqRatio, asset.spectral.anisotropy);
+    if (m.algorithmId == (int)CompressionAlgorithm::Recursive) {
+        printf("Recursive: %llu coefficients (%llu B), %llu descriptors | models const=%d linear=%d quad=%d spectral=%d expr=%d | classified leaves=%d certified leaves=%d budget-limited=%d | %d-bit quant, blend delta %.3f\n",
+               (unsigned long long)m.recursiveCoeffCount, (unsigned long long)m.recursiveModelBytes, (unsigned long long)m.recursiveModelDescriptorCount,
+               m.recursiveConstantNodes, m.recursiveLinearNodes, m.recursiveQuadraticNodes, m.recursiveSpectralNodes, m.recursiveExpressionNodes,
+               m.recursiveClassifiedLeaves, m.recursiveCertifiedLeaves, m.recursiveBudgetLimitedLeaves, m.recursiveQuantBits, m.recursiveBlendDelta);
+    }
     printf("Reference data: grid=%d(%d) samples=%d | half residuals=%d validated=%d | transitionSafe=%d\n",
            (int)asset.hasReferenceGrid, asset.refGridDim, (int)asset.refSurfaceSamples.size(), (int)m.halfResidualsEnabled, (int)m.halfResidualsValidated, (int)asset.transitionSafe);
     printf("\nPer-LOD validation:\n%s\n", m.validationReportText.c_str());
@@ -370,6 +403,59 @@ int cmdQuery(const Args& a) {
 }
 
 
+struct BoundSummary {
+    float nearBound = 0.0f, farBound = 0.0f;
+    float nearEmpirical = 0.0f, farEmpirical = 0.0f;
+    int nearLeaves = 0, farLeaves = 0, classifiedLeaves = 0;
+    bool certified = false;
+    std::string kind;
+};
+
+BoundSummary summarizeBounds(const CompressedAsset& asset) {
+    BoundSummary bs;
+    const auto& v = asset.validation;
+    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+    if (asset.alg.evaluatorType == 5) {
+        bs.kind = "Lipschitz+covering certified leaf bound";
+        bs.certified = true;
+        for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
+            const auto& n = asset.octree.nodes[i];
+            if (!n.isLeaf()) continue;
+            RecursiveNodeInfo ri;
+            bool ok = decodeRecursiveNode(asset.alg, (int)i, ri);
+            float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
+            float cert = (ok && (ri.flags & RecFlagCertifiedError)) ? ri.certifiedBound : emp;
+            if (ok && (ri.flags & RecFlagCertifiedClass)) bs.classifiedLeaves++;
+            if (n.flags & NodeNearSurf) {
+                bs.nearBound = std::max(bs.nearBound, cert);
+                bs.nearEmpirical = std::max(bs.nearEmpirical, emp);
+                bs.nearLeaves++;
+            } else {
+                bs.farBound = std::max(bs.farBound, cert);
+                bs.farEmpirical = std::max(bs.farEmpirical, emp);
+                bs.farLeaves++;
+            }
+        }
+    } else if (gridField) {
+        bs.kind = "1.15x measured surface max / volume max";
+        bs.nearBound = v.surfaceMaxDisp * 1.15f;
+        bs.farBound = v.sdfMax;
+        bs.nearEmpirical = v.surfaceMaxDisp;
+        bs.farEmpirical = v.sdfMax;
+        bs.nearLeaves = 1;
+    } else {
+        bs.kind = "sampled leaf empirical max";
+        for (const auto& n : asset.octree.nodes) {
+            if (!n.isLeaf()) continue;
+            float b = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
+            if (n.flags & NodeNearSurf) { bs.nearBound = std::max(bs.nearBound, b); bs.nearEmpirical = std::max(bs.nearEmpirical, b); bs.nearLeaves++; }
+            else { bs.farBound = std::max(bs.farBound, b); bs.farEmpirical = std::max(bs.farEmpirical, b); bs.farLeaves++; }
+        }
+    }
+    return bs;
+}
+
+
 int cmdBenchmark(const Args& a) {
     CompressionConfig cfg = configureCompressionFromArgs(a);
     cfg.embedReference = true;
@@ -415,13 +501,22 @@ int cmdBenchmark(const Args& a) {
         rc.operations.primary.samplingEffort = effort;
         return rc;
     };
+    const bool isRecursiveAsset = asset.alg.evaluatorType == 5;
     auto memoryForLod = [&](int lod) -> uint64_t {
         int depth = lod < (int)asset.lodDepth.size() ? asset.lodDepth[lod] : asset.maxOctreeDepth;
         uint64_t n = asset.meta.expressionBytes + 256;
-        for (const auto& node : asset.octree.nodes) {
+        for (size_t ni = 0; ni < asset.octree.nodes.size(); ++ni) {
+            const auto& node = asset.octree.nodes[ni];
             if (node.depth <= depth) {
-                n += 52; // compact node record
+                n += 52 + (uint64_t)asset.maxLods * 6; // compact node + per-LOD bounds
                 if (node.hasResidual()) n += (asset.meta.halfResidualsEnabled ? 16 : 32);
+                if (isRecursiveAsset) {
+                    RecursiveNodeInfo ri;
+                    if (decodeRecursiveNode(asset.alg, (int)ni, ri)) {
+                        n += 32;
+                        n += (uint64_t)ri.coeffCount * (ri.quantBits == 32 ? 4 : (ri.quantBits == 16 ? 2 : 1));
+                    }
+                }
             }
         }
         return n;
@@ -444,8 +539,17 @@ int cmdBenchmark(const Args& a) {
               asset.spectral.gridSize, asset.spectral.spectralCentroid, asset.spectral.lowFreqRatio, asset.spectral.highFreqRatio, asset.spectral.anisotropy,
               asset.spectral.dominantFreqX, asset.spectral.dominantFreqY, asset.spectral.dominantFreqZ,
               asset.spectral.waveletEnergy[0], asset.spectral.waveletEnergy[1], asset.spectral.waveletEnergy[2], asset.spectral.waveletEnergy[3]);
-    md += fmt("- Half-precision residuals: enabled=%d validated=%d | LOD transitions safe=%d | Measured thresholds satisfied=%d\n\n",
+    md += fmt("- Half-precision residuals: enabled=%d validated=%d | LOD transitions safe=%d | Measured thresholds satisfied=%d\n",
               (int)asset.meta.halfResidualsEnabled, (int)asset.meta.halfResidualsValidated, (int)asset.transitionSafe, (int)asset.validation.thresholdSatisfied);
+    if (isRecursiveAsset) {
+        md += fmt("- Recursive models: constant=%d linear=%d quadratic=%d spectral=%d analytical-root=%d | classified leaves=%d certified leaves=%d budget-limited=%d | %llu coefficients (%llu B) | %d-bit quantized | blend delta %.3f\n",
+                  asset.meta.recursiveConstantNodes, asset.meta.recursiveLinearNodes, asset.meta.recursiveQuadraticNodes,
+                  asset.meta.recursiveSpectralNodes, asset.meta.recursiveExpressionNodes,
+                  asset.meta.recursiveClassifiedLeaves, asset.meta.recursiveCertifiedLeaves, asset.meta.recursiveBudgetLimitedLeaves,
+                  (unsigned long long)asset.meta.recursiveCoeffCount, (unsigned long long)asset.meta.recursiveModelBytes,
+                  asset.meta.recursiveQuantBits, asset.meta.recursiveBlendDelta);
+    }
+    md += "\n";
 
     const auto& perLod = asset.perLodMetrics;
     int nLods = asset.maxLods;
@@ -469,15 +573,17 @@ int cmdBenchmark(const Args& a) {
         int residualsActive = 0;
         if (lod >= 0) {
             int depth = lod < (int)asset.lodDepth.size() ? asset.lodDepth[lod] : asset.maxOctreeDepth;
-            for (const auto& node : asset.octree.nodes) if (node.hasResidual() && node.depth <= depth) residualsActive++;
-        } else residualsActive = (int)asset.octree.residuals.size();
+            for (const auto& node : asset.octree.nodes) {
+                if (node.depth <= depth && (isRecursiveAsset || node.hasResidual())) residualsActive++;
+            }
+        } else residualsActive = isRecursiveAsset ? (int)asset.octree.nodes.size() : (int)asset.octree.residuals.size();
         uint64_t mem = lod >= 0 ? memoryForLod(lod) : asset.meta.totalCompressedBytes;
         md += fmt("| %s | %.1f | %d | %d | %.6f | %.6f | %.6f | %.2f | %.3f | %.4f | %d/%d | %.3f | %.1f | %.2f |\n",
                   name.c_str(), mem / 1024.0, asset.meta.primitiveCount, residualsActive,
                   m.surfaceMeanDisp, m.surfaceRmsDisp, m.surfaceMaxDisp, m.normalMeanDeg, m.gradMagMeanDev, m.occupancyIoU,
                   m.refComponents, m.compComponents, m.thinFeatureRecall, st.avgSteps, st.raymarchMs);
     };
-    addLodRow("LOD 0 — Analytical base only", 0, 0, 1);
+    addLodRow(isRecursiveAsset ? "LOD 0 — recursive root model" : "LOD 0 — Analytical base only", 0, 0, 1);
     for (int l = 1; l < nLods - 1; ++l) addLodRow(fmt("LOD %d — progressive residuals (depth<=%d)", l, asset.lodDepth[l]), l, l, 1);
     addLodRow(fmt("LOD %d — highest compressed (depth<=%d)", nLods - 1, asset.lodDepth[nLods - 1]), nLods - 1, nLods - 1, 1);
     // Auto row
@@ -488,8 +594,9 @@ int cmdBenchmark(const Args& a) {
         rt.renderFrame(640, 480, cam, rc, 0.016f, 5);
         const auto& st = rt.stats();
         ValidationMetrics m{}; if (!perLod.empty()) m = perLod.back();
+        size_t autoActive = isRecursiveAsset ? asset.octree.nodes.size() : asset.octree.residuals.size();
         md += fmt("| Auto-selected LOD (target 1.0 px) | %.1f | %d | %zu | %.6f | %.6f | %.6f | %.2f | %.3f | %.4f | %d/%d | %.3f | %.1f | %.2f |\n\n",
-                  asset.meta.totalCompressedBytes / 1024.0, asset.meta.primitiveCount, asset.octree.residuals.size(),
+                  asset.meta.totalCompressedBytes / 1024.0, asset.meta.primitiveCount, autoActive,
                   m.surfaceMeanDisp, m.surfaceRmsDisp, m.surfaceMaxDisp, m.normalMeanDeg, m.gradMagMeanDev, m.occupancyIoU,
                   m.refComponents, m.compComponents, m.thinFeatureRecall, st.avgSteps, st.raymarchMs);
     }
@@ -509,9 +616,8 @@ int cmdBenchmark(const Args& a) {
     md += fmt("- Measured geometry/normal thresholds: **%s**", asset.validation.thresholdSatisfied ? "SATISFIED" : "UNSATISFIED");
     if (!asset.validation.thresholdSatisfied) md += " (requested threshold cannot be satisfied by this configuration; see report above)";
     md += "\n";
-    md += fmt("- Conservative leaf bound near-surface max: %.5f vs refinement target %.5f\n", [&]() {
-        float mx = 0; for (const auto& n : asset.octree.nodes) if (n.isLeaf() && (n.flags & NodeNearSurf)) mx = std::max(mx, n.errorBound[std::max(nLods - 1, 0)]);
-        return mx; }(), cfg.refinementErrorTarget);
+    md += fmt("- Bound summary: near-surface %.5f, far-field %.5f (%s) vs refinement target %.5f\n",
+              summarizeBounds(asset).nearBound, summarizeBounds(asset).farBound, summarizeBounds(asset).kind.c_str(), cfg.refinementErrorTarget);
     if (!perLod.empty()) {
         md += fmt("- Invalid/zero-LOD/max tests: LOD0 RMS exceeds LODmax? **%s**\n\n", perLod.front().surfaceRmsDisp > perLod.back().surfaceRmsDisp ? "PASS" : "FAIL");
     }
@@ -565,8 +671,14 @@ int cmdBenchmark(const Args& a) {
         else { lowCurvLeaves++; lowCurvDepth += n.depth; }
     }
     md += fmt("- Leaf depth histogram:"); for (int d = 0; d < 12; ++d) if (leafDepth[d]) md += fmt(" d%d:%d", d, leafDepth[d]); md += "\n";
-    md += fmt("- Explanations: unresolved=%d analytical-sufficient=%d residual=%d subdivided=%d far-field=%d mirror-skipped=%d budget-limited=%d\n",
+    md += fmt("- Explanations (hybrid classes): unresolved=%d analytical-sufficient=%d residual=%d subdivided=%d far-field=%d mirror-skipped=%d budget-limited=%d\n",
               expl[0], expl[1], expl[2], expl[3], expl[4], expl[5], expl[6]);
+    if (isRecursiveAsset) {
+        md += fmt("- Recursive model node counts: constant=%d linear=%d quadratic=%d spectral=%d analytical-root=%d | classified leaves=%d certified leaves=%d budget-limited=%d\n",
+                  asset.meta.recursiveConstantNodes, asset.meta.recursiveLinearNodes, asset.meta.recursiveQuadraticNodes,
+                  asset.meta.recursiveSpectralNodes, asset.meta.recursiveExpressionNodes,
+                  asset.meta.recursiveClassifiedLeaves, asset.meta.recursiveCertifiedLeaves, asset.meta.recursiveBudgetLimitedLeaves);
+    }
     md += fmt("- Near-surface leaves: %d (avg curvature %.2f), of which %d (%.1f%%) stopped before max depth because their region met the error target | far-field leaves: %d (avg curvature %.2f)\n",
               nearLeaves, sumCurvNear / std::max(nearLeaves, 1), nearEarlyStop, 100.0 * nearEarlyStop / std::max(nearLeaves, 1), farLeaves, sumCurvFar / std::max(farLeaves, 1));
     md += fmt("- Curvature-split near-surface leaves (median curvature %.2f): high-curvature avg depth %.2f (%d leaves) | low-curvature avg depth %.2f (%d leaves); refinement is automatic and region-dependent (see per-region LOD distribution in section 3)\n\n",
@@ -616,7 +728,7 @@ int cmdBenchmark(const Args& a) {
         }
         md += "\n";
     }
-    md += "\n## 7. Notes\n\n- Surface mean/RMS/max are measured from compressed SDF values at area-weighted sampled mesh surface points; normal error from finite-difference gradients vs mesh face normals; topology from connected-component labelling and signed occupancy on a 48^3 grid.\n- Conservative bounds are sampled maxima with a 1.40 safety margin; RMS and maximum errors are never conflated.\n- Runtime times are measured GPU timestamps (averaged over 5-frame batches after warm-up; primary rays only in this table). Shared-machine load can cause run-to-run variation.\n";
+    md += "\n## 7. Notes\n\n- Surface mean/RMS/max are measured from compressed SDF values at area-weighted sampled mesh surface points; normal error from finite-difference gradients vs mesh face normals; topology from connected-component labelling and signed occupancy on a 48^3 grid.\n- Bounds are labelled by type: hybrid/grid bounds are empirical sampled maxima (grid: 1.15x measured surface max), whereas recursive bounds are Lipschitz+covering upper bounds stored alongside empirical maxima; RMS and maximum errors are never conflated.\n- Runtime times are measured GPU timestamps (averaged over 5-frame batches after warm-up; primary rays only in this table). Shared-machine load can cause run-to-run variation.\n";
     std::string outPath = a.get("out", "docs/BENCHMARK.md");
     if (!writeTextFile(outPath, md)) { LOGE("Failed to write benchmark report %s", outPath.c_str()); return 1; }
     printf("%s\n", md.c_str());
@@ -748,10 +860,16 @@ int runSelfTest(const std::string& assetPath) {
         bool loaded = saved && loadAsset(tmp, b, &e, &inf);
         bool same = loaded && b.octree.nodes.size() == asset.octree.nodes.size() && b.octree.residuals.size() == asset.octree.residuals.size() && b.expr.ops.size() == asset.expr.ops.size();
         if (same) {
-            same = std::fabs(b.octree.residuals[0].c[0] - asset.octree.residuals[0].c[0]) < (asset.meta.halfResidualsEnabled ? 0.05f : 1e-6f);
+            if (!asset.octree.residuals.empty()) {
+                same = std::fabs(b.octree.residuals[0].c[0] - asset.octree.residuals[0].c[0]) < (asset.meta.halfResidualsEnabled ? 0.05f : 1e-6f);
+            }
             same = same && length(b.octree.nodes[0].center - asset.octree.nodes[0].center) < 1e-4f;
+            if (asset.alg.evaluatorType == 5) {
+                same = same && b.alg.evaluatorType == 5 && b.alg.gpuWords.size() == asset.alg.gpuWords.size();
+                if (same && !asset.alg.gpuWords.empty()) same = b.alg.gpuWords[1] == asset.alg.gpuWords[1] && b.alg.gpuWords[3] == asset.alg.gpuWords[3];
+            }
         }
-        check(same, "save/load roundtrip preserves hierarchy and residual data");
+        check(same, "save/load roundtrip preserves hierarchy and residual/model data");
     }
     printf("SELFTEST %s (%d failures)\n", failures == 0 ? "PASSED" : "FAILED", failures);
     rt.destroy(); ctx.shutdown();
@@ -763,6 +881,11 @@ int cmdSelftest(const Args& a) {
     return runSelfTest(path);
 }
 
+
+struct LodSensitivity {
+    int width = 0, height = 0;
+    float distance = 0.0f, targetPx = 0.0f, avgLod = 0.0f, steps = 0.0f, rayMs = 0.0f, hitRate = 0.0f;
+};
 
 struct CompareResult {
     CompressionAlgorithm alg = CompressionAlgorithm::Hybrid;
@@ -776,7 +899,20 @@ struct CompareResult {
     double autoRayMs = 0.0, autoTotalMs = 0.0;
     float hitRate = 0.0f, avgSteps = 0.0f, avgResidualAccess = 0.0f;
     float autoAvgLod = 0.0f, finestAvgLod = 0.0f;
+    float avgTraversalSteps = 0.0f, fallbackHits = 0.0f;
+    float estBandwidthGBs = 0.0f, estTrafficMB = 0.0f;
+    BoundSummary bounds;
+    std::vector<LodSensitivity> lodSens;
 };
+
+bool jdataContainsRecursive(const std::vector<CompareResult>& results) {
+    for (const auto& r : results) if (r.name == "recursive") return true;
+    return false;
+}
+const CompareResult* findResult(const std::vector<CompareResult>& results, const std::string& name) {
+    for (const auto& r : results) if (r.name == name) return &r;
+    return nullptr;
+}
 
 int cmdCompare(const Args& a) {
     std::string outAssetsDir = a.get("out-assets", "assets/algorithms");
@@ -791,8 +927,8 @@ int cmdCompare(const Args& a) {
     std::string algList = a.get("algorithms", "all");
     if (algList == "all") {
         algs = {CompressionAlgorithm::NoCompression, CompressionAlgorithm::Uniform16, CompressionAlgorithm::Deflate16,
-                CompressionAlgorithm::NarrowBand, CompressionAlgorithm::Wavelet, CompressionAlgorithm::Analytical,
-                CompressionAlgorithm::Hybrid};
+                CompressionAlgorithm::NarrowBand, CompressionAlgorithm::Wavelet, CompressionAlgorithm::Recursive,
+                CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -887,9 +1023,14 @@ int cmdCompare(const Args& a) {
         r.finestTotalMs = bestTot < 1e29 ? bestTot : rt.stats().totalMs;
         r.hitRate = rt.stats().hitRate; r.avgSteps = rt.stats().avgSteps; r.avgResidualAccess = rt.stats().avgResidualAccesses;
         {
+            const auto& fst = rt.stats();
+            int pix = std::max(fst.pixels, 1);
+            r.avgTraversalSteps = (float)fst.octreeSteps / (float)pix;
+            r.fallbackHits = (float)fst.fallbackHits / (float)std::max(fst.hits, 1u);
             std::vector<int> d; float avgLod = 0; int mn = 0, mx = 0; rt.lodDistribution(d, avgLod, mn, mx);
             r.finestAvgLod = avgLod;
         }
+        r.bounds = summarizeBounds(r.asset);
         // Auto LOD timing (target 1.0 px)
         RuntimeConfig autoRc = warm; autoRc.lodMode = LodMode::Auto; autoRc.targetPixelError = 1.0f;
         autoRc.hysteresisStrength = 0.0f; autoRc.maxLod = r.asset.maxLods - 1;
@@ -905,6 +1046,35 @@ int cmdCompare(const Args& a) {
         {
             std::vector<int> d; float avgLod = 0; int mn = 0, mx = 0; rt.lodDistribution(d, avgLod, mn, mx);
             r.autoAvgLod = avgLod;
+        }
+        {
+            struct SensCfg { int w, h; float dist, tp; };
+            const SensCfg cfgs[4] = { {480,360,1.8f,1.0f}, {480,360,3.2f,2.5f}, {800,600,1.8f,1.0f}, {800,600,3.2f,2.5f} };
+            for (const auto& sc : cfgs) {
+                RuntimeConfig sr = autoRc;
+                sr.targetPixelError = sc.tp; sr.hysteresisStrength = 0.0f; sr.maxLod = r.asset.maxLods - 1;
+                sr.viewportHeight = (float)sc.h;
+                CameraState scam = makeCam(sc.dist);
+                rt.renderFrame(sc.w, sc.h, scam, sr, 0.016f, 1);
+                rt.renderFrame(sc.w, sc.h, scam, sr, 0.016f, 2);
+                std::vector<int> d; float avgLod = 0; int mn = 0, mx = 0; rt.lodDistribution(d, avgLod, mn, mx);
+                const auto& sst = rt.stats();
+                LodSensitivity ls;
+                ls.width = sc.w; ls.height = sc.h; ls.distance = sc.dist; ls.targetPx = sc.tp;
+                ls.avgLod = avgLod; ls.steps = sst.avgSteps; ls.rayMs = sst.raymarchMs; ls.hitRate = sst.hitRate;
+                r.lodSens.push_back(ls);
+            }
+        }
+        // Estimated evaluator traffic/bandwidth from traversal and model/residual accesses.
+        {
+            double bytesPerModel = 32.0;
+            if (r.asset.alg.evaluatorType == 5) {
+                bytesPerModel += (double)r.asset.meta.recursiveModelBytes / (double)std::max<uint64_t>(1, r.asset.meta.recursiveModelDescriptorCount);
+            } else if (r.asset.meta.halfResidualsEnabled) bytesPerModel = 16.0;
+            double perPixelBytes = (double)r.avgTraversalSteps * 48.0 + (double)r.avgResidualAccess * bytesPerModel;
+            double frameBytes = perPixelBytes * 640.0 * 480.0;
+            r.estTrafficMB = (float)(frameBytes / (1024.0 * 1024.0));
+            r.estBandwidthGBs = r.finestRayMs > 1e-6 ? (float)(frameBytes / (r.finestRayMs * 1e-3) / 1e9) : 0.0f;
         }
         if (writeImages) {
             std::string base = imagesDir + "/" + r.name;
@@ -972,13 +1142,14 @@ int cmdCompare(const Args& a) {
     md += "\n";
 
     md += "## 3. Rendering performance (640x480, camera distance 2.2, primary rays only)\n\n";
-    md += "| Algorithm | Finest LOD hit rate | Avg steps | Avg residual accesses | Ray time finest (ms) | Total GPU pass finest (ms) | Auto-LOD avg (480x360, 1 px) | Auto ray time (ms) |\n";
-    md += "|---|---:|---:|---:|---:|---:|---:|---:|\n";
+    md += "| Algorithm | Finest LOD hit rate | Avg march steps | Avg correction/model evaluations | Avg traversal steps | Fallback hit frac | Est. traffic (MB/frame) | Est. evaluator bandwidth (GB/s) | Ray time finest (ms) | Total GPU pass finest (ms) | Auto-LOD avg (480x360, 1 px) | Auto ray time (ms) |\n";
+    md += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
     for (const auto& r : results) {
-        md += fmt("| `%s` | %.1f%% | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f |\n",
-                  r.name.c_str(), r.hitRate * 100.0f, r.avgSteps, r.avgResidualAccess, r.finestRayMs, r.finestTotalMs, r.autoAvgLod, r.autoRayMs);
+        md += fmt("| `%s` | %.1f%% | %.2f | %.2f | %.2f | %.3f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f |\n",
+                  r.name.c_str(), r.hitRate * 100.0f, r.avgSteps, r.avgResidualAccess, r.avgTraversalSteps, r.fallbackHits,
+                  r.estTrafficMB, r.estBandwidthGBs, r.finestRayMs, r.finestTotalMs, r.autoAvgLod, r.autoRayMs);
     }
-    md += "\n*(GPU times are hardware timestamp measurements averaged over 5-frame batches after warm-up, taking the best of three batches to suppress transient shared-machine load; run-to-run variation remains possible under sustained external load.)*\n\n";
+    md += "\n*GPU times are hardware timestamp measurements averaged over 5-frame batches after warm-up, taking the best of three batches to suppress transient shared-machine load; run-to-run variation remains possible under sustained external load. Correction/model evaluations count active residual cells (hybrid) or active non-root recursive models; traversal steps count visited tree nodes per pixel. Traffic/bandwidth are estimates from decisions × runtime node/record sizes (caches ignored) and are reported to compare relative access volume, not as a hardware-counter measurement.*\n\n";
 
     md += "## 4. Progressive LOD accuracy\n\n";
     md += "| Algorithm | LOD | Surface RMS | Surface max | Normal mean (deg) | Grad dev | IoU | Thin recall |\n|---|---:|---:|---:|---:|---:|---:|---:|\n";
@@ -989,6 +1160,25 @@ int cmdCompare(const Args& a) {
                       r.name.c_str(), l, m.surfaceRmsDisp, m.surfaceMaxDisp, m.normalMeanDeg, m.gradMagMeanDev, m.occupancyIoU, m.thinFeatureRecall);
         }
     }
+    md += "\n## 4b. Error bounds and transition stability\n\n";
+    md += "| Algorithm | Bound kind | Near-surface bound | Far-field bound | Near-far leaves | Classified leaves | Transition safe | Notes |\n";
+    md += "|---|---|---:|---:|---:|---:|---|---|\n";
+    for (const auto& r : results) {
+        md += fmt("| `%s` | %s | %.5f | %.5f | %d/%d | %d | %s | empirical leaf max %.5f near / %.5f far |\n",
+                  r.name.c_str(), r.bounds.kind.c_str(), r.bounds.nearBound, r.bounds.farBound,
+                  r.bounds.nearLeaves, r.bounds.farLeaves, r.bounds.classifiedLeaves,
+                  r.asset.transitionSafe ? "yes" : (r.asset.maxLods > 1 ? "no/untested" : "single LOD"),
+                  r.bounds.nearEmpirical, r.bounds.farEmpirical);
+    }
+    md += "\n";
+    md += "## 4c. Auto-LOD sensitivity across resolution, distance and target error\n\n";
+    md += "| Algorithm | Resolution | Distance | Target px | Avg selected LOD | Hit rate | Avg steps | Ray time (ms) |\n|---|---|---:|---:|---:|---:|---:|---:|\n";
+    for (const auto& r : results) {
+        for (const auto& ls : r.lodSens) {
+            md += fmt("| `%s` | %dx%d | %.1f | %.1f | %.2f | %.1f%% | %.1f | %.2f |\n",
+                      r.name.c_str(), ls.width, ls.height, ls.distance, ls.targetPx, ls.avgLod, ls.hitRate * 100.0f, ls.steps, ls.rayMs);
+        }
+    }
     md += "\n## 5. Observations\n\n";
     md += "- `none` is the uncompressed dense FP32 SDF grid (trilinear interpolation). It defines the accuracy baseline and costs 8192.1 KB of field storage (ratio 1.00x vs itself).\n";
     md += "- `analytical` is a purely procedural primitive expression graph (a few KB) with no residual data; it is very small but fails the geometry/normal thresholds on the complex bunny mesh, demonstrating the need for residual/correction data.\n";
@@ -996,6 +1186,16 @@ int cmdCompare(const Args& a) {
     md += "- `narrowband` stores only 8^3-cell bricks intersecting the surface band as FP16 plus brick sign bits; surface metrics remain at the dense-grid baseline while far-field volume error (volume SDF RMS) reflects the band clamping.\n";
     md += "- `wavelet` is a sparse 3D Haar/Walsh-Hadamard wavelet representation with per-level int8 quantized details and bitset/prefix-rank indexing. It supports progressive LOD reconstruction and achieves a compact, accurate surface; its per-sample cost is higher than dense trilinear lookup because of the multi-level sparse traversal.\n";
     md += "- `hybrid` is the analytical primitive base plus adaptive octree shared-vertex trilinear residuals; it provides the richest LOD hierarchy (5 LODs on the balanced preset) and the most accurate normals.\n";
+    if (jdataContainsRecursive(results)) {
+        const auto* rr = findResult(results, "recursive");
+        if (rr) {
+            const auto& rm = rr->asset.meta;
+            md += fmt("- `recursive` stores per-region compact models selected among constant/linear/quadratic/windowed-spectral/analytical-root candidates in a parent-predicted octree: %llu coefficients (%.1f KB coefficient words), %llu node descriptors, classified leaves=%d, budget-limited=%d, %d-bit quantized, smooth blend delta %.3f; memory is dominated by octree metadata (%llu bytes) and descriptors/coefficients (%llu bytes). Its certified Lipschitz+covering bounds are conservative and reported separately from empirical errors.\n",
+                      (unsigned long long)rm.recursiveCoeffCount, rm.recursiveModelBytes / 1024.0, (unsigned long long)rm.recursiveModelDescriptorCount,
+                      rm.recursiveClassifiedLeaves, rm.recursiveBudgetLimitedLeaves, rm.recursiveQuantBits, rm.recursiveBlendDelta,
+                      (unsigned long long)rm.octreeBytes, (unsigned long long)rr->asset.meta.storedFieldBytes);
+        }
+    }
     if (!referenceGrid.empty()) md += "- Visual renders and reference-vs-compressed difference maps for each algorithm are in `" + imagesDir + "` (`<name>_render.png`, `<name>_diff.png`, and `<name>_lodmap.png` for multi-LOD representations).\n";
     md += "\n";
 
@@ -1018,8 +1218,20 @@ int cmdCompare(const Args& a) {
                         r.compressSec, v.surfaceMeanDisp, v.surfaceRmsDisp, v.surfaceMaxDisp, v.sdfRms, v.sdfMax, v.normalMeanDeg, v.gradMagMeanDev, v.occupancyIoU, v.refComponents, v.compComponents, v.thinFeatureRecall, v.thresholdSatisfied ? "true" : "false");
             json += fmt("      \"lods\": %d, \"finestRayMs\": %.4f, \"autoRayMs\": %.4f, \"autoAvgLod\": %.4f, \"hitRate\": %.5f, \"avgSteps\": %.4f,\n",
                         r.asset.maxLods, r.finestRayMs, r.autoRayMs, r.autoAvgLod, r.hitRate, r.avgSteps);
+            json += fmt("      \"boundNear\": %.6f, \"boundFar\": %.6f, \"boundNearEmpirical\": %.6f, \"boundFarEmpirical\": %.6f, \"boundKind\": \"%s\", \"boundCertified\": %s, \"classifiedLeaves\": %d, \"transitionSafe\": %s,\n",
+                        r.bounds.nearBound, r.bounds.farBound, r.bounds.nearEmpirical, r.bounds.farEmpirical, r.bounds.kind.c_str(),
+                        r.bounds.certified ? "true" : "false", r.bounds.classifiedLeaves, r.asset.transitionSafe ? "true" : "false");
+            json += fmt("      \"avgTraversalSteps\": %.4f, \"avgCorrectionEvals\": %.4f, \"fallbackHitFrac\": %.5f, \"estTrafficMB\": %.4f, \"estBandwidthGBs\": %.4f, \"gpuAssetBuffersBytes\": %llu,\n",
+                        r.avgTraversalSteps, r.avgResidualAccess, r.fallbackHits, r.estTrafficMB, r.estBandwidthGBs, (unsigned long long)r.gpuMemBytes);
             json += fmt("      \"keptBricks\": %llu, \"keptDetailCells\": %llu, \"bandWidth\": %.4f, \"waveletThreshold\": %.6f,\n",
                         (unsigned long long)m.keptBricks, (unsigned long long)m.keptDetailCells, m.bandWidth, m.waveletThreshold);
+            json += fmt("      \"recursiveCoeffCount\": %llu, \"recursiveModelBytes\": %llu, \"recursiveModelDescriptorCount\": %llu, \"recursiveCertifiedLeaves\": %d, \"recursiveClassifiedLeaves\": %d, \"recursiveBudgetLimitedLeaves\": %d, \"recursiveQuantBits\": %d,\n",
+                        (unsigned long long)m.recursiveCoeffCount, (unsigned long long)m.recursiveModelBytes, (unsigned long long)m.recursiveModelDescriptorCount,
+                        m.recursiveCertifiedLeaves, m.recursiveClassifiedLeaves, m.recursiveBudgetLimitedLeaves, m.recursiveQuantBits);
+            json += fmt("      \"recursiveConstantNodes\": %d, \"recursiveLinearNodes\": %d, \"recursiveQuadraticNodes\": %d, \"recursiveSpectralNodes\": %d, \"recursiveExpressionNodes\": %d, \"recursiveBlendDelta\": %.4f, \"octreeBytes\": %llu, \"residualBytes\": %llu, \"expressionBytes\": %llu, \"octreeNodeCount\": %d, \"octreeLeafCount\": %d,\n",
+                        m.recursiveConstantNodes, m.recursiveLinearNodes, m.recursiveQuadraticNodes, m.recursiveSpectralNodes, m.recursiveExpressionNodes,
+                        m.recursiveBlendDelta, (unsigned long long)m.octreeBytes, (unsigned long long)m.residualBytes, (unsigned long long)m.expressionBytes,
+                        m.octreeNodeCount, m.octreeLeafCount);
             json += "      \"perLod\": [";
             for (size_t l = 0; l < r.asset.perLodMetrics.size(); ++l) {
                 const auto& lm = r.asset.perLodMetrics[l];
@@ -1043,7 +1255,7 @@ void printUsage() {
     printf("                [--max-primitives N] [--max-lods N] [--max-depth D] [--target T] [--grid N]\n");
     printf("                [--half-residuals] [--embed-reference] [--progressive] [--stop-after-lod L]\n");
     printf("                [--no-spectral] [--no-symmetry] [--no-repetition] [--no-discovery] [--report file.md]\n");
-    printf("  sdfc render --asset rabbit.sdfc --out image.png [--width W] [--height H] [--debug 1..12]\n");
+    printf("  sdfc render --asset rabbit.sdfc --out image.png [--width W] [--height H] [--debug 1..17]\n");
     printf("              [--lod auto|manual|distance] [--manual-lod L] [--target-px P] [--min-lod L] [--max-lod L]\n");
     printf("              [--yaw deg] [--pitch deg] [--distance D] [--fov deg] [--ortho] [--settle N]\n");
     printf("              [--eval-terms 0|1|2] [--eval-steps N] [--eval-step-scale S] [--eval-effort 0..3]\n");
@@ -1057,7 +1269,7 @@ void printUsage() {
     printf("  sdfc benchmark [--input rabbit.obj] [--out docs/BENCHMARK.md]\n");
     printf("  sdfc compare [--input rabbit.obj] [--algorithms all|none,uniform16,...] [--out-assets assets/algorithms]\n");
     printf("               [--out docs/ALGORITHM_BENCHMARK.md] [--images docs/report/figures/algorithms] [--no-images]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive]\n");
 }
 
 } // namespace
