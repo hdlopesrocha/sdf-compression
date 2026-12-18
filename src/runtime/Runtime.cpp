@@ -1,0 +1,384 @@
+#include "Runtime.hpp"
+#include "../core/Util.hpp"
+#include "../compression/Algorithms.hpp"
+#include <cstring>
+#include <cmath>
+#include <algorithm>
+
+namespace sdfc {
+
+void GpuRuntime::init(VulkanContext& context) {
+    ctx = &context;
+    auto SB = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    pLodSelect.create(*ctx, ctx->shaderDir + "/lod_select.spv", {{0,SB},{1,SB},{2,SB},{3,SB}}, 0);
+    pLodActivate.create(*ctx, ctx->shaderDir + "/lod_activate.spv", {{0,SB},{1,SB},{2,SB},{3,SB}}, 0);
+    pRaymarch.create(*ctx, ctx->shaderDir + "/raymarch.spv",
+        {{0,SB},{1,SB},{2,SB},{3,SB},{4,SB},{5,SB},{6,SB},{7,SB},{8,SB},{9,SB},{10,SB},{11,SB},{12,SB},{13,SB}}, 0);
+    pFieldQuery.create(*ctx, ctx->shaderDir + "/field_query.spv",
+        {{0,SB},{1,SB},{2,SB},{3,SB},{4,SB},{5,SB},{6,SB},{7,SB},{8,SB},{9,SB},{10,SB}}, 16);
+    DescriptorWriter w(*ctx);
+    setLodSelect = w.allocate(pLodSelect.setLayout);
+    setLodActivate = w.allocate(pLodActivate.setLayout);
+    setRaymarch = w.allocate(pRaymarch.setLayout);
+    setFieldQuery = w.allocate(pFieldQuery.setLayout);
+    paramsBuf.create(*ctx, sizeof(RuntimeParams), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    ready = true;
+}
+
+void GpuRuntime::destroy() {
+    if (!ctx) return;
+    pLodSelect.destroy(*ctx); pLodActivate.destroy(*ctx); pRaymarch.destroy(*ctx); pFieldQuery.destroy(*ctx);
+    defsBuf.destroy(*ctx); instsBuf.destroy(*ctx); opsBuf.destroy(*ctx); nodesBuf.destroy(*ctx);
+    resBuf.destroy(*ctx); errBuf.destroy(*ctx); lodStateBuf.destroy(*ctx); activationBuf.destroy(*ctx);
+    paramsBuf.destroy(*ctx); pixelsBuf.destroy(*ctx); pickBuf.destroy(*ctx); statsBuf.destroy(*ctx);
+    refGridBuf.destroy(*ctx); algBuf.destroy(*ctx); queryPointsBuf.destroy(*ctx); queryOutBuf.destroy(*ctx);
+    ctx = nullptr; ready = false; loaded = false;
+}
+
+bool GpuRuntime::loadAsset(const CompressedAsset& asset) {
+    if (!ready) return false;
+    assetRef = asset;
+    nodeCount = (int)asset.octree.nodes.size();
+    lodCount = std::max(asset.maxLods, 1);
+    if (nodeCount == 0) { LOGE("Cannot load asset with zero octree nodes"); return false; }
+
+    std::vector<GpuPrimDef> gdefs; std::vector<GpuPrimInstance> ginsts; std::vector<GpuExprInst> gops;
+    asset.packExpressionBuffers(gdefs, ginsts, gops);
+    if (gdefs.empty()) gdefs.resize(1);
+    if (ginsts.empty()) ginsts.resize(1);
+    if (gops.empty()) gops.resize(1);
+    std::vector<GpuNode> gpuNodes = asset.packGpuNodes();
+    if (gpuNodes.empty()) gpuNodes.resize(1);
+    std::vector<ResidualData> residuals = asset.octree.residuals;
+    if (residuals.empty()) residuals.resize(1);
+    std::vector<float> errBounds((size_t)nodeCount * lodCount, 0.0f);
+    for (size_t i = 0; i < errBounds.size() && i < asset.octree.errorBounds.size(); ++i) errBounds[i] = asset.octree.errorBounds[i];
+
+    defsBuf.destroy(*ctx); instsBuf.destroy(*ctx); opsBuf.destroy(*ctx); nodesBuf.destroy(*ctx);
+    resBuf.destroy(*ctx); errBuf.destroy(*ctx); lodStateBuf.destroy(*ctx); activationBuf.destroy(*ctx);
+    algBuf.destroy(*ctx);
+    {
+        std::vector<uint32_t> algWords = packAlgWordsForAsset(asset);
+        if (algWords.size() < (size_t)kAlgHeaderWords) algWords = defaultAlgHeaderWords();
+        algBuf.create(*ctx, algWords.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, algWords.data());
+    }
+    defsBuf.create(*ctx, gdefs.size() * sizeof(GpuPrimDef), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, gdefs.data());
+    instsBuf.create(*ctx, ginsts.size() * sizeof(GpuPrimInstance), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ginsts.data());
+    opsBuf.create(*ctx, gops.size() * sizeof(GpuExprInst), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, gops.data());
+    nodesBuf.create(*ctx, gpuNodes.size() * sizeof(GpuNode), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, gpuNodes.data());
+    resBuf.create(*ctx, residuals.size() * sizeof(ResidualData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, residuals.data());
+    errBuf.create(*ctx, errBounds.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, errBounds.data());
+    std::vector<GpuLodState> initStates(nodeCount);
+    for (auto& s : initStates) { s.selectedLod = 0; s.prevLod = 0; s.overrideLod = -1; s.transition = 1.0f; }
+    lodStateBuf.create(*ctx, (VkDeviceSize)nodeCount * sizeof(GpuLodState), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, initStates.data());
+    std::vector<uint32_t> zeroAct(nodeCount, 0);
+    activationBuf.create(*ctx, (VkDeviceSize)nodeCount * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, zeroAct.data());
+
+    // Reference grid binding (optional)
+    refGridBuf.destroy(*ctx);
+    if (asset.hasReferenceGrid && asset.refGridDim > 1 && !asset.refGrid.empty()) {
+        refGridBuf.create(*ctx, (VkDeviceSize)asset.refGrid.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, asset.refGrid.data());
+        haveRefGrid = true; refDim = asset.refGridDim; refMin = asset.refGridMin; refMax = asset.refGridMax;
+    } else {
+        std::vector<float> dummy(8, 0.0f);
+        refGridBuf.create(*ctx, dummy.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dummy.data());
+        haveRefGrid = false; refDim = 0;
+    }
+    loaded = true;
+
+    DescriptorWriter w(*ctx);
+    w.reuse(setLodSelect).buffer(0, nodesBuf).buffer(1, errBuf).buffer(2, lodStateBuf).buffer(3, paramsBuf);
+    w.reuse(setLodActivate).buffer(0, nodesBuf).buffer(1, lodStateBuf).buffer(2, activationBuf).buffer(3, paramsBuf);
+    w.reuse(setRaymarch).buffer(0, defsBuf).buffer(1, instsBuf).buffer(2, opsBuf).buffer(3, nodesBuf).buffer(4, resBuf)
+     .buffer(5, errBuf).buffer(6, lodStateBuf).buffer(7, activationBuf).buffer(8, paramsBuf);
+    // 9,10,11 (pixels/pick/stats) are bound in updateLodDescriptors/ensureRenderTargets
+    w.reuse(setRaymarch).buffer(12, refGridBuf).buffer(13, algBuf);
+    w.reuse(setFieldQuery).buffer(9, algBuf).buffer(10, lodStateBuf);
+    LOGI("Runtime loaded asset: %d nodes, %d LODs, %d primitives, availableLODs=%d, referenceGrid=%s",
+         nodeCount, lodCount, asset.expr.primitiveCount(), asset.meta.availableLods, haveRefGrid ? "yes" : "no");
+    return true;
+}
+
+void GpuRuntime::setReferenceGrid(const std::vector<float>& grid, int dim, const Vec3& mn, const Vec3& mx) {
+    if (!ctx) return;
+    refGridBuf.destroy(*ctx);
+    if (grid.empty() || dim < 2) { clearReferenceGrid(); return; }
+    refGridBuf.create(*ctx, (VkDeviceSize)grid.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, grid.data());
+    haveRefGrid = true; refDim = dim; refMin = mn; refMax = mx;
+    if (loaded) {
+        DescriptorWriter w(*ctx);
+        w.reuse(setRaymarch).buffer(12, refGridBuf);
+    }
+}
+
+void GpuRuntime::clearReferenceGrid() {
+    if (!ctx) return;
+    refGridBuf.destroy(*ctx);
+    std::vector<float> dummy(8, 0.0f);
+    refGridBuf.create(*ctx, dummy.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, dummy.data());
+    haveRefGrid = false; refDim = 0;
+    if (loaded) {
+        DescriptorWriter w(*ctx);
+        w.reuse(setRaymarch).buffer(12, refGridBuf);
+    }
+}
+
+bool GpuRuntime::ensureRenderTargets(int w, int h) {
+    int need = w * h;
+    if (need <= 0) return false;
+    if (allocatedPixels >= need) { width = w; height = h; return true; }
+    allocatedPixels = need;
+    width = w; height = h;
+    pixelsBuf.destroy(*ctx); pickBuf.destroy(*ctx); statsBuf.destroy(*ctx);
+    pixelsBuf.create(*ctx, (VkDeviceSize)need * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    pickBuf.create(*ctx, (VkDeviceSize)need * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    statsBuf.create(*ctx, 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    std::memset(statsBuf.mapped, 0, 32);
+    DescriptorWriter dw(*ctx);
+    dw.reuse(setRaymarch).buffer(0, defsBuf).buffer(1, instsBuf).buffer(2, opsBuf).buffer(3, nodesBuf).buffer(4, resBuf)
+      .buffer(5, errBuf).buffer(6, lodStateBuf).buffer(7, activationBuf).buffer(8, paramsBuf)
+      .buffer(9, pixelsBuf).buffer(10, pickBuf).buffer(11, statsBuf).buffer(12, refGridBuf).buffer(13, algBuf);
+    return true;
+}
+
+void GpuRuntime::updateLodDescriptors() {
+    DescriptorWriter w(*ctx);
+    w.reuse(setLodSelect).buffer(0, nodesBuf).buffer(1, errBuf).buffer(2, lodStateBuf).buffer(3, paramsBuf);
+    w.reuse(setLodActivate).buffer(0, nodesBuf).buffer(1, lodStateBuf).buffer(2, activationBuf).buffer(3, paramsBuf);
+    w.reuse(setRaymarch).buffer(0, defsBuf).buffer(1, instsBuf).buffer(2, opsBuf).buffer(3, nodesBuf).buffer(4, resBuf)
+     .buffer(5, errBuf).buffer(6, lodStateBuf).buffer(7, activationBuf).buffer(8, paramsBuf)
+     .buffer(9, pixelsBuf).buffer(10, pickBuf).buffer(11, statsBuf).buffer(12, refGridBuf).buffer(13, algBuf);
+}
+
+RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, const RuntimeConfig& rcfg, float dt, float aspect) {
+    RuntimeParams p{};
+    Vec3 pos = cam.position, target = cam.target, up = cam.up;
+    if (length(target - pos) < 1e-5f) target = pos + Vec3{0, 0, -1};
+    Vec3 fwd = normalize(target - pos);
+    Vec3 right = normalize(cross(fwd, up));
+    if (length(right) < 1e-5f) right = normalize(cross(fwd, Vec3{0, 0, 1}));
+    Vec3 camUp = normalize(cross(right, fwd));
+    float fov = std::max(cam.fovDeg, 1.0f);
+    float tanHalf = std::tan(radians(fov) * 0.5f);
+    p.camPos = Vec4(pos, 0);
+    p.camForward = Vec4(fwd, tanHalf);
+    p.camRight = Vec4(right, (float)h);
+    p.camUp = Vec4(camUp, rcfg.orthoHeight);
+    p.camTarget = Vec4(target, length(target - pos));
+    p.targetParams = Vec4(rcfg.targetPixelError, rcfg.hysteresisStrength, rcfg.transitionDuration, rcfg.distanceLodFalloff);
+    Vec3 rc = (assetRef.rootMin + assetRef.rootMax) * 0.5f;
+    p.rootCenterHalf = Vec4(rc, (assetRef.rootMax.x - assetRef.rootMin.x) * 0.5f);
+    p.imgInfo = Vec4((float)w, (float)h, dt, aspect);
+    p.lodParams = IVec4((int)rcfg.lodMode, rcfg.manualLod, rcfg.minLod, rcfg.maxLod);
+    int avail = assetRef.meta.availableLods > 0 ? assetRef.meta.availableLods : lodCount;
+    p.lodInfo = IVec4(lodCount, std::clamp(avail, 1, lodCount), nodeCount, 0);
+    p.misc = IVec4(rcfg.useOrtho ? 1 : 0, rcfg.useTransitions ? 1 : 0, (assetRef.transitionSafe || assetRef.meta.transitionSafe) ? 1 : 0, rcfg.debugMode);
+    // Symmetry folding in the runtime evaluator is enabled only when the compressed domain was
+    // actually folded during compression (stored as mirror axis in symFlags.y of asset metadata).
+    int symAxis = -1, rotN = 1, repeatOn = 0;
+    if (rcfg.symmetryEnabled && assetRef.symmetry.enabled) {
+        symAxis = -1;
+        for (int a = 0; a < 3; ++a) if (std::fabs(assetRef.symmetry.mirrorNormal[a]) > 0.9f) symAxis = a;
+        if (assetRef.symmetry.rotational) rotN = (int)assetRef.symmetry.rotationCount;
+        if (assetRef.symmetry.translationPeriodic) repeatOn = 1;
+    }
+    bool foldedDomain = rcfg.symmetryEnabled && assetRef.symmetry.enabled && assetRef.symmetry.reflection && assetRef.symmetry.foldApplied;
+    p.symFlags = IVec4(foldedDomain ? 1 : 0, symAxis, 1, 0);
+    p.symPlane = Vec4(assetRef.symmetry.mirrorNormal, assetRef.symmetry.mirrorOffset);
+    p.symPeriod = Vec4(0, 0, 0, (float)assetRef.symmetry.rotationCount);
+    for (int i = 0; i < 8; ++i) {
+        int d = (i < (int)assetRef.lodDepth.size()) ? assetRef.lodDepth[i] : assetRef.maxOctreeDepth;
+        if (i < 4) { if (i == 0) p.lodDepths0.x = d; else if (i == 1) p.lodDepths0.y = d; else if (i == 2) p.lodDepths0.z = d; else p.lodDepths0.w = d; }
+        else { if (i == 4) p.lodDepths1.x = d; else if (i == 5) p.lodDepths1.y = d; else if (i == 6) p.lodDepths1.z = d; else p.lodDepths1.w = d; }
+    }
+    auto fillCfg = [&](int idx, const EvalQualityConfig& q) {
+        p.evalA[idx] = Vec4((float)q.residualTerms, (float)q.maxPrimitiveEval, q.reducedPrecision ? 1.0f : 0.0f, (float)q.maxSteps);
+        p.evalB[idx] = Vec4(q.stepScale, q.epsilon, (float)q.shadowSteps, (float)q.samplingEffort);
+    };
+    fillCfg(0, rcfg.operations.primary);
+    fillCfg(1, rcfg.operations.secondary);
+    fillCfg(2, rcfg.operations.reflection);
+    fillCfg(3, rcfg.operations.refraction);
+    fillCfg(4, rcfg.operations.shadow);
+    fillCfg(5, rcfg.operations.collision);
+    fillCfg(6, rcfg.operations.physics);
+    p.refInfo = Vec4((float)(haveRefGrid ? refDim : 0), 0, 0, 0);
+    p.refMin = Vec4(refMin, 0);
+    p.refMax = Vec4(refMax, 0);
+    p.extra = Vec4((float)assetRef.expr.ops.size(), (float)assetRef.expr.insts.size(), (float)assetRef.expr.defs.size(), 0);
+    return p;
+}
+
+void GpuRuntime::renderFrame(int w, int h, const CameraState& cam, const RuntimeConfig& rcfg, float dt, int settleFrames) {
+    if (!ready || !loaded) { LOGE("GpuRuntime::renderFrame: no asset loaded"); return; }
+    if (!ensureRenderTargets(w, h)) return;
+    updateLodDescriptors();
+    settleFrames = std::max(settleFrames, 1);
+    FrameStats st;
+    double wallStart = nowSeconds();
+    double accumSelect = 0, accumActivate = 0, accumMarch = 0;
+    for (int frame = 0; frame < settleFrames; ++frame) {
+        float aspect = (float)w / (float)h;
+        RuntimeParams rp = buildParams(w, h, cam, rcfg, dt, aspect);
+        std::memcpy(paramsBuf.mapped, &rp, sizeof(rp));
+        std::memset(statsBuf.mapped, 0, 32);
+        std::memset(pickBuf.mapped, 0, (size_t)w * h * 4);
+
+        VkCommandBuffer cmd = ctx->beginSingleTime();
+        VkMemoryBarrier hb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        hb.srcAccessMask = VK_ACCESS_HOST_WRITE_BIT;
+        hb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &hb, 0, nullptr, 0, nullptr);
+        vkCmdFillBuffer(cmd, activationBuf.buffer, 0, (VkDeviceSize)nodeCount * 4, 0);
+        bool ts = ctx->hasTimestamps && ctx->queryPool != VK_NULL_HANDLE;
+        if (ts) ctx->resetTimestamps(cmd, 8);
+        // Ensure fill visible before activation pass
+        VkMemoryBarrier fb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        fb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &fb, 0, nullptr, 0, nullptr);
+        if (ts) ctx->writeTimestamp(cmd, 0);
+        pLodSelect.bind(cmd);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pLodSelect.layout, 0, 1, &setLodSelect, 0, nullptr);
+        pLodSelect.dispatch(cmd, (uint32_t)((nodeCount + 63) / 64), 1, 1);
+        computeBarrier(cmd);
+        if (ts) ctx->writeTimestamp(cmd, 1);
+        pLodActivate.bind(cmd);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pLodActivate.layout, 0, 1, &setLodActivate, 0, nullptr);
+        pLodActivate.dispatch(cmd, (uint32_t)((nodeCount + 63) / 64), 1, 1);
+        computeBarrier(cmd);
+        if (ts) ctx->writeTimestamp(cmd, 2);
+        pRaymarch.bind(cmd);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pRaymarch.layout, 0, 1, &setRaymarch, 0, nullptr);
+        pRaymarch.dispatch(cmd, (uint32_t)((w + 7) / 8), (uint32_t)((h + 7) / 8), 1);
+        if (ts) ctx->writeTimestamp(cmd, 3);
+        VkMemoryBarrier rb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        rb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        rb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &rb, 0, nullptr, 0, nullptr);
+        ctx->endSingleTime(cmd);
+        if (ts) {
+            std::vector<double> times;
+            ctx->readTimestamps(0, 4, times);
+            if (times.size() == 4) {
+                double d0 = times[1] - times[0];
+                double d1 = times[2] - times[1];
+                double d2 = times[3] - times[2];
+                if (d0 >= 0 && d1 >= 0 && d2 >= 0 && d0 + d1 + d2 > 0) { accumSelect += d0; accumActivate += d1; accumMarch += d2; st.gpuTimestamps = 1; }
+                else { st.gpuTimestamps = 0; }
+            }
+        }
+    }
+    double wallMs = (nowSeconds() - wallStart) * 1000.0;
+    uint32_t* sc = (uint32_t*)statsBuf.mapped;
+    st.hits = sc[0]; st.totalSteps = sc[1]; st.converged = (int)sc[2]; st.residualAccesses = sc[3]; st.octreeSteps = sc[4];
+    st.pixels = w * h;
+    st.hitRate = (float)st.hits / (float)std::max(w * h, 1);
+    st.avgSteps = (float)st.totalSteps / (float)std::max(w * h, 1);
+    st.avgResidualAccesses = (float)st.residualAccesses / (float)std::max(w * h, 1);
+    if (st.gpuTimestamps > 0.5) {
+        st.lodSelectMs = accumSelect / settleFrames;
+        st.activateMs = accumActivate / settleFrames;
+        st.raymarchMs = accumMarch / settleFrames;
+        st.totalMs = (accumSelect + accumActivate + accumMarch) / settleFrames;
+    } else {
+        st.lodSelectMs = 0; st.activateMs = 0; st.raymarchMs = 0; st.totalMs = wallMs / settleFrames;
+    }
+    lastStats = st;
+    pixelHost.resize((size_t)w * h * 4);
+    std::memcpy(pixelHost.data(), pixelsBuf.mapped, pixelHost.size());
+    pickHost.resize((size_t)w * h);
+    std::memcpy(pickHost.data(), pickBuf.mapped, pickHost.size() * 4);
+}
+
+bool GpuRuntime::inspectPixel(int x, int y, int& nodeOut, int& lodOut) const {
+    if (x < 0 || y < 0 || x >= width || y >= height || pickHost.empty()) return false;
+    uint32_t v = pickHost[(size_t)y * width + x];
+    if (v == 0) return false;
+    int node = (int)(v & 0x00FFFFFFu) - 1;
+    int lod = (int)(v >> 24);
+    if (node < 0 || node >= nodeCount) return false;
+    nodeOut = node; lodOut = lod;
+    return true;
+}
+
+bool GpuRuntime::setNodeOverride(int nodeIdx, int overrideLod) {
+    if (!loaded || nodeIdx < 0 || nodeIdx >= nodeCount) return false;
+    GpuLodState* states = (GpuLodState*)lodStateBuf.mapped;
+    states[nodeIdx].overrideLod = overrideLod;
+    return true;
+}
+
+int GpuRuntime::getNodeOverride(int nodeIdx) const {
+    if (!loaded || nodeIdx < 0 || nodeIdx >= nodeCount) return -1;
+    const GpuLodState* states = (const GpuLodState*)lodStateBuf.mapped;
+    return states[nodeIdx].overrideLod;
+}
+
+GpuLodState GpuRuntime::nodeLodState(int nodeIdx) const {
+    if (!loaded || nodeIdx < 0 || nodeIdx >= nodeCount) return GpuLodState{};
+    const GpuLodState* states = (const GpuLodState*)lodStateBuf.mapped;
+    return states[nodeIdx];
+}
+
+void GpuRuntime::lodDistribution(std::vector<int>& counts, float& avgLod, int& minLod, int& maxLod) const {
+    counts.assign(std::max(lodCount, 1), 0);
+    avgLod = 0; minLod = 0; maxLod = 0;
+    if (!loaded) return;
+    const GpuLodState* states = (const GpuLodState*)lodStateBuf.mapped;
+    int nLeaves = 0; minLod = 999; maxLod = -1; double sum = 0;
+    for (int i = 0; i < nodeCount; ++i) {
+        const auto& n = assetRef.octree.nodes[i];
+        if (!n.isLeaf()) continue;
+        int l = std::clamp(states[i].selectedLod, 0, (int)counts.size() - 1);
+        counts[l]++;
+        sum += l; minLod = std::min(minLod, l); maxLod = std::max(maxLod, l); nLeaves++;
+    }
+    if (nLeaves > 0) avgLod = (float)(sum / nLeaves); else { minLod = maxLod = 0; }
+}
+
+uint64_t GpuRuntime::gpuMemoryBytes() const {
+    uint64_t b = 0;
+    auto add = [&](const GpuBuffer& buf) { if (buf.size) b += (uint64_t)buf.allocatedSize; };
+    add(defsBuf); add(instsBuf); add(opsBuf); add(nodesBuf); add(resBuf); add(errBuf);
+    add(lodStateBuf); add(activationBuf); add(paramsBuf); add(pixelsBuf); add(pickBuf); add(statsBuf); add(refGridBuf); add(algBuf);
+    return b;
+}
+
+uint64_t GpuRuntime::gpuAssetMemoryBytes() const {
+    uint64_t b = 0;
+    auto add = [&](const GpuBuffer& buf) { if (buf.size) b += (uint64_t)buf.allocatedSize; };
+    add(defsBuf); add(instsBuf); add(opsBuf); add(nodesBuf); add(resBuf); add(errBuf);
+    add(lodStateBuf); add(activationBuf); add(paramsBuf); add(refGridBuf); add(algBuf);
+    return b;
+}
+
+void GpuRuntime::evaluateQueries(const std::vector<Vec3>& points, int operationIdx, std::vector<float>& out) {
+    out.clear();
+    if (!loaded || points.empty()) return;
+    int n = (int)points.size();
+    std::vector<Vec4> pts(n);
+    for (int i = 0; i < n; ++i) pts[i] = Vec4(points[i], 0);
+    queryPointsBuf.destroy(*ctx); queryOutBuf.destroy(*ctx);
+    queryPointsBuf.create(*ctx, (VkDeviceSize)n * 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, pts.data());
+    queryOutBuf.create(*ctx, (VkDeviceSize)n * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    DescriptorWriter w(*ctx);
+    w.reuse(setFieldQuery).buffer(0, defsBuf).buffer(1, instsBuf).buffer(2, opsBuf).buffer(3, nodesBuf).buffer(4, resBuf)
+     .buffer(5, activationBuf).buffer(6, paramsBuf).buffer(7, queryPointsBuf).buffer(8, queryOutBuf).buffer(9, algBuf).buffer(10, lodStateBuf);
+    VkCommandBuffer cmd = ctx->beginSingleTime();
+    pFieldQuery.bind(cmd);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pFieldQuery.layout, 0, 1, &setFieldQuery, 0, nullptr);
+    struct PC { int32_t count, op, p0, p1; } pc{n, std::clamp(operationIdx, 0, 6), 0, 0};
+    vkCmdPushConstants(cmd, pFieldQuery.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+    pFieldQuery.dispatch(cmd, (uint32_t)((n + 63) / 64), 1, 1);
+    VkMemoryBarrier rb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    rb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    rb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &rb, 0, nullptr, 0, nullptr);
+    ctx->endSingleTime(cmd);
+    out.resize(n);
+    std::memcpy(out.data(), queryOutBuf.mapped, (size_t)n * 4);
+}
+
+} // namespace sdfc
