@@ -1,0 +1,57 @@
+{
+  "gpu": "AMD Radeon Graphics (RADV REMBRANDT)",
+  "source": "rabbit.obj",
+  "uncompressedGridBytes": 8388608,
+  "originalMeshBytes": 2408417,
+  "algorithms": [
+    {
+      "name": "none", "coreBytes": 8389696, "fileBytes": 8775757, "storedFieldBytes": 8388672, "runtimeFieldBytes": 8388672, "ratioVsGrid": 0.9999, "ratioVsMesh": 0.2871,
+      "compressSec": 0.7345, "surfaceMean": 0.0001799, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "sdfRms": 0.0000000, "sdfMax": 0.0000002, "normalMeanDeg": 4.4717, "gradDev": 0.01787, "iou": 1.00000, "componentsRef": 2, "componentsComp": 2, "thinRecall": 1.00000, "thresholdSatisfied": true,
+      "lods": 1, "finestRayMs": 0.5229, "autoRayMs": 0.6143, "autoAvgLod": 0.0000, "hitRate": 0.14539, "avgSteps": 3.7712,
+      "keptBricks": 0, "keptDetailCells": 0, "bandWidth": 0.0000, "waveletThreshold": 0.000000,
+      "perLod": [{"lod": 0, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "normalMeanDeg": 4.4717, "iou": 1.00000}]
+    },
+    {
+      "name": "uniform16", "coreBytes": 4195392, "fileBytes": 4581450, "storedFieldBytes": 4194368, "runtimeFieldBytes": 4194368, "ratioVsGrid": 1.9995, "ratioVsMesh": 0.5741,
+      "compressSec": 0.6807, "surfaceMean": 0.0001799, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "sdfRms": 0.0000558, "sdfMax": 0.0002441, "normalMeanDeg": 4.4717, "gradDev": 0.01787, "iou": 1.00000, "componentsRef": 2, "componentsComp": 2, "thinRecall": 1.00000, "thresholdSatisfied": true,
+      "lods": 1, "finestRayMs": 0.6161, "autoRayMs": 0.2736, "autoAvgLod": 0.0000, "hitRate": 0.14539, "avgSteps": 3.7710,
+      "keptBricks": 0, "keptDetailCells": 0, "bandWidth": 0.0000, "waveletThreshold": 0.000000,
+      "perLod": [{"lod": 0, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "normalMeanDeg": 4.4717, "iou": 1.00000}]
+    },
+    {
+      "name": "deflate16", "coreBytes": 3258850, "fileBytes": 3644958, "storedFieldBytes": 3257826, "runtimeFieldBytes": 4194368, "ratioVsGrid": 2.5741, "ratioVsMesh": 0.7390,
+      "compressSec": 1.0581, "surfaceMean": 0.0001799, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "sdfRms": 0.0000558, "sdfMax": 0.0002441, "normalMeanDeg": 4.4717, "gradDev": 0.01787, "iou": 1.00000, "componentsRef": 2, "componentsComp": 2, "thinRecall": 1.00000, "thresholdSatisfied": true,
+      "lods": 1, "finestRayMs": 0.3293, "autoRayMs": 0.4058, "autoAvgLod": 0.0000, "hitRate": 0.14539, "avgSteps": 3.7710,
+      "keptBricks": 0, "keptDetailCells": 0, "bandWidth": 0.0000, "waveletThreshold": 0.000000,
+      "perLod": [{"lod": 0, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "normalMeanDeg": 4.4717, "iou": 1.00000}]
+    },
+    {
+      "name": "narrowband", "coreBytes": 2393240, "fileBytes": 2779338, "storedFieldBytes": 2392216, "runtimeFieldBytes": 2392216, "ratioVsGrid": 3.5051, "ratioVsMesh": 1.0063,
+      "compressSec": 0.7707, "surfaceMean": 0.0001799, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "sdfRms": 0.0201009, "sdfMax": 0.1322523, "normalMeanDeg": 4.4717, "gradDev": 0.01787, "iou": 1.00000, "componentsRef": 2, "componentsComp": 2, "thinRecall": 1.00000, "thresholdSatisfied": true,
+      "lods": 1, "finestRayMs": 0.5091, "autoRayMs": 0.2976, "autoAvgLod": 0.0000, "hitRate": 0.14539, "avgSteps": 3.9387,
+      "keptBricks": 1582, "keptDetailCells": 0, "bandWidth": 0.1000, "waveletThreshold": 0.000000,
+      "perLod": [{"lod": 0, "surfaceRms": 0.0003003, "surfaceMax": 0.0045897, "normalMeanDeg": 4.4717, "iou": 1.00000}]
+    },
+    {
+      "name": "wavelet", "coreBytes": 1956976, "fileBytes": 2344721, "storedFieldBytes": 1955952, "runtimeFieldBytes": 1955952, "ratioVsGrid": 4.2865, "ratioVsMesh": 1.2307,
+      "compressSec": 0.8626, "surfaceMean": 0.0008230, "surfaceRms": 0.0010566, "surfaceMax": 0.0064523, "sdfRms": 0.0022842, "sdfMax": 0.0108247, "normalMeanDeg": 5.3474, "gradDev": 0.03117, "iou": 0.99069, "componentsRef": 2, "componentsComp": 2, "thinRecall": 0.99079, "thresholdSatisfied": true,
+      "lods": 5, "finestRayMs": 6.9625, "autoRayMs": 4.8581, "autoAvgLod": 4.0000, "hitRate": 0.14565, "avgSteps": 3.7676,
+      "keptBricks": 0, "keptDetailCells": 268691, "bandWidth": 0.0000, "waveletThreshold": 0.003800,
+      "perLod": [{"lod": 0, "surfaceRms": 0.0456297, "surfaceMax": 0.1256555, "normalMeanDeg": 84.2568, "iou": 0.69245}, {"lod": 1, "surfaceRms": 0.0201485, "surfaceMax": 0.0576808, "normalMeanDeg": 78.3607, "iou": 0.81592}, {"lod": 2, "surfaceRms": 0.0084959, "surfaceMax": 0.0257017, "normalMeanDeg": 67.7588, "iou": 0.92526}, {"lod": 3, "surfaceRms": 0.0030235, "surfaceMax": 0.0094792, "normalMeanDeg": 42.0974, "iou": 0.97450}, {"lod": 4, "surfaceRms": 0.0010566, "surfaceMax": 0.0064523, "normalMeanDeg": 5.3474, "iou": 0.99069}]
+    },
+    {
+      "name": "analytical", "coreBytes": 2546, "fileBytes": 390190, "storedFieldBytes": 0, "runtimeFieldBytes": 0, "ratioVsGrid": 3294.8186, "ratioVsMesh": 945.9611,
+      "compressSec": 0.6896, "surfaceMean": 0.0227586, "surfaceRms": 0.0287045, "surfaceMax": 0.1231659, "sdfRms": 0.0349964, "sdfMax": 0.1730548, "normalMeanDeg": 42.6002, "gradDev": 0.03647, "iou": 0.69004, "componentsRef": 2, "componentsComp": 5, "thinRecall": 0.70453, "thresholdSatisfied": false,
+      "lods": 1, "finestRayMs": 2.1272, "autoRayMs": 1.3882, "autoAvgLod": 0.0000, "hitRate": 0.14994, "avgSteps": 4.1018,
+      "keptBricks": 0, "keptDetailCells": 0, "bandWidth": 0.0000, "waveletThreshold": 0.000000,
+      "perLod": [{"lod": 0, "surfaceRms": 0.0287045, "surfaceMax": 0.1231659, "normalMeanDeg": 42.6002, "iou": 0.69004}]
+    },
+    {
+      "name": "hybrid", "coreBytes": 6915242, "fileBytes": 7304960, "storedFieldBytes": 0, "runtimeFieldBytes": 0, "ratioVsGrid": 1.2131, "ratioVsMesh": 0.3483,
+      "compressSec": 0.8791, "surfaceMean": 0.0009076, "surfaceRms": 0.0015112, "surfaceMax": 0.0130711, "sdfRms": 0.0147105, "sdfMax": 0.1086719, "normalMeanDeg": 9.1256, "gradDev": 0.06264, "iou": 0.98983, "componentsRef": 2, "componentsComp": 2, "thinRecall": 0.98858, "thresholdSatisfied": true,
+      "lods": 5, "finestRayMs": 2.5192, "autoRayMs": 1.7860, "autoAvgLod": 3.0907, "hitRate": 0.14499, "avgSteps": 3.8032,
+      "keptBricks": 0, "keptDetailCells": 0, "bandWidth": 0.0000, "waveletThreshold": 0.000000,
+      "perLod": [{"lod": 0, "surfaceRms": 0.0287045, "surfaceMax": 0.1231659, "normalMeanDeg": 42.6002, "iou": 0.69004}, {"lod": 1, "surfaceRms": 0.0223747, "surfaceMax": 0.0927466, "normalMeanDeg": 35.9048, "iou": 0.80262}, {"lod": 2, "surfaceRms": 0.0121577, "surfaceMax": 0.0621196, "normalMeanDeg": 25.2454, "iou": 0.89898}, {"lod": 3, "surfaceRms": 0.0048238, "surfaceMax": 0.0289335, "normalMeanDeg": 15.5971, "iou": 0.96544}, {"lod": 4, "surfaceRms": 0.0015112, "surfaceMax": 0.0130711, "normalMeanDeg": 9.1256, "iou": 0.98983}]
+    }
+  ]
+}
