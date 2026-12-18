@@ -41,8 +41,13 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of ten representations stored in the same `.sdfc`
-container and evaluated by the same GPU runtime:
+`CompressionConfig::algorithm` selects one of sixteen representations stored in the same `.sdfc`
+container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
+validation, builders, disk validation and runtime preparation live in one central
+`CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
+same registry. New codecs separate compact on-disk payloads (`AlgorithmData::diskWords`) from
+deterministically reconstructed GPU runtime caches/direct layouts (`gpuWords`) and write
+optional `CDEC` metadata (format v1.5) while keeping `META` unchanged:
 
 * `hybrid` — analytical CSG expression graph + adaptive octree shared-vertex trilinear residuals
   with progressive LODs (the original pipeline described below).
@@ -80,6 +85,26 @@ container and evaluated by the same GPU runtime:
   `shaders/common/symbol_field.glsl`; payload is `FLDD` evaluator type 7 (16-word header, 12-word
   descriptors, 8-word dictionary entries, shared packed coefficient pool) plus v1.4 metadata. Disk
   payloads support raw and zlib entropy modes; zlib is inflated once into random-access runtime words.
+* `predictive` — causal/adaptive block predictor codec (`FLDD` type 8): first-order, fitted
+  linear, gradient and second-order predictors, signed adaptive quantization/bias, 8/10/12/16/24-bit
+  residual streams, sparse/RLE and zlib disk modes, progressive layers and deterministic per-LOD
+  FP16 runtime cache.
+* `block_transform` — block-adaptive 3D DCT-II/Haar/lifting codec (`FLDD` type 9) with frequency
+  quantization matrix, sparse index/coefficient streams, progressive layers and runtime cache.
+* `gpu_texture` — hardware BC4_UNORM/BC4_SNORM 4×4 slice-block codec (`FLDD` type 10) with
+  Vulkan format-capability query, affine mapping/fallback metadata and direct shader block decoding.
+* `lifting_wavelet` — multilevel CDF 5/3, CDF 9/7 or Haar lifting wavelet codec (`FLDD` type 11)
+  with symmetric/periodic boundaries, sparse quantized coefficients and per-LOD runtime cache.
+* `tensor_train` — block TT-SVD low-rank codec (`FLDD` type 12) using deterministic Jacobi
+  decomposition, adaptive ranks, quantized cores, progressive rank LODs and direct GPU contraction
+  or cache runtime.
+* `adaptive` — per-region multi-codec hierarchy (`FLDD` type 13) selecting analytical, hybrid,
+  parent-predicted recursive, predictive, block transform, BC4 texture, lifting wavelet, shared
+  symbol dictionary, local tensor-train or direct fallback models with Pareto frontiers, complete
+  rate-distortion/eval/boundary accounting, global bottom-up hierarchy DP, shared dictionary
+  pruning/usage amortization, Lipschitz+covering bounds and smooth bounded iterative GPU traversal.
+  Implemented in `AdaptiveBuilder.*` and `shaders/common/adaptive_field.glsl`; runtime preparation
+  stores per-node compact payloads/lattices in the same persistent GPU buffer.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -93,8 +118,10 @@ container and evaluated by the same GPU runtime:
 
 Algorithm payloads are packed into a single GPU word buffer (`FLDD` chunk) with a 16-word header;
 the raymarch, field-query and validation shaders branch on the evaluator type (`common/alg_field.glsl`
-for grid/brick/wavelet fields; `common/recursive_field.glsl` for type 5 recursive models;
-`common/self_opt_field.glsl` for type 6; `common/symbol_field.glsl` for type 7 symbol dictionaries).
+for grid/brick/wavelet fields; `common/block_field.glsl` for types 8–12 including BC4 and direct
+tensor-train contraction; `common/recursive_field.glsl` for type 5 recursive models;
+`common/self_opt_field.glsl` for type 6; `common/symbol_field.glsl` for type 7 symbol dictionaries;
+`common/adaptive_field.glsl` for type 13 mixed-codec traversal).
 Validation, LOD selection, picking, debug modes, serialization CRC/versioning, and reports work
 uniformly across algorithms. `sdfc compare` compresses every algorithm with shared reference data,
 writes per-algorithm assets/JSON/renders/difference maps and a Markdown benchmark; the interactive

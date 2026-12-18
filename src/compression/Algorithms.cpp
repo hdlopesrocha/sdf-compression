@@ -1,4 +1,5 @@
 #include "Algorithms.hpp"
+#include "Codec.hpp"
 #include "Serialization.hpp"
 #include "../core/Util.hpp"
 #include <zlib.h>
@@ -9,77 +10,10 @@
 
 namespace sdfc {
 
-const char* algorithmName(CompressionAlgorithm a) {
-    switch (a) {
-        case CompressionAlgorithm::Hybrid: return "hybrid";
-        case CompressionAlgorithm::Analytical: return "analytical";
-        case CompressionAlgorithm::NoCompression: return "none";
-        case CompressionAlgorithm::Uniform16: return "uniform16";
-        case CompressionAlgorithm::NarrowBand: return "narrowband";
-        case CompressionAlgorithm::Wavelet: return "wavelet";
-        case CompressionAlgorithm::Deflate16: return "deflate16";
-        case CompressionAlgorithm::Recursive: return "recursive";
-        case CompressionAlgorithm::SelfOptimizing: return "self_optimizing";
-        case CompressionAlgorithm::Symbol: return "symbol";
-        default: return "unknown";
-    }
-}
-
-const char* algorithmDescription(CompressionAlgorithm a) {
-    switch (a) {
-        case CompressionAlgorithm::Hybrid:
-            return "Analytical primitive expression graph (LOD 0) + adaptive octree with progressive shared-vertex trilinear residuals (higher LODs)";
-        case CompressionAlgorithm::Analytical:
-            return "Procedural analytical SDF: shared primitive dictionary + postfix CSG expression graph, no residual storage";
-        case CompressionAlgorithm::NoCompression:
-            return "Uncompressed dense FP32 SDF grid (trilinear interpolation) — no-compression baseline";
-        case CompressionAlgorithm::Uniform16:
-            return "Dense FP16 uniform SDF grid with trilinear interpolation";
-        case CompressionAlgorithm::NarrowBand:
-            return "Sparse narrow-band level set: 8^3-cell bricks around the zero isosurface stored as FP16 + brick sign bits";
-        case CompressionAlgorithm::Wavelet:
-            return "Sparse 3D Haar/Walsh-Hadamard wavelet transform with 26-neighbour detail-cell dilation: per-level presence bitsets + popcount prefix ranks + per-level int8 quantized coefficients; progressive reconstruction LODs";
-        case CompressionAlgorithm::Deflate16:
-            return "Dense FP16 grid entropy-coded with zlib/deflate on disk and inflated into a GPU grid at load time";
-        case CompressionAlgorithm::Recursive:
-            return "Recursive parent-predicted hierarchical SDF: per-region compact local polynomial/spectral/classification approximations, children store quantized corrections relative to parent, smooth hierarchical blending, certified conservative classification and explicit empirical/certified error bounds";
-        case CompressionAlgorithm::SelfOptimizing:
-            return "Self-optimizing hierarchical SDF: automatic per-region mathematical function discovery (analytic primitives, composed analytical functions, linear/quadratic, local spectral, wavelet/trilinear cells, parent-predicted residuals), rate-distortion/Pareto selection, bounded global hierarchy optimization, shared/symmetry reuse, certified vs empirical bounds and GPU compact type-tagged evaluation";
-        case CompressionAlgorithm::Symbol:
-            return "JPEG-inspired learned SDF symbol dictionary: automatically discovers reusable normalized local SDF patterns (reconstructed 4^3 blocks and sparse 3D cosine coefficients), encodes octree regions as symbol references with signed-axis-permutation rotations/reflections, offsets, amplitude scaling and optional progressive residual layers, with local block/polynomial fallbacks and global dictionary pruning/merging/reassignment";
-        default: return "";
-    }
-}
-
-bool parseAlgorithm(const std::string& name, CompressionAlgorithm& out) {
-    std::string n = name;
-    std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-    if (n == "hybrid" || n == "octree" || n == "residual") { out = CompressionAlgorithm::Hybrid; return true; }
-    if (n == "analytical" || n == "primitives" || n == "csg") { out = CompressionAlgorithm::Analytical; return true; }
-    if (n == "none" || n == "uncompressed" || n == "grid32" || n == "raw") { out = CompressionAlgorithm::NoCompression; return true; }
-    if (n == "uniform16" || n == "grid16" || n == "fp16") { out = CompressionAlgorithm::Uniform16; return true; }
-    if (n == "narrowband" || n == "narrow" || n == "nb") { out = CompressionAlgorithm::NarrowBand; return true; }
-    if (n == "wavelet" || n == "haar" || n == "dwt") { out = CompressionAlgorithm::Wavelet; return true; }
-    if (n == "deflate16" || n == "deflate" || n == "zlib" || n == "zlib16") { out = CompressionAlgorithm::Deflate16; return true; }
-    if (n == "recursive" || n == "parent_predicted" || n == "parent-predicted" || n == "rec") { out = CompressionAlgorithm::Recursive; return true; }
-    if (n == "self_optimizing" || n == "self-optimizing" || n == "selfopt" || n == "self_opt" || n == "self") { out = CompressionAlgorithm::SelfOptimizing; return true; }
-    if (n == "symbol" || n == "symbols" || n == "dictionary" || n == "codebook" || n == "sym") { out = CompressionAlgorithm::Symbol; return true; }
-    return false;
-}
-
-int algorithmEvaluatorType(CompressionAlgorithm a) {
-    switch (a) {
-        case CompressionAlgorithm::NoCompression: return 1;
-        case CompressionAlgorithm::Uniform16: return 2;
-        case CompressionAlgorithm::Deflate16: return 2;
-        case CompressionAlgorithm::NarrowBand: return 3;
-        case CompressionAlgorithm::Wavelet: return 4;
-        case CompressionAlgorithm::Recursive: return 5;
-        case CompressionAlgorithm::SelfOptimizing: return 6;
-        case CompressionAlgorithm::Symbol: return 7;
-        default: return 0;
-    }
-}
+const char* algorithmName(CompressionAlgorithm a) { return codecName(a); }
+const char* algorithmDescription(CompressionAlgorithm a) { return codecDescription(a); }
+bool parseAlgorithm(const std::string& name, CompressionAlgorithm& out) { return parseCodecName(name, out); }
+int algorithmEvaluatorType(CompressionAlgorithm a) { return codecEvaluatorType(a); }
 
 static void fillHeader(std::vector<uint32_t>& w, int type, int dim, const Vec3& mn, const Vec3& mx,
                        int bandBlock, int bricksAxis, int maxLevels, float rootValue, float bandWidth) {

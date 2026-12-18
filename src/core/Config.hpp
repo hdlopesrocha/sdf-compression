@@ -144,7 +144,13 @@ enum class CompressionAlgorithm : int {
     Recursive = 7,     // recursive parent-predicted compact local-model tree (polynomial/spectral/classification)
     SelfOptimizing = 8, // self-optimizing hierarchical SDF: function discovery + global rate-distortion optimization
     Symbol = 9,         // JPEG-inspired learned SDF symbol dictionary + residuals
-    Count = 10
+    Predictive = 10,    // causal/adaptive block vector-transform predictor
+    BlockTransform = 11,// block-adaptive sparse 3D DCT/Haar/lifting transform
+    GpuTexture = 12,    // hardware-style BC4 block-compressed field
+    LiftingWavelet = 13,// multilevel CDF 5/3 / 9/7 lifting wavelet blocks
+    TensorTrain = 14,   // per-block tensor-train / low-rank decomposition
+    Adaptive = 15,      // adaptive multi-codec hierarchical SDF
+    Count = 16
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };
@@ -265,6 +271,61 @@ struct CompressionConfig {
     float symbolWeightEval = 0.2f;
     float symbolWeightMemory = 0.2f;
     float symbolWeightBoundary = 0.2f;
+    // Vector-transform predictor codec
+    int predictiveBlockSize = 8;                 // 4, 8 or 16 samples per axis
+    std::string predictivePredictor = "auto";    // auto|first|linear|gradient|second
+    int predictiveQuantBits = 8;                 // 8, 10, 12, 16 or 24
+    int predictiveLods = 2;                      // progressive residual layers
+    bool predictiveSparse = true;                // sparse/zero-run residual block mode
+    bool predictiveRle = true;                   // zero-run encoding
+    std::string predictiveEntropy = "raw";       // raw|zlib
+    // Block-adaptive transform codec
+    std::string blockTransformType = "dct";      // dct|haar|lifting
+    int blockTransformBlockSize = 8;
+    int blockTransformQuantBits = 12;
+    float blockTransformThreshold = 0.0f;        // optional absolute significance threshold
+    float blockTransformQuantMatrix = 0.45f;     // frequency weighting strength (0 = uniform)
+    int blockTransformLayers = 3;
+    // Hardware-compressed BC4 texture codec
+    std::string gpuTextureFormat = "auto";       // auto|bc4_snorm|bc4_unorm
+    bool gpuTextureFallback = true;
+    // Lifting wavelet codec
+    std::string liftingWavelet = "cdf53";        // cdf53|cdf97|haar_lifting
+    int liftingBlockSize = 8;
+    int liftingMaxLevels = 0;                    // 0 = auto (log2 block size)
+    float liftingThreshold = 0.0f;
+    int liftingQuantBits = 12;
+    std::string liftingBoundaryMode = "symmetric"; // symmetric|periodic
+    int liftingLayers = 3;
+    // Tensor-train codec
+    int tensorBlockSize = 8;
+    int tensorRank = 4;
+    float tensorRankTolerance = 0.01f;
+    int tensorQuantBits = 16;
+    int tensorLods = 2;
+    std::string tensorRuntimeMode = "cache";     // cache|direct
+    // Adaptive multi-codec algorithm
+    std::string adaptiveCodecs = "analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train";
+    float adaptiveErrorTarget = 0.0040f;
+    float adaptiveNormalErrorTarget = 25.0f;
+    int adaptiveMaxDepth = 5;
+    int adaptiveMaxNodes = 12000;
+    int adaptiveMaxCandidates = 10;
+    int adaptiveCandidateBudget = 240000;
+    int adaptiveLods = 5;
+    int adaptiveDictionarySize = 16;
+    int adaptiveTensorRank = 4;
+    int adaptiveQuantBits = 16;
+    float adaptiveBlendDelta = 0.04f;
+    float adaptiveWeightError = 1.0f;
+    float adaptiveWeightStorage = 0.6f;
+    float adaptiveWeightEval = 0.2f;
+    float adaptiveWeightMemory = 0.15f;
+    float adaptiveWeightBoundary = 0.3f;
+    int64_t adaptiveMemoryBudgetBytes = 8 * 1024 * 1024;
+    float adaptiveTimeSec = 35.0f;
+    bool adaptiveGlobalOptimization = true;
+    std::string adaptiveParetoSelection = "balanced";
     std::string inputPath = "rabbit.obj";
     std::string outputPath = "rabbit.sdfc";
     int referenceGridRes = 128;
@@ -366,6 +427,22 @@ inline CompressionConfig presetConfig(const std::string& name) {
     c.symbolQuantBits = (name == "extreme") ? 8 : 16;
     c.symbolFitTimeSec = (name == "reference") ? 35.0f : (name == "high" ? 28.0f : 18.0f);
     c.symbolOptimizationTimeSec = (name == "reference") ? 45.0f : (name == "high" ? 35.0f : 25.0f);
+    c.predictiveQuantBits = (name == "extreme") ? 8 : (name == "high" ? 12 : (name == "reference" ? 16 : 8));
+    c.blockTransformQuantBits = (name == "extreme") ? 8 : (name == "high" ? 16 : (name == "reference" ? 16 : 12));
+    c.liftingQuantBits = c.blockTransformQuantBits;
+    c.tensorQuantBits = (name == "extreme") ? 8 : 16;
+    c.tensorRank = (name == "extreme") ? 2 : (name == "high" ? 6 : (name == "reference" ? 8 : 4));
+    c.tensorLods = std::min(c.maxLods, 2);
+    c.adaptiveErrorTarget = c.refinementErrorTarget;
+    c.adaptiveMaxDepth = std::min(c.maxOctreeDepth, 5);
+    c.adaptiveMaxNodes = (name == "extreme") ? 2500 : (name == "high" ? 16000 : (name == "reference" ? 28000 : 9000));
+    c.adaptiveDictionarySize = (name == "extreme") ? 8 : (name == "high" ? 24 : (name == "reference" ? 32 : 16));
+    c.adaptiveTensorRank = (name == "extreme") ? 2 : (name == "high" ? 4 : (name == "reference" ? 4 : 3));
+    c.adaptiveQuantBits = c.symbolQuantBits;
+    c.adaptiveLods = std::min(c.maxLods, 5);
+    c.adaptiveMemoryBudgetBytes = std::min<int64_t>(c.maxResidualMemoryBytes, 12 * 1024 * 1024);
+    c.adaptiveTimeSec = (name == "reference") ? 70.0f : (name == "high" ? 55.0f : 32.0f);
+    c.adaptiveCandidateBudget = (name == "extreme") ? 60000 : (name == "high" ? 320000 : (name == "reference" ? 480000 : 160000));
     return c;
 }
 

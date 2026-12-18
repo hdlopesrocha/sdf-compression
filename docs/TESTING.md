@@ -39,7 +39,7 @@ The suite builds/runs the real CLI and checks:
     camera distances, all representation rows, evaluation LOD table and operation config table.
 12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
     renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
-13. Multi-algorithm comparison (`sdfc compare`): all ten algorithms including the uncompressed
+13. Multi-algorithm comparison (`sdfc compare`): all sixteen algorithms including the uncompressed
     `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
     maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
     wavelet/recursive/self-optimizing/symbol have 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
@@ -133,7 +133,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reports **176 passed, 0 failed** checks (shared-machine runtime varies
+`python3 tests/run_tests.py` reports **195 passed, 0 failed** checks (shared-machine runtime varies
 with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/
@@ -156,3 +156,30 @@ LOD selection, secondary-ray/material counters, and interactive `view` initial l
 settings. Lab performance measurements and CLI flags are documented in
 `docs/PHOTOSPHERE_MATERIAL_LAB.md` and the design/implementation report.
 Regenerate figures/report with `docs/report/generate_figures.py` and `docs/report/generate_report.py`.
+
+## Multi-codec and adaptive test coverage (v1.5)
+
+The suite exercises the registry-backed codecs and adaptive hierarchy in addition to the full
+legacy regression set:
+
+* Each new codec (`predictive`, `block_transform`, `gpu_texture`, `lifting_wavelet`,
+  `tensor_train`, `adaptive`) compresses the synthetic/rabbit inputs, serializes a v1.5 `.sdfc`
+  asset with typed `FLDD` and `CDEC`, reloads deterministically, passes runtime query/render/
+  selftest checks and exposes codec metadata in `info` and `compare` JSON/report.
+* FLDD structural validation rejects corrupted/truncated headers, descriptor ranges, non-finite
+  step/bounds, invalid masks/offsets and bad CRC with descriptive errors; old v1.1–v1.4 assets
+  load without `CDEC` and remain byte-compatible in `META`.
+* Encoder/decoder consistency checks cover predictive predictor/quantization/layer and zlib
+  separation; DCT/Haar/lifting forward-inverse, sparse selection and layer progression; BC4
+  palette/decode/format fallback and capability metadata; CDF 5/3, CDF 9/7 and Haar lifting
+  boundaries/reconstruction; TT rank/LOD quantization and direct vs cache runtime; and
+  predictive/block/lifting/TT runtime cache agreement with GPU validation.
+* Adaptive checks cover candidate fitting across enabled families, Pareto frontiers, bottom-up
+  hierarchy optimization, shared dictionary training/usage pruning/byte amortization, error-target
+  and budget-limited/depth-limited/fallback status accounting, mixed-codec dispatch, deterministic
+  FLDD/OCTREE output, boundary continuity across cross-depth faces, conservative classification/
+  bounds, and debug visualization modes 36–41 in the editor/CLI.
+* The comparison report/JSON includes all sixteen algorithms and per-codec disk/runtime,
+  descriptor/payload, texture/format, tensor-rank and adaptive region/candidate/codec-family
+  statistics. Interactive split/wipe comparison and editor smokes cover assets produced by the
+  new codecs.

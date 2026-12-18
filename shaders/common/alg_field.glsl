@@ -242,12 +242,15 @@ float evalWaveletAlg(vec3 p, int cutoff) {
     return sharedVal + mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
 }
 
+#include "block_field.glsl"
+
 float evalAlgField(vec3 p, int cutoff) {
     uint t = gAlg[0];
     if (t == 1u) return evalDenseGridAlg(p, false);
     if (t == 2u) return evalDenseGridAlg(p, true);
     if (t == 3u) return evalNarrowBandAlg(p);
     if (t == 4u) return evalWaveletAlg(p, cutoff);
+    if (t >= 8u && t <= 12u) return evalBlockCodecField(p, cutoff);
     return 0.0;
 }
 

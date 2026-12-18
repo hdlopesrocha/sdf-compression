@@ -1,0 +1,219 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype,enumitem,float}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black}
+\title{\textbf{Design Report: Six SDF Compression Codecs and an Adaptive Multi-Codec Architecture}\\
+\large Vector Prediction, Block Transforms, Hardware BC4, Lifting Wavelets, Symbol Dictionaries, Tensor Trains and Region-Level Rate--Distortion Selection}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\section{Analysis of the Current Compression Architecture}
+The repository converts a triangle mesh into a normalized cubic signed distance field (SDF) sampled on a GPU-computed reference grid (default $128^3$ FP32 samples over $[-0.62,0.62]^3$). The shared front-end builds a GPU BVH, computes the reference grid, optionally runs GPU FFT/Haar spectral analysis, symmetry/repetition detection and analytical primitive discovery. A \texttt{Compressor} then dispatches to an algorithm, assembles a \texttt{CompressedAsset} (expression, octree, bounds, algorithm payload, optional reference data, validation metrics), validates every geometric LOD on the GPU, and serializes a versioned, CRC32-protected \texttt{.sdfc} container. The GPU runtime uploads compact buffers and evaluates the selected evaluator through \texttt{gAlg[0]} dispatch inside \texttt{raymarch.comp}, \texttt{field\_query.comp} and the validation compute shaders.
+
+The existing ten identifiers are \texttt{hybrid} (0), \texttt{analytical} (1), \texttt{none} (2), \texttt{uniform16} (3), \texttt{narrowband} (4), \texttt{wavelet} (5), \texttt{deflate16} (6), \texttt{recursive} (7), \texttt{self\_optimizing} (8) and \texttt{symbol} (9). Evaluator types 1--7 are already assigned to dense grids (1 FP32, 2 FP16), narrow-band bricks (3), sparse Haar/WHT wavelet (4), recursive parent-predicted tree (5), self-optimizing function-discovery tree (6) and learned symbol dictionary tree (7). The \texttt{symbol} codec is already implemented in this repository (patch extraction, deterministic clustering, block/cosine dictionary, transforms, sparse residual layers, fallbacks, global optimization and raw/zlib disk coding); it is retained and extended by new CLI aliases and integration with the new architecture rather than reimplemented as duplicate storage.
+
+The current design has three structural limitations for the requested work. First, algorithm selection is spread across \texttt{Algorithms.cpp}, \texttt{Compressor.cpp}, \texttt{main.cpp}, the editor and validation, with algorithm-specific conditionals and metadata fields. Second, disk representation and GPU runtime representation are implicitly identical for most codecs (except zlib-inflated dense/symbol payloads), making it difficult to use compact offline codecs such as lifting wavelets or tensor trains behind a GPU-friendly runtime. Third, there is no mixed per-region codec hierarchy: each asset uses one global representation. The new architecture addresses these with a codec interface and registry, explicit disk/runtime/validation representations, FLDD evaluator types 8--13 (types 1--7 preserved), an optional typed \texttt{CDEC} metadata section, and an adaptive octree whose nodes select and store different codecs.
+
+The reference grid is used both for fitting and for GPU validation, so all new codecs integrate with the same \texttt{CompressedAsset}, validation metrics, LOD selection/activation, rendering, querying, compare/benchmark/JSON reporting and serialization. The existing \texttt{.sdfc} parser tolerates unknown optional sections and older minor versions; the new format bumps the minor version to v1.5 while preserving v1.1--v1.4 loading.
+
+\section{Proposed Codecs and Identifiers}
+The six requested new codeck families are registered under the existing CLI conventions, together with the adaptive meta-codec:
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Identifier & Enum & FLDD type & Representation \\
+\midrule
+\texttt{predictive} & 10 & 8 & causal block prediction + quantized residual streams \\
+\texttt{block\_transform} & 11 & 9 & sparse 3D DCT / Haar / lifting block transform \\
+\texttt{gpu\_texture} & 12 & 10 & BC4 SNORM/UNORM 2D-slice blocks, direct shader decode \\
+\texttt{lifting\_wavelet} & 13 & 11 & multilevel CDF 5/3 or 9/7 lifting on blocks \\
+\texttt{symbol} & 9 (existing) & 7 & learned shared SDF symbol dictionary (already implemented) \\
+\texttt{tensor\_train} & 14 & 12 & per-block TT-SVD with adaptive ranks and direct/cache runtime \\
+\texttt{adaptive} & 15 & 13 & mixed-codec octree with per-region selection and global DP \\
+\bottomrule
+\end{tabular}
+\end{center}
+Evaluator types 8--12 are block/grid codecs whose compact disk payloads are decoded by a deterministic loader/runtime preparer into either direct GPU payloads or a measured FP16 cache grid. Type 10 (BC4) and type 12 (tensor train direct mode) include direct shader decoding without a dense cache. Type 13 (adaptive) dispatches per octree node to an expressive local codec family (analytical, hybrid residual, parent-predicted recursive, predictive, block transform, BC4 texture, lifting wavelet, symbol dictionary, tensor train and direct fallback).
+
+\section{Mathematical Foundations}
+\subsection{Vector transform predictor}
+A 3D grid block of samples $S(i,j,k)$ is encoded in causal raster order. With reconstructed neighbours $\bar S$, predictors include:
+\begin{align}
+ \text{first-order:}\quad & \hat S(i,j,k)=\bar S(i-1,j,k)\ \text{(or next available causal neighbour)},\\
+ \text{linear:}\quad & \hat S(i,j,k)=a_x\bar S(i-1,j,k)+a_y\bar S(i,j-1,k)+a_z\bar S(i,j,k-1),\\
+ \text{gradient:}\quad & \hat S(i,j,k)=\bar S_{x-1}+\bar S_{y-1}-\bar S_{x-1,y-1}\ \text{(bilinear/3D extrapolation)},\\
+ \text{second-order:}\quad & \hat S(i,j,k)=\tfrac{1}{m}\sum_{\text{avail axes}} 2\bar S_{\text{prev}}-\bar S_{\text{prev},2}.
+\end{align}
+Weights $(a_x,a_y,a_z)$ are fitted by regularized least squares on the block and quantized to signed bytes so encoder and decoder use identical values. The causal residual is $r=S-\hat S$. Per-block bias $b$ and adaptive step $\Delta$ give $q=\operatorname{round}((r-b)/\Delta)$, with reconstruction $\tilde r=q\Delta+b$. Quantized values use two's-complement bit packing at 8, 10, 12, 16 or 24 bits. A block predictor selection evaluates each predictor by weighted reconstruction distortion plus bit cost and stores the winning predictor id; adaptive block scale selects $\Delta$ from the residual range, and optional zero-run/sparse coding plus zlib deflate map long zero runs to compact tokens. Progressive layers separate a coarse residual stream (coarse steps at lower bit depth) from a fine correction stream; both decoder chains use only previously reconstructed values, guaranteeing zero drift.
+
+\subsection{Block-adaptive transform}
+A block tensor $S\in\mathbb{R}^{B\times B\times B}$ ($B\in\{4,8,16\}$) is transformed by a separable orthonormal or lifting transform:
+\begin{equation}
+ C_{k_xk_yk_z}=\sum_{i,j,k} S_{ijk}\,\phi_{k_x}(i)\phi_{k_y}(j)\phi_{k_z}(k),
+\end{equation}
+with 3D DCT-II ($\phi_k(n)=\alpha_k\cos(\pi(2n+1)k/(2B))$), normalized 3D Haar/WHT, or a separable CDF lifting transform. A configurable frequency quantization matrix multiplies per-coefficient steps $\Delta_k=\Delta_0\,\omega_k$. Coeffcients are selected by surface-aware distortion
+\begin{equation}
+ E=\sum_i w_i(S_i-\hat S_i)^2,\qquad
+ w_i=1+\lambda_{\mathrm{surf}}\exp(-|S_i|/\beta)+\lambda_{\mathrm{curv}}\cdot \mathrm{curvature}_i + \lambda_{\mathrm{thin}}\cdot\mathrm{thin}_i ,
+\end{equation}
+where weights are bounded so far-field errors are not hidden; the full validation separately measures volume and surface errors. Per block the encoder evaluates candidate sparsity counts (top-$K$ importance) and chooses by a weighted objective of weighted error, maximum error, storage bytes and evaluation cost. Selected coefficient positions are stored as sorted 16-bit indices and values are packed with per-block scale. Orthogonal transforms allow accumulating coefficient layers: reconstruction at layer $L$ sums the most important prefix of coefficients. Three progressive layers (base, refinement 1, refinement 2) are supported.
+
+\subsection{Hardware-compressed BC4}
+A 3D grid is organized as 2D $4\times4$ BC4 blocks per $z$-slice. Each block stores two 8-bit endpoints $(r_0,r_1)$ and sixteen 3-bit interpolation indices. The decoder reconstructs each texel using the standard BC4 palette (eight palette values for BC4 UNORM/SNORM). Because signed SDF values and zero-crossing accuracy matter, a global affine map $v'=\mathrm{clamp}((v-\text{offset})/\text{scale},0,1)$ (UNORM) or signed scaling (SNORM) is stored in the header, and block endpoints are chosen by least-squares enumeration over candidate endpoint pairs followed by index assignment. Encoding evaluates the decoded field with the exact shader-compatible decoder; if BC4 would violate the selected preset or device format support is absent, the compressor records capability and falls back to the alternate supported BC4 variant or an existing-safe codec. The runtime uses a buffer-backed direct BC4 decoder guaranteeing exact signed/evaluation consistency; Vulkan format features for BC4 UNORM/SNORM are queried for capability reporting and selection. This avoids relying on hardware filtering for a mathematically safe distance estimator; the buffer block layout is the hardware BC4 block layout and can be uploaded to a compatible BC4 image.
+
+\subsection{Lifting wavelets}
+One-dimensional CDF 5/3 lifting for an even-length signal splits even/odd samples:
+\begin{align}
+ d_i &= s_{2i+1}-\tfrac12(s_{2i}+s_{2i+2}),\\
+ s'_i&= s_{2i}+\tfrac14(d_{i-1}+d_i),
+\end{align}
+with symmetric boundary extension; the inverse applies the inverse update then predict. CDF 9/7 uses the standard four lifting constants ($\alpha=-1.586134342$, $\beta=-0.05298011854$, $\gamma=0.8829110762$, $\delta=0.4435068522$) with scaling $K=1.230174105$. A separable 3D $B^3$ block wavelet applies lifting along $x$, $y$, $z$ recursively to the low-pass subband for levels $1..\log_2 B$. The forward/inverse pair is tested for exact reconstruction before quantization. Significant coefficients are selected by scale-adaptive magnitude thresholds weighted by surface proximity/gradient/curvature, quantized with per-block/per-scale steps, and organized into progressive layers. Boundary handling supports symmetric and periodic extension; block size, threshold, level count and quantization bits are configurable. Unlike the existing global Haar/WHT \texttt{wavelet}, this codec uses biorthogonal lifting filters, independent blocks, boundary extension and surface-aware sparse selection.
+
+\subsection{Symbol dictionary (existing, retained)}
+The existing \texttt{symbol} implementation already performs deterministic multi-scale normalized $4^3$ patch extraction, zero-plane centering, rotation-invariant descriptors, farthest-first plus adaptive $k$-means discovery, block ($4^3$ lattice) and sparse $3^3$ tensor-cosine dictionary families, signed-permutation/quaternion/offset/amplitude transforms, sparse $4^3$ DCT-II progressive residual layers, local block/polynomial/root fallbacks, usage-based pruning/merging/reordering, bounded leaf reassignment and raw/zlib disk modes. The new work adds the \texttt{--dictionary-size} alias and registers it in the codec registry and 16-algorithm comparison. No duplicated symbol implementation is introduced. Its metrics on the bunny ($650.9$~KB core, $12.58\times$ vs FP32, surface RMS 0.001540) remain part of the comparison baseline.
+
+\subsection{Tensor train / low-rank fields}
+For a block of samples $T(i,j,k)\in\mathbb{R}^{B\times B\times B}$, TT-SVD gives
+\begin{equation}
+ T(i,j,k)\approx \sum_{a=1}^{r_1}\sum_{b=1}^{r_2} G_1(i,a)\,G_2(a,j,b)\,G_3(b,k),
+\end{equation}
+where ranks are selected adaptively per block from singular-value energy: $r_1,r_2\le \min(R,B)$ (with $r_2\le R$), truncated when discarded singular-value energy is below tolerance or storage/error Pareto cost improves. Small matrices are decomposed by deterministic one-sided/symmetric Jacobi SVD/eigen decomposition, avoiding external libraries. Cores are quantized (8/16-bit per-core scale) and stored in a packed block pool with rank metadata. Progressive LODs use nested rank caps (e.g., ranks $1\to R/2\to R$) stored/derived per layer. The direct GPU evaluator computes one TT sample by bounded core contraction; at a world point the 8 surrounding grid corners are evaluated and trilinearly interpolated. An optional cache runtime mode reconstructs packed FP16 grids for each LOD and samples them with the existing trilinear pattern; both modes are measured.
+
+\section{CPU Implementation Strategies}
+All codecs share the reference-grid extraction already present in \texttt{GpuReference} and reuseValidation/Compressor stages rather than rebuilding them. A new modular codec layer consists of:
+\begin{itemize}[leftmargin=1.2em]
+ \item \texttt{Codec.hpp}: \texttt{ICodec} interface (identifier, capabilities, configuration, compress, build disk payload, validate payload, prepare runtime representation, CPU reconstruction, statistics, LOD support) plus \texttt{CodecContext} (reference grid, config, device format capabilities, spectral/symmetry/expression info), \texttt{CodecRegistry} with listing, lookup, validation, capability reporting and builder/loader dispatch.
+ \item \texttt{BlockCodecs.cpp/.hpp}: deterministic block encoders/decoders for predictive, block transform, BC4, lifting wavelet and tensor train, shared bit-packing/quantization/block-grid helpers and runtime cache builders.
+ \item \texttt{AdaptiveBuilder.cpp/.hpp}: per-region candidate fitting, pairwise Pareto frontiers, shared dictionary training/matching, global octree DP, dictionary-cost accounting, FLDD type-13 disk/runtime preparation and CPU evaluator.
+ \item \texttt{AdaptiveRuntime.cpp} (or shared helpers): deterministic disk-to-runtime expansion for cached codecs, adaptive node decode helpers used by validation, editor and tests.
+\end{itemize}
+Existing algorithms are registered as legacy adapters in the same registry, so CLI parsing, names, descriptions, evaluator types, compare listing and validation consult one source of truth; existing identifiers and custom behavior are preserved. New builders are deterministic (fixed iteration order, stable tie-breaking by index, no random seeds) and respect node/memory/time/candidate budgets with explicit status codes. Typed disk payloads for block codecs use 32-bit words with fixed header/descriptor layout documented in \texttt{docs/FORMAT.md}; all offsets and counts are validated for overflow, alignment and range on load.
+
+\section{GPU Runtime Representation and Evaluation}
+The runtime separates \emph{disk representation}, \emph{GPU runtime representation}, and \emph{validation representation}:
+\begin{itemize}[leftmargin=1.2em]
+ \item \textbf{Predictive (type 8):} compact disk blocks (descriptors + bit-packed/RLE residual streams) are decoded deterministically at compression/load time into FP16 cache grids per progressive layer; the GPU evaluator performs trilinear lookup in the selected layer. Runtime memory is reported separately (the cache cost). A direct block decoder is implemented on CPU and verified to agree with the cache; the optional cache is the measured runtime strategy.
+ \item \textbf{Block transform (type 9):} compact sparse coefficient disk payload; runtime uses per-LOD FP16 reconstructed cache grids for fast trilinear ray marching (the sparse disk stream remains compact; runtime memory is measured). The design explicitly allows a different GPU-friendly runtime representation.
+ \item \textbf{BC4 texture (type 10):} direct buffer-backed \texttt{bc4} block decoder in GLSL. For a grid point $(i,j,k)$ the shader locates its 4x4 slice block $(i/4,j/4,k)$, reads 2 words, decodes the palette index using the exact BC4 standard, applies the header affine transform, and trilinearly interpolates the 8 corners. No dense cache is used; runtime payload is approximately $1/8$ the FP32 grid. Device format support is queried with \texttt{vkGetPhysicalDeviceFormatProperties} for \texttt{VK\_FORMAT\_BC4\_UNORM\_BLOCK} and \texttt{VK\_FORMAT\_BC4\_SNORM\_BLOCK} and reported in metadata/info.
+ \item \textbf{Lifting wavelet (type 11):} sparse CDF lifting coefficient disk blocks decoded to per-layer FP16 cache grids at compression/load time; evaluator samples the cache layer selected by geometric LOD.
+ \item \textbf{Tensor train (type 12):} block TT cores. In \emph{direct} mode the shader performs bounded TT contraction at the 8 grid corners and trilinear interpolation; in \emph{cache} mode deterministic load-time expansion produces per-LOD FP16 caches. Both modes are selectable and measured.
+ \item \textbf{Adaptive (type 13):} mixed octree payload. The shader performs bounded iterative shared-stack traversal (no recursion) analogous to the symbol evaluator, applies smooth product-smoothstep spatial octant blending and forced-fine temporal LOD activation mixing, and dispatches per active node on its codec id: expression/hybrid/residual polynomial, parent-predicted recursive correction, local predictive/lifting lattice cache, sparse DCT/Haar coefficients, BC4 local blocks, dictionary symbol + DCT residual, or tensor-train cores. Ancestor chains are collected iteratively (depth bounded by 8) for parent-predicted corrections.
+\end{itemize}
+All evaluators are included in \texttt{common/field\_eval.glsl} and therefore in raymarch, field-query and all validation shaders. \texttt{gAlg[0]} dispatch uses new types; raymarch and field query pass the selected LOD cutoff for progressive grid codecs and adaptive/symbol trees. Shared memory stacks remain bounded; no shader recursion is used. Rust/C++ runtime buffers are validated with compile-time layout checks and existing byte-size accounting.
+
+\section{Quantization and Error Control}
+Every codec stores a separate empirical error summary (surface/volume RMS and max, gradient/normal statistics from GPU validation) and its own conservative bound metadata:
+\begin{itemize}[leftmargin=1.2em]
+ \item Predictive: quantized residual error bounded by $\Delta/2$ per sample plus propagation of causal prediction; the compressor reports an empirical maximum and a conservative interval bound based on accumulated Lipschitz/coefficient error; the FP16 cache adds half-precision quantization error $e_{1/2}$ tracked in the bound.
+ \item Block transform: orthogonal l2 reconstruction error satisfies Parseval; removed-coefficient residual energy plus quantization error $\sum_k (\Delta_k/2)^2$ yields a bound, with surface-weighted errors computed explicitly. The cache adds half quantization.
+ \item Lifting wavelet: biorthogonal synthesis norm bounds coefficient quantization error; conservative bound uses local synthesis norms plus omitted-detail L1 bound; empirical max is from reconstructed grid. Cache adds half quantization.
+ \item BC4: per-block endpoint/index reconstruction error can be evaluated exactly from the decoder; global max error and Lipschitz bound give a valid absolute field error $\epsilon$ used in safe stepping $d_{\mathrm{safe}}=\max(0,|S_{\mathrm{decoded}}|-\epsilon)/L$ when assumptions hold, otherwise conservative fallback.
+ \item Tensor train: TT approximation error is bounded by the sum of discarded singular values per unfolding plus core quantization error; empirical max plus this bound is stored; direct/cache runtime uses empirical fallback when needed.
+ \item Adaptive: each node model carries local empirical RMS/max error, a Lipschitz estimate computed from model derivatives and reference-grid Lipschitz, and (when valid) a Lipschitz+covering certified bound using the node half-size covering radius; flags distinguish certified vs empirical-only classifications. Accurate conservative bounds are kept separate from sampled empirical errors.
+\end{itemize}
+The validation pipeline continues to report volume RMS/max, surface displacement RMS/max, normal mean/max angular error, gradient deviation, IoU, connected components, thin-feature recall, sign mismatch and LOD transition safety. No sampled maximum is labelled a formal guarantee. Thresholds are never weakened; new codecs are judged against the same balanced thresholds and honest reports are emitted if a codec fails them.
+
+\section{LOD Integration}
+Geometric LOD remains the existing octree depth-cutoff activation with per-region screen-space error, hysteresis, distance fallback, manual LOD, transitions and overrides. New codecs provide progressive layers:
+\begin{itemize}[leftmargin=1.2em]
+ \item predictive: coarse layer + refinement layer(s), selectable by LOD cutoff;
+ \item block transform: base + first/second refinement coefficient layers;
+ \item lifting wavelet: selected coefficient layers / decomposition scales;
+ \item tensor train: rank refinement layers;
+ \item adaptive: root/coarse nodes used at LOD 0 and deeper octree children replacing them at finer LODs, with backward-filled depth cutoffs (e.g., 0,3,4,5,6) for monotone quality; recursive/hybrid child corrections use active ancestor chains;
+ \item symbol: existing residual layers and octree hierarchy.
+\end{itemize}
+Evaluation LOD remains independent: residual/term budgets truncate polynomial terms, sparse residuals, transform coefficient prefixes, TT ranks or local cache resolution for primary/secondary/reflection/refraction/shadow/collision/physics operations, while safe classification and conservative stepping are preserved. Per-region LOD overrides and debug views remain operational.
+
+\section{Adaptive Multi-Codec Architecture}
+The adaptive codec (\texttt{adaptive}, evaluator type 13) builds an absolute hierarchical octree. Each node has centre $c_n$, half-size $h_n$ and local coordinate $u=(p-c_n)/h_n$. Its per-node field model returns a world SDF estimate; the active deepest node at the selected geometric LOD defines the field with smooth octant blending near midplanes and temporal parent/fine blending at transition boundaries, matching the validated symbol transition approach. Codec families are:
+\begin{enumerate}[leftmargin=1.2em]
+ \item \textbf{analytical}: evaluate the global primitive expression graph discovered by the existing primitive stage (no per-node payload; available when expression exists).
+ \item \textbf{hybrid}: global expression $+ h_n\sum_{k\le10} c_k\phi_k(u)$ local quadratic polynomial correction (absolute model).
+ \item \textbf{recursive}: parent-predicted correction $M_n(p)=M_{\mathrm{parent}}(p)+h_n\sum c_k\phi_k(u)$ (root fits an absolute polynomial); shader applies ancestors iteratively.
+ \item \textbf{predictive}: 4x4x4 local normalized block encoded by predictive block coder; runtime uses 64-half local lattice.
+ \item \textbf{block\_transform}: sparse 4x4x4 DCT/Haar coefficients evaluated directly with cosine/Haar basis on GPU (or local cache); coefficient layers truncate by term budget.
+ \item \textbf{gpu\_texture}: four 4x4 BC4 blocks per 4x4x4 local lattice with per-node affine offset/scale; direct BC4 shader decode.
+ \item \textbf{lifting\_wavelet}: CDF 5/3 local block sparse coefficients; runtime local lattice cache after deterministic inverse lifting.
+ \item \textbf{symbol}: shared dictionary of normalized 4x4x4 SDF patches learned deterministically from reference cells, matched with signed-axis permutations/reflections and amplitude/bias plus optional sparse cosine residual; dictionary entries stored once and shared across regions.
+ \item \textbf{tensor\_train}: local 4x4x4 TT-SVD cores (ranks 1..R) evaluated directly by shader contraction; rank prefix gives evaluation-LOD truncation.
+ \item \textbf{direct fallback}: quantized 4x4x4 local lattice cache used when no compact model fits budgets/error constraints or time/budget is exhausted.
+\end{enumerate}
+Node descriptors record codec id, flags (certified class/error, parent-predicted, fallback, decision/reason code), payload offsets/counts, local Lipschitz, certified bound, empirical max/rms error, estimated GPU evaluation cost, storage bytes, candidate/Pareto counts, symbol/predictive/transform parameters and per-LOD bound arrays. A shared dict pool stores symbol entries; runtime and disk payloads are separated so compact disk streams expand to runtime caches where necessary.
+
+\section{Region-Level Algorithm Selection}
+For each candidate region a deterministic sample lattice (4x4x4 local nodes plus boundary/interior probes; reuse existing reference sampling) is collected along with field range, gradient distribution, curvature, surface proximity, zero crossings and boundary complexity; global spectral/symmetry/expression data are reused from the front-end rather than recomputed. Candidate generation is staged: (1) cheap statistical screening disables unlikely families (e.g., skip analytical if no expression, skip texture if format unsupported, skip symbol if dictionary absent); (2) candidate models are fitted; (3) each is evaluated on the node samples for empirical RMS/max, weighted surface error, normal/gradient probes, boundary discontinuity and classification; (4) actual serialized disk/memory bytes and evaluation cost are computed from the encoded payload; (5) shortlisted candidates form a Pareto frontier under
+\begin{equation}
+ J=\lambda_e E+\lambda_s S+\lambda_c C+\lambda_m M+\lambda_b B
+\end{equation}
+with $E$ combining geometry/normal boundary error, $S$ complete serialized storage (node descriptor + codec payload + amortized shared dictionary/pool share), $C$ GPU evaluation cost (estimated ops), $M$ runtime memory (cache/payload share) and $B$ boundary/transition penalty. Hard constraints filter candidates exceeding surface/normal error targets, node/memory budgets or invalid classification. The best feasible scalarized candidate (or deterministic error-cheapest fallback) is selected; selection reason code is stored. All candidate fits use only the reference field and deterministic algorithms; no rabbit-specific data or hardcoded geometry exist.
+
+\section{Global Rate--Distortion Optimization}
+Local leaf choices are not necessarily globally optimal. The adaptive builder performs bounded top-down tree construction (depth, node, candidate and time budgets) and a bottom-up hierarchy optimization: for each internal node with 8 children, compare the cost of keeping the node as a leaf with its best Pareto candidate versus the sum of optimized children costs plus refinement/split overhead, boundary penalties, LOD behavior and GPU traversal cost. A deterministic DP picks the lower-cost configuration; if budgets are exhausted it keeps the best valid bounded leaf and records a \texttt{budget\_limited} status/reason. Candidate evaluation budgets are deterministic and cap costly fits.
+
+Shared dictionary and shared tensor/metadata costs are handled explicitly. Symbol dictionary entries are trained/clustered from reference patches; during initial fitting, symbol candidate cost uses an amortized estimate. After node selection, actual usage counts are recomputed, unused entries are pruned and dictionary storage is charged to users as ``entry bytes / usage count''; one bounded reassignment pass re-evaluates nodes whose accounting changed (deterministic candidate order), and the final dictionary bytes are included in total adaptive payload size. The total optimizer objective and stored stats include descriptor/header/pool bytes, dictionary bytes, runtime cache/memory bytes and GPU eval cost; the final asset reports per-node selected codec, storage, error, bound, eval cost and reason. Pareto frontier counts and candidate evaluation counts are serialized for auditing.
+
+\section{\texttt{.sdfc} Format Changes and Compatibility}
+The container header/CRC32/section mechanism is unchanged; format version becomes v1.5 (major 1, minor 5) and older v1.1--v1.4 assets load without modification. New codecs store their disk payload in the existing typed \texttt{FLDD} section with a 16-word header (word 0 = evaluator type 8--13) followed by codec-specific descriptors and packed pools. Existing evaluator layouts 1--7 are untouched. A new optional typed section \texttt{CDEC} (tag \texttt{0x43444543}, version 1, explicit length) stores codec registry/version metadata, adaptive statistics (regions analyzed, candidates evaluated, selected codec counts, dictionary bytes, fallback percentage, optimization status/time), texture format capabilities and per-codec disk/runtime byte accounting. Old loaders skip the unknown optional \texttt{CDEC} section; new loaders accept absent \texttt{CDEC} for legacy assets. \texttt{META} layout is unchanged to preserve all previous compatibility and tail-stripping checks. Additional sections are not required: all codec payloads use typed layout inside \texttt{FLDD}; decoder descriptors carry all offsets/lengths with bounds, overflow and alignment validation. Runtime caches are not serialized on disk for cache-backed codecs; deterministic load-time decoding reproduces the exact runtime words from the compact disk payload. Corrupted/truncated headers, invalid offsets, non-finite steps/bounds, bad masks, unsupported format flags and CRC failures are rejected descriptively. \texttt{docs/FORMAT.md} documents every new header/descriptor/pool layout and \texttt{CDEC}.
+
+\section{GPU Memory and Performance Analysis}
+The new payloads are designed for predictable memory: predictive disk blocks use bit-packed residuals (roughly $Q/8$ bytes/sample + descriptors; at $Q=8$ about 2.1~MB for $128^3$ plus headers, smaller with RLE/zlib), with runtime FP16 cache per progressive layer ($2$ bytes/sample per layer, e.g., 4~MB per $128^3$ layer); block transform sparse coefficients/indices yield both smaller disk streams and cache layers; BC4 uses 8 bytes per 4x4 slice block ($1$~MB for $128^3$, no dense cache); lifting sparse blocks use quantized coefficients plus cache layers; tensor train block cores scale with $B r_1 + r_1 B r_2 + r_2 B$ per block and can use direct contraction (no grid cache) or cache; symbol remains its existing compact direct payload; adaptive has node descriptors (16 words/node), per-node runtime codec payloads, optional local lattice caches (32 words per cached node) and a shared dictionary pool, plus bounded octree traversal. The runtime never allocates unbounded per-frame resources; new buffers fit into existing \texttt{algBuf}, and optional cache payloads are prepared at load into the same persistent GPU storage buffer. Descriptor binding count and \texttt{RuntimeParams} are unchanged. Performance will be measured with GPU hardware timestamps at fixed resolution/camera/asset for compression time, disk/core size, runtime memory, ray-march time, average steps, codec evaluation cost, and cache decode cost, and direct vs cache tensor modes will be compared. No performance claims will be made without measured results.
+
+\section{Error Certification and Ray-Marching Safety}
+No new representation is assumed to be an exact SDF. Each codec reports its mathematical class: (1) exact grid interpolation of a reference grid (dense grids), (2) conservative distance estimator, (3) general implicit scalar field with valid Lipschitz bound (transforms, TT, neural-like approximations), or (4) empirical approximation. The ray marcher treats new evaluators through the existing conservative fallback mechanisms: empirical/finest fallback near hits, Lipschitz-aware stepping when bounds are usable, and bounded step capping. BC4 uses exact block-decoded error analysis and safe stepping only if a valid Lipschitz/error contract is available; otherwise it follows conservative empirical margins. Adaptive nodes store empirical error separate from a cautious Lipschitz+covering certified bound; conservative classification uses node sample extrema plus margins; smooth blending preserves continuity at representation boundaries. Zero-level-set preservation is prioritized in candidate error metrics (surface displacement, normal angle, boundary error, thin/curvature weighting); a smaller volume RMS with worse surface geometry does not automatically win. Validation still explicitly reports whether conservative bounds meet targets and never conflates empirical maxima with proofs.
+
+\section{Risks and Mitigation}
+\begin{itemize}[leftmargin=1.2em]
+ \item \emph{Runtime cache memory:} cache-backed codecs trade disk compression for 4~MB/layer FP16 grids; measured and reported separately; direct modes/smaller block caches evaluated for TT/BC4.
+ \item \emph{CPU fitting cost of adaptive:} many candidate fits per node could exceed budgets; mitigated by cheap screening, bounded candidate/Pareto fits, node/candidate/time budgets, deterministic fallback leaf, and reusing global spectral/symmetry/expression analyses. Determinism is preserved for deterministic budgets; time limits are safety bounds.
+ \item \emph{Dictionary cost}: shared symbols could appear cheap per node; mitigated by usage-driven pruning/remapping and a reassignment pass charging entry bytes/usage; total dictionary bytes always included in asset size.
+ \emph{Boundary discontinuities}: mixed codecs and block partitions can create seams; mitigated by smooth spatial/temporal blending in adaptive traversal, boundary-aware candidate errors, overlap/continuity checks and cross-depth continuity tests.
+ \item \emph{BC4 precision/sign safety}: endpoint resolution/zero crossing; mitigated by affine transform, exact decoder validation, error thresholds, format capability query and safe fallback; never assume hardware filtering preserves SDF.
+ \item \emph{Format compatibility}: new payloads/caches could break old assets or tests; mitigated by preserving existing evaluator/header layouts, keeping META unchanged, adding optional typed CDEC only, validating all new ranges and testing v1.1--v1.4 plus malformed payloads.
+ \item \emph{Shader complexity/compile time}: separate modular evaluators and bounded loops; shared cache helper and no recursion; watch RADV pipeline compile cost; keep loops statically bounded.
+ \item \emph{Compression quality}: fixed small ranks/blocks may miss high-curvature detail; adaptive subdivides and fallback/direct nodes handle difficult regions; standalone codecs expose block size, rank, threshold, precision and layer controls.
+\end{itemize}
+
+\section{Implementation Phases}
+\begin{enumerate}[leftmargin=1.2em]
+ \item Audit repository (completed in this report) and define codec interface, registry, disk/runtime layouts, format v1.5/CDEC.
+ \item Register existing algorithms and implement \texttt{CodecRegistry} + CLI/config fields for all new identifiers and options.
+ \item Implement predictive codec (block predictor variants, quantization, RLE/zlib, progressive layers, cache runtime, loader/validator/tests).
+ \item Implement block transform codec (DCT/Haar/lifting transforms, quantization matrix, sparse selection, progressive layers, cache runtime, tests).
+ \item Implement gpu\_texture codec (Vulkan BC4 capability query, BC4 UNORM/SNORM encoder/decoder, direct shader evaluator, fallback, tests).
+ \item Implement lifting\_wavelet codec (CDF5/3, CDF9/7, boundary modes, sparse layers, cache runtime, tests).
+ \item Integrate existing symbol codec fully into registry/CLI aliases/16-algorithm comparison without altering its payload; verify tests.
+ \item Implement tensor\_train codec (TT-SVD, adaptive rank, quantization, direct and cache runtime evaluation, tests).
+ \item Implement adaptive builder/runtime (octree, candidates, Pareto selection, shared dictionary, global DP/dictionary accounting, mixed traversal/shader, bounded budgets, tests).
+ \item Integrate validation/error classification, LOD selection, debug modes 36--41, editor panels/inspector, compare/benchmark/JSON, docs and LaTeX technical/design reports; run full benchmark and test suite.
+\end{enumerate}
+
+\section{Benchmark and Validation Strategy}
+All 16 algorithms are compared on identical reference data/samples/camera/resolution/settings via extended \texttt{sdfc compare}: sizes (total file, core, codec metadata, dictionary, residual, transform, tensor, texture, block descriptor), compression time, peak memory, ratios vs FP32 grid, separate disk vs runtime memory; volume/surface/normal/gradient/topology/thin/zero-crossing metrics; GPU memory, field/ray time, average/worst steps, estimated codec cost/traffic; per-LOD payload/error/runtime/transition metrics; adaptive region/candidate/codec counts, candidate time, dictionary bytes, fallback percentage, and comparison against each best single global codec. Automated tests cover mathematical unit properties for every codec (forward/inverse, encoder/decoder consistency, quantization, sparse decoding, progressive layers, block independence, boundaries), CPU/GPU reconstruction agreement within tolerance, load/save round-trip, GPU validation/render/selftest for each codec, synthetic fields (sphere, rounded box, capsule, torus, disconnected, thin slab, high curvature, repeated, smooth organic, noisy, far-field), adaptive candidate/Pareto/DP/dictionary accounting/mixed codecs/boundary continuity/determinism/budget fallback, editor/compare/debug integration, malformed payload rejection and v1.1--v1.4 backward compatibility. Existing regression checks and thresholds remain intact and must all pass.
+
+\begin{thebibliography}{99}
+\bibitem{ahmed1974} N. Ahmed, T. Natarajan and K. R. Rao, ``Discrete Cosine Transform,'' \emph{IEEE Trans. Computers}, C-23(1), 90--93, 1974.
+\bibitem{haar1910} A. Haar, ``Zur Theorie der orthogonalen Funktionensysteme,'' \emph{Mathematische Annalen}, 69, 331--371, 1910.
+\bibitem{wallace1992} G. K. Wallace, ``The JPEG Still Picture Compression Standard,'' \emph{IEEE Trans. Consumer Electronics}, 38(1), 1992.
+\bibitem{cdf1992} A. Cohen, I. Daubechies and J.-C. Feauveau, ``Biorthogonal bases of compactly supported wavelets,'' \emph{Comm. Pure Appl. Math.}, 45, 485--560, 1992.
+\bibitem{sweldens1998} W. Sweldens, ``The Lifting Scheme: A Construction of Second Generation Wavelets,'' \emph{SIAM J. Math. Anal.}, 29(2), 511--546, 1998.
+\bibitem{msbc} Microsoft, ``BC4 Format (Direct3D 11 Graphics),'' Microsoft Learn documentation, accessed 2026.
+\bibitem{oseledets2011} I. V. Oseledets, ``Tensor-Train Decomposition,'' \emph{SIAM J. Sci. Comput.}, 33(5), 2295--2317, 2011.
+\bibitem{lbg1980} Y. Linde, A. Buzo and R. M. Gray, ``An Algorithm for Vector Quantizer Design,'' \emph{IEEE Trans. Communications}, 28(1), 84--95, 1980.
+\bibitem{oseledets2011b} I. V. Oseledets and E. E. Tyrtyshnikov, ``Breaking the Curse of Dimensionality, or How to Use SVD in Many Dimensions,'' \emph{SIAM J. Sci. Comput.}, 31(5), 3744--3759, 2009.
+\bibitem{dukeshort} Z. Duda, ``Asymmetric Numeral Systems,'' 2013; F. Giesen, ``ryg\_rans,'' public-domain entropy coding notes.
+\bibitem{mescheder2019} L. Mescheder et al., ``Occupancy Networks: Learning 3D Reconstruction in Function Space,'' CVPR 2019.
+\bibitem{park2019} J. J. Park et al., ``DeepSDF: Learning Continuous Signed Distance Functions for Shape Representation,'' CVPR 2019.
+\bibitem{takikawa2021} T. Takikawa et al., ``Neural Geometric Level of Detail: Real-time Rendering with Implicit 3D Shapes,'' CVPR 2021.
+\bibitem{takikawa2022} T. Takikawa et al., ``Variable Rate Neural Compression for SDFs,'' arXiv/NeurIPS, 2022--2023 (survey context).
+\bibitem{wolberg1990} G. Wolberg, \emph{Digital Image Warping}, IEEE Computer Society Press, 1990 (vector quantization and JPEG background).
+\bibitem{ibarra2003} L. Ibarra et al., ``Out-of-Core Compression and Decompression of Large n-Dimensional Scalar Fields,'' IEEE Visualization, 2003.
+\end{thebibliography}
+
+\end{document}

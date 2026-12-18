@@ -43,15 +43,15 @@ $(OBJ)/%.o: %.cpp
 
 $(BUILD)/shaders/%.spv: shaders/%.comp $(SHADER_DEPS)
 	@mkdir -p $(dir $@)
-	glslc -Ishaders -O --target-env=vulkan1.2 $< -o $@
+	glslc -Ishaders -O0 --target-env=vulkan1.2 $< -o $@
 
 $(BUILD)/shaders/%.spv: shaders/%.vert $(SHADER_DEPS)
 	@mkdir -p $(dir $@)
-	glslc -Ishaders -O --target-env=vulkan1.2 $< -o $@
+	glslc -Ishaders -O0 --target-env=vulkan1.2 $< -o $@
 
 $(BUILD)/shaders/%.spv: shaders/%.frag $(SHADER_DEPS)
 	@mkdir -p $(dir $@)
-	glslc -Ishaders -O --target-env=vulkan1.2 $< -o $@
+	glslc -Ishaders -O0 --target-env=vulkan1.2 $< -o $@
 
 
 $(OBJ)/tests/%.o: tests/%.cpp

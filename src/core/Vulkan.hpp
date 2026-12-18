@@ -38,6 +38,10 @@ struct VulkanContext {
     bool hasSurface = false;
     bool hasTimestamps = false;
     float timestampPeriodNs = 0.0f;
+    // Device format capability query for GPU texture codecs (BC4).
+    bool bc4UnormBlock = false, bc4SnormBlock = false;
+    bool bc4UnormSampled = false, bc4SnormSampled = false;
+    bool bc4UnormFiltered = false, bc4SnormFiltered = false;
     std::string deviceName;
     std::string shaderDir = "build/shaders";
     bool validation = false;

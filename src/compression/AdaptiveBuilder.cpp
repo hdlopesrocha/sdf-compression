@@ -1,0 +1,2577 @@
+#include "AdaptiveBuilder.hpp"
+#include "BlockCodecs.hpp"
+#include "RecursiveBuilder.hpp"
+#include "Serialization.hpp"
+#include "../core/Util.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <numeric>
+#include <unordered_map>
+#include <cctype>
+#include <cstdlib>
+
+namespace sdfc {
+
+namespace {
+static constexpr int kAN = 4;          // local sample lattice 4x4x4
+static constexpr int kACount = 64;
+static constexpr int kADescWords = 16;
+
+static uint32_t afbits(float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; }
+static float aubits(uint32_t u) { float f; std::memcpy(&f, &u, 4); return f; }
+
+struct BasisData {
+    double polyB[64][10];
+    double polyPinv[10][64];
+    double cosB[4][4];
+    double cosInv[4][4];
+    bool ready = false;
+    BasisData() { init(); }
+    void init() {
+        // Node sample coordinates u = -1 + 2*i/3 for i=0..3.
+        auto ucoord = [](int i) { return -1.0 + (2.0 * i) / 3.0; };
+        int idx = 0;
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x, ++idx) {
+            double ux = ucoord(x), uy = ucoord(y), uz = ucoord(z);
+            double b[10] = {1.0, ux, uy, uz, ux*ux, ux*uy, ux*uz, uy*uy, uy*uz, uz*uz};
+            for (int k = 0; k < 10; ++k) polyB[idx][k] = b[k];
+        }
+        // Normal matrix A = B^T B (10x10), inverse via Gauss-Jordan.
+        double A[10][20];
+        for (int i = 0; i < 10; ++i) {
+            for (int j = 0; j < 10; ++j) {
+                double s = 0; for (int r = 0; r < 64; ++r) s += polyB[r][i] * polyB[r][j];
+                A[i][j] = s;
+            }
+            for (int j = 0; j < 10; ++j) A[i][10 + j] = (i == j) ? 1.0 : 0.0;
+        }
+        for (int col = 0; col < 10; ++col) {
+            int piv = col;
+            for (int r = col + 1; r < 10; ++r) if (std::fabs(A[r][col]) > std::fabs(A[piv][col])) piv = r;
+            if (piv != col) for (int c = 0; c < 20; ++c) std::swap(A[piv][c], A[col][c]);
+            double d = A[col][col];
+            if (std::fabs(d) < 1e-14) d = 1e-14;
+            for (int c = 0; c < 20; ++c) A[col][c] /= d;
+            for (int r = 0; r < 10; ++r) if (r != col) {
+                double f = A[r][col];
+                for (int c = 0; c < 20; ++c) A[r][c] -= f * A[col][c];
+            }
+        }
+        // pinv = A^{-1} * B^T
+        for (int k = 0; k < 10; ++k) for (int r = 0; r < 64; ++r) {
+            double s = 0; for (int j = 0; j < 10; ++j) s += A[k][10 + j] * polyB[r][j];
+            polyPinv[k][r] = s;
+        }
+        // Continuous cosine basis for block transform: cos(k*pi*(u+1)/2), k=0..3.
+        const double pi = 3.14159265358979323846;
+        for (int i = 0; i < 4; ++i) {
+            double th = pi * (ucoord(i) + 1.0) * 0.5;
+            for (int k = 0; k < 4; ++k) cosB[i][k] = std::cos(th * k);
+        }
+        // Invert 4x4 cosB.
+        double C[4][8];
+        for (int i = 0; i < 4; ++i) { for (int j = 0; j < 4; ++j) C[i][j] = cosB[i][j]; for (int j = 0; j < 4; ++j) C[i][4 + j] = (i == j) ? 1.0 : 0.0; }
+        for (int col = 0; col < 4; ++col) {
+            int piv = col;
+            for (int r = col + 1; r < 4; ++r) if (std::fabs(C[r][col]) > std::fabs(C[piv][col])) piv = r;
+            if (piv != col) for (int c = 0; c < 8; ++c) std::swap(C[piv][c], C[col][c]);
+            double d = C[col][col]; if (std::fabs(d) < 1e-14) d = 1e-14;
+            for (int c = 0; c < 8; ++c) C[col][c] /= d;
+            for (int r = 0; r < 4; ++r) if (r != col) { double f = C[r][col]; for (int c = 0; c < 8; ++c) C[r][c] -= f * C[col][c]; }
+        }
+        for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j) cosInv[i][j] = C[i][4 + j];
+        ready = true;
+    }
+};
+static const BasisData& basisData() { static BasisData b; return b; }
+
+static inline int lcIndex(int x, int y, int z) { return x + 4 * (y + 4 * z); }
+static inline float uCoord(int i) { return -1.0f + (2.0f * (float)i) / 3.0f; }
+static inline float polyEval10(const float c[10], float x, float y, float z, int limit = 10) {
+    float v = 0.0f;
+    int n = std::clamp(limit, 1, 10);
+    for (int k = 0; k < n; ++k) {
+        float cv = c[k];
+        switch (k) {
+            case 0: v += cv; break;
+            case 1: v += cv * x; break;
+            case 2: v += cv * y; break;
+            case 3: v += cv * z; break;
+            case 4: v += cv * x * x; break;
+            case 5: v += cv * x * y; break;
+            case 6: v += cv * x * z; break;
+            case 7: v += cv * y * y; break;
+            case 8: v += cv * y * z; break;
+            default: v += cv * z * z; break;
+        }
+    }
+    return v;
+}
+static void polyFit(const float samples[64], float coeffOut[10]) {
+    const BasisData& bd = basisData();
+    for (int k = 0; k < 10; ++k) {
+        double s = 0.0;
+        for (int r = 0; r < 64; ++r) s += bd.polyPinv[k][r] * (double)samples[r];
+        coeffOut[k] = (float)s;
+    }
+}
+static void transformCosForward(const float in[64], float out[64]) {
+    const BasisData& bd = basisData();
+    double a[64], t[64];
+    for (int i = 0; i < 64; ++i) a[i] = in[i];
+    auto applyAxis = [&](int axis) {
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int base[4]; double v[4];
+            for (int i = 0; i < 4; ++i) {
+                int xx = x, yy = y, zz = z;
+                if (axis == 0) xx = i; else if (axis == 1) yy = i; else zz = i;
+                base[i] = lcIndex(xx, yy, zz);
+                v[i] = a[base[i]];
+            }
+            double o[4] = {0,0,0,0};
+            for (int k = 0; k < 4; ++k) for (int i = 0; i < 4; ++i) o[k] += bd.cosInv[k][i] * v[i];
+            for (int i = 0; i < 4; ++i) t[base[i]] = o[i];
+        }
+        for (int i = 0; i < 64; ++i) a[i] = t[i];
+    };
+    applyAxis(0); applyAxis(1); applyAxis(2);
+    for (int i = 0; i < 64; ++i) out[i] = (float)a[i];
+}
+static void transformCosInverse(const float coeff[64], float out[64]) {
+    const BasisData& bd = basisData();
+    double a[64], t[64];
+    for (int i = 0; i < 64; ++i) a[i] = coeff[i];
+    auto applyAxis = [&](int axis) {
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int base[4]; double v[4];
+            for (int i = 0; i < 4; ++i) {
+                int xx = x, yy = y, zz = z;
+                if (axis == 0) xx = i; else if (axis == 1) yy = i; else zz = i;
+                base[i] = lcIndex(xx, yy, zz);
+                v[i] = a[base[i]];
+            }
+            double o[4] = {0,0,0,0};
+            for (int i = 0; i < 4; ++i) for (int k = 0; k < 4; ++k) o[i] += bd.cosB[i][k] * v[k];
+            for (int i = 0; i < 4; ++i) t[base[i]] = o[i];
+        }
+        for (int i = 0; i < 64; ++i) a[i] = t[i];
+    };
+    applyAxis(0); applyAxis(1); applyAxis(2);
+    for (int i = 0; i < 64; ++i) out[i] = (float)a[i];
+}
+static void lift3DForward(const float in[64], float out[64], int waveletId, bool periodic) {
+    std::vector<float> a(in, in + 64), line(4);
+    auto applyAxis = [&](int axis) {
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int base[4];
+            for (int i = 0; i < 4; ++i) {
+                int xx = x, yy = y, zz = z;
+                if (axis == 0) xx = i; else if (axis == 1) yy = i; else zz = i;
+                base[i] = lcIndex(xx, yy, zz);
+                line[(size_t)i] = a[base[i]];
+            }
+            if (waveletId == 0) liftingForward1D(line, 0, periodic);
+            else if (waveletId == 1) liftingForward1D(line, 1, periodic);
+            else liftingForward1D(line, 2, periodic);
+            for (int i = 0; i < 4; ++i) a[base[i]] = line[(size_t)i];
+        }
+    };
+    applyAxis(0); applyAxis(1); applyAxis(2);
+    for (int i = 0; i < 64; ++i) out[i] = a[i];
+}
+static void lift3DInverse(const float in[64], float out[64], int waveletId, bool periodic) {
+    std::vector<float> a(in, in + 64), line(4);
+    auto applyAxis = [&](int axis) {
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int base[4];
+            for (int i = 0; i < 4; ++i) {
+                int xx = x, yy = y, zz = z;
+                if (axis == 0) xx = i; else if (axis == 1) yy = i; else zz = i;
+                base[i] = lcIndex(xx, yy, zz);
+                line[(size_t)i] = a[base[i]];
+            }
+            if (waveletId == 0) liftingInverse1D(line, 0, periodic);
+            else if (waveletId == 1) liftingInverse1D(line, 1, periodic);
+            else liftingInverse1D(line, 2, periodic);
+            for (int i = 0; i < 4; ++i) a[base[i]] = line[(size_t)i];
+        }
+    };
+    applyAxis(2); applyAxis(1); applyAxis(0);
+    for (int i = 0; i < 64; ++i) out[i] = a[i];
+}
+
+// Transform local coordinate and lattice index with signed axis permutation (48 transforms).
+static Vec3 transformLocalVec(Vec3 u, int transformId) {
+    int permId = std::clamp(transformId / 8, 0, 5);
+    int signs = transformId % 8;
+    Vec3 p;
+    switch (permId) {
+        case 0: p = {u.x, u.y, u.z}; break;
+        case 1: p = {u.x, u.z, u.y}; break;
+        case 2: p = {u.y, u.x, u.z}; break;
+        case 3: p = {u.y, u.z, u.x}; break;
+        case 4: p = {u.z, u.x, u.y}; break;
+        default: p = {u.z, u.y, u.x}; break;
+    }
+    if (signs & 1) p.x = -p.x;
+    if (signs & 2) p.y = -p.y;
+    if (signs & 4) p.z = -p.z;
+    return p;
+}
+static int transformLatticeIndex(int x, int y, int z, int transformId) {
+    Vec3 u{uCoord(x), uCoord(y), uCoord(z)};
+    Vec3 v = transformLocalVec(u, transformId);
+    auto idxOf = [](float c) { return std::clamp((int)std::lround((c + 1.0f) * 1.5f), 0, 3); };
+    return lcIndex(idxOf(v.x), idxOf(v.y), idxOf(v.z));
+}
+
+struct AdaptiveDictionary {
+    int D = 0;
+    std::vector<std::array<float, 64>> entries;
+    // trans[d * 48 + t][sample] = entry[d][ transform mapping of sample ] (T applied to u)
+    std::vector<std::array<float, 64>> trans;
+};
+
+static void trainAdaptiveDictionary(CodecContext& ctx, int maxDict, AdaptiveDictionary& dict, int& patchCount) {
+    int maxPatches = 384;
+    std::vector<std::array<float, 64>> patches;
+    float halfRoot = (ctx.gridMax.x - ctx.gridMin.x) * 0.5f;
+    Vec3 rootCenter = (ctx.gridMin + ctx.gridMax) * 0.5f;
+    auto addPatch = [&](Vec3 center, float half) {
+        if ((int)patches.size() >= maxPatches) return;
+        std::array<float, 64> patch{};
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            Vec3 p = center + Vec3{uCoord(x), uCoord(y), uCoord(z)} * half;
+            float s = ctx.sampleGrid(p);
+            patch[(size_t)lcIndex(x, y, z)] = s / std::max(half, 1e-6f);
+        }
+        patches.push_back(patch);
+    };
+    // Deterministic multi-scale surface-aware patch extraction (matching local octree scales).
+    for (int depth = 1; depth <= 4 && (int)patches.size() < maxPatches; ++depth) {
+        int n = 1 << depth;
+        float half = halfRoot / (float)n;
+        int stride = std::max(1, n / 8);
+        for (int cz = 0; cz < n && (int)patches.size() < maxPatches; cz += stride)
+        for (int cy = 0; cy < n && (int)patches.size() < maxPatches; cy += stride)
+        for (int cx = 0; cx < n && (int)patches.size() < maxPatches; cx += stride) {
+            Vec3 center = rootCenter + Vec3{((cx + 0.5f) / (float)n - 0.5f) * 2.0f,
+                                            ((cy + 0.5f) / (float)n - 0.5f) * 2.0f,
+                                            ((cz + 0.5f) / (float)n - 0.5f) * 2.0f} * halfRoot;
+            float centerVal = std::fabs(ctx.sampleGrid(center));
+            if (centerVal > half * 2.2f) continue;
+            addPatch(center, half);
+        }
+    }
+    if (patches.empty()) {
+        // Constant far-field patch fallback.
+        std::array<float, 64> p{}; p.fill(ctx.sampleGrid(Vec3{0,0,0})); patches.push_back(p);
+    }
+    patchCount = (int)patches.size();
+    int K = std::clamp(maxDict, 1, std::min((int)patches.size(), 64));
+    dict.D = K; dict.entries.assign((size_t)K, {});
+    // Farthest-first deterministic initialization.
+    int first = 0; float bestNorm = -1.0f;
+    for (int i = 0; i < (int)patches.size(); ++i) {
+        double n = 0; for (float v : patches[(size_t)i]) n += v * v;
+        if (n > bestNorm) { bestNorm = (float)n; first = i; }
+    }
+    std::vector<int> chosen; chosen.push_back(first);
+    dict.entries[0] = patches[(size_t)first];
+    std::vector<double> minDist((size_t)patches.size(), 1e30);
+    auto dist2 = [](const std::array<float,64>& a, const std::array<float,64>& b) {
+        double s = 0; for (int i = 0; i < 64; ++i) { double d = a[(size_t)i] - b[(size_t)i]; s += d * d; } return s;
+    };
+    for (int c = 1; c < K; ++c) {
+        int best = 0; double bd = -1.0;
+        for (int i = 0; i < (int)patches.size(); ++i) {
+            double d = dist2(patches[(size_t)i], dict.entries[(size_t)(c - 1)]);
+            if (d < minDist[(size_t)i]) minDist[(size_t)i] = d;
+            if (minDist[(size_t)i] > bd) { bd = minDist[(size_t)i]; best = i; }
+        }
+        chosen.push_back(best);
+        dict.entries[(size_t)c] = patches[(size_t)best];
+    }
+    // Lloyd iterations.
+    for (int it = 0; it < 6; ++it) {
+        std::vector<std::array<double,64>> sums((size_t)K);
+        std::vector<int> counts((size_t)K, 0);
+        for (const auto& p : patches) {
+            int best = 0; double bd = 1e30;
+            for (int k = 0; k < K; ++k) { double d = dist2(p, dict.entries[(size_t)k]); if (d < bd) { bd = d; best = k; } }
+            counts[(size_t)best]++;
+            for (int j = 0; j < 64; ++j) sums[(size_t)best][(size_t)j] += p[(size_t)j];
+        }
+        for (int k = 0; k < K; ++k) if (counts[(size_t)k] > 0) {
+            for (int j = 0; j < 64; ++j) dict.entries[(size_t)k][(size_t)j] = (float)(sums[(size_t)k][(size_t)j] / counts[(size_t)k]);
+        }
+    }
+    dict.trans.assign((size_t)K * 48, {});
+    for (int d = 0; d < K; ++d) for (int t = 0; t < 48; ++t) {
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int src = transformLatticeIndex(x, y, z, t);
+            dict.trans[(size_t)(d * 48 + t)][(size_t)lcIndex(x,y,z)] = dict.entries[(size_t)d][(size_t)src];
+        }
+    }
+}
+
+// Quantized model payload helpers.
+static int qBytesToWords(int count, int qbits) { return (count * qbits + 31) / 32; }
+static void packQuantWords(const std::vector<int32_t>& q, int qbits, std::vector<uint32_t>& wordsOut) {
+    wordsOut.clear();
+    BitWriter bw;
+    int maskBits = qbits >= 32 ? 0 : qbits;
+    for (int32_t v : q) {
+        if (qbits >= 32) bw.writeBits((uint32_t)v, 32);
+        else bw.writeBits((uint32_t)v & ((1u << maskBits) - 1u), maskBits);
+    }
+    appendBytesAsWords(wordsOut, bw.bytes);
+}
+static bool unpackQuantWords(const std::vector<uint32_t>& words, int wordOffset, int wordCount, int count, int qbits, std::vector<int32_t>& qOut) {
+    qOut.assign((size_t)count, 0);
+    if (wordCount <= 0) return count == 0;
+    if (wordOffset < 0 || wordOffset + wordCount > (int)words.size()) return false;
+    BitReader br;
+    br.data = reinterpret_cast<const uint8_t*>(words.data() + wordOffset);
+    br.sizeBytes = (size_t)wordCount * 4;
+    for (int i = 0; i < count && br.ok; ++i) {
+        uint32_t u = br.readBits(qbits);
+        if (qbits < 32 && (u & (1u << (qbits - 1)))) u |= ~((1u << qbits) - 1u);
+        qOut[(size_t)i] = (int32_t)u;
+    }
+    return br.ok;
+}
+
+// Local predictive block (4x4x4 normalized lattice) encoded into compact residual bytes.
+struct LocalPredictiveEncoded {
+    int predictor = 0;
+    int8_t wx = 0, wy = 0, wz = 0;
+    float anchor = 0.0f, step = 1.0f, bias = 0.0f;
+    int bits = 8;
+    float grid[64];
+    std::vector<uint32_t> payload;
+    float maxErr = 0.0f, rmsErr = 0.0f;
+};
+static bool encodeAdaptivePredictive(const float norm[64], int predictorForced, LocalPredictiveEncoded& best) {
+    int maxQ = 127; // fixed 8-bit local residual stream
+    bool any = false;
+    for (int p = 0; p < 4; ++p) {
+        if (predictorForced >= 0 && p != predictorForced) continue;
+        LocalPredictiveEncoded cand;
+        cand.predictor = p; cand.bits = 8;
+        cand.anchor = norm[0];
+        if (p == 1) fitLinearPredictorWeights(norm, 4, cand.wx, cand.wy, cand.wz);
+        // planning pass with original norm as proxy predictor grid
+        double sumT = 0.0; std::vector<float> proxy(norm, norm + 64);
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int idx = lcIndex(x, y, z);
+            float pred = predictivePredict(proxy.data(), 4, x, y, z, p, cand.wx, cand.wy, cand.wz, cand.anchor);
+            sumT += (double)norm[idx] - pred;
+        }
+        cand.bias = (float)(sumT / 64.0);
+        double maxAbs = 0.0;
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int idx = lcIndex(x, y, z);
+            float pred = predictivePredict(proxy.data(), 4, x, y, z, p, cand.wx, cand.wy, cand.wz, cand.anchor);
+            maxAbs = std::max(maxAbs, std::fabs((double)norm[idx] - pred - cand.bias));
+        }
+        cand.step = (float)std::max(maxAbs * 1.06 / (double)maxQ, 1e-6);
+        std::vector<int32_t> q(64, 0);
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            std::vector<float> grid(64, 0.0f);
+            bool clipped = false; double maxE = 0.0, sumSq = 0.0;
+            for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+                int idx = lcIndex(x, y, z);
+                float pred = predictivePredict(grid.data(), 4, x, y, z, p, cand.wx, cand.wy, cand.wz, cand.anchor);
+                double target = (double)norm[idx] - pred - cand.bias;
+                double qf = target / cand.step;
+                if (qf > maxQ || qf < -maxQ - 1) clipped = true;
+                int32_t qi = (int32_t)std::clamp((long long)std::llround(qf), -(long long)maxQ - 1, (long long)maxQ);
+                q[(size_t)idx] = qi;
+                grid[(size_t)idx] = (float)((double)pred + cand.bias + (double)qi * cand.step);
+                double e = (double)grid[(size_t)idx] - norm[idx];
+                maxE = std::max(maxE, std::fabs(e)); sumSq += e * e;
+            }
+            if (clipped && attempt < 2) { cand.step *= 1.6f; continue; }
+            for (int i = 0; i < 64; ++i) cand.grid[i] = grid[(size_t)i];
+            cand.maxErr = (float)maxE; cand.rmsErr = (float)std::sqrt(sumSq / 64.0);
+            break;
+        }
+        // Pack 8-bit signed residuals.
+        BitWriter bw;
+        for (int32_t v : q) bw.writeBits((uint32_t)v & 0xFFu, 8);
+        appendBytesAsWords(cand.payload, bw.bytes);
+        float score = cand.rmsErr + 0.2f * cand.maxErr;
+        if (!any || score < best.rmsErr + 0.2f * best.maxErr) { best = cand; any = true; }
+    }
+    return any;
+}
+static bool decodeAdaptivePredictive(const std::vector<uint32_t>& words, int wordOffset, int wordCount, int anchor, int step, int bias,
+                                     int predictor, int weights, float outGrid[64]) {
+    if (wordCount < 0 || wordOffset < 0 || wordOffset + wordCount > (int)words.size()) return false;
+    BitReader br;
+    br.data = reinterpret_cast<const uint8_t*>(words.data() + wordOffset);
+    br.sizeBytes = (size_t)wordCount * 4;
+    std::vector<int32_t> q(64, 0);
+    for (int i = 0; i < 64 && br.ok; ++i) {
+        uint32_t u = br.readBits(8);
+        if (u & 0x80u) u |= 0xFFFFFF00u;
+        q[(size_t)i] = (int32_t)u;
+    }
+    if (!br.ok) return false;
+    float anchorF = aubits((uint32_t)anchor), stepF = aubits((uint32_t)step), biasF = aubits((uint32_t)bias);
+    int8_t wx = (int8_t)(weights & 0xFFu), wy = (int8_t)((weights >> 8) & 0xFFu), wz = (int8_t)((weights >> 16) & 0xFFu);
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        int idx = lcIndex(x, y, z);
+        float pred = predictivePredict(outGrid, 4, x, y, z, predictor, wx, wy, wz, anchorF);
+        outGrid[idx] = pred + biasF + (float)q[(size_t)idx] * stepF;
+    }
+    return true;
+}
+
+// Adaptive model record.
+struct AdaptiveModel {
+    int codec = AdaptiveDirectFallback;
+    bool valid = false, hardValid = false, parentPred = false;
+    uint32_t flags = 0;
+    uint32_t descW3 = 0, descW4 = 0, descW5 = 0, descW12 = 0, descW14 = 0, descW15 = 0;
+    std::vector<uint32_t> payload; // compact disk payload words
+    int coeffCount = 0;
+    // CPU evaluation data (also used for parent prediction/classification/metrics).
+    float poly[10] = {0};
+    float lattice[64] = {0}; // normalized local field for cache/direct/BC4
+    std::vector<int> sparseIdx;
+    std::vector<float> sparseVals; // normalized coeffs
+    int symIndex = -1, transformId = 0;
+    float amp = 1.0f, bias = 0.0f;
+    int r1 = 0, r2 = 0;
+    std::vector<float> cores;
+    std::vector<uint32_t> bc4Blocks;
+    float bc4Offset = 0.0f, bc4Scale = 1.0f;
+    // Metrics / objective
+    float empMax = 0.0f, rms = 0.0f, weightedRms = 0.0f, weightedMax = 0.0f, boundaryError = 0.0f, normalErrDeg = 0.0f;
+    float localLip = 0.0f, certBound = 0.0f;
+    float evalCost = 0.0f;
+    uint64_t payloadDiskBytes = 0, payloadRuntimeBytes = 0;
+    float dictShareBytes = 0.0f;
+    int paretoCount = 0;
+    int candidateCount = 0;
+    double objective = 1e30;
+};
+
+static int runtimePayloadWordsForModel(const AdaptiveModel& m) {
+    switch (m.codec) {
+        case AdaptiveHybrid:
+        case AdaptiveRecursive: return qBytesToWords(10, 32) > 0 ? 10 : 10;
+        case AdaptivePredictive: return 32;
+        case AdaptiveBlockTransform: {
+            int K = m.coeffCount;
+            return (K + 1) / 2 + K;
+        }
+        case AdaptiveGpuTexture: return 8;
+        case AdaptiveLiftingWavelet: return 32;
+        case AdaptiveSymbol: {
+            int K = m.coeffCount;
+            return K > 0 ? (K + 1) / 2 + K : 0;
+        }
+        case AdaptiveTensorTrain: return (int)m.cores.size();
+        case AdaptiveDirectFallback: return 32;
+        default: return 0;
+    }
+}
+
+struct NodeBuild {
+    Vec3 center{};
+    float half = 0.0f;
+    int depth = 0, parent = -1, firstChild = -1;
+    bool expanded = false;
+    bool leaf = true;
+    bool budgetLimited = false, depthLimited = false;
+    std::vector<AdaptiveModel> candidates;
+    int bestIdx = -1;
+    float world[64] = {0};
+    float norm[64] = {0};
+    float refGrad[64][3] = {{0}};
+    float weights[64] = {0};
+    float minWorld = 1e30f, maxWorld = -1e30f;
+    float minAbs = 1e30f, maxAbs = 0.0f;
+    int candidateEvals = 0;
+    // DP state
+    int dpModelIdx = -1;
+    bool dpSplit = false;
+    struct DPState {
+        double rms = 0, maxErr = 0, storageDisk = 0, storageRuntime = 0, evalCost = 0, boundary = 0, objective = 1e30;
+    } dp;
+};
+
+} // namespace
+
+// Stub definitions for interface functions; full implementation follows below.
+bool validateAdaptiveConfig(const CompressionConfig& cfg, std::string* err) {
+    if (cfg.adaptiveQuantBits != 8 && cfg.adaptiveQuantBits != 16 && cfg.adaptiveQuantBits != 32) {
+        if (err) *err = "adaptive quantization bits must be 8, 16 or 32";
+        return false;
+    }
+    if (cfg.adaptiveMaxDepth < 0 || cfg.adaptiveMaxDepth > 8) { if (err) *err = "adaptive max depth must be in [0,8]"; return false; }
+    if (cfg.adaptiveMaxNodes < 1 || cfg.adaptiveMaxNodes > 200000) { if (err) *err = "adaptive max nodes must be in [1,200000]"; return false; }
+    if (cfg.adaptiveLods < 1 || cfg.adaptiveLods > kMaxLods) { if (err) *err = "adaptive LODs must be in [1,8]"; return false; }
+    if (cfg.adaptiveTensorRank < 1 || cfg.adaptiveTensorRank > 4) { if (err) *err = "adaptive tensor rank must be in [1,4] for 4^3 local regions"; return false; }
+    if (cfg.adaptiveDictionarySize < 0 || cfg.adaptiveDictionarySize > 64) { if (err) *err = "adaptive dictionary size must be in [0,64]"; return false; }
+    if (cfg.adaptiveWeightError < 0 || cfg.adaptiveWeightStorage < 0 || cfg.adaptiveWeightEval < 0 || cfg.adaptiveWeightMemory < 0 || cfg.adaptiveWeightBoundary < 0) {
+        if (err) *err = "adaptive objective weights must be non-negative"; return false;
+    }
+    std::string ce;
+    (void)parseAdaptiveCodecMask(cfg.adaptiveCodecs, &ce);
+    if (!ce.empty()) { if (err) *err = ce; return false; }
+    return true;
+}
+
+uint32_t parseAdaptiveCodecMask(const std::string& list, std::string* err) {
+    uint32_t mask = 0;
+    size_t start = 0;
+    auto trim = [](std::string s) {
+        size_t a = 0, b = s.size();
+        while (a < b && std::isspace((unsigned char)s[a])) a++;
+        while (b > a && std::isspace((unsigned char)s[b-1])) b--;
+        return s.substr(a, b - a);
+    };
+    auto lower = [](std::string s) {
+        std::string o; o.reserve(s.size());
+        for (char c : s) {
+            if (c == '-' || c == ' ' || c == '/') o.push_back('_');
+            else o.push_back((char)std::tolower((unsigned char)c));
+        }
+        return o;
+    };
+    if (list.empty() || lower(trim(list)) == "all") return (1u << AdaptiveCodecCount) - 1u;
+    while (start <= list.size()) {
+        size_t comma = list.find(',', start);
+        std::string item = lower(trim(list.substr(start, comma == std::string::npos ? std::string::npos : comma - start)));
+        if (!item.empty()) {
+            int id = -1;
+            if (item == "analytical" || item == "analytical_expression" || item == "expression") id = AdaptiveAnalytical;
+            else if (item == "hybrid" || item == "hybrid_residual") id = AdaptiveHybrid;
+            else if (item == "recursive" || item == "parent_predicted") id = AdaptiveRecursive;
+            else if (item == "predictive") id = AdaptivePredictive;
+            else if (item == "block_transform" || item == "blocktransform" || item == "transform" || item == "dct") id = AdaptiveBlockTransform;
+            else if (item == "gpu_texture" || item == "texture" || item == "bc4") id = AdaptiveGpuTexture;
+            else if (item == "lifting_wavelet" || item == "lifting" || item == "wavelet" || item == "cdf53") id = AdaptiveLiftingWavelet;
+            else if (item == "symbol" || item == "symbols" || item == "dictionary") id = AdaptiveSymbol;
+            else if (item == "tensor_train" || item == "tensor" || item == "tt" || item == "lowrank") id = AdaptiveTensorTrain;
+            else if (item == "direct" || item == "direct_fallback" || item == "fallback" || item == "local") id = AdaptiveDirectFallback;
+            else { if (err) *err = "unknown adaptive codec '" + item + "'"; return 0; }
+            mask |= (1u << id);
+        }
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    if (mask == 0) { if (err) *err = "adaptive codec list is empty"; return 0; }
+    return mask;
+}
+
+bool adaptiveCodecEnabled(const CompressionConfig& cfg, AdaptiveCodecId id) {
+    std::string e;
+    uint32_t mask = parseAdaptiveCodecMask(cfg.adaptiveCodecs, &e);
+    return (mask & (1u << id)) != 0u;
+}
+
+const char* adaptiveCodecDisplayName(int codecId) {
+    switch (codecId) {
+        case AdaptiveAnalytical: return "analytical";
+        case AdaptiveHybrid: return "hybrid";
+        case AdaptiveRecursive: return "recursive";
+        case AdaptivePredictive: return "predictive";
+        case AdaptiveBlockTransform: return "block_transform";
+        case AdaptiveGpuTexture: return "gpu_texture";
+        case AdaptiveLiftingWavelet: return "lifting_wavelet";
+        case AdaptiveSymbol: return "symbol";
+        case AdaptiveTensorTrain: return "tensor_train";
+        case AdaptiveDirectFallback: return "direct_fallback";
+        default: return "unknown";
+    }
+}
+
+
+namespace {
+
+struct BuildContext {
+    CodecContext* cc = nullptr;
+    const CompressionConfig* cfg = nullptr;
+    const Expression* expr = nullptr;
+    const AdaptiveDictionary* dict = nullptr;
+    float Lref = 1.0f;
+    float dictEntryBytes = 128.0f;
+    int qbits = 16;
+    const std::vector<NodeBuild>* nodes = nullptr;
+};
+
+static float latticeLipNorm(const float lat[64]) {
+    float maxD[3] = {0,0,0};
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        int i = lcIndex(x,y,z);
+        if (x < 3) maxD[0] = std::max(maxD[0], std::fabs(lat[lcIndex(x+1,y,z)] - lat[i]));
+        if (y < 3) maxD[1] = std::max(maxD[1], std::fabs(lat[lcIndex(x,y+1,z)] - lat[i]));
+        if (z < 3) maxD[2] = std::max(maxD[2], std::fabs(lat[lcIndex(x,y,z+1)] - lat[i]));
+    }
+    return 1.5f * (maxD[0] + maxD[1] + maxD[2]);
+}
+
+static float trilinearLattice(const float lat[64], Vec3 u) {
+    float gx = clampf((u.x + 1.0f) * 1.5f, 0.0f, 3.0f);
+    float gy = clampf((u.y + 1.0f) * 1.5f, 0.0f, 3.0f);
+    float gz = clampf((u.z + 1.0f) * 1.5f, 0.0f, 3.0f);
+    int x0 = std::min((int)std::floor(gx), 2), y0 = std::min((int)std::floor(gy), 2), z0 = std::min((int)std::floor(gz), 2);
+    float fx = gx - x0, fy = gy - y0, fz = gz - z0;
+    float c000 = lat[lcIndex(x0,y0,z0)], c100 = lat[lcIndex(x0+1,y0,z0)];
+    float c010 = lat[lcIndex(x0,y0+1,z0)], c110 = lat[lcIndex(x0+1,y0+1,z0)];
+    float c001 = lat[lcIndex(x0,y0,z0+1)], c101 = lat[lcIndex(x0+1,y0,z0+1)];
+    float c011 = lat[lcIndex(x0,y0+1,z0+1)], c111 = lat[lcIndex(x0+1,y0+1,z0+1)];
+    float c00 = c000 + (c100-c000)*fx, c10 = c010 + (c110-c010)*fx;
+    float c01 = c001 + (c101-c001)*fx, c11 = c011 + (c111-c011)*fx;
+    return (c00 + (c10-c00)*fy) * (1.0f - fz) + (c01 + (c11-c01)*fy) * fz;
+}
+
+static float evalLatticeNormalized(const float lat[64], Vec3 p, Vec3 center, float half) {
+    Vec3 u = (p - center) / std::max(half, 1e-8f);
+    return trilinearLattice(lat, u);
+}
+
+static void computeRefWorld(const CodecContext& cc, Vec3 center, float half, float world[64]) {
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        Vec3 p = center + Vec3{uCoord(x), uCoord(y), uCoord(z)} * half;
+        world[lcIndex(x,y,z)] = cc.sampleGrid(p);
+    }
+}
+
+static void computeLatticeGradients(const float vals[64], float half, float grads[64][3]) {
+    float hstep = std::max(half * (2.0f / 3.0f), 1e-8f);
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        int i = lcIndex(x,y,z);
+        auto diff = [&](int axis) -> float {
+            int c[3] = {x,y,z};
+            int a[3] = {x,y,z}, b[3] = {x,y,z};
+            if (c[axis] > 0 && c[axis] < 3) {
+                a[axis]--; b[axis]++;
+                return (vals[lcIndex(b[0],b[1],b[2])] - vals[lcIndex(a[0],a[1],a[2])]) / (2.0f * hstep);
+            } else if (c[axis] == 0) {
+                b[axis] = 1;
+                return (vals[lcIndex(b[0],b[1],b[2])] - vals[i]) / hstep;
+            } else {
+                a[axis] = 2;
+                return (vals[i] - vals[lcIndex(a[0],a[1],a[2])]) / hstep;
+            }
+        };
+        grads[i][0] = diff(0); grads[i][1] = diff(1); grads[i][2] = diff(2);
+    }
+}
+
+static void prepareNodeSamples(const CodecContext& cc, const CompressionConfig& cfg, Vec3 center, float half, NodeBuild& node) {
+    node.center = center; node.half = half;
+    computeRefWorld(cc, center, half, node.world);
+    float grads[64][3];
+    computeLatticeGradients(node.world, half, grads);
+    node.minWorld = 1e30f; node.maxWorld = -1e30f; node.minAbs = 1e30f; node.maxAbs = 0.0f;
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        int i = lcIndex(x,y,z);
+        node.norm[i] = node.world[i] / std::max(half, 1e-8f);
+        node.minWorld = std::min(node.minWorld, node.world[i]);
+        node.maxWorld = std::max(node.maxWorld, node.world[i]);
+        node.minAbs = std::min(node.minAbs, std::fabs(node.world[i]));
+        node.maxAbs = std::max(node.maxAbs, std::fabs(node.world[i]));
+        for (int k = 0; k < 3; ++k) node.refGrad[i][k] = grads[i][k];
+        float surfW = 1.0f + 2.0f * std::exp(-std::fabs(node.world[i]) / 0.04f);
+        // Curvature proxy from lattice Laplacian (normalized by cell spacing).
+        float lap = 0.0f; int cnt = 0;
+        for (int dz = -1; dz <= 1; dz += 2) { int zz = z + dz; if (zz >= 0 && zz < 4) { lap += node.world[lcIndex(x,y,zz)]; cnt++; } }
+        for (int dy = -1; dy <= 1; dy += 2) { int yy = y + dy; if (yy >= 0 && yy < 4) { lap += node.world[lcIndex(x,yy,z)]; cnt++; } }
+        for (int dx = -1; dx <= 1; dx += 2) { int xx = x + dx; if (xx >= 0 && xx < 4) { lap += node.world[lcIndex(xx,y,z)]; cnt++; } }
+        lap -= (float)cnt * node.world[i];
+        float hstep = std::max(half * (2.0f / 3.0f), 1e-6f);
+        float curv = std::fabs(lap) / (hstep * hstep);
+        surfW += 0.45f * std::clamp(curv * 0.15f, 0.0f, 1.0f);
+        node.weights[i] = std::min(surfW, 4.0f);
+    }
+    // Store reference gradients in node.refGrad (already assigned per sample).
+    (void)cfg;
+}
+
+static float polyLipBound(const float coeff[10]) {
+    static const float deriv[10] = {0,1,1,1,2,1,1,2,1,2};
+    float s = 0.0f;
+    for (int k = 0; k < 10; ++k) s += std::fabs(coeff[k]) * deriv[k];
+    return s;
+}
+static float blockTransformLipBound(const std::vector<int>& idx, const std::vector<float>& vals) {
+    const float halfPi = 1.57079632679f;
+    float s = 0.0f;
+    for (size_t j = 0; j < idx.size() && j < vals.size(); ++j) {
+        int ci = idx[j];
+        int kx = ci & 3, ky = (ci >> 2) & 3, kz = (ci >> 4) & 3;
+        s += std::fabs(vals[j]) * halfPi * (float)(kx + ky + kz);
+    }
+    return s;
+}
+
+static void updateModelObjective(AdaptiveModel& m, const CompressionConfig& cfg, float dictShare) {
+    m.dictShareBytes = dictShare;
+    double E = (double)m.weightedRms + 0.9 * (double)m.weightedMax + 0.15 * (double)m.rms + 0.15 * (double)m.empMax
+             + 0.20 * ((double)m.normalErrDeg / 90.0);
+    double diskBytes = 64.0 + (double)m.payloadDiskBytes + (double)dictShare;
+    double runtimeBytes = 64.0 + (double)m.payloadRuntimeBytes + (double)dictShare;
+    double J = cfg.adaptiveWeightError * E
+             + cfg.adaptiveWeightStorage * (diskBytes / 65536.0)
+             + cfg.adaptiveWeightMemory * (runtimeBytes / 65536.0)
+             + cfg.adaptiveWeightEval * ((double)m.evalCost / 100.0)
+             + cfg.adaptiveWeightBoundary * (double)m.boundaryError;
+    m.objective = std::isfinite(J) ? J : 1e30;
+}
+
+static float evalNodePathCpu(const std::vector<NodeBuild>& nodes, int idx, Vec3 p, BuildContext& bc, int terms);
+
+static float evalModelFormula(const AdaptiveModel& m, const NodeBuild& node, Vec3 p, BuildContext& bc) {
+    float half = std::max(node.half, 1e-8f);
+    Vec3 u = (p - node.center) / half;
+    switch (m.codec) {
+        case AdaptiveAnalytical:
+            return (bc.expr && !bc.expr->empty()) ? evalExpressionCpu(*bc.expr, p) : 0.0f;
+        case AdaptiveHybrid: {
+            float ev = (bc.expr && !bc.expr->empty()) ? evalExpressionCpu(*bc.expr, p) : 0.0f;
+            return ev + half * polyEval10(m.poly, u.x, u.y, u.z, 10);
+        }
+        case AdaptiveRecursive: {
+            float base = 0.0f;
+            if (m.parentPred && node.parent >= 0 && bc.nodes)
+                base = evalNodePathCpu(*bc.nodes, node.parent, p, bc, 2);
+            return base + half * polyEval10(m.poly, u.x, u.y, u.z, 10);
+        }
+        case AdaptiveBlockTransform: {
+            float cx[4], cy[4], cz[4];
+            const float halfPi = 1.57079632679f;
+            for (int k = 0; k < 4; ++k) {
+                cx[k] = std::cos(k * halfPi * (u.x + 1.0f));
+                cy[k] = std::cos(k * halfPi * (u.y + 1.0f));
+                cz[k] = std::cos(k * halfPi * (u.z + 1.0f));
+            }
+            float v = 0.0f;
+            for (size_t j = 0; j < m.sparseIdx.size() && j < m.sparseVals.size(); ++j) {
+                int ci = m.sparseIdx[j];
+                v += m.sparseVals[j] * cx[ci & 3] * cy[(ci >> 2) & 3] * cz[(ci >> 4) & 3];
+            }
+            return half * v;
+        }
+        case AdaptiveSymbol: {
+            float patVal = 0.0f;
+            if (bc.dict && m.symIndex >= 0 && m.symIndex < bc.dict->D) {
+                const auto& pat = bc.dict->trans[(size_t)(m.symIndex * 48 + std::clamp(m.transformId, 0, 47))];
+                patVal = m.amp * trilinearLattice(pat.data(), u) + m.bias;
+            }
+            if (!m.sparseIdx.empty()) {
+                float cx[4], cy[4], cz[4];
+                const float halfPi = 1.57079632679f;
+                for (int k = 0; k < 4; ++k) {
+                    cx[k] = std::cos(k * halfPi * (u.x + 1.0f));
+                    cy[k] = std::cos(k * halfPi * (u.y + 1.0f));
+                    cz[k] = std::cos(k * halfPi * (u.z + 1.0f));
+                }
+                for (size_t j = 0; j < m.sparseIdx.size() && j < m.sparseVals.size(); ++j) {
+                    int ci = m.sparseIdx[j];
+                    patVal += m.sparseVals[j] * cx[ci & 3] * cy[(ci >> 2) & 3] * cz[(ci >> 4) & 3];
+                }
+            }
+            return half * patVal;
+        }
+        default:
+            return half * trilinearLattice(m.lattice, u);
+    }
+}
+
+static void finalizeModelMetrics(AdaptiveModel& m, const float modelWorld[64], const NodeBuild& node, BuildContext& bc, bool keepGivenLip = false) {
+    double sumSq = 0, wSq = 0, wSum = 0;
+    float emax = 0.0f, wmax = 0.0f, bmax = 0.0f;
+    int metricCount = 0;
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        int i = lcIndex(x,y,z);
+        float e = modelWorld[i] - node.world[i];
+        float ae = std::fabs(e);
+        emax = std::max(emax, ae);
+        sumSq += (double)e * e;
+        float w = node.weights[i];
+        wSq += (double)w * (double)e * (double)e; wSum += w;
+        wmax = std::max(wmax, w * ae);
+        if (x == 0 || x == 3 || y == 0 || y == 3 || z == 0 || z == 3) bmax = std::max(bmax, ae);
+        metricCount++;
+    }
+    // Additional cell-center samples detect interpolation/aliasing error between the 4^3 fit
+    // points (critical for local lattice models and conservative subdivision decisions).
+    static const float uc[4] = {-0.75f, -0.25f, 0.25f, 0.75f};
+    if (bc.cc) {
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            Vec3 u{uc[x], uc[y], uc[z]};
+            Vec3 p = node.center + u * node.half;
+            float ref = bc.cc->sampleGrid(p);
+            float mv = evalModelFormula(m, node, p, bc);
+            float e = mv - ref;
+            float ae = std::fabs(e);
+            emax = std::max(emax, ae);
+            sumSq += (double)e * e;
+            float w = std::max(1.0f, trilinearLattice(node.weights, u));
+            wSq += (double)w * (double)e * (double)e; wSum += w;
+            wmax = std::max(wmax, w * ae);
+            metricCount++;
+        }
+    }
+    m.empMax = emax;
+    m.rms = (float)std::sqrt(sumSq / std::max(1, metricCount));
+    m.weightedRms = (float)std::sqrt(wSq / std::max(wSum, 1e-9));
+    m.weightedMax = wmax;
+    m.boundaryError = bmax;
+    // Approximate normal error from lattice gradients.
+    float mgrad[64][3];
+    computeLatticeGradients(modelWorld, node.half, mgrad);
+    double angSum = 0.0; int cnt = 0;
+    for (int i = 0; i < 64; ++i) {
+        float rl = std::sqrt(node.refGrad[i][0]*node.refGrad[i][0] + node.refGrad[i][1]*node.refGrad[i][1] + node.refGrad[i][2]*node.refGrad[i][2]);
+        float ml = std::sqrt(mgrad[i][0]*mgrad[i][0] + mgrad[i][1]*mgrad[i][1] + mgrad[i][2]*mgrad[i][2]);
+        if (rl > 0.35f && ml > 1e-6f) {
+            float d = (node.refGrad[i][0]*mgrad[i][0] + node.refGrad[i][1]*mgrad[i][1] + node.refGrad[i][2]*mgrad[i][2]) / (rl * ml);
+            d = clampf(d, -1.0f, 1.0f);
+            angSum += std::acos((double)d) * 57.29577951308232; cnt++;
+        }
+    }
+    m.normalErrDeg = cnt > 0 ? (float)(angSum / cnt) : 0.0f;
+    if (!keepGivenLip) {
+        float lip = 0.0f;
+        switch (m.codec) {
+            case AdaptiveAnalytical: lip = bc.Lref; break;
+            case AdaptiveHybrid: lip = bc.Lref + polyLipBound(m.poly); break;
+            case AdaptiveRecursive: lip = (m.parentPred ? bc.Lref : 0.0f) + polyLipBound(m.poly); break;
+            case AdaptiveBlockTransform: lip = blockTransformLipBound(m.sparseIdx, m.sparseVals); break;
+            case AdaptivePredictive:
+            case AdaptiveLiftingWavelet:
+            case AdaptiveGpuTexture:
+            case AdaptiveTensorTrain:
+            case AdaptiveDirectFallback: lip = latticeLipNorm(m.lattice); break;
+            case AdaptiveSymbol: lip = latticeLipNorm(m.lattice); break;
+            default: lip = bc.Lref; break;
+        }
+        m.localLip = std::max(lip, 0.0f);
+    }
+    float rCov = node.half * 0.57735026919f;
+    float qfloor = node.half * 0.002f + 1e-5f;
+    m.certBound = m.empMax + (bc.Lref + m.localLip) * rCov + qfloor;
+    if (!std::isfinite(m.certBound) || m.certBound < m.empMax) m.certBound = m.empMax;
+    m.valid = std::isfinite(m.empMax) && std::isfinite(m.certBound) && std::isfinite(m.objective);
+    m.hardValid = m.valid;
+    m.payloadDiskBytes = (uint64_t)m.payload.size() * 4;
+    m.payloadRuntimeBytes = (uint64_t)runtimePayloadWordsForModel(m) * 4;
+}
+
+// ---- Individual candidate builders ----
+static bool fitAnalyticalModel(BuildContext& bc, const NodeBuild& node, const float pts[64][3], AdaptiveModel& m) {
+    if (!bc.expr || bc.expr->empty()) return false;
+    m = AdaptiveModel();
+    m.codec = AdaptiveAnalytical; m.evalCost = std::min(80.0f, std::max(4.0f, bc.expr->estimatedEvalCost()));
+    float vals[64];
+    for (int i = 0; i < 64; ++i) vals[i] = evalExpressionCpu(*bc.expr, Vec3{pts[i][0], pts[i][1], pts[i][2]});
+    m.coeffCount = 0;
+    m.localLip = bc.Lref;
+    finalizeModelMetrics(m, vals, node, bc, true);
+    return m.valid;
+}
+
+static bool makePolyCandidate(BuildContext& bc, const NodeBuild& node, int codec, bool parentPred,
+                              const float* parentWorld, AdaptiveModel& m) {
+    const CompressionConfig& cfg = *bc.cfg;
+    int qbits = bc.qbits;
+    float targetNorm[64];
+    float baseWorld[64] = {0};
+    for (int i = 0; i < 64; ++i) {
+        if (codec == AdaptiveHybrid) {
+            Vec3 p{node.center + Vec3{uCoord(i % 4), uCoord((i / 4) % 4), uCoord(i / 16)} * node.half};
+            float ev = evalExpressionCpu(*bc.expr, p);
+            baseWorld[i] = ev;
+            targetNorm[i] = (node.world[i] - ev) / std::max(node.half, 1e-8f);
+        } else if (parentPred && parentWorld) {
+            baseWorld[i] = parentWorld[i];
+            targetNorm[i] = (node.world[i] - parentWorld[i]) / std::max(node.half, 1e-8f);
+        } else {
+            targetNorm[i] = node.norm[i];
+        }
+    }
+    float coeff[10]; polyFit(targetNorm, coeff);
+    float maxAbs = 0.0f; for (float c : coeff) maxAbs = std::max(maxAbs, std::fabs(c));
+    int maxQ = qbits >= 32 ? 0 : ((1 << (qbits - 1)) - 1);
+    float step = 1.0f;
+    std::vector<int32_t> q(10, 0);
+    float deq[10];
+    std::vector<uint32_t> payload;
+    if (qbits >= 32) {
+        for (int k = 0; k < 10; ++k) { deq[k] = coeff[k]; payload.push_back(afbits(coeff[k])); }
+        step = 1.0f;
+    } else {
+        step = std::max(maxAbs * 1.001f / (float)maxQ, 1e-7f);
+        for (int k = 0; k < 10; ++k) {
+            long long qi = std::llround((double)coeff[k] / (double)step);
+            qi = std::clamp(qi, -(long long)maxQ - 1, (long long)maxQ);
+            q[k] = (int32_t)qi;
+            deq[k] = (float)((double)qi * (double)step);
+        }
+        packQuantWords(q, qbits, payload);
+    }
+    float modelWorld[64];
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        int i = lcIndex(x,y,z);
+        float pv = polyEval10(deq, uCoord(x), uCoord(y), uCoord(z), 10);
+        modelWorld[i] = baseWorld[i] + node.half * pv;
+        m.lattice[i] = (modelWorld[i] - (codec == AdaptiveHybrid ? 0.0f : 0.0f)) / std::max(node.half, 1e-8f);
+    }
+    m.codec = codec; m.parentPred = parentPred;
+    m.payload = std::move(payload);
+    for (int k = 0; k < 10; ++k) m.poly[k] = deq[k];
+    m.descW4 = afbits(step);
+    m.coeffCount = 10;
+    m.evalCost = codec == AdaptiveHybrid ? 8.0f : (parentPred ? 10.0f : 6.0f);
+    if (codec == AdaptiveHybrid) m.localLip = bc.Lref + polyLipBound(deq);
+    else if (parentPred) m.localLip = bc.Lref + polyLipBound(deq);
+    else m.localLip = polyLipBound(deq);
+    finalizeModelMetrics(m, modelWorld, node, bc, true);
+    return m.valid;
+}
+
+static bool makePredictiveCandidate(BuildContext& bc, NodeBuild& node, AdaptiveModel& m) {
+    LocalPredictiveEncoded best;
+    if (!encodeAdaptivePredictive(node.norm, -1, best)) return false;
+    m = AdaptiveModel();
+    m.codec = AdaptivePredictive;
+    m.payload = best.payload;
+    m.coeffCount = 64;
+    m.descW3 = afbits(best.anchor);
+    m.descW4 = afbits(best.step);
+    m.descW5 = afbits(best.bias);
+    m.descW12 = (uint32_t)(best.predictor & 0xFF) | (8u << 8);
+    m.descW14 = (uint32_t)(uint8_t)best.wx | ((uint32_t)(uint8_t)best.wy << 8) | ((uint32_t)(uint8_t)best.wz << 16);
+    for (int i = 0; i < 64; ++i) m.lattice[i] = best.grid[i];
+    float modelWorld[64];
+    for (int i = 0; i < 64; ++i) modelWorld[i] = node.half * m.lattice[i];
+    m.evalCost = 12.0f;
+    finalizeModelMetrics(m, modelWorld, node, bc);
+    return m.valid;
+}
+
+static bool makeBlockTransformCandidate(BuildContext& bc, NodeBuild& node, AdaptiveModel& m) {
+    const CompressionConfig& cfg = *bc.cfg;
+    int qbits = bc.qbits;
+    float coeffs[64];
+    transformCosForward(node.norm, coeffs);
+    std::vector<int> order(64);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        if (std::fabs(coeffs[a]) != std::fabs(coeffs[b])) return std::fabs(coeffs[a]) > std::fabs(coeffs[b]);
+        return a < b;
+    });
+    int maxQ = qbits >= 32 ? 1 : ((1 << (qbits - 1)) - 1);
+    int bestK = 4; float bestScore = 1e30f; float bestStep = 1.0f;
+    std::vector<int> bestIdx; std::vector<float> bestVals; float bestNorm[64] = {0};
+    std::vector<int> kList;
+    for (int k : {4, 8, 16, 32, 64}) kList.push_back(std::min(k, 64));
+    for (int K : kList) {
+        float maxAbs = 0.0f;
+        for (int j = 0; j < K; ++j) maxAbs = std::max(maxAbs, std::fabs(coeffs[(size_t)order[(size_t)j]]));
+        float step = qbits >= 32 ? 1.0f : std::max(maxAbs * 1.001f / (float)maxQ, 1e-7f);
+        float sparse[64] = {0};
+        std::vector<int> idx; std::vector<float> vals; idx.reserve(K); vals.reserve(K);
+        for (int j = 0; j < K; ++j) {
+            int ci = order[(size_t)j];
+            float deq;
+            if (qbits >= 32) deq = coeffs[(size_t)ci];
+            else {
+                long long qi = std::llround((double)coeffs[(size_t)ci] / (double)step);
+                qi = std::clamp(qi, -(long long)maxQ - 1, (long long)maxQ);
+                deq = (float)((double)qi * (double)step);
+            }
+            sparse[ci] = deq; idx.push_back(ci); vals.push_back(deq);
+        }
+        float normRec[64]; transformCosInverse(sparse, normRec);
+        double sumSq = 0, wSq = 0, wSum = 0; float uMax = 0, wMax = 0;
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int i = lcIndex(x,y,z);
+            float e = normRec[i] - node.norm[i];
+            sumSq += (double)e * e; uMax = std::max(uMax, std::fabs(e));
+            float w = node.weights[i]; wSq += w * (double)e * (double)e; wSum += w; wMax = std::max(wMax, w * std::fabs(e));
+        }
+        float wrms = (float)std::sqrt(wSq / std::max(wSum, 1e-9));
+        float urms = (float)std::sqrt(sumSq / 64.0);
+        float bytes = (float)(((K + 1) / 2) * 4 + qBytesToWords(K, qbits) * 4);
+        float score = wrms + 0.9f * wMax + 0.15f * urms + 0.15f * uMax + 0.00002f * bytes;
+        if (score < bestScore) {
+            bestScore = score; bestK = K; bestStep = step;
+            bestIdx = idx; bestVals = vals;
+            for (int i = 0; i < 64; ++i) bestNorm[i] = normRec[i];
+        }
+    }
+    m = AdaptiveModel();
+    m.codec = AdaptiveBlockTransform;
+    m.coeffCount = bestK;
+    m.sparseIdx = bestIdx; m.sparseVals = bestVals;
+    for (int i = 0; i < 64; ++i) m.lattice[i] = bestNorm[i];
+    // Pack disk payload: indices (uint16) + quantized coeffs (bit-packed or raw float for 32-bit).
+    std::vector<uint32_t> idxWords((size_t)(bestK + 1) / 2, 0u);
+    for (int j = 0; j < bestK; ++j) {
+        uint32_t ci = (uint32_t)bestIdx[(size_t)j] & 0xFFFFu;
+        if ((j & 1) == 0) idxWords[(size_t)(j >> 1)] = ci; else idxWords[(size_t)(j >> 1)] |= (ci << 16);
+    }
+    appendWords(m.payload, idxWords);
+    if (qbits >= 32) {
+        for (float v : bestVals) m.payload.push_back(afbits(v));
+        bestStep = 1.0f;
+    } else {
+        BitWriter bw;
+        for (float v : bestVals) {
+            long long qi = std::clamp((long long)std::llround((double)v / (double)bestStep), -(long long)maxQ - 1, (long long)maxQ);
+            bw.writeBits((uint32_t)qi & ((1u << qbits) - 1u), qbits);
+        }
+        appendBytesAsWords(m.payload, bw.bytes);
+    }
+    m.descW4 = afbits(bestStep);
+    m.descW12 = (uint32_t)bestK;
+    float modelWorld[64];
+    for (int i = 0; i < 64; ++i) modelWorld[i] = node.half * m.lattice[i];
+    m.evalCost = 8.0f + 0.9f * (float)bestK;
+    finalizeModelMetrics(m, modelWorld, node, bc);
+    (void)cfg;
+    return m.valid;
+}
+
+static bool makeLiftingCandidate(BuildContext& bc, NodeBuild& node, AdaptiveModel& m) {
+    int qbits = bc.qbits;
+    float coeffs[64];
+    lift3DForward(node.norm, coeffs, 0, false);
+    std::vector<int> order(64);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        if (std::fabs(coeffs[a]) != std::fabs(coeffs[b])) return std::fabs(coeffs[a]) > std::fabs(coeffs[b]);
+        return a < b;
+    });
+    int maxQ = qbits >= 32 ? 1 : ((1 << (qbits - 1)) - 1);
+    int bestK = 4; float bestScore = 1e30f, bestStep = 1.0f;
+    std::vector<int> bestIdx; std::vector<float> bestVals; float bestNorm[64] = {0};
+    for (int K : {4, 8, 16, 32, 64}) {
+        float maxAbs = 0.0f;
+        for (int j = 0; j < K; ++j) maxAbs = std::max(maxAbs, std::fabs(coeffs[(size_t)order[(size_t)j]]));
+        float step = qbits >= 32 ? 1.0f : std::max(maxAbs * 1.001f / (float)maxQ, 1e-7f);
+        float sparse[64] = {0};
+        std::vector<int> idx; std::vector<float> vals;
+        for (int j = 0; j < K; ++j) {
+            int ci = order[(size_t)j]; float deq;
+            if (qbits >= 32) deq = coeffs[(size_t)ci];
+            else {
+                long long qi = std::llround((double)coeffs[(size_t)ci] / (double)step);
+                qi = std::clamp(qi, -(long long)maxQ - 1, (long long)maxQ);
+                deq = (float)((double)qi * (double)step);
+            }
+            sparse[ci] = deq; idx.push_back(ci); vals.push_back(deq);
+        }
+        float normRec[64]; lift3DInverse(sparse, normRec, 0, false);
+        double sumSq = 0, wSq = 0, wSum = 0; float uMax = 0, wMax = 0;
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int i = lcIndex(x,y,z);
+            float e = normRec[i] - node.norm[i];
+            sumSq += (double)e * e; uMax = std::max(uMax, std::fabs(e));
+            float w = node.weights[i]; wSq += w * (double)e * (double)e; wSum += w; wMax = std::max(wMax, w * std::fabs(e));
+        }
+        float wrms = (float)std::sqrt(wSq / std::max(wSum, 1e-9));
+        float urms = (float)std::sqrt(sumSq / 64.0);
+        float bytes = (float)(((K + 1) / 2) * 4 + qBytesToWords(K, qbits) * 4 + 128);
+        float score = wrms + 0.9f * wMax + 0.15f * urms + 0.15f * uMax + 0.00002f * bytes;
+        if (score < bestScore) {
+            bestScore = score; bestK = K; bestStep = step; bestIdx = idx; bestVals = vals;
+            for (int i = 0; i < 64; ++i) bestNorm[i] = normRec[i];
+        }
+    }
+    m = AdaptiveModel();
+    m.codec = AdaptiveLiftingWavelet; m.coeffCount = bestK;
+    for (int i = 0; i < 64; ++i) m.lattice[i] = bestNorm[i];
+    std::vector<uint32_t> idxWords((size_t)(bestK + 1) / 2, 0u);
+    for (int j = 0; j < bestK; ++j) {
+        uint32_t ci = (uint32_t)bestIdx[(size_t)j] & 0xFFFFu;
+        if ((j & 1) == 0) idxWords[(size_t)(j >> 1)] = ci; else idxWords[(size_t)(j >> 1)] |= (ci << 16);
+    }
+    appendWords(m.payload, idxWords);
+    if (qbits >= 32) { for (float v : bestVals) m.payload.push_back(afbits(v)); bestStep = 1.0f; }
+    else {
+        BitWriter bw;
+        for (float v : bestVals) {
+            long long qi = std::clamp((long long)std::llround((double)v / (double)bestStep), -(long long)maxQ - 1, (long long)maxQ);
+            bw.writeBits((uint32_t)qi & ((1u << qbits) - 1u), qbits);
+        }
+        appendBytesAsWords(m.payload, bw.bytes);
+    }
+    m.descW4 = afbits(bestStep);
+    m.descW12 = (uint32_t)bestK;
+    float modelWorld[64]; for (int i = 0; i < 64; ++i) modelWorld[i] = node.half * m.lattice[i];
+    m.evalCost = 12.0f;
+    finalizeModelMetrics(m, modelWorld, node, bc);
+    return m.valid;
+}
+
+static bool makeBC4Candidate(BuildContext& bc, NodeBuild& node, AdaptiveModel& m) {
+    float minV = 1e30f, maxV = -1e30f;
+    for (int i = 0; i < 64; ++i) { minV = std::min(minV, node.norm[i]); maxV = std::max(maxV, node.norm[i]); }
+    float offset = minV, range = maxV - minV;
+    if (range < 1e-8f) range = 1e-8f;
+    m = AdaptiveModel();
+    m.codec = AdaptiveGpuTexture; m.coeffCount = 64;
+    m.payload.assign(8, 0u);
+    for (int z = 0; z < 4; ++z) {
+        float texels[16];
+        for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int i = lcIndex(x,y,z);
+            texels[x + 4*y] = clampf((node.norm[i] - offset) / range, 0.0f, 1.0f);
+        }
+        uint8_t block[8]; float be = 0.0f;
+        bc4EncodeBlock(texels, 0, block, be);
+        m.payload[(size_t)(z * 2)] = (uint32_t)block[0] | ((uint32_t)block[1] << 8) | ((uint32_t)block[2] << 16) | ((uint32_t)block[3] << 24);
+        m.payload[(size_t)(z * 2 + 1)] = (uint32_t)block[4] | ((uint32_t)block[5] << 8) | ((uint32_t)block[6] << 16) | ((uint32_t)block[7] << 24);
+        float dec[16]; bc4DecodeBlock(block, 0, dec);
+        for (int y2 = 0; y2 < 4; ++y2) for (int x2 = 0; x2 < 4; ++x2) {
+            int i = lcIndex(x2,y2,z);
+            m.lattice[i] = offset + range * dec[x2 + 4*y2];
+        }
+    }
+    m.descW4 = afbits(offset); m.descW5 = afbits(range);
+    float modelWorld[64]; for (int i = 0; i < 64; ++i) modelWorld[i] = node.half * m.lattice[i];
+    m.evalCost = 8.0f;
+    finalizeModelMetrics(m, modelWorld, node, bc);
+    return m.valid;
+}
+
+static bool makeSymbolCandidate(BuildContext& bc, NodeBuild& node, AdaptiveModel& m) {
+    if (!bc.dict || bc.dict->D <= 0) return false;
+    const AdaptiveDictionary& dict = *bc.dict;
+    int bestD = -1, bestT = 0; float bestAmp = 0.0f, bestBias = 0.0f; double bestSSE = 1e30;
+    double sumY = 0, meanY = 0.0;
+    for (int i = 0; i < 64; ++i) sumY += node.norm[i];
+    meanY = sumY / 64.0;
+    for (int d = 0; d < dict.D; ++d) {
+        for (int t = 0; t < 48; ++t) {
+            const auto& vec = dict.trans[(size_t)(d * 48 + t)];
+            double sumX = 0; for (int i = 0; i < 64; ++i) sumX += vec[(size_t)i];
+            double meanX = sumX / 64.0;
+            double cov = 0, var = 0;
+            for (int i = 0; i < 64; ++i) {
+                double x = vec[(size_t)i] - meanX, y = node.norm[i] - meanY;
+                cov += x * y; var += x * x;
+            }
+            float amp, bias;
+            if (var > 1e-12) {
+                amp = (float)(cov / var);
+                if (amp < 0.0f) amp = 0.0f;
+                amp = std::clamp(amp, 0.0f, 8.0f);
+                bias = (float)(meanY - amp * meanX);
+            } else { amp = 0.0f; bias = (float)meanY; }
+            amp = std::round(amp * 2048.0f) / 2048.0f;
+            bias = std::round(bias * 2048.0f) / 2048.0f;
+            double sse = 0;
+            for (int i = 0; i < 64; ++i) { double e = amp * vec[(size_t)i] + bias - node.norm[i]; sse += e * e; }
+            if (sse < bestSSE) { bestSSE = sse; bestD = d; bestT = t; bestAmp = amp; bestBias = bias; }
+        }
+    }
+    if (bestD < 0) return false;
+    const auto& patVec = dict.trans[(size_t)(bestD * 48 + bestT)];
+    float patRec[64], residual[64];
+    for (int i = 0; i < 64; ++i) {
+        patRec[i] = bestAmp * patVec[(size_t)i] + bestBias;
+        residual[i] = node.norm[i] - patRec[i];
+    }
+    // Optional sparse continuous-cosine residual corrects the dictionary pattern without
+    // giving up shared dictionary amortization.
+    float allCoeffs[64];
+    transformCosForward(residual, allCoeffs);
+    std::vector<int> order(64);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        if (std::fabs(allCoeffs[a]) != std::fabs(allCoeffs[b])) return std::fabs(allCoeffs[a]) > std::fabs(allCoeffs[b]);
+        return a < b;
+    });
+    int qbits = bc.qbits;
+    int maxQ = qbits >= 32 ? 1 : ((1 << (qbits - 1)) - 1);
+    int bestK = 0; float bestStep = 1.0f; double bestScore = 1e30;
+    std::vector<int> bestIdx; std::vector<float> bestVals; float bestRec[64];
+    for (int i = 0; i < 64; ++i) bestRec[i] = patRec[i];
+    for (int K : {0, 4, 8, 16, 32, 64}) {
+        float maxAbs = 0.0f;
+        for (int j = 0; j < K; ++j) maxAbs = std::max(maxAbs, std::fabs(allCoeffs[(size_t)order[(size_t)j]]));
+        float step = qbits >= 32 ? 1.0f : std::max(maxAbs * 1.001f / (float)maxQ, 1e-7f);
+        float sparse[64] = {0};
+        std::vector<int> idx; std::vector<float> vals; idx.reserve((size_t)K); vals.reserve((size_t)K);
+        for (int j = 0; j < K; ++j) {
+            int ci = order[(size_t)j];
+            float deq;
+            if (qbits >= 32) deq = allCoeffs[(size_t)ci];
+            else {
+                long long qi = std::clamp((long long)std::llround((double)allCoeffs[(size_t)ci] / (double)step), -(long long)maxQ - 1, (long long)maxQ);
+                deq = (float)((double)qi * (double)step);
+            }
+            sparse[ci] = deq; idx.push_back(ci); vals.push_back(deq);
+        }
+        float normRec[64];
+        if (K > 0) transformCosInverse(sparse, normRec);
+        else for (int i = 0; i < 64; ++i) normRec[i] = 0.0f;
+        double sumSq = 0, wSq = 0, wSum = 0; float uMax = 0, wMax = 0;
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int i = lcIndex(x, y, z);
+            float total = patRec[i] + normRec[i];
+            float e = total - node.norm[i];
+            sumSq += (double)e * e; uMax = std::max(uMax, std::fabs(e));
+            float w = node.weights[i]; wSq += w * (double)e * (double)e; wSum += w; wMax = std::max(wMax, w * std::fabs(e));
+        }
+        float wrms = (float)std::sqrt(wSq / std::max(wSum, 1e-9));
+        float urms = (float)std::sqrt(sumSq / 64.0);
+        float bytes = K == 0 ? 0.0f : (float)(((K + 1) / 2) * 4 + qBytesToWords(K, qbits) * 4);
+        float score = wrms + 0.9f * wMax + 0.15f * urms + 0.15f * uMax + 0.00002f * bytes;
+        if (score < bestScore) {
+            bestScore = score; bestK = K; bestStep = step; bestIdx = idx; bestVals = vals;
+            for (int i = 0; i < 64; ++i) bestRec[i] = patRec[i] + normRec[i];
+        }
+    }
+    m = AdaptiveModel();
+    m.codec = AdaptiveSymbol;
+    m.coeffCount = bestK;
+    m.symIndex = bestD; m.transformId = bestT; m.amp = bestAmp; m.bias = bestBias;
+    m.descW3 = (uint32_t)bestD | ((uint32_t)bestT << 16);
+    m.descW4 = afbits(bestAmp); m.descW5 = afbits(bestBias);
+    m.descW12 = (uint32_t)bestK;
+    m.descW14 = afbits(bestK > 0 ? bestStep : 1.0f);
+    m.sparseIdx = bestIdx; m.sparseVals = bestVals;
+    for (int i = 0; i < 64; ++i) m.lattice[i] = bestRec[i];
+    if (bestK > 0) {
+        std::vector<uint32_t> idxWords((size_t)(bestK + 1) / 2, 0u);
+        for (int j = 0; j < bestK; ++j) {
+            uint32_t ci = (uint32_t)bestIdx[(size_t)j] & 0xFFFFu;
+            if ((j & 1) == 0) idxWords[(size_t)(j >> 1)] = ci; else idxWords[(size_t)(j >> 1)] |= (ci << 16);
+        }
+        appendWords(m.payload, idxWords);
+        if (qbits >= 32) {
+            for (float v : bestVals) m.payload.push_back(afbits(v));
+        } else {
+            BitWriter bw;
+            for (float v : bestVals) {
+                long long qi = (long long)std::llround((double)v / (double)bestStep);
+                qi = std::clamp(qi, -(long long)maxQ - 1, (long long)maxQ);
+                bw.writeBits((uint32_t)qi & ((1u << qbits) - 1u), qbits);
+            }
+            appendBytesAsWords(m.payload, bw.bytes);
+        }
+    }
+    float modelWorld[64];
+    for (int i = 0; i < 64; ++i) modelWorld[i] = node.half * m.lattice[i];
+    m.evalCost = 12.0f + 0.5f * (float)bestK;
+    finalizeModelMetrics(m, modelWorld, node, bc);
+    return m.valid;
+}
+
+static bool makeTTCandidate(BuildContext& bc, NodeBuild& node, AdaptiveModel& m) {
+    const CompressionConfig& cfg = *bc.cfg;
+    int qbits = bc.qbits;
+    int maxRank = std::clamp(cfg.adaptiveTensorRank, 1, 4);
+    std::vector<float> g1, g2, g3; int r1 = 1, r2 = 1;
+    if (!ttDecompose3D(std::vector<float>(node.norm, node.norm + 64), 4, maxRank, cfg.tensorRankTolerance, g1, g2, g3, r1, r2)) return false;
+    std::vector<float> all;
+    all.reserve(g1.size() + g2.size() + g3.size());
+    all.insert(all.end(), g1.begin(), g1.end());
+    all.insert(all.end(), g2.begin(), g2.end());
+    all.insert(all.end(), g3.begin(), g3.end());
+    float maxAbs = 0.0f; for (float v : all) maxAbs = std::max(maxAbs, std::fabs(v));
+    int maxQ = qbits >= 32 ? 1 : ((1 << (qbits - 1)) - 1);
+    float step = qbits >= 32 ? 1.0f : std::max(maxAbs * 1.001f / (float)maxQ, 1e-7f);
+    std::vector<uint32_t> payload;
+    std::vector<float> deq((size_t)all.size(), 0.0f);
+    if (qbits >= 32) {
+        for (size_t i = 0; i < all.size(); ++i) { deq[i] = all[i]; payload.push_back(afbits(all[i])); }
+        step = 1.0f;
+    } else {
+        std::vector<int32_t> q(all.size());
+        for (size_t i = 0; i < all.size(); ++i) {
+            long long qi = std::clamp((long long)std::llround((double)all[i] / (double)step), -(long long)maxQ - 1, (long long)maxQ);
+            q[i] = (int32_t)qi; deq[i] = (float)((double)qi * (double)step);
+        }
+        packQuantWords(q, qbits, payload);
+    }
+    m = AdaptiveModel();
+    m.codec = AdaptiveTensorTrain;
+    m.payload = payload; m.cores = deq; m.r1 = r1; m.r2 = r2; m.coeffCount = (int)all.size();
+    m.descW4 = afbits(step); m.descW12 = (uint32_t)r1 | ((uint32_t)r2 << 8);
+    // Slice dequantized cores for local lattice evaluation.
+    std::vector<float> dg1(deq.begin(), deq.begin() + g1.size());
+    std::vector<float> dg2(deq.begin() + g1.size(), deq.begin() + g1.size() + g2.size());
+    std::vector<float> dg3(deq.begin() + g1.size() + g2.size(), deq.end());
+    float modelWorld[64];
+    for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+        float v = ttEvalSample(dg1, dg2, dg3, 4, r1, r2, r1, r2, x, y, z);
+        int i = lcIndex(x,y,z);
+        m.lattice[i] = v; modelWorld[i] = node.half * v;
+    }
+    m.evalCost = 10.0f + 2.0f * (float)(r1 * r2);
+    finalizeModelMetrics(m, modelWorld, node, bc);
+    return m.valid;
+}
+
+static bool makeDirectCandidate(BuildContext& bc, NodeBuild& node, AdaptiveModel& m) {
+    float maxAbs = 0.0f; for (float v : node.norm) maxAbs = std::max(maxAbs, std::fabs(v));
+    float step = std::max(maxAbs * 1.001f / 127.0f, 1e-7f);
+    m = AdaptiveModel();
+    m.codec = AdaptiveDirectFallback; m.coeffCount = 64;
+    m.payload.assign(16, 0u);
+    int32_t q[64];
+    for (int i = 0; i < 64; ++i) {
+        q[i] = (int32_t)std::clamp((long long)std::llround((double)node.norm[i] / (double)step), -127LL, 127LL);
+        m.payload[(size_t)(i >> 2)] |= (((uint32_t)q[i] & 0xFFu) << ((i & 3) * 8));
+        m.lattice[i] = (float)q[i] * step;
+    }
+    m.descW4 = afbits(step); m.descW12 = 0;
+    float modelWorld[64]; for (int i = 0; i < 64; ++i) modelWorld[i] = node.half * m.lattice[i];
+    m.evalCost = 8.0f;
+    finalizeModelMetrics(m, modelWorld, node, bc);
+    return m.valid;
+}
+
+} // namespace
+
+namespace {
+
+static float evalModelAbsoluteCpu(const AdaptiveModel& m, const NodeBuild& node, Vec3 p, BuildContext& bc, int terms) {
+    float h = std::max(node.half, 1e-8f);
+    Vec3 u = (p - node.center) / h;
+    switch (m.codec) {
+        case AdaptiveAnalytical:
+            return (bc.expr && !bc.expr->empty()) ? evalExpressionCpu(*bc.expr, p) : 0.0f;
+        case AdaptiveHybrid: {
+            float ev = (bc.expr && !bc.expr->empty()) ? evalExpressionCpu(*bc.expr, p) : 0.0f;
+            int lim = terms <= 0 ? 1 : (terms == 1 ? 4 : 10);
+            return ev + h * polyEval10(m.poly, u.x, u.y, u.z, lim);
+        }
+        case AdaptiveRecursive: {
+            if (m.parentPred) return 0.0f;
+            int lim = terms <= 0 ? 1 : (terms == 1 ? 4 : 10);
+            return h * polyEval10(m.poly, u.x, u.y, u.z, lim);
+        }
+        case AdaptiveBlockTransform: {
+            float cx[4], cy[4], cz[4];
+            const float halfPi = 1.57079632679f;
+            for (int k = 0; k < 4; ++k) {
+                cx[k] = std::cos(k * halfPi * (u.x + 1.0f));
+                cy[k] = std::cos(k * halfPi * (u.y + 1.0f));
+                cz[k] = std::cos(k * halfPi * (u.z + 1.0f));
+            }
+            int active = (int)m.sparseIdx.size();
+            int lim = terms <= 0 ? std::max(1, active / 4) : (terms == 1 ? std::max(1, (3 * active) / 4) : active);
+            float v = 0.0f;
+            for (int j = 0; j < active && j < lim; ++j) {
+                int ci = m.sparseIdx[(size_t)j];
+                v += m.sparseVals[(size_t)j] * cx[ci & 3] * cy[(ci >> 2) & 3] * cz[(ci >> 4) & 3];
+            }
+            return h * v;
+        }
+        default:
+            return h * trilinearLattice(m.lattice, u);
+    }
+}
+
+static float evalNodePathCpu(const std::vector<NodeBuild>& nodes, int idx, Vec3 p, BuildContext& bc, int terms = 2) {
+    int path[10]; int n = 0;
+    for (int cur = idx; cur >= 0 && n < 10; cur = nodes[(size_t)cur].parent) path[n++] = cur;
+    float val = 0.0f;
+    for (int k = n - 1; k >= 0; --k) {
+        int a = path[k];
+        const NodeBuild& nd = nodes[(size_t)a];
+        if (nd.bestIdx < 0 || nd.bestIdx >= (int)nd.candidates.size()) continue;
+        const AdaptiveModel& m = nd.candidates[(size_t)nd.bestIdx];
+        if (m.codec == AdaptiveRecursive && m.parentPred) {
+            Vec3 u = (p - nd.center) / std::max(nd.half, 1e-8f);
+            int lim = terms <= 0 ? 1 : (terms == 1 ? 4 : 10);
+            val += nd.half * polyEval10(m.poly, u.x, u.y, u.z, lim);
+        } else {
+            val = evalModelAbsoluteCpu(m, nd, p, bc, terms);
+        }
+    }
+    return val;
+}
+
+static void computeNodePareto(NodeBuild& node) {
+    int n = (int)node.candidates.size();
+    if (n <= 0) return;
+    int count = 0;
+    for (int i = 0; i < n; ++i) {
+        const AdaptiveModel& a = node.candidates[(size_t)i];
+        if (!a.valid || !a.hardValid) continue;
+        bool dominated = false;
+        for (int j = 0; j < n && !dominated; ++j) {
+            if (i == j) continue;
+            const AdaptiveModel& b = node.candidates[(size_t)j];
+            if (!b.valid || !b.hardValid) continue;
+            double aM[5] = {(double)a.empMax, (double)(a.payloadDiskBytes + 64), (double)a.evalCost, (double)(a.payloadRuntimeBytes + 64), (double)a.boundaryError};
+            double bM[5] = {(double)b.empMax, (double)(b.payloadDiskBytes + 64), (double)b.evalCost, (double)(b.payloadRuntimeBytes + 64), (double)b.boundaryError};
+            bool allLE = true, anyLT = false;
+            for (int k = 0; k < 5; ++k) {
+                if (bM[k] > aM[k] + 1e-9) allLE = false;
+                if (bM[k] < aM[k] - 1e-9) anyLT = true;
+            }
+            if (allLE && anyLT) dominated = true;
+        }
+        if (!dominated) count++;
+    }
+    for (auto& m : node.candidates) m.paretoCount = count;
+}
+
+static void computeReferenceLipschitz(CodecContext& cc, float& LrefOut) {
+    // Conservative grid-difference Lipschitz estimate (shared by adaptive candidate bounds).
+    if (!cc.grid || cc.dim < 2) { LrefOut = 1.0f; return; }
+    int dim = cc.dim;
+    float cell = (cc.gridMax.x - cc.gridMin.x) / (float)(dim - 1);
+    if (cell <= 1e-8f) { LrefOut = 1.0f; return; }
+    double maxG = 0.0;
+    size_t total = (size_t)dim * dim * dim;
+    // Subsample grid for speed but include all adjacent edges of sampled grid points; deterministic.
+    int step = std::max(1, dim / 32);
+    for (int z = 0; z < dim; z += step) for (int y = 0; y < dim; y += step) for (int x = 0; x < dim; x += step) {
+        size_t idx = ((size_t)z * dim + y) * dim + x;
+        double gx = x + 1 < dim ? ((*cc.grid)[idx + 1] - (*cc.grid)[idx]) / cell : 0.0;
+        double gy = y + 1 < dim ? ((*cc.grid)[idx + dim] - (*cc.grid)[idx]) / cell : 0.0;
+        double gz = z + 1 < dim ? ((*cc.grid)[idx + (size_t)dim * dim] - (*cc.grid)[idx]) / cell : 0.0;
+        maxG = std::max(maxG, std::sqrt(gx*gx + gy*gy + gz*gz));
+    }
+    LrefOut = (float)std::max(maxG * 1.25, 1.0);
+    (void)total;
+}
+
+} // namespace
+
+namespace {
+
+static double computeModelObjectiveValue(const AdaptiveModel& m, const CompressionConfig& cfg, float share) {
+    double E = (double)m.weightedRms + 0.9 * (double)m.weightedMax + 0.15 * (double)m.rms + 0.15 * (double)m.empMax
+             + 0.20 * ((double)m.normalErrDeg / 90.0);
+    double diskBytes = 64.0 + (double)m.payloadDiskBytes + (double)share;
+    double runtimeBytes = 64.0 + (double)m.payloadRuntimeBytes + (double)share;
+    return cfg.adaptiveWeightError * E
+         + cfg.adaptiveWeightStorage * (diskBytes / 65536.0)
+         + cfg.adaptiveWeightMemory * (runtimeBytes / 65536.0)
+         + cfg.adaptiveWeightEval * ((double)m.evalCost / 100.0)
+         + cfg.adaptiveWeightBoundary * (double)m.boundaryError;
+}
+
+static NodeBuild::DPState stateFromModel(const AdaptiveModel& m, const CompressionConfig& cfg, float share) {
+    NodeBuild::DPState s;
+    s.rms = m.rms; s.maxErr = m.empMax; s.storageDisk = 64.0 + (double)m.payloadDiskBytes + share;
+    s.storageRuntime = 64.0 + (double)m.payloadRuntimeBytes + share; s.evalCost = m.evalCost; s.boundary = m.boundaryError;
+    s.objective = computeModelObjectiveValue(m, cfg, share);
+    return s;
+}
+static double stateObjective(double rms, double maxErr, double normalErrDeg, double storageDisk, double runtimeBytes,
+                             double evalCost, double boundary, const CompressionConfig& cfg) {
+    double E = rms + 0.9 * maxErr + 0.15 * rms + 0.15 * maxErr + 0.20 * (normalErrDeg / 90.0);
+    return cfg.adaptiveWeightError * E
+         + cfg.adaptiveWeightStorage * (storageDisk / 65536.0)
+         + cfg.adaptiveWeightMemory * (runtimeBytes / 65536.0)
+         + cfg.adaptiveWeightEval * (evalCost / 100.0)
+         + cfg.adaptiveWeightBoundary * boundary;
+}
+
+struct FinalRegion {
+    Vec3 center{};
+    float half = 0.0f;
+    int depth = 0, parent = -1, firstChild = -1;
+    bool leaf = true;
+    float minWorld = 0, maxWorld = 0;
+    AdaptiveModel model;
+    int decisionCode = AdaptiveDecisionLeaf;
+    uint32_t flags = 0;
+    int boundType = 0;
+    float certBound = 0.0f;
+};
+
+} // namespace
+
+static bool buildAdaptiveInternal(CodecContext& ctx, CodecBuildOutput& out, std::string* err) {
+    if (!ctx.grid || !ctx.cfg) { if (err) *err = "adaptive codec missing context"; return false; }
+    const CompressionConfig& cfg = *ctx.cfg;
+    double tStart = nowSeconds();
+    double tFitStart = tStart;
+    BuildContext bc;
+    bc.cc = &ctx; bc.cfg = &cfg; bc.expr = ctx.expression; bc.qbits = cfg.adaptiveQuantBits;
+    computeReferenceLipschitz(ctx, bc.Lref);
+    AdaptiveDictionary dict;
+    int patchCount = 0;
+    if (cfg.adaptiveDictionarySize > 0 && adaptiveCodecEnabled(cfg, AdaptiveSymbol)) {
+        trainAdaptiveDictionary(ctx, cfg.adaptiveDictionarySize, dict, patchCount);
+    }
+    bc.dict = &dict;
+    uint32_t codecMask = parseAdaptiveCodecMask(cfg.adaptiveCodecs, nullptr);
+    float dictTotalBytes = (float)dict.D * 128.0f;
+    float initialSymbolShare = dict.D > 0 ? dictTotalBytes / std::max(4.0f, std::min(16.0f, (float)dict.D)) : 0.0f;
+
+    std::vector<NodeBuild> nodes;
+    nodes.reserve(std::min(cfg.adaptiveMaxNodes + 8, 4096));
+    bc.nodes = &nodes;
+    float rootHalf = (ctx.gridMax.x - ctx.gridMin.x) * 0.5f;
+    Vec3 rootCenter = (ctx.gridMin + ctx.gridMax) * 0.5f;
+    int maxDepth = std::clamp(cfg.adaptiveMaxDepth, 0, 8);
+    int candidateBudget = std::max(1, cfg.adaptiveCandidateBudget);
+    int candidateEvals = 0;
+    bool budgetStopped = false, timeStopped = false;
+    bool memoryBudgetStopped = false;
+    uint64_t estimatedRuntimeBytes = 0;
+    int maxLodsRequested = std::clamp(cfg.adaptiveLods, 1, kMaxLods);
+    float stopThreshold = std::max(cfg.adaptiveErrorTarget, 0.0005f);
+
+    auto fitNodeCandidates = [&](int idx) -> bool {
+        NodeBuild& nd = nodes[(size_t)idx];
+        prepareNodeSamples(ctx, cfg, nd.center, nd.half, nd);
+        float pts[64][3];
+        for (int z = 0; z < 4; ++z) for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            int i = lcIndex(x,y,z);
+            Vec3 p = nd.center + Vec3{uCoord(x), uCoord(y), uCoord(z)} * nd.half;
+            pts[i][0] = p.x; pts[i][1] = p.y; pts[i][2] = p.z;
+        }
+        std::vector<AdaptiveModel> models;
+        auto tryFit = [&](AdaptiveCodecId codecId, bool isEmergency = false) {
+            if (!isEmergency) {
+                if (candidateEvals >= candidateBudget) { budgetStopped = true; return; }
+                if ((double)(nowSeconds() - tStart) > (double)cfg.adaptiveTimeSec) { timeStopped = true; return; }
+            }
+            candidateEvals++;
+            AdaptiveModel m;
+            bool ok = false;
+            switch (codecId) {
+                case AdaptiveAnalytical: ok = fitAnalyticalModel(bc, nd, pts, m); break;
+                case AdaptiveHybrid: if (bc.expr && !bc.expr->empty()) ok = makePolyCandidate(bc, nd, AdaptiveHybrid, false, nullptr, m); break;
+                case AdaptiveRecursive: {
+                    if (idx == 0 || nd.parent < 0) ok = makePolyCandidate(bc, nd, AdaptiveRecursive, false, nullptr, m);
+                    else {
+                        float parentWorld[64];
+                        for (int i = 0; i < 64; ++i) parentWorld[i] = evalNodePathCpu(nodes, nd.parent, Vec3{pts[i][0], pts[i][1], pts[i][2]}, bc, 2);
+                        ok = makePolyCandidate(bc, nd, AdaptiveRecursive, true, parentWorld, m);
+                    }
+                    break;
+                }
+                case AdaptivePredictive: ok = makePredictiveCandidate(bc, nd, m); break;
+                case AdaptiveBlockTransform: ok = makeBlockTransformCandidate(bc, nd, m); break;
+                case AdaptiveGpuTexture: ok = makeBC4Candidate(bc, nd, m); break;
+                case AdaptiveLiftingWavelet: ok = makeLiftingCandidate(bc, nd, m); break;
+                case AdaptiveSymbol: ok = makeSymbolCandidate(bc, nd, m); break;
+                case AdaptiveTensorTrain: ok = makeTTCandidate(bc, nd, m); break;
+                case AdaptiveDirectFallback: ok = makeDirectCandidate(bc, nd, m); break;
+                default: break;
+            }
+            if (ok && m.valid) {
+                float share = (m.codec == AdaptiveSymbol) ? initialSymbolShare : 0.0f;
+                m.dictShareBytes = share;
+                m.objective = computeModelObjectiveValue(m, cfg, share);
+                models.push_back(std::move(m));
+            }
+        };
+        const AdaptiveCodecId order[10] = {AdaptiveAnalytical, AdaptiveHybrid, AdaptiveRecursive, AdaptivePredictive,
+                                           AdaptiveBlockTransform, AdaptiveGpuTexture, AdaptiveLiftingWavelet,
+                                           AdaptiveSymbol, AdaptiveTensorTrain, AdaptiveDirectFallback};
+        int evaluatedCandidates = 0;
+        int maxCandidates = std::max(1, std::min(cfg.adaptiveMaxCandidates, 10));
+        for (AdaptiveCodecId id : order) {
+            if ((codecMask & (1u << id)) == 0u) continue;
+            if (id == AdaptiveSymbol && (dict.D <= 0 || !bc.dict)) continue;
+            if (evaluatedCandidates >= maxCandidates) break;
+            tryFit(id, false);
+            evaluatedCandidates++;
+        }
+        // Emergency fallback if the candidate list/budget produced no valid model.
+        if (models.empty()) tryFit(AdaptiveDirectFallback, true);
+        if (models.empty()) { if (err) *err = "adaptive failed to fit any candidate"; return false; }
+        // Choose best leaf option by objective.
+        int bestIdx = -1; double bestJ = 1e30;
+        for (int i = 0; i < (int)models.size(); ++i) {
+            if (!models[(size_t)i].valid || !models[(size_t)i].hardValid) continue;
+            if (models[(size_t)i].objective < bestJ) { bestJ = models[(size_t)i].objective; bestIdx = i; }
+        }
+        if (bestIdx < 0) bestIdx = 0;
+        // Pareto count.
+        NodeBuild tmp; tmp.candidates = models;
+        computeNodePareto(tmp);
+        models.swap(tmp.candidates);
+        nd.candidates = std::move(models);
+        for (auto& mm : nd.candidates) mm.candidateCount = (int)nd.candidates.size();
+        nd.bestIdx = bestIdx;
+        if (bestIdx >= 0 && bestIdx < (int)nd.candidates.size()) {
+            estimatedRuntimeBytes += 64ull + nd.candidates[(size_t)bestIdx].payloadRuntimeBytes;
+            if (cfg.adaptiveMemoryBudgetBytes > 0 && estimatedRuntimeBytes > (uint64_t)cfg.adaptiveMemoryBudgetBytes) {
+                memoryBudgetStopped = true;
+                nd.budgetLimited = true;
+            }
+        }
+        return true;
+    };
+
+    // Root node.
+    {
+        NodeBuild root;
+        root.center = rootCenter; root.half = rootHalf; root.depth = 0; root.parent = -1;
+        nodes.push_back(std::move(root));
+    }
+    bool nodeFitFailed = false;
+    std::function<void(int)> buildNodeSafe = [&](int idx) {
+        if (!fitNodeCandidates(idx)) { nodeFitFailed = true; return; }
+        NodeBuild& nd = nodes[(size_t)idx];
+        const AdaptiveModel& best = nd.candidates[(size_t)nd.bestIdx];
+        float targetNow = stopThreshold;
+        bool canExpand = nd.depth < maxDepth && ((int)nodes.size() + 8 <= cfg.adaptiveMaxNodes) && !budgetStopped && !timeStopped && !memoryBudgetStopped;
+        bool wantExpand = best.empMax > targetNow;
+        if (nd.depth == 0 && maxLodsRequested > 1 && maxDepth > 0 && ((int)nodes.size() + 8 <= cfg.adaptiveMaxNodes) && !budgetStopped && !timeStopped)
+            wantExpand = true;
+        if (!canExpand) {
+            nd.leaf = true;
+            if (nd.depth >= maxDepth) nd.depthLimited = true;
+            if (best.empMax > targetNow && (int)nodes.size() + 8 > cfg.adaptiveMaxNodes) { nd.budgetLimited = true; budgetStopped = true; }
+            if (memoryBudgetStopped) { nd.budgetLimited = true; budgetStopped = true; }
+            return;
+        }
+        if (!wantExpand) { nd.leaf = true; return; }
+        Vec3 center = nd.center; float half = nd.half; int depth = nd.depth;
+        nd.expanded = true; nd.leaf = false;
+        int first = (int)nodes.size();
+        nodes.resize((size_t)first + 8);
+        nodes[(size_t)idx].firstChild = first;
+        for (int o = 0; o < 8; ++o) {
+            NodeBuild& ch = nodes[(size_t)first + o];
+            ch = NodeBuild();
+            ch.center = Vec3{center.x + ((o & 1) ? half * 0.5f : -half * 0.5f),
+                             center.y + ((o & 2) ? half * 0.5f : -half * 0.5f),
+                             center.z + ((o & 4) ? half * 0.5f : -half * 0.5f)};
+            ch.half = half * 0.5f; ch.parent = idx; ch.depth = depth + 1;
+        }
+        for (int o = 0; o < 8; ++o) {
+            if (nodeFitFailed) return;
+            if (budgetStopped || timeStopped || memoryBudgetStopped) {
+                nodes[(size_t)first + o].leaf = true;
+                nodes[(size_t)first + o].budgetLimited = true;
+                fitNodeCandidates(first + o);
+                continue;
+            }
+            buildNodeSafe(first + o);
+        }
+    };
+    buildNodeSafe(0);
+    if (nodeFitFailed) {
+        if (err) *err = "adaptive node model fitting failed";
+        return false;
+    }
+    bool treeBuilt = nodes[0].bestIdx >= 0;
+    if (!treeBuilt) { if (err) *err = "adaptive root fitting failed"; return false; }
+    double tFitEnd = nowSeconds();
+
+    // Downward-closed DP with locked internal coarse models and shared dictionary accounting.
+    std::vector<int> usage(dict.D, 0);
+    std::vector<int> dpModel(nodes.size(), 0);
+    std::vector<uint8_t> dpSplit(nodes.size(), 0);
+    auto collectSelected = [&](const std::vector<uint8_t>& splitFlags, const std::vector<int>& selectedModels, std::vector<int>& sel) {
+        sel.clear();
+        std::function<void(int)> walk = [&](int idx) {
+            if (idx < 0 || idx >= (int)nodes.size()) return;
+            sel.push_back(idx);
+            if (nodes[(size_t)idx].expanded && splitFlags[(size_t)idx]) {
+                int fc = nodes[(size_t)idx].firstChild;
+                for (int o = 0; o < 8; ++o) walk(fc + o);
+            }
+        };
+        walk(0);
+        (void)selectedModels;
+    };
+    auto runDP = [&](const std::vector<int>& shareUsage, std::vector<int>& modelOut, std::vector<uint8_t>& splitOut) {
+        std::function<NodeBuild::DPState(int)> solve = [&](int idx) -> NodeBuild::DPState {
+            NodeBuild& nd = nodes[(size_t)idx];
+            // Best leaf option (locked internal nodes keep their initial best model for parent consistency).
+            int bestLeafIdx = -1; double bestLeafJ = 1e30; float bestLeafShare = 0.0f;
+            for (int ci = 0; ci < (int)nd.candidates.size(); ++ci) {
+                if (nd.expanded && ci != nd.bestIdx) continue;
+                const AdaptiveModel& m = nd.candidates[(size_t)ci];
+                if (!m.valid || !m.hardValid) continue;
+                float share = 0.0f;
+                if (m.codec == AdaptiveSymbol) {
+                    if (m.symIndex < 0 || m.symIndex >= (int)shareUsage.size()) continue;
+                    if (shareUsage[(size_t)m.symIndex] <= 0) continue;
+                    share = (float)dict.D * 128.0f / (float)std::max(1, shareUsage[(size_t)m.symIndex]);
+                }
+                double J = computeModelObjectiveValue(m, cfg, share);
+                if (J < bestLeafJ) { bestLeafJ = J; bestLeafIdx = ci; bestLeafShare = share; }
+            }
+            NodeBuild::DPState leafState;
+            if (bestLeafIdx >= 0) leafState = stateFromModel(nd.candidates[(size_t)bestLeafIdx], cfg, bestLeafShare);
+            bool canSplit = nd.expanded;
+            NodeBuild::DPState chosen = leafState;
+            int chosenModel = bestLeafIdx;
+            bool useSplit = false;
+            if (canSplit) {
+                int fc = nd.firstChild;
+                NodeBuild::DPState children[8];
+                for (int o = 0; o < 8; ++o) children[o] = solve(fc + o);
+                // Internal coarse model is locked to nd.bestIdx.
+                int coarseIdx = nd.bestIdx >= 0 && nd.bestIdx < (int)nd.candidates.size() ? nd.bestIdx : 0;
+                const AdaptiveModel& coarse = nd.candidates[(size_t)coarseIdx];
+                float cshare = 0.0f;
+                if (coarse.codec == AdaptiveSymbol) {
+                    int si = std::clamp(coarse.symIndex, 0, std::max(0, (int)shareUsage.size() - 1));
+                    if (si < (int)shareUsage.size() && shareUsage[(size_t)si] > 0) cshare = (float)dict.D * 128.0f / (float)std::max(1, shareUsage[(size_t)si]);
+                }
+                double rmsAvg = 0.0, maxErr = 0.0, boundaryMax = 0.0, sumDisk = 0.0, sumRt = 0.0, evalSum = 0.0;
+                for (int o = 0; o < 8; ++o) {
+                    rmsAvg += children[o].rms * children[o].rms;
+                    maxErr = std::max(maxErr, children[o].maxErr);
+                    boundaryMax = std::max(boundaryMax, children[o].boundary);
+                    sumDisk += children[o].storageDisk;
+                    sumRt += children[o].storageRuntime;
+                    evalSum += children[o].evalCost;
+                }
+                rmsAvg = std::sqrt(rmsAvg / 8.0);
+                double splitDisk = 64.0 + (double)coarse.payloadDiskBytes + cshare + sumDisk;
+                double splitRt = 64.0 + (double)coarse.payloadRuntimeBytes + cshare + sumRt;
+                double splitEval = 0.25 * coarse.evalCost + evalSum / 8.0 + 0.6;
+                // normal error proxy: weighted average of children is not stored in DPState; use leaf's normalErr for both? Keep 0 extra.
+                double splitJ = stateObjective(rmsAvg, maxErr, 0.0, splitDisk, splitRt, splitEval, boundaryMax, cfg);
+                bool forceRootSplit = (idx == 0 && maxLodsRequested > 1);
+                double errTarget = std::max((double)cfg.adaptiveErrorTarget, 1e-6) * 1.02;
+                bool leafOverTarget = leafState.maxErr > errTarget || bestLeafIdx < 0;
+                bool splitImproves = maxErr < leafState.maxErr * 0.97 + 1e-9;
+                bool forceQualitySplit = leafOverTarget && splitImproves && cfg.adaptiveGlobalOptimization;
+                bool forceDisabledSplit = !cfg.adaptiveGlobalOptimization;
+                if (splitJ < leafState.objective + 1e-12 || forceRootSplit || forceQualitySplit || forceDisabledSplit) {
+                    useSplit = true;
+                    chosen = NodeBuild::DPState();
+                    chosen.rms = rmsAvg; chosen.maxErr = maxErr; chosen.storageDisk = splitDisk; chosen.storageRuntime = splitRt;
+                    chosen.evalCost = splitEval; chosen.boundary = boundaryMax; chosen.objective = splitJ;
+                    chosenModel = coarseIdx;
+                }
+            }
+            nd.dp = chosen;
+            modelOut[(size_t)idx] = chosenModel;
+            splitOut[(size_t)idx] = useSplit ? 1 : 0;
+            return chosen;
+        };
+        solve(0);
+    };
+
+    // Initial DP to estimate dictionary usage, then prune/remap and re-optimize with actual shares.
+    auto pruneDictionaryByUsage = [&](const std::vector<int>& use, bool keepInternalBest) {
+        std::vector<int> keep((size_t)dict.D, 0);
+        for (int d = 0; d < dict.D && d < (int)use.size(); ++d) if (use[(size_t)d] > 0) keep[(size_t)d] = 1;
+        if (keepInternalBest) {
+            for (const auto& nd : nodes) {
+                if (nd.expanded && nd.bestIdx >= 0 && nd.bestIdx < (int)nd.candidates.size()) {
+                    const AdaptiveModel& bm = nd.candidates[(size_t)nd.bestIdx];
+                    if (bm.codec == AdaptiveSymbol && bm.symIndex >= 0 && bm.symIndex < dict.D) keep[(size_t)bm.symIndex] = 1;
+                }
+            }
+        }
+        std::vector<int> remap(dict.D, -1);
+        std::vector<std::array<float,64>> kept;
+        for (int d = 0; d < dict.D; ++d) {
+            if (keep[(size_t)d]) {
+                remap[(size_t)d] = (int)kept.size();
+                kept.push_back(dict.entries[(size_t)d]);
+            }
+        }
+        int removed = dict.D - (int)kept.size();
+        if (removed > 0) {
+            for (auto& nd : nodes) {
+                for (auto& m : nd.candidates) {
+                    if (m.codec == AdaptiveSymbol) {
+                        int old = m.symIndex;
+                        if (old >= 0 && old < (int)remap.size() && remap[(size_t)old] >= 0) m.symIndex = remap[(size_t)old];
+                        else { m.valid = false; m.hardValid = false; }
+                    }
+                }
+            }
+            dict.D = (int)kept.size();
+            dict.entries = std::move(kept);
+        }
+        return removed;
+    };
+    int prunedSymbols = 0;
+    std::vector<int> selected;
+    {
+        std::vector<int> fakeUsage((size_t)dict.D, std::max(1, dict.D));
+        runDP(fakeUsage, dpModel, dpSplit);
+        collectSelected(dpSplit, dpModel, selected);
+        std::fill(usage.begin(), usage.end(), 0);
+        for (int idx : selected) {
+            const NodeBuild& nd = nodes[(size_t)idx];
+            int mi = dpModel[(size_t)idx];
+            if (mi >= 0 && mi < (int)nd.candidates.size()) {
+                const AdaptiveModel& m = nd.candidates[(size_t)mi];
+                if (m.codec == AdaptiveSymbol && m.symIndex >= 0 && m.symIndex < dict.D) usage[(size_t)m.symIndex]++;
+            }
+        }
+        prunedSymbols += pruneDictionaryByUsage(usage, true);
+    }
+    std::vector<int> finalSelected;
+    for (int iter = 0; iter < 3; ++iter) {
+        std::vector<int> shareUsage(dict.D, 0);
+        for (int idx : selected) {
+            const NodeBuild& nd = nodes[(size_t)idx];
+            int mi = dpModel[(size_t)idx];
+            if (mi >= 0 && mi < (int)nd.candidates.size()) {
+                const AdaptiveModel& m = nd.candidates[(size_t)mi];
+                if (m.codec == AdaptiveSymbol && m.symIndex >= 0 && m.symIndex < dict.D) shareUsage[(size_t)m.symIndex]++;
+            }
+        }
+        for (int& u : shareUsage) if (u <= 0) u = 1;
+        runDP(shareUsage, dpModel, dpSplit);
+        collectSelected(dpSplit, dpModel, finalSelected);
+        std::vector<int> newUsage(dict.D, 0);
+        for (int idx : finalSelected) {
+            const NodeBuild& nd = nodes[(size_t)idx];
+            int mi = dpModel[(size_t)idx];
+            if (mi >= 0 && mi < (int)nd.candidates.size()) {
+                const AdaptiveModel& m = nd.candidates[(size_t)mi];
+                if (m.codec == AdaptiveSymbol && m.symIndex >= 0 && m.symIndex < dict.D) newUsage[(size_t)m.symIndex]++;
+            }
+        }
+        int removed = pruneDictionaryByUsage(newUsage, true);
+        prunedSymbols += removed;
+        if (removed == 0) {
+            usage = newUsage;
+            break;
+        }
+        selected = finalSelected;
+    }
+    selected = finalSelected;
+    // Final prune to exactly the entries used by the selected tree, then remap selected models.
+    {
+        std::vector<int> used((size_t)dict.D, 0);
+        for (int idx : selected) {
+            const NodeBuild& nd = nodes[(size_t)idx];
+            int mi = dpModel[(size_t)idx];
+            if (mi >= 0 && mi < (int)nd.candidates.size()) {
+                const AdaptiveModel& m = nd.candidates[(size_t)mi];
+                if (m.codec == AdaptiveSymbol && m.symIndex >= 0 && m.symIndex < dict.D) used[(size_t)m.symIndex]++;
+            }
+        }
+        prunedSymbols += pruneDictionaryByUsage(used, false);
+    }
+    selected = finalSelected;
+    // Final usage count from selected nodes (needed for amortized dictionary share in storage metadata).
+    usage.assign((size_t)std::max(dict.D, 1), 0);
+    for (int idx : selected) {
+        const NodeBuild& nd = nodes[(size_t)idx];
+        int mi = dpModel[(size_t)idx];
+        if (mi >= 0 && mi < (int)nd.candidates.size()) {
+            const AdaptiveModel& m = nd.candidates[(size_t)mi];
+            if (m.codec == AdaptiveSymbol && m.symIndex >= 0 && m.symIndex < dict.D) usage[(size_t)m.symIndex]++;
+        }
+    }
+    double tOptEnd = nowSeconds();
+
+    // Flatten selected subtree into final regions (contiguous 8 children per internal node).
+    std::vector<FinalRegion> finalNodes;
+    finalNodes.reserve(selected.size());
+    std::function<void(int, int, int)> fillSlot = [&](int oldIdx, int ni, int depth) {
+        const NodeBuild& ond = nodes[(size_t)oldIdx];
+        int dm = dpModel[(size_t)oldIdx];
+        if (dm < 0 || dm >= (int)ond.candidates.size()) dm = ond.bestIdx;
+        bool sp = ond.expanded && dpSplit[(size_t)oldIdx];
+        int ofc = ond.firstChild;
+        {
+            FinalRegion& nr = finalNodes[(size_t)ni];
+            nr.center = ond.center; nr.half = ond.half; nr.depth = depth; nr.parent = nr.parent;
+            nr.minWorld = ond.minWorld; nr.maxWorld = ond.maxWorld;
+            nr.model = ond.candidates[(size_t)dm];
+            nr.leaf = !sp;
+            if (sp) nr.decisionCode = AdaptiveDecisionSubdivided;
+        }
+        if (sp) {
+            int nfc = (int)finalNodes.size();
+            finalNodes.resize((size_t)nfc + 8);
+            finalNodes[(size_t)ni].firstChild = nfc;
+            finalNodes[(size_t)ni].leaf = false;
+            for (int o = 0; o < 8; ++o) {
+                finalNodes[(size_t)(nfc + o)] = FinalRegion();
+                finalNodes[(size_t)(nfc + o)].parent = ni;
+                fillSlot(ofc + o, nfc + o, depth + 1);
+            }
+        }
+    };
+    finalNodes.emplace_back();
+    finalNodes[0].parent = -1;
+    fillSlot(0, 0, 0);
+
+    int N = (int)finalNodes.size();
+    int actualDepth = 0;
+    for (const auto& fr : finalNodes) actualDepth = std::max(actualDepth, fr.depth);
+    int maxLods = std::clamp(maxLodsRequested, 1, std::min(kMaxLods, actualDepth + 1));
+    if (maxLods < 1) maxLods = 1;
+    std::vector<int> lodDepth;
+    if (maxLods == 1) lodDepth = {0};
+    else if (maxLods == 2) lodDepth = {0, actualDepth};
+    else {
+        lodDepth.push_back(0);
+        for (int l = 1; l < maxLods; ++l) lodDepth.push_back(std::max(0, actualDepth - (maxLods - 1 - l)));
+    }
+    // Classification, decision codes, bounds; dictionary usage counts.
+    std::vector<int> finalUsage((size_t)std::max(dict.D, 1), 0);
+    for (const auto& fr : finalNodes) {
+        if (fr.model.codec == AdaptiveSymbol && fr.model.symIndex >= 0 && fr.model.symIndex < dict.D) finalUsage[(size_t)fr.model.symIndex]++;
+    }
+    float dictBytesTotal = (float)dict.D * 128.0f;
+    for (auto& fr : finalNodes) {
+        AdaptiveModel& m = fr.model;
+        m.localLip = std::max(m.localLip, 0.0f);
+        m.certBound = m.empMax + (bc.Lref + m.localLip) * (fr.half * 0.57735026919f) + fr.half * 0.002f + 1e-5f;
+        if (!std::isfinite(m.certBound) || m.certBound < m.empMax) m.certBound = m.empMax;
+        fr.certBound = m.certBound;
+        fr.boundType = std::isfinite(m.certBound) ? 1 : 0;
+        if (fr.boundType == 1) fr.flags |= AdaptiveFlagCertifiedError;
+        // Conservative sample-extrema classification.
+        float margin = m.certBound + 1e-4f;
+        if (fr.minWorld > margin) { fr.flags |= AdaptiveFlagCertifiedClass | AdaptiveFlagClassOutside; }
+        else if (fr.maxWorld < -margin) { fr.flags |= AdaptiveFlagCertifiedClass | AdaptiveFlagClassInside; }
+        if (m.codec == AdaptiveRecursive && m.parentPred) {
+            fr.flags |= AdaptiveFlagParentPredicted;
+            if (fr.decisionCode == AdaptiveDecisionLeaf) fr.decisionCode = AdaptiveDecisionParentPredicted;
+        }
+        if (m.codec == AdaptiveDirectFallback) fr.flags |= AdaptiveFlagFallback;
+        // Budget/depth flags from old node state are not copied; derive from final leaf error.
+        if (!fr.leaf) fr.decisionCode = AdaptiveDecisionSubdivided;
+        else if (fr.decisionCode != AdaptiveDecisionLeaf && fr.decisionCode != AdaptiveDecisionParentPredicted)
+            fr.decisionCode = (m.codec == AdaptiveDirectFallback) ? AdaptiveDecisionFallback : fr.decisionCode;
+        if (fr.leaf && m.empMax > stopThreshold) {
+            if (fr.depth >= maxDepth) { fr.decisionCode = AdaptiveDecisionDepthLimited; fr.flags |= AdaptiveFlagDepthLimited; }
+            else if (budgetStopped || timeStopped) { fr.decisionCode = AdaptiveDecisionBudgetLimited; fr.flags |= AdaptiveFlagBudgetLimited; }
+        }
+        if (fr.leaf && m.codec == AdaptiveDirectFallback) fr.decisionCode = AdaptiveDecisionFallback;
+    }
+
+    // OctreeData.
+    OctreeData tree;
+    tree.maxLods = maxLods; tree.lodDepth = lodDepth;
+    tree.nodes.resize((size_t)N);
+    for (int i = 0; i < N; ++i) {
+        const FinalRegion& fr = finalNodes[(size_t)i];
+        OctreeNode o;
+        o.center = fr.center; o.half = fr.half; o.depth = fr.depth;
+        o.parent = fr.parent; o.firstChild = fr.leaf ? -1 : fr.firstChild;
+        o.flags = (fr.leaf ? NodeLeaf : 0u) | ((fr.minWorld <= 0.0f && fr.maxWorld >= 0.0f) || fr.depth == 0 ? NodeNearSurf : 0u);
+        o.residualIndex = -1;
+        o.maxAvailableLod = maxLods - 1;
+        o.primitiveCount = fr.model.coeffCount;
+        switch (fr.model.codec) {
+            case AdaptiveAnalytical: o.explanation = ExplainAnalyticalSufficient; break;
+            case AdaptiveHybrid: o.explanation = ExplainResidualPolynomial; break;
+            case AdaptiveRecursive: o.explanation = ExplainRecursiveQuadratic; break;
+            case AdaptivePredictive: o.explanation = ExplainSelfLinear; break;
+            case AdaptiveBlockTransform: o.explanation = ExplainSelfSpectral; break;
+            case AdaptiveGpuTexture: o.explanation = ExplainSymbolBlock; break;
+            case AdaptiveLiftingWavelet: o.explanation = ExplainSelfWavelet; break;
+            case AdaptiveSymbol: o.explanation = ExplainSymbolBlock; break;
+            case AdaptiveTensorTrain: o.explanation = ExplainSelfComposed; break;
+            default: o.explanation = ExplainSelfBudgetLimited; break;
+        }
+        float share = 0.0f;
+        if (fr.model.codec == AdaptiveSymbol && fr.model.symIndex >= 0 && fr.model.symIndex < dict.D && finalUsage[(size_t)fr.model.symIndex] > 0)
+            share = dictBytesTotal / (float)finalUsage[(size_t)fr.model.symIndex];
+        o.memoryBytes = 64.0f + (float)fr.model.payloadDiskBytes + share;
+        o.evalCost = fr.model.evalCost;
+        o.gradientMagMax = fr.model.localLip;
+        o.curvatureMax = fr.model.empMax;
+        o.curvatureMean = fr.model.rms;
+        o.surfaceProximity = std::min(std::fabs(fr.minWorld), std::fabs(fr.maxWorld));
+        o.fitErrorAfter = fr.model.empMax;
+        o.fitErrorBefore = fr.model.rms;
+        if (fr.leaf) tree.leafCount++;
+        tree.nodes[(size_t)i] = o;
+    }
+    tree.allocateBounds();
+    for (int i = 0; i < N; ++i) {
+        for (int l = 0; l < maxLods; ++l) {
+            int cutoff = lodDepth[std::min(l, (int)lodDepth.size() - 1)];
+            int cur = i;
+            while (cur >= 0 && finalNodes[(size_t)cur].depth > cutoff) cur = finalNodes[(size_t)cur].parent;
+            if (cur < 0) cur = 0;
+            float eb = finalNodes[(size_t)cur].model.empMax;
+            float rm = finalNodes[(size_t)cur].model.rms;
+            tree.errorBounds[(size_t)i * maxLods + l] = eb;
+            tree.rmsErrors[(size_t)i * maxLods + l] = rm;
+            tree.nodes[(size_t)i].errorBound[(size_t)l] = eb;
+            tree.nodes[(size_t)i].rmsError[(size_t)l] = rm;
+        }
+    }
+
+    // Pack dictionary (64 half values = 32 words per entry).
+    std::vector<uint32_t> dictWords;
+    for (int d = 0; d < dict.D; ++d) {
+        for (int k = 0; k < 32; ++k) {
+            uint16_t h0 = encodeHalfBits(dict.entries[(size_t)d][(size_t)(2*k)]);
+            uint16_t h1 = encodeHalfBits(dict.entries[(size_t)d][(size_t)(2*k+1)]);
+            dictWords.push_back((uint32_t)h0 | ((uint32_t)h1 << 16));
+        }
+    }
+    int descBase = 16, descWords = 16;
+    int dictBase = descBase + descWords * N;
+    int poolBase = dictBase + (int)dictWords.size();
+    std::vector<uint32_t> diskWords((size_t)poolBase, 0u);
+    std::vector<uint32_t> diskPool;
+    int maxDecision = 0;
+    int codecCounts[10] = {0};
+    int leaves = 0, subdivided = 0, budgetLim = 0, depthLim = 0, fallbackRegions = 0;
+    uint64_t paretoTotal = 0;
+    for (int i = 0; i < N; ++i) {
+        FinalRegion& fr = finalNodes[(size_t)i];
+        AdaptiveModel& m = fr.model;
+        int relOff = 0;
+        if (!m.payload.empty()) {
+            relOff = (int)diskPool.size();
+            appendWords(diskPool, m.payload);
+        }
+        float share = 0.0f;
+        if (m.codec == AdaptiveSymbol && m.symIndex >= 0 && m.symIndex < dict.D && finalUsage[(size_t)m.symIndex] > 0)
+            share = dictBytesTotal / (float)finalUsage[(size_t)m.symIndex];
+        double storageBytes = 64.0 + (double)m.payloadDiskBytes + (double)share;
+        if (m.codec == AdaptiveSymbol) m.descW3 = (uint32_t)(m.symIndex >= 0 ? m.symIndex : 0) | ((uint32_t)(m.transformId & 0xFF) << 16);
+        // Candidate/Pareto count stored in w13; for final model use node's original candidate count if available.
+        // We retain the final model's own fields; compute candidate count from model metadata below.
+        uint32_t candCount = (uint32_t)std::min(std::max(1, m.candidateCount), 255);
+        uint32_t paretoCount = (uint32_t)std::min(std::max(1, m.paretoCount), 255);
+        uint32_t w0 = (uint32_t)(m.codec & 0xFF) | (((uint32_t)fr.decisionCode & 0xF) << 8) |
+                      (((uint32_t)fr.boundType & 1) << 12) | ((fr.flags & 0xFFFFu) << 16);
+        int wb = descBase + i * descWords;
+        diskWords[(size_t)wb + 0] = w0;
+        diskWords[(size_t)wb + 1] = (uint32_t)relOff;
+        diskWords[(size_t)wb + 2] = (uint32_t)m.payload.size();
+        diskWords[(size_t)wb + 3] = m.descW3;
+        diskWords[(size_t)wb + 4] = m.descW4;
+        diskWords[(size_t)wb + 5] = m.descW5;
+        diskWords[(size_t)wb + 6] = afbits(m.localLip);
+        diskWords[(size_t)wb + 7] = afbits(fr.certBound);
+        diskWords[(size_t)wb + 8] = afbits(m.empMax);
+        diskWords[(size_t)wb + 9] = afbits(m.evalCost);
+        diskWords[(size_t)wb + 10] = afbits((float)storageBytes);
+        diskWords[(size_t)wb + 11] = afbits(m.rms);
+        diskWords[(size_t)wb + 12] = m.descW12;
+        diskWords[(size_t)wb + 13] = ((uint32_t)m.coeffCount & 0xFFFFu) | ((candCount & 0xFFu) << 16) | ((paretoCount & 0xFFu) << 24);
+        diskWords[(size_t)wb + 14] = m.descW14;
+        diskWords[(size_t)wb + 15] = m.descW15;
+        maxDecision = std::max(maxDecision, fr.decisionCode);
+        if (m.codec >= 0 && m.codec < 10) codecCounts[m.codec]++;
+        if (fr.leaf) leaves++; else subdivided++;
+        if (fr.flags & AdaptiveFlagBudgetLimited) budgetLim++;
+        if (fr.flags & AdaptiveFlagDepthLimited) depthLim++;
+        if (m.codec == AdaptiveDirectFallback) fallbackRegions++;
+        paretoTotal += (uint64_t)std::max(1, m.paretoCount);
+    }
+    // Copy dictionary words.
+    for (size_t i = 0; i < dictWords.size(); ++i) diskWords[(size_t)dictBase + i] = dictWords[i];
+    // Append pool words.
+    {
+        size_t base = diskWords.size();
+        diskWords.resize(base + diskPool.size());
+        for (size_t i = 0; i < diskPool.size(); ++i) diskWords[base + i] = diskPool[i];
+    }
+    // Header.
+    diskWords[0] = 13u; diskWords[1] = (uint32_t)descBase; diskWords[2] = (uint32_t)dictBase;
+    diskWords[3] = (uint32_t)N; diskWords[4] = afbits(cfg.adaptiveBlendDelta); diskWords[5] = (uint32_t)cfg.adaptiveQuantBits;
+    diskWords[6] = 0u; diskWords[7] = (uint32_t)actualDepth; diskWords[8] = (uint32_t)dict.D;
+    diskWords[9] = (uint32_t)poolBase; diskWords[10] = (uint32_t)maxLods; diskWords[11] = (uint32_t)diskPool.size();
+    diskWords[12] = 0u; diskWords[13] = 1u; diskWords[14] = 0u; diskWords[15] = 0u;
+
+    AlgorithmData diskAlg;
+    diskAlg.algorithm = CompressionAlgorithm::Adaptive;
+    diskAlg.evaluatorType = 13;
+    diskAlg.gridDim = ctx.dim; diskAlg.gridMin = ctx.gridMin; diskAlg.gridMax = ctx.gridMax;
+    diskAlg.diskWords = diskWords;
+    diskAlg.storedFieldBytes = (uint64_t)diskWords.size() * 4;
+    CompressedAsset tmp;
+    tmp.alg = diskAlg;
+    tmp.alg.diskWords = diskWords;
+    tmp.alg.gridDim = ctx.dim; tmp.alg.gridMin = ctx.gridMin; tmp.alg.gridMax = ctx.gridMax;
+    tmp.meta.algorithmId = (int)CompressionAlgorithm::Adaptive;
+    std::string perr;
+    if (!prepareAdaptiveRuntime(tmp, &perr)) { if (err) *err = "adaptive runtime preparation failed: " + perr; return false; }
+    AlgorithmData alg = tmp.alg;
+    alg.algorithm = CompressionAlgorithm::Adaptive; alg.evaluatorType = 13;
+    alg.gridDim = ctx.dim; alg.gridMin = ctx.gridMin; alg.gridMax = ctx.gridMax;
+    alg.diskWords = diskWords; alg.storedFieldBytes = (uint64_t)diskWords.size() * 4;
+    alg.runtimeFieldBytes = (uint64_t)alg.gpuWords.size() * 4;
+
+    CodecMetadata cm;
+    cm.present = true; cm.registryVersion = codecRegistryVersion();
+    cm.evaluatorType = 13; cm.codecName = "adaptive";
+    cm.diskBytes = alg.storedFieldBytes; cm.runtimeBytes = alg.runtimeFieldBytes;
+    cm.descriptorBytes = (uint64_t)N * descWords * 4;
+    cm.payloadBytes = (uint64_t)diskPool.size() * 4;
+    cm.poolWords = diskPool.size(); cm.blockCount = N;
+    cm.quantBits = cfg.adaptiveQuantBits; cm.blockSize = 4; cm.maxLods = maxLods; cm.layerCount = maxLods;
+    cm.adaptiveRegionsAnalyzed = N;
+    cm.adaptiveLeaves = leaves; cm.adaptiveSubdivided = subdivided;
+    cm.adaptiveBudgetLimited = budgetLim; cm.adaptiveDepthLimited = depthLim;
+    cm.adaptiveFallbackRegions = fallbackRegions;
+    cm.adaptiveCandidateCount = candidateEvals;
+    cm.adaptiveCandidateEvals = (uint64_t)candidateEvals;
+    cm.adaptiveParetoTotal = paretoTotal;
+    for (int i = 0; i < 10; ++i) cm.adaptiveCodecCounts[i] = codecCounts[i];
+    cm.adaptiveDictionaryEntries = dict.D;
+    cm.adaptiveDictionaryBytes = (uint64_t)dict.D * 128u;
+    cm.adaptiveDescriptorBytes = cm.descriptorBytes;
+    cm.adaptivePoolBytes = cm.payloadBytes;
+    cm.adaptiveRuntimeBytes = alg.runtimeFieldBytes;
+    cm.adaptiveAssignedAfterOptimization = 0;
+    cm.adaptiveSearchTimeSec = (float)(tFitEnd - tStart);
+    cm.adaptiveOptimizeTimeSec = (float)(tOptEnd - tFitEnd);
+    float bestErr = 0.0f;
+    for (const auto& fr : finalNodes) bestErr = std::max(bestErr, fr.model.empMax);
+    cm.adaptiveBestError = bestErr;
+    cm.adaptiveStatus = !cfg.adaptiveGlobalOptimization ? "disabled" : ((budgetStopped || timeStopped || memoryBudgetStopped) ? "budget_limited" : "bounded_dp");
+    cm.runtimeMode = "mixed-per-region-direct-and-local-cache";
+    cm.transform = "dct/cos-lifting-bc4-tt-symbol-train";
+    (void)patchCount; (void)maxDecision; (void)prunedSymbols;
+
+    out.tree = std::move(tree); out.alg = std::move(alg); out.codec = cm;
+    out.maxDepthReached = actualDepth;
+    std::string countsStr;
+    for (int c = 0; c < 10; ++c) if (codecCounts[c] > 0) countsStr += fmt("%s=%d ", adaptiveCodecDisplayName(c), codecCounts[c]);
+    out.log.push_back(fmt("Adaptive multi-codec: %d regions (%d leaves, %d subdivided), candidates evaluated %d, Pareto total %llu, dictionary %d entries (%llu B), fallback regions %d; codecs: %s| disk %.1f KB, runtime %.1f KB, search %.3fs, optimize %.3fs, status %s",
+        N, leaves, subdivided, candidateEvals, (unsigned long long)paretoTotal, dict.D, (unsigned long long)cm.adaptiveDictionaryBytes, fallbackRegions,
+        countsStr.c_str(), alg.storedFieldBytes / 1024.0, alg.runtimeFieldBytes / 1024.0,
+        cm.adaptiveSearchTimeSec, cm.adaptiveOptimizeTimeSec, cm.adaptiveStatus.c_str()));
+    return true;
+}
+
+
+bool buildAdaptiveAlgorithm(CodecContext& ctx, CodecBuildOutput& out, std::string* err) {
+    return buildAdaptiveInternal(ctx, out, err);
+}
+
+bool prepareAdaptiveRuntime(CompressedAsset& asset, std::string* err) {
+    AlgorithmData& alg = asset.alg;
+    if (alg.diskWords.empty()) {
+        if (!alg.gpuWords.empty()) {
+            // Already runtime-prepared if it has the same header structure and runtime pool bounds.
+            alg.evaluatorType = 13;
+            alg.runtimeFieldBytes = (uint64_t)alg.gpuWords.size() * 4;
+            if (alg.storedFieldBytes == 0) alg.storedFieldBytes = alg.runtimeFieldBytes;
+            return true;
+        }
+        if (err) *err = "adaptive asset has no payload"; return false;
+    }
+    const std::vector<uint32_t>& dw = alg.diskWords;
+    auto fail = [&](const std::string& m) { if (err) *err = "adaptive runtime preparation failed: " + m; return false; };
+    if (dw.size() < 16) return fail("truncated header");
+    if (dw[0] != 13u) return fail("evaluator type mismatch");
+    int descBase = (int)dw[1], dictBase = (int)dw[2], N = (int)dw[3];
+    int dictCount = (int)dw[8], diskPoolBase = (int)dw[9], qbits = (int)dw[5];
+    if (descBase != 16 || N <= 0 || descBase + 16 * N > (int)dw.size()) return fail("invalid descriptor range");
+    if (dictCount < 0 || dictCount > 10000 || dictBase < descBase + 16 * N || dictBase + dictCount * 32 > (int)dw.size())
+        return fail("invalid dictionary range");
+    int expectPoolBase = dictBase + dictCount * 32;
+    if (diskPoolBase != expectPoolBase || diskPoolBase > (int)dw.size()) return fail("invalid disk pool base");
+    int diskPoolWords = (int)dw[11];
+    if (diskPoolWords < 0 || (size_t)diskPoolBase + (size_t)diskPoolWords > dw.size()) return fail("invalid disk pool words");
+    int poolBase = expectPoolBase;
+    std::vector<uint32_t> rtHeader(16, 0u);
+    for (int i = 0; i < 16; ++i) rtHeader[(size_t)i] = dw[(size_t)i];
+    rtHeader[1] = 16u; rtHeader[2] = (uint32_t)dictBase; rtHeader[3] = (uint32_t)N;
+    rtHeader[8] = (uint32_t)dictCount; rtHeader[9] = (uint32_t)poolBase;
+    std::vector<uint32_t> runtime(16 + (size_t)16 * N + (size_t)dictCount * 32, 0u);
+    for (int i = 0; i < 16; ++i) runtime[(size_t)i] = rtHeader[(size_t)i];
+    for (int i = 0; i < dictCount * 32; ++i) runtime[(size_t)dictBase + i] = dw[(size_t)dictBase + i];
+    std::vector<uint32_t> rpool;
+    auto appendToRuntimePool = [&](const std::vector<uint32_t>& rp, int& outAbsOff) -> bool {
+        if (rp.empty()) { outAbsOff = 0; return true; }
+        outAbsOff = poolBase + (int)rpool.size();
+        appendWords(rpool, rp);
+        return true;
+    };
+    for (int i = 0; i < N; ++i) {
+        size_t base = (size_t)descBase + (size_t)i * 16;
+        uint32_t d0[16];
+        for (int k = 0; k < 16; ++k) d0[k] = dw[base + k];
+        int codec = (int)(d0[0] & 0xFFu);
+        int relOff = (int)d0[1], pWords = (int)d0[2];
+        if (pWords < 0 || relOff < 0 || (relOff > 0 && relOff >= diskPoolWords) || (size_t)relOff + (size_t)pWords > (size_t)diskPoolWords)
+            return fail(fmt("node %d payload out of bounds", i));
+        int diskAbs = diskPoolBase + relOff;
+        std::vector<uint32_t> rp;
+        int outAbs = 0;
+        switch (codec) {
+            case AdaptiveAnalytical:
+                break;
+            case AdaptiveHybrid:
+            case AdaptiveRecursive: {
+                float step = aubits(d0[4]);
+                std::vector<float> coeff(10, 0.0f);
+                if (qbits >= 32) {
+                    if (pWords < 10) return fail("truncated polynomial payload");
+                    for (int k = 0; k < 10; ++k) coeff[(size_t)k] = aubits(dw[(size_t)diskAbs + k]);
+                } else {
+                    std::vector<int32_t> q;
+                    if (!unpackQuantWords(dw, diskAbs, pWords, 10, qbits, q)) return fail("cannot decode polynomial payload");
+                    for (int k = 0; k < 10; ++k) coeff[(size_t)k] = (float)q[(size_t)k] * step;
+                }
+                for (float c : coeff) rp.push_back(afbits(c));
+                break;
+            }
+            case AdaptivePredictive: {
+                float grid[64];
+                if (!decodeAdaptivePredictive(dw, diskAbs, pWords, (int)d0[3], (int)d0[4], (int)d0[5],
+                                             (int)(d0[12] & 0xFFu), (int)d0[14], grid))
+                    return fail("cannot decode predictive payload");
+                for (int k = 0; k < 32; ++k) {
+                    uint16_t h0 = encodeHalfBits(grid[2*k]), h1 = encodeHalfBits(grid[2*k+1]);
+                    rp.push_back((uint32_t)h0 | ((uint32_t)h1 << 16));
+                }
+                break;
+            }
+            case AdaptiveBlockTransform: {
+                int K = (int)d0[12];
+                if (K < 1 || K > 64) return fail("invalid block_transform coefficient count");
+                int idxWords = (K + 1) / 2;
+                if (pWords < idxWords) return fail("truncated block_transform indices");
+                std::vector<uint32_t> idxList(dw.begin() + diskAbs, dw.begin() + diskAbs + idxWords);
+                std::vector<float> vals((size_t)K, 0.0f);
+                if (qbits >= 32) {
+                    if (pWords < idxWords + K) return fail("truncated block_transform float coefficients");
+                    for (int j = 0; j < K; ++j) vals[(size_t)j] = aubits(dw[(size_t)diskAbs + idxWords + j]);
+                } else {
+                    float step = aubits(d0[4]);
+                    std::vector<int32_t> q;
+                    if (!unpackQuantWords(dw, diskAbs + idxWords, pWords - idxWords, K, qbits, q)) return fail("cannot decode block_transform coefficients");
+                    for (int j = 0; j < K; ++j) vals[(size_t)j] = (float)q[(size_t)j] * step;
+                }
+                appendWords(rp, idxList);
+                for (float v : vals) rp.push_back(afbits(v));
+                break;
+            }
+            case AdaptiveGpuTexture:
+                if (pWords != 8) return fail("BC4 local payload must be 8 words");
+                rp.assign(dw.begin() + diskAbs, dw.begin() + diskAbs + 8);
+                break;
+            case AdaptiveLiftingWavelet: {
+                int K = (int)d0[12];
+                if (K < 1 || K > 64) return fail("invalid lifting coefficient count");
+                int idxWords = (K + 1) / 2;
+                if (pWords < idxWords) return fail("truncated lifting indices");
+                std::vector<int> selIdx((size_t)K, 0);
+                for (int j = 0; j < K; ++j) {
+                    uint32_t wd = dw[(size_t)diskAbs + (size_t)(j >> 1)];
+                    selIdx[(size_t)j] = (int)((j & 1) ? (wd >> 16u) : (wd & 0xFFFFu));
+                    if (selIdx[(size_t)j] < 0 || selIdx[(size_t)j] >= 64) return fail("lifting coefficient index out of range");
+                }
+                float coeff[64] = {0};
+                if (qbits >= 32) {
+                    if (pWords < idxWords + K) return fail("truncated lifting float coefficients");
+                    for (int j = 0; j < K; ++j) coeff[selIdx[(size_t)j]] = aubits(dw[(size_t)diskAbs + idxWords + j]);
+                } else {
+                    float step = aubits(d0[4]);
+                    std::vector<int32_t> q;
+                    if (!unpackQuantWords(dw, diskAbs + idxWords, pWords - idxWords, K, qbits, q)) return fail("cannot decode lifting coefficients");
+                    for (int j = 0; j < K; ++j) coeff[selIdx[(size_t)j]] = (float)q[(size_t)j] * step;
+                }
+                float norm[64];
+                lift3DInverse(coeff, norm, 0, false);
+                for (int k = 0; k < 32; ++k) {
+                    uint16_t h0 = encodeHalfBits(norm[2*k]), h1 = encodeHalfBits(norm[2*k+1]);
+                    rp.push_back((uint32_t)h0 | ((uint32_t)h1 << 16));
+                }
+                break;
+            }
+            case AdaptiveSymbol: {
+                if ((int)(d0[3] & 0xFFFFu) >= dictCount) return fail("symbol index out of range");
+                if (pWords > 0) {
+                    int K = (int)(d0[12] & 0xFFFFu);
+                    if (K < 1 || K > 64) return fail("invalid symbol residual coefficient count");
+                    int idxWords = (K + 1) / 2;
+                    if (pWords < idxWords) return fail("truncated symbol residual indices");
+                    std::vector<uint32_t> idxList(dw.begin() + diskAbs, dw.begin() + diskAbs + idxWords);
+                    std::vector<float> vals((size_t)K, 0.0f);
+                    if (qbits >= 32) {
+                        if (pWords < idxWords + K) return fail("truncated symbol residual float coefficients");
+                        for (int j = 0; j < K; ++j) vals[(size_t)j] = aubits(dw[(size_t)diskAbs + idxWords + j]);
+                    } else {
+                        float step = aubits(d0[14]);
+                        if (!std::isfinite(step) || step <= 0.0f) return fail("invalid symbol residual step");
+                        std::vector<int32_t> q;
+                        if (!unpackQuantWords(dw, diskAbs + idxWords, pWords - idxWords, K, qbits, q)) return fail("cannot decode symbol residual coefficients");
+                        for (int j = 0; j < K; ++j) vals[(size_t)j] = (float)q[(size_t)j] * step;
+                    }
+                    appendWords(rp, idxList);
+                    for (float v : vals) rp.push_back(afbits(v));
+                }
+                break;
+            }
+            case AdaptiveTensorTrain: {
+                int r1 = (int)(d0[12] & 0xFFu), r2 = (int)((d0[12] >> 8) & 0xFFu);
+                if (r1 < 1 || r1 > 4 || r2 < 1 || r2 > 4) return fail("invalid TT ranks for local region");
+                int coreCount = 4 * r1 + r1 * 4 * r2 + r2 * 4;
+                if (qbits >= 32) {
+                    if (pWords < coreCount) return fail("truncated tensor-train float cores");
+                    for (int j = 0; j < coreCount; ++j) rp.push_back(dw[(size_t)diskAbs + j]);
+                } else {
+                    float step = aubits(d0[4]);
+                    std::vector<int32_t> q;
+                    if (!unpackQuantWords(dw, diskAbs, pWords, coreCount, qbits, q)) return fail("cannot decode tensor-train cores");
+                    for (int j = 0; j < coreCount; ++j) rp.push_back(afbits((float)q[(size_t)j] * step));
+                }
+                break;
+            }
+            case AdaptiveDirectFallback: {
+                if (pWords < 16) return fail("truncated direct fallback payload");
+                float step = aubits(d0[4]);
+                float norm[64];
+                for (int j = 0; j < 64; ++j) {
+                    uint32_t wd = dw[(size_t)diskAbs + (size_t)(j >> 2)];
+                    uint32_t u = (wd >> ((j & 3) * 8)) & 0xFFu;
+                    int s = (int)u; if (s >= 128) s -= 256;
+                    norm[j] = (float)s * step;
+                }
+                for (int k = 0; k < 32; ++k) {
+                    uint16_t h0 = encodeHalfBits(norm[2*k]), h1 = encodeHalfBits(norm[2*k+1]);
+                    rp.push_back((uint32_t)h0 | ((uint32_t)h1 << 16));
+                }
+                break;
+            }
+            default:
+                return fail(fmt("unknown codec id %d", codec));
+        }
+        if (!appendToRuntimePool(rp, outAbs)) return fail("runtime pool overflow");
+        size_t wb = (size_t)16 + (size_t)i * 16;
+        for (int k = 0; k < 16; ++k) runtime[wb + (size_t)k] = d0[k];
+        runtime[wb + 1] = (uint32_t)outAbs;
+        runtime[wb + 2] = (uint32_t)rp.size();
+    }
+    int runtimePoolWords = (int)rpool.size();
+    if ((int)runtime.size() != poolBase) return fail("internal runtime header size mismatch");
+    appendWords(runtime, rpool);
+    runtime[11] = (uint32_t)runtimePoolWords;
+    runtime[15] = 0x80000000u; // runtime-prepared marker (disk header uses 0)
+    alg.gpuWords = std::move(runtime);
+    alg.evaluatorType = 13;
+    alg.runtimeFieldBytes = (uint64_t)alg.gpuWords.size() * 4;
+    if (alg.storedFieldBytes == 0) alg.storedFieldBytes = (uint64_t)dw.size() * 4;
+    return true;
+}
+
+bool validateAdaptivePayload(const CompressedAsset& asset, std::string* err) {
+    const auto& w = asset.alg.diskWords.empty() ? asset.alg.gpuWords : asset.alg.diskWords;
+    auto fail = [&](const std::string& m) { if (err) *err = "invalid adaptive FLDD payload: " + m; return false; };
+    if (w.size() < 16) return fail("truncated header");
+    if (w[0] != 13u) return fail("evaluator type mismatch");
+    int descBase = (int)w[1], dictBase = (int)w[2], N = (int)w[3], maxDepth = (int)w[7];
+    int dictCount = (int)w[8], poolBase = (int)w[9], maxLods = (int)w[10], poolWords = (int)w[11], qbits = (int)w[5];
+    if (descBase != 16 || N <= 0 || N > 200000) return fail("invalid descriptor base/node count");
+    if (!asset.octree.nodes.empty() && (int)asset.octree.nodes.size() != N) return fail("node count does not match octree");
+    if (maxDepth < 0 || maxDepth > 8) return fail("invalid max depth");
+    if (!asset.octree.nodes.empty()) {
+        for (int i = 0; i < N; ++i) {
+            const auto& nd = asset.octree.nodes[(size_t)i];
+            if (i == 0) { if (nd.parent != -1) return fail("root has a parent"); }
+            else if (nd.parent < 0 || nd.parent >= i) return fail("invalid/cyclic parent reference");
+            if (nd.depth < 0 || nd.depth > maxDepth) return fail("node depth exceeds header max depth");
+            if (nd.firstChild >= 0) {
+                if (nd.firstChild + 7 >= N) return fail("child range exceeds node array");
+            }
+        }
+    }
+    if (maxLods < 1 || maxLods > kMaxLods) return fail("invalid max LODs");
+    if (qbits != 8 && qbits != 16 && qbits != 32) return fail("invalid quantization bits");
+    if (dictCount < 0 || dictCount > 10000) return fail("invalid dictionary count");
+    if (dictBase != descBase + 16 * N || (size_t)dictBase + (size_t)dictCount * 32 > w.size()) return fail("dictionary range out of bounds");
+    int expectPool = dictBase + dictCount * 32;
+    if (poolBase != expectPool) return fail("pool base does not follow descriptors/dictionary");
+    // Detect runtime payload: bit 31 marker or absolute root payload offsets.
+    bool runtimeLayout = (w[15] & 0x80000000u) != 0u;
+    if (!runtimeLayout && N > 0) {
+        size_t b0 = descBase;
+        if ((int)w[b0 + 1] >= poolBase && (int)w[b0 + 1] > 0) runtimeLayout = true;
+    }
+    if (runtimeLayout) {
+        if ((size_t)poolBase + (size_t)std::max(poolWords, 0) > w.size()) return fail("runtime pool words out of bounds");
+    } else {
+        if (poolWords < 0 || (size_t)poolBase + (size_t)poolWords > w.size()) return fail("disk pool words out of bounds");
+    }
+    // Dictionary half values finite.
+    for (int d = 0; d < dictCount; ++d) for (int k = 0; k < 32; ++k) {
+        uint32_t wd = w[(size_t)dictBase + (size_t)d * 32 + k];
+        float a = decodeHalfBits((uint16_t)(wd & 0xFFFFu)), b = decodeHalfBits((uint16_t)(wd >> 16));
+        if (!std::isfinite(a) || !std::isfinite(b)) return fail("non-finite dictionary sample");
+    }
+    for (int i = 0; i < N; ++i) {
+        size_t base = (size_t)descBase + (size_t)i * 16;
+        if (base + 16 > w.size()) return fail("truncated node descriptor");
+        uint32_t w0 = w[base + 0];
+        int codec = (int)(w0 & 0xFFu);
+        if (codec < 0 || codec >= AdaptiveCodecCount) return fail("invalid adaptive codec identifier");
+        int boundType = (int)((w0 >> 12) & 1u);
+        uint32_t flags = (w0 >> 16) & 0xFFFFu;
+        int pOff = (int)w[base + 1], pWords = (int)w[base + 2];
+        int symIdx = (int)(w[base + 3] & 0xFFFFu), transform = (int)((w[base + 3] >> 16) & 0xFFFFu);
+        float pA = aubits(w[base + 4]), pB = aubits(w[base + 5]);
+        float lip = aubits(w[base + 6]), cert = aubits(w[base + 7]), emp = aubits(w[base + 8]);
+        float evalCost = aubits(w[base + 9]), storage = aubits(w[base + 10]), rms = aubits(w[base + 11]);
+        if (!std::isfinite(lip) || lip < -1e-4f) return fail("invalid local Lipschitz bound");
+        if (!std::isfinite(cert) || !std::isfinite(emp) || !std::isfinite(evalCost) || !std::isfinite(storage) || !std::isfinite(rms))
+            return fail("non-finite node metadata");
+        if (cert < -1e-6f || emp < -1e-6f || evalCost < -1e-6f || storage < 0.0f) return fail("negative node metadata");
+        if ((flags & AdaptiveFlagCertifiedError) && cert + 1e-4f < emp) return fail("certified bound below empirical error");
+        if (pWords < 0) return fail("negative payload word count");
+        if (pOff < 0) return fail("negative payload offset");
+        if (pWords > 0) {
+            size_t start = runtimeLayout ? (size_t)pOff : (size_t)poolBase + (size_t)pOff;
+            if (runtimeLayout ? (start + (size_t)pWords > w.size()) : (pOff + pWords > poolWords)) return fail("node payload range out of bounds");
+            if (!runtimeLayout && start + (size_t)pWords > w.size()) return fail("node payload range out of bounds");
+        } else if (!runtimeLayout && pOff != 0) {
+            // zero-length payload may carry offset 0 only
+            if (pOff != 0) return fail("unexpected payload offset for empty payload");
+        }
+        switch (codec) {
+            case AdaptiveAnalytical: break;
+            case AdaptiveHybrid:
+            case AdaptiveRecursive: {
+                int minWords = qbits >= 32 ? 10 : qBytesToWords(10, qbits);
+                if (pWords < minWords) return fail("truncated polynomial payload");
+                if (!std::isfinite(pA) || pA <= 0.0f) return fail("invalid polynomial step");
+                break;
+            }
+            case AdaptivePredictive:
+                if (!std::isfinite(pA) || pA <= 0.0f || !std::isfinite(pB)) return fail("invalid predictive parameters");
+                if (pWords < 16) return fail("truncated predictive payload");
+                break;
+            case AdaptiveBlockTransform:
+            case AdaptiveLiftingWavelet: {
+                int K = (int)(w[base + 12] & 0xFFFFu);
+                if (K < 1 || K > 64) return fail("invalid sparse coefficient count");
+                if (!std::isfinite(pA) || pA <= 0.0f) return fail("invalid sparse coefficient step");
+                int minWords = (K + 1) / 2 + (qbits >= 32 ? K : qBytesToWords(K, qbits));
+                if (pWords < minWords) return fail("truncated sparse payload");
+                break;
+            }
+            case AdaptiveGpuTexture:
+                if (pWords != 8) return fail("invalid BC4 payload size");
+                if (!std::isfinite(pA) || !std::isfinite(pB) || pB <= 0.0f) return fail("invalid BC4 affine parameters");
+                break;
+            case AdaptiveSymbol: {
+                if (symIdx < 0 || symIdx >= dictCount) return fail("symbol index out of range");
+                if (transform < 0 || transform > 47) return fail("symbol transform out of range");
+                if (!std::isfinite(pA) || !std::isfinite(pB)) return fail("invalid symbol amplitude/bias");
+                int K = (int)(w[base + 12] & 0xFFFFu);
+                if (K == 0) {
+                    if (pWords != 0) return fail("symbol codec without residual must not carry payload");
+                    break;
+                }
+                if (K > 64) return fail("invalid symbol residual coefficient count");
+                int idxWords = (K + 1) / 2;
+                int minWords = idxWords + (qbits >= 32 ? K : qBytesToWords(K, qbits));
+                if (pWords < minWords) return fail("truncated symbol residual payload");
+                size_t pStart = runtimeLayout ? (size_t)w[base + 1] : (size_t)poolBase + (size_t)w[base + 1];
+                if (pStart + (size_t)pWords > w.size()) return fail("symbol residual range out of bounds");
+                for (int j = 0; j < K; ++j) {
+                    uint32_t wd = w[pStart + (size_t)(j >> 1)];
+                    int ci = (int)((j & 1) ? ((wd >> 16u) & 0xFFFFu) : (wd & 0xFFFFu));
+                    if (ci < 0 || ci >= 64) return fail("symbol residual coefficient index out of range");
+                }
+                if (qbits >= 32) {
+                    for (int j = 0; j < K; ++j) {
+                        float v = aubits(w[pStart + (size_t)idxWords + j]);
+                        if (!std::isfinite(v)) return fail("non-finite symbol residual coefficient");
+                    }
+                } else {
+                    float step = aubits(w[base + 14]);
+                    if (!std::isfinite(step) || step <= 0.0f) return fail("invalid symbol residual step");
+                    std::vector<int32_t> q;
+                    if (!unpackQuantWords(w, (int)(pStart + (size_t)idxWords), pWords - idxWords, K, qbits, q)) return fail("cannot decode symbol residual coefficients");
+                }
+                break;
+            }
+            case AdaptiveTensorTrain: {
+                int r1 = (int)(w[base + 12] & 0xFFu), r2 = (int)((w[base + 12] >> 8) & 0xFFu);
+                if (r1 < 1 || r1 > 4 || r2 < 1 || r2 > 4) return fail("invalid tensor-train ranks");
+                if (!std::isfinite(pA) || pA <= 0.0f) return fail("invalid tensor-train scale");
+                int coreCount = 4 * r1 + r1 * 4 * r2 + r2 * 4;
+                int minWords = qbits >= 32 ? coreCount : qBytesToWords(coreCount, qbits);
+                if (pWords < minWords) return fail("truncated tensor-train payload");
+                break;
+            }
+            case AdaptiveDirectFallback:
+                if (pWords < 16) return fail("truncated direct fallback payload");
+                if (!std::isfinite(pA) || pA <= 0.0f) return fail("invalid direct fallback scale");
+                break;
+            default: return fail("unhandled adaptive codec");
+        }
+    }
+    return true;
+}
+
+bool decodeAdaptiveNode(const AlgorithmData& alg, int nodeIndex, AdaptiveNodeInfo& out) {
+    out = AdaptiveNodeInfo();
+    const auto& w = alg.gpuWords.empty() ? alg.diskWords : alg.gpuWords;
+    if (w.size() < 16 || w[0] != 13u) return false;
+    int descBase = (int)w[1], N = (int)w[3];
+    if (nodeIndex < 0 || nodeIndex >= N) return false;
+    size_t base = (size_t)descBase + (size_t)nodeIndex * 16;
+    if (base + 16 > w.size()) return false;
+    uint32_t w0 = w[base + 0];
+    out.codecId = (int)(w0 & 0xFFu);
+    out.decisionCode = (int)((w0 >> 8) & 0xFu);
+    out.boundType = (int)((w0 >> 12) & 1u);
+    out.flags = (w0 >> 16) & 0xFFFFu;
+    out.payloadOffset = (int)w[base + 1];
+    out.payloadCount = (int)w[base + 2];
+    out.paramA = aubits(w[base + 4]); out.paramB = aubits(w[base + 5]);
+    out.localLip = aubits(w[base + 6]);
+    out.certifiedBound = aubits(w[base + 7]);
+    out.empiricalError = aubits(w[base + 8]);
+    out.rmsError = aubits(w[base + 11]);
+    out.evalCost = aubits(w[base + 9]);
+    out.storageBytes = aubits(w[base + 10]);
+    uint32_t w12 = w[base + 12];
+    out.coeffCount = (int)(w[base + 13] & 0xFFFFu);
+    out.candidateCount = (int)((w[base + 13] >> 16) & 0xFFu);
+    out.paretoCount = (int)((w[base + 13] >> 24) & 0xFFu);
+    if (out.codecId == AdaptiveSymbol) {
+        out.symbolIndex = (int)(w[base + 3] & 0xFFFFu);
+        out.transformId = (int)((w[base + 3] >> 16) & 0xFFFFu);
+    }
+    if (out.codecId == AdaptiveTensorTrain) {
+        out.rank1 = (int)(w12 & 0xFFu); out.rank2 = (int)((w12 >> 8) & 0xFFu);
+    }
+    out.lodLayers = (int)w[10];
+    out.hasValidDescriptor = true;
+    return true;
+}
+
+const char* adaptiveCodecName(int codecId) {
+    switch (codecId) {
+        case AdaptiveAnalytical: return "analytical";
+        case AdaptiveHybrid: return "hybrid";
+        case AdaptiveRecursive: return "recursive";
+        case AdaptivePredictive: return "predictive";
+        case AdaptiveBlockTransform: return "block_transform";
+        case AdaptiveGpuTexture: return "gpu_texture";
+        case AdaptiveLiftingWavelet: return "lifting_wavelet";
+        case AdaptiveSymbol: return "symbol";
+        case AdaptiveTensorTrain: return "tensor_train";
+        case AdaptiveDirectFallback: return "direct_fallback";
+        default: return "unknown";
+    }
+}
+
+const char* adaptiveDecisionName(int code) {
+    switch (code) {
+        case AdaptiveDecisionLeaf: return "leaf";
+        case AdaptiveDecisionSubdivided: return "subdivided";
+        case AdaptiveDecisionParentPredicted: return "parent-predicted leaf";
+        case AdaptiveDecisionFallback: return "direct fallback";
+        case AdaptiveDecisionBudgetLimited: return "budget-limited leaf";
+        case AdaptiveDecisionDepthLimited: return "depth-limited leaf";
+        case AdaptiveDecisionPruned: return "pruned";
+        default: return "unknown";
+    }
+}
+
+} // namespace sdfc

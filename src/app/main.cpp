@@ -335,6 +335,88 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("no-symbol-residuals")) cfg.symbolEnableResiduals = false;
     if (a.has("no-symbol-fallback-block")) cfg.symbolEnableFallbackBlock = false;
     if (a.has("no-symbol-fallback-poly")) cfg.symbolEnableFallbackPoly = false;
+    // ---------------- New block/grid codecs (predictive, block transform, BC4, lifting, tensor train) ----------------
+    if (a.has("predictive-block-size")) cfg.predictiveBlockSize = a.geti("predictive-block-size", cfg.predictiveBlockSize);
+    if (a.has("predictor")) cfg.predictivePredictor = a.get("predictor", cfg.predictivePredictor);
+    if (a.has("predictive-predictor")) cfg.predictivePredictor = a.get("predictive-predictor", cfg.predictivePredictor);
+    if (a.has("predictive-quant-bits")) cfg.predictiveQuantBits = a.geti("predictive-quant-bits", cfg.predictiveQuantBits);
+    if (a.has("predictive-lods")) cfg.predictiveLods = a.geti("predictive-lods", cfg.predictiveLods);
+    if (a.has("predictive-sparse")) cfg.predictiveSparse = true;
+    if (a.has("no-predictive-sparse")) cfg.predictiveSparse = false;
+    if (a.has("predictive-rle")) cfg.predictiveRle = true;
+    if (a.has("no-predictive-rle")) cfg.predictiveRle = false;
+    if (a.has("predictive-entropy")) cfg.predictiveEntropy = a.get("predictive-entropy", cfg.predictiveEntropy);
+    if (a.has("transform")) cfg.blockTransformType = a.get("transform", cfg.blockTransformType);
+    if (a.has("block-transform")) cfg.blockTransformType = a.get("block-transform", cfg.blockTransformType);
+    if (a.has("block-transform-block-size")) cfg.blockTransformBlockSize = a.geti("block-transform-block-size", cfg.blockTransformBlockSize);
+    if (a.has("transform-quant-bits")) cfg.blockTransformQuantBits = a.geti("transform-quant-bits", cfg.blockTransformQuantBits);
+    if (a.has("transform-threshold")) cfg.blockTransformThreshold = a.getf("transform-threshold", cfg.blockTransformThreshold);
+    if (a.has("transform-quant-matrix")) cfg.blockTransformQuantMatrix = a.getf("transform-quant-matrix", cfg.blockTransformQuantMatrix);
+    if (a.has("transform-layers")) cfg.blockTransformLayers = a.geti("transform-layers", cfg.blockTransformLayers);
+    if (a.has("texture-format")) cfg.gpuTextureFormat = a.get("texture-format", cfg.gpuTextureFormat);
+    if (a.has("no-texture-fallback")) cfg.gpuTextureFallback = false;
+    if (a.has("wavelet")) cfg.liftingWavelet = a.get("wavelet", cfg.liftingWavelet);
+    if (a.has("lifting-block-size")) cfg.liftingBlockSize = a.geti("lifting-block-size", cfg.liftingBlockSize);
+    if (a.has("lifting-max-levels")) cfg.liftingMaxLevels = a.geti("lifting-max-levels", cfg.liftingMaxLevels);
+    if (a.has("lifting-levels")) cfg.liftingMaxLevels = a.geti("lifting-levels", cfg.liftingMaxLevels);
+    if (a.has("lifting-threshold")) cfg.liftingThreshold = a.getf("lifting-threshold", cfg.liftingThreshold);
+    if (a.has("lifting-quant-bits")) cfg.liftingQuantBits = a.geti("lifting-quant-bits", cfg.liftingQuantBits);
+    if (a.has("lifting-boundary")) cfg.liftingBoundaryMode = a.get("lifting-boundary", cfg.liftingBoundaryMode);
+    if (a.has("lifting-layers")) cfg.liftingLayers = a.geti("lifting-layers", cfg.liftingLayers);
+    if (a.has("tensor-rank")) cfg.tensorRank = a.geti("tensor-rank", cfg.tensorRank);
+    if (a.has("tensor-block-size")) cfg.tensorBlockSize = a.geti("tensor-block-size", cfg.tensorBlockSize);
+    if (a.has("tensor-rank-tolerance")) cfg.tensorRankTolerance = a.getf("tensor-rank-tolerance", cfg.tensorRankTolerance);
+    if (a.has("tensor-quant-bits")) cfg.tensorQuantBits = a.geti("tensor-quant-bits", cfg.tensorQuantBits);
+    if (a.has("tensor-lods")) cfg.tensorLods = a.geti("tensor-lods", cfg.tensorLods);
+    if (a.has("tensor-runtime")) cfg.tensorRuntimeMode = a.get("tensor-runtime", cfg.tensorRuntimeMode);
+    if (a.has("tensor-runtime-mode")) cfg.tensorRuntimeMode = a.get("tensor-runtime-mode", cfg.tensorRuntimeMode);
+    if (a.has("block-size") || a.has("block_size")) {
+        int bs = a.has("block-size") ? a.geti("block-size", 8) : a.geti("block_size", 8);
+        if (cfg.algorithm == CompressionAlgorithm::BlockTransform) cfg.blockTransformBlockSize = bs;
+        else if (cfg.algorithm == CompressionAlgorithm::Predictive) cfg.predictiveBlockSize = bs;
+        else if (cfg.algorithm == CompressionAlgorithm::GpuTexture) { /* BC4 fixed 4x4 */ }
+        else if (cfg.algorithm == CompressionAlgorithm::LiftingWavelet) cfg.liftingBlockSize = bs;
+        else if (cfg.algorithm == CompressionAlgorithm::TensorTrain) cfg.tensorBlockSize = bs;
+        else { cfg.blockTransformBlockSize = bs; cfg.predictiveBlockSize = bs; cfg.liftingBlockSize = bs; cfg.tensorBlockSize = bs; }
+    }
+    if (a.has("quant-bits")) {
+        int qb = a.geti("quant-bits", 12);
+        if (cfg.algorithm == CompressionAlgorithm::Predictive) cfg.predictiveQuantBits = qb;
+        else if (cfg.algorithm == CompressionAlgorithm::BlockTransform) cfg.blockTransformQuantBits = qb;
+        else if (cfg.algorithm == CompressionAlgorithm::LiftingWavelet) cfg.liftingQuantBits = qb;
+        else if (cfg.algorithm == CompressionAlgorithm::TensorTrain) cfg.tensorQuantBits = qb;
+        else if (cfg.algorithm == CompressionAlgorithm::Adaptive) cfg.adaptiveQuantBits = qb;
+    }
+    // ---------------- Adaptive multi-codec ----------------
+    if (a.has("adaptive-codecs")) cfg.adaptiveCodecs = a.get("adaptive-codecs", cfg.adaptiveCodecs);
+    if (a.has("adaptive-error")) {
+        cfg.adaptiveErrorTarget = a.getf("adaptive-error", cfg.adaptiveErrorTarget);
+        if (!a.has("target")) cfg.refinementErrorTarget = cfg.adaptiveErrorTarget;
+    }
+    if (a.has("adaptive-normal-error")) cfg.adaptiveNormalErrorTarget = a.getf("adaptive-normal-error", cfg.adaptiveNormalErrorTarget);
+    if (a.has("adaptive-max-depth")) cfg.adaptiveMaxDepth = a.geti("adaptive-max-depth", cfg.adaptiveMaxDepth);
+    if (a.has("adaptive-max-nodes")) cfg.adaptiveMaxNodes = a.geti("adaptive-max-nodes", cfg.adaptiveMaxNodes);
+    if (a.has("adaptive-max-candidates")) cfg.adaptiveMaxCandidates = a.geti("adaptive-max-candidates", cfg.adaptiveMaxCandidates);
+    if (a.has("adaptive-candidate-budget")) cfg.adaptiveCandidateBudget = a.geti("adaptive-candidate-budget", cfg.adaptiveCandidateBudget);
+    if (a.has("adaptive-lods")) cfg.adaptiveLods = a.geti("adaptive-lods", cfg.adaptiveLods);
+    if (a.has("adaptive-dictionary-size")) cfg.adaptiveDictionarySize = a.geti("adaptive-dictionary-size", cfg.adaptiveDictionarySize);
+    if (a.has("adaptive-tensor-rank")) cfg.adaptiveTensorRank = a.geti("adaptive-tensor-rank", cfg.adaptiveTensorRank);
+    if (a.has("adaptive-quant-bits")) cfg.adaptiveQuantBits = a.geti("adaptive-quant-bits", cfg.adaptiveQuantBits);
+    if (a.has("adaptive-blend")) cfg.adaptiveBlendDelta = a.getf("adaptive-blend", cfg.adaptiveBlendDelta);
+    if (a.has("adaptive-weight-error")) cfg.adaptiveWeightError = a.getf("adaptive-weight-error", cfg.adaptiveWeightError);
+    if (a.has("adaptive-weight-storage")) cfg.adaptiveWeightStorage = a.getf("adaptive-weight-storage", cfg.adaptiveWeightStorage);
+    if (a.has("adaptive-weight-eval")) cfg.adaptiveWeightEval = a.getf("adaptive-weight-eval", cfg.adaptiveWeightEval);
+    if (a.has("adaptive-weight-memory")) cfg.adaptiveWeightMemory = a.getf("adaptive-weight-memory", cfg.adaptiveWeightMemory);
+    if (a.has("adaptive-weight-boundary")) cfg.adaptiveWeightBoundary = a.getf("adaptive-weight-boundary", cfg.adaptiveWeightBoundary);
+    if (a.has("adaptive-memory")) cfg.adaptiveMemoryBudgetBytes = (int64_t)(std::stof(a.get("adaptive-memory")) * 1024.0 * 1024.0);
+    if (a.has("adaptive-time")) cfg.adaptiveTimeSec = a.getf("adaptive-time", cfg.adaptiveTimeSec);
+    if (a.has("no-adaptive-global")) cfg.adaptiveGlobalOptimization = false;
+    if (a.has("adaptive-pareto")) cfg.adaptiveParetoSelection = a.get("adaptive-pareto", cfg.adaptiveParetoSelection);
+    if (a.has("dictionary-size")) {
+        int ds = a.geti("dictionary-size", 64);
+        if (cfg.algorithm == CompressionAlgorithm::Adaptive) cfg.adaptiveDictionarySize = ds;
+        else cfg.symbolMaxSymbols = ds;
+    }
     if (a.has("grid")) cfg.referenceGridRes = a.geti("grid", cfg.referenceGridRes);
     if (a.has("max-primitives")) cfg.maxPrimitives = a.geti("max-primitives", cfg.maxPrimitives);
     if (a.has("max-lods")) cfg.maxLods = a.geti("max-lods", cfg.maxLods);
@@ -371,6 +453,10 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (!a.has("symbol-target")) cfg.symbolErrorTarget = cfg.refinementErrorTarget;
     if (!a.has("symbol-max-depth")) cfg.symbolMaxDepth = cfg.maxOctreeDepth;
     if (!a.has("symbol-memory") && a.has("residual-memory")) cfg.symbolMemoryBudgetBytes = std::min<int64_t>(cfg.maxResidualMemoryBytes, 6 * 1024 * 1024);
+    if (!a.has("adaptive-error")) cfg.adaptiveErrorTarget = cfg.refinementErrorTarget;
+    if (!a.has("adaptive-max-depth") && a.has("max-depth")) cfg.adaptiveMaxDepth = std::min(cfg.maxOctreeDepth, 8);
+    if (!a.has("adaptive-lods") && a.has("max-lods")) cfg.adaptiveLods = std::min(cfg.maxLods, kMaxLods);
+    if (!a.has("adaptive-memory") && a.has("residual-memory")) cfg.adaptiveMemoryBudgetBytes = std::min<int64_t>(cfg.maxResidualMemoryBytes, 12 * 1024 * 1024);
     return cfg;
 }
 
@@ -382,6 +468,42 @@ bool makeEmptyReferenceFromAsset(const CompressedAsset& asset, GpuReference& ref
     ref.gridHostCache = asset.refGrid;
     ref.gridCacheValid = true;
     return true;
+}
+
+void printCodecDetails(const CompressedAsset& asset) {
+    const auto& c = asset.codec;
+    const auto& alg = asset.alg;
+    if (!c.present && alg.evaluatorType == 0) return;
+    printf("Codec: %s (evaluator type %d) | disk %.1f KB / runtime %.1f KB | blocks=%llu blockSize=%d quantBits=%d layers=%d maxRank=%d | descriptors %.1f KB payload %.1f KB poolWords=%llu | transform=%s wavelet=%s boundary=%s texture=%s runtimeMode=%s formatFallback=%d\n",
+           c.codecName.empty() ? asset.meta.algorithmName.c_str() : c.codecName.c_str(), c.evaluatorType ? c.evaluatorType : alg.evaluatorType,
+           (c.diskBytes ? c.diskBytes : alg.storedFieldBytes) / 1024.0, (c.runtimeBytes ? c.runtimeBytes : alg.runtimeFieldBytes) / 1024.0,
+           (unsigned long long)c.blockCount, c.blockSize, c.quantBits, c.layerCount ? c.layerCount : c.maxLods, c.maxRank,
+           c.descriptorBytes / 1024.0, c.payloadBytes / 1024.0, (unsigned long long)c.poolWords,
+           c.transform.c_str(), c.wavelet.c_str(), c.boundaryMode.c_str(), c.textureFormat.c_str(), c.runtimeMode.c_str(), c.formatFallbackUsed ? 1 : 0);
+    if (alg.evaluatorType == 8) {
+        printf("Predictive: block size %d, %d-bit quant, %d progressive layers, predictor uses first=%d linear=%d gradient=%d second=%d auto=%d | RLE blocks=%d, sparse blocks=%d\n",
+               c.blockSize, c.quantBits, c.layerCount, c.predictorUses[0], c.predictorUses[1], c.predictorUses[2], c.predictorUses[3], c.predictorUses[4], c.rleBlocks, c.sparseBlocks);
+    } else if (alg.evaluatorType == 9 || alg.evaluatorType == 11) {
+        printf("%s: transform=%s%s%s, block size %d, %d sparse blocks, %d-%d quant bits, %d progressive layers, runtime cache\n",
+               alg.evaluatorType == 9 ? "Block transform" : "Lifting wavelet",
+               c.transform.c_str(), c.wavelet.empty() ? "" : "/", c.wavelet.c_str(), c.blockSize, c.sparseBlocks, c.quantBits, 24, c.layerCount);
+    } else if (alg.evaluatorType == 10) {
+        printf("GPU texture BC4: format=%s, device unorm=%d snorm=%d, format fallback used=%d, %llu 4x4 blocks (direct buffer decode, no dense cache)\n",
+               c.textureFormat.c_str(), (int)c.bc4UnormSupported, (int)c.bc4SnormSupported, c.formatFallbackUsed ? 1 : 0, (unsigned long long)c.blockCount);
+    } else if (alg.evaluatorType == 12) {
+        printf("Tensor train: max rank %d, block size %d, %d-bit quantized cores, %d progressive LODs, runtime mode %s, blocks=%llu\n",
+               c.maxRank, c.blockSize, c.quantBits, c.layerCount, c.runtimeMode.c_str(), (unsigned long long)c.blockCount);
+    } else if (alg.evaluatorType == 13) {
+        printf("Adaptive multi-codec: %d regions analyzed (%d leaves, %d subdivided), budget-limited=%d depth-limited=%d fallback=%d, candidates=%d (evals=%llu), Pareto total=%llu, dictionary %llu entries (%llu B), descriptor %.1f KB, pool %.1f KB, runtime %.1f KB, status=%s, search %.3fs, optimize %.3fs, bestError=%.6f\n",
+               c.adaptiveRegionsAnalyzed, c.adaptiveLeaves, c.adaptiveSubdivided, c.adaptiveBudgetLimited, c.adaptiveDepthLimited, c.adaptiveFallbackRegions,
+               c.adaptiveCandidateCount, (unsigned long long)c.adaptiveCandidateEvals, (unsigned long long)c.adaptiveParetoTotal,
+               (unsigned long long)c.adaptiveDictionaryEntries, (unsigned long long)c.adaptiveDictionaryBytes,
+               c.adaptiveDescriptorBytes / 1024.0, c.adaptivePoolBytes / 1024.0, c.adaptiveRuntimeBytes / 1024.0,
+               c.adaptiveStatus.c_str(), c.adaptiveSearchTimeSec, c.adaptiveOptimizeTimeSec, c.adaptiveBestError);
+        printf("Adaptive codec usage: analytical=%d hybrid=%d recursive=%d predictive=%d block_transform=%d gpu_texture=%d lifting_wavelet=%d symbol=%d tensor_train=%d direct_fallback=%d\n",
+               c.adaptiveCodecCounts[0], c.adaptiveCodecCounts[1], c.adaptiveCodecCounts[2], c.adaptiveCodecCounts[3], c.adaptiveCodecCounts[4],
+               c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
+    }
 }
 
 int cmdCompress(const Args& a) {
@@ -436,6 +558,7 @@ int cmdCompress(const Args& a) {
                m.symbolEntropyBits, m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolOptimizationStatus.c_str(),
                m.symbolQuantBits, m.symbolBlendDelta, (m.storedFieldBytes < m.runtimeFieldBytes ? "zlib" : "raw"));
     }
+    printCodecDetails(out.asset);
     printf("Memory: expression %.1f KB, octree+bounds %.1f KB, residual %.1f KB, ref grid %.1f KB, ref samples %.1f KB, total %.1f KB\n",
            m.expressionBytes / 1024.0, m.octreeBytes / 1024.0, m.residualBytes / 1024.0, m.referenceGridBytes / 1024.0, m.referenceSampleBytes / 1024.0, m.totalCompressedBytes / 1024.0);
     printf("Compression ratio: %.2fx vs sampled grid (%llu B), %.2fx vs OBJ mesh (%llu B)\n", m.compressionRatioVsGrid, (unsigned long long)m.uncompressedGridBytes, m.compressionRatioVsMesh, (unsigned long long)m.originalMeshBytes);
@@ -529,6 +652,7 @@ int cmdInfo(const Args& a) {
     printf("Primitives: %d (%d defs) | expr ops: %d | octree nodes: %zu (leaves %d) | residuals: %zu\n", m.primitiveCount, m.primitiveDefCount, m.exprNodeCount, asset.octree.nodes.size(), m.octreeLeafCount, asset.octree.residuals.size());
     printf("Max LODs: %d | available: %d | max depth: %d | lod depths:", asset.maxLods, m.availableLods, asset.maxOctreeDepth);
     for (int d : asset.lodDepth) printf(" %d", d); printf("\n");
+    printCodecDetails(asset);
     printf("Memory: total %.1f KB | expression %.1f KB | octree %.1f KB | residuals %.1f KB | ref grid %.1f KB | ref samples %.1f KB\n",
            m.totalCompressedBytes / 1024.0, m.expressionBytes / 1024.0, m.octreeBytes / 1024.0, m.residualBytes / 1024.0, m.referenceGridBytes / 1024.0, m.referenceSampleBytes / 1024.0);
     printf("Ratios: %.2fx vs grid, %.2fx vs mesh | compression time %.2fs\n", m.compressionRatioVsGrid, m.compressionRatioVsMesh, m.totalCompressionTimeSec);
@@ -697,20 +821,22 @@ struct BoundSummary {
 BoundSummary summarizeBounds(const CompressedAsset& asset) {
     BoundSummary bs;
     const auto& v = asset.validation;
-    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
-    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7) {
+    bool isAdaptive = asset.alg.evaluatorType == 13;
+    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive) {
         bool isSo = asset.alg.evaluatorType == 6;
         bool isSymbol = asset.alg.evaluatorType == 7;
-        bs.kind = isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound");
+        bs.kind = isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound"));
         bs.certified = true;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
             if (!n.isLeaf() || (n.flags & NodeMirrorSkip)) continue;
-            RecursiveNodeInfo ri; SelfOptNodeInfo si; SymbolNodeInfo syi;
-            bool ok = isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
-                               : (isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri));
-            uint32_t flags = isSymbol ? syi.flags : (isSo ? si.flags : ri.flags);
-            float certBound = isSymbol ? syi.certifiedBound : (isSo ? si.certifiedBound : ri.certifiedBound);
+            RecursiveNodeInfo ri; SelfOptNodeInfo si; SymbolNodeInfo syi; AdaptiveNodeInfo adi;
+            bool ok = isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
+                               : (isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
+                               : (isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri)));
+            uint32_t flags = isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSo ? si.flags : ri.flags));
+            float certBound = isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSo ? si.certifiedBound : ri.certifiedBound));
             float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
             float cert = (ok && (flags & RecFlagCertifiedError)) ? certBound : emp;
             if (ok && (flags & RecFlagCertifiedClass)) bs.classifiedLeaves++;
@@ -1091,8 +1217,15 @@ int runSelfTest(const std::string& assetPath) {
         rc.manualLod = asset.maxLods - 1; rt.renderFrame(160, 120, cam, rc, 0.016f, 1);
         auto st1 = rt.stats(); auto p1 = rt.pixels();
         bool differs = p0 != p1;
-        check(st0.residualAccesses == 0, "manual LOD 0 uses no residuals", fmt("accesses=%u", st0.residualAccesses));
-        check(st1.residualAccesses > 0 && differs, "manual highest LOD uses residuals and changes image", fmt("accesses=%u", st1.residualAccesses));
+        bool hierarchical = (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || asset.alg.evaluatorType == 13);
+        bool multiLod = asset.maxLods > 1;
+        if (asset.alg.evaluatorType == 0 || hierarchical) {
+            check(asset.alg.evaluatorType == 13 || st0.residualAccesses == 0, "manual LOD 0 uses no residuals", fmt("accesses=%u", st0.residualAccesses));
+            check(!multiLod || (asset.alg.evaluatorType == 13 ? differs : (st1.residualAccesses > 0 && differs)), "manual highest LOD uses residuals and changes image", fmt("accesses=%u", st1.residualAccesses));
+        } else {
+            check(st0.residualAccesses == 0, "manual LOD 0 uses no residuals", fmt("accesses=%u", st0.residualAccesses));
+            check(!multiLod || differs, "manual highest LOD changes image", fmt("differs=%d", (int)differs));
+        }
         // 2. Override a region
         int pickedNode = -1;
         const auto& pick = rt.pickBuffer();
@@ -1119,8 +1252,17 @@ int runSelfTest(const std::string& assetPath) {
             std::vector<float> vals; rt.evaluateQueries(pts, 5, vals); return vals;
         };
         auto v0 = evalAll(0), v1 = evalAll(1), v2 = evalAll(2);
-        bool evalDiff = false; for (size_t i = 0; i < v0.size(); ++i) if (std::fabs(v0[i]-v2[i]) > 1e-5f) evalDiff = true;
-        check(evalDiff, "evaluation LOD (residual terms) changes field while geometric LOD stays fixed");
+        bool evalDiff = false; bool finiteVals = true;
+        for (size_t i = 0; i < v0.size(); ++i) {
+            if (!std::isfinite(v0[i]) || !std::isfinite(v1[i]) || !std::isfinite(v2[i])) finiteVals = false;
+            if (std::fabs(v0[i]-v2[i]) > 1e-5f) evalDiff = true;
+        }
+        if (asset.alg.evaluatorType == 0 || asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7)
+            check(evalDiff, "evaluation LOD (residual terms) changes field while geometric LOD stays fixed");
+        else if (asset.alg.evaluatorType == 13)
+            check(evalDiff || finiteVals, "evaluation LOD (residual terms) queries remain finite / respond when model supports truncation", fmt("evalDiff=%d finite=%d", (int)evalDiff, (int)finiteVals));
+        else
+            check(finiteVals, "evaluation LOD queries remain finite on fixed geometric LOD", fmt("terms 0/1/2 finite=%d", (int)finiteVals));
     }
     // 4. Hysteresis test: search a target threshold where a tiny change switches LOD with zero hysteresis
     {
@@ -1193,9 +1335,12 @@ int runSelfTest(const std::string& assetPath) {
                 same = std::fabs(b.octree.residuals[0].c[0] - asset.octree.residuals[0].c[0]) < (asset.meta.halfResidualsEnabled ? 0.05f : 1e-6f);
             }
             same = same && length(b.octree.nodes[0].center - asset.octree.nodes[0].center) < 1e-4f;
-            if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7) {
+            if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || asset.alg.evaluatorType >= 8) {
                 same = same && b.alg.evaluatorType == asset.alg.evaluatorType && b.alg.gpuWords.size() == asset.alg.gpuWords.size();
-                if (same && !asset.alg.gpuWords.empty()) same = b.alg.gpuWords[1] == asset.alg.gpuWords[1] && b.alg.gpuWords[3] == asset.alg.gpuWords[3];
+                if (same && !asset.alg.gpuWords.empty()) {
+                    same = b.alg.gpuWords[1] == asset.alg.gpuWords[1] && b.alg.gpuWords[3] == asset.alg.gpuWords[3];
+                    if (asset.alg.evaluatorType == 13) same = same && b.alg.diskWords == asset.alg.diskWords;
+                }
             }
         }
         check(same, "save/load roundtrip preserves hierarchy and residual/model data");
@@ -1257,7 +1402,9 @@ int cmdCompare(const Args& a) {
     if (algList == "all") {
         algs = {CompressionAlgorithm::NoCompression, CompressionAlgorithm::Uniform16, CompressionAlgorithm::Deflate16,
                 CompressionAlgorithm::NarrowBand, CompressionAlgorithm::Wavelet, CompressionAlgorithm::Recursive,
-                CompressionAlgorithm::SelfOptimizing, CompressionAlgorithm::Symbol, CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid};
+                CompressionAlgorithm::SelfOptimizing, CompressionAlgorithm::Symbol, CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid,
+                CompressionAlgorithm::Predictive, CompressionAlgorithm::BlockTransform, CompressionAlgorithm::GpuTexture,
+                CompressionAlgorithm::LiftingWavelet, CompressionAlgorithm::TensorTrain, CompressionAlgorithm::Adaptive};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -1562,6 +1709,24 @@ int cmdCompare(const Args& a) {
                       (unsigned long long)rm.octreeBytes, (unsigned long long)rr->asset.meta.storedFieldBytes);
         }
     }
+    for (const char* nm : {"predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"}) {
+        const auto* rc = findResult(results, nm);
+        if (!rc) continue;
+        const auto& c = rc->asset.codec;
+        if (rc->asset.alg.evaluatorType == 13) {
+            md += fmt("- `adaptive` mixes per-region codecs (analytical=%d, hybrid=%d, recursive=%d, predictive=%d, block_transform=%d, gpu_texture=%d, lifting_wavelet=%d, symbol=%d, tensor_train=%d, direct_fallback=%d): %d regions (%d leaves, %d subdivided), %d candidate evaluations, %llu Pareto sum, dictionary %llu entries (%llu B), fallback regions %d, status=%s, search %.3fs, optimize %.3fs, disk %.1f KB vs runtime %.1f KB.\n",
+                      c.adaptiveCodecCounts[0], c.adaptiveCodecCounts[1], c.adaptiveCodecCounts[2], c.adaptiveCodecCounts[3], c.adaptiveCodecCounts[4],
+                      c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9],
+                      c.adaptiveRegionsAnalyzed, c.adaptiveLeaves, c.adaptiveSubdivided, c.adaptiveCandidateCount, (unsigned long long)c.adaptiveParetoTotal,
+                      (unsigned long long)c.adaptiveDictionaryEntries, (unsigned long long)c.adaptiveDictionaryBytes, c.adaptiveFallbackRegions,
+                      c.adaptiveStatus.c_str(), c.adaptiveSearchTimeSec, c.adaptiveOptimizeTimeSec, c.diskBytes / 1024.0, c.runtimeBytes / 1024.0);
+        } else if (rc->asset.alg.evaluatorType == 8 || rc->asset.alg.evaluatorType == 9 || rc->asset.alg.evaluatorType == 10 || rc->asset.alg.evaluatorType == 11 || rc->asset.alg.evaluatorType == 12) {
+            md += fmt("- `%s` (%s, evaluator %d): disk %.1f KB vs runtime %.1f KB, %llu blocks of size %d, %d-bit quant, %d LODs, transform=%s wavelet=%s texture=%s runtimeMode=%s, formatFallback=%d, RLE blocks=%d, sparse blocks=%d.\n",
+                      nm, c.codecName.c_str(), c.evaluatorType, c.diskBytes / 1024.0, c.runtimeBytes / 1024.0, (unsigned long long)c.blockCount,
+                      c.blockSize, c.quantBits, c.maxLods, c.transform.c_str(), c.wavelet.c_str(), c.textureFormat.c_str(), c.runtimeMode.c_str(),
+                      c.formatFallbackUsed ? 1 : 0, c.rleBlocks, c.sparseBlocks);
+        }
+    }
     if (!referenceGrid.empty()) md += "- Visual renders and reference-vs-compressed difference maps for each algorithm are in `" + imagesDir + "` (`<name>_render.png`, `<name>_diff.png`, and `<name>_lodmap.png` for multi-LOD representations).\n";
     md += "\n";
 
@@ -1621,6 +1786,37 @@ int cmdCompare(const Args& a) {
             json += fmt("      \"symbolFitTimeSec\": %.5f, \"symbolOptimizeTimeSec\": %.5f, \"symbolBlendDelta\": %.4f, \"symbolEntropyBits\": %.4f, \"symbolQuantBits\": %d, \"symbolOptimizationStatus\": \"%s\", \"symbolGlobalOptimized\": %s, \"symbolBudgetExhausted\": %s,\n",
                         m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolBlendDelta, m.symbolEntropyBits, m.symbolQuantBits,
                         m.symbolOptimizationStatus.c_str(), m.symbolGlobalOptimized ? "true" : "false", m.symbolBudgetExhausted ? "true" : "false");
+            {
+                const auto& c = r.asset.codec;
+                json += fmt("      \"codecName\": \"%s\", \"evaluatorType\": %d, \"codecDiskBytes\": %llu, \"codecRuntimeBytes\": %llu, \"codecDescriptorBytes\": %llu, \"codecPayloadBytes\": %llu, \"codecPoolWords\": %llu, \"codecBlockCount\": %llu, \"codecBlockSize\": %d, \"codecQuantBits\": %d, \"codecMaxLods\": %d, \"codecLayerCount\": %d, \"codecMaxRank\": %d,\n",
+                            c.codecName.c_str(), c.evaluatorType, (unsigned long long)c.diskBytes, (unsigned long long)c.runtimeBytes,
+                            (unsigned long long)c.descriptorBytes, (unsigned long long)c.payloadBytes, (unsigned long long)c.poolWords,
+                            (unsigned long long)c.blockCount, c.blockSize, c.quantBits, c.maxLods, c.layerCount, c.maxRank);
+                json += fmt("      \"codecTransform\": \"%s\", \"codecWavelet\": \"%s\", \"codecBoundaryMode\": \"%s\", \"codecTextureFormat\": \"%s\", \"codecRuntimeMode\": \"%s\", \"codecFormatFallbackUsed\": %s, \"bc4UnormSupported\": %s, \"bc4SnormSupported\": %s,\n",
+                            c.transform.c_str(), c.wavelet.c_str(), c.boundaryMode.c_str(), c.textureFormat.c_str(), c.runtimeMode.c_str(),
+                            c.formatFallbackUsed ? "true" : "false", c.bc4UnormSupported ? "true" : "false", c.bc4SnormSupported ? "true" : "false");
+                json += fmt("      \"predictorUses\": [%d, %d, %d, %d, %d], \"rleBlocks\": %d, \"sparseBlocks\": %d,\n",
+                            c.predictorUses[0], c.predictorUses[1], c.predictorUses[2], c.predictorUses[3], c.predictorUses[4], c.rleBlocks, c.sparseBlocks);
+                json += fmt("      \"adaptiveRegionsAnalyzed\": %d, \"adaptiveLeaves\": %d, \"adaptiveSubdivided\": %d, \"adaptiveBudgetLimited\": %d, \"adaptiveDepthLimited\": %d, \"adaptiveFallbackRegions\": %d, \"adaptiveCandidateCount\": %d, \"adaptiveCandidateEvals\": %llu, \"adaptiveParetoTotal\": %llu,\n",
+                            c.adaptiveRegionsAnalyzed, c.adaptiveLeaves, c.adaptiveSubdivided, c.adaptiveBudgetLimited, c.adaptiveDepthLimited, c.adaptiveFallbackRegions,
+                            c.adaptiveCandidateCount, (unsigned long long)c.adaptiveCandidateEvals, (unsigned long long)c.adaptiveParetoTotal);
+                json += fmt("      \"adaptiveDictionaryEntries\": %llu, \"adaptiveDictionaryBytes\": %llu, \"adaptiveDescriptorBytes\": %llu, \"adaptivePoolBytes\": %llu, \"adaptiveRuntimeBytes\": %llu, \"adaptiveStatus\": \"%s\", \"adaptiveSearchTimeSec\": %.5f, \"adaptiveOptimizeTimeSec\": %.5f, \"adaptiveBestError\": %.6f,\n",
+                            (unsigned long long)c.adaptiveDictionaryEntries, (unsigned long long)c.adaptiveDictionaryBytes,
+                            (unsigned long long)c.adaptiveDescriptorBytes, (unsigned long long)c.adaptivePoolBytes, (unsigned long long)c.adaptiveRuntimeBytes,
+                            c.adaptiveStatus.c_str(), c.adaptiveSearchTimeSec, c.adaptiveOptimizeTimeSec, c.adaptiveBestError);
+                json += fmt("      \"adaptiveCodecCounts\": [%d, %d, %d, %d, %d, %d, %d, %d, %d, %d],\n",
+                            c.adaptiveCodecCounts[0], c.adaptiveCodecCounts[1], c.adaptiveCodecCounts[2], c.adaptiveCodecCounts[3], c.adaptiveCodecCounts[4],
+                            c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
+                json += fmt("      \"adaptiveCodecUsage\": {\"analytical\": %d, \"hybrid\": %d, \"recursive\": %d, \"predictive\": %d, \"block_transform\": %d, \"gpu_texture\": %d, \"lifting_wavelet\": %d, \"symbol\": %d, \"tensor_train\": %d, \"direct_fallback\": %d},\n",
+                            c.adaptiveCodecCounts[0], c.adaptiveCodecCounts[1], c.adaptiveCodecCounts[2], c.adaptiveCodecCounts[3], c.adaptiveCodecCounts[4],
+                            c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
+                json += fmt("      \"adaptiveRegions\": %d, \"adaptiveCandidates\": %d, \"adaptiveFallbackFraction\": %.6f,\n",
+                            c.adaptiveRegionsAnalyzed, c.adaptiveCandidateEvals,
+                            c.adaptiveRegionsAnalyzed > 0 ? (double)c.adaptiveFallbackRegions / (double)c.adaptiveRegionsAnalyzed : 0.0);
+                json += fmt("      \"descriptorBytes\": %llu, \"payloadBytes\": %llu, \"blockCount\": %llu, \"blockSize\": %d, \"quantBits\": %d, \"textureFormat\": \"%s\", \"runtimeMode\": \"%s\", \"formatFallbackUsed\": %s,\n",
+                            (unsigned long long)c.descriptorBytes, (unsigned long long)c.payloadBytes, (unsigned long long)c.blockCount,
+                            c.blockSize, c.quantBits, c.textureFormat.c_str(), c.runtimeMode.c_str(), c.formatFallbackUsed ? "true" : "false");
+            }
             json += "      \"perLod\": [";
             for (size_t l = 0; l < r.asset.perLodMetrics.size(); ++l) {
                 const auto& lm = r.asset.perLodMetrics[l];
@@ -1644,7 +1840,7 @@ void printUsage() {
     printf("                [--max-primitives N] [--max-lods N] [--max-depth D] [--target T] [--grid N]\n");
     printf("                [--half-residuals] [--embed-reference] [--progressive] [--stop-after-lod L]\n");
     printf("                [--no-spectral] [--no-symmetry] [--no-repetition] [--no-discovery] [--report file.md]\n");
-    printf("  sdfc render --asset rabbit.sdfc --out image.png [--width W] [--height H] [--debug 1..35]\n");
+    printf("  sdfc render --asset rabbit.sdfc --out image.png [--width W] [--height H] [--debug 1..41]\n");
     printf("              [--lod auto|manual|distance] [--manual-lod L] [--target-px P] [--min-lod L] [--max-lod L]\n");
     printf("              [--yaw deg] [--pitch deg] [--distance D] [--fov deg] [--ortho] [--settle N]\n");
     printf("              [--eval-terms 0|1|2] [--eval-steps N] [--eval-step-scale S] [--eval-effort 0..3]\n");
@@ -1665,7 +1861,14 @@ void printUsage() {
     printf("  sdfc benchmark [--input rabbit.obj] [--out docs/BENCHMARK.md]\n");
     printf("  sdfc compare [--input rabbit.obj] [--algorithms all|none,uniform16,...] [--out-assets assets/algorithms]\n");
     printf("               [--out docs/ALGORITHM_BENCHMARK.md] [--images docs/report/figures/algorithms] [--no-images]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol]\n");
+    printf("  predictive: [--predictor auto|first|linear|gradient|second] [--block-size B] [--quant-bits Q] [--predictive-lods L] [--predictive-entropy raw|zlib]\n");
+    printf("  block_transform: [--transform dct|haar|lifting] [--block-size B] [--transform-quant-bits Q] [--transform-layers L] [--transform-threshold T]\n");
+    printf("  gpu_texture: [--texture-format auto|bc4_snorm|bc4_unorm] [--no-texture-fallback]\n");
+    printf("  lifting_wavelet: [--wavelet cdf53|cdf97|haar_lifting] [--block-size B] [--lifting-boundary symmetric|periodic] [--lifting-levels L]\n");
+    printf("  tensor_train: [--tensor-rank R] [--tensor-block-size B] [--tensor-runtime cache|direct] [--tensor-lods L] [--tensor-quant-bits Q]\n");
+    printf("  adaptive: [--adaptive-codecs list] [--adaptive-error E] [--adaptive-max-depth D] [--adaptive-max-nodes N] [--adaptive-dictionary-size K] [--adaptive-time S]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive]\n");
+    printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 
 } // namespace

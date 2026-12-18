@@ -20,10 +20,16 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `recursive` | Parent-predicted octree of quantized local models (constant/linear/quadratic/windowed spectral/root CSG); smooth octant blending; certified classification/bounds; memory budget | 5 (cutoffs 0,2,3,5,6) | 3,573.2 KB core: 1,235.6 KB FLDD descriptors+coeffs (156,757 coefficients, 29,161 descriptors) + 2,335.2 KB octree/bounds | Recursive SDF correction; ADF/octree ideas (Frisken 2000; Museth 2013); GPU FFT spectral guidance |
 | `self_optimizing` | Self-optimizing function-discovery tree: per-region automatic choice of analytic primitive/composed CSG, linear/quadratic, local cosine spectral, Haar/WHT trilinear cell, or root expression; Pareto rate-distortion selection; bounded global hierarchy optimization; canonical shared templates; certified vs empirical bounds; Lipschitz-aware stepping | 5 (cutoffs 0,2,3,5,6) | 4,070.8 KB core: 1,691.5 KB FLDD descriptors+deduplicated coeff pool (272,238 logical coefficients, 29,681 descriptors) + 2,376.8 KB octree/bounds + 1.4 KB expression | Modular mathematical function discovery; parent-predicted residuals; Pareto/rate-distortion optimization; ADF/octree/spectral/wavelet ideas |
 | `symbol` | JPEG-inspired learned SDF symbol dictionary: reference patches clustered into 4³ reconstructed block symbols and sparse 3³ cosine transform-domain symbols; regions reference shared symbols through signed-permutation/quaternion rotation, offset, amplitude and optional progressive sparse 4³ DCT residual layers; local block, quadratic and root coarse-block fallbacks; bounded global dictionary splitting/pruning/merging/reassignment; certified vs empirical bounds | 5 (cutoffs 0,3,4,5,6) | 650.9 KB core: 6.1 KB dictionary headers+coeffs (52 symbols: 30 block, 22 cosine) + 259.5 KB node fallback/residual coeff words (3,745 descriptors) + 299.9 KB octree/bounds; stored disk 350.0 KB zlib ↔ 435.1 KB runtime words | JPEG/DCT transform coding (Ahmed 1974; Taubman 2002), vector quantization/dictionary learning, adaptive SDFs (Frisken 2000; Museth 2013), gradient-aligned quaternion transforms |
+| `predictive` | Causal/adaptive block predictor codec (8/10/12/16/24-bit residuals, first-order/linear/gradient/second-order predictors, RLE/zero-run and optional zlib disk streams, progressive residual layers) with compact disk blocks and deterministic FP16 runtime cache | 1–3 layers | compact bitstream descriptors+pool on disk ↔ per-LOD FP16 cache at runtime | Vector prediction/DCPCM; Taubman & Marcellin 2002 |
+| `block_transform` | Block-adaptive 3D DCT-II/Haar/lifting transform with frequency quantization matrix, surface-aware sparse coefficient selection, sparse index/coefficient coding and progressive layers | 1–3 layers | sparse quantized coefficients+indices on disk ↔ per-LOD FP16 cache | JPEG/3D DCT (Ahmed 1974); wavelet/source coding |
+| `gpu_texture` | Hardware BC4_UNORM / BC4_SNORM 4×4 slice-block texture codec with exact shader-side BC4 decoding, device Vulkan format capability query, affine scale/offset and fallback metadata; direct buffer-backed GPU decoding without dense cache | 1 | 8 bytes per 4×4 slice block | BC4/DXT-style block textures; GPU texture compression |
+| `lifting_wavelet` | Multilevel separable CDF 5/3, CDF 9/7 or Haar lifting blocks with symmetric/periodic boundaries, surface-aware sparse selection, adaptive scaling, quantization and progressive layers | 1–3 layers | sparse lifting coefficients on disk ↔ per-LOD FP16 cache | Sweldens 1998; Cohen–Daubechies–Feauveau 1992 |
+| `tensor_train` | Per-block TT-SVD low-rank tensor trains with adaptive ranks, quantized cores, rank-refinement progressive LODs and selectable direct GPU contraction or cache runtime | 1–3 layers | quantized TT cores on disk ↔ direct float cores or per-LOD FP16 cache | Oseledets 2011 |
+| `adaptive` | Multi-codec hierarchical SDF: per-region candidate fitting over analytical, hybrid, parent-predicted recursive, predictive, block transform, BC4 texture, lifting wavelet, shared symbol dictionary, tensor train and direct fallback; Pareto frontiers, complete disk/runtime/eval/boundary cost accounting, shared dictionary pruning/cost sharing, global bottom-up hierarchy DP with conservative target constraints, Lipschitz+covering bounds and smooth mixed-codec blending | up to 8 | adaptive descriptors (16 words/node) + shared dictionary + per-node compact payloads; deterministic mixed runtime payloads/caches | Recursive/adaptive SDFs; rate–distortion optimization; symbol dictionaries; low-rank/tensor approximation |
 | `analytical` | Shared primitive dictionary + postfix CSG expression graph (10 primitives, 19 ops), no residuals | 1 | 2.5 KB core (1.4 KB expression) | Ricci 1973; constructive solid geometry |
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
 
-All algorithms produce the same versioned `.sdfc` asset format (format v1.4 adds `symbol` statistics while remaining backward compatible with v1.1–v1.3; `FLDD` carries evaluator types 1–7) and share one GPU runtime evaluator, validation pipeline and interactive editor.
+All algorithms produce the same versioned `.sdfc` asset format (format v1.5 adds optional `CDEC` codec metadata and `FLDD` evaluator types 8–13 while remaining backward compatible with v1.1–v1.4; `META` layout is unchanged) and share one GPU runtime evaluator, validation pipeline and interactive editor. The new codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.5 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), and 719.5/1027.9 KB (adaptive); the adaptive run selected hybrid (1,581), recursive (288), predictive (4,351) and BC4 texture (237) regions with `bounded_dp`, 6,457 regions (5,650 leaves, 807 subdivided), 59,481 candidates, 44,751 Pareto entries, 109 depth-limited leaves, 0 fallbacks, dictionary 0 entries after pruning, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
 
 ## Key measured results (AMD RADV Rembrandt, 128³ reference grid, 12,000 validation samples)
 
@@ -39,6 +45,12 @@ All algorithms produce the same versioned `.sdfc` asset format (format v1.4 adds
 | `symbol` | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87° | 0.9870 | 203.53 |
 | `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 20.82 |
 | `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 17.82 |
+| `predictive` | 3256.6 | 2.52× | 0.000300 | 0.004590 | 4.47° | 0.9999 | 8.08 |
+| `block_transform` | 505.4 | 16.21× | 0.000526 | 0.005066 | 6.08° | 0.9964 | 9.07 |
+| `gpu_texture` | 1025.1 | 7.99× | 0.000740 | 0.004749 | 9.27° | 0.9942 | 13.16 |
+| `lifting_wavelet` | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78° | 0.9955 | 9.69 |
+| `tensor_train` | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44° | 0.9984 | 12.66 |
+| `adaptive` | 1239.0 | 6.61× | 0.001116 | 0.005866 | 7.56° | 0.9898 | 96.80 |
 
 Honest notes:
 - `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
@@ -373,3 +385,93 @@ caching, and moving the alternative packers/transforms onto GPU compute.
 ./build/sdfc view --compare-dir assets/algorithms --compare-view split \
     --compare-a hybrid --compare-b wavelet --lod manual --manual-lod 4
 ```
+
+
+## Multi-codec codecs and adaptive region selection (v1.5)
+
+The repository now exposes sixteen `--algorithm` choices through the central `CodecRegistry`
+(`src/compression/Codec.hpp`, `CodecRegistry.cpp`): the ten original algorithms plus
+`predictive`, `block_transform`, `gpu_texture`, `lifting_wavelet`, `tensor_train` and
+`adaptive`. `symbol` remains the existing dictionary implementation, with the
+`--dictionary-size` alias added to its configuration.
+
+### Standalone codecs (FLDD types 8–12)
+
+* **Predictive** (`predictive`, evaluator 8): partitions the reference grid into independent
+  blocks (`--block-size`/`--predictive-block-size`, default 8³, power-of-two fractions of the
+  grid). Each block tries first-order, fitted linear (signed quantized weights), gradient and
+  second-order causal predictors (`--predictor auto|first|linear|gradient|second`), adaptive
+  quantization/bias and 8/10/12/16/24-bit residual packing (`--predictive-quant-bits`). Zero
+  runs/RLE (`--no-predictive-rle`/`--no-predictive-sparse`) and optional zlib disk pooling
+  (`--predictive-entropy zlib`) are supported; progressive layers (`--predictive-lods 1..3`)
+  are decoded at load into a packed FP16 cache. Compact disk descriptors and bitstreams are
+  fully range-validated before decoding.
+* **Block transform** (`block_transform`, evaluator 9): per-block separable 3D DCT-II, Haar or
+  lifting transforms (`--transform dct|haar|lifting`, `--block-size 2|4|8|16`), a configurable
+  frequency quantization matrix (`--transform-quant-matrix`), surface-aware frequency ordering,
+  sparse `uint16` index + bit-packed coefficient streams and progressive coefficient layers
+  (`--transform-layers`). Reconstruction caches FP16 grids per LOD.
+* **GPU texture** (`gpu_texture`, evaluator 10): encodes each z slice as 4×4 BC4 blocks
+  (`--texture-format auto|bc4_snorm|bc4_unorm`) with affine offset/scale mapping, palette
+  endpoint search and exact BC4 decoding in `block_field.glsl`. Vulkan `VkFormatProperties`
+  support for `BC4_UNORM`/`BC4_SNORM` is queried at runtime; unavailable formats fall back
+  according to `--no-texture-fallback` and record capability/fallback flags in `CDEC`. The
+  shader decodes blocks directly from the GPU buffer (no dense cache).
+* **Lifting wavelet** (`lifting_wavelet`, evaluator 11): separable CDF 5/3, CDF 9/7 or Haar
+  lifting transforms (`--wavelet cdf53|cdf97|haar_lifting`, `--lifting-boundary
+  symmetric|periodic`, `--lifting-levels`), sparse surface-aware coefficient selection,
+  adaptive per-level scaling, quantization (`--lifting-quant-bits`) and progressive layers,
+  with deterministic per-LOD cache reconstruction.
+* **Tensor train** (`tensor_train`, evaluator 12): per-block tensor-train SVD using
+  deterministic Jacobi symmetric eigensolvers, adaptive rank selection from
+  `--tensor-rank`/`--tensor-rank-tolerance`, per-block core quantization
+  (`--tensor-quant-bits 8|16|32`) and rank-refinement LODs (`--tensor-lods`). Runtime supports
+  both `--tensor-runtime cache` (packed FP16 grids) and `--tensor-runtime direct` (bounded
+  GPU tensor contraction on the raw cores; no dense cache).
+
+All five standalone codecs store compact disk words in `FLDD` and reconstruct their runtime
+layout deterministically on load; `storedFieldBytes` and `runtimeFieldBytes` (and `CDEC`'s
+`codecDiskBytes`/`codecRuntimeBytes`) are reported separately in `info`, `compare` JSON and
+the editor statistics panel.
+
+### Adaptive multi-codec codec (FLDD type 13)
+
+`adaptive` builds an absolute octree whose regions choose independently among candidate
+families enabled by `--adaptive-codecs` (comma-separated names or `all`):
+
+* analytical expression and hybrid expression + local quadratic residual;
+* parent-predicted recursive quadratic corrections (with bounded ancestor evaluation);
+* local 4³ predictive lattice, sparse continuous cosine block transform, local BC4 blocks,
+  lifting-wavelet lattice, shared dictionary symbols (signed-axis permutation/reflection,
+  amplitude/bias plus optional sparse continuous-cosine residual), local tensor-train cores and direct quantized fallback.
+
+Each region fits all enabled candidates at 4³ lattice points plus interior cell-center checks,
+computes empirical RMS/max, surface-weighted and boundary errors, normal error, local
+Lipschitz/certified bounds, disk/runtime bytes and evaluation cost, and forms a Pareto
+frontier. A deterministic weighted objective (`--adaptive-weight-*`) drives local selection. A
+shared symbol dictionary is trained from deterministic multi-scale surface-aware patches,
+clustered by farthest-first + Lloyd iterations and pruned/remapped by actual selected usage
+with dictionary bytes amortized over users. Tree expansion respects depth/node/candidate/
+memory/time budgets; a bottom-up DP with locked internal coarse models optimizes splits globally
+while respecting the error target (`--adaptive-error`) where refinement is available, and
+labels budget/depth-limited/fallback regions explicitly. Runtime uses bounded iterative shared-
+stack traversal (no shader recursion), smooth midplane octant blending, temporal activation
+mixing, conservative classification clamps and separate empirical/certified bounds.
+
+CLI examples:
+
+```bash
+./build/sdfc compress --input rabbit.obj --output rabbit_pred.sdfc --algorithm predictive
+./build/sdfc compress --input rabbit.obj --output rabbit_bt.sdfc --algorithm block_transform --transform dct --block-size 8
+./build/sdfc compress --input rabbit.obj --output rabbit_bc4.sdfc --algorithm gpu_texture --texture-format bc4_snorm
+./build/sdfc compress --input rabbit.obj --output rabbit_lift.sdfc --algorithm lifting_wavelet --wavelet cdf53
+./build/sdfc compress --input rabbit.obj --output rabbit_tt.sdfc --algorithm tensor_train --tensor-rank 16 --tensor-runtime cache
+./build/sdfc compress --input rabbit.obj --output rabbit_sym.sdfc --algorithm symbol --dictionary-size 256
+./build/sdfc compress --input rabbit.obj --output rabbit_adapt.sdfc --algorithm adaptive     --adaptive-codecs analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train     --adaptive-error 0.004
+```
+
+Debug modes 36–41 visualize adaptive-selected codec, candidate/Pareto counts, region storage,
+evaluation cost, certified-vs-empirical bounds, and decision/fallback/parent-predicted/blend
+state. `sdfc compare --algorithms all` now covers all sixteen algorithms, including separate
+stored/runtime sizes, codec metadata and adaptive region/dictionary statistics in JSON, and
+the editor exposes per-algorithm controls and adaptive region inspection.

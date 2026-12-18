@@ -129,6 +129,20 @@ void VulkanContext::init(bool wantPresentation, GLFWwindow* window, bool enableV
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProps);
     vkGetPhysicalDeviceFeatures(physicalDevice, &features);
     deviceName = deviceProps.deviceName;
+    {
+        VkFormatProperties fp{};
+        vkGetPhysicalDeviceFormatProperties(physicalDevice, VK_FORMAT_BC4_UNORM_BLOCK, &fp);
+        bc4UnormBlock = fp.bufferFeatures != 0 || fp.optimalTilingFeatures != 0;
+        bc4UnormSampled = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
+        bc4UnormFiltered = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
+    }
+    {
+        VkFormatProperties fp{};
+        vkGetPhysicalDeviceFormatProperties(physicalDevice, VK_FORMAT_BC4_SNORM_BLOCK, &fp);
+        bc4SnormBlock = fp.bufferFeatures != 0 || fp.optimalTilingFeatures != 0;
+        bc4SnormSampled = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
+        bc4SnormFiltered = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
+    }
 
     uint32_t qfCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &qfCount, nullptr);

@@ -3,7 +3,7 @@
 A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (default benchmark:
 `rabbit.obj`, the Stanford bunny) into a compact, **executable hierarchical signed distance field**
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
-**ten SDF compression algorithms** (including a no-compression baseline), each measured by the same
+**sixteen SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A LaTeX technical report with literature citations, public-domain figures, and measured
 results is provided in [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf)
@@ -123,6 +123,23 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 | `symbol` | JPEG-inspired learned SDF symbol dictionary: 4³ block and sparse 3³ cosine symbols, gradient-aligned quaternion rotations/reflections, offsets, amplitude, sparse 4³ DCT residual layers, local block/polynomial/root fallbacks, global dictionary optimization, certified bounds | 5 | 650.9 KB | 12.58× | 0.001540 | 0.008353 | 9.87° | 203.53 |
 | `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 20.82 |
 | `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 17.82 |
+| `predictive` | Causal/adaptive block vector predictor (first/linear/gradient/second), signed 8–24-bit residuals, RLE/zlib disk streams, progressive layers, per-LOD FP16 runtime cache | 2 | 3256.6 KB stored / 8192.1 KB runtime | 2.52× | 0.000300 | 0.004590 | 4.47° | 8.08 |
+| `block_transform` | Block-adaptive 3D DCT-II/Haar/lifting with sparse coefficients, quantization matrix and progressive layers | 3 | 505.4 KB stored / 12288.1 KB runtime | 16.21× | 0.000526 | 0.005066 | 6.08° | 9.07 |
+| `gpu_texture` | Direct BC4 4×4 slice-block texture codec with Vulkan format capability query, affine mapping and fallback metadata | 1 | 1025.1 KB stored/runtime | 7.99× | 0.000740 | 0.004749 | 9.27° | 13.16 |
+| `lifting_wavelet` | Multilevel CDF 5/3 / CDF 9/7 / Haar lifting wavelet blocks with sparse coefficients and progressive cache layers | 3 | 584.2 KB stored / 12288.1 KB runtime | 14.02× | 0.000670 | 0.005465 | 6.78° | 9.69 |
+| `tensor_train` | Per-block TT-SVD with adaptive ranks, quantized cores, rank LODs, direct contraction or cache runtime | 2 | 579.7 KB stored / 8192.1 KB runtime | 14.13× | 0.000430 | 0.005133 | 5.44° | 12.66 |
+| `adaptive` | Per-region multi-codec hierarchy (analytical/hybrid/recursive/predictive/block/BC4/lifting/symbol/TT/fallback) with Pareto + global DP, shared dictionary accounting, certified bounds and smooth blending | 5 | 1239.0 KB stored / 1027.9 KB runtime | 6.61× | 0.001116 | 0.005866 | 7.56° | 96.80 |
+
+Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
+`predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
+(sparse 3D DCT/Haar/lifting), `gpu_texture` (direct BC4_UNORM/BC4_SNORM with Vulkan capability
+query), `lifting_wavelet` (CDF 5/3, CDF 9/7, Haar), `tensor_train` (TT-SVD, direct contraction or
+cache) and `adaptive` (mixed per-region codecs with global hierarchy DP, shared dictionary usage
+accounting, conservative bounds and smooth blending). Their generated benchmark rows/JSON report
+separate disk/runtime sizes and codec/adaptive statistics without pre-computed claims; debug modes
+36–41 visualize adaptive regions.
+
+Measurements for the v1.5 rows (`predictive`, `block_transform`, `gpu_texture`, `lifting_wavelet`, `tensor_train`, `adaptive`) were produced by `sdfc compare --algorithms all` in the same run and are recorded in `docs/ALGORITHM_BENCHMARK.md` and `assets/algorithms/comparison.json`; the adaptive result selected hybrid (1,581 regions), recursive (288), predictive (4,351) and BC4 texture (237) models with `bounded_dp` status, 6,457 regions, 0 fallbacks and certified near-surface bounds 0.19529 vs empirical 0.00499, transition safe and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM and BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` directly with no format fallback.
 
 Measurements: Stanford bunny, balanced preset, 12,000 validation samples, AMD Radeon (RADV
 Rembrandt), 640×480 primary rays, camera distance 2.2, finest LOD. See
@@ -278,7 +295,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
   shared by A/B comparison runtimes. `RuntimeParams` (656 bytes) and the `.sdfc` format are unchanged.
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons and live secondary-ray counters.
-* **Tests and measurements:** `make test` reports **176 passed, 0 failed**; full details, CLI flags,
+* **Tests and measurements:** `make test` reports **195 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
   On the reference GPU at 640×480/finest LOD/effort 2, neutral+photosphere takes 13.97 ms, stone

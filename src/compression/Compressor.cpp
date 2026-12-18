@@ -4,6 +4,7 @@
 #include "RecursiveBuilder.hpp"
 #include "SelfOptimizingBuilder.hpp"
 #include "SymbolBuilder.hpp"
+#include "Codec.hpp"
 #include "../core/Util.hpp"
 #include <cmath>
 #include <algorithm>
@@ -121,7 +122,9 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         bool isRecursive = cfg.algorithm == CompressionAlgorithm::Recursive;
         bool isSelfOpt = cfg.algorithm == CompressionAlgorithm::SelfOptimizing;
         bool isSymbol = cfg.algorithm == CompressionAlgorithm::Symbol;
-        bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt && !isSymbol;
+        bool isNew = isNewCodecAlgorithm(cfg.algorithm);
+        bool isAdaptive = cfg.algorithm == CompressionAlgorithm::Adaptive;
+        bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt && !isSymbol && !isNew;
 
         SpectralInfo spectralInfo;
         SymmetryInfo symInfo;
@@ -131,12 +134,78 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         RecursiveBuildResult recursiveResult;
         SelfOptimizingBuildResult selfOptResult;
         SymbolBuildResult symbolResult;
+        CodecMetadata codecMeta;
         int maxDepthReached = 0;
         double specTime = 0.0, symTime = 0.0, primTime = 0.0;
         double octAnalyzeTime = 0.0, octFitTime = 0.0, octBoundsTime = 0.0;
         double algBuildTime = 0.0;
 
         if (!isGridAlg) {
+            if (isNew) {
+                // ---- New registry-backed codecs (predictive, block transform, BC4 texture, lifting, tensor train, adaptive) ----
+                if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
+                if (isAdaptive) {
+                    double tp0 = nowSeconds();
+                    if (cfg.automaticPrimitiveDiscovery) {
+                        PrimitiveDiscoveryResult pr = discovery.run(ref, cfg, nullptr);
+                        expr = pr.expr;
+                        for (auto& l : pr.log) out.stageLog.push_back(l);
+                        out.stageLog.push_back(fmt("Adaptive analytical base: %d primitives, %d defs, %d ops, fit loss %.6f -> %.6f in %.3fs",
+                            expr.primitiveCount(), (int)expr.defs.size(), expr.opCount(), pr.initialLoss, pr.finalLoss, nowSeconds() - tp0));
+                    } else {
+                        out.stageLog.push_back("Primitive discovery disabled for adaptive: using single bounding ellipsoid base");
+                        Vec3 bmin = mesh.normalizedBounds.bmin, bmax = mesh.normalizedBounds.bmax;
+                        Vec3 c = (bmin + bmax) * 0.5f, e = (bmax - bmin) * 0.5f * 0.9f;
+                        PrimitiveDef def = makeEllipsoid(std::max(e.x, 0.02f), std::max(e.y, 0.02f), std::max(e.z, 0.02f));
+                        PrimitiveInstance inst = makeInstance(def, c, Mat3::identity(), Vec3{1,1,1});
+                        expr.appendPrimitive(def, inst, ExprOp::Union, 0.0f);
+                    }
+                    if (expr.empty()) {
+                        Vec3 bmin = mesh.normalizedBounds.bmin, bmax = mesh.normalizedBounds.bmax;
+                        Vec3 c = (bmin + bmax) * 0.5f, e = (bmax - bmin) * 0.5f * 0.9f;
+                        PrimitiveDef def = makeEllipsoid(std::max(e.x, 0.02f), std::max(e.y, 0.02f), std::max(e.z, 0.02f));
+                        PrimitiveInstance inst = makeInstance(def, c, Mat3::identity(), Vec3{1,1,1});
+                        expr.appendPrimitive(def, inst, ExprOp::Union, 0.0f);
+                    }
+                    primTime = nowSeconds() - tp0;
+                } else {
+                    expr.clear();
+                }
+                symInfo = SymmetryInfo();
+                spectralInfo = SpectralInfo();
+                CodecContext cctx;
+                cctx.vk = ctx;
+                cctx.grid = &ref.gridHostCache;
+                cctx.dim = ref.gridDim;
+                cctx.gridMin = gridMin; cctx.gridMax = gridMax;
+                cctx.cfg = &cfg; cctx.symmetry = &symInfo; cctx.spectral = &spectralInfo; cctx.expression = &expr;
+                cctx.bc4UnormSupported = ctx->bc4UnormBlock || ctx->bc4UnormSampled;
+                cctx.bc4SnormSupported = ctx->bc4SnormBlock || ctx->bc4SnormSampled;
+                cctx.bc4UnormSampled = ctx->bc4UnormSampled;
+                cctx.bc4SnormSampled = ctx->bc4SnormSampled;
+                cctx.deviceName = ctx->deviceName;
+                CodecBuildOutput cbout;
+                std::string cerr;
+                double tb0 = nowSeconds();
+                if (!buildWithCodecRegistry(cctx, cfg.algorithm, cbout, &cerr)) {
+                    out.error = std::string("Codec '") + algorithmName(cfg.algorithm) + "' compression failed: " + cerr;
+                    ref.destroy();
+                    return false;
+                }
+                algBuildTime = nowSeconds() - tb0;
+                for (auto& l : cbout.log) out.stageLog.push_back(l);
+                octTree = std::move(cbout.tree);
+                algData = std::move(cbout.alg);
+                codecMeta = std::move(cbout.codec);
+                maxDepthReached = cbout.maxDepthReached;
+                if (isAdaptive) {
+                    octAnalyzeTime = codecMeta.adaptiveSearchTimeSec;
+                    octFitTime = codecMeta.adaptiveSearchTimeSec + codecMeta.adaptiveOptimizeTimeSec;
+                }
+                out.stageLog.push_back(fmt("Codec '%s' built in %.3fs: %d LODs, %zu tree nodes, disk %.1f KB, runtime %.1f KB",
+                    algorithmName(cfg.algorithm), algBuildTime, octTree.maxLods, octTree.nodes.size(),
+                    algData.storedFieldBytes / 1024.0, algData.runtimeFieldBytes / 1024.0));
+            } else {
             if (isHybrid || isRecursive || isSelfOpt || isSymbol) {
                 // 3. Spectral analysis (optional; reused by recursive/self-optimizing model selection)
                 double tSpec0 = nowSeconds();
@@ -307,6 +376,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                 maxDepthReached = 0;
                 out.stageLog.push_back("Analytical algorithm: residual hierarchy skipped (procedural expression graph only)");
             }
+            }
         } else {
             // ---- Grid-based compression algorithms ----
             if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
@@ -401,7 +471,8 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         asset.symmetry = symInfo;
         asset.spectral = spectralInfo;
         asset.alg = algData;
-        if (isGridAlg) {
+        asset.codec = codecMeta;
+        if (isGridAlg || (isNew && !isAdaptive)) {
             asset.symmetry = SymmetryInfo();
             asset.spectral = SpectralInfo();
             asset.expr.clear();
@@ -432,7 +503,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
 
         // Populate root error bounds for grid / analytical single-root representations so that
         // runtime LOD selection and inspection UI have conservative per-LOD bounds.
-        if (isGridAlg || isAnalytical) {
+        if (isGridAlg || isAnalytical || (isNew && !isAdaptive)) {
             for (int l = 0; l < asset.maxLods; ++l) {
                 float smax = l < (int)metrics.size() ? metrics[l].surfaceMaxDisp : 1.0f;
                 float srms = l < (int)metrics.size() ? metrics[l].surfaceRmsDisp : 1.0f;
@@ -641,6 +712,13 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
             m.recursiveBlendDelta = cfg.recursiveBlendDelta;
             m.recursiveQuantBits = cfg.recursiveQuantBits;
             m.totalCompressedBytes = 1024 + m.expressionBytes + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
+        } else if (isNew) {
+            m.residualBytes = 0;
+            m.residualRecordCount = 0;
+            m.fieldGridDim = algData.gridDim;
+            m.storedFieldBytes = algData.storedFieldBytes;
+            m.runtimeFieldBytes = algData.runtimeFieldBytes;
+            m.totalCompressedBytes = 1024 + m.expressionBytes + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
         } else if (isGridAlg) {
             m.expressionBytes = 0;
             m.residualBytes = 0;
@@ -675,6 +753,20 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
             m.stageReport = out.stageLog;
         }
 
+        {
+            auto& cm = asset.codec;
+            if (!cm.present) cm = CodecMetadata();
+            cm.present = true;
+            cm.evaluatorType = asset.alg.evaluatorType;
+            cm.codecName = algorithmName(cfg.algorithm);
+            if (cm.registryVersion.empty()) cm.registryVersion = codecRegistryVersion();
+            cm.diskBytes = asset.alg.storedFieldBytes;
+            cm.runtimeBytes = asset.alg.runtimeFieldBytes;
+            if (cm.blockCount == 0) cm.blockCount = asset.octree.nodes.size();
+            asset.meta.storedFieldBytes = asset.alg.storedFieldBytes;
+            asset.meta.runtimeFieldBytes = asset.alg.runtimeFieldBytes;
+            if (isNew && !isAdaptive) m.totalCompressedBytes = 1024 + m.expressionBytes + (uint64_t)m.octreeBytes + asset.alg.storedFieldBytes;
+        }
         out.asset = std::move(asset);
         {
             const auto& om = out.asset.meta;

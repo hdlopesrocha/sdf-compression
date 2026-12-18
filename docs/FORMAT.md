@@ -5,7 +5,7 @@
 | Offset | Type | Field |
 |---:|---|---|
 | 0 | `char[4]` | Magic `"SDFC"` |
-| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010004` = 1.4; v1.1–v1.3 assets remain readable) |
+| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010005` = 1.5; v1.1–v1.4 assets remain readable) |
 | 8 | `uint32` | Flags (reserved, 0) |
 | 12 | `uint32` | CRC32 (IEEE) of all bytes from offset 20 to EOF |
 | 16 | `uint32` | Section count |
@@ -55,9 +55,11 @@ re-validation confirmed accuracy preservation; otherwise the flag stays FP32.
 ## Algorithm field payloads (`FLDD`, format v1.1+)
 
 The `FLDD` chunk header stores the algorithm enum (0 hybrid, 1 analytical, 2 none, 3 uniform16,
-4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol), evaluator type (0 expression/octree,
+4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol, 10 predictive,
+11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive), evaluator type (0 expression/octree,
 1 dense FP32, 2 dense FP16, 3 narrow-band bricks, 4 wavelet, 5 recursive parent-predicted tree,
-6 self-optimizing model-discovery tree, 7 symbol dictionary tree), grid resolution,
+6 self-optimizing model-discovery tree, 7 symbol dictionary tree, 8 predictive, 9 block transform,
+10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec), grid resolution,
 grid domain bounds, narrow-band width/block size/bricks-per-axis, wavelet levels/threshold, kept
 brick/detail counts, stored/runtime field bytes, a zlib flag, the total GPU word count, and the
 16-word GPU header. In raw mode the remaining words
@@ -339,3 +341,155 @@ root block count, coefficient pool bounds, overflow and CRC32/zlib inflate failu
 Magic, major version, CRC32, required sections (`INFO`, `EXPR`, `OCTREE`), supported LOD count
 (≤ 8), truncation, expression-chain shape, and presence of `FLDD` for nonzero evaluator types are
 verified; failures return a descriptive error rather than crashing. Missing trailing v1.2/v1.3/v1.4 metadata fields in older assets are tolerated; self-optimizing and symbol FLDD payloads are validated as described above.
+
+## Multi-codec extensions (format v1.5, `FLDD` evaluator types 8–13, `CDEC`)
+
+Format v1.5 keeps the 20-byte header, CRC32, section framing and `META` layout unchanged
+(v1.1–v1.4 assets load without modification). FLDD payloads for evaluator types 8–13 are
+stored on disk in their compact **disk** form; the loader validates the disk words and
+deterministically reconstructs the GPU runtime payload/cache at load time. Runtime caches are
+not serialized. Section `CDEC` (tag `0x43444543`, version 1) is optional and appears after
+`FLDD`; old loaders skip it as an unknown optional section.
+
+### Optional `CDEC` section (version 1)
+
+Little-endian fields, in order:
+
+| Field | Type | Meaning |
+|---|---|---|
+| registryVersion | string (`u32 len + bytes`) | codec registry version (`multi-codec-1`) |
+| evaluatorType | int32 | FLDD evaluator type (0–13) |
+| codecName | string | registry algorithm name |
+| diskBytes, runtimeBytes, descriptorBytes, payloadBytes, poolWords, blockCount | uint64 ×6 | codec byte/word accounting |
+| quantBits, blockSize, maxLods, layerCount, maxRank | int32 ×5 | quantization/block/LOD metadata |
+| transform, wavelet, boundaryMode, textureFormat, runtimeMode | strings ×5 | codec configuration summary |
+| bc4UnormSupported, bc4SnormSupported, formatFallbackUsed | uint32 flags ×3 | BC4 device capability query and fallback |
+| predictorUses[5] | int32 ×5 | first/linear/gradient/second/auto predictor usage |
+| rleBlocks, sparseBlocks | int32 ×2 | predictive/transform sparsity statistics |
+| adaptiveRegionsAnalyzed … adaptiveBestError, adaptiveStatus | typed fields | adaptive regions/leaves/subdivided/budget/depth/fallback counts, candidate/Pareto totals, 10 codec-family counts, dictionary entries/bytes, descriptor/pool/runtime bytes, assignment count, search/optimize times, best error and status string |
+
+`CDEC` is metadata only; missing `CDEC` in older assets yields defaults derived from `META`
+and `FLDD`. Strings are UTF-8 bytes without NUL; all lengths are checked by the loader.
+
+### Shared runtime cache layout (types 8, 9, 11, 12-cache)
+
+The runtime `gpuWords` header is 16 words:
+
+| Word | Meaning |
+|---:|---|
+| 0 | evaluator type (8 predictive, 9 block transform, 11 lifting wavelet, 12 tensor train cache) |
+| 1 | grid dimension `dim` |
+| 2 | block size `B` |
+| 3 | blocks per axis |
+| 4 | number of progressive LOD layers |
+| 5 | quant bits / source precision metadata |
+| 6–11 | float bits of grid minimum (x,y,z) and maximum (x,y,z) |
+| 12–14 | reserved (0) |
+| 15 | bit 31 = runtime cache marker (`0x80000000`); type 12 cache also sets bit 1 |
+
+Words 16… hold `numLods` packed FP16 grids, each `dim³` samples in x-fastest order
+(two halfs per 32-bit word, low half = even sample index, high half = odd index). Shader
+evaluation is trilinear within the selected LOD grid; a loader never trusts header counts
+without bounds validation. Predictive/block/lifting/TT runtime preparation decodes the
+compact disk streams into these grids; `runtimeFieldBytes` accounts for the cache size.
+
+### FLDD type 8 — predictive (`algorithm` id 10)
+
+Header: `w0=8`, `w1=dim`, `w2=B`, `w3=blocksAxis`, `w4=layers (1..3)`, `w5=quantBits
+(8/10/12/16/24)`, `w6..11` domain bounds, `w12=descBase=16`, `w13=poolStart`,
+`w14=descWords=12`, `w15` flags: bit 0 sparse blocks, bit 1 zero-run RLE, bit 2 automatic
+predictor selection, bit 8 zlib-compressed pool. Descriptors start at word 16
+(`12 words × blocksAxis³`):
+
+`w0 = predictor(0 first,1 linear,2 gradient,3 second) | (rleLayerMask << 8)`,
+`w1 = layerCount`, `w2..4 = per-layer stream offset+1 in pool (0 = empty)`,
+`w5..7 = per-layer float step bits`, `w8 = float bias`, `w9 = float anchor`,
+`w10 = packed int8 weights wx,wy,wz` (scaled by 64; linear predictor), `w11 = float max error`.
+Pool words are raw residual streams or, when zlib flag is set, `[poolWords u32, blobBytes u32,
+zlib bytes padded to 4 B]`; each stream is fixed-width two's-complement residuals or signed
+varint `(runLength, value)` RLE pairs. Layers refine the causal reconstruction progressively.
+
+### FLDD type 9 — block transform (`algorithm` id 11)
+
+Header: `w0=9`, `w1=dim`, `w2=B (power of two 2..16)`, `w3=blocksAxis`, `w5=quantBits (6..24)`,
+`w12=16`, `w13=poolStart`, `w14=12`, `w15`: bits 0–3 transform type (`0 DCT-II`, `1 Haar`,
+`2 lifting`), bits 4–7 layer count (1..3). Disk pool starts with `B³` float32 frequency
+quantization-matrix weights in `[1, 1+strength]`; each block descriptor (12 words) stores
+`K`, packed cumulative layer counts `(c0|10, c1|10, c2|10)` at `w1` (value `0xFFFFFFFF` derives the deterministic layer split from `K` and layer count for dense 16³ blocks where counts exceed 1023), index stream offset
+`idxOff` (`uint16` coefficient indices packed two/word), coefficient bitstream word offset
+`coeffOff`, step float bits at `w4`, max error at `w5`, rms at `w6`. Coefficients are
+importance-ordered selected frequencies; decoding reconstructs separable 3D inverse transform
+blocks and caches FP16 grids per progressive layer.
+
+### FLDD type 11 — lifting wavelet (`algorithm` id 13)
+
+Same 16-word header, 12-word descriptors and sparse pool layout as type 9, with
+`w4=maximum lifting levels`, `w5=quantBits`, `w15`: bits 4–7 layers, bit 11 periodic boundary (otherwise symmetric), bits 12–14 wavelet id
+(`0 CDF 5/3`, `1 CDF 9/7`, `2 Haar lifting`).
+Separable 1D lifting passes are applied along x,y,z; sparse coefficients/indices and per-layer
+cumulative counts are decoded into per-layer FP16 runtime caches.
+
+### FLDD type 10 — GPU BC4 texture (`algorithm` id 12)
+
+Direct buffer layout (disk words = runtime words): header `w0=10`, `w1=dim`, `w2=formatMode
+(0 = BC4_UNORM, 1 = BC4_SNORM)`, `w3=blocksAxis=ceil(dim/4)`, `w6..11` bounds,
+`w12=float affine offset bits`, `w13=float affine scale bits`, `w15` flags: bit 0 snorm,
+bit 1 direct layout marker, bit 2 format fallback used. Words 16… hold
+`dim × blocksAxis² × 2` words = 8 bytes per 4×4 slice block at `z,by,bx`, ordered
+`(z*blocksAxis+by)*blocksAxis+bx`: byte0/byte1 endpoint values (unsigned or signed int8 for
+SNORM), bytes2–7 six bytes of 48-bit little-endian 3-bit palette indices (16 texels, row-major
+x+4y). Palette/decoding follows BC4 rules exactly; evaluated sample = `offset + scale *
+decoded`. Constructor queries Vulkan format support (`VkFormatProperties` for
+`VK_FORMAT_BC4_UNORM_BLOCK`/`SNORM_BLOCK`) and records fallback capability in `CDEC`.
+
+### FLDD type 12 — tensor train (`algorithm` id 14)
+
+Header: `w0=12`, `w1=dim`, `w2=B (power of two 2..16)`, `w3=blocksAxis`, `w4=numLods (1..3)`,
+`w5=quantBits (8/16/32)`, `w6..11` bounds, `w12=16`, `w13=poolStart`, `w14=12`, `w15` bit0 =
+cache runtime requested (0 = direct). Each block descriptor (12 words): `w0 = r1 |
+(r2<<8)`, `w1 = coreOffset in pool`, `w2 = core scale float bits`, `w3 = max error`,
+`w4 = rms error`; remaining words reserved. Pool holds packed quantized TT cores:
+`g1[B×r1]`, `g2[r1×B×r2]`, `g3[r2×B]` in that order (signed fixed-point for 8/16-bit,
+float bits for 32-bit), same scale per block. Runtime direct mode stores dequantized cores as
+32-bit float bits with header `w5=32`, `w15=2`, `poolStart=16+12*blocks` (no cache marker).
+Runtime cache mode reconstructs per-LOD grids using rank caps `ceil(r*(lod+1)/numLods)` and
+the shared cache layout. Direct shader contraction evaluates the 8 trilinear corners with
+active rank loops bounded to `r ≤ B`.
+
+### FLDD type 13 — adaptive multi-codec (`algorithm` id 15)
+
+Compact disk header (16 words): `w0=13`, `w1=descBase=16`, `w2=dictBase=16+16*N`,
+`w3=nodeCount N`, `w4=blendDelta float bits`, `w5=quantBits (8/16/32)`, `w6=root(0)`,
+`w7=maxDepth (0..8)`, `w8=dictionaryCount D`, `w9=diskPoolBase=dictBase+32*D`,
+`w10=maxLods`, `w11=diskPoolWords`, `w12..15=0` (reserved/status). Layout:
+16-word header | `N × 16-word` node descriptors | `D × 32-word` dictionary entries
+(64 normalized FP16 lattice values each) | disk payload pool.
+
+Node descriptor (16 words): `w0 = codec(0..9) | decisionCode<<8 | boundType<<12 | flags<<16`
+(codec: 0 analytical,1 hybrid,2 recursive,3 predictive,4 block_transform,5 gpu_texture,
+6 lifting_wavelet,7 symbol,8 tensor_train,9 direct_fallback; flags: class outside/inside bit0/1,
+certified class bit2, certified error bit3, parent-predicted bit4, fallback bit5, budget-limited
+bit6, depth-limited bit7); `w1=payloadOffset` (relative disk pool word offset; runtime absolute),
+`w2=payloadWordCount`, `w3=parameters/aux` (symbol `dictionaryIndex|transformId<<16`, otherwise
+quantized params), `w4,w5=float parameter bits` (recursive/hybrid step; symbol amp/bias; BC4
+offset/range; direct/predictive step/bias), `w6=localLip`, `w7=certifiedBound`,
+`w8=empiricalMaxError`, `w9=evalCost`, `w10=storageBytes`, `w11=rmsError`,
+`w12=aux2` (block K, symbol residual K, or TT `r1 | r2<<8`), `w13 = coeffCount | candidateCount<<16 |
+paretoCount<<24`, `w14=aux3` (predictive weights or symbol residual coefficient step bits), `w15=reserved`.
+Disk payloads per codec: analytical empty; hybrid/recursive 10 packed quantized polynomial
+coefficients; predictive 64 signed int8 causal residuals; block_transform `((K+1)/2)` index
+words + `K` quantized coefficients; gpu_texture 8 words (4×4×4 local BC4 blocks);
+lifting_wavelet sparse indices + coefficients (reconstructed to 64-half lattice at runtime);
+symbol optional shared dictionary reference with optional sparse cosine residual payload (same index + quantized-coefficient packing as block_transform, K in descriptor w12 and step in w14; empty when K=0); tensor_train quantized TT cores for 4³ local tensor;
+direct_fallback 16 words of 64 int8 quantized values plus step.
+
+Runtime preparation (`prepareAdaptiveRuntime`) deterministically expands the disk payloads to
+absolute-offset runtime payloads in the same header/descriptor/dictionary layout (no disk
+payload re-encoding): hybrid/recursive 10 float32 coefficient words; predictive/lifting/direct
+32 words of packed FP16 normalized 4³ lattice; block_transform packed indices + K float32
+coefficients; BC4 8 direct block words; TT dequantized float32 cores; symbol optional packed indices + float32 cosine residual coefficients; analytical none.
+The adaptive shader performs bounded iterative traversal over the OCTREE `GpuNode` hierarchy
+(shared stack, no recursion), smooth midplane octant blending and transition activation;
+per-node evaluation dispatches to the selected codec, including parent-predicted recursive
+ancestor chains bounded by maxDepth. Descriptor bounds and payload offsets are range-checked by
+both disk validation and load-time reconstruction.

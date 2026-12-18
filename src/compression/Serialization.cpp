@@ -1,5 +1,6 @@
 #include "Serialization.hpp"
 #include "Algorithms.hpp"
+#include "Codec.hpp"
 #include "../core/Util.hpp"
 #include <cstring>
 #include <fstream>
@@ -98,7 +99,7 @@ enum SectionTag : uint32_t {
     TagInfo = 0x494E464F, TagExpr = 0x45585052, TagOctree = 0x4F435452,
     TagBounds = 0x424E4453, TagMeta = 0x4D455441, TagValid = 0x56414C49,
     TagRefSurf = 0x52534643, TagRefGrid = 0x52475244, TagField = 0x464C4444,
-    TagEnd = 0x454E4421
+    TagCdec = 0x43444543, TagEnd = 0x454E4421
 };
 
 std::vector<uint8_t> makeInfo(const CompressedAsset& a) {
@@ -306,6 +307,9 @@ std::vector<uint8_t> makeRefGrid(const CompressedAsset& a) {
 std::vector<uint8_t> makeField(const CompressedAsset& a) {
     Writer w;
     const auto& g = a.alg;
+    // New cache-backed codecs serialise the compact on-disk payload (diskWords) and reconstruct
+    // their runtime cache deterministically on load. Legacy evaluator layouts keep gpuWords.
+    const std::vector<uint32_t>& payloadWords = !g.diskWords.empty() ? g.diskWords : g.gpuWords;
     w.u32((uint32_t)g.algorithm);
     w.u32((uint32_t)g.evaluatorType);
     w.i32(g.gridDim);
@@ -314,20 +318,46 @@ std::vector<uint8_t> makeField(const CompressedAsset& a) {
     w.i32(g.waveletLevels); w.f32(g.waveletThreshold);
     w.u64(g.keptBricks); w.u64(g.keptDetailCells);
     w.u64(g.storedFieldBytes); w.u64(g.runtimeFieldBytes);
-    uint32_t gpuWordCount = (uint32_t)g.gpuWords.size();
-    bool zlibMode = g.zlibStored && g.gpuWords.size() >= (size_t)kAlgHeaderWords;
+    uint32_t gpuWordCount = (uint32_t)payloadWords.size();
+    bool zlibMode = g.zlibStored && payloadWords.size() >= (size_t)kAlgHeaderWords && g.diskWords.empty();
     w.u32(zlibMode ? 1u : 0u);
     w.u32(gpuWordCount);
     w.u32((uint32_t)kAlgHeaderWords);
-    for (int i = 0; i < kAlgHeaderWords && i < (int)g.gpuWords.size(); ++i) w.u32(g.gpuWords[i]);
+    for (int i = 0; i < kAlgHeaderWords && i < (int)payloadWords.size(); ++i) w.u32(payloadWords[i]);
     if (zlibMode) {
-        uint32_t payloadWords = gpuWordCount > (uint32_t)kAlgHeaderWords ? gpuWordCount - kAlgHeaderWords : 0;
-        w.u32(payloadWords);
+        uint32_t payloadWordsCount = gpuWordCount > (uint32_t)kAlgHeaderWords ? gpuWordCount - kAlgHeaderWords : 0;
+        w.u32(payloadWordsCount);
         w.u32((uint32_t)g.compressedBlob.size());
         w.bytes(g.compressedBlob.data(), g.compressedBlob.size());
     } else {
-        for (size_t i = kAlgHeaderWords; i < g.gpuWords.size(); ++i) w.u32(g.gpuWords[i]);
+        for (size_t i = kAlgHeaderWords; i < payloadWords.size(); ++i) w.u32(payloadWords[i]);
     }
+    return w.buf;
+}
+
+std::vector<uint8_t> makeCdec(const CompressedAsset& a) {
+    Writer w;
+    const auto& c = a.codec;
+    w.str(codecRegistryVersion());
+    w.i32(c.evaluatorType);
+    w.str(c.codecName);
+    w.u64(c.diskBytes); w.u64(c.runtimeBytes); w.u64(c.descriptorBytes); w.u64(c.payloadBytes);
+    w.u64(c.poolWords); w.u64(c.blockCount);
+    w.i32(c.quantBits); w.i32(c.blockSize); w.i32(c.maxLods); w.i32(c.layerCount); w.i32(c.maxRank);
+    w.str(c.transform); w.str(c.wavelet); w.str(c.boundaryMode); w.str(c.textureFormat); w.str(c.runtimeMode);
+    w.u32(c.bc4UnormSupported ? 1u : 0u); w.u32(c.bc4SnormSupported ? 1u : 0u); w.u32(c.formatFallbackUsed ? 1u : 0u);
+    for (int i = 0; i < 5; ++i) w.i32(c.predictorUses[i]);
+    w.i32(c.rleBlocks); w.i32(c.sparseBlocks);
+    w.i32(c.adaptiveRegionsAnalyzed); w.i32(c.adaptiveLeaves); w.i32(c.adaptiveSubdivided);
+    w.i32(c.adaptiveBudgetLimited); w.i32(c.adaptiveDepthLimited); w.i32(c.adaptiveFallbackRegions);
+    w.i32(c.adaptiveCandidateCount); w.u64(c.adaptiveCandidateEvals); w.u64(c.adaptiveParetoTotal);
+    for (int i = 0; i < 10; ++i) w.i32(c.adaptiveCodecCounts[i]);
+    w.u64(c.adaptiveDictionaryEntries); w.u64(c.adaptiveDictionaryBytes);
+    w.u64(c.adaptiveDescriptorBytes); w.u64(c.adaptivePoolBytes); w.u64(c.adaptiveRuntimeBytes);
+    w.i32(c.adaptiveAssignedAfterOptimization);
+    w.f64(c.adaptiveSearchTimeSec); w.f64(c.adaptiveOptimizeTimeSec);
+    w.f32(c.adaptiveBestError); w.f32(c.adaptiveEstEvalCost);
+    w.str(c.adaptiveStatus);
     return w.buf;
 }
 
@@ -352,6 +382,7 @@ bool saveAsset(const std::string& path, const CompressedAsset& asset, std::strin
         if (asset.hasReferenceSamples) w.section(TagRefSurf, 1, makeRefSurf(asset));
         if (asset.hasReferenceGrid) w.section(TagRefGrid, 1, makeRefGrid(asset));
         if (!asset.alg.gpuWords.empty() && asset.alg.evaluatorType != 0) w.section(TagField, 1, makeField(asset));
+        if (asset.codec.present) w.section(TagCdec, 1, makeCdec(asset));
         std::vector<uint8_t> endPayload;
         w.section(TagEnd, 1, endPayload);
         // Count sections and patch header
@@ -859,6 +890,33 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
                     parsed++;
                     break;
                 }
+                case TagCdec: {
+                    auto& c = asset.codec;
+                    sr.str(c.registryVersion);
+                    sr.i32(c.evaluatorType);
+                    sr.str(c.codecName);
+                    sr.u64(c.diskBytes); sr.u64(c.runtimeBytes); sr.u64(c.descriptorBytes); sr.u64(c.payloadBytes);
+                    sr.u64(c.poolWords); sr.u64(c.blockCount);
+                    sr.i32(c.quantBits); sr.i32(c.blockSize); sr.i32(c.maxLods); sr.i32(c.layerCount); sr.i32(c.maxRank);
+                    sr.str(c.transform); sr.str(c.wavelet); sr.str(c.boundaryMode); sr.str(c.textureFormat); sr.str(c.runtimeMode);
+                    auto rdFlag = [&](bool& b) { uint32_t v = 0; sr.u32(v); b = v != 0; };
+                    rdFlag(c.bc4UnormSupported); rdFlag(c.bc4SnormSupported); rdFlag(c.formatFallbackUsed);
+                    for (int i = 0; i < 5; ++i) sr.i32(c.predictorUses[i]);
+                    sr.i32(c.rleBlocks); sr.i32(c.sparseBlocks);
+                    sr.i32(c.adaptiveRegionsAnalyzed); sr.i32(c.adaptiveLeaves); sr.i32(c.adaptiveSubdivided);
+                    sr.i32(c.adaptiveBudgetLimited); sr.i32(c.adaptiveDepthLimited); sr.i32(c.adaptiveFallbackRegions);
+                    sr.i32(c.adaptiveCandidateCount); sr.u64(c.adaptiveCandidateEvals); sr.u64(c.adaptiveParetoTotal);
+                    for (int i = 0; i < 10; ++i) sr.i32(c.adaptiveCodecCounts[i]);
+                    sr.u64(c.adaptiveDictionaryEntries); sr.u64(c.adaptiveDictionaryBytes);
+                    sr.u64(c.adaptiveDescriptorBytes); sr.u64(c.adaptivePoolBytes); sr.u64(c.adaptiveRuntimeBytes);
+                    sr.i32(c.adaptiveAssignedAfterOptimization);
+                    sr.f64(c.adaptiveSearchTimeSec); sr.f64(c.adaptiveOptimizeTimeSec);
+                    sr.f32(c.adaptiveBestError); sr.f32(c.adaptiveEstEvalCost);
+                    sr.str(c.adaptiveStatus);
+                    c.present = true;
+                    parsed++;
+                    break;
+                }
                 default:
                     unknown++; // forward-compatible: skip unknown optional chunks
                     break;
@@ -889,6 +947,32 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
         }
         if (asset.alg.evaluatorType == 7) {
             if (!validateSymbolPayload(asset, errorOut)) return false;
+        }
+        if (isNewEvaluatorType(asset.alg.evaluatorType)) {
+            // The FLDD section stores the compact on-disk payload for new codecs; validate it and
+            // deterministically build the runtime cache/direct layout required by the GPU evaluator.
+            asset.alg.diskWords = std::move(asset.alg.gpuWords);
+            asset.alg.gpuWords.clear();
+            // The FLDD algorithm id is authoritative for the new registry-backed payloads.
+            asset.meta.algorithmId = (int)asset.alg.algorithm;
+            asset.meta.algorithmName = algorithmName(asset.alg.algorithm);
+            std::string nerr;
+            if (!validateNewCodecDiskPayload(asset, &nerr)) { if (errorOut) *errorOut = nerr; return false; }
+            if (!prepareNewCodecRuntime(asset, &nerr)) { if (errorOut) *errorOut = nerr; return false; }
+            asset.alg.runtimeFieldBytes = (uint64_t)asset.alg.gpuWords.size() * 4;
+            if (asset.codec.present) asset.codec.runtimeBytes = asset.alg.runtimeFieldBytes;
+            if (asset.alg.gpuWords.size() < (size_t)kAlgHeaderWords) {
+                if (errorOut) *errorOut = "new codec runtime preparation produced no GPU payload";
+                return false;
+            }
+        }
+        if (!asset.codec.present) {
+            asset.codec.present = true;
+            asset.codec.registryVersion = codecRegistryVersion();
+            asset.codec.evaluatorType = asset.alg.evaluatorType;
+            asset.codec.codecName = asset.meta.algorithmName;
+            asset.codec.diskBytes = asset.alg.storedFieldBytes;
+            asset.codec.runtimeBytes = asset.alg.runtimeFieldBytes;
         }
         asset.lodDepth.resize(asset.maxLods);
         asset.octree.lodDepth.resize(asset.maxLods);

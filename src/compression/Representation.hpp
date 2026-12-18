@@ -200,7 +200,7 @@ struct SpectralInfo {
 // field payload size used for compression accounting (zlib blob size for Deflate16).
 struct AlgorithmData {
     CompressionAlgorithm algorithm = CompressionAlgorithm::Hybrid;
-    int evaluatorType = 0; // 0 expression/octree (Hybrid/Analytical), 1 grid32, 2 grid16, 3 narrowband, 4 wavelet, 5 recursive, 6 self-optimizing, 7 symbol dictionary
+    int evaluatorType = 0; // 0 expression/octree (Hybrid/Analytical), 1 grid32, 2 grid16, 3 narrowband, 4 wavelet, 5 recursive, 6 self-optimizing, 7 symbol dictionary, 8 predictive, 9 block transform, 10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive
     int gridDim = 0;
     Vec3 gridMin{}, gridMax{};
     int bandBlock = 8;
@@ -210,7 +210,8 @@ struct AlgorithmData {
     float waveletThreshold = 0.0f;
     uint64_t keptBricks = 0;
     uint64_t keptDetailCells = 0;
-    std::vector<uint32_t> gpuWords;
+    std::vector<uint32_t> gpuWords;      // runtime GPU payload (header + random-access words)
+    std::vector<uint32_t> diskWords;     // optional compact disk payload when different from runtime cache
     std::vector<uint8_t> compressedBlob; // Deflate16 only (kept for re-saving)
     uint64_t storedFieldBytes = 0;
     uint64_t runtimeFieldBytes = 0;
@@ -378,6 +379,120 @@ bool decodeRecursiveNode(const AlgorithmData& alg, int nodeIndex, RecursiveNodeI
 bool decodeRecursiveCoefficients(const AlgorithmData& alg, int nodeIndex, std::vector<float>& out);
 const char* recursiveModelTypeName(int type);
 
+// Optional CDEC section metadata for the multi-codec architecture (format v1.5).
+struct CodecMetadata {
+    bool present = false;
+    std::string registryVersion = "multi-codec-1";
+    int evaluatorType = 0;
+    std::string codecName;
+    uint64_t diskBytes = 0;
+    uint64_t runtimeBytes = 0;
+    uint64_t descriptorBytes = 0;
+    uint64_t payloadBytes = 0;
+    uint64_t poolWords = 0;
+    uint64_t blockCount = 0;
+    int quantBits = 0;
+    int blockSize = 0;
+    int maxLods = 0;
+    int layerCount = 0;
+    int maxRank = 0;
+    std::string transform;
+    std::string wavelet;
+    std::string boundaryMode;
+    std::string textureFormat;
+    std::string runtimeMode;
+    bool bc4UnormSupported = false;
+    bool bc4SnormSupported = false;
+    bool formatFallbackUsed = false;
+    int predictorUses[5] = {0,0,0,0,0}; // first, linear, gradient, second, adaptive/selected
+    int rleBlocks = 0;
+    int sparseBlocks = 0;
+    // Adaptive statistics
+    int adaptiveRegionsAnalyzed = 0;
+    int adaptiveLeaves = 0;
+    int adaptiveSubdivided = 0;
+    int adaptiveBudgetLimited = 0;
+    int adaptiveDepthLimited = 0;
+    int adaptiveFallbackRegions = 0;
+    int adaptiveCandidateCount = 0;
+    uint64_t adaptiveCandidateEvals = 0;
+    uint64_t adaptiveParetoTotal = 0;
+    int adaptiveCodecCounts[10] = {0,0,0,0,0,0,0,0,0,0}; // analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train,direct_fallback
+    uint64_t adaptiveDictionaryEntries = 0;
+    uint64_t adaptiveDictionaryBytes = 0;
+    uint64_t adaptiveDescriptorBytes = 0;
+    uint64_t adaptivePoolBytes = 0;
+    uint64_t adaptiveRuntimeBytes = 0;
+    int adaptiveAssignedAfterOptimization = 0;
+    double adaptiveSearchTimeSec = 0.0;
+    double adaptiveOptimizeTimeSec = 0.0;
+    float adaptiveBestError = 0.0f;
+    float adaptiveEstEvalCost = 0.0f;
+    std::string adaptiveStatus = "not_run";
+};
+
+// Adaptive multi-codec local model kinds (FLDD evaluator type 13).
+enum AdaptiveCodecId : int32_t {
+    AdaptiveAnalytical = 0,
+    AdaptiveHybrid = 1,
+    AdaptiveRecursive = 2,
+    AdaptivePredictive = 3,
+    AdaptiveBlockTransform = 4,
+    AdaptiveGpuTexture = 5,
+    AdaptiveLiftingWavelet = 6,
+    AdaptiveSymbol = 7,
+    AdaptiveTensorTrain = 8,
+    AdaptiveDirectFallback = 9,
+    AdaptiveCodecCount = 10
+};
+enum AdaptiveNodeFlags : uint32_t {
+    AdaptiveFlagClassOutside = 1u << 0,
+    AdaptiveFlagClassInside = 1u << 1,
+    AdaptiveFlagCertifiedClass = 1u << 2,
+    AdaptiveFlagCertifiedError = 1u << 3,
+    AdaptiveFlagParentPredicted = 1u << 4,
+    AdaptiveFlagFallback = 1u << 5,
+    AdaptiveFlagBudgetLimited = 1u << 6,
+    AdaptiveFlagDepthLimited = 1u << 7,
+    AdaptiveFlagMirrorSkipped = 1u << 8
+};
+enum AdaptiveDecisionCode : int32_t {
+    AdaptiveDecisionLeaf = 0,
+    AdaptiveDecisionSubdivided = 1,
+    AdaptiveDecisionParentPredicted = 2,
+    AdaptiveDecisionFallback = 3,
+    AdaptiveDecisionBudgetLimited = 4,
+    AdaptiveDecisionDepthLimited = 5,
+    AdaptiveDecisionPruned = 6
+};
+struct AdaptiveNodeInfo {
+    int codecId = 0;
+    uint32_t flags = 0;
+    int decisionCode = 0;
+    int boundType = 0;
+    int payloadOffset = 0;
+    int payloadCount = 0;
+    float paramA = 0.0f;
+    float paramB = 0.0f;
+    float localLip = 0.0f;
+    float certifiedBound = 0.0f;
+    float empiricalError = 0.0f;
+    float rmsError = 0.0f;
+    float evalCost = 0.0f;
+    float storageBytes = 0.0f;
+    int symbolIndex = -1;
+    int transformId = 0;
+    int coeffCount = 0;
+    int rank1 = 0, rank2 = 0;
+    int candidateCount = 0;
+    int paretoCount = 0;
+    int lodLayers = 1;
+    bool hasValidDescriptor = false;
+};
+bool decodeAdaptiveNode(const AlgorithmData& alg, int nodeIndex, AdaptiveNodeInfo& out);
+const char* adaptiveCodecName(int codecId);
+const char* adaptiveDecisionName(int code);
+
 struct CompressionMetadata {
     std::string sourcePath;
     std::string preset = "balanced";
@@ -515,6 +630,7 @@ struct CompressedAsset {
     AlgorithmData alg;
     SymmetryInfo symmetry;
     SpectralInfo spectral;
+    CodecMetadata codec;
     CompressionMetadata meta;
     ValidationMetrics validation;
     std::vector<ValidationMetrics> perLodMetrics;

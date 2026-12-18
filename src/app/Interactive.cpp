@@ -45,7 +45,7 @@ struct ViewportTexture {
     int width = 0, height = 0;
 };
 
-const char* kDebugNames[35] = {
+const char* kDebugNames[41] = {
     "1 Normal shaded SDF", "2 Analytical primitives (LOD0)", "3 Octree wireframe", "4 Octree depth",
     "5 LOD index", "6 Per-region empirical error", "7 Residual/correction magnitude", "8 Primitive/coefficient count per region",
     "9 Screen-space error", "10 Symmetry / repetition", "11 Reference vs compressed difference", "12 LOD transition",
@@ -56,7 +56,9 @@ const char* kDebugNames[35] = {
     "23 Symbol index per region", "24 Symbol frequency distribution", "25 Dictionary entry visualization",
     "26 Symbol reconstruction error", "27 Original vs reconstructed patch", "28 Residual magnitude",
     "29 Quantization error", "30 Symbol boundaries", "31 Dictionary reuse", "32 Per-region encoded storage",
-    "33 Per-region evaluation cost", "34 Certified vs empirical error", "35 Active refinement level"
+    "33 Per-region evaluation cost", "34 Certified vs empirical error", "35 Active refinement level",
+    "36 Adaptive codec per region", "37 Adaptive candidate/Pareto count", "38 Adaptive per-region storage",
+    "39 Adaptive evaluation cost", "40 Adaptive certified vs empirical error", "41 Adaptive decision/fallback/blend"
 };
 
 const char* kOperationNames[7] = {"Primary", "Secondary", "Reflection", "Refraction", "Shadow", "Collision", "Physics"};
@@ -71,7 +73,7 @@ bool colorEdit3Vec(const char* label, Vec3& v, ImGuiColorEditFlags flags = 0) {
 }
 
 
-const char* kAlgorithmList[10] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol"};
+const char* kAlgorithmList[16] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol", "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"};
 
 struct CompareEntry {
     int algId = -1;
@@ -122,6 +124,7 @@ public:
     std::string inputPath = "rabbit.obj";
     std::string assetPath;
     char inputBuf[512] = {0};
+    char adaptiveCodecsBuf[512] = {0};
     char assetBuf[512] = {0};
     char outputBuf[512] = {0};
     std::string status = "Ready";
@@ -190,6 +193,7 @@ bool InteractiveEditor::init(const std::string& assetPathIn, const std::string& 
     if (targetPxIn > 0.0f) rcfg.targetPixelError = targetPxIn;
     rcfg.render = renderInit;
     std::snprintf(inputBuf, sizeof(inputBuf), "%s", inputPath.c_str());
+    std::snprintf(adaptiveCodecsBuf, sizeof(adaptiveCodecsBuf), "%s", ccfg.adaptiveCodecs.c_str());
     std::snprintf(assetBuf, sizeof(assetBuf), "%s", assetPath.c_str());
     std::snprintf(outputBuf, sizeof(outputBuf), "%s", ccfg.outputPath.c_str());
 
@@ -537,7 +541,7 @@ void InteractiveEditor::doSaveAsset() {
 
 void InteractiveEditor::ensureCompareEntries() {
     if (!compareEntries.empty()) return;
-    for (int i = 0; i < 10; ++i) {
+    for (int i = 0; i < 16; ++i) {
         CompareEntry e;
         e.algId = i;
         e.name = kAlgorithmList[i];
@@ -1001,8 +1005,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::InputText("Input OBJ", inputBuf, sizeof(inputBuf));
         ImGui::InputText("Asset file", assetBuf, sizeof(assetBuf));
         ImGui::InputText("Output asset", outputBuf, sizeof(outputBuf));
-        int algIdx = std::clamp((int)ccfg.algorithm, 0, 9);
-        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0")) {
+        int algIdx = std::clamp((int)ccfg.algorithm, 0, 15);
+        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0predictive\0block_transform\0gpu_texture (BC4)\0lifting_wavelet\0tensor_train\0adaptive (multi-codec)\0")) {
             ccfg.algorithm = (CompressionAlgorithm)algIdx;
             dirty = true;
         }
@@ -1031,11 +1035,13 @@ void InteractiveEditor::buildUI(int ctrlW) {
         if (ImGui::SliderInt("Max octree depth", &ccfg.maxOctreeDepth, 1, 8)) {
             ccfg.selfOptMaxDepth = ccfg.maxOctreeDepth;
             ccfg.symbolMaxDepth = ccfg.maxOctreeDepth;
+            ccfg.adaptiveMaxDepth = std::min(ccfg.maxOctreeDepth, 8);
         }
         if (ImGui::SliderFloat("Geometric error target", &ccfg.refinementErrorTarget, 0.0002f, 0.02f, "%.4f", ImGuiSliderFlags_Logarithmic)) {
             ccfg.recursiveErrorTarget = ccfg.refinementErrorTarget;
             ccfg.selfOptErrorTarget = ccfg.refinementErrorTarget;
             ccfg.symbolErrorTarget = ccfg.refinementErrorTarget;
+            ccfg.adaptiveErrorTarget = ccfg.refinementErrorTarget;
         }
         if (ccfg.algorithm == CompressionAlgorithm::Recursive) {
             ImGui::SeparatorText("Recursive parent-predicted controls");
@@ -1154,6 +1160,95 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::SliderFloat("Evaluation weight##sym", &ccfg.symbolWeightEval, 0.0f, 5.0f, "%.2f");
             ImGui::SliderFloat("Memory weight##sym", &ccfg.symbolWeightMemory, 0.0f, 5.0f, "%.2f");
             ImGui::SliderFloat("Boundary weight##sym", &ccfg.symbolWeightBoundary, 0.0f, 5.0f, "%.2f");
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::Predictive) {
+            ImGui::SeparatorText("Predictive block predictor controls");
+            int pb = ccfg.predictiveBlockSize;
+            int choices[3] = {4, 8, 16}; int idx = pb == 4 ? 0 : (pb == 16 ? 2 : 1);
+            if (ImGui::Combo("Block size##pred", &idx, "4\0" "8\0" "16\0")) ccfg.predictiveBlockSize = choices[idx];
+            int pidx = 0;
+            if (ccfg.predictivePredictor == "first") pidx = 1;
+            else if (ccfg.predictivePredictor == "linear") pidx = 2;
+            else if (ccfg.predictivePredictor == "gradient") pidx = 3;
+            else if (ccfg.predictivePredictor == "second") pidx = 4;
+            if (ImGui::Combo("Predictor##pred", &pidx, "auto\0" "first-order\0" "fitted linear\0" "gradient\0" "second-order\0"))
+                ccfg.predictivePredictor = pidx == 1 ? "first" : pidx == 2 ? "linear" : pidx == 3 ? "gradient" : pidx == 4 ? "second" : "auto";
+            int pq = 0; int qchoices[5] = {8, 10, 12, 16, 24};
+            for (int i = 0; i < 5; ++i) if (qchoices[i] == ccfg.predictiveQuantBits) pq = i;
+            if (ImGui::Combo("Quant bits##pred", &pq, "8\0" "10\0" "12\0" "16\0" "24\0")) ccfg.predictiveQuantBits = qchoices[pq];
+            ImGui::SliderInt("Progressive layers##pred", &ccfg.predictiveLods, 1, 3);
+            ImGui::Checkbox("Sparse blocks", &ccfg.predictiveSparse);
+            ImGui::SameLine(); ImGui::Checkbox("Zero-run RLE", &ccfg.predictiveRle);
+            int ent = ccfg.predictiveEntropy == "zlib" ? 1 : 0;
+            if (ImGui::Combo("Entropy coding##pred", &ent, "raw\0" "zlib\0")) ccfg.predictiveEntropy = ent == 0 ? "raw" : "zlib";
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::BlockTransform) {
+            ImGui::SeparatorText("Block transform controls");
+            int tidx = ccfg.blockTransformType == "dct" ? 0 : (ccfg.blockTransformType == "haar" ? 1 : 2);
+            if (ImGui::Combo("Transform##bt", &tidx, "DCT-II\0" "Haar\0" "Lifting\0"))
+                ccfg.blockTransformType = tidx == 0 ? "dct" : (tidx == 1 ? "haar" : "lifting");
+            int bs[4] = {2, 4, 8, 16}; int bi = ccfg.blockTransformBlockSize == 2 ? 0 : (ccfg.blockTransformBlockSize == 4 ? 1 : (ccfg.blockTransformBlockSize == 16 ? 3 : 2));
+            if (ImGui::Combo("Block size##bt", &bi, "2\0" "4\0" "8\0" "16\0")) ccfg.blockTransformBlockSize = bs[bi];
+            ImGui::SliderInt("Quant bits##bt", &ccfg.blockTransformQuantBits, 6, 24);
+            ImGui::SliderInt("Progressive layers##bt", &ccfg.blockTransformLayers, 1, 3);
+            ImGui::SliderFloat("Threshold##bt", &ccfg.blockTransformThreshold, 0.0f, 0.05f, "%.5f");
+            ImGui::SliderFloat("Quantization matrix##bt", &ccfg.blockTransformQuantMatrix, 0.0f, 2.0f, "%.2f");
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::GpuTexture) {
+            ImGui::SeparatorText("BC4 hardware texture controls");
+            int fidx = ccfg.gpuTextureFormat == "bc4_snorm" ? 1 : (ccfg.gpuTextureFormat == "bc4_unorm" ? 2 : 0);
+            if (ImGui::Combo("Texture format", &fidx, "auto\0" "BC4_SNORM\0" "BC4_UNORM\0"))
+                ccfg.gpuTextureFormat = fidx == 1 ? "bc4_snorm" : (fidx == 2 ? "bc4_unorm" : "auto");
+            ImGui::Checkbox("Allow format capability fallback", &ccfg.gpuTextureFallback);
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::LiftingWavelet) {
+            ImGui::SeparatorText("Lifting wavelet controls");
+            int widx = ccfg.liftingWavelet == "cdf53" ? 0 : (ccfg.liftingWavelet == "cdf97" ? 1 : 2);
+            if (ImGui::Combo("Wavelet", &widx, "CDF 5/3\0" "CDF 9/7\0" "Haar lifting\0"))
+                ccfg.liftingWavelet = widx == 0 ? "cdf53" : (widx == 1 ? "cdf97" : "haar_lifting");
+            int bs[4] = {2, 4, 8, 16}; int bi = ccfg.liftingBlockSize == 2 ? 0 : (ccfg.liftingBlockSize == 4 ? 1 : (ccfg.liftingBlockSize == 16 ? 3 : 2));
+            if (ImGui::Combo("Block size##lift", &bi, "2\0" "4\0" "8\0" "16\0")) ccfg.liftingBlockSize = bs[bi];
+            int bmidx = ccfg.liftingBoundaryMode == "periodic" ? 1 : 0;
+            if (ImGui::Combo("Boundary", &bmidx, "symmetric\0" "periodic\0")) ccfg.liftingBoundaryMode = bmidx == 0 ? "symmetric" : "periodic";
+            ImGui::SliderInt("Max levels (0=auto)##lift", &ccfg.liftingMaxLevels, 0, 4);
+            ImGui::SliderInt("Quant bits##lift", &ccfg.liftingQuantBits, 6, 24);
+            ImGui::SliderInt("Progressive layers##lift", &ccfg.liftingLayers, 1, 3);
+            ImGui::SliderFloat("Threshold##lift", &ccfg.liftingThreshold, 0.0f, 0.05f, "%.5f");
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::TensorTrain) {
+            ImGui::SeparatorText("Tensor-train low-rank controls");
+            ImGui::SliderInt("Tensor rank", &ccfg.tensorRank, 1, 16);
+            int bs[4] = {2, 4, 8, 16}; int bi = ccfg.tensorBlockSize == 2 ? 0 : (ccfg.tensorBlockSize == 4 ? 1 : (ccfg.tensorBlockSize == 16 ? 3 : 2));
+            if (ImGui::Combo("Block size##tt", &bi, "2\0" "4\0" "8\0" "16\0")) ccfg.tensorBlockSize = bs[bi];
+            ImGui::SliderFloat("Rank truncation tolerance", &ccfg.tensorRankTolerance, 0.0f, 0.25f, "%.4f");
+            ImGui::SliderInt("Progressive LODs##tt", &ccfg.tensorLods, 1, 3);
+            int tqi = ccfg.tensorQuantBits == 8 ? 0 : (ccfg.tensorQuantBits == 32 ? 2 : 1);
+            if (ImGui::Combo("Core quantization", &tqi, "8-bit\0" "16-bit\0" "32-bit float\0")) ccfg.tensorQuantBits = tqi == 0 ? 8 : (tqi == 2 ? 32 : 16);
+            int rmidx = ccfg.tensorRuntimeMode == "direct" ? 1 : 0;
+            if (ImGui::Combo("Runtime mode", &rmidx, "cache grid\0" "direct contraction\0")) ccfg.tensorRuntimeMode = rmidx == 0 ? "cache" : "direct";
+        }
+        if (ccfg.algorithm == CompressionAlgorithm::Adaptive) {
+            ImGui::SeparatorText("Adaptive multi-codec controls");
+            if (ImGui::InputText("Candidate codecs", adaptiveCodecsBuf, sizeof(adaptiveCodecsBuf))) ccfg.adaptiveCodecs = adaptiveCodecsBuf;
+            ImGui::SliderFloat("Error target##adapt", &ccfg.adaptiveErrorTarget, 0.0005f, 0.05f, "%.4f", ImGuiSliderFlags_Logarithmic);
+            ImGui::SliderFloat("Normal error target (deg)##adapt", &ccfg.adaptiveNormalErrorTarget, 5.0f, 60.0f, "%.1f");
+            ImGui::SliderInt("Max hierarchy depth##adapt", &ccfg.adaptiveMaxDepth, 0, 8);
+            ImGui::SliderInt("Max nodes##adapt", &ccfg.adaptiveMaxNodes, 64, 200000);
+            ImGui::SliderInt("Max candidates##adapt", &ccfg.adaptiveMaxCandidates, 1, 10);
+            ImGui::SliderInt("Candidate budget##adapt", &ccfg.adaptiveCandidateBudget, 1000, 500000);
+            ImGui::SliderInt("LODs##adapt", &ccfg.adaptiveLods, 1, 8);
+            ImGui::SliderInt("Shared dictionary size##adapt", &ccfg.adaptiveDictionarySize, 0, 64);
+            ImGui::SliderInt("Local tensor rank##adapt", &ccfg.adaptiveTensorRank, 1, 4);
+            int aqi = ccfg.adaptiveQuantBits == 8 ? 0 : (ccfg.adaptiveQuantBits == 32 ? 2 : 1);
+            if (ImGui::Combo("Quantization##adapt", &aqi, "8-bit\0" "16-bit\0" "32-bit float\0")) ccfg.adaptiveQuantBits = aqi == 0 ? 8 : (aqi == 2 ? 32 : 16);
+            ImGui::SliderFloat("Blend band delta##adapt", &ccfg.adaptiveBlendDelta, 0.005f, 0.25f, "%.3f");
+            ImGui::SliderFloat("Optimization time (s)##adapt", &ccfg.adaptiveTimeSec, 1.0f, 120.0f, "%.1f");
+            ImGui::Checkbox("Global hierarchy optimization##adapt", &ccfg.adaptiveGlobalOptimization);
+            ImGui::SliderFloat("Error weight##adapt", &ccfg.adaptiveWeightError, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Storage weight##adapt", &ccfg.adaptiveWeightStorage, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Evaluation weight##adapt", &ccfg.adaptiveWeightEval, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Memory weight##adapt", &ccfg.adaptiveWeightMemory, 0.0f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Boundary weight##adapt", &ccfg.adaptiveWeightBoundary, 0.0f, 5.0f, "%.2f");
         }
         float memMB = (float)ccfg.maxResidualMemoryBytes / (1024.0f * 1024.0f);
         if (ImGui::SliderFloat("Max residual memory (MB)", &memMB, 0.1f, 32.0f, "%.2f", ImGuiSliderFlags_Logarithmic))
@@ -1300,6 +1395,27 @@ void InteractiveEditor::buildUI(int ctrlW) {
                         ImGui::Text("coefficients: %s", cs.c_str());
                     }
                 }
+                AdaptiveNodeInfo adInfo;
+                if (decodeAdaptiveNode(asset.alg, selectedNode, adInfo)) {
+                    ImGui::SeparatorText("Adaptive multi-codec region inspection");
+                    uint32_t adFlags = adInfo.flags;
+                    ImGui::Text("codec: %s (%d) | decision: %s | flags: 0x%x (%s%s%s%s)",
+                                adaptiveCodecName(adInfo.codecId), adInfo.codecId, adaptiveDecisionName(adInfo.decisionCode), adFlags,
+                                (adFlags & AdaptiveFlagParentPredicted) ? "parent-predicted " : "",
+                                (adFlags & AdaptiveFlagFallback) ? "fallback " : "",
+                                (adFlags & AdaptiveFlagCertifiedError) ? "certified " : "", (adFlags & AdaptiveFlagCertifiedClass) ? "classified" : "");
+                    ImGui::Text("local Lip %.3f | empirical error %.6f | certified bound %.6f (%s) | rms %.6f",
+                                adInfo.localLip, adInfo.empiricalError, adInfo.certifiedBound,
+                                adInfo.boundType == 1 ? "Lipschitz+covering" : "empirical-only", adInfo.rmsError);
+                    ImGui::Text("candidates %d | Pareto %d | eval cost %.2f | storage %.0f B | payload offset %d words %d",
+                                adInfo.candidateCount, adInfo.paretoCount, adInfo.evalCost, adInfo.storageBytes,
+                                adInfo.payloadOffset, adInfo.payloadCount);
+                    if (adInfo.codecId == AdaptiveSymbol)
+                        ImGui::Text("shared symbol index %d | signed-axis transform %d | amplitude %.3f | bias %.5f",
+                                    adInfo.symbolIndex, adInfo.transformId, adInfo.paramA, adInfo.paramB);
+                    if (adInfo.codecId == AdaptiveTensorTrain)
+                        ImGui::Text("local tensor-train ranks r1=%d r2=%d", adInfo.rank1, adInfo.rank2);
+                }
                 ImGui::Text("gradient/Lip path mean/max: %.3f / %.3f | empirical curvature mean/max: %.3f / %.3f", n.gradientMagMean, n.gradientMagMax, n.curvatureMean, n.curvatureMax);
                 ImGui::Text("classification flag: %.0f | surface proximity: %.3f | fit err %.5f -> %.5f", n.waveletDetail, n.surfaceProximity, n.fitErrorBefore, n.fitErrorAfter);
                 if (ImGui::BeginTable("LodBounds", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
@@ -1368,8 +1484,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
 
     // ---------------- Debug visualization ----------------
     if (ImGui::CollapsingHeader("Debug Visualization", ImGuiTreeNodeFlags_DefaultOpen)) {
-        int dm = std::clamp(rcfg.debugMode - 1, 0, 34);
-        if (ImGui::Combo("Mode", &dm, kDebugNames, 35)) { rcfg.debugMode = dm + 1; dirty = true; }
+        int dm = std::clamp(rcfg.debugMode - 1, 0, 40);
+        if (ImGui::Combo("Mode", &dm, kDebugNames, 41)) { rcfg.debugMode = dm + 1; dirty = true; }
         ImGui::SliderFloat("Render scale", &renderScale, 0.25f, 1.0f, "%.2f");
         ImGui::Checkbox("Continuous render", &continuous);
         if (ImGui::Button("Render now")) dirty = true;
@@ -1427,6 +1543,22 @@ void InteractiveEditor::buildUI(int ctrlW) {
                             m.symbolBoundCertifiedNodes, m.symbolBoundEmpiricalNodes, m.symbolClassifiedLeaves,
                             m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolQuantBits, m.symbolBlendDelta);
             }
+            {
+                const auto& c = asset.codec;
+                ImGui::Text("Codec metadata: %s (eval %d) | disk %.1f KB runtime %.1f KB | blocks=%llu blockSize=%d quant=%d transform=%s wavelet=%s texture=%s runtimeMode=%s",
+                            c.codecName.c_str(), c.evaluatorType, c.diskBytes / 1024.0, c.runtimeBytes / 1024.0,
+                            (unsigned long long)c.blockCount, c.blockSize, c.quantBits, c.transform.c_str(), c.wavelet.c_str(), c.textureFormat.c_str(), c.runtimeMode.c_str());
+                if (asset.alg.evaluatorType == 13) {
+                    ImGui::Text("Adaptive: %d regions (%d leaves, %d subdiv) | candidates=%d evals=%llu pareto=%llu | dict=%llu entries (%.1f KB) | fallback=%d",
+                                c.adaptiveRegionsAnalyzed, c.adaptiveLeaves, c.adaptiveSubdivided, c.adaptiveCandidateCount,
+                                (unsigned long long)c.adaptiveCandidateEvals, (unsigned long long)c.adaptiveParetoTotal,
+                                (unsigned long long)c.adaptiveDictionaryEntries, c.adaptiveDictionaryBytes / 1024.0, c.adaptiveFallbackRegions);
+                    ImGui::Text("Adaptive codecs: analytical=%d hybrid=%d rec=%d pred=%d block=%d bc4=%d lift=%d sym=%d tt=%d fallback=%d | status=%s search=%.3fs opt=%.3fs",
+                                c.adaptiveCodecCounts[0], c.adaptiveCodecCounts[1], c.adaptiveCodecCounts[2], c.adaptiveCodecCounts[3], c.adaptiveCodecCounts[4],
+                                c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9],
+                                c.adaptiveStatus.c_str(), c.adaptiveSearchTimeSec, c.adaptiveOptimizeTimeSec);
+                }
+            }
             ImGui::Text("Residual memory: %.1f KB | compressed core: %.1f KB | original grid: %.1f KB | original OBJ: %.1f KB",
                         m.residualBytes / 1024.0, m.totalCompressedBytes / 1024.0, m.uncompressedGridBytes / 1024.0, m.originalMeshBytes / 1024.0);
             ImGui::Text("Compression ratio: %.2fx vs grid | %.2fx vs mesh | GPU buffers: %.1f MB", m.compressionRatioVsGrid, m.compressionRatioVsMesh, rt.gpuMemoryBytes() / (1024.0 * 1024.0));
@@ -1440,7 +1572,7 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::Text("GPU pass times: select %.2f ms, activate %.2f ms, march %.2f ms (total %.2f ms)", st.lodSelectMs, st.activateMs, st.raymarchMs, st.totalMs);
             const auto& v = asset.validation;
             ImGui::Text("Surface error: rms %.5f, max %.5f | normal err: %.2f deg | grad dev %.3f", v.surfaceRmsDisp, v.surfaceMaxDisp, v.normalMeanDeg, v.gradMagMeanDev);
-            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 34)]);
+            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 40)]);
             ImGui::Text("Topology: IoU %.4f | comps %d/%d | thin recall %.3f", v.occupancyIoU, v.refComponents, v.compComponents, v.thinFeatureRecall);
             if (asset.meta.targetSatisfiedFinest) ImGui::TextColored(ImVec4(0.4f, 1, 0.4f, 1), "Measured thresholds: SATISFIED");
             else ImGui::TextColored(ImVec4(1, 0.45f, 0.35f, 1), "Measured thresholds: UNSATISFIED");

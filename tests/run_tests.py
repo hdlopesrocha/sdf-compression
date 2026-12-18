@@ -642,9 +642,10 @@ def main():
     alg_md = os.path.join(TMP, "ALGORITHM_BENCHMARK.md")
     cmp_out, _, cmp_dt = run(["compare", "--input", RABBIT, "--preset", "balanced", "--algorithms", "all",
                               "--out-assets", alg_dir, "--out", alg_md, "--images", alg_img,
-                              "--validation-samples", "4000", "--no-spectral"] + shader_arg, timeout=420)
+                              "--validation-samples", "4000", "--no-spectral", "--adaptive-time", "12"] + shader_arg, timeout=900)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
-    alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol"]
+    alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol",
+                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -652,8 +653,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 10 and all(n in jalg for n in alg_names), "compare: JSON summary contains 10 algorithms")
-    if len(jalg) == 10:
+    check(len(jalg) == 16 and all(n in jalg for n in alg_names), "compare: JSON summary contains 16 algorithms")
+    if len(jalg) == 16:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -722,6 +723,20 @@ def main():
               and sy["transitionSafe"] and sy["symbolDictBytes"] > 0 and sy["symbolCandidateEvals"] > 0,
               "symbol: certified bounds separated from empirical errors and transitions safe",
               f"near={sy['boundNear']:.5f} (emp {sy['boundNearEmpirical']:.5f}), dict={sy['symbolDictBytes']/1024:.1f}KB")
+        check(all(jalg[n]["codecName"] == n and jalg[n]["evaluatorType"] in (8, 9, 10, 11, 12, 13) for n in ["predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]),
+              "compare: new codec metadata (evaluator types 8-13) recorded for all six registry codecs")
+        ad = jalg["adaptive"]
+        check(ad["adaptiveRegionsAnalyzed"] > 0 and ad["adaptiveCandidateCount"] > 0 and ad["adaptiveCandidateEvals"] > 0
+              and ad["adaptiveParetoTotal"] > 0 and sum(ad["adaptiveCodecCounts"]) > 0
+              and ad["adaptiveDictionaryBytes"] == ad["adaptiveDictionaryEntries"] * 128
+              and ad["codecRuntimeBytes"] == ad["runtimeFieldBytes"],
+              "compare: adaptive candidate/Pareto/codec-usage/dictionary accounting recorded",
+              f"regions={ad['adaptiveRegionsAnalyzed']}, codecs={ad['adaptiveCodecCounts']}, dict={ad['adaptiveDictionaryEntries']}")
+        check(jalg["gpu_texture"]["codecTextureFormat"] in ["bc4_snorm", "bc4_unorm"] and jalg["gpu_texture"]["codecRuntimeMode"] == "direct-buffer-bc4"
+              and jalg["predictive"]["codecRuntimeMode"] == "cache" and jalg["tensor_train"]["codecRuntimeMode"] in ["cache", "direct"],
+              "compare: codec-specific runtime/format metadata recorded (BC4 direct, predictive cache, tensor-train mode)")
+        check(all(jalg[n]["runtimeFieldBytes"] > 0 for n in ["predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]),
+              "compare: new codec runtime payload byte accounting recorded")
         check(all(os.path.exists(os.path.join(alg_img, n + "_render.png")) and os.path.exists(os.path.join(alg_img, n + "_diff.png")) for n in alg_names),
               "compare: per-algorithm render and reference-difference images generated")
         check(os.path.exists(os.path.join(alg_img, "wavelet_lodmap.png")) and os.path.exists(os.path.join(alg_img, "hybrid_lodmap.png"))
@@ -1685,6 +1700,149 @@ def main():
 
     except Exception as e:
         check(False, "symbol: serialization compatibility and corruption validation", str(e)[:200])
+
+    # ------------------------------------------------------------------ 11h. Multi-codec v1.5 codecs and adaptive hierarchy
+    try:
+        mc_dir = os.path.join(TMP, "multicodec")
+        os.makedirs(mc_dir, exist_ok=True)
+        sphere_obj = sy_objs["smooth_sphere"]
+        mc_base = ["--preset", "balanced", "--grid", "32", "--max-depth", "2", "--max-lods", "2",
+                   "--validation-samples", "800", "--no-spectral", "--no-discovery"]
+        none_p = os.path.join(mc_dir, "none.sdfc")
+        run(["compress", "--input", sphere_obj, "--output", none_p, "--algorithm", "none", "--grid", "32",
+             "--validation-samples", "200", "--no-discovery"] + shader_arg, timeout=90)
+        refq, _, _ = run(["query", none_p, "--points", "0.1,0.2,0.15", "--manual-lod", "0"] + shader_arg)
+        mref = re.search(r"sdf=([-0-9.]+)", refq); ref_val = float(mref.group(1)) if mref else 0.0
+        mc_specs = {
+            "predictive": ["--algorithm", "predictive", "--predictor", "auto", "--quant-bits", "12", "--predictive-lods", "2", "--predictive-entropy", "zlib"],
+            "block_transform": ["--algorithm", "block_transform", "--transform", "dct", "--block-size", "8", "--transform-layers", "2"],
+            "gpu_texture": ["--algorithm", "gpu_texture", "--texture-format", "bc4_snorm"],
+            "lifting_wavelet": ["--algorithm", "lifting_wavelet", "--wavelet", "cdf53", "--lifting-block-size", "8"],
+            "tensor_train": ["--algorithm", "tensor_train", "--tensor-rank", "16", "--tensor-runtime", "cache"],
+            "tensor_train_direct": ["--algorithm", "tensor_train", "--tensor-rank", "8", "--tensor-runtime", "direct"],
+            "adaptive": ["--algorithm", "adaptive", "--adaptive-codecs", "analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train,fallback",
+                         "--adaptive-error", "0.02", "--target", "0.02", "--adaptive-lods", "2", "--adaptive-max-depth", "2",
+                         "--adaptive-max-nodes", "400", "--adaptive-candidate-budget", "8000", "--adaptive-dictionary-size", "8", "--adaptive-time", "8"],
+        }
+        mc_paths = {}; mc_infos = {}; mc_ok = True; mc_fldd_ok = True; mc_detail = []
+        for name, args in mc_specs.items():
+            pth = os.path.join(mc_dir, name + ".sdfc")
+            out, _, _ = run(["compress", "--input", sphere_obj, "--output", pth] + mc_base + args + shader_arg, timeout=120)
+            info, _, _ = run(["info", pth])
+            mc_paths[name] = pth; mc_infos[name] = info
+            mnm = re.search(r"algorithm: ([a-z_]+)", info)
+            if not mnm or mnm.group(1) != args[1]:
+                mc_ok = False; mc_detail.append(f"{name}:alg")
+            try:
+                secs = read_sdfc_sections(pth)
+                hd = parse_recursive_fldd(secs, 0)
+                exp = {"predictive": 8, "block_transform": 9, "gpu_texture": 10, "lifting_wavelet": 11, "tensor_train": 12, "tensor_train_direct": 12, "adaptive": 13}[name]
+                if hd["etype"] != exp or "CDEC" not in secs or hd["header"][0] != exp:
+                    mc_fldd_ok = False; mc_detail.append(f"{name}:type{hd['etype']}/{hd['header'][0]}")
+            except Exception as e:
+                mc_fldd_ok = False; mc_detail.append(f"{name}:parse {e}")
+        check(mc_ok and "Predictive:" in mc_infos["predictive"] and "Block transform:" in mc_infos["block_transform"]
+              and "GPU texture BC4:" in mc_infos["gpu_texture"] and "Lifting wavelet:" in mc_infos["lifting_wavelet"]
+              and "Tensor train:" in mc_infos["tensor_train"] and "Adaptive multi-codec:" in mc_infos["adaptive"],
+              "v1.5 codecs: all new algorithms compress, reload and report codec metadata", "; ".join(mc_detail))
+        check(mc_fldd_ok, "v1.5 codecs: FLDD evaluator types 8-13, 16-word headers and optional CDEC section are consistent", "; ".join(mc_detail))
+        check("runtime mode direct" in mc_infos["tensor_train_direct"] and "runtime mode cache" in mc_infos["tensor_train"],
+              "tensor_train: direct contraction and cache runtime modes both selectable and reported")
+        # Query / runtime agreement with the uncompressed reference on each codec (symbol excluded from tight tolerance)
+        qok = True; qdetail = []
+        for name, pth in mc_paths.items():
+            qo, _, _ = run(["query", pth, "--points", "0.1,0.2,0.15", "--manual-lod", "1"] + shader_arg)
+            mm = re.search(r"sdf=([-0-9.]+)", qo)
+            if not mm:
+                qok = False; qdetail.append(f"{name}:noquery"); continue
+            val = float(mm.group(1))
+            tol = 0.05 if name == "gpu_texture" else 0.025
+            if not math.isfinite(val) or abs(val - ref_val) > tol:
+                qok = False; qdetail.append(f"{name}:{val:.4f} vs {ref_val:.4f}")
+        check(qok, "v1.5 codecs: runtime GPU queries agree with uncompressed reference", "; ".join(qdetail))
+        # selftest on representative new codecs
+        st_ok = True; st_detail = []
+        for name in ["predictive", "gpu_texture", "tensor_train_direct", "adaptive"]:
+            so, src, _ = run(["selftest", mc_paths[name]] + shader_arg, timeout=120, expect_ok=False)
+            if src != 0 or "SELFTEST PASSED" not in so:
+                st_ok = False; st_detail.append(f"{name}:rc{src}")
+        check(st_ok, "v1.5 codecs: runtime selftest passes (LOD/transition/fallback/roundtrip)", "; ".join(st_detail))
+        # adaptive accounting, bounds and quality
+        ain = mc_infos["adaptive"]
+        ma = re.search(r"Adaptive multi-codec: (\d+) regions analyzed \((\d+) leaves, (\d+) subdivided\).*?candidates=(\d+) \(evals=(\d+)\), Pareto total=(\d+), dictionary (\d+) entries \((\d+) B\).*?status=([a-z_]+)", ain)
+        check(bool(ma) and int(ma.group(1)) > 0 and int(ma.group(4)) > 0 and int(ma.group(6)) > 0
+              and int(ma.group(7)) * 128 == int(ma.group(8)) and ma.group(9) in ["bounded_dp", "budget_limited", "disabled"],
+              "adaptive: region/candidate/Pareto/dictionary accounting and status recorded", ma.groups() if ma else "no match")
+        check("measured thresholds SATISFIED" in ain and "certified leaf bounds" in ain and "conservative refinement target" in ain,
+              "adaptive: measured thresholds, certified bounds and honest conservative report present")
+        aout, _, _ = run(["render", "--asset", mc_paths["adaptive"], "--width", "128", "--height", "96", "--lod", "manual",
+                          "--manual-lod", "1", "--eval-effort", "1", "--out", os.path.join(mc_dir, "a.png")] + shader_arg, timeout=90)
+        check("hits," in aout and os.path.exists(os.path.join(mc_dir, "a.png")), "adaptive: mixed-codec shader renders successfully")
+        # adaptive debug modes 36-41
+        dbg_ok = True; dbg_imgs = []
+        for mode in range(36, 42):
+            outp = os.path.join(mc_dir, f"ad_dbg_{mode}.png")
+            ro, _, _ = run(["render", "--asset", mc_paths["adaptive"], "--width", "112", "--height", "84", "--debug", str(mode),
+                            "--lod", "manual", "--manual-lod", "1", "--eval-effort", "1", "--out", outp] + shader_arg, timeout=90)
+            if os.path.exists(outp):
+                arr = load_rgb(outp); dbg_imgs.append(arr); dbg_ok = dbg_ok and float(arr.std()) > 1.0
+            else:
+                dbg_ok = False
+        check(dbg_ok and len(dbg_imgs) == 6, "adaptive: debug modes 36-41 render non-trivial diagnostic images")
+        # deterministic FLDD/OCTREE output
+        ad1 = os.path.join(mc_dir, "adaptive_det1.sdfc"); ad2 = os.path.join(mc_dir, "adaptive_det2.sdfc")
+        det_args = ["compress", "--input", sphere_obj, "--output"] + []
+        ad_cmd = ["--algorithm", "adaptive", "--adaptive-codecs", "analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train,fallback",
+                  "--adaptive-error", "0.02", "--target", "0.02", "--adaptive-lods", "2", "--adaptive-max-depth", "2",
+                  "--adaptive-max-nodes", "400", "--adaptive-candidate-budget", "8000", "--adaptive-dictionary-size", "8", "--adaptive-time", "8"]
+        run(["compress", "--input", sphere_obj, "--output", ad1] + mc_base + ad_cmd + shader_arg, timeout=120)
+        run(["compress", "--input", sphere_obj, "--output", ad2] + mc_base + ad_cmd + shader_arg, timeout=120)
+        s1 = read_sdfc_sections(ad1); s2 = read_sdfc_sections(ad2)
+        check(s1["OCTR"] == s2["OCTR"] and s1["FLDD"] == s2["FLDD"], "adaptive: hierarchy and FLDD payload are deterministic across runs")
+        # dictionary usage / symbol-only adaptive mode
+        asy = os.path.join(mc_dir, "adaptive_symbol.sdfc")
+        run(["compress", "--input", sphere_obj, "--output", asy, "--algorithm", "adaptive", "--adaptive-codecs", "symbol",
+             "--adaptive-dictionary-size", "12", "--adaptive-error", "0.02", "--target", "0.02", "--adaptive-max-depth", "2",
+             "--adaptive-max-nodes", "200", "--adaptive-candidate-budget", "3000", "--adaptive-time", "8", "--no-spectral", "--no-discovery"] + mc_base + shader_arg, timeout=120)
+        asi, _, _ = run(["info", asy])
+        check(bool(re.search(r"dictionary ([1-9]\d*) entries", asi)) and "symbol=" in asi and "Adaptive codec usage: analytical=0 hybrid=0 recursive=0 predictive=0 block_transform=0 gpu_texture=0 lifting_wavelet=0 symbol=" in asi,
+              "adaptive: shared symbol dictionary trained, referenced and amortized in symbols-only mode")
+        # budget fallback and global optimization disable
+        abud = os.path.join(mc_dir, "adaptive_budget.sdfc")
+        run(["compress", "--input", sphere_obj, "--output", abud, "--algorithm", "adaptive", "--adaptive-codecs", "analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train",
+             "--adaptive-error", "0.001", "--target", "0.02", "--adaptive-max-depth", "3", "--adaptive-max-nodes", "16",
+             "--adaptive-candidate-budget", "400", "--adaptive-time", "3", "--no-spectral", "--no-discovery"] + mc_base + shader_arg, timeout=120)
+        abi, _, _ = run(["info", abud])
+        check("status=budget_limited" in abi and "budget-limited=" in abi, "adaptive: node/memory budget limits mark budget-limited regions and status")
+        anog = os.path.join(mc_dir, "adaptive_noglobal.sdfc")
+        run(["compress", "--input", sphere_obj, "--output", anog, "--algorithm", "adaptive", "--adaptive-codecs", "analytical,hybrid,recursive,predictive,block_transform,lifting_wavelet,tensor_train",
+             "--adaptive-error", "0.02", "--target", "0.02", "--adaptive-max-depth", "2", "--adaptive-max-nodes", "300",
+             "--adaptive-time", "5", "--no-spectral", "--no-discovery", "--no-adaptive-global"] + mc_base + shader_arg, timeout=120)
+        ani, _, _ = run(["info", anog])
+        check("status=disabled" in ani, "adaptive: --no-adaptive-global disables global hierarchy optimization with explicit status")
+        # symbol dictionary-size alias
+        sym_alias = os.path.join(mc_dir, "symbol_alias.sdfc")
+        run(["compress", "--input", sphere_obj, "--output", sym_alias, "--algorithm", "symbol", "--dictionary-size", "256"] + mc_base
+            + ["--symbol-target", "0.02", "--target", "0.02", "--symbol-fit-time", "5", "--symbol-time-budget", "5"] + shader_arg, timeout=120)
+        sali, _, _ = run(["info", sym_alias])
+        check("algorithm: symbol" in sali and "Symbol dictionary:" in sali, "symbol: --dictionary-size alias accepted")
+        # malformed FLDD payload rejection with CRC fixed
+        def crc_fix(b):
+            struct.pack_into("<I", b, 12, zlib.crc32(bytes(b[20:])) & 0xFFFFFFFF)
+            return b
+        pred_p = mc_paths["predictive"]; ad_p = mc_paths["adaptive"]
+        rawp = bytearray(open(pred_p, "rb").read()); poff, _ = find_section_file_offset(rawp, "FLDD")
+        struct.pack_into("<I", rawp, poff + 100, 99); bp1 = os.path.join(mc_dir, "bad_pred.sdfc"); open(bp1, "wb").write(crc_fix(rawp))
+        o1, r1, _ = run(["info", bp1], expect_ok=False)
+        rawa = bytearray(open(ad_p, "rb").read()); aoff, _ = find_section_file_offset(rawa, "FLDD")
+        desc_start = aoff + 100 + 64
+        rawa[desc_start] = 99; bp2 = os.path.join(mc_dir, "bad_adapt.sdfc"); open(bp2, "wb").write(crc_fix(rawa))
+        o2, r2, _ = run(["info", bp2], expect_ok=False)
+        check(r1 != 0 and "invalid predictive FLDD payload" in o1 and r2 != 0 and "invalid adaptive FLDD payload" in o2,
+              "v1.5 codecs: malformed FLDD headers/descriptors are rejected descriptively after CRC validation",
+              f"pred rc={r1}, adapt rc={r2}")
+    except Exception as e:
+        check(False, "multi-codec v1.5 codec and adaptive tests", str(e)[:240])
 
     # ------------------------------------------------------------------ 11g. Photosphere & Material Lab
     def lab_stats(out):
