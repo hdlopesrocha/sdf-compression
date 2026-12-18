@@ -13,3 +13,9 @@ build/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Vue showcase: dependencies, build output and generated assets
+web/node_modules/
+web/dist/
+web/public/media/
+web/src/data/benchmark.generated.json

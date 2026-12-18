@@ -1,0 +1,72 @@
+# SDF Compression — Vue 3 showcase
+
+A self-contained **Vue 3 + Vite** site describing the **LOD-Aware Hierarchical SDF Compression**
+framework. It is a static build with no backend, published to GitHub Pages from the `gh-pages`
+branch.
+
+- **Live:** https://hdlopesrocha.github.io/sdf-compression/
+- **Repository:** https://github.com/hdlopesrocha/sdf-compression
+- **Technical report:** [`../docs/report/technical_report.pdf`](../docs/report/technical_report.pdf)
+
+## What's on the site
+
+- **Hero** — interactive viewport switching between hybrid, symbol-dictionary and Photosphere lab renders, live metric strip from the benchmark JSON, and links to source / report.
+- **LOD hierarchy** — interactive per-LOD viewer for `hybrid`, `recursive` and `wavelet` with measured per-LOD surface RMS / max / normal / IoU, hybrid residual counts and memory, and cards explaining geometric LOD, evaluation LOD and progressive residuals.
+- **Algorithm benchmark** — log–log compression frontier scatter across all 16 codecs, family filters, selected-codec inspector with Render / Difference map / LOD map tabs, codec-specific metadata, honest caveats and a sortable comparison table.
+- **Pipeline & tooling** — eight-stage compression pipeline, architecture diagram, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
+- **Photosphere & Material Lab** — render-only PBR material library (13 presets with swatches), multi-step refraction, multi-bounce reflection, material mixer and procedural photosphere captures.
+- **Runtime & editor** — GPU compute shader roles, screen-space LOD equation, independent per-operation evaluation configs, 35 debug visualisation modes and comparison workflow.
+- **Reports & resources** — links to all six LaTeX PDF reports, Markdown engineering docs, methodology and an honest limitations note.
+- **Responsive glass UI** — sticky scroll-spy header, mobile drawer, self-hosted Space Grotesk & JetBrains Mono, dark technical theme, `prefers-reduced-motion` support.
+
+## Quick start
+
+Requires Node 20.19+ / 22.12+.
+
+```bash
+cd web
+npm install          # once (node_modules is git-ignored)
+npm run dev          # syncs assets, starts Vite at http://localhost:5173
+npm run build        # syncs assets, emits static production site in web/dist
+npm run preview      # serves web/dist at http://localhost:4173
+```
+
+## Asset pipeline
+
+`npm run dev` / `npm run build` run `scripts/sync-assets.mjs` first. It copies the optimised WebP
+figures from `../docs/web/media/` into `web/public/media/` and generates
+`src/data/benchmark.generated.json` from `../assets/algorithms/comparison.json`.
+
+Regenerate the WebP derivatives from the committed report figures with:
+
+```bash
+cd ..
+python3 scripts/optimize_web_images.py   # Pillow required; writes docs/web/media/
+```
+
+| Source | Destination | Notes |
+|---|---|---|
+| `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | renders, difference maps and LOD maps for all 16 codecs |
+| `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD renders for hybrid, recursive and wavelet |
+| `docs/web/media/lab/*.webp` | `public/media/lab/` | Photosphere & Material Lab captures |
+| `docs/web/media/figures/*.webp` | `public/media/figures/` | architecture, editor, octree and progression figures |
+| `assets/algorithms/comparison.json` | `src/data/benchmark.generated.json` | full measured metrics imported at build time |
+
+Both generated destinations are git-ignored; the build works from a fresh checkout because
+`docs/web/media/` and `assets/algorithms/comparison.json` are committed.
+
+## Deployment
+
+`web/dist/` is a static bundle built with `base: './'`, so it works from a domain root, a GitHub
+Pages project sub-path or any static host. No server-side routing is required.
+
+### Automatic deployment (GitHub Actions)
+
+`.github/workflows/pages.yml` runs on pushes to `main` touching `web/**`, `docs/web/**`,
+`assets/algorithms/comparison.json`, report figures or the workflow itself:
+
+1. `npm ci && npm run build` inside `web/`
+2. pushes `web/dist` to the `gh-pages` branch via `peaceiris/actions-gh-pages@v4`
+
+GitHub Pages should be configured (Settings → Pages → **Deploy from a branch**) to publish
+`gh-pages` at `/ (root)`, which serves <https://hdlopesrocha.github.io/sdf-compression/>.

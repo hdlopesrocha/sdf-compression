@@ -1,0 +1,604 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { asset } from '../utils/asset.js'
+import { REPO_BLOB, REPO_URL } from '../data/content.js'
+import { kb, ratio, fixed, deg, ms } from '../utils/format.js'
+
+const props = defineProps({
+  benchmark: { type: Object, required: true },
+})
+
+const byName = computed(() => {
+  const map = {}
+  for (const a of props.benchmark.algorithms) map[a.name] = a
+  return map
+})
+
+const symbol = computed(() => byName.value.symbol)
+const hybrid = computed(() => byName.value.hybrid)
+const stats = computed(() => [
+  {
+    value: String(props.benchmark.algorithms.length),
+    label: 'compression codecs',
+    detail: 'One .sdfc container, one GPU runtime, one validation pipeline',
+  },
+  {
+    value: String(Math.max(...props.benchmark.algorithms.map((a) => a.lods))),
+    label: 'LOD levels',
+    detail: 'Per-region screen-space selection with hysteresis and transitions',
+  },
+  {
+    value: `${ratio(symbol.value?.ratioVsGrid)}×`,
+    label: 'vs 128³ FP32 grid',
+    detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
+  },
+  {
+    value: '197',
+    label: 'automated checks pass',
+    detail: '0 failed — format, codecs, LOD runtime, editor and lab',
+  },
+])
+
+const showcase = [
+  {
+    id: 'hybrid',
+    label: 'Hybrid',
+    chip: 'LOD 4 · CSG + octree',
+    image: 'media/algorithms/hybrid_render.webp',
+    alt: 'Stanford bunny ray-marched from the compressed hybrid SDF asset',
+    live: `${fixed(hybrid.value?.surfaceRms, 4)} RMS · ${kb(hybrid.value?.coreBytes)} KB`,
+  },
+  {
+    id: 'symbol',
+    label: 'Symbol dictionary',
+    chip: 'LOD 4 · learned 52-symbol dictionary',
+    image: 'media/algorithms/symbol_render.webp',
+    alt: 'Stanford bunny ray-marched from the symbol-dictionary compressed SDF asset',
+    live: `${ratio(symbol.value?.ratioVsGrid)}× vs grid · ${kb(symbol.value?.coreBytes)} KB`,
+  },
+  {
+    id: 'photosphere',
+    label: 'Photosphere lab',
+    chip: 'Render-only material lab',
+    image: 'media/lab/default_photosphere.webp',
+    alt: 'Bunny ray-marched in front of a procedural photosphere with PBR materials',
+    live: '13 PBR materials · 8 refraction steps',
+  },
+]
+
+const activeShowcase = ref(0)
+let timer = null
+
+function startTimer() {
+  stopTimer()
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  timer = window.setInterval(() => {
+    activeShowcase.value = (activeShowcase.value + 1) % showcase.length
+  }, 6500)
+}
+
+function stopTimer() {
+  if (timer) window.clearInterval(timer)
+  timer = null
+}
+
+function pick(index) {
+  activeShowcase.value = index
+  startTimer()
+}
+
+onMounted(startTimer)
+onBeforeUnmount(stopTimer)
+</script>
+
+<template>
+  <section id="overview" class="hero" aria-labelledby="hero-title">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow" v-reveal>C++20 · Vulkan 1.2 · GPU compute · GLSL 450</p>
+        <h1 id="hero-title" class="hero-title" v-reveal="60">
+          LOD-aware hierarchical <em>SDF compression</em>
+        </h1>
+        <p class="hero-lede" v-reveal="120">
+          A GPU-accelerated framework that turns a triangle mesh into a compact,
+          <strong>executable signed distance field</strong> — ray-marched directly on the GPU,
+          never reconstructed as a mesh. Sixteen compression codecs, per-region level of detail
+          and a live Vulkan editor share one versioned <code class="inline-code">.sdfc</code> format.
+        </p>
+
+        <div class="hero-ctas" v-reveal="180">
+          <a class="btn btn--primary" href="#algorithms">
+            Explore the 16 codecs
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+          </a>
+          <a class="btn" :href="`${REPO_BLOB}/docs/report/technical_report.pdf`" target="_blank" rel="noopener noreferrer">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
+            Technical report
+          </a>
+          <a class="btn btn--ghost" :href="REPO_URL" target="_blank" rel="noopener noreferrer">
+            Source on GitHub
+          </a>
+        </div>
+
+        <ul class="hero-badges" v-reveal="220">
+          <li>Vulkan compute</li>
+          <li>ImGui + GLFW editor</li>
+          <li>GLSL 450 · SPIR-V</li>
+          <li>Versioned <span class="mono">.sdfc</span> v1.5</li>
+          <li>Backward-compatible v1.1+</li>
+        </ul>
+      </div>
+
+      <div class="hero-stage" v-reveal="140">
+        <div class="viewport panel" @mouseenter="stopTimer" @mouseleave="startTimer">
+          <div class="viewport-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="mono viewport-title">sdfc view --asset rabbit.sdfc</span>
+            <span class="mono live-pill"><i class="status-dot"></i>LIVE</span>
+          </div>
+
+          <div class="viewport-image">
+            <img
+              v-for="(item, i) in showcase"
+              :key="item.id"
+              :src="asset(item.image)"
+              :alt="item.alt"
+              width="640"
+              height="480"
+              class="shot"
+              :class="{ active: activeShowcase === i }"
+              :loading="i === 0 ? 'eager' : 'lazy'"
+              decoding="async"
+            />
+            <div class="hud hud-tl mono" aria-hidden="true">
+              <span>{{ showcase[activeShowcase].chip }}</span>
+            </div>
+            <div class="hud hud-tr mono" aria-hidden="true">
+              <span>{{ showcase[activeShowcase].live }}</span>
+            </div>
+            <div class="corner corner-tl" aria-hidden="true"></div>
+            <div class="corner corner-tr" aria-hidden="true"></div>
+            <div class="corner corner-bl" aria-hidden="true"></div>
+            <div class="corner corner-br" aria-hidden="true"></div>
+          </div>
+
+          <div class="viewport-tabs" role="tablist" aria-label="Hero showcase">
+            <button
+              v-for="(item, i) in showcase"
+              :key="item.id"
+              type="button"
+              role="tab"
+              class="shot-tab mono"
+              :class="{ active: activeShowcase === i }"
+              :aria-selected="activeShowcase === i ? 'true' : 'false'"
+              @click="pick(i)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+
+          <div class="viewport-foot mono">
+            <span>GPU <strong>AMD RADV Rembrandt</strong></span>
+            <span>rabbit.obj · 69,674 tris</span>
+            <span>640×480</span>
+          </div>
+        </div>
+
+        <div class="floating-card floating-card--a panel mono" aria-hidden="true">
+          <span class="fc-label">LOD hierarchy</span>
+          <div class="lod-pips"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+          <span class="fc-value">L0 analytical → L4 sparse residuals</span>
+        </div>
+        <div class="floating-card floating-card--b panel mono" aria-hidden="true">
+          <span class="fc-label">Per-region selection</span>
+          <span class="fc-value"><span class="accent">{{ ms(hybrid?.autoRayMs) }}</span> auto-LOD ray time</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="container">
+      <div class="stats-grid" v-reveal="120">
+        <article v-for="(s, i) in stats" :key="s.label" class="stat-card panel">
+          <span class="stat-index mono">0{{ i + 1 }}</span>
+          <strong class="stat-value">{{ s.value }}</strong>
+          <span class="stat-label">{{ s.label }}</span>
+          <p class="stat-detail">{{ s.detail }}</p>
+        </article>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.hero {
+  position: relative;
+  padding: 74px 0 72px;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.03fr) minmax(0, 0.97fr);
+  gap: clamp(32px, 5vw, 70px);
+  align-items: center;
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.hero-title {
+  font-size: clamp(42px, 5.7vw, 78px);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+}
+
+.hero-title em {
+  display: inline;
+  font-style: normal;
+  background: linear-gradient(118deg, var(--cyan) 5%, var(--lime) 55%, var(--amber) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hero-lede {
+  color: var(--muted);
+  font-size: clamp(16px, 1.35vw, 18.5px);
+  line-height: 1.62;
+  max-width: 60ch;
+}
+
+.hero-lede strong {
+  color: #dff7f2;
+  font-weight: 600;
+}
+
+.inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--cyan);
+  background: rgba(69, 240, 208, 0.08);
+  border: 1px solid rgba(69, 240, 208, 0.18);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+
+.hero-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.btn--ghost {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.btn--ghost:hover {
+  color: var(--text);
+  border-color: var(--stroke-strong);
+  background: rgba(140, 190, 245, 0.06);
+}
+
+.hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.hero-badges li {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke);
+  background: rgba(10, 17, 31, 0.5);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.hero-stage {
+  position: relative;
+  min-width: 0;
+}
+
+.viewport {
+  overflow: hidden;
+  background: rgba(7, 12, 23, 0.86);
+  box-shadow: 0 34px 100px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(69, 240, 208, 0.06);
+}
+
+.viewport-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--stroke);
+  background: rgba(10, 16, 30, 0.78);
+}
+
+.dots {
+  display: flex;
+  gap: 5px;
+}
+
+.dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(154, 169, 194, 0.35);
+}
+
+.dots i:first-child { background: rgba(255, 110, 169, 0.65); }
+.dots i:nth-child(2) { background: rgba(255, 190, 85, 0.65); }
+.dots i:nth-child(3) { background: rgba(69, 240, 208, 0.65); }
+
+.viewport-title {
+  font-size: 10.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--cyan);
+}
+
+.viewport-image {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #03060d;
+  overflow: hidden;
+}
+
+.shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.025);
+  transition: opacity 0.7s var(--ease-out), transform 1.1s var(--ease-out);
+}
+
+.shot.active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.hud {
+  position: absolute;
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(140, 190, 245, 0.22);
+  background: rgba(4, 8, 17, 0.74);
+  backdrop-filter: blur(8px);
+  font-size: 9.5px;
+  color: #d6e4f6;
+  letter-spacing: 0.03em;
+}
+
+.hud-tl { left: 12px; top: 12px; }
+.hud-tr { right: 12px; top: 12px; color: var(--lime); border-color: rgba(182, 255, 92, 0.25); }
+
+.corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid rgba(69, 240, 208, 0.55);
+  z-index: 2;
+  pointer-events: none;
+}
+.corner-tl { left: 8px; top: 8px; border-right: 0; border-bottom: 0; }
+.corner-tr { right: 8px; top: 8px; border-left: 0; border-bottom: 0; }
+.corner-bl { left: 8px; bottom: 8px; border-right: 0; border-top: 0; }
+.corner-br { right: 8px; bottom: 8px; border-left: 0; border-top: 0; }
+
+.viewport-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--stroke);
+  background: rgba(8, 13, 25, 0.72);
+}
+
+.shot-tab {
+  flex: 1;
+  padding: 8px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.shot-tab:hover {
+  color: var(--text);
+  background: rgba(140, 190, 245, 0.06);
+}
+
+.shot-tab.active {
+  color: var(--text);
+  border-color: rgba(69, 240, 208, 0.4);
+  background: rgba(69, 240, 208, 0.09);
+}
+
+.viewport-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--stroke);
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.viewport-foot strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.floating-card {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: rgba(8, 13, 26, 0.9);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.45);
+}
+
+.floating-card--a {
+  left: -24px;
+  bottom: 126px;
+  animation: floaty 7s ease-in-out infinite alternate;
+}
+
+.floating-card--b {
+  right: -18px;
+  top: 78px;
+  animation: floaty 8.5s ease-in-out -2s infinite alternate-reverse;
+}
+
+.fc-label {
+  font-size: 8.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+}
+
+.fc-value {
+  font-size: 10px;
+  color: #d3e2f4;
+}
+
+.fc-value .accent { color: var(--lime); }
+
+.lod-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.lod-pips i {
+  width: 18px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--cyan);
+  box-shadow: 0 0 10px rgba(69, 240, 208, 0.5);
+}
+
+.lod-pips i:nth-child(2) { opacity: 0.85; }
+.lod-pips i:nth-child(3) { opacity: 0.7; }
+.lod-pips i:nth-child(4) { opacity: 0.55; }
+.lod-pips i:nth-child(5) { background: var(--lime); box-shadow: 0 0 12px rgba(182, 255, 92, 0.55); }
+
+@keyframes floaty {
+  from { transform: translateY(-4px); }
+  to { transform: translateY(5px); }
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 62px;
+}
+
+.stat-card {
+  padding: 20px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.stat-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: linear-gradient(180deg, var(--cyan), transparent 80%);
+  opacity: 0.65;
+}
+
+.stat-index {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.stat-value {
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+  color: #f4fbff;
+}
+
+.stat-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #d6e4f6;
+}
+
+.stat-detail {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--faint);
+}
+
+@media (max-width: 1040px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .hero-stage {
+    max-width: 660px;
+  }
+  .floating-card--a { left: 8px; }
+  .floating-card--b { right: 8px; }
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 580px) {
+  .hero {
+    padding-top: 46px;
+  }
+  .hero-grid {
+    gap: 32px;
+  }
+  .stats-grid {
+    grid-template-columns: 1fr;
+    margin-top: 44px;
+  }
+  .floating-card {
+    display: none;
+  }
+  .viewport-foot span:nth-child(3) {
+    display: none;
+  }
+}
+</style>

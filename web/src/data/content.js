@@ -1,0 +1,440 @@
+// Static explanatory content for the showcase. Measured metrics come from
+// assets/algorithms/comparison.json (synced into benchmark.generated.json);
+// the tables and descriptions below mirror README.md / docs/*.md.
+
+export const REPO_URL = 'https://github.com/hdlopesrocha/sdf-compression'
+export const PAGES_URL = 'https://hdlopesrocha.github.io/sdf-compression/'
+export const REPO_BLOB = `${REPO_URL}/blob/main`
+
+export const FAMILIES = {
+  baseline: {
+    label: 'Grid & sparse baselines',
+    short: 'Baseline',
+    color: '#93a9c9',
+  },
+  transform: {
+    label: 'Transform & block codecs',
+    short: 'Transform',
+    color: '#5bc8ff',
+  },
+  hierarchical: {
+    label: 'Hierarchical & learned',
+    short: 'Hierarchical',
+    color: '#45f0d0',
+  },
+  adaptive: {
+    label: 'Adaptive multi-codec',
+    short: 'Adaptive',
+    color: '#ff6ea9',
+  },
+  analytical: {
+    label: 'Analytical only',
+    short: 'Analytical',
+    color: '#ff9d57',
+  },
+}
+
+export const ALGORITHM_META = {
+  none: {
+    label: 'None (FP32 grid)',
+    family: 'baseline',
+    tagline: 'No-compression baseline',
+    description:
+      'Uncompressed dense 128³ FP32 signed distance grid sampled trilinearly on the GPU — the reference the compression ratios are measured against.',
+  },
+  uniform16: {
+    label: 'Uniform16',
+    family: 'baseline',
+    tagline: 'Dense half-precision grid',
+    description:
+      'Dense 128³ FP16 grid with trilinear reconstruction. Half the storage of the FP32 baseline with virtually identical surface accuracy.',
+  },
+  deflate16: {
+    label: 'Deflate16',
+    family: 'baseline',
+    tagline: 'FP16 grid + zlib on disk',
+    description:
+      'Entropy-coded FP16 grid stored with zlib/DEFLATE on disk and inflated once into a full GPU grid at load time.',
+  },
+  narrowband: {
+    label: 'Narrow-band',
+    family: 'baseline',
+    tagline: 'Sparse surface bricks + far-field proxy',
+    description:
+      'Sparse 8³-cell FP16 bricks around a ±0.10 surface band with brick sign bits, plus a 32³ FP16 far-field proxy sampled conservatively for absent bricks.',
+  },
+  wavelet: {
+    label: 'Wavelet',
+    family: 'transform',
+    tagline: 'Sparse 3D Haar / Walsh–Hadamard · 5 LODs',
+    description:
+      'Sparse 3D Haar/WHT transform with 26-neighbour detail-cell dilation, per-level presence bitsets, popcount prefix ranks and int8 quantized coefficients across five progressive LODs.',
+  },
+  recursive: {
+    label: 'Recursive (parent-predicted)',
+    family: 'hierarchical',
+    tagline: 'Quantized local models + residuals · 5 LODs',
+    description:
+      'Each octree node adds a compact local correction to its parent field — constant, linear, quadratic, windowed cosine spectral or root CSG — quantized to 8/16/32-bit, smoothly blended across octants and paired with certified Lipschitz+covering bounds.',
+  },
+  self_optimizing: {
+    label: 'Self-optimizing',
+    family: 'hierarchical',
+    tagline: 'Automatic function discovery · 5 LODs',
+    description:
+      'Per-region automatic selection among analytical primitives, composed CSG, polynomial, spectral and wavelet cells on a Pareto rate–distortion frontier, with bounded global hierarchy optimization and canonical template sharing.',
+  },
+  symbol: {
+    label: 'Symbol dictionary',
+    family: 'hierarchical',
+    tagline: 'JPEG-inspired learned SDF vocabulary · 5 LODs',
+    description:
+      'A deterministic learned dictionary of shared 4³ block and sparse 3³ cosine symbols. Regions reference symbols through signed-axis permutations, gradient-aligned quaternion rotations, offsets, amplitudes and progressive 4³ DCT residual layers, with local fallbacks for irregular cells.',
+  },
+  analytical: {
+    label: 'Analytical CSG',
+    family: 'analytical',
+    tagline: 'Shared primitive dictionary + expression graph',
+    description:
+      'A compact shared primitive dictionary and postfix CSG expression graph with no residual storage. Tiny (2.5 KB) and forms the LOD 0 base of hybrid, but fails measured geometry/normal thresholds on its own.',
+  },
+  hybrid: {
+    label: 'Hybrid (CSG + octree)',
+    family: 'hierarchical',
+    tagline: 'Analytical base + progressive trilinear residuals · 5 LODs',
+    description:
+      'The original representation: a GPU-discovered analytical CSG expression graph at LOD 0 plus an adaptive octree carrying shared-vertex trilinear residual corrections at higher LODs, with spectral guidance and optional symmetry folding.',
+  },
+  predictive: {
+    label: 'Predictive',
+    family: 'transform',
+    tagline: 'Causal/adaptive block vector prediction · 2 LODs',
+    description:
+      'Independently decodable blocks with first-order, fitted linear, gradient, second-order and adaptive causal predictors, signed per-block quantization, variable 8–24 bit residuals and RLE/zlib streams with a per-LOD FP16 runtime cache.',
+  },
+  block_transform: {
+    label: 'Block transform',
+    family: 'transform',
+    tagline: 'Sparse 3D DCT / Haar / lifting · 3 LODs',
+    description:
+      'Per-block JPEG-style 3D DCT, normalized Haar or lifting transform with a frequency quantization matrix, surface-aware sparse coefficient selection and progressive coefficient layers.',
+  },
+  gpu_texture: {
+    label: 'GPU texture (BC4)',
+    family: 'transform',
+    tagline: 'Direct BC4 4×4 slice-block decoding',
+    description:
+      'Hardware-style BC4_SNORM / BC4_UNORM 4×4 slice-block compression with affine range mapping, Vulkan format-capability queries and exact shader-side decoding directly from the packed buffer.',
+  },
+  lifting_wavelet: {
+    label: 'Lifting wavelet',
+    family: 'transform',
+    tagline: 'CDF 5/3 · CDF 9/7 · Haar · 3 LODs',
+    description:
+      'Multilevel separable lifting wavelet blocks with symmetric or periodic boundaries, surface-aware sparse coefficient selection, adaptive thresholds, quantization and progressive cache layers.',
+  },
+  tensor_train: {
+    label: 'Tensor train (TT-SVD)',
+    family: 'transform',
+    tagline: 'Low-rank quantized tensor cores · 2 LODs',
+    description:
+      'Per-block TT-SVD with adaptive ranks, quantized tensor cores, rank-refinement progressive LODs and selectable direct GPU contraction or per-LOD cache runtime.',
+  },
+  adaptive: {
+    label: 'Adaptive multi-codec',
+    family: 'adaptive',
+    tagline: 'Per-region codec selection · 5 LODs',
+    description:
+      'A hierarchy of octree regions where each region independently selects an analytical, hybrid, recursive, predictive, block-transform, BC4, lifting, symbol, tensor-train or direct fallback model — chosen with Pareto frontiers, shared dictionary accounting and bounded global DP.',
+  },
+}
+
+// Algorithm display order follows the benchmark report.
+export const ALGORITHM_ORDER = [
+  'none',
+  'uniform16',
+  'deflate16',
+  'narrowband',
+  'wavelet',
+  'recursive',
+  'self_optimizing',
+  'symbol',
+  'analytical',
+  'hybrid',
+  'predictive',
+  'block_transform',
+  'gpu_texture',
+  'lifting_wavelet',
+  'tensor_train',
+  'adaptive',
+]
+
+// Codecs with a rendered LOD colour map in docs/report/figures/algorithms.
+export const LOD_MAP_ALGORITHMS = new Set([
+  'wavelet',
+  'recursive',
+  'self_optimizing',
+  'symbol',
+  'hybrid',
+  'predictive',
+  'block_transform',
+  'lifting_wavelet',
+  'tensor_train',
+  'adaptive',
+])
+
+export const LOD_ALGORITHMS = [
+  {
+    id: 'hybrid',
+    label: 'Hybrid',
+    subtitle: 'Analytical CSG + adaptive octree residuals',
+    detail:
+      'LOD 0 is purely analytical (10 primitives, 19 expression ops). Each higher LOD activates residual octree depths ≤ 3, 4, 5 and 6; at LOD 4 the 60,631 sparse shared-vertex residuals refine the bunny to a 0.0015 surface RMS.',
+    levels: [
+      { depth: '—', memoryKB: 1.7, residuals: 0, rayMs: 2.79 },
+      { depth: '≤ 3', memoryKB: 49.0, residuals: 576, rayMs: 2.92 },
+      { depth: '≤ 4', memoryKB: 280.6, residuals: 3400, rayMs: 2.54 },
+      { depth: '≤ 5', memoryKB: 1257.1, residuals: 15303, rayMs: 2.31 },
+      { depth: '≤ 6', memoryKB: 4975.8, residuals: 60631, rayMs: 2.86 },
+    ],
+  },
+  {
+    id: 'recursive',
+    label: 'Recursive',
+    subtitle: 'Parent-predicted quantized local models',
+    detail:
+      '29,161 octree nodes store compact quantized corrections relative to the inherited parent field. Smooth octant blending keeps depth and LOD transitions continuous; Lipschitz+covering certified bounds are stored separately from empirical error.',
+    levels: null,
+  },
+  {
+    id: 'wavelet',
+    label: 'Wavelet',
+    subtitle: 'Sparse dilated 3D Haar/WHT coefficients',
+    detail:
+      'Per-level int8 details with 26-neighbour dilation and presence bitsets. LOD cutoffs progressively enable the sparse wavelet levels; LOD 4 reaches the finest compressed surface.',
+    levels: null,
+  },
+]
+
+// Hybrid per-LOD payload/memory numbers reported in docs/BENCHMARK.md.
+export const OPERATION_CONFIGS = [
+  { op: 'Primary', terms: 2, precision: 'FP32', stepScale: 0.85, maxSteps: 192, epsilon: 0.00015, effort: 2 },
+  { op: 'Secondary', terms: 2, precision: 'FP32', stepScale: 0.72, maxSteps: 128, epsilon: 0.00015, effort: 1 },
+  { op: 'Reflection', terms: 1, precision: 'FP32', stepScale: 0.70, maxSteps: 96, epsilon: 0.00015, effort: 1 },
+  { op: 'Refraction', terms: 1, precision: 'FP32', stepScale: 0.70, maxSteps: 96, epsilon: 0.00015, effort: 1 },
+  { op: 'Shadow', terms: 1, precision: 'FP32', stepScale: 0.50, maxSteps: 48, epsilon: 0.00025, effort: 1 },
+  { op: 'Collision', terms: 2, precision: 'FP32', stepScale: 0.80, maxSteps: 256, epsilon: 0.00005, effort: 2 },
+  { op: 'Physics', terms: 1, precision: 'FP32', stepScale: 0.65, maxSteps: 128, epsilon: 0.00010, effort: 1 },
+]
+
+export const PRESETS = [
+  { name: 'extreme', prims: 5, lods: 4, depth: 5, target: '0.010', memory: '0.5 MB', half: 'validated FP16', thresholds: '0.045 / 50°' },
+  { name: 'balanced', prims: 10, lods: 5, depth: 6, target: '0.004', memory: '8 MB', half: 'off', thresholds: '0.025 / 35°', default: true },
+  { name: 'high', prims: 16, lods: 6, depth: 7, target: '0.0015', memory: '16 MB', half: 'off', thresholds: '0.010 / 25°' },
+  { name: 'reference', prims: 16, lods: 8, depth: 8, target: '0.0005', memory: '32 MB', half: 'off · 160³ reference', thresholds: '0.004 / 15°' },
+]
+
+export const DEBUG_MODES = [
+  'Normal shaded SDF',
+  'Analytical base / LOD0 root',
+  'Octree wireframe overlay',
+  'Octree depth',
+  'LOD index',
+  'Per-region empirical error',
+  'Residual / correction magnitude',
+  'Primitive or coefficient count',
+  'Screen-space error',
+  'Symmetry / repetition',
+  'Reference vs compressed diff',
+  'LOD transition highlight',
+  'Selected representation family',
+  'Parent vs child contribution',
+  'Local spectral / wavelet distribution',
+  'Conservative certified bounds',
+  'Uncertain-hit fallback',
+  'Candidate / Pareto count',
+  'Shared / transform reuse',
+  'Hierarchy optimization decision',
+  'Estimated GPU evaluation cost',
+  'Per-region memory usage',
+  'Symbol index per region',
+  'Symbol frequency distribution',
+  'Dictionary entry visualization',
+  'Symbol reconstruction error',
+  'Original vs reconstructed patch',
+  'Residual magnitude',
+  'Quantization error',
+  'Symbol boundaries',
+  'Dictionary reuse',
+  'Per-region encoded storage',
+  'Per-region evaluation cost',
+  'Certified vs empirical error',
+  'Active refinement level',
+]
+
+export const MATERIALS = [
+  { name: 'Neutral', swatch: '#b8b0a4', note: 'Warm grey reference surface' },
+  { name: 'Glass', swatch: '#eaf7fa', note: 'Pale cyan, clearcoat, transmission 0.94' },
+  { name: 'Water', swatch: '#a8d6eb', note: 'Analytic ripples, IOR 1.333, absorption' },
+  { name: 'Stone', swatch: '#756e63', note: 'Mineral layers, pores, fracture veins' },
+  { name: 'Earth / Soil', swatch: '#4d3320', note: 'Clumpy layers, grains, cavities' },
+  { name: 'Sand', swatch: '#bd944f', note: 'Fine grains and directional ripples' },
+  { name: 'Mud', swatch: '#2e241a', note: 'Wet/dry roughness and cracks' },
+  { name: 'Metal', swatch: '#b8b8c2', note: 'Brushed anisotropy, roughness 0.22' },
+  { name: 'Wood', swatch: '#754a29', note: 'Growth rings and fibre relief' },
+  { name: 'Ceramic', swatch: '#d1ccc2', note: 'Glaze clearcoat and sparse speckle' },
+  { name: 'Ice', swatch: '#b8dbef', note: 'Crystalline frost, transmission 0.72' },
+  { name: 'Snow', swatch: '#dce0eb', note: 'Granular sparkle and subsurface wrap' },
+  { name: 'Grass / Vegetation', swatch: '#3a7a29', note: 'Organic clumps, blade-like streaks' },
+]
+
+export const PIPELINE_STAGES = [
+  {
+    step: '01',
+    title: 'Mesh preprocessing',
+    text: 'Normalize the OBJ, check winding, close boundary loops into a watertight solid and build area-weighted surface samples.',
+  },
+  {
+    step: '02',
+    title: 'GPU BVH + reference SDF',
+    text: 'Morton-coded GPU bitonic sort builds a balanced AABB tree; closest-point distance plus 3-ray majority parity fills a 128³ reference grid.',
+  },
+  {
+    step: '03',
+    title: 'GPU field analysis',
+    text: '3D Stockham FFT spectral power, Haar detail energy, symmetry/repetition correlation and batched primitive discovery with fitting.',
+  },
+  {
+    step: '04',
+    title: 'Hierarchical compression',
+    text: 'One CodecRegistry routes to all sixteen strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4 or adaptive selection.',
+  },
+  {
+    step: '05',
+    title: 'Error bounds + validation',
+    text: 'Per-leaf per-LOD conservative bounds and bottom-up aggregation, then GPU checks for geometry, normals, topology, thin features and transition blending.',
+  },
+  {
+    step: '06',
+    title: 'Versioned .sdfc asset',
+    text: 'INFO, EXPR, OCTREE, BOUNDS, META, VALID, REFSURF/REFGRID and FLDD sections with CRC32; format v1.5 stays readable back to v1.1.',
+  },
+  {
+    step: '07',
+    title: 'GPU runtime',
+    text: 'lod_select, lod_activate, raymarch and field_query shaders evaluate every algorithm through one runtime — no mesh reconstruction, no CPU readback.',
+  },
+  {
+    step: '08',
+    title: 'Interactive editor',
+    text: 'GLFW + Vulkan + ImGui viewer with live recompression, per-region inspection, split/wipe A/B comparison and the Photosphere & Material Lab.',
+  },
+]
+
+export const COMMANDS = [
+  {
+    id: 'compress',
+    label: 'Compress',
+    prompt: '$',
+    lines: [
+      './build/sdfc compress --input rabbit.obj --output rabbit.sdfc \\',
+      '    --preset balanced --embed-reference --report docs/COMPRESSION_REPORT.md',
+    ],
+  },
+  {
+    id: 'symbol',
+    label: 'Symbol codec',
+    prompt: '$',
+    lines: [
+      './build/sdfc compress --input rabbit.obj --output rabbit_symbol.sdfc \\',
+      '    --algorithm symbol --preset balanced --symbol-target 0.004 \\',
+      '    --symbol-max-symbols 64 --symbol-memory 6 --symbol-entropy zlib',
+    ],
+  },
+  {
+    id: 'render',
+    label: 'Render lab',
+    prompt: '$',
+    lines: [
+      './build/sdfc render --asset rabbit.sdfc --out rabbit_glass.png \\',
+      '    --material glass --sky photosphere --width 1280 --height 720',
+    ],
+  },
+  {
+    id: 'view',
+    label: 'Editor',
+    prompt: '$',
+    lines: [
+      './build/sdfc view --compare-dir assets/algorithms --compare-view split \\',
+      '    --compare-a hybrid --compare-b wavelet --lod manual --manual-lod 4',
+    ],
+  },
+  {
+    id: 'compare',
+    label: 'Compare all',
+    prompt: '$',
+    lines: [
+      './build/sdfc compare --input rabbit.obj --preset balanced \\',
+      '    --validation-samples 12000 --out-assets assets/algorithms \\',
+      '    --out docs/ALGORITHM_BENCHMARK.md --images docs/report/figures/algorithms',
+    ],
+  },
+  {
+    id: 'test',
+    label: 'Tests',
+    prompt: '$',
+    lines: ['make test   # builds app + shaders, then runs python3 tests/run_tests.py'],
+  },
+]
+
+export const REPORT_LINKS = [
+  {
+    title: 'Technical report',
+    file: 'docs/report/technical_report.pdf',
+    kind: 'PDF · main report',
+    desc: 'Full LaTeX treatment with literature citations, public-domain figures, benchmark tables and measured results across all sixteen codecs.',
+  },
+  {
+    title: 'Recursive parent-predicted SDF',
+    file: 'docs/report/recursive_design_report.pdf',
+    kind: 'PDF · design report',
+    desc: 'Specification of the parent correction hierarchy, quantized local models, smooth octant blending and certified covering bounds.',
+  },
+  {
+    title: 'Self-optimizing SDF',
+    file: 'docs/report/self_optimizing_sdf.pdf',
+    kind: 'PDF · design report',
+    desc: 'Automatic mathematical representation discovery, Pareto rate–distortion selection and bounded global hierarchy optimization.',
+  },
+  {
+    title: 'Symbol dictionary design',
+    file: 'docs/report/sdf_symbol_dictionary_design.pdf',
+    kind: 'PDF · design report',
+    desc: 'JPEG-inspired learned SDF vocabulary: patch clustering, transform alignment, sparse DCT residual layers and dictionary optimization.',
+  },
+  {
+    title: 'Multi-codec v1.5 design',
+    file: 'docs/report/multi_codec_sdf_compression_design.pdf',
+    kind: 'PDF · design report',
+    desc: 'Predictive, block transform, BC4 texture, lifting wavelet, tensor-train and adaptive per-region mixed-codec hierarchy.',
+  },
+  {
+    title: 'Photosphere & Material Lab',
+    file: 'docs/report/photosphere_material_lab_design.pdf',
+    kind: 'PDF · implementation report',
+    desc: 'Procedural cosmic environment, thirteen PBR materials, multi-step refraction, multi-bounce reflection and the live two-layer mixer.',
+  },
+]
+
+export const DOC_LINKS = [
+  { label: 'README', file: 'README.md' },
+  { label: 'Architecture', file: 'docs/ARCHITECTURE.md' },
+  { label: 'Algorithms survey', file: 'docs/ALGORITHMS.md' },
+  { label: 'Algorithm benchmark', file: 'docs/ALGORITHM_BENCHMARK.md' },
+  { label: 'LOD benchmark', file: 'docs/BENCHMARK.md' },
+  { label: 'Binary format', file: 'docs/FORMAT.md' },
+  { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
+  { label: 'Testing (197 checks)', file: 'docs/TESTING.md' },
+  { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
+  { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
+]

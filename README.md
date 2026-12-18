@@ -16,6 +16,10 @@ the JPEG-inspired symbol-dictionary design report in
 Photosphere & Material Lab implementation report in
 [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
 
+**Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
+the project, rendered from the measured benchmark data (source in [`web/`](web/README.md), published
+to the `gh-pages` branch by [`.github/workflows/pages.yml`](.github/workflows/pages.yml)).
+
 LOD is built into the compressed representation:
 
 * **LOD 0** is a genuine analytical SDF expression graph (shared primitive dictionary, transforms,

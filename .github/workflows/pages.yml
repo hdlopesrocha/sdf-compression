@@ -1,0 +1,56 @@
+name: Deploy Vue showcase
+
+# Builds the Vue 3 showcase in web/ and publishes web/dist to the gh-pages branch.
+# GitHub Pages is configured (Settings -> Pages) to serve "Deploy from a branch":
+# branch `gh-pages`, folder `/ (root)`.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - 'docs/web/**'
+      - 'assets/algorithms/comparison.json'
+      - 'docs/report/figures/**'
+      - 'scripts/optimize_web_images.py'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  build-deploy:
+    name: Build and publish gh-pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build Vue showcase
+        run: |
+          set -euo pipefail
+          cd web
+          npm ci
+          npm run build
+
+      - name: Publish built site to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./web/dist
+          publish_branch: gh-pages
+          force_orphan: true
+          enable_jekyll: false
+          commit_message: 'Deploy Vue showcase (${{ github.sha }})'
