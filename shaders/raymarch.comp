@@ -497,6 +497,7 @@ void main() {
         atomicAdd(gStats[12], uint(lstats.shadowRays));
         atomicAdd(gStats[13], uint(lstats.shadowSteps));
         atomicAdd(gStats[14], uint(lstats.blendedPixels));
+        atomicAdd(gStats[15], uint(lstats.transmissionBounces));
     } else if (debugMode == 2) {
         vec3 lightCol = vec3(1.0, 0.96, 0.88);
         float shadowFactor = 1.0;

@@ -283,10 +283,13 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
   Smith + Schlick, clearcoat, anisotropy, subsurface, emission) with its own 3D world-space
   procedural pattern (no UVs, tangents, textures or extra SDF evaluations). All parameters remain
   editable; the geometric SDF normal is kept separate from the perturbed shading normal.
-* **Transmission:** Glass, Water and Ice use Fresnel reflection/transmission, Snell refraction,
-  bounded interior traversal to the exit surface, oriented exit normals, total-internal-reflection
-  handling, Beer–Lambert coloured absorption and thin-surface fallback for failed exits/step limits.
-  Reflection/transmission quality and maximum secondary-ray steps are independently configurable.
+* **Refraction and reflection:** Glass, Water and Ice use Fresnel reflection/transmission, Snell
+  refraction, bounded interior traversal to the exit surface, oriented exit normals,
+  total-internal-reflection handling, Beer–Lambert coloured absorption and thin-surface fallback for
+  failed exits/step limits. Refraction steps are configurable 0–8 (0 disabled, 1 single step, 2–8
+  multi-step interfaces), and reflections trace a configurable 0–32 bounce path so smooth/glass
+  surfaces can reflect themselves. Reflection/transmission quality and maximum secondary-ray steps
+  remain independently configurable.
 * **Material Mixer:** primary + secondary layers with Uniform, Height, Slope, Curvature and
   Procedural-noise masks, smooth transition width, blend weight, mask scale/contrast/threshold,
   world-height threshold, slope threshold and noise seed.
@@ -294,13 +297,12 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
   (verified by `static_assert` against the GLSL layout), refreshed on all descriptor update paths and
   shared by A/B comparison runtimes. `RuntimeParams` (656 bytes) and the `.sdfc` format are unchanged.
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
-  Quality panels in the existing ImGui sidebar, with reset buttons and live secondary-ray counters.
-* **Tests and measurements:** `make test` reports **195 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks); full details, CLI flags,
+  Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
+  reflection-step sliders and live secondary-ray/TIR counters.
+* **Tests and measurements:** `make test` reports **197 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
-  On the reference GPU at 640×480/finest LOD/effort 2, neutral+photosphere takes 13.97 ms, stone
-  20.08 ms, two-layer mixing 22.20 ms, glass 43.32 ms and water 42.63 ms; glass with reflection or
-  transmission disabled takes 39.87 ms / 24.12 ms respectively.
+  Measured multi-bounce performance on the reference GPU is tabulated in that document.
 
 ## Runtime evaluator
 
@@ -394,8 +396,8 @@ error · 35 active refinement level.
   Uniform/Height/Slope/Curvature/Noise, transition width, mask scale/contrast/threshold, height/slope
   thresholds, noise seed, reset); Lighting (key direction/colour/intensity, shadow strength/enable,
   ambient colour/environment contribution, reset); Rendering Quality (detail/reflection/transmission
-  quality 0–2, maximum secondary-ray steps, material/detail/reflection/transmission toggles, live
-  counters). All edits mark the viewport dirty and re-render immediately without recompression, and
+  quality 0–2, refraction steps 0–8, reflection steps 0–32, maximum secondary-ray steps,
+  material/detail/reflection/transmission toggles, live counters). All edits mark the viewport dirty and re-render immediately without recompression, and
   apply to both A/B comparison runtimes. `sdfc view` accepts initial lab flags too.
 
 ## Notes and limitations
@@ -424,14 +426,15 @@ error · 35 active refinement level.
   (144 iterations); component counts on very thin features can depend on that sampling resolution.
 * The interactive editor renders `rabbit.obj`-scale assets at interactive rates on the test GPU
   (RADV). Normal mode 1 now includes the procedural environment/material lab; sampling effort 1 is
-  a primary-only preview (no shadows/traced reflections), effort 2 (default) enables shadows,
-  environment specular and traced reflections for smooth/metallic/transmissive materials, and effort
-  3 adds full reflection tracing and transmitted behind-surface tracing. Opaque materials avoid
-  transmission; glass/water cost ~3× opaque neutral at effort 2. Transmission quality 2 assumes a
-  reasonably closed field; open/failed exits fall back to the bounded thin approximation, TIR is
-  capped at two internal bounces, and secondary reflection/transmission hits use raw material
-  parameters without full procedural detail/mixing. See `docs/PHOTOSPHERE_MATERIAL_LAB.md` for
-  measured performance and limitations.
+  a primary-only reflection/shadow preview (no shadows/traced reflections), effort 2 (default)
+  enables shadows, environment specular and traced reflections for smooth/metallic/transmissive
+  materials, and effort 3 adds full reflection tracing for all materials. Opaque materials avoid
+  transmission; glass/water use bounded multi-step refraction (0–8) and multi-bounce self-reflection
+  (0–32) loops, continuing outside to opaque hits or additional transmissive interfaces while
+  refraction steps remain. Transmission quality 2 assumes a reasonably closed field; open/failed exits fall
+  back to the bounded thin approximation, and secondary reflection/transmission hits evaluate raw
+  mixed materials at detail quality 0 without procedural noise or secondary shadows. See
+  `docs/PHOTOSPHERE_MATERIAL_LAB.md` for measured performance and limitations.
 * Symmetry folding is applied automatically for axis-aligned mirror planes through the domain
   centre when the reference field correlation error is below `symmetryThreshold`. Rotational and
   translation repetition are detected and reported; the compact folded storage path is implemented

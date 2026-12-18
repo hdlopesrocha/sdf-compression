@@ -1850,8 +1850,8 @@ def main():
             mm = re.search(k + r"=([0-9]+)", out)
             return int(mm.group(1)) if mm else -1
         return {"reflRays": gv("reflRays"), "reflSteps": gv("reflSteps"), "transRays": gv("transRays"),
-                "transSteps": gv("transSteps"), "transFallbacks": gv("transFallbacks"), "blended": gv("blended"),
-                "matShaded": gv("matShaded"), "shadowRays": gv("shadowRays"), "shadowSteps": gv("shadowSteps")}
+                "transSteps": gv("transSteps"), "transFallbacks": gv("transFallbacks"), "transBounces": gv("transBounces"),
+                "blended": gv("blended"), "matShaded": gv("matShaded"), "shadowRays": gv("shadowRays"), "shadowSteps": gv("shadowSteps")}
 
     def lab_render(tag, extra, asset=None, width=160, height=120, lod="4", effort="2"):
         pth = os.path.join(TMP, f"lab_{tag}.png")
@@ -1987,9 +1987,39 @@ def main():
     if not os.path.exists(open_asset): open_asset = base_asset
     open_im, open_o = lab_render("glass_open", ["--material", "glass", "--transmission-quality", "2"], asset=open_asset)
     check(tir_im is not None and open_im is not None and np.isfinite(tir_im).all() and np.isfinite(open_im).all()
-          and tir_im.std() > 4.0 and st_tir["transRays"] > 0 and "transFallbacks=" in open_o,
+          and tir_im.std() > 4.0 and st_tir["transRays"] > 0 and st_tir["transBounces"] > 0
+          and "transFallbacks=" in open_o,
           "transmission: high-IOR total-internal-reflection path and open/inexact field exit failure fall back safely without NaN/Inf",
-          f"TIR case transRays={st_tir['transRays']}, open fallbacks={lab_stats(open_o)['transFallbacks']}")
+          f"TIR case transRays={st_tir['transRays']}, TIR bounces={st_tir['transBounces']}, open fallbacks={lab_stats(open_o)['transFallbacks']}")
+    # Multi-step refraction (0 disabled, 1 single step, 2..8 interfaces) and multi-bounce reflection.
+    g_r0, g_r0_o = lab_render("glass_r0", ["--material", "glass", "--refraction-steps", "0"])
+    g_r1, g_r1_o = lab_render("glass_r1", ["--material", "glass", "--refraction-steps", "1"])
+    g_r2, g_r2_o = lab_render("glass_r2", ["--material", "glass", "--refraction-steps", "2"])
+    g_r8, g_r8_o = lab_render("glass_r8", ["--material", "glass", "--refraction-steps", "8"])
+    sr0 = lab_stats(g_r0_o); sr1 = lab_stats(g_r1_o); sr2 = lab_stats(g_r2_o); sr8 = lab_stats(g_r8_o)
+    d_r28 = float(np.abs(g_r2 - g_r8).mean())
+    check(np.array_equal(g_r0, g_notrans) and sr0["transRays"] == 0 and "refractionSteps=0" in g_r0_o
+          and np.array_equal(g_r1, g_tq1) and sr1["transSteps"] == sr1["transRays"] and "refractionSteps=1" in g_r1_o
+          and sr2["transSteps"] > 0 and sr8["transSteps"] > sr2["transSteps"] and d_r28 > 0.5
+          and np.isfinite(g_r8).all() and "refractionSteps=8" in g_r8_o,
+          "transmission: refraction steps 0 disables, 1 is a single-step preview, and 2..8 trace increasing multi-step interface paths",
+          f"0 equals no-transmission={np.array_equal(g_r0, g_notrans)}, 1 equals quality-1={np.array_equal(g_r1, g_tq1)}, steps 2/8 transSteps={sr2['transSteps']}/{sr8['transSteps']}, image diff={d_r28:.2f}")
+    g_f0, g_f0_o = lab_render("glass_f0", ["--material", "glass", "--reflection-steps", "0"])
+    g_f1, g_f1_o = lab_render("glass_f1", ["--material", "glass", "--reflection-steps", "1"])
+    g_f32, g_f32_o = lab_render("glass_f32", ["--material", "glass", "--reflection-steps", "32"])
+    m_f1, m_f1_o = lab_render("metal_f1", ["--material", "metal", "--reflection-steps", "1"])
+    m_f8, m_f8_o = lab_render("metal_f8", ["--material", "metal", "--reflection-steps", "8"])
+    m_f8b, m_f8b_o = lab_render("metal_f8_alias", ["--material", "metal", "--reflection-bounces", "8"])
+    sf0 = lab_stats(g_f0_o); sf1 = lab_stats(g_f1_o); sf32 = lab_stats(g_f32_o)
+    smf1 = lab_stats(m_f1_o); smf8 = lab_stats(m_f8_o)
+    d_mf = float(np.abs(m_f1 - m_f8).mean())
+    check(sf0["reflRays"] == 0 and "reflectionSteps=0" in g_f0_o and sf1["reflRays"] > 0 and sf32["reflRays"] > sf1["reflRays"]
+          and sf1["reflSteps"] > 0 and np.isfinite(g_f32).all() and "reflectionSteps=32" in g_f32_o
+          and smf8["reflRays"] > smf1["reflRays"] and smf8["reflSteps"] > smf1["reflSteps"] and d_mf > 0.2
+          and np.array_equal(m_f8, m_f8b) and "reflectionSteps=8" in m_f8_o and "reflectionSteps=8" in m_f8b_o
+          and sf1["transRays"] > 0 and smf1["transRays"] == 0,
+          "reflection: 0..32 reflection steps control multi-bounce self-reflection for glass and metal (steps=0 uses sky approximation only)",
+          f"glass reflRays 0/1/32={sf0['reflRays']}/{sf1['reflRays']}/{sf32['reflRays']}, metal 1/8 reflRays={smf1['reflRays']}/{smf8['reflRays']}, metal image diff={d_mf:.2f}")
     # No NaN/Inf across all transmissive/opaque renders
     finite_ok = all(np.isfinite(mat_imgs[m]).all() for m in material_names) and np.isfinite(g_full).all() and np.isfinite(w_full).all()
     check(finite_ok and "shadowRays=" in g_full_o and "matShaded=" in g_full_o,

@@ -9,6 +9,8 @@
 namespace sdfc {
 
 static constexpr int kMaxSecondaryStepsDefault = 48;
+static constexpr int kMaxRefractionSteps = 8;
+static constexpr int kMaxReflectionSteps = 32;
 
 struct RenderLabConfig {
     // Environment / background
@@ -25,8 +27,10 @@ struct RenderLabConfig {
     bool shadowEnabled = true;
     int detailQuality = 2;        // 0 off, 1 medium, 2 high
     int reflectionQuality = 2;    // 0 off, 1 environment approximation, 2 bounded traced reflection
-    int transmissionQuality = 2;  // 0 off, 1 thin-surface, 2 bounded volume traversal
+    int transmissionQuality = 2;  // 0 off, 1 thin one-step preview, 2 multi-step traversal
     int maxSecondarySteps = kMaxSecondaryStepsDefault;
+    int refractionSteps = 4;      // 0 disabled, 1 single step, 2..8 multi-step refraction interfaces
+    int reflectionSteps = 8;      // 0 environment approximation only, 1..32 traced reflection bounces
 
     // Material mixer
     bool mixEnabled = false;
@@ -93,7 +97,7 @@ struct alignas(16) RenderSettingsGpu {
     IVec4 info0;          // x env enabled, y background mode, z photosphere enabled, w tone-map mode
     IVec4 info1;          // x materials enabled, y procedural detail, z transmission enabled, w reflection enabled
     IVec4 quality;        // x detail quality, y reflection quality, z transmission quality, w max secondary steps
-    IVec4 info2;          // x shadow enabled, y mixer enabled, z blend mode, w reserved
+    IVec4 info2;          // x shadow enabled, y mixer enabled, z blend mode, w refraction steps
     Vec4 lightingDir;     // xyz direction toward light (normalized), w intensity
     Vec4 lightingColor;   // rgb color, w shadow strength
     Vec4 ambient;         // rgb ambient color, w ambient environment contribution
@@ -102,7 +106,7 @@ struct alignas(16) RenderSettingsGpu {
     Vec4 skyDeep;         // rgb gradient deep color, w nebula scale
     Vec4 nebulaColorA;    // rgb, w nebula contrast
     Vec4 nebulaColorB;    // rgb, w dust density
-    Vec4 starParams;      // x star density, y star brightness, z star size variation, w reserved
+    Vec4 starParams;      // x star density, y star brightness, z star size variation, w reflection steps
     Vec4 solidColor;      // rgb solid background color, w reserved
     Vec4 starDirection;   // xyz photosphere direction (normalized), w angular radius
     Vec4 starColor;       // rgb photosphere tint, w photosphere intensity
@@ -124,7 +128,7 @@ inline RenderSettingsGpu packRenderSettings(const RenderLabConfig& c) {
     g.info1 = IVec4(c.materialsEnabled ? 1 : 0, c.proceduralDetail ? 1 : 0, c.transmissionEnabled ? 1 : 0, c.reflectionEnabled ? 1 : 0);
     g.quality = IVec4(std::clamp(c.detailQuality, 0, 2), std::clamp(c.reflectionQuality, 0, 2), std::clamp(c.transmissionQuality, 0, 2), std::clamp(c.maxSecondarySteps, 4, 256));
     bool mixOn = c.mixEnabled && c.blendWeight > 1e-5f && c.primaryMaterial.presetId != -1;
-    g.info2 = IVec4(c.shadowEnabled ? 1 : 0, mixOn ? 1 : 0, std::clamp(c.blendMode, 0, 4), 0);
+    g.info2 = IVec4(c.shadowEnabled ? 1 : 0, mixOn ? 1 : 0, std::clamp(c.blendMode, 0, 4), std::clamp(c.refractionSteps, 0, kMaxRefractionSteps));
     Vec3 ld = normalize(c.lightDirection);
     if (length(ld) < 1e-4f) ld = Vec3{0.458f, 0.815f, 0.407f};
     g.lightingDir = Vec4(ld, std::max(c.lightIntensity, 0.0f));
@@ -135,7 +139,7 @@ inline RenderSettingsGpu packRenderSettings(const RenderLabConfig& c) {
     g.skyDeep = Vec4(clampf(c.skyDeepColor.x, 0.0f, 4.0f), clampf(c.skyDeepColor.y, 0.0f, 4.0f), clampf(c.skyDeepColor.z, 0.0f, 4.0f), clampf(c.nebulaScale, 0.05f, 16.0f));
     g.nebulaColorA = Vec4(clampf(c.nebulaColorA.x, 0.0f, 4.0f), clampf(c.nebulaColorA.y, 0.0f, 4.0f), clampf(c.nebulaColorA.z, 0.0f, 4.0f), clampf(c.nebulaContrast, 0.05f, 6.0f));
     g.nebulaColorB = Vec4(clampf(c.nebulaColorB.x, 0.0f, 4.0f), clampf(c.nebulaColorB.y, 0.0f, 4.0f), clampf(c.nebulaColorB.z, 0.0f, 4.0f), clampf(c.dustDensity, 0.0f, 2.0f));
-    g.starParams = Vec4(clampf(c.starDensity, 0.0f, 1.0f), clampf(c.starBrightness, 0.0f, 8.0f), clampf(c.starSizeVariation, 0.0f, 1.0f), 0.0f);
+    g.starParams = Vec4(clampf(c.starDensity, 0.0f, 1.0f), clampf(c.starBrightness, 0.0f,8.0f), clampf(c.starSizeVariation, 0.0f, 1.0f), (float)std::clamp(c.reflectionSteps, 0, kMaxReflectionSteps));
     g.solidColor = Vec4(clampf(c.solidColor.x, 0.0f, 4.0f), clampf(c.solidColor.y, 0.0f, 4.0f), clampf(c.solidColor.z, 0.0f, 4.0f), 0.0f);
     Vec3 sd = normalize(c.starDirection);
     if (length(sd) < 1e-4f) sd = normalize(Vec3{-0.50f, -0.26f, -0.83f});

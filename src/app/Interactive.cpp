@@ -933,6 +933,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
         if (ImGui::SliderFloat("Anisotropy##mat", &m.anisotropy, 0.0f, 1.0f, "%.2f")) dirty = true;
         if (ImGui::SliderFloat("Subsurface scattering##mat", &m.subsurface, 0.0f, 1.0f, "%.2f")) dirty = true;
         if (ImGui::Button("Reset material to preset##mat")) { m = materialPreset(m.presetId); dirty = true; }
+        if (m.transmission > 0.01)
+            ImGui::TextDisabled("Transmissive materials use Rendering Quality -> Refraction steps (0-8) and Reflection steps (0-32) for multi-bounce paths.");
         ImGui::TextDisabled("Changing materials never recompresses or reloads the asset.");
     }
 
@@ -988,14 +990,16 @@ void InteractiveEditor::buildUI(int ctrlW) {
         if (ImGui::SliderInt("Material-detail quality##qual", &r.detailQuality, 0, 2, "level %d")) dirty = true;
         if (ImGui::SliderInt("Reflection quality##qual", &r.reflectionQuality, 0, 2, "level %d")) dirty = true;
         if (ImGui::SliderInt("Refraction / transmission quality##qual", &r.transmissionQuality, 0, 2, "level %d")) dirty = true;
+        if (ImGui::SliderInt("Refraction steps (0 off, 1 single, 2-8 multi)##qual", &r.refractionSteps, 0, kMaxRefractionSteps, "%d")) dirty = true;
+        if (ImGui::SliderInt("Reflection steps (0 env only, 1-32 bounces)##qual", &r.reflectionSteps, 0, kMaxReflectionSteps, "%d")) dirty = true;
         if (ImGui::SliderInt("Maximum secondary-ray steps##qual", &r.maxSecondarySteps, 4, 128)) dirty = true;
         if (ImGui::Checkbox("Procedural detail enabled##qual", &r.proceduralDetail)) dirty = true;
         if (ImGui::Checkbox("Reflection enabled##qual", &r.reflectionEnabled)) dirty = true;
         if (ImGui::Checkbox("Transmission enabled##qual", &r.transmissionEnabled)) dirty = true;
-        ImGui::TextDisabled("Quality 0 = off, 1 = preview/thin, 2 = full bounded path.");
+        ImGui::TextDisabled("Quality 0 = off. Transmission Q1 = single-step preview; Q2 uses refraction steps. Reflection Q1 = sky approximation; Q2 traces reflection steps so surfaces can reflect themselves.");
         const auto& st = rt.stats();
-        ImGui::Text("Reflection rays %u (%u steps) | transmission rays %u (%u steps, %u fallbacks)",
-                    st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks);
+        ImGui::Text("Reflection rays %u (%u steps) | transmission rays %u (%u steps, %u fallbacks, %u TIR bounces)",
+                    st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks, st.transmissionBounces);
         ImGui::Text("Shadow rays %u (%u steps) | blended pixels %u | material shaded %u",
                     st.shadowRays, st.shadowSteps, st.blendedPixels, st.materialShaded);
     }
@@ -1566,8 +1570,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::Text("Average SDF evaluation time: %.2f us (ray march %.2f ms, %.1f evals/pixel)", st.raymarchMs * 1000.0 / totalEvals, st.raymarchMs, st.avgSteps + 6.0);
             ImGui::Text("Ray-march: %.1f%% hits | avg iterations %.1f | converged %d/%d", st.hitRate * 100.0f, st.avgSteps, st.converged, st.pixels);
             ImGui::Text("Residual accesses/ray: %.2f | octree steps/ray: %.1f", st.avgResidualAccesses, (float)st.octreeSteps / std::max(st.pixels, 1));
-            ImGui::Text("Material lab: refl rays %u (%u steps) | trans rays %u (%u steps, %u fallbacks) | shadows %u (%u steps) | blended %u",
-                        st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks,
+            ImGui::Text("Material lab: refl rays %u (%u steps) | trans rays %u (%u steps, %u fallbacks, %u TIR bounces) | shadows %u (%u steps) | blended %u",
+                        st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks, st.transmissionBounces,
                         st.shadowRays, st.shadowSteps, st.blendedPixels);
             ImGui::Text("GPU pass times: select %.2f ms, activate %.2f ms, march %.2f ms (total %.2f ms)", st.lodSelectMs, st.activateMs, st.raymarchMs, st.totalMs);
             const auto& v = asset.validation;

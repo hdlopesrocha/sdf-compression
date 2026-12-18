@@ -236,6 +236,10 @@ bool applyRenderArgs(RenderLabConfig& r, const Args& a, std::string& err) {
     if (a.has("reflection-quality")) r.reflectionQuality = a.geti("reflection-quality", r.reflectionQuality);
     if (a.has("transmission-quality")) r.transmissionQuality = a.geti("transmission-quality", r.transmissionQuality);
     if (a.has("max-secondary-steps")) r.maxSecondarySteps = a.geti("max-secondary-steps", r.maxSecondarySteps);
+    if (a.has("refraction-steps") || a.has("transmission-steps"))
+        r.refractionSteps = std::clamp(a.has("refraction-steps") ? a.geti("refraction-steps", r.refractionSteps) : a.geti("transmission-steps", r.refractionSteps), 0, kMaxRefractionSteps);
+    if (a.has("reflection-steps") || a.has("reflection-bounces"))
+        r.reflectionSteps = std::clamp(a.has("reflection-steps") ? a.geti("reflection-steps", r.reflectionSteps) : a.geti("reflection-bounces", r.reflectionSteps), 0, kMaxReflectionSteps);
     return true;
 }
 
@@ -613,17 +617,18 @@ int cmdRender(const Args& a) {
     rt.lodDistribution(lodDist, avgLod, minL, maxL);
     std::string distStr;
     for (int i = 0; i < (int)lodDist.size(); ++i) if (lodDist[i]) distStr += fmt(" L%d:%d", i, lodDist[i]);
-    printf("Render %dx%d debug=%d mode=%s: %.1f%% hits, avg steps %.1f, avg residual accesses %.1f, GPU/CPU time %.2f ms (select %.2f, activate %.2f, march %.2f)%s | selectedLOD avg=%.2f range=%d..%d%s | material=%s sky=%s reflRays=%u reflSteps=%u transRays=%u transSteps=%u transFallbacks=%u blended=%u matShaded=%u shadowRays=%u shadowSteps=%u\n",
+    printf("Render %dx%d debug=%d mode=%s: %.1f%% hits, avg steps %.1f, avg residual accesses %.1f, GPU/CPU time %.2f ms (select %.2f, activate %.2f, march %.2f)%s | selectedLOD avg=%.2f range=%d..%d%s | material=%s sky=%s reflRays=%u reflSteps=%u transRays=%u transSteps=%u transFallbacks=%u transBounces=%u blended=%u matShaded=%u shadowRays=%u shadowSteps=%u\n",
            W, H, rc.debugMode, a.get("lod", "auto").c_str(), st.hitRate * 100.0f, st.avgSteps, st.avgResidualAccesses, st.totalMs, st.lodSelectMs, st.activateMs, st.raymarchMs,
            st.gpuTimestamps > 0.5 ? " [timestamps]" : " [wall]", avgLod, minL, maxL, distStr.c_str(),
            materialPresetName(rc.render.primaryMaterial.presetId), backgroundModeName(rc.render.backgroundMode),
-           st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks,
+           st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks, st.transmissionBounces,
            st.blendedPixels, st.materialShaded, st.shadowRays, st.shadowSteps);
-    printf("Material lab stats: material=%s secondary=%s blend=%.2f mode=%s sky=%s toneMap=%s detailQ=%d reflQ=%d transQ=%d maxSecondarySteps=%d shadow=%d env=%d | gpuAssetKB=%.1f gpuTotalKB=%.1f renderSettingsBytes=%zu\n",
+    printf("Material lab stats: material=%s secondary=%s blend=%.2f mode=%s sky=%s toneMap=%s detailQ=%d reflQ=%d transQ=%d maxSecondarySteps=%d refractionSteps=%d reflectionSteps=%d shadow=%d env=%d | gpuAssetKB=%.1f gpuTotalKB=%.1f renderSettingsBytes=%zu\n",
            materialPresetName(rc.render.primaryMaterial.presetId), materialPresetName(rc.render.secondaryMaterial.presetId),
            rc.render.blendWeight, blendModeName(rc.render.blendMode), backgroundModeName(rc.render.backgroundMode),
            toneMapName(rc.render.toneMapMode), rc.render.detailQuality, rc.render.reflectionQuality, rc.render.transmissionQuality,
-           rc.render.maxSecondarySteps, rc.render.shadowEnabled ? 1 : 0, rc.render.environmentEnabled ? 1 : 0,
+           rc.render.maxSecondarySteps, rc.render.refractionSteps, rc.render.reflectionSteps,
+           rc.render.shadowEnabled ? 1 : 0, rc.render.environmentEnabled ? 1 : 0,
            rt.gpuAssetMemoryBytes() / 1024.0, rt.gpuMemoryBytes() / 1024.0, sizeof(RenderSettingsGpu));
     if (a.has("out")) {
         if (!writePngRGBA(a.get("out"), W, H, rt.pixels().data())) { LOGE("Failed to write png %s", a.get("out").c_str()); return 1; }
@@ -1850,7 +1855,8 @@ void printUsage() {
     printf("              [--sky photosphere|deep-space|gradient|solid] [--photosphere-intensity I] [--corona-intensity I]\n");
     printf("              [--nebula-intensity I] [--exposure E] [--tone-map aces|reinhard|filmic]\n");
     printf("              [--reflection-quality 0..2] [--transmission-quality 0..2] [--detail-quality 0..2]\n");
-    printf("              [--max-secondary-steps N] [--no-material-detail] [--no-transmission] [--no-reflection]\n");
+    printf("              [--refraction-steps 0..8] [--reflection-steps 0..32] [--max-secondary-steps N]\n");
+    printf("              [--no-material-detail] [--no-transmission] [--no-reflection]\n");
     printf("  sdfc info <asset.sdfc>\n");
     printf("  sdfc validate <asset.sdfc> [--topology] [--mesh file.obj]\n");
     printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L]\n");

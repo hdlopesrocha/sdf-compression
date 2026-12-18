@@ -51,6 +51,7 @@ struct FrameStats {
     uint32_t transmissionRays = 0;
     uint32_t transmissionSteps = 0;
     uint32_t transmissionFallbacks = 0;
+    uint32_t transmissionBounces = 0;
     uint32_t materialShaded = 0;
     uint32_t shadowRays = 0;
     uint32_t shadowSteps = 0;

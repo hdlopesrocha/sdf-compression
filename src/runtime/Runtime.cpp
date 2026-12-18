@@ -299,6 +299,7 @@ void GpuRuntime::renderFrame(int w, int h, const CameraState& cam, const Runtime
     st.reflectionRays = sc[6]; st.reflectionSteps = sc[7]; st.transmissionRays = sc[8]; st.transmissionSteps = sc[9];
     st.transmissionFallbacks = sc[10]; st.materialShaded = sc[11]; st.shadowRays = sc[12]; st.shadowSteps = sc[13];
     st.blendedPixels = sc[14];
+    st.transmissionBounces = sc[15];
     int pixDen = std::max(w * h, 1);
     st.pixels = w * h;
     st.hitRate = (float)st.hits / (float)pixDen;

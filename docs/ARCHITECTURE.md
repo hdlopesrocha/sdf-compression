@@ -383,12 +383,15 @@ for measured A/B speed-ups.
 * Primary rays use operation config 0; the lab uses shadow config 4 and bounded reflection/
   refraction configs 2/3 with a `maxSecondarySteps` cap. Sampling effort 1 is primary-only preview;
   effort 2 enables shadows/env-reflection/traced reflections for smooth/metallic/transmissive
-  materials; effort 3 traces reflections for all materials and one bounded transmitted surface hit.
+  materials; effort 3 traces reflections for all materials. Transmission/refraction follows its
+  quality and step settings independently of the reflection effort gate. Reflection and refraction
+  are iterative bounded loops: 0–32 reflection bounces via `--reflection-steps` and 0–8 refraction
+  interfaces via `--refraction-steps`, sharing the `maxSecondarySteps` field-step cap.
   Collision/physics queries use `field_query.comp` through the same parameter buffer and never bind
   render settings.
 * Outputs: packed RGBA8 image SSBO, 32-bit picking buffer (node id + selected LOD), 64-byte runtime
   counters (hits, steps, converged, residual accesses, octree steps, fallback hits, reflection rays/
-  steps, transmission rays/steps/fallbacks, material-shaded, shadow rays/steps, blended pixels);
+  steps, transmission rays/steps/fallbacks/bounces, material-shaded, shadow rays/steps, blended pixels);
   GPU timestamps for select/activate/march.
 
 ## Photosphere & Material Lab (render-only, binding 14)
@@ -407,8 +410,10 @@ Shader modules: `common/proc_noise.glsl` (deterministic hash value noise, analyt
 ridged noise), `common/sky.glsl` (`evaluateSky(rayDirection, SkySettings)` deep space, stars, nebula,
 dust, photosphere, corona, prominences), `common/materials.glsl` (13 material presets' PBR +
 procedural detail patterns + GGX/Smith/Schlick), and `common/material_lab.glsl` (two-layer mixer,
-bounded reflection/transmission with interior exit search/TIR/Beer-Lambert absorption, lighting,
-tone mapping and lab statistics). Material parameters include linear albedo, roughness, metallic,
+iterative multi-bounce reflection and multi-step refraction with interior exit search/TIR/
+Beer-Lambert absorption, lighting, tone mapping and lab statistics). The reserved `info2.w` and
+`starParams.w` lanes of the 528-byte layout carry refraction steps (0–8) and reflection steps
+(0–32). Material parameters include linear albedo, roughness, metallic,
 specular, IOR, transmission, absorption colour/strength, detail strength/scale/intensity, emission
 colour/strength, clearcoat/roughness, anisotropy and subsurface. Procedural detail operates on 3D
 world/object coordinates with analytic gradients and perturbed shading normals only; the geometric
@@ -418,15 +423,19 @@ transmission entry/exit.
 Sampling effort (operation 0) gates lab secondary effects: effort 1 is a primary-only preview
 (no environment specular/shadows/traced reflections), effort 2 (default) enables shadows,
 environment specular Fresnel response and traced reflections for smooth/metallic/transmissive
-materials, and effort 3 traces reflections for all materials and one bounded opaque surface behind
-transmitted rays. Transmission quality 1 is a thin-surface preview; quality 2 performs bounded
-interior marching with the refraction evaluation config and `maxSecondarySteps` cap, oriented exit
-refraction, bounded TIR bounces, Beer-Lambert absorption and thin-fallback on failed exits. Rough
-or opaque materials use single procedural sky lookups instead of reflection rays; secondary hit
-shading uses raw material parameters without recursion. A 64-byte statistics buffer extends
-runtime counters with reflection rays/steps, transmission rays/steps/fallbacks, shadow rays/steps,
-blended pixels and material-shaded pixels. Debug modes 2-35 bypass material/sky shading and preserve
-their diagnostic colours and backgrounds.
+materials, and effort 3 traces reflections for all materials. Transmission quality 1 is a one-step
+thin-surface preview; quality 2 uses the configured refraction step count (0 disabled, 1 single
+step, 2–8 interfaces), performing bounded interior marching with
+the refraction evaluation config and `maxSecondarySteps` cap, oriented exit refraction/TIR,
+Beer–Lambert absorption, optional outside re-entry through additional transmissive surfaces and
+thin-fallback on failed exits. Reflection quality 2 uses the configured 0–32 bounce count for an
+iterative reflection path that evaluates secondary material surfaces, adds local shading and thin
+transmission for transmissive hits, and keeps reflecting until the budget or throughput cutoff;
+step 0 keeps the environment-only approximation. Rough or opaque materials use procedural sky
+lookups for unfollowed paths; no shader recursion is used. A 64-byte statistics buffer extends
+runtime counters with reflection rays/steps, transmission rays/steps/fallbacks/TIR bounces, shadow
+rays/steps, blended pixels and material-shaded pixels. Debug modes 2-35 bypass material/sky shading
+and preserve their diagnostic colours and backgrounds.
 
 ## Debug visualization modes
 
@@ -483,11 +492,11 @@ transitions + ray-march stability, evaluation LOD independence and file roundtri
   and temporal transitions.
 * Topology metrics depend on the 48³ occupancy sampling; very thin disconnected regions below that
   scale may be misclassified.
-* Photosphere/Material Lab is render-only; secondary reflection/transmission surface hits use raw
-  material parameters without full procedural detail/mixing, transmission has no recursive multi-
-  interface chain (bounded entry/exit/TIR chain then environment or one opaque surface), and open/
-  inexact fields fall back gracefully to the thin-surface approximation. See
-  `docs/PHOTOSPHERE_MATERIAL_LAB.md` for measured costs and limitations.
+* Photosphere/Material Lab is render-only; secondary reflection/transmission surface hits evaluate
+  mixed raw materials at detail quality 0 (no secondary procedural noise or shadow rays), refraction
+  is iterative and bounded (0–8 interfaces) rather than recursive, reflection is iterative and
+  bounded (0–32 bounces), and open/inexact fields fall back gracefully to the thin-surface
+  approximation. See `docs/PHOTOSPHERE_MATERIAL_LAB.md` for measured costs and limitations.
 * Repetition detection is reported in metadata; folded one-sided storage is implemented for
   bilateral reflection only.
 * Evaluation `maxPrimitiveEval` is stored in runtime params but the current evaluator does not yet

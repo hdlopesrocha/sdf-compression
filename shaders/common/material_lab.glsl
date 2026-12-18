@@ -56,6 +56,26 @@ struct SurfaceParams {
     float subsurface;
 };
 
+const int kMaxRefractionSteps = 8;
+const int kMaxReflectionSteps = 32;
+
+// Effective UI/GPU path budgets. Transmission quality 0 disables refraction, 1 requests
+// the single-step thin preview, 2 uses the configured refraction step count (0..8).
+// Reflection quality 0 disables reflection, 1 uses the environment approximation only,
+// 2 uses the configured traced reflection steps (0..32; 0 also uses the approximation).
+int configuredRefractionSteps() {
+    int s = clamp(int(gRS.info2.w), 0, kMaxRefractionSteps);
+    if (gRS.info1.z == 0 || gRS.quality.z <= 0) return 0;
+    if (gRS.quality.z <= 1) return min(s, 1);
+    return s;
+}
+
+int configuredReflectionSteps() {
+    int s = clamp(int(gRS.starParams.w + 0.5), 0, kMaxReflectionSteps);
+    if (gRS.info1.w == 0 || gRS.quality.y <= 1) return 0;
+    return s;
+}
+
 float curvatureProxy(vec3 p, ExprView v) {
     // Bounded 3D SDF Laplacian proxy: (sum of 6 axis neighbours - 6 f(p)) / h^2.
     float h = 0.004;
@@ -183,11 +203,91 @@ vec3 emissionOf(const SurfaceParams sp) {
     return sp.emissionColor * sp.emission;
 }
 
-vec3 shadeSecondaryPoint(vec3 p, vec3 rd, ExprView v);
+SurfaceParams evaluateSecondarySurface(vec3 p, vec3 nGeom, ExprView v) {
+    float mask = 0.0;
+    return evaluateSurfaceAt(p, nGeom, v, 0, mask);
+}
 
-// Analytic approximation of environment specular reflection. When reflectionQuality >= 2
-// and the material is smooth/metallic/transmissive, one bounded reflection ray is traced;
-// rough or opaque materials use a single procedural sky lookup instead.
+vec3 shadeLocalSurface(vec3 rd, const SurfaceParams sp) {
+    vec3 vDir = -rd;
+    vec3 nf = sp.normal;
+    if (dot(nf, vDir) < 0.0) nf = -nf;
+    vec3 l = normalize(gRS.lightingDir.xyz);
+    vec3 diff, spec;
+    evalDirectLightBRDF(nf, vDir, l, sp.albedo, sp.roughness, sp.metallic, sp.specular, sp.ior,
+                        sp.clearcoat, sp.clearcoatRoughness, sp.anisotropy, sp.subsurface,
+                        gRS.lightingColor.rgb, gRS.lightingDir.w, 1.0, diff, spec);
+    vec3 amb = gRS.ambient.rgb * gRS.ambient.w * sp.albedo;
+    float trans = (gRS.info1.z != 0 && configuredRefractionSteps() > 0) ? clamp(sp.transmission, 0.0, 1.0) : 0.0;
+    return (diff + amb + emissionOf(sp)) * (1.0 - trans) + spec;
+}
+
+// Bounded iterative specular reflection path. Each bounce uses the reflection evaluation
+// configuration; secondary hits evaluate the actual material surface, add local shading,
+// approximate thin transmission for glass-like hits, and continue the reflected ray until
+// the configured step budget, throughput cutoff or a sky miss. No recursion is used.
+vec3 traceReflectionPath(vec3 ro, vec3 rd, ExprView v, inout LabStats stats, int maxBounces) {
+    vec3 radiance = vec3(0.0);
+    vec3 throughput = vec3(1.0);
+    vec3 pos = ro;
+    vec3 dir = normalize(rd);
+    int cap = clamp(maxBounces, 1, kMaxReflectionSteps);
+    int maxSec = clamp(int(gRS.quality.w), 4, 256);
+    float eps = max(gP.evalB[2].y, 1e-5);
+    bool continuing = true;
+    for (int b = 0; b < kMaxReflectionSteps; ++b) {
+        if (!continuing || b >= cap) break;
+        MarchResult rr = marchRay(pos, dir, v, 2, true, 0.0, false, maxSec);
+        stats.reflectionRays++;
+        stats.reflectionSteps += rr.steps;
+        if (!rr.hit) {
+            radiance += throughput * evaluateSky(dir);
+            continuing = false;
+            break;
+        }
+        vec3 hp = pos + dir * rr.t;
+        vec3 nGeom = evalNormal(hp, v);
+        if (dot(nGeom, nGeom) < 1e-8) {
+            radiance += throughput * evaluateSky(dir);
+            continuing = false;
+            break;
+        }
+        nGeom = normalize(nGeom);
+        SurfaceParams sp = evaluateSecondarySurface(hp, nGeom, v);
+        radiance += throughput * shadeLocalSurface(dir, sp);
+        vec3 nf = sp.normal;
+        if (dot(nf, -dir) < 0.0) nf = -nf;
+        float NdotV = max(dot(nf, -dir), 1e-4);
+        vec3 F0 = materialF0(sp.metallic, sp.specular, sp.ior, sp.albedo);
+        vec3 F = fresnelSchlick(NdotV, F0);
+        float rough = clamp(sp.roughness, 0.01, 1.0);
+        float specOcc = mix(1.0, 0.28, rough * rough);
+        if (configuredRefractionSteps() > 0 && sp.transmission > 0.01) {
+            vec3 rdIn = refract(dir, nf, 1.0 / clamp(sp.ior, 1.0001, 3.0));
+            if (dot(rdIn, rdIn) >= 0.25) {
+                vec3 coeff = -log(clamp(sp.absorptionColor, vec3(0.001), vec3(1.0))) * sp.absorptionStrength;
+                vec3 tint = mix(vec3(1.0), clamp(sp.albedo, 0.0, 1.0), 0.30);
+                vec3 behind = evaluateSky(normalize(rdIn));
+                radiance += throughput * (vec3(1.0) - F) * clamp(sp.transmission, 0.0, 1.0)
+                          * tint * exp(-coeff * 0.30) * behind;
+            }
+        }
+        vec3 nextThroughput = throughput * F * specOcc;
+        if (max(max(nextThroughput.x, nextThroughput.y), nextThroughput.z) < 1e-3) {
+            continuing = false;
+            break;
+        }
+        dir = normalize(reflect(dir, nf));
+        pos = hp + nf * max(eps * 6.0, 0.003);
+        throughput = nextThroughput;
+    }
+    if (continuing) radiance += throughput * evaluateSky(dir);
+    return radiance;
+}
+
+// Analytic approximation of environment specular reflection. When reflectionQuality >= 2,
+// reflection steps > 0 and the material is smooth/metallic/transmissive, an iterative
+// bounded reflection path is traced; rough or opaque materials use a procedural sky lookup.
 vec3 evaluateEnvironmentSpecular(vec3 p, vec3 nGeom, vec3 nShade, vec3 vDir, const SurfaceParams sp,
                                  ExprView v, inout LabStats stats) {
     if (gRS.info1.w == 0 || gRS.quality.y <= 0) return vec3(0.0);
@@ -197,16 +297,12 @@ vec3 evaluateEnvironmentSpecular(vec3 p, vec3 nGeom, vec3 nShade, vec3 vDir, con
     vec3 R = normalize(reflect(-vDir, nShade));
     float rough = clamp(sp.roughness, 0.01, 1.0);
     float primaryEffort = gP.evalB[0].w;
-    bool traceRay = primaryEffort >= 1.5 && gRS.quality.y >= 2 && int(gRS.quality.w) >= 8 &&
+    int reflSteps = configuredReflectionSteps();
+    bool traceRay = primaryEffort >= 1.5 && gRS.quality.y >= 2 && int(gRS.quality.w) >= 8 && reflSteps > 0 &&
                     (primaryEffort >= 2.5 || sp.metallic > 0.55 || sp.transmission > 0.08 || rough < 0.26);
     vec3 envCol;
     if (traceRay) {
-        int maxSec = clamp(int(gRS.quality.w), 4, 256);
-        MarchResult rr = marchRay(p + nGeom * 0.006, R, v, 2, true, 0.0, false, maxSec);
-        stats.reflectionRays++;
-        stats.reflectionSteps += rr.steps;
-        if (rr.hit) envCol = shadeSecondaryPoint(p + nGeom * 0.006 + R * rr.t, R, v);
-        else envCol = evaluateSky(R);
+        envCol = traceReflectionPath(p + nGeom * 0.006, R, v, stats, reflSteps);
     } else {
         vec3 blurDir = normalize(mix(R, nShade, clamp(rough * 0.92, 0.0, 0.86)));
         envCol = evaluateSky(blurDir);
@@ -289,116 +385,178 @@ InteriorHit marchInterior(vec3 ro, vec3 rd, ExprView v, float tMax, int stepCap)
     return outH;
 }
 
-// Non-recursive shading for a secondary surface hit (reflection or transmitted surface).
-// Uses the selected material's raw optical parameters (fast secondary approximation).
-vec3 shadeSecondaryPoint(vec3 p, vec3 rd, ExprView v) {
-    vec3 nGeom = evalNormal(p, v);
-    Material a = gRS.materialA;
-    Material b = gRS.materialB;
-    float w = (gRS.info2.y != 0) ? clamp(gRS.mixParams.x, 0.0, 1.0) : 0.0;
-    vec3 albedo = mix(a.albedoRoughness.rgb, b.albedoRoughness.rgb, w);
-    float roughness = clamp(mix(a.albedoRoughness.w, b.albedoRoughness.w, w), 0.02, 1.0);
-    float metallic = mix(a.optical.x, b.optical.x, w);
-    float specular = mix(a.optical.y, b.optical.y, w);
-    float ior = mix(a.optical.z, b.optical.z, w);
-    vec3 emissionColor = mix(a.emissionType.rgb, b.emissionType.rgb, w);
-    float emission = mix(a.detail.w, b.detail.w, w);
-    float clearcoat = mix(a.coat.x, b.coat.x, w);
-    float ccRough = mix(a.coat.y, b.coat.y, w);
-    float aniso = mix(a.coat.z, b.coat.z, w);
-    float subsurface = mix(a.coat.w, b.coat.w, w);
-    vec3 vDir = -rd;
-    vec3 l = normalize(gRS.lightingDir.xyz);
-    vec3 diff, spec;
-    evalDirectLightBRDF(nGeom, vDir, l, albedo, roughness, metallic, specular, ior,
-                        clearcoat, ccRough, aniso, subsurface, gRS.lightingColor.rgb,
-                        gRS.lightingDir.w, 1.0, diff, spec);
-    vec3 amb = gRS.ambient.rgb * gRS.ambient.w * albedo;
-    return diff + spec + amb + emissionColor * emission;
-}
-
-// Returns transmitted radiance (environment or one bounded opaque surface hit) with
-// Beer-Lambert absorption over the path travelled inside the volume.
+// Returns transmitted radiance through one or more bounded refraction interfaces, with
+// Beer-Lambert absorption per traversed interior segment. Refraction steps count interface
+// interactions: 1 is the thin preview, 2 enters and exits a single medium, and 2..8 allow
+// further TIR/internal segments or re-entry through additional glass surfaces. No recursion.
 vec3 computeTransmission(vec3 entryP, vec3 entryN, vec3 rd, const SurfaceParams sp,
                          ExprView v, inout LabStats stats) {
     stats.transmissionRays++;
     SkySettings sky = makeSkySettings();
     float ior = clamp(sp.ior, 1.0001, 3.0);
-    vec3 nEntry = entryN;
-    if (dot(rd, nEntry) > 0.0) nEntry = -nEntry;
-    vec3 rdIn = refract(rd, nEntry, 1.0 / ior);
-    if (dot(rdIn, rdIn) < 0.25) rdIn = rd;
     vec3 coeff = -log(clamp(sp.absorptionColor, vec3(0.001), vec3(1.0))) * sp.absorptionStrength;
     float eps = max(gP.evalB[3].y, 1e-5);
     float tMax = 3.6 * max(gP.rootCenterHalf.w, 0.1);
     int maxSec = clamp(int(gRS.quality.w), 4, 256);
-    int tq = clamp(int(gRS.quality.z), 0, 2);
+    int maxRefr = configuredRefractionSteps();
+    if (maxRefr <= 0) return vec3(0.0);
 
-    if (tq <= 1) {
-        // Thin-surface preview / safe fallback: one refraction + fixed thickness attenuation.
+    if (maxRefr <= 1) {
+        // Thin-surface preview / single-step refraction.
         stats.transmissionSteps += 1;
+        vec3 nEntry = entryN;
+        if (dot(rd, nEntry) > 0.0) nEntry = -nEntry;
+        vec3 rdIn = refract(rd, nEntry, 1.0 / ior);
+        if (dot(rdIn, rdIn) < 0.25) rdIn = rd;
         vec3 behind = evaluateSky(rdIn, sky);
         vec3 trans = exp(-coeff * 0.30);
         return behind * trans * mix(vec3(1.0), sp.albedo, 0.30);
     }
 
-    vec3 start = entryP - nEntry * (eps * 1.5) + rdIn * (eps * 2.0);
-    vec3 curDir = rdIn;
-    vec3 segStart = start;
-    float totalDist = 0.0;
-    int remSteps = maxSec;
-    bool exited = false;
-    vec3 outDir = rdIn;
-    vec3 exitP = start;
-    for (int bounce = 0; bounce < 3; ++bounce) {
-        if (remSteps <= 0) break;
-        InteriorHit ih = marchInterior(segStart, curDir, v, tMax, remSteps);
-        stats.transmissionSteps += ih.steps;
-        remSteps = max(remSteps - ih.steps, 0);
-        if (!ih.hit) break;
-        totalDist += ih.distance;
-        vec3 nExit = evalNormal(ih.position, v);
-        // Orient the outward exit normal against the travelling ray.
-        if (dot(nExit, curDir) < 0.0) nExit = -nExit;
-        float cosI = clamp(dot(curDir, nExit), 0.0, 1.0);
-        float eta = ior; // exiting from IOR to 1.0: n1/n2 = ior
-        float k = 1.0 - eta * eta * (1.0 - cosI * cosI);
-        if (k < 0.0) {
-            // Total internal reflection: reflect back inside and continue bounded traversal.
-            stats.transmissionBounces++;
-            curDir = normalize(reflect(curDir, nExit));
-            segStart = ih.position + curDir * (eps * 3.0) - nExit * (eps * 1.5);
+    vec3 accum = vec3(0.0);
+    vec3 through = vec3(1.0);
+    vec3 curPos = entryP;
+    vec3 curDir = normalize(rd);
+    bool inside = false;
+    bool first = true;
+    bool finished = false;
+    float curIor = ior;
+    vec3 curAbs = coeff;
+    int refrUsed = 0;
+    int remMarch = maxSec;
+
+    for (int iter = 0; iter < kMaxRefractionSteps && !finished; ++iter) {
+        if (inside) {
+            if (remMarch <= 0) {
+                stats.transmissionFallbacks++;
+                accum += through * evaluateSky(curDir, sky) * 0.92;
+                finished = true;
+                break;
+            }
+            InteriorHit ih = marchInterior(curPos, curDir, v, tMax, remMarch);
+            stats.transmissionSteps += ih.steps;
+            remMarch = max(remMarch - ih.steps, 0);
+            if (!ih.hit) {
+                stats.transmissionFallbacks++;
+                accum += through * evaluateSky(curDir, sky) * 0.92;
+                finished = true;
+                break;
+            }
+            through *= exp(-curAbs * min(ih.distance, 8.0));
+            if (refrUsed >= maxRefr) {
+                stats.transmissionFallbacks++;
+                accum += through * evaluateSky(curDir, sky) * 0.92;
+                finished = true;
+                break;
+            }
+            refrUsed++;
+            vec3 nExit = evalNormal(ih.position, v);
+            if (dot(nExit, curDir) < 0.0) nExit = -nExit;
+            float cosI = clamp(dot(curDir, nExit), 0.0, 1.0);
+            float eta = curIor; // exiting from medium IOR to 1.0
+            float k = 1.0 - eta * eta * (1.0 - cosI * cosI);
+            if (k < 0.0) {
+                // Total internal reflection: stay inside and continue bounded traversal.
+                stats.transmissionBounces++;
+                curDir = normalize(reflect(curDir, nExit));
+                curPos = ih.position - nExit * (eps * 1.5) + curDir * (eps * 2.0);
+                continue;
+            }
+            vec3 refr = refract(curDir, -nExit, eta);
+            if (dot(refr, refr) < 0.25 || dot(refr, nExit) <= 0.0) refr = normalize(curDir);
+            curDir = normalize(refr);
+            curPos = ih.position + nExit * max(eps * 4.0, 0.0015);
+            inside = false;
+            if (refrUsed >= maxRefr) {
+                accum += through * evaluateSky(curDir, sky);
+                finished = true;
+                break;
+            }
             continue;
         }
-        vec3 refr = refract(curDir, -nExit, eta);
-        if (dot(refr, refr) < 0.25 || dot(refr, nExit) <= 0.0) {
-            // Numerically degenerate exit: fall back to safe current direction.
-            refr = normalize(curDir);
+
+        vec3 hitP = entryP;
+        vec3 nGeom = entryN;
+        vec3 incoming = curDir;
+        SurfaceParams sHit = sp;
+        if (first) {
+            first = false;
+        } else {
+            if (remMarch <= 0) {
+                accum += through * evaluateSky(curDir, sky);
+                finished = true;
+                break;
+            }
+            MarchResult br = marchRay(curPos, curDir, v, 3, true, tMax, false, remMarch);
+            stats.transmissionSteps += br.steps;
+            remMarch = max(remMarch - br.steps, 0);
+            if (!br.hit) {
+                accum += through * evaluateSky(curDir, sky);
+                finished = true;
+                break;
+            }
+            hitP = curPos + curDir * br.t;
+            nGeom = evalNormal(hitP, v);
+            if (dot(nGeom, nGeom) < 1e-8) {
+                accum += through * evaluateSky(curDir, sky);
+                finished = true;
+                break;
+            }
+            nGeom = normalize(nGeom);
+            sHit = evaluateSecondarySurface(hitP, nGeom, v);
         }
-        outDir = normalize(refr);
-        exitP = ih.position + nExit * (eps * 4.0);
-        exited = true;
-        break;
+
+        bool transmissiveHit = sHit.transmission > 0.01 && gRS.info1.z != 0 && configuredRefractionSteps() > 0;
+        int remainingRefr = maxRefr - refrUsed;
+        if (!transmissiveHit) {
+            accum += through * shadeLocalSurface(incoming, sHit);
+            finished = true;
+            break;
+        }
+        if (remainingRefr < 2) {
+            // Only one interface step remains: thin transmitted preview and terminate.
+            if (remainingRefr > 0) refrUsed++;
+            vec3 nEntry = nGeom;
+            if (dot(incoming, nEntry) > 0.0) nEntry = -nEntry;
+            float iorHit = clamp(sHit.ior, 1.0001, 3.0);
+            vec3 rdir = refract(normalize(incoming), nEntry, 1.0 / iorHit);
+            if (dot(rdir, rdir) < 0.25) rdir = normalize(incoming);
+            vec3 c2 = -log(clamp(sHit.absorptionColor, vec3(0.001), vec3(1.0))) * sHit.absorptionStrength;
+            vec3 tint2 = mix(vec3(1.0), clamp(sHit.albedo, 0.0, 1.0), 0.30);
+            vec3 F0s = materialF0(sHit.metallic, sHit.specular, iorHit, sHit.albedo);
+            float ndv2 = max(dot(nEntry, -incoming), 1e-4);
+            vec3 Fs = fresnelSchlick(ndv2, F0s);
+            vec3 behind = evaluateSky(normalize(rdir), sky);
+            accum += through * (vec3(1.0) - Fs) * clamp(sHit.transmission, 0.0, 1.0)
+                   * tint2 * exp(-c2 * 0.30) * behind;
+            finished = true;
+            break;
+        }
+
+        // Enter the transmissive medium: consume one refraction-interface step.
+        refrUsed++;
+        vec3 nEntry = nGeom;
+        if (dot(incoming, nEntry) > 0.0) nEntry = -nEntry;
+        float iorHit = clamp(sHit.ior, 1.0001, 3.0);
+        vec3 refrDir = refract(normalize(incoming), nEntry, 1.0 / iorHit);
+        if (dot(refrDir, refrDir) < 0.25) refrDir = normalize(incoming);
+        curIor = iorHit;
+        curAbs = -log(clamp(sHit.absorptionColor, vec3(0.001), vec3(1.0))) * sHit.absorptionStrength;
+        through *= mix(vec3(1.0), clamp(sHit.albedo, 0.0, 1.0), 0.30);
+        inside = true;
+        curDir = normalize(refrDir);
+        curPos = hitP - nEntry * (eps * 1.5) + curDir * (eps * 2.0);
     }
 
-    float boundedDist = totalDist > 1e-4 ? totalDist : 0.30;
-    if (!exited) {
-        stats.transmissionFallbacks++;
-        vec3 behind = evaluateSky(outDir, sky);
-        vec3 trans = exp(-coeff * min(boundedDist, 1.5));
-        return behind * trans * mix(vec3(1.0), sp.albedo, 0.30) * 0.92;
+    if (!finished) {
+        if (inside) {
+            stats.transmissionFallbacks++;
+            accum += through * evaluateSky(curDir, sky) * 0.92;
+        } else {
+            accum += through * evaluateSky(curDir, sky);
+        }
     }
-
-    vec3 behind = evaluateSky(outDir, sky);
-    if (tq >= 2 && gP.evalB[0].w >= 2.5 && remSteps > 4) {
-        // Sample a bounded opaque surface along the transmitted direction if one exists.
-        int limit = min(remSteps, maxSec);
-        MarchResult br = marchRay(exitP, outDir, v, 3, true, tMax, false, limit);
-        stats.transmissionSteps += br.steps;
-        if (br.hit) behind = shadeSecondaryPoint(exitP + outDir * br.t, outDir, v);
-    }
-    vec3 trans = exp(-coeff * min(totalDist, 8.0));
-    return behind * trans * mix(vec3(1.0), sp.albedo, 0.30);
+    return accum;
 }
 
 // Primary material-lab surface shading. Returns linear HDR radiance; tone mapping and
@@ -432,7 +590,7 @@ vec3 shadePrimaryMaterialLab(vec3 ro, vec3 rd, MarchResult hit, vec3 nGeom, Expr
     vec3 envSpec = evaluateEnvironmentSpecular(p, nGeom, sp.normal, vDir, sp, v, stats);
     vec3 emission = emissionOf(sp);
 
-    bool transmissive = sp.transmission > 0.01 && gRS.info1.z != 0 && gRS.quality.z > 0;
+    bool transmissive = sp.transmission > 0.01 && gRS.info1.z != 0 && gRS.quality.z > 0 && configuredRefractionSteps() > 0;
     if (!transmissive) {
         return diff + spec + ambient + envSpec + emission;
     }

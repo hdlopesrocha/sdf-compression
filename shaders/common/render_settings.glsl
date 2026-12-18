@@ -16,7 +16,7 @@ struct RenderSettings {
     ivec4 info0;        // x env enabled, y background mode, z photosphere enabled, w tone-map mode
     ivec4 info1;        // x materials enabled, y procedural detail, z transmission enabled, w reflection enabled
     ivec4 quality;      // x detail quality, y reflection quality, z transmission quality, w max secondary steps
-    ivec4 info2;        // x shadow enabled, y mixer enabled, z blend mode, w reserved
+    ivec4 info2;        // x shadow enabled, y mixer enabled, z blend mode, w refraction steps 0..8
     vec4 lightingDir;   // xyz direction toward light, w intensity
     vec4 lightingColor; // rgb light color, w shadow strength
     vec4 ambient;       // rgb ambient color, w ambient environment contribution
@@ -25,7 +25,7 @@ struct RenderSettings {
     vec4 skyDeep;       // rgb deep gradient color, w nebula scale
     vec4 nebulaColorA;  // rgb nebula color A, w nebula contrast
     vec4 nebulaColorB;  // rgb nebula color B, w dust density
-    vec4 starParams;    // x density, y brightness, z size variation, w reserved
+    vec4 starParams;    // x density, y brightness, z size variation, w traced reflection steps 0..32
     vec4 solidColor;    // rgb solid background color, w reserved
     vec4 starDirection; // xyz photosphere direction, w angular radius
     vec4 starColor;     // rgb photosphere tint, w photosphere intensity
