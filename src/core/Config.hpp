@@ -3,6 +3,7 @@
 #include <vector>
 #include <cstdint>
 #include "Math.hpp"
+#include "../render/RenderSettings.hpp"
 
 namespace sdfc {
 
@@ -167,6 +168,7 @@ struct RuntimeConfig {
     bool symmetryEnabled = true;
     bool referenceAvailable = false;
     OperationEvalConfigs operations;
+    RenderLabConfig render; // render-only Photosphere & Material Lab state (never serialized)
 };
 
 struct CompressionConfig {

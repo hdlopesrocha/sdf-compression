@@ -46,10 +46,21 @@ struct FrameStats {
     uint32_t residualAccesses = 0;
     uint32_t octreeSteps = 0;
     uint32_t fallbackHits = 0;
+    uint32_t reflectionRays = 0;
+    uint32_t reflectionSteps = 0;
+    uint32_t transmissionRays = 0;
+    uint32_t transmissionSteps = 0;
+    uint32_t transmissionFallbacks = 0;
+    uint32_t materialShaded = 0;
+    uint32_t shadowRays = 0;
+    uint32_t shadowSteps = 0;
+    uint32_t blendedPixels = 0;
     int pixels = 0;
     float hitRate = 0.0f;
     float avgSteps = 0.0f;
     float avgResidualAccesses = 0.0f;
+    float avgReflectionSteps = 0.0f;
+    float avgTransmissionSteps = 0.0f;
 };
 
 class GpuRuntime {
@@ -101,6 +112,7 @@ private:
     GpuBuffer lodStateBuf;   // host-visible GpuLodState[] (also holds user overrides)
     GpuBuffer activationBuf; // device-local uint bits of float activation
     GpuBuffer paramsBuf;     // host-visible RuntimeParams
+    GpuBuffer renderSettingsBuf; // host-visible render-only RenderSettingsGpu (binding 14)
     GpuBuffer pixelsBuf, pickBuf, statsBuf; // host-visible
     GpuBuffer refGridBuf;
     GpuBuffer algBuf;
@@ -113,10 +125,13 @@ private:
     bool haveRefGrid = false;
     int refDim = 0;
     Vec3 refMin{}, refMax{};
+    RenderSettingsGpu lastRenderSettings{};
+    bool renderSettingsUploaded = false;
 
     bool ensureRenderTargets(int w, int h);
     void updateLodDescriptors();
     RuntimeParams buildParams(int w, int h, const CameraState& cam, const RuntimeConfig& rcfg, float dt, float aspect);
+    void uploadRenderSettings(const RenderLabConfig& cfg);
 };
 
 } // namespace sdfc

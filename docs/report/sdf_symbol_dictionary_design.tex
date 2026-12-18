@@ -162,7 +162,7 @@ Phase E: global splitting, merging, pruning, frequency ordering and bounded reas
 Phase F: FLDD type 7 packing, v1.4 serialization/validation, raw/zlib payloads and GPU evaluator
 in field/raymarch/query/validation with conservative bounds/stepping/fallback. Phase G: absolute
 LOD replacement with smooth spatial/temporal blending, editor controls/inspection, debug modes
-23--35, CLI/compare/benchmark and tests. Phase H: 154-check validation, 11-geometry synthetic suite,
+23--35, CLI/compare/benchmark and tests. Phase H: 176-check validation, 11-geometry synthetic suite,
 full ten-algorithm benchmark and documentation; the existing technical report is updated with a
 symbol section without replacing prior content. Deviations from the initial plan (recorded
 honestly): absolute regional replacement with a root coarse block and forced-fine temporal mixing
@@ -233,7 +233,7 @@ benchmark evidence.
 \end{thebibliography}
 
 \section{Measured Validation Summary}
-The implemented algorithm was measured through the shared \texttt{sdfc compare} pipeline on the Stanford bunny (balanced preset, 12,000 validation samples, $128^3$ reference grid) and an extended synthetic geometry suite (sphere, box, rounded box, capsule, cylinder, torus, thin slab, high-curvature torus, disconnected/symmetric pair, repeated sphere row and irregular smooth shape; $48^3$ grid, depth 4, 3 LODs). All 154 automated checks pass.
+The implemented algorithm was measured through the shared \texttt{sdfc compare} pipeline on the Stanford bunny (balanced preset, 12,000 validation samples, $128^3$ reference grid) and an extended synthetic geometry suite (sphere, box, rounded box, capsule, cylinder, torus, thin slab, high-curvature torus, disconnected/symmetric pair, repeated sphere row and irregular smooth shape; $48^3$ grid, depth 4, 3 LODs). All 176 automated checks pass.
 
 On the bunny, \texttt{symbol} produces a \textbf{650.9 KB core payload} ($12.58\times$ compression versus the uncompressed grid; 1,031.2 KB on-disk file including validation samples), the smallest core among accurate multi-LOD representations in the comparison (5.5$\times$ smaller than recursive, 2.9$\times$ smaller than wavelet, 6.3$\times$ smaller than self-optimizing). Stored field bytes are 358.4 KB with zlib disk compression versus 445.6 KB inflated runtime words (raw mode stores the full runtime size). It reaches 5 LODs with monotone surface RMS/max progression: LOD0 0.009053 / 0.039097 (normal $18.90^\circ$, IoU 0.9167), LOD1 0.003701 / 0.020017 ($13.44^\circ$, IoU 0.9685), LOD2 0.001653 / 0.008353 ($10.12^\circ$, IoU 0.9851), LOD3/4 0.001540 / 0.008353 ($9.87^\circ$, IoU 0.9870). Finest metrics: surface RMS 0.001540, surface max 0.008353, volume SDF RMS 0.001218, normal mean $9.87^\circ$, gradient deviation 0.081, IoU 0.9870, components 2/2, thin recall 0.9824; measured geometry/normal thresholds are satisfied and transition blending is validated safe.
 

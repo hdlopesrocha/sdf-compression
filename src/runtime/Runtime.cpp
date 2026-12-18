@@ -13,7 +13,7 @@ void GpuRuntime::init(VulkanContext& context) {
     pLodSelect.create(*ctx, ctx->shaderDir + "/lod_select.spv", {{0,SB},{1,SB},{2,SB},{3,SB}}, 0);
     pLodActivate.create(*ctx, ctx->shaderDir + "/lod_activate.spv", {{0,SB},{1,SB},{2,SB},{3,SB}}, 0);
     pRaymarch.create(*ctx, ctx->shaderDir + "/raymarch.spv",
-        {{0,SB},{1,SB},{2,SB},{3,SB},{4,SB},{5,SB},{6,SB},{7,SB},{8,SB},{9,SB},{10,SB},{11,SB},{12,SB},{13,SB}}, 0);
+        {{0,SB},{1,SB},{2,SB},{3,SB},{4,SB},{5,SB},{6,SB},{7,SB},{8,SB},{9,SB},{10,SB},{11,SB},{12,SB},{13,SB},{14,SB}}, 0);
     pFieldQuery.create(*ctx, ctx->shaderDir + "/field_query.spv",
         {{0,SB},{1,SB},{2,SB},{3,SB},{4,SB},{5,SB},{6,SB},{7,SB},{8,SB},{9,SB},{10,SB}}, 16);
     DescriptorWriter w(*ctx);
@@ -22,6 +22,14 @@ void GpuRuntime::init(VulkanContext& context) {
     setRaymarch = w.allocate(pRaymarch.setLayout);
     setFieldQuery = w.allocate(pFieldQuery.setLayout);
     paramsBuf.create(*ctx, sizeof(RuntimeParams), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    renderSettingsBuf.create(*ctx, sizeof(RenderSettingsGpu), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    {
+        RenderLabConfig defaults;
+        RenderSettingsGpu init = packRenderSettings(defaults);
+        std::memcpy(renderSettingsBuf.mapped, &init, sizeof(init));
+        lastRenderSettings = init;
+        renderSettingsUploaded = true;
+    }
     ready = true;
 }
 
@@ -30,7 +38,7 @@ void GpuRuntime::destroy() {
     pLodSelect.destroy(*ctx); pLodActivate.destroy(*ctx); pRaymarch.destroy(*ctx); pFieldQuery.destroy(*ctx);
     defsBuf.destroy(*ctx); instsBuf.destroy(*ctx); opsBuf.destroy(*ctx); nodesBuf.destroy(*ctx);
     resBuf.destroy(*ctx); errBuf.destroy(*ctx); lodStateBuf.destroy(*ctx); activationBuf.destroy(*ctx);
-    paramsBuf.destroy(*ctx); pixelsBuf.destroy(*ctx); pickBuf.destroy(*ctx); statsBuf.destroy(*ctx);
+    paramsBuf.destroy(*ctx); renderSettingsBuf.destroy(*ctx); pixelsBuf.destroy(*ctx); pickBuf.destroy(*ctx); statsBuf.destroy(*ctx);
     refGridBuf.destroy(*ctx); algBuf.destroy(*ctx); queryPointsBuf.destroy(*ctx); queryOutBuf.destroy(*ctx);
     ctx = nullptr; ready = false; loaded = false;
 }
@@ -93,7 +101,7 @@ bool GpuRuntime::loadAsset(const CompressedAsset& asset) {
     w.reuse(setRaymarch).buffer(0, defsBuf).buffer(1, instsBuf).buffer(2, opsBuf).buffer(3, nodesBuf).buffer(4, resBuf)
      .buffer(5, errBuf).buffer(6, lodStateBuf).buffer(7, activationBuf).buffer(8, paramsBuf);
     // 9,10,11 (pixels/pick/stats) are bound in updateLodDescriptors/ensureRenderTargets
-    w.reuse(setRaymarch).buffer(12, refGridBuf).buffer(13, algBuf);
+    w.reuse(setRaymarch).buffer(12, refGridBuf).buffer(13, algBuf).buffer(14, renderSettingsBuf);
     w.reuse(setFieldQuery).buffer(9, algBuf).buffer(10, lodStateBuf);
     LOGI("Runtime loaded asset: %d nodes, %d LODs, %d primitives, availableLODs=%d, referenceGrid=%s",
          nodeCount, lodCount, asset.expr.primitiveCount(), asset.meta.availableLods, haveRefGrid ? "yes" : "no");
@@ -133,12 +141,13 @@ bool GpuRuntime::ensureRenderTargets(int w, int h) {
     pixelsBuf.destroy(*ctx); pickBuf.destroy(*ctx); statsBuf.destroy(*ctx);
     pixelsBuf.create(*ctx, (VkDeviceSize)need * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     pickBuf.create(*ctx, (VkDeviceSize)need * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    statsBuf.create(*ctx, 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    std::memset(statsBuf.mapped, 0, 32);
+    statsBuf.create(*ctx, 64, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    std::memset(statsBuf.mapped, 0, 64);
     DescriptorWriter dw(*ctx);
     dw.reuse(setRaymarch).buffer(0, defsBuf).buffer(1, instsBuf).buffer(2, opsBuf).buffer(3, nodesBuf).buffer(4, resBuf)
       .buffer(5, errBuf).buffer(6, lodStateBuf).buffer(7, activationBuf).buffer(8, paramsBuf)
-      .buffer(9, pixelsBuf).buffer(10, pickBuf).buffer(11, statsBuf).buffer(12, refGridBuf).buffer(13, algBuf);
+      .buffer(9, pixelsBuf).buffer(10, pickBuf).buffer(11, statsBuf).buffer(12, refGridBuf).buffer(13, algBuf)
+      .buffer(14, renderSettingsBuf);
     return true;
 }
 
@@ -148,7 +157,8 @@ void GpuRuntime::updateLodDescriptors() {
     w.reuse(setLodActivate).buffer(0, nodesBuf).buffer(1, lodStateBuf).buffer(2, activationBuf).buffer(3, paramsBuf);
     w.reuse(setRaymarch).buffer(0, defsBuf).buffer(1, instsBuf).buffer(2, opsBuf).buffer(3, nodesBuf).buffer(4, resBuf)
      .buffer(5, errBuf).buffer(6, lodStateBuf).buffer(7, activationBuf).buffer(8, paramsBuf)
-     .buffer(9, pixelsBuf).buffer(10, pickBuf).buffer(11, statsBuf).buffer(12, refGridBuf).buffer(13, algBuf);
+     .buffer(9, pixelsBuf).buffer(10, pickBuf).buffer(11, statsBuf).buffer(12, refGridBuf).buffer(13, algBuf)
+     .buffer(14, renderSettingsBuf);
 }
 
 RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, const RuntimeConfig& rcfg, float dt, float aspect) {
@@ -212,10 +222,21 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     return p;
 }
 
+void GpuRuntime::uploadRenderSettings(const RenderLabConfig& cfg) {
+    RenderSettingsGpu packed = packRenderSettings(cfg);
+    if (!renderSettingsBuf.mapped) return;
+    if (!renderSettingsUploaded || std::memcmp(&packed, &lastRenderSettings, sizeof(packed)) != 0) {
+        std::memcpy(renderSettingsBuf.mapped, &packed, sizeof(packed));
+        lastRenderSettings = packed;
+        renderSettingsUploaded = true;
+    }
+}
+
 void GpuRuntime::renderFrame(int w, int h, const CameraState& cam, const RuntimeConfig& rcfg, float dt, int settleFrames) {
     if (!ready || !loaded) { LOGE("GpuRuntime::renderFrame: no asset loaded"); return; }
     if (!ensureRenderTargets(w, h)) return;
     updateLodDescriptors();
+    uploadRenderSettings(rcfg.render);
     settleFrames = std::max(settleFrames, 1);
     FrameStats st;
     double wallStart = nowSeconds();
@@ -224,7 +245,7 @@ void GpuRuntime::renderFrame(int w, int h, const CameraState& cam, const Runtime
         float aspect = (float)w / (float)h;
         RuntimeParams rp = buildParams(w, h, cam, rcfg, dt, aspect);
         std::memcpy(paramsBuf.mapped, &rp, sizeof(rp));
-        std::memset(statsBuf.mapped, 0, 32);
+        std::memset(statsBuf.mapped, 0, 64);
         std::memset(pickBuf.mapped, 0, (size_t)w * h * 4);
 
         VkCommandBuffer cmd = ctx->beginSingleTime();
@@ -275,10 +296,16 @@ void GpuRuntime::renderFrame(int w, int h, const CameraState& cam, const Runtime
     double wallMs = (nowSeconds() - wallStart) * 1000.0;
     uint32_t* sc = (uint32_t*)statsBuf.mapped;
     st.hits = sc[0]; st.totalSteps = sc[1]; st.converged = (int)sc[2]; st.residualAccesses = sc[3]; st.octreeSteps = sc[4]; st.fallbackHits = sc[5];
+    st.reflectionRays = sc[6]; st.reflectionSteps = sc[7]; st.transmissionRays = sc[8]; st.transmissionSteps = sc[9];
+    st.transmissionFallbacks = sc[10]; st.materialShaded = sc[11]; st.shadowRays = sc[12]; st.shadowSteps = sc[13];
+    st.blendedPixels = sc[14];
+    int pixDen = std::max(w * h, 1);
     st.pixels = w * h;
-    st.hitRate = (float)st.hits / (float)std::max(w * h, 1);
-    st.avgSteps = (float)st.totalSteps / (float)std::max(w * h, 1);
-    st.avgResidualAccesses = (float)st.residualAccesses / (float)std::max(w * h, 1);
+    st.hitRate = (float)st.hits / (float)pixDen;
+    st.avgSteps = (float)st.totalSteps / (float)pixDen;
+    st.avgResidualAccesses = (float)st.residualAccesses / (float)pixDen;
+    st.avgReflectionSteps = (float)st.reflectionSteps / (float)pixDen;
+    st.avgTransmissionSteps = (float)st.transmissionSteps / (float)pixDen;
     if (st.gpuTimestamps > 0.5) {
         st.lodSelectMs = accumSelect / settleFrames;
         st.activateMs = accumActivate / settleFrames;
@@ -344,7 +371,7 @@ uint64_t GpuRuntime::gpuMemoryBytes() const {
     uint64_t b = 0;
     auto add = [&](const GpuBuffer& buf) { if (buf.size) b += (uint64_t)buf.allocatedSize; };
     add(defsBuf); add(instsBuf); add(opsBuf); add(nodesBuf); add(resBuf); add(errBuf);
-    add(lodStateBuf); add(activationBuf); add(paramsBuf); add(pixelsBuf); add(pickBuf); add(statsBuf); add(refGridBuf); add(algBuf);
+    add(lodStateBuf); add(activationBuf); add(paramsBuf); add(renderSettingsBuf); add(pixelsBuf); add(pickBuf); add(statsBuf); add(refGridBuf); add(algBuf);
     return b;
 }
 
@@ -352,7 +379,7 @@ uint64_t GpuRuntime::gpuAssetMemoryBytes() const {
     uint64_t b = 0;
     auto add = [&](const GpuBuffer& buf) { if (buf.size) b += (uint64_t)buf.allocatedSize; };
     add(defsBuf); add(instsBuf); add(opsBuf); add(nodesBuf); add(resBuf); add(errBuf);
-    add(lodStateBuf); add(activationBuf); add(paramsBuf); add(refGridBuf); add(algBuf);
+    add(lodStateBuf); add(activationBuf); add(paramsBuf); add(renderSettingsBuf); add(refGridBuf); add(algBuf);
     return b;
 }
 

@@ -200,6 +200,33 @@
   FLDD/OCTREE, empty/single/capacity dictionaries, mixed toggles, v1.3/v1.2/v1.1 compatibility and
   malformed FLDD/CRC rejection.
 
+## Photosphere & Material Lab (render-only)
+
+* Added render-only procedural environment (`sky.glsl`, `proc_noise.glsl`): deterministic deep-space
+  gradients/stars/nebula/dust, photosphere with limb darkening/granulation/convection/corona/
+  prominences, four background modes, environment sampling reused by primary/reflection/transmission
+  paths and distance atmosphere blending.
+* Added 13 editable PBR procedural material presets (`Materials.hpp`, `materials.glsl`): Neutral,
+  Glass, Water, Stone, Earth/Soil, Sand, Mud, Metal, Wood, Ceramic, Ice, Snow, Grass/Vegetation; GGX/
+  Smith/Schlick, clearcoat, anisotropy, subsurface approximation, emission, analytic 3D noise
+  derivatives, shading-normal-only perturbation. Added bounded reflection and glass/water/ice
+  transmission with Fresnel, Snell refraction, interior exit search/bisection, oriented exit normals,
+  capped TIR bounces, Beer-Lambert absorption, thin fallback and independent reflection/transmission
+  quality + max secondary-step controls.
+* Added two-layer material mixer (uniform/height/slope/curvature/noise smooth masks), lighting and
+  quality controls, persistent 528-byte `RenderSettingsGpu` at binding 14 with full descriptor
+  lifecycle (init/loadAsset/ensureRenderTargets/updateLodDescriptors/destroy), 64-byte stats counters,
+  CLI flags for render/view, and ImGui Environment/Material Library/Material Mixer/Lighting/Rendering
+  Quality panels; both A/B runtimes share settings. `RuntimeParams` and `.sdfc` format unchanged;
+  debug modes 2-35 preserve diagnostic colours; asset/query/LOD behavior unchanged.
+* Tests expanded to 176 checks (all 154 previous preserved + 22 lab checks) and performance measured:
+  at 640x480/finest LOD/effort 2 on RADV, neutral+photosphere 13.97 ms, stone 20.08 ms, metal 20.42 ms,
+  mixer 22.20 ms, glass 43.32 ms (reflection off 39.87 ms, transmission off 24.12 ms, quality-1
+  preview 21.06 ms), water 42.63 ms; parent-commit effort-1 baseline 8.44 ms vs new neutral+gradient
+  8.42 ms and new neutral+photosphere effort-1 9.97 ms / effort-3 17.84 ms (parent effort-3 17.55 ms).
+  Persistent GPU overhead 560 bytes (528 B settings buffer + 32 B stats growth) + one descriptor
+  binding. Design/implementation report compiled at `docs/report/photosphere_material_lab_design.pdf`.
+
 ### Known gaps / possible future work
 * `maxPrimitiveEval` is plumbed through runtime params but the expression evaluator does not yet
   cull primitives from a plain-union graph.
@@ -224,6 +251,12 @@
   per-coefficient significance, lifting/B-spline wavelets, or block caches could improve it.
 * Neural implicit compression methods (DeepSDF, NeRF-style, Instant NGP) were surveyed in the
   report but not implemented.
+* Photosphere & Material Lab limitations: secondary reflection/transmission surface hits use raw
+  material parameters without full procedural detail/mixing; transmission is non-recursive across
+  multiple refractive interfaces (bounded entry/exit/TIR chain then environment or one opaque surface);
+  open/inexact fields fall back to the bounded thin approximation; curvature blend mode performs six
+  extra SDF probes only when selected; shared-machine GPU timings vary. See
+  `docs/PHOTOSPHERE_MATERIAL_LAB.md` for details.
 * Recommended next steps: Lorenzo/vector-transform prediction + entropy coding for narrow-band
   bricks/wavelet coefficients; B-spline/lifting wavelets + zerotree coding; compact sparse-brick
   hybrid storage (hybrid is dominated by 4.86 MB octree metadata/bounds); BC4/RGTC texture

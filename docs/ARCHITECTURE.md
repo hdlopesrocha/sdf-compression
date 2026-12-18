@@ -353,11 +353,53 @@ for measured A/B speed-ups.
 * Conservative fallback: when a reduced-term/precision evaluation is near the surface, hit
   classification re-evaluates with full terms and FP32; ray steps are scaled conservatively during
   validated transitions.
-* Primary rays, one shadow ray (sampling effort ≥ 2), optional one reflection bounce (effort ≥ 3)
-  use separate operation configs; collision/physics queries use `field_query.comp` through the same
-  parameter buffer.
-* Outputs: packed RGBA8 image SSBO, 32-bit picking buffer (node id + selected LOD), runtime counters
-  (hits, steps, converged, residual accesses, octree steps); GPU timestamps for select/activate/march.
+* Primary rays use operation config 0; the lab uses shadow config 4 and bounded reflection/
+  refraction configs 2/3 with a `maxSecondarySteps` cap. Sampling effort 1 is primary-only preview;
+  effort 2 enables shadows/env-reflection/traced reflections for smooth/metallic/transmissive
+  materials; effort 3 traces reflections for all materials and one bounded transmitted surface hit.
+  Collision/physics queries use `field_query.comp` through the same parameter buffer and never bind
+  render settings.
+* Outputs: packed RGBA8 image SSBO, 32-bit picking buffer (node id + selected LOD), 64-byte runtime
+  counters (hits, steps, converged, residual accesses, octree steps, fallback hits, reflection rays/
+  steps, transmission rays/steps/fallbacks, material-shaded, shadow rays/steps, blended pixels);
+  GPU timestamps for select/activate/march.
+
+## Photosphere & Material Lab (render-only, binding 14)
+
+Rendering is kept strictly separate from compressed geometry. Normal mode 1 uses a render-only
+`RenderSettingsGpu` structure (528 bytes) stored in one persistent host-visible storage buffer at
+descriptor binding 14 (`shaders/common/render_settings.glsl`, `src/render/RenderSettings.hpp` with
+`static_assert` size/offset checks; two 96-byte material rows). `GpuRuntime::init` creates the
+buffer and pipeline binding, `destroy` releases it, and `loadAsset`, `ensureRenderTargets` and
+`updateLodDescriptors` all refresh binding 14; `renderFrame` uploads packed settings only when
+they change. `RuntimeConfig::render` (`RenderLabConfig`) is shared by CLI headless rendering and the
+editor, and both A/B runtimes receive identical settings. `RuntimeParams`, `field_query.comp`,
+compression and `.sdfc` format are untouched; geometry queries never see material/environment data.
+
+Shader modules: `common/proc_noise.glsl` (deterministic hash value noise, analytic-gradient fBm and
+ridged noise), `common/sky.glsl` (`evaluateSky(rayDirection, SkySettings)` deep space, stars, nebula,
+dust, photosphere, corona, prominences), `common/materials.glsl` (13 material presets' PBR +
+procedural detail patterns + GGX/Smith/Schlick), and `common/material_lab.glsl` (two-layer mixer,
+bounded reflection/transmission with interior exit search/TIR/Beer-Lambert absorption, lighting,
+tone mapping and lab statistics). Material parameters include linear albedo, roughness, metallic,
+specular, IOR, transmission, absorption colour/strength, detail strength/scale/intensity, emission
+colour/strength, clearcoat/roughness, anisotropy and subsurface. Procedural detail operates on 3D
+world/object coordinates with analytic gradients and perturbed shading normals only; the geometric
+four-tap normal remains the source for SDF marching, picking, classification, queries and
+transmission entry/exit.
+
+Sampling effort (operation 0) gates lab secondary effects: effort 1 is a primary-only preview
+(no environment specular/shadows/traced reflections), effort 2 (default) enables shadows,
+environment specular Fresnel response and traced reflections for smooth/metallic/transmissive
+materials, and effort 3 traces reflections for all materials and one bounded opaque surface behind
+transmitted rays. Transmission quality 1 is a thin-surface preview; quality 2 performs bounded
+interior marching with the refraction evaluation config and `maxSecondarySteps` cap, oriented exit
+refraction, bounded TIR bounces, Beer-Lambert absorption and thin-fallback on failed exits. Rough
+or opaque materials use single procedural sky lookups instead of reflection rays; secondary hit
+shading uses raw material parameters without recursion. A 64-byte statistics buffer extends
+runtime counters with reflection rays/steps, transmission rays/steps/fallbacks, shadow rays/steps,
+blended pixels and material-shaded pixels. Debug modes 2-35 bypass material/sky shading and preserve
+their diagnostic colours and backgrounds.
 
 ## Debug visualization modes
 
@@ -381,8 +423,11 @@ octree node for per-region inspection/override.
 The editor also owns a second `GpuRuntime` for real-time algorithm comparison: it loads assets from
 `--compare-dir` (default `assets/algorithms`), displays a table of size/accuracy/live timing/LOD for
 all representations, and renders A or A+B side by side in single/split/wipe modes. Both runtimes
-share the same camera, runtime LOD/evaluation config, and optional external reference grid (from the
-`none` asset) so debug mode 11 difference views work for every algorithm.
+share the same camera, runtime LOD/evaluation config, render lab settings (`rcfg.render`, uploaded
+to binding 14 on both runtimes), and optional external reference grid (from the `none` asset) so
+debug mode 11 difference views work for every algorithm. New Environment/Photosphere, Material
+Library, Material Mixer, Lighting and Rendering Quality panels edit `rcfg.render` live without
+recompressing or reloading assets.
 
 ## Validation
 
@@ -411,6 +456,11 @@ transitions + ray-march stability, evaluation LOD independence and file roundtri
   and temporal transitions.
 * Topology metrics depend on the 48³ occupancy sampling; very thin disconnected regions below that
   scale may be misclassified.
+* Photosphere/Material Lab is render-only; secondary reflection/transmission surface hits use raw
+  material parameters without full procedural detail/mixing, transmission has no recursive multi-
+  interface chain (bounded entry/exit/TIR chain then environment or one opaque surface), and open/
+  inexact fields fall back gracefully to the thin-surface approximation. See
+  `docs/PHOTOSPHERE_MATERIAL_LAB.md` for measured costs and limitations.
 * Repetition detection is reported in metadata; folded one-sided storage is implemented for
   bilateral reflection only.
 * Evaluation `maxPrimitiveEval` is stored in runtime params but the current evaluator does not yet

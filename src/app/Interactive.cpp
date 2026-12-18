@@ -61,6 +61,16 @@ const char* kDebugNames[35] = {
 
 const char* kOperationNames[7] = {"Primary", "Secondary", "Reflection", "Refraction", "Shadow", "Collision", "Physics"};
 
+const char* kMaterialCombo = "neutral\0glass\0water\0stone\0earth / soil\0sand\0mud\0metal\0wood\0ceramic\0ice\0snow\0grass / vegetation\0";
+
+bool colorEdit3Vec(const char* label, Vec3& v, ImGuiColorEditFlags flags = 0) {
+    float c[3] = {v.x, v.y, v.z};
+    bool ch = ImGui::ColorEdit3(label, c, flags);
+    if (ch) { v.x = c[0]; v.y = c[1]; v.z = c[2]; }
+    return ch;
+}
+
+
 const char* kAlgorithmList[10] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol"};
 
 struct CompareEntry {
@@ -121,6 +131,7 @@ public:
     float renderScale = 0.65f;
     int selectedNode = -1;
     int selectedOp = 0;
+    int materialEditLayer = 0; // 0 primary, 1 secondary
     int lockLodSlider = 0;
     bool lockEnabled = false;
     int previewLod = 0;
@@ -132,7 +143,8 @@ public:
 
     bool init(const std::string& assetPathIn, const std::string& inputPathIn, const std::string& preset,
               const std::string& compareDirIn, const std::string& compareViewIn, const std::string& compareAIn,
-              const std::string& compareBIn, const std::string& lodModeIn, int manualLodIn, float targetPxIn);
+              const std::string& compareBIn, const std::string& lodModeIn, int manualLodIn, float targetPxIn,
+              const RenderLabConfig& renderInit);
     void run();
     void shutdown();
     void buildUI(int ctrlW);
@@ -161,7 +173,8 @@ public:
 
 bool InteractiveEditor::init(const std::string& assetPathIn, const std::string& inputPathIn, const std::string& preset,
                              const std::string& compareDirIn, const std::string& compareViewIn, const std::string& compareAIn,
-                             const std::string& compareBIn, const std::string& lodModeIn, int manualLodIn, float targetPxIn) {
+                             const std::string& compareBIn, const std::string& lodModeIn, int manualLodIn, float targetPxIn,
+                             const RenderLabConfig& renderInit) {
     assetPath = assetPathIn;
     if (!compareDirIn.empty()) std::snprintf(compareDirBuf, sizeof(compareDirBuf), "%s", compareDirIn.c_str());
     if (!inputPathIn.empty()) inputPath = inputPathIn;
@@ -175,6 +188,7 @@ bool InteractiveEditor::init(const std::string& assetPathIn, const std::string& 
     else if (lodModeIn == "auto") rcfg.lodMode = LodMode::Auto;
     if (manualLodIn >= 0) rcfg.manualLod = manualLodIn;
     if (targetPxIn > 0.0f) rcfg.targetPixelError = targetPxIn;
+    rcfg.render = renderInit;
     std::snprintf(inputBuf, sizeof(inputBuf), "%s", inputPath.c_str());
     std::snprintf(assetBuf, sizeof(assetBuf), "%s", assetPath.c_str());
     std::snprintf(outputBuf, sizeof(outputBuf), "%s", ccfg.outputPath.c_str());
@@ -838,6 +852,150 @@ void InteractiveEditor::buildUI(int ctrlW) {
         if (ImGui::SliderFloat("Orbit target Z", &orbitTarget.z, -0.7f, 0.7f, "%.2f")) { updateCameraFromOrbit(); dirty = true; }
     }
 
+    // ---------------- Photosphere & Material Lab: Environment ----------------
+    if (ImGui::CollapsingHeader("Environment / Photosphere", ImGuiTreeNodeFlags_DefaultOpen)) {
+        RenderLabConfig& r = rcfg.render;
+        if (ImGui::Checkbox("Environment enabled##env", &r.environmentEnabled)) dirty = true;
+        if (ImGui::Combo("Background mode##env", &r.backgroundMode, "Photosphere\0Deep Space\0Simple Gradient\0Solid Background\0")) dirty = true;
+        if (ImGui::Checkbox("Photosphere enabled##env", &r.photosphereEnabled)) dirty = true;
+        ImGui::SeparatorText("Interstellar background");
+        if (colorEdit3Vec("Deep base colour##env", r.skyBaseColor)) dirty = true;
+        if (ImGui::SliderFloat("Nebula intensity##env", &r.nebulaIntensity, 0.0f, 2.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Nebula scale##env", &r.nebulaScale, 0.3f, 8.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Nebula contrast##env", &r.nebulaContrast, 0.2f, 3.0f, "%.2f")) dirty = true;
+        if (colorEdit3Vec("Nebula colour A##env", r.nebulaColorA)) dirty = true;
+        if (colorEdit3Vec("Nebula colour B##env", r.nebulaColorB)) dirty = true;
+        if (colorEdit3Vec("Deep gradient colour##env", r.skyDeepColor)) dirty = true;
+        if (ImGui::SliderFloat("Dust density##env", &r.dustDensity, 0.0f, 1.5f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Star density##env", &r.starDensity, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Star brightness##env", &r.starBrightness, 0.0f, 4.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Star size variation##env", &r.starSizeVariation, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (colorEdit3Vec("Solid background colour##env", r.solidColor)) dirty = true;
+        ImGui::SeparatorText("Photosphere");
+        float starDeg = degrees(r.starAngularRadius);
+        if (ImGui::SliderFloat("Star angular radius (deg)##env", &starDeg, 2.0f, 65.0f, "%.1f")) { r.starAngularRadius = radians(starDeg); dirty = true; }
+        if (ImGui::SliderFloat("Star direction X##env", &r.starDirection.x, -1.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Star direction Y##env", &r.starDirection.y, -1.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Star direction Z##env", &r.starDirection.z, -1.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Photosphere intensity##env", &r.photosphereIntensity, 0.1f, 6.0f, "%.2f")) dirty = true;
+        if (colorEdit3Vec("Photosphere tint / temperature##env", r.photosphereTint)) dirty = true;
+        if (ImGui::SliderFloat("Limb darkening strength##env", &r.limbDarkening, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Granulation scale##env", &r.granulationScale, 2.0f, 40.0f, "%.1f")) dirty = true;
+        if (ImGui::SliderFloat("Granulation intensity##env", &r.granulationIntensity, 0.0f, 2.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Surface detail contrast##env", &r.surfaceDetailContrast, 0.0f, 3.0f, "%.2f")) dirty = true;
+        ImGui::SeparatorText("Corona and prominences");
+        if (ImGui::SliderFloat("Corona intensity##env", &r.coronaIntensity, 0.0f, 3.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Corona size##env", &r.coronaSize, 0.25f, 3.0f, "%.2f")) dirty = true;
+        if (colorEdit3Vec("Corona colour##env", r.coronaColor)) dirty = true;
+        if (ImGui::SliderFloat("Prominence intensity##env", &r.prominenceIntensity, 0.0f, 2.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Prominence detail scale##env", &r.prominenceDetailScale, 1.0f, 15.0f, "%.2f")) dirty = true;
+        ImGui::SeparatorText("Post-processing");
+        if (ImGui::SliderFloat("Exposure##env", &r.exposure, 0.2f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic)) dirty = true;
+        if (ImGui::Combo("Tone mapping##env", &r.toneMapMode, "ACES\0Reinhard\0Filmic\0")) dirty = true;
+        if (ImGui::SliderFloat("Background exposure##env", &r.backgroundExposure, 0.1f, 4.0f, "%.2f", ImGuiSliderFlags_Logarithmic)) dirty = true;
+        if (ImGui::SliderFloat("Background intensity##env", &r.backgroundIntensity, 0.0f, 3.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Overall environment brightness##env", &r.environmentBrightness, 0.0f, 3.0f, "%.2f")) dirty = true;
+        if (ImGui::Button("Reset environment to defaults##env")) { resetEnvironmentDefaults(r); dirty = true; }
+    }
+
+    // ---------------- Photosphere & Material Lab: Material Library ----------------
+    if (ImGui::CollapsingHeader("Material Library", ImGuiTreeNodeFlags_DefaultOpen)) {
+        RenderLabConfig& r = rcfg.render;
+        ImGui::Combo("Edit material layer##mat", &materialEditLayer, "Primary material\0Secondary material\0");
+        MaterialParams& m = (materialEditLayer == 0) ? r.primaryMaterial : r.secondaryMaterial;
+        int matId = std::clamp(m.presetId, 0, kMaterialPresetCount - 1);
+        if (ImGui::Combo("Material preset##mat", &matId, kMaterialCombo, kMaterialPresetCount)) {
+            m = materialPreset(matId);
+            dirty = true;
+        }
+        ImGui::TextWrapped("%s (%s layer)", materialPresetDescription(matId), materialEditLayer == 0 ? "primary" : "secondary");
+        ImGui::SeparatorText("Editable physical parameters");
+        if (colorEdit3Vec("Base colour / albedo##mat", m.albedo)) dirty = true;
+        if (ImGui::SliderFloat("Roughness##mat", &m.roughness, 0.02f, 1.0f, "%.3f")) dirty = true;
+        if (ImGui::SliderFloat("Metallic##mat", &m.metallic, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Specular reflectance##mat", &m.specular, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Index of refraction (IOR)##mat", &m.ior, 1.0f, 2.5f, "%.3f")) dirty = true;
+        if (ImGui::SliderFloat("Transmission##mat", &m.transmission, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (colorEdit3Vec("Absorption colour / tint##mat", m.absorptionColor)) dirty = true;
+        if (ImGui::SliderFloat("Absorption strength##mat", &m.absorptionStrength, 0.0f, 4.0f, "%.2f")) dirty = true;
+        ImGui::SeparatorText("Procedural detail");
+        if (ImGui::SliderFloat("Normal detail strength##mat", &m.normalDetailStrength, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Detail scale##mat", &m.detailScale, 0.5f, 30.0f, "%.2f", ImGuiSliderFlags_Logarithmic)) dirty = true;
+        if (ImGui::SliderFloat("Detail intensity##mat", &m.detailIntensity, 0.0f, 2.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Emission##mat", &m.emission, 0.0f, 5.0f, "%.2f")) dirty = true;
+        if (colorEdit3Vec("Emission colour##mat", m.emissionColor)) dirty = true;
+        if (ImGui::SliderFloat("Clearcoat##mat", &m.clearcoat, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Clearcoat roughness##mat", &m.clearcoatRoughness, 0.02f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Anisotropy##mat", &m.anisotropy, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Subsurface scattering##mat", &m.subsurface, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::Button("Reset material to preset##mat")) { m = materialPreset(m.presetId); dirty = true; }
+        ImGui::TextDisabled("Changing materials never recompresses or reloads the asset.");
+    }
+
+    // ---------------- Photosphere & Material Lab: Material Mixer ----------------
+    if (ImGui::CollapsingHeader("Material Mixer", ImGuiTreeNodeFlags_DefaultOpen)) {
+        RenderLabConfig& r = rcfg.render;
+        if (ImGui::Checkbox("Enable two-layer mixer##mix", &r.mixEnabled)) dirty = true;
+        int primId = std::clamp(r.primaryMaterial.presetId, 0, kMaterialPresetCount - 1);
+        if (ImGui::Combo("Primary material##mix", &primId, kMaterialCombo, kMaterialPresetCount)) {
+            r.primaryMaterial = materialPreset(primId);
+            dirty = true;
+        }
+        int secId = std::clamp(r.secondaryMaterial.presetId, 0, kMaterialPresetCount - 1);
+        if (ImGui::Combo("Secondary material##mix", &secId, kMaterialCombo, kMaterialPresetCount)) {
+            r.secondaryMaterial = materialPreset(secId);
+            dirty = true;
+        }
+        ImGui::TextDisabled("Secondary: %s", materialPresetDescription(r.secondaryMaterial.presetId));
+        if (ImGui::SliderFloat("Blend weight (secondary fraction)##mix", &r.blendWeight, 0.0f, 1.0f, "%.2f")) {
+            if (r.blendWeight > 0.0f) r.mixEnabled = true;
+            dirty = true;
+        }
+        if (ImGui::Combo("Blend mode##mix", &r.blendMode, "Uniform\0Height-based\0Slope-based\0Curvature-based\0Procedural noise\0")) dirty = true;
+        if (ImGui::SliderFloat("Blend transition width##mix", &r.blendTransitionWidth, 0.005f, 0.6f, "%.3f")) dirty = true;
+        if (ImGui::SliderFloat("Mask scale##mix", &r.maskScale, 0.2f, 12.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Mask contrast##mix", &r.maskContrast, 0.2f, 4.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Mask threshold##mix", &r.maskThreshold, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("World-height threshold##mix", &r.heightThreshold, -1.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Slope threshold##mix", &r.slopeThreshold, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Noise seed##mix", &r.noiseSeed, 0.0f, 100.0f, "%.1f")) dirty = true;
+        if (ImGui::Button("Reset mixer##mix")) { resetMixerDefaults(r); dirty = true; }
+    }
+
+    // ---------------- Photosphere & Material Lab: Lighting ----------------
+    if (ImGui::CollapsingHeader("Lighting", ImGuiTreeNodeFlags_DefaultOpen)) {
+        RenderLabConfig& r = rcfg.render;
+        if (ImGui::SliderFloat("Key light direction X##light", &r.lightDirection.x, -1.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Key light direction Y##light", &r.lightDirection.y, -1.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Key light direction Z##light", &r.lightDirection.z, -1.0f, 1.0f, "%.2f")) dirty = true;
+        if (colorEdit3Vec("Key light colour##light", r.lightColor)) dirty = true;
+        if (ImGui::SliderFloat("Key light intensity##light", &r.lightIntensity, 0.0f, 8.0f, "%.2f")) dirty = true;
+        if (ImGui::SliderFloat("Shadow contribution##light", &r.shadowStrength, 0.0f, 1.0f, "%.2f")) dirty = true;
+        if (ImGui::Checkbox("Enable shadow rays##light", &r.shadowEnabled)) dirty = true;
+        if (colorEdit3Vec("Ambient colour##light", r.ambientColor)) dirty = true;
+        if (ImGui::SliderFloat("Ambient environment contribution##light", &r.ambientContribution, 0.0f, 2.0f, "%.2f")) dirty = true;
+        if (ImGui::Button("Reset lighting##light")) { resetLightingDefaults(r); dirty = true; }
+    }
+
+    // ---------------- Photosphere & Material Lab: Rendering Quality ----------------
+    if (ImGui::CollapsingHeader("Rendering Quality", ImGuiTreeNodeFlags_DefaultOpen)) {
+        RenderLabConfig& r = rcfg.render;
+        if (ImGui::Checkbox("Material shading enabled##qual", &r.materialsEnabled)) dirty = true;
+        if (ImGui::SliderInt("Material-detail quality##qual", &r.detailQuality, 0, 2, "level %d")) dirty = true;
+        if (ImGui::SliderInt("Reflection quality##qual", &r.reflectionQuality, 0, 2, "level %d")) dirty = true;
+        if (ImGui::SliderInt("Refraction / transmission quality##qual", &r.transmissionQuality, 0, 2, "level %d")) dirty = true;
+        if (ImGui::SliderInt("Maximum secondary-ray steps##qual", &r.maxSecondarySteps, 4, 128)) dirty = true;
+        if (ImGui::Checkbox("Procedural detail enabled##qual", &r.proceduralDetail)) dirty = true;
+        if (ImGui::Checkbox("Reflection enabled##qual", &r.reflectionEnabled)) dirty = true;
+        if (ImGui::Checkbox("Transmission enabled##qual", &r.transmissionEnabled)) dirty = true;
+        ImGui::TextDisabled("Quality 0 = off, 1 = preview/thin, 2 = full bounded path.");
+        const auto& st = rt.stats();
+        ImGui::Text("Reflection rays %u (%u steps) | transmission rays %u (%u steps, %u fallbacks)",
+                    st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks);
+        ImGui::Text("Shadow rays %u (%u steps) | blended pixels %u | material shaded %u",
+                    st.shadowRays, st.shadowSteps, st.blendedPixels, st.materialShaded);
+    }
+
     // ---------------- Compression controls ----------------
     if (ImGui::CollapsingHeader("Compression", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::InputText("Input OBJ", inputBuf, sizeof(inputBuf));
@@ -1276,6 +1434,9 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::Text("Average SDF evaluation time: %.2f us (ray march %.2f ms, %.1f evals/pixel)", st.raymarchMs * 1000.0 / totalEvals, st.raymarchMs, st.avgSteps + 6.0);
             ImGui::Text("Ray-march: %.1f%% hits | avg iterations %.1f | converged %d/%d", st.hitRate * 100.0f, st.avgSteps, st.converged, st.pixels);
             ImGui::Text("Residual accesses/ray: %.2f | octree steps/ray: %.1f", st.avgResidualAccesses, (float)st.octreeSteps / std::max(st.pixels, 1));
+            ImGui::Text("Material lab: refl rays %u (%u steps) | trans rays %u (%u steps, %u fallbacks) | shadows %u (%u steps) | blended %u",
+                        st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks,
+                        st.shadowRays, st.shadowSteps, st.blendedPixels);
             ImGui::Text("GPU pass times: select %.2f ms, activate %.2f ms, march %.2f ms (total %.2f ms)", st.lodSelectMs, st.activateMs, st.raymarchMs, st.totalMs);
             const auto& v = asset.validation;
             ImGui::Text("Surface error: rms %.5f, max %.5f | normal err: %.2f deg | grad dev %.3f", v.surfaceRmsDisp, v.surfaceMaxDisp, v.normalMeanDeg, v.gradMagMeanDev);
@@ -1460,10 +1621,10 @@ void InteractiveEditor::shutdown() {
 int runInteractive(const std::string& assetPath, const std::string& inputPath,
                    const std::string& preset, int autoCloseFrames, const std::string& compareDir,
                    const std::string& compareView, const std::string& compareA, const std::string& compareB,
-                   const std::string& lodMode, int manualLod, float targetPx) {
+                   const std::string& lodMode, int manualLod, float targetPx, const RenderLabConfig& renderInit) {
     InteractiveEditor ed;
     ed.autoCloseFrames = autoCloseFrames;
-    if (!ed.init(assetPath, inputPath, preset, compareDir, compareView, compareA, compareB, lodMode, manualLod, targetPx)) { ed.shutdown(); return 1; }
+    if (!ed.init(assetPath, inputPath, preset, compareDir, compareView, compareA, compareB, lodMode, manualLod, targetPx, renderInit)) { ed.shutdown(); return 1; }
     ed.run();
     ed.shutdown();
     return 0;

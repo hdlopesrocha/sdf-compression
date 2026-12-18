@@ -28,7 +28,7 @@ LIB_OBJ := $(patsubst %.cpp,$(OBJ)/%.o,$(LIB_SRC))
 APP_OBJ := $(patsubst %.cpp,$(OBJ)/%.o,$(APP_SRC))
 
 .PHONY: all app shaders clean test
-all: app
+all: app shaders
 
 app: $(BUILD)/sdfc
 shaders: $(SHADER_SPV)

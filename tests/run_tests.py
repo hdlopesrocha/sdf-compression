@@ -1686,6 +1686,208 @@ def main():
     except Exception as e:
         check(False, "symbol: serialization compatibility and corruption validation", str(e)[:200])
 
+    # ------------------------------------------------------------------ 11g. Photosphere & Material Lab
+    def lab_stats(out):
+        def gv(k):
+            mm = re.search(k + r"=([0-9]+)", out)
+            return int(mm.group(1)) if mm else -1
+        return {"reflRays": gv("reflRays"), "reflSteps": gv("reflSteps"), "transRays": gv("transRays"),
+                "transSteps": gv("transSteps"), "transFallbacks": gv("transFallbacks"), "blended": gv("blended"),
+                "matShaded": gv("matShaded"), "shadowRays": gv("shadowRays"), "shadowSteps": gv("shadowSteps")}
+
+    def lab_render(tag, extra, asset=None, width=160, height=120, lod="4", effort="2"):
+        pth = os.path.join(TMP, f"lab_{tag}.png")
+        aa = asset or base_asset
+        oo, _, _ = run(["render", "--asset", aa, "--out", pth, "--width", str(width), "--height", str(height),
+                        "--lod", "manual", "--manual-lod", lod, "--eval-effort", effort] + extra + shader_arg)
+        im = load_rgb(pth) if os.path.exists(pth) else None
+        return im, oo
+
+    # Environment / procedural sky
+    sky_imgs = {}; sky_ok = True; sky_out = {}
+    for mode, tag in [("photosphere", "photo"), ("deep-space", "deep"), ("gradient", "grad"), ("solid", "solid")]:
+        im, o = lab_render("sky_" + tag, ["--sky", mode, "--target", "0,2.0,0"], effort="1")
+        sky_imgs[mode] = im; sky_out[mode] = o
+        if im is None or im.shape[:2] != (120, 160) or not np.isfinite(im).all() or im.std() < 0.1 or "0.0% hits" not in o:
+            sky_ok = False
+    check(sky_ok and "material=neutral" in sky_out["photosphere"] and "sky=deep-space" in sky_out["deep-space"],
+          "environment: miss-only headless renders produce valid photosphere, deep-space, gradient and solid skies",
+          f"means photo={sky_imgs['photosphere'].mean():.1f}, deep={sky_imgs['deep-space'].mean():.1f}, grad={sky_imgs['gradient'].mean():.1f}, solid={sky_imgs['solid'].mean():.1f}")
+    d_pd = float(np.abs(sky_imgs["photosphere"] - sky_imgs["deep-space"]).mean())
+    d_dg = float(np.abs(sky_imgs["deep-space"] - sky_imgs["gradient"]).mean())
+    d_gs = float(np.abs(sky_imgs["gradient"] - sky_imgs["solid"]).mean())
+    solid_spatial_std = float(sky_imgs["solid"].mean(axis=2).std())
+    photo_spatial_std = float(sky_imgs["photosphere"].mean(axis=2).std())
+    check(solid_spatial_std < 1.0 and photo_spatial_std > solid_spatial_std + 10.0
+          and d_pd > 2.0 and d_dg > 2.0 and d_gs > 1.0,
+          "environment: selected procedural sky is visible on miss rays (photosphere/deep-space/gradient/solid differ)",
+          f"diff photo-deep={d_pd:.2f}, deep-grad={d_dg:.2f}, grad-solid={d_gs:.2f}, solid spatial std={solid_spatial_std:.2f}")
+    noenv_im, noenv_o = lab_render("sky_noenv", ["--no-environment", "--target", "0,2.0,0"], effort="1")
+    check(noenv_im is not None and float(np.abs(noenv_im - sky_imgs["photosphere"]).mean()) > 3.0 and "sky=photosphere" in noenv_o,
+          "environment: disabling the procedural environment changes background to safe legacy fallback",
+          f"diff={float(np.abs(noenv_im - sky_imgs['photosphere']).mean()):.2f}")
+    det_a, det_oa = lab_render("det_a", ["--sky", "photosphere"])
+    det_b, det_ob = lab_render("det_b", ["--sky", "photosphere"])
+    check(det_a is not None and det_b is not None and np.array_equal(det_a, det_b),
+          "environment: procedural sky and photosphere are deterministic across repeated renders")
+    sky_dark, _ = lab_render("ctrl_dark", ["--sky", "photosphere", "--target", "0,2.0,0", "--photosphere-intensity", "0.2"], effort="1")
+    sky_bright, _ = lab_render("ctrl_bright", ["--sky", "photosphere", "--target", "0,2.0,0", "--photosphere-intensity", "1.8"], effort="1")
+    sky_small, _ = lab_render("ctrl_rsmall", ["--sky", "photosphere", "--target", "0,2.0,0", "--star-radius", "0.04"], effort="1")
+    sky_big, _ = lab_render("ctrl_rbig", ["--sky", "photosphere", "--target", "0,2.0,0", "--star-radius", "0.34"], effort="1")
+    sky_nocor, _ = lab_render("ctrl_nocor", ["--sky", "photosphere", "--target", "0,2.0,0", "--corona-intensity", "0.0"], effort="1")
+    sky_cor, _ = lab_render("ctrl_cor", ["--sky", "photosphere", "--target", "0,2.0,0", "--corona-intensity", "2.0"], effort="1")
+    sky_noneb, _ = lab_render("ctrl_noneb", ["--sky", "deep-space", "--target", "0,2.0,0", "--nebula-intensity", "0.0"], effort="1")
+    sky_neb, _ = lab_render("ctrl_neb", ["--sky", "deep-space", "--target", "0,2.0,0", "--nebula-intensity", "2.0"], effort="1")
+    sky_exp0, _ = lab_render("ctrl_exp0", ["--sky", "photosphere", "--target", "0,2.0,0", "--exposure", "0.5"], effort="1")
+    sky_exp1, _ = lab_render("ctrl_exp1", ["--sky", "photosphere", "--target", "0,2.0,0", "--exposure", "1.8"], effort="1")
+    d_int = float(np.abs(sky_dark - sky_bright).mean()); d_rad = float(np.abs(sky_small - sky_big).mean())
+    d_cor = float(np.abs(sky_nocor - sky_cor).mean()); d_neb = float(np.abs(sky_noneb - sky_neb).mean())
+    d_exp = float(np.abs(sky_exp0 - sky_exp1).mean())
+    check(d_int > 1.5 and d_rad > 1.0 and d_cor > 0.15 and d_neb > 0.3 and d_exp > 2.0,
+          "environment: photosphere, corona, nebula and exposure controls produce measurable image changes",
+          f"int={d_int:.2f}, radius={d_rad:.2f}, corona={d_cor:.2f}, nebula={d_neb:.2f}, exposure={d_exp:.2f}")
+
+    # Material library
+    material_names = ["neutral", "glass", "water", "stone", "earth", "sand", "mud", "metal", "wood", "ceramic", "ice", "snow", "grass"]
+    asset_bytes_before = open(base_asset, "rb").read()
+    import hashlib
+    asset_hash_before = hashlib.sha256(asset_bytes_before).hexdigest()
+    mat_imgs = {}; mat_outs = {}; mat_ok = True
+    for m in material_names:
+        im, o = lab_render("mat_" + m, ["--material", m])
+        mat_imgs[m] = im; mat_outs[m] = o
+        if im is None or not np.isfinite(im).all() or im.std() < 4.0 or f"material={m}" not in o:
+            mat_ok = False
+    check(mat_ok and len(mat_imgs) == 13,
+          "materials: all 13 presets render without runtime failure and produce finite non-trivial images",
+          f"13 presets, neutral std={mat_imgs['neutral'].std():.1f}, grass std={mat_imgs['grass'].std():.1f}")
+    pair_diffs = []
+    for i in range(len(material_names)):
+        for j in range(i + 1, len(material_names)):
+            pair_diffs.append(float(np.abs(mat_imgs[material_names[i]] - mat_imgs[material_names[j]]).mean()))
+    min_pair = min(pair_diffs)
+    check(min_pair > 0.25 and float(np.abs(mat_imgs["glass"] - mat_imgs["water"]).mean()) > 1.0
+          and float(np.abs(mat_imgs["neutral"] - mat_imgs["stone"]).mean()) > 1.0,
+          "materials: different presets produce visibly different images for the same compressed asset",
+          f"min pairwise diff={min_pair:.2f}, median={float(np.median(pair_diffs)):.2f}, glass-water={float(np.abs(mat_imgs['glass'] - mat_imgs['water']).mean()):.2f}")
+    # Queries and validation must not depend on render-only settings; asset itself must be untouched.
+    qbase, _, _ = run(["query", base_asset, "--manual-lod", "4", "--points", qpts] + shader_arg)
+    qglass, _, _ = run(["query", base_asset, "--manual-lod", "4", "--points", qpts, "--material", "glass",
+                        "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "noise",
+                        "--sky", "deep-space", "--reflection-quality", "0", "--transmission-quality", "0"] + shader_arg)
+    qvals_base = re.findall(r"sdf=([-0-9.eE+]+)", qbase); qvals_glass = re.findall(r"sdf=([-0-9.eE+]+)", qglass)
+    asset_hash_after = hashlib.sha256(open(base_asset, "rb").read()).hexdigest()
+    check(len(qvals_base) == len(qvals_glass) and len(qvals_base) > 0 and qvals_base == qvals_glass
+          and asset_hash_before == asset_hash_after,
+          "materials: changing material/environment settings does not alter SDF queries or recompress/modify the asset",
+          f"queries={len(qvals_base)}, asset sha256 unchanged={asset_hash_before == asset_hash_after}")
+    custom_im, custom_o = lab_render("mat_custom", ["--material", "neutral", "--material-roughness", "0.05", "--material-metallic", "1.0",
+                                                   "--material-albedo", "0.85,0.22,0.12", "--material-detail-intensity", "1.0",
+                                                   "--material-detail-strength", "0.6", "--material-clearcoat", "0.8"])
+    emit_im, _ = lab_render("mat_emit", ["--material", "wood", "--material-emission", "2.0", "--material-emission-color", "0.1,0.8,1.0"])
+    d_custom = float(np.abs(custom_im - mat_imgs["neutral"]).mean())
+    d_emit = float(np.abs(emit_im - mat_imgs["wood"]).mean())
+    check(custom_im is not None and emit_im is not None and d_custom > 1.0 and d_emit > 1.0,
+          "materials: custom physical/detail parameters and emission edit output without preset reset",
+          f"custom diff={d_custom:.2f}, emission diff={d_emit:.2f}")
+
+    # Transmission / glass / water / ice
+    g_full, g_full_o = lab_render("glass_full", ["--material", "glass"])
+    g_norefl, g_norefl_o = lab_render("glass_norefl", ["--material", "glass", "--no-reflection"])
+    g_notrans, g_notrans_o = lab_render("glass_notrans", ["--material", "glass", "--no-transmission"])
+    g_rq1, g_rq1_o = lab_render("glass_rq1", ["--material", "glass", "--reflection-quality", "1"])
+    g_tq1, g_tq1_o = lab_render("glass_tq1", ["--material", "glass", "--transmission-quality", "1"])
+    sg_full = lab_stats(g_full_o); sg_nr = lab_stats(g_norefl_o); sg_nt = lab_stats(g_notrans_o)
+    sg_rq1 = lab_stats(g_rq1_o); sg_tq1 = lab_stats(g_tq1_o)
+    d_gnr = float(np.abs(g_full - g_norefl).mean()); d_gnt = float(np.abs(g_full - g_notrans).mean())
+    d_grq = float(np.abs(g_full - g_rq1).mean()); d_gtq = float(np.abs(g_full - g_tq1).mean())
+    check(np.isfinite(g_full).all() and g_full.std() > 4.0 and sg_full["reflRays"] > 0 and sg_full["transRays"] > 0
+          and sg_full["transSteps"] > 0 and sg_nr["reflRays"] == 0 and sg_nt["transRays"] == 0
+          and d_gnr > 0.1 and d_gnt > 1.0 and d_grq > 0.1 and d_gtq > 1.0,
+          "transmission: glass renders Fresnel reflection and refraction/absorption; reflection and transmission controls independently change output",
+          f"stats refl={sg_full['reflRays']}/{sg_full['reflSteps']} trans={sg_full['transRays']}/{sg_full['transSteps']}; diffs noRefl={d_gnr:.2f}, noTrans={d_gnt:.2f}, reflQ1={d_grq:.2f}, transQ1={d_gtq:.2f}")
+    w_full, w_full_o = lab_render("water_full", ["--material", "water"])
+    w_abs, _ = lab_render("water_abs", ["--material", "water", "--material-absorption-strength", "2.6"])
+    w_ior, _ = lab_render("water_ior", ["--material", "water", "--material-ior", "1.65"])
+    d_gw = float(np.abs(g_full - w_full).mean()); d_wabs = float(np.abs(w_full - w_abs).mean()); d_wior = float(np.abs(w_full - w_ior).mean())
+    sw_full = lab_stats(w_full_o)
+    check(np.isfinite(w_full).all() and sw_full["transRays"] > 0 and d_gw > 0.5 and d_wior > 0.5 and d_wabs > 0.05,
+          "transmission: water uses its own IOR/absorption/Fresnel response (distinct from glass; IOR and absorption edits change output)",
+          f"glass-water={d_gw:.2f}, water IOR edit={d_wior:.2f}, absorption edit={d_wabs:.2f}")
+    g_bounded, g_bounded_o = lab_render("glass_steps4", ["--material", "glass", "--max-secondary-steps", "4"])
+    sg_b = lab_stats(g_bounded_o)
+    d_gb = float(np.abs(g_full - g_bounded).mean())
+    check(np.isfinite(g_bounded).all() and sg_b["transRays"] > 0 and sg_b["transSteps"] >= 0
+          and sg_b["transSteps"] <= 4 * max(sg_b["transRays"], 1) + 4 and sg_b["reflRays"] == 0
+          and sg_b["transFallbacks"] > 0 and d_gb > 1.0,
+          "transmission: refraction paths terminate within the configured secondary-ray step limit and fall back gracefully",
+          f"maxSteps=4: transRays={sg_b['transRays']}, transSteps={sg_b['transSteps']}, fallbacks={sg_b['transFallbacks']}, reflRays={sg_b['reflRays']}")
+    tir_im, tir_o = lab_render("glass_tir", ["--material", "glass", "--material-ior", "2.4", "--material-transmission", "1.0",
+                                            "--material-roughness", "0.02", "--material-absorption-color", "0.5,0.8,1.0"])
+    st_tir = lab_stats(tir_o)
+    open_asset = os.path.join(alg_dir, "analytical.sdfc")
+    if not os.path.exists(open_asset): open_asset = base_asset
+    open_im, open_o = lab_render("glass_open", ["--material", "glass", "--transmission-quality", "2"], asset=open_asset)
+    check(tir_im is not None and open_im is not None and np.isfinite(tir_im).all() and np.isfinite(open_im).all()
+          and tir_im.std() > 4.0 and st_tir["transRays"] > 0 and "transFallbacks=" in open_o,
+          "transmission: high-IOR total-internal-reflection path and open/inexact field exit failure fall back safely without NaN/Inf",
+          f"TIR case transRays={st_tir['transRays']}, open fallbacks={lab_stats(open_o)['transFallbacks']}")
+    # No NaN/Inf across all transmissive/opaque renders
+    finite_ok = all(np.isfinite(mat_imgs[m]).all() for m in material_names) and np.isfinite(g_full).all() and np.isfinite(w_full).all()
+    check(finite_ok and "shadowRays=" in g_full_o and "matShaded=" in g_full_o,
+          "materials: all rendered outputs are finite (no NaN/Inf) and runtime reports material/secondary-ray counters")
+
+    # Material mixer
+    m_prim = mat_imgs["stone"]; m_sec = mat_imgs["sand"]
+    m_u0, m_u0o = lab_render("mix_u0", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.0", "--material-blend-mode", "uniform"])
+    m_u5, m_u5o = lab_render("mix_u5", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "uniform"])
+    m_u1, m_u1o = lab_render("mix_u1", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "1.0", "--material-blend-mode", "uniform"])
+    su5 = lab_stats(m_u5o)
+    d_u5_p = float(np.abs(m_u5 - m_prim).mean()); d_u5_s = float(np.abs(m_u5 - m_sec).mean())
+    check(np.array_equal(m_u0, m_prim) and np.array_equal(m_u1, m_sec) and d_u5_p > 0.5 and d_u5_s > 0.5
+          and su5["blended"] > 0 and np.isfinite(m_u5).all(),
+          "mixer: uniform blending reproduces primary at weight 0, secondary at weight 1, and a distinct blend at 0.5",
+          f"w0 exact={np.array_equal(m_u0, m_prim)}, w1 exact={np.array_equal(m_u1, m_sec)}, w0.5 diffs={d_u5_p:.2f}/{d_u5_s:.2f}")
+    m_hlow, m_hlowo = lab_render("mix_hlow", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "height", "--material-height-threshold", "-0.5"])
+    m_hhigh, m_hhigho = lab_render("mix_hhigh", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "height", "--material-height-threshold", "0.5"])
+    m_slow, m_slowo = lab_render("mix_slow", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "slope", "--material-slope-threshold", "0.2"])
+    m_shigh, m_shigho = lab_render("mix_shigh", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "slope", "--material-slope-threshold", "0.8"])
+    m_curv, m_curvo = lab_render("mix_curv", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "curvature"])
+    d_h = float(np.abs(m_hlow - m_hhigh).mean()); d_sl = float(np.abs(m_slow - m_shigh).mean())
+    d_curv = float(np.abs(m_curv - m_prim).mean())
+    check(d_h > 0.25 and d_sl > 0.15 and d_curv > 0.15 and lab_stats(m_curvo)["blended"] > 0
+          and np.isfinite(m_curv).all() and "material=stone" in m_hhigho and "material=stone" in m_slowo,
+          "mixer: height, slope and curvature masks change material assignment and respond to thresholds",
+          f"height diff={d_h:.2f}, slope diff={d_sl:.2f}, curvature vs primary={d_curv:.2f}")
+    m_n1, m_n1o = lab_render("mix_noise1", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "noise", "--material-noise-seed", "1"])
+    m_n1b, _ = lab_render("mix_noise1b", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "noise", "--material-noise-seed", "1"])
+    m_n2, _ = lab_render("mix_noise42", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "noise", "--material-noise-seed", "42"])
+    m_narrow, _ = lab_render("mix_narrow", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "noise", "--material-noise-seed", "1", "--material-transition", "0.04"])
+    m_wide, _ = lab_render("mix_wide", ["--material", "stone", "--material-secondary", "sand", "--material-blend", "0.5", "--material-blend-mode", "noise", "--material-noise-seed", "1", "--material-transition", "0.35"])
+    d_seed = float(np.abs(m_n1 - m_n2).mean()); d_width = float(np.abs(m_narrow - m_wide).mean())
+    check(np.array_equal(m_n1, m_n1b) and d_seed > 0.2 and d_width > 0.1 and np.isfinite(m_n1).all(),
+          "mixer: procedural-noise blend is deterministic, seed-dependent and uses a smooth adjustable transition width",
+          f"deterministic={np.array_equal(m_n1, m_n1b)}, seed diff={d_seed:.2f}, transition-width diff={d_width:.2f}")
+
+    # Regression: debug views retain diagnostic meaning and LOD selection is unchanged by render settings.
+    dbg_plain, _ = lab_render("dbg_plain", ["--debug", "4"], width=128, height=96, effort="1")
+    dbg_lab, _ = lab_render("dbg_lab", ["--debug", "4", "--material", "glass", "--material-secondary", "sand",
+                                       "--material-blend", "0.5", "--material-blend-mode", "noise", "--sky", "deep-space"], width=128, height=96, effort="1")
+    check(dbg_plain is not None and dbg_lab is not None and np.array_equal(dbg_plain, dbg_lab),
+          "regression: debug visualization modes ignore material/environment settings and preserve their diagnostic colours")
+    def lod_signature(extra):
+        pth = os.path.join(TMP, "lab_lod.png")
+        oo, _, _ = run(["render", "--asset", base_asset, "--out", pth, "--width", "160", "--height", "120",
+                        "--lod", "auto", "--target-px", "1.0", "--settle", "2", "--eval-effort", "1"] + extra + shader_arg)
+        mm = re.search(r"selectedLOD avg=([0-9.]+) range=(\d+)\.\.(\d+)", oo)
+        return mm.groups() if mm else None
+    ls_a = lod_signature(["--material", "glass", "--sky", "deep-space"])
+    ls_b = lod_signature(["--material", "neutral", "--sky", "gradient", "--no-material-detail"])
+    check(ls_a is not None and ls_a == ls_b,
+          "regression: geometric LOD selection is identical for different materials and environments", f"A={ls_a}, B={ls_b}")
+    check("Traceback" not in g_full_o and "nan" not in g_full_o.lower() and "error" not in noenv_o.lower(),
+          "regression: render output reports no runtime errors or invalid values")
+
     # ------------------------------------------------------------------ 12. Interactive editor smoke test
     if os.environ.get("DISPLAY"):
         try:
@@ -1696,6 +1898,16 @@ def main():
                                       "--compare-a", "hybrid", "--compare-b", "wavelet", "--frames", "4"] + shader_arg, timeout=60)
                 check(vrc3 == 0 and vout3.count("Runtime loaded asset") >= 2,
                       "interactive editor real-time comparison loads and renders two algorithms side-by-side")
+                vout4, vrc4, _ = run(["view", "--asset", base_asset, "--frames", "3", "--material", "glass",
+                                      "--material-secondary", "sand", "--material-blend", "0.4",
+                                      "--material-blend-mode", "noise", "--sky", "photosphere"] + shader_arg, timeout=40)
+                check(vrc4 == 0 and "Runtime loaded asset" in vout4,
+                      "interactive editor accepts initial material mixer and photosphere settings from CLI")
+                vout5, vrc5, _ = run(["view", "--compare-dir", alg_dir, "--compare-view", "split",
+                                      "--compare-a", "hybrid", "--compare-b", "wavelet", "--frames", "4",
+                                      "--material", "glass", "--sky", "deep-space"] + shader_arg, timeout=60)
+                check(vrc5 == 0 and vout5.count("Runtime loaded asset") >= 2,
+                      "interactive editor A/B comparison shares material and environment settings across both runtimes")
         except Exception as e:
             check(False, "interactive editor smoke test", str(e)[:200])
     else:

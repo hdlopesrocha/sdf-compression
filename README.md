@@ -11,8 +11,10 @@ results is provided in [`docs/report/technical_report.pdf`](docs/report/technica
 report for the recursive representation is in
 [`docs/report/recursive_design_report.pdf`](docs/report/recursive_design_report.pdf), the
 self-optimizing report in [`docs/report/self_optimizing_sdf.pdf`](docs/report/self_optimizing_sdf.pdf),
-and the JPEG-inspired symbol-dictionary design report in
-[`docs/report/sdf_symbol_dictionary_design.pdf`](docs/report/sdf_symbol_dictionary_design.pdf).
+the JPEG-inspired symbol-dictionary design report in
+[`docs/report/sdf_symbol_dictionary_design.pdf`](docs/report/sdf_symbol_dictionary_design.pdf), and the
+Photosphere & Material Lab implementation report in
+[`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
 
 LOD is built into the compressed representation:
 
@@ -71,6 +73,15 @@ The build is self-contained; third-party ImGui sources are vendored under `third
     --width 800 --height 600 --debug 1 --lod auto --target-px 1.0 --eval-effort 2
 ./build/sdfc render --asset rabbit.sdfc --out lod4.png \
     --debug 5 --lod manual --manual-lod 4 --eval-effort 1   # LOD colour map
+
+# 4b) Photosphere & Material Lab (render-only; no asset rebuild/recompression)
+./build/sdfc render --asset rabbit.sdfc --out rabbit_glass.png \
+    --material glass --sky photosphere --width 1280 --height 720
+./build/sdfc render --asset rabbit.sdfc --out rabbit_water.png \
+    --material water --sky photosphere --eval-effort 3
+./build/sdfc render --asset rabbit.sdfc --out rabbit_mixed.png \
+    --material stone --material-secondary sand --material-blend 0.4 \
+    --material-blend-mode noise --sky photosphere
 
 # 5) Runtime selftest (manual LOD, overrides, hysteresis, transitions, eval LOD, roundtrip)
 ./build/sdfc selftest rabbit.sdfc
@@ -240,6 +251,40 @@ public-domain figures, and plots.
   keeps v1.1–v1.3 assets loadable; raw or zlib-compressed on-disk payloads are supported while runtime
   words remain random-access.
 
+## Photosphere & Material Lab (render-only)
+
+The normal viewport now renders in front of a procedural cosmic environment and supports a live
+material laboratory without modifying compressed geometry or `.sdfc` assets:
+
+* **Procedural environment:** deep-space gradients, deterministic multi-layer stars, domain-warped
+  fBm nebula, dust lanes, and a luminous photosphere with limb darkening, convection/granulation,
+  warm colour variation, multi-scale corona and limb prominences. Background modes: Photosphere,
+  Deep Space, Simple Gradient, Solid Background. `evaluateSky()` is reused by primary misses,
+  reflection misses, transmission lookups and environment specular contribution.
+* **13 material presets:** Neutral, Glass, Water, Stone, Earth/Soil, Sand, Mud, Metal, Wood, Ceramic,
+  Ice, Snow and Grass/Vegetation. Each is a physically based metallic/dielectric material (GGX +
+  Smith + Schlick, clearcoat, anisotropy, subsurface, emission) with its own 3D world-space
+  procedural pattern (no UVs, tangents, textures or extra SDF evaluations). All parameters remain
+  editable; the geometric SDF normal is kept separate from the perturbed shading normal.
+* **Transmission:** Glass, Water and Ice use Fresnel reflection/transmission, Snell refraction,
+  bounded interior traversal to the exit surface, oriented exit normals, total-internal-reflection
+  handling, Beer–Lambert coloured absorption and thin-surface fallback for failed exits/step limits.
+  Reflection/transmission quality and maximum secondary-ray steps are independently configurable.
+* **Material Mixer:** primary + secondary layers with Uniform, Height, Slope, Curvature and
+  Procedural-noise masks, smooth transition width, blend weight, mask scale/contrast/threshold,
+  world-height threshold, slope threshold and noise seed.
+* **GPU integration:** one persistent 528-byte `RenderSettingsGpu` buffer at descriptor binding 14
+  (verified by `static_assert` against the GLSL layout), refreshed on all descriptor update paths and
+  shared by A/B comparison runtimes. `RuntimeParams` (656 bytes) and the `.sdfc` format are unchanged.
+* **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
+  Quality panels in the existing ImGui sidebar, with reset buttons and live secondary-ray counters.
+* **Tests and measurements:** `make test` reports **176 passed, 0 failed**; full details, CLI flags,
+  screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
+  and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
+  On the reference GPU at 640×480/finest LOD/effort 2, neutral+photosphere takes 13.97 ms, stone
+  20.08 ms, two-layer mixing 22.20 ms, glass 43.32 ms and water 42.63 ms; glass with reflection or
+  transmission disabled takes 39.87 ms / 24.12 ms respectively.
+
 ## Runtime evaluator
 
 * Compute shader `lod_select.comp`: screen-space error
@@ -250,10 +295,13 @@ public-domain figures, and plots.
 * Compute shader `lod_activate.comp`: per-node residual activation weights (progressive activation
   for transitions, uniform per node).
 * Compute shader `raymarch.comp`: sphere tracing with expression graph, octree traversal,
-  weighted residual composition, recursive FLDD model tree traversal with smooth blending,
-  evaluation term/precision budget, near-hit full evaluation/finer fallback, normals, shadow and
-  reflection rays using their own operation configs, picking buffer, runtime counters and 35 debug
-  visualization modes.
+  weighted residual composition, recursive/self-optimizing/symbol FLDD model traversal with smooth
+  blending, evaluation term/precision budget, near-hit full evaluation/finer fallback, geometric
+  tetrahedral normals, render-only Photosphere & Material Lab shading (procedural sky, PBR materials,
+  bounded reflection/transmission, mixer; binding 14), picking buffer, runtime counters (including
+  reflection/transmission/shadow rays, steps, fallbacks, blended/material-shaded pixels) and 35 debug
+  visualization modes. Material/environment settings apply only to normal mode 1; debug modes
+  preserve their diagnostic colours/backgrounds.
 * `field_query.comp` / `GpuRuntime::evaluateQueries`: arbitrary SDF / inside-outside queries using
   the collision or physics evaluation configs.
 
@@ -321,6 +369,17 @@ error · 35 active refinement level.
   the current input and compare them live. Both runtimes render every frame in split/wipe mode with
   synchronized camera and runtime settings.
 * Viewport camera drag-orbit, wheel zoom, render scale and continuous-render toggle.
+* **Photosphere & Material Lab panels:** Environment / Photosphere (background modes, nebula, dust,
+  stars, photosphere direction/radius/intensity/tint/limb/granulation/contrast, corona/prominence,
+  exposure/tone mapping/background intensity/environment brightness, reset); Material Library
+  (edit primary/secondary layer, 13 presets, all physical/procedural/transmission/emission/clearcoat/
+  anisotropy/subsurface parameters, reset-to-preset); Material Mixer (primary/secondary, blend weight,
+  Uniform/Height/Slope/Curvature/Noise, transition width, mask scale/contrast/threshold, height/slope
+  thresholds, noise seed, reset); Lighting (key direction/colour/intensity, shadow strength/enable,
+  ambient colour/environment contribution, reset); Rendering Quality (detail/reflection/transmission
+  quality 0–2, maximum secondary-ray steps, material/detail/reflection/transmission toggles, live
+  counters). All edits mark the viewport dirty and re-render immediately without recompression, and
+  apply to both A/B comparison runtimes. `sdfc view` accepts initial lab flags too.
 
 ## Notes and limitations
 
@@ -347,7 +406,15 @@ error · 35 active refinement level.
 * Topology validation uses a sampled 48³ occupancy grid with GPU connected-component labelling
   (144 iterations); component counts on very thin features can depend on that sampling resolution.
 * The interactive editor renders `rabbit.obj`-scale assets at interactive rates on the test GPU
-  (RADV) with primary rays only; enabling shadows/reflections (sampling effort ≥2/3) is slower.
+  (RADV). Normal mode 1 now includes the procedural environment/material lab; sampling effort 1 is
+  a primary-only preview (no shadows/traced reflections), effort 2 (default) enables shadows,
+  environment specular and traced reflections for smooth/metallic/transmissive materials, and effort
+  3 adds full reflection tracing and transmitted behind-surface tracing. Opaque materials avoid
+  transmission; glass/water cost ~3× opaque neutral at effort 2. Transmission quality 2 assumes a
+  reasonably closed field; open/failed exits fall back to the bounded thin approximation, TIR is
+  capped at two internal bounces, and secondary reflection/transmission hits use raw material
+  parameters without full procedural detail/mixing. See `docs/PHOTOSPHERE_MATERIAL_LAB.md` for
+  measured performance and limitations.
 * Symmetry folding is applied automatically for axis-aligned mirror planes through the domain
   centre when the reference field correlation error is below `symmetryThreshold`. Rotational and
   translation repetition are detected and reported; the compact folded storage path is implemented

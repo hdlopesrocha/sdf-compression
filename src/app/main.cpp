@@ -95,6 +95,150 @@ void configureRuntimeFromArgs(RuntimeConfig& rc, const Args& a) {
     }
 }
 
+bool parseVec3Text(const std::string& s, Vec3& out) {
+    float x = 0, y = 0, z = 0;
+    if (std::sscanf(s.c_str(), "%f,%f,%f", &x, &y, &z) != 3) return false;
+    out = {x, y, z};
+    return true;
+}
+
+bool applyRenderArgs(RenderLabConfig& r, const Args& a, std::string& err) {
+    // Material presets first, then parameter overrides.
+    if (a.has("material")) {
+        int id = 0;
+        if (!parseMaterialPreset(a.get("material"), id)) {
+            err = "unknown material '" + a.get("material") + "' (expected one of: neutral, glass, water, stone, earth, sand, mud, metal, wood, ceramic, ice, snow, grass/vegetation)";
+            return false;
+        }
+        r.primaryMaterial = materialPreset(id);
+    }
+    if (a.has("material-secondary")) {
+        int id = 0;
+        if (!parseMaterialPreset(a.get("material-secondary"), id)) {
+            err = "unknown secondary material '" + a.get("material-secondary") + "'";
+            return false;
+        }
+        r.secondaryMaterial = materialPreset(id);
+    }
+    if (a.has("sky") || a.has("background-mode")) {
+        std::string v = a.has("sky") ? a.get("sky") : a.get("background-mode");
+        int mode = 0;
+        if (!parseBackgroundMode(v, mode)) {
+            err = "unknown sky/background mode '" + v + "' (expected photosphere, deep-space, gradient or solid)";
+            return false;
+        }
+        r.backgroundMode = mode;
+    }
+    if (a.has("material-blend-mode")) {
+        int m = 0;
+        if (!parseBlendMode(a.get("material-blend-mode"), m)) {
+            err = "unknown material blend mode '" + a.get("material-blend-mode") + "' (expected uniform, height, slope, curvature or noise)";
+            return false;
+        }
+        r.blendMode = m;
+    }
+    if (a.has("tone-map")) {
+        int m = 0;
+        if (!parseToneMapMode(a.get("tone-map"), m)) {
+            err = "unknown tone-mapping mode '" + a.get("tone-map") + "' (expected aces, reinhard or filmic)";
+            return false;
+        }
+        r.toneMapMode = m;
+    }
+    if (a.has("no-environment")) r.environmentEnabled = false;
+    if (a.has("environment")) r.environmentEnabled = true;
+    if (a.has("no-photosphere")) r.photosphereEnabled = false;
+    if (a.has("photosphere")) r.photosphereEnabled = true;
+    if (a.has("no-materials")) r.materialsEnabled = false;
+    if (a.has("materials")) r.materialsEnabled = true;
+    if (a.has("no-material-detail")) r.proceduralDetail = false;
+    if (a.has("no-transmission")) r.transmissionEnabled = false;
+    if (a.has("no-reflection")) r.reflectionEnabled = false;
+    if (a.has("no-shadows")) r.shadowEnabled = false;
+    if (a.has("no-material-mixer")) r.mixEnabled = false;
+    if (a.has("material-blend") || a.has("material-blend-weight")) {
+        r.blendWeight = a.has("material-blend") ? a.getf("material-blend", r.blendWeight) : a.getf("material-blend-weight", r.blendWeight);
+        r.mixEnabled = r.blendWeight > 0.0f;
+    }
+    if (a.has("material-blend-enabled")) r.mixEnabled = true;
+    if (a.has("material-transition")) r.blendTransitionWidth = a.getf("material-transition", r.blendTransitionWidth);
+    if (a.has("material-mask-scale")) r.maskScale = a.getf("material-mask-scale", r.maskScale);
+    if (a.has("material-mask-contrast")) r.maskContrast = a.getf("material-mask-contrast", r.maskContrast);
+    if (a.has("material-mask-threshold")) r.maskThreshold = a.getf("material-mask-threshold", r.maskThreshold);
+    if (a.has("material-height-threshold")) r.heightThreshold = a.getf("material-height-threshold", r.heightThreshold);
+    if (a.has("material-slope-threshold")) r.slopeThreshold = a.getf("material-slope-threshold", r.slopeThreshold);
+    if (a.has("material-noise-seed")) r.noiseSeed = a.getf("material-noise-seed", r.noiseSeed);
+
+    // Primary material parameter overrides.
+    if (a.has("material-albedo") && !parseVec3Text(a.get("material-albedo"), r.primaryMaterial.albedo)) { err = "--material-albedo expects r,g,b"; return false; }
+    if (a.has("material-roughness")) r.primaryMaterial.roughness = a.getf("material-roughness", r.primaryMaterial.roughness);
+    if (a.has("material-metallic")) r.primaryMaterial.metallic = a.getf("material-metallic", r.primaryMaterial.metallic);
+    if (a.has("material-specular")) r.primaryMaterial.specular = a.getf("material-specular", r.primaryMaterial.specular);
+    if (a.has("material-ior")) r.primaryMaterial.ior = a.getf("material-ior", r.primaryMaterial.ior);
+    if (a.has("material-transmission")) r.primaryMaterial.transmission = a.getf("material-transmission", r.primaryMaterial.transmission);
+    if (a.has("material-absorption-color") && !parseVec3Text(a.get("material-absorption-color"), r.primaryMaterial.absorptionColor)) { err = "--material-absorption-color expects r,g,b"; return false; }
+    if (a.has("material-absorption-strength")) r.primaryMaterial.absorptionStrength = a.getf("material-absorption-strength", r.primaryMaterial.absorptionStrength);
+    if (a.has("material-detail-strength")) r.primaryMaterial.normalDetailStrength = a.getf("material-detail-strength", r.primaryMaterial.normalDetailStrength);
+    if (a.has("material-detail-scale")) r.primaryMaterial.detailScale = a.getf("material-detail-scale", r.primaryMaterial.detailScale);
+    if (a.has("material-detail-intensity")) r.primaryMaterial.detailIntensity = a.getf("material-detail-intensity", r.primaryMaterial.detailIntensity);
+    if (a.has("material-emission")) r.primaryMaterial.emission = a.getf("material-emission", r.primaryMaterial.emission);
+    if (a.has("material-emission-color") && !parseVec3Text(a.get("material-emission-color"), r.primaryMaterial.emissionColor)) { err = "--material-emission-color expects r,g,b"; return false; }
+    if (a.has("material-clearcoat")) r.primaryMaterial.clearcoat = a.getf("material-clearcoat", r.primaryMaterial.clearcoat);
+    if (a.has("material-clearcoat-roughness")) r.primaryMaterial.clearcoatRoughness = a.getf("material-clearcoat-roughness", r.primaryMaterial.clearcoatRoughness);
+    if (a.has("material-anisotropy")) r.primaryMaterial.anisotropy = a.getf("material-anisotropy", r.primaryMaterial.anisotropy);
+    if (a.has("material-subsurface")) r.primaryMaterial.subsurface = a.getf("material-subsurface", r.primaryMaterial.subsurface);
+
+    // Environment / photosphere parameters.
+    if (a.has("nebula-intensity")) r.nebulaIntensity = a.getf("nebula-intensity", r.nebulaIntensity);
+    if (a.has("nebula-scale")) r.nebulaScale = a.getf("nebula-scale", r.nebulaScale);
+    if (a.has("nebula-contrast")) r.nebulaContrast = a.getf("nebula-contrast", r.nebulaContrast);
+    if (a.has("nebula-color") && !parseVec3Text(a.get("nebula-color"), r.nebulaColorA)) { err = "--nebula-color expects r,g,b"; return false; }
+    if (a.has("nebula-color2") && !parseVec3Text(a.get("nebula-color2"), r.nebulaColorB)) { err = "--nebula-color2 expects r,g,b"; return false; }
+    if (a.has("dust-density")) r.dustDensity = a.getf("dust-density", r.dustDensity);
+    if (a.has("star-density")) r.starDensity = a.getf("star-density", r.starDensity);
+    if (a.has("star-brightness")) r.starBrightness = a.getf("star-brightness", r.starBrightness);
+    if (a.has("star-size-variation")) r.starSizeVariation = a.getf("star-size-variation", r.starSizeVariation);
+    if (a.has("solid-color") && !parseVec3Text(a.get("solid-color"), r.solidColor)) { err = "--solid-color expects r,g,b"; return false; }
+    if (a.has("photosphere-intensity")) r.photosphereIntensity = a.getf("photosphere-intensity", r.photosphereIntensity);
+    if (a.has("star-direction")) {
+        Vec3 sd;
+        if (!parseVec3Text(a.get("star-direction"), sd)) { err = "--star-direction expects x,y,z"; return false; }
+        r.starDirection = sd;
+    }
+    if (a.has("star-radius")) r.starAngularRadius = a.getf("star-radius", r.starAngularRadius);
+    if (a.has("photosphere-tint") && !parseVec3Text(a.get("photosphere-tint"), r.photosphereTint)) { err = "--photosphere-tint expects r,g,b"; return false; }
+    if (a.has("limb-darkening")) r.limbDarkening = a.getf("limb-darkening", r.limbDarkening);
+    if (a.has("granulation-scale")) r.granulationScale = a.getf("granulation-scale", r.granulationScale);
+    if (a.has("granulation-intensity")) r.granulationIntensity = a.getf("granulation-intensity", r.granulationIntensity);
+    if (a.has("surface-contrast")) r.surfaceDetailContrast = a.getf("surface-contrast", r.surfaceDetailContrast);
+    if (a.has("corona-intensity")) r.coronaIntensity = a.getf("corona-intensity", r.coronaIntensity);
+    if (a.has("corona-size")) r.coronaSize = a.getf("corona-size", r.coronaSize);
+    if (a.has("corona-color") && !parseVec3Text(a.get("corona-color"), r.coronaColor)) { err = "--corona-color expects r,g,b"; return false; }
+    if (a.has("prominence-intensity")) r.prominenceIntensity = a.getf("prominence-intensity", r.prominenceIntensity);
+    if (a.has("prominence-scale")) r.prominenceDetailScale = a.getf("prominence-scale", r.prominenceDetailScale);
+    if (a.has("exposure")) r.exposure = a.getf("exposure", r.exposure);
+    if (a.has("background-exposure")) r.backgroundExposure = a.getf("background-exposure", r.backgroundExposure);
+    if (a.has("background-intensity")) r.backgroundIntensity = a.getf("background-intensity", r.backgroundIntensity);
+    if (a.has("environment-brightness")) r.environmentBrightness = a.getf("environment-brightness", r.environmentBrightness);
+
+    // Lighting / quality.
+    if (a.has("light-dir") || a.has("light-direction")) {
+        Vec3 ld;
+        if (!parseVec3Text(a.has("light-dir") ? a.get("light-dir") : a.get("light-direction"), ld)) { err = "--light-dir expects x,y,z"; return false; }
+        r.lightDirection = ld;
+    }
+    if (a.has("light-color") && !parseVec3Text(a.get("light-color"), r.lightColor)) { err = "--light-color expects r,g,b"; return false; }
+    if (a.has("light-intensity")) r.lightIntensity = a.getf("light-intensity", r.lightIntensity);
+    if (a.has("shadow-strength")) r.shadowStrength = a.getf("shadow-strength", r.shadowStrength);
+    if (a.has("ambient-contribution")) r.ambientContribution = a.getf("ambient-contribution", r.ambientContribution);
+    if (a.has("ambient-color") && !parseVec3Text(a.get("ambient-color"), r.ambientColor)) { err = "--ambient-color expects r,g,b"; return false; }
+    if (a.has("detail-quality") || a.has("material-detail-quality")) r.detailQuality = a.has("detail-quality") ? a.geti("detail-quality", r.detailQuality) : a.geti("material-detail-quality", r.detailQuality);
+    if (a.has("reflection-quality")) r.reflectionQuality = a.geti("reflection-quality", r.reflectionQuality);
+    if (a.has("transmission-quality")) r.transmissionQuality = a.geti("transmission-quality", r.transmissionQuality);
+    if (a.has("max-secondary-steps")) r.maxSecondarySteps = a.geti("max-secondary-steps", r.maxSecondarySteps);
+    return true;
+}
+
 CompressionConfig configureCompressionFromArgs(const Args& a) {
     CompressionConfig cfg = presetConfig(a.get("preset", "balanced"));
     if (a.has("input")) cfg.inputPath = a.get("input");
@@ -325,6 +469,10 @@ int cmdRender(const Args& a) {
     if (assetPath.empty()) { LOGE("render requires --asset <file.sdfc>"); return 1; }
     CompressedAsset asset;
     std::string err, info;
+    RuntimeConfig rc;
+    configureRuntimeFromArgs(rc, a);
+    std::string renderErr;
+    if (!applyRenderArgs(rc.render, a, renderErr)) { LOGE("render: %s", renderErr.c_str()); return 1; }
     if (!loadAsset(assetPath, asset, &err, &info)) { LOGE("loadAsset failed: %s", err.c_str()); return 1; }
     LOGI("%s", info.c_str());
     VulkanContext ctx;
@@ -334,8 +482,6 @@ int cmdRender(const Args& a) {
     if (!rt.loadAsset(asset)) { LOGE("runtime load failed"); return 1; }
     int W = a.geti("width", 640), H = a.geti("height", 480);
     CameraState cam = parseCamera(a);
-    RuntimeConfig rc;
-    configureRuntimeFromArgs(rc, a);
     int settle = a.geti("settle", 1);
     float dt = a.getf("dt", 0.05f);
     rt.renderFrame(W, H, cam, rc, dt, settle);
@@ -344,9 +490,18 @@ int cmdRender(const Args& a) {
     rt.lodDistribution(lodDist, avgLod, minL, maxL);
     std::string distStr;
     for (int i = 0; i < (int)lodDist.size(); ++i) if (lodDist[i]) distStr += fmt(" L%d:%d", i, lodDist[i]);
-    printf("Render %dx%d debug=%d mode=%s: %.1f%% hits, avg steps %.1f, avg residual accesses %.1f, GPU/CPU time %.2f ms (select %.2f, activate %.2f, march %.2f)%s | selectedLOD avg=%.2f range=%d..%d%s\n",
+    printf("Render %dx%d debug=%d mode=%s: %.1f%% hits, avg steps %.1f, avg residual accesses %.1f, GPU/CPU time %.2f ms (select %.2f, activate %.2f, march %.2f)%s | selectedLOD avg=%.2f range=%d..%d%s | material=%s sky=%s reflRays=%u reflSteps=%u transRays=%u transSteps=%u transFallbacks=%u blended=%u matShaded=%u shadowRays=%u shadowSteps=%u\n",
            W, H, rc.debugMode, a.get("lod", "auto").c_str(), st.hitRate * 100.0f, st.avgSteps, st.avgResidualAccesses, st.totalMs, st.lodSelectMs, st.activateMs, st.raymarchMs,
-           st.gpuTimestamps > 0.5 ? " [timestamps]" : " [wall]", avgLod, minL, maxL, distStr.c_str());
+           st.gpuTimestamps > 0.5 ? " [timestamps]" : " [wall]", avgLod, minL, maxL, distStr.c_str(),
+           materialPresetName(rc.render.primaryMaterial.presetId), backgroundModeName(rc.render.backgroundMode),
+           st.reflectionRays, st.reflectionSteps, st.transmissionRays, st.transmissionSteps, st.transmissionFallbacks,
+           st.blendedPixels, st.materialShaded, st.shadowRays, st.shadowSteps);
+    printf("Material lab stats: material=%s secondary=%s blend=%.2f mode=%s sky=%s toneMap=%s detailQ=%d reflQ=%d transQ=%d maxSecondarySteps=%d shadow=%d env=%d | gpuAssetKB=%.1f gpuTotalKB=%.1f renderSettingsBytes=%zu\n",
+           materialPresetName(rc.render.primaryMaterial.presetId), materialPresetName(rc.render.secondaryMaterial.presetId),
+           rc.render.blendWeight, blendModeName(rc.render.blendMode), backgroundModeName(rc.render.backgroundMode),
+           toneMapName(rc.render.toneMapMode), rc.render.detailQuality, rc.render.reflectionQuality, rc.render.transmissionQuality,
+           rc.render.maxSecondarySteps, rc.render.shadowEnabled ? 1 : 0, rc.render.environmentEnabled ? 1 : 0,
+           rt.gpuAssetMemoryBytes() / 1024.0, rt.gpuMemoryBytes() / 1024.0, sizeof(RenderSettingsGpu));
     if (a.has("out")) {
         if (!writePngRGBA(a.get("out"), W, H, rt.pixels().data())) { LOGE("Failed to write png %s", a.get("out").c_str()); return 1; }
         LOGI("Wrote %s", a.get("out").c_str());
@@ -475,8 +630,11 @@ int cmdView(const Args& a) {
     std::string viewLod = a.get("lod", "auto");
     int viewManualLod = a.has("manual-lod") ? a.geti("manual-lod", 4) : (viewLod == "manual" ? 4 : -1);
     float viewTargetPx = a.has("target-px") ? a.getf("target-px", 1.0f) : -1.0f;
+    RenderLabConfig renderInit;
+    std::string viewErr;
+    if (!applyRenderArgs(renderInit, a, viewErr)) { LOGE("view: %s", viewErr.c_str()); return 1; }
     return runInteractive(asset, input, preset, frames, compareDir, compareView, compareA, compareB,
-                          viewLod, viewManualLod, viewTargetPx);
+                          viewLod, viewManualLod, viewTargetPx, renderInit);
 }
 
 int cmdQuery(const Args& a) {
@@ -1491,12 +1649,19 @@ void printUsage() {
     printf("              [--yaw deg] [--pitch deg] [--distance D] [--fov deg] [--ortho] [--settle N]\n");
     printf("              [--eval-terms 0|1|2] [--eval-steps N] [--eval-step-scale S] [--eval-effort 0..3]\n");
     printf("              [--eval-epsilon E] [--reduced-precision] [--transitions]\n");
+    printf("              [--material neutral|glass|water|stone|earth|sand|mud|metal|wood|ceramic|ice|snow|grass]\n");
+    printf("              [--material-secondary NAME] [--material-blend 0..1] [--material-blend-mode uniform|height|slope|curvature|noise]\n");
+    printf("              [--sky photosphere|deep-space|gradient|solid] [--photosphere-intensity I] [--corona-intensity I]\n");
+    printf("              [--nebula-intensity I] [--exposure E] [--tone-map aces|reinhard|filmic]\n");
+    printf("              [--reflection-quality 0..2] [--transmission-quality 0..2] [--detail-quality 0..2]\n");
+    printf("              [--max-secondary-steps N] [--no-material-detail] [--no-transmission] [--no-reflection]\n");
     printf("  sdfc info <asset.sdfc>\n");
     printf("  sdfc validate <asset.sdfc> [--topology] [--mesh file.obj]\n");
     printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L]\n");
     printf("  sdfc view [--asset rabbit.sdfc] [--input rabbit.obj] [--preset ...] [--compare-dir assets/algorithms]\n");
     printf("            [--compare-view single|split|wipe] [--compare-a name] [--compare-b name] [--frames N]\n");
     printf("            [--lod auto|manual|distance] [--manual-lod L] [--target-px P]\n");
+    printf("            [--material NAME] [--material-secondary NAME] [--material-blend W] [--sky MODE] [--exposure E]\n");
     printf("  sdfc benchmark [--input rabbit.obj] [--out docs/BENCHMARK.md]\n");
     printf("  sdfc compare [--input rabbit.obj] [--algorithms all|none,uniform16,...] [--out-assets assets/algorithms]\n");
     printf("               [--out docs/ALGORITHM_BENCHMARK.md] [--images docs/report/figures/algorithms] [--no-images]\n");

@@ -1,0 +1,145 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype,enumitem,float,graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black}
+\title{\textbf{Design and Implementation Report: Photosphere \& Material Lab}\\
+\large Procedural Interstellar Environment, Physically Based Procedural Materials, Bounded Transmission and Live Material Mixing for the SDF Compression Viewer}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\section{Existing Rendering Architecture and Integration Points}
+The repository is a C++20/Vulkan compute application for compressing signed distance fields. Rendering is deliberately decoupled from compression. \texttt{GpuRuntime} (\texttt{src/runtime/Runtime.hpp/.cpp}) uploads compressed geometry (primitive definitions/instances/ops, octree nodes, trilinear residuals, per-node bounds, LOD states, per-LOD activation, optional reference grid and the algorithm-specific FLDD word buffer) and a 656-byte \texttt{RuntimeParams} storage buffer at descriptor binding 8. The ray-march compute shader (\texttt{shaders/raymarch.comp}, local size $8\times8$) originally had 14 storage-buffer bindings (0--13), with bindings 9--11 (pixels, picking IDs, statistics) bound when render targets are allocated in \texttt{ensureRenderTargets}, and the remaining bindings refreshed in \texttt{loadAsset} and \texttt{updateLodDescriptors}. Descriptor sets are allocated once per runtime through \texttt{DescriptorWriter} and reused.
+
+Geometry evaluation is centralized in \texttt{shaders/common/field\_eval.glsl}, dispatching on \texttt{gAlg[0]} to dense/narrow-band/wavelet fields, recursive, self-optimizing or symbol-dictionary evaluators. \texttt{marchRay} performs bounded sphere tracing over the root box; \texttt{evalNormal} computes a tetrahedral four-tap geometric gradient; shadow and reflection rays reuse \texttt{marchRay} with per-operation evaluation configurations (\texttt{gP.evalA/evalB}, indices 0--6). The pre-lab primary path in \texttt{raymarch.comp} was a simple Lambert plus Blinn highlight with a fixed directional light, a neutral surface colour, a two-colour vertical gradient background and a hard-coded grey reflection fallback; it had no environment sampling, no procedural materials and no physically based transmission.
+
+CLI entry points live in \texttt{src/app/main.cpp}: \texttt{configureRuntimeFromArgs} builds \texttt{RuntimeConfig}; \texttt{cmdRender} loads an asset and calls \texttt{GpuRuntime::renderFrame}; \texttt{cmdView} forwards initial editor state to \texttt{runInteractive}. The interactive editor (\texttt{src/app/Interactive.cpp}) owns two independent \texttt{GpuRuntime} instances (\texttt{rt}, \texttt{rtB}) for A/B comparison, uploads rendered images to ImGui textures, and exposes compression, LOD, evaluation-quality, per-region inspection and debug panels. The lab was integrated as render-time configuration only: compressed assets, geometry evaluators, LOD selection/activation and the \texttt{.sdfc} format are untouched.
+
+\section{Procedural Sky and Photosphere Model}
+The sky is a reusable module \texttt{shaders/common/sky.glsl} exposing \texttt{vec3 evaluateSky(vec3 rayDirection, SkySettings settings)} (plus an overload reading the GPU settings buffer). It is used for primary-ray misses, reflection-ray misses, refraction/transmission environment lookups and environment specular contribution, with a subtle distance-atmosphere blend reusing the primary ray's sky sample. Four background modes are supported: (0) Photosphere, (1) Deep Space, (2) Simple Gradient, (3) Solid Background. The environment-enabled toggle falls back to the legacy gradient when off.
+
+Deep space combines dark blue/purple/magenta large-scale colour gradients, coherent domain-warped fBm nebula clouds controlled by two editable colours, scale and contrast, coherent dark dust lanes attenuating the nebula/stars, and three deterministic cell-hashed star layers (scales 22/47/92) with distinct density, intensity and size distributions. All noise is deterministic hash/value noise from \texttt{shaders/common/proc\_noise.glsl}; no time, frame counter or external textures are used.
+
+The photosphere is placed at an independent unit direction (default behind the default camera) with editable angular radius (default 0.20~rad, $\approx11.5^\circ$). Angular disc detection uses $\theta=\arccos(\hat r\cdot\hat s)$; tangent coordinates define a stellar surface with limb darkening (blend to a power-law $\mu^{2/3}$ profile), multi-octave granulation, domain-warped convection cells, warm yellow/orange/white colour variation (cooler lanes shift to deep orange, hot cells to yellow-white), surface detail contrast and a smooth limb fade into the chromosphere. Intensity, tint/temperature, limb darkening, granulation scale/intensity and contrast are all editable. The photosphere never participates in SDF intersection or stepping.
+
+Outside the disc, a multi-scale corona adds a bounded inner glow, wider weaker outer glow, angular/radial irregularity and limb prominences/flares combining multiple frequency scales rather than a single Gaussian; intensity, size, colour, prominence intensity and detail scale are editable. The background exposure, background intensity and overall environment brightness scale sky radiance linearly before the single final tone-map/exposure/gamma pass.
+
+\section{Material System and GPU Data Representation}
+CPU material definitions are in \texttt{src/render/Materials.hpp}. \texttt{MaterialParams} contains editable linear albedo, roughness, metallic, specular reflectance, IOR, transmission, absorption colour and strength, normal-detail strength, detail scale, detail intensity, emission strength and colour, clearcoat and clearcoat roughness, anisotropy and a subsurface scattering approximation, plus a pattern preset ID. Thirteen presets initialize coherent values: Neutral, Glass, Water, Stone, Earth/Soil, Sand, Mud, Metal, Wood, Ceramic, Ice, Snow and Grass/Vegetation. All values remain editable after selection; reset-to-preset is available for either layer.
+
+The GPU representation is a single persistent storage buffer at descriptor binding 14, mirrored byte-for-byte in C++ (\texttt{RenderSettingsGpu}, \texttt{src/render/RenderSettings.hpp}) and GLSL (\texttt{shaders/common/render\_settings.glsl}). Every field is a \texttt{vec4} or \texttt{ivec4} row, followed by two 96-byte \texttt{Material} blocks (six \texttt{vec4} rows each: albedo+roughness; metallic/specular/IOR/transmission; absorption+tint/strength; detail strength/scale/intensity/emission; clearcoat/clearcoat roughness/anisotropy/subsurface; emission colour/pattern ID). The total size is 528 bytes with \texttt{static\_assert} checks including offsets 336 and 432 for the two material blocks. The buffer also holds environment/background, photosphere/corona, lighting, mixer and quality settings. It is allocated once per runtime as host-visible coherent memory, initialized to defaults in \texttt{GpuRuntime::init}, updated in place only when the packed contents change, and destroyed in \texttt{destroy}. \texttt{RuntimeParams} (656 bytes) and the compressed format are unchanged.
+
+\section{Physically Based Lighting and Material Evaluation}
+Shading is evaluated in linear RGB with a compact microfacet model: GGX normal distribution, Smith masking-shadowing, Schlick Fresnel, energy-conserving metallic/dielectric composition and dielectric $F_0$ derived from IOR and scaled by the specular control. Optional clearcoat adds a second low-roughness GGX lobe; anisotropy uses an anisotropic GGX distribution in a stable world-up tangent frame; snow/ice use a wrap-diffuse/subsurface approximation; emission adds linear radiance. Direct lighting uses configurable key-light direction, colour, intensity and shadow strength; the same normalized direction is used for shading and shadow rays (shadow replacement factor $1-0.90\,\text{strength}$). Ambient environment contribution uses editable ambient colour and strength.
+
+Environment specular uses Fresnel plus a roughness-dependent sky lookup; smooth/metallic/transmissive materials at reflection quality 2 trace one bounded reflection ray whose miss samples the procedural environment. Sampling effort 1 disables environment specular/shadows/traced reflections; effort $\ge1.5$ enables environment specular, shadows and traced reflections for smooth/metallic/transmissive materials; effort $\ge2.5$ additionally traces reflections for all materials and optionally traces one opaque surface behind transmitted rays. Tone mapping is selectable (ACES, Reinhard, filmic) and exposure plus gamma conversion are applied once at final output. Diagnostic debug modes 2--35 bypass lab shading and keep their diagnostic colours/background; mode 11 keeps its checkerboard fallback.
+
+\section{Glass and Water Transmission Strategy}
+Transmissive materials use a bounded non-recursive path. At the primary surface hit, the geometric normal orients entry; Fresnel reflectance blends reflection with transmission. Snell refraction uses $1/\mathrm{IOR}$. Quality 1 performs a thin-surface preview (refract once, sample the environment, fixed attenuation thickness). Quality 2 performs volume traversal: starting inside the field, \texttt{marchInterior} advances with the refraction evaluation configuration's residual terms, precision, step scale, epsilon and step limit, detects the exit crossing and refines it with up to seven bounded bisection steps; failed exits fall back to the thin approximation and increment \texttt{transFallbacks}. At exit, the outward normal is recomputed and oriented; total internal reflection ($k<0$) reflects inward and allows up to two bounded internal segments before fallback. Beer--Lambert attenuation uses $\exp(-k_a d)$ with $k_a=-\ln(\mathrm{clamp}(\mathrm{absorptionColor}))\cdot\mathrm{absorptionStrength}$ over the traversed inside distance. After exiting, the ray samples the environment or, at high effort, one bounded opaque secondary intersection shaded without recursion. All secondary traversals are capped by both the operation configuration and \texttt{maxSecondarySteps} (default 48; slider 4--128); origins are epsilon-offset along the geometric normal and final colors are checked for finite values.
+
+\section{Material Blending and Procedural Surface Detail}
+Two independently configurable material layers (primary and secondary) blend on the whole SDF surface. The mixer supports uniform, world-height ($p_y$), slope ($1-|n_y|$), curvature (bounded six-tap SDF Laplacian proxy only evaluated in curvature mode) and procedural-noise (deterministic 3D fBm) masks with blend weight, smooth transition width, mask scale, contrast, threshold, height threshold, slope threshold and noise seed. Transitions use smoothstep. Raw optical parameters and both layers' detailed albedo/roughness/bump results are blended, so heterogeneous mixtures retain both material patterns. Secondary reflection/transmission surface hits use a fast raw-material approximation without full detail/mixing to keep the path bounded.
+
+Procedural detail (\texttt{shaders/common/materials.glsl}) operates on stable 3D world/object coordinates with no UVs, mesh tangents or extra SDF samples. \texttt{proc\_noise.glsl} provides value noise with analytic spatial derivatives and fBm gradients; each material has a characteristic pattern returning albedo modulation, roughness variation and height gradient: layered mineral noise/pores/veins (Stone), clumpy layers/grains/cavities (Earth), fine grains + directional ripples (Sand), wet/dry roughness + cracks (Mud), analytic wave/ripple field (Water), micro-imperfections/scratches (Glass), directional brush/scratches (Metal), growth-ring/fibre bands (Wood), glaze/speckle (Ceramic), crystalline frost facets (Ice), granular clumps/sparkle (Snow), organic clumps/blades (Grass). The gradient is projected onto the geometric normal's tangent plane, scaled by normal-detail strength and clamped (max vector length 0.62, never flipping more than 85\% toward tangent) to produce the shading normal. The original four-tap geometric normal is preserved for ray offsets, marching, classification, collision/physics queries and transmission entry/exit. Detail quality 0--2 controls octave counts and can be disabled globally.
+
+\section{Vulkan Resource and Descriptor Changes}
+\texttt{GpuRuntime} allocates \texttt{renderSettingsBuf} (host-visible coherent storage, 528 bytes) in \texttt{init} and frees it in \texttt{destroy}. \texttt{pRaymarch} adds binding 14; the binding is attached in \texttt{init} allocation, \texttt{loadAsset}, \texttt{ensureRenderTargets} and \texttt{updateLodDescriptors}, covering initial upload, asset reload, render-target recreation and every frame path. \texttt{renderFrame} packs \texttt{RuntimeConfig::render}, skips the copy when identical to the last uploaded struct, and issues the existing host-write barrier before dispatch. The statistics buffer grew from 32 to 64 bytes (16 counters: hits, steps, converged, residual accesses, octree steps, fallback hits, reflection rays/steps, transmission rays/steps/fallbacks, material shaded, shadow rays/steps, blended pixels, spare). Both comparison runtimes receive the same packed render settings. \texttt{field\_query.comp} and validation shaders do not bind binding 14 or include material code, so geometry, collision and physics queries remain isolated. No new descriptor sets, images or per-frame allocations are introduced.
+
+\section{Interactive Editor Design}
+The existing editor is extended with collapsible panels while preserving comparison, LOD, compression, inspection, debug and statistics panels:
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{Environment / Photosphere:} environment enable, background mode, deep/gradient colours, nebula intensity/scale/contrast/colours, dust, star density/brightness/size variation, solid colour, photosphere enable/direction/angular radius/intensity/tint, limb darkening, granulation scale/intensity, surface contrast, corona intensity/size/colour, prominence intensity/detail scale, exposure, tone mapping, background exposure/intensity, overall environment brightness and reset.
+  \item \textbf{Material Library:} edit-layer selector (primary or secondary), preset dropdown, description, all editable physical/procedural/transmission parameters, emission/clearcoat/anisotropy/subsurface, reset to preset.
+  \item \textbf{Material Mixer:} enable, primary/secondary presets, blend weight, mode, transition width, mask scale/contrast/threshold, height threshold, slope threshold, noise seed, reset.
+  \item \textbf{Lighting:} key-light direction/colour/intensity, shadow contribution, shadow enable, ambient colour/environment contribution, reset.
+  \item \textbf{Rendering Quality:} material enable, detail/reflection/transmission quality 0--2, maximum secondary-ray steps, procedural detail/reflection/transmission toggles, live ray/blended/material counters.
+\end{itemize}
+All controls mark the viewport dirty and re-render immediately through the persistent buffer; switching materials never triggers compression or asset reload. Camera orbit/zoom/pick and A/B split/wipe remain intact, with both runtimes receiving the same \texttt{rcfg.render}. Statistics panels display reflection/transmission/shadow counters and GPU buffer usage.
+
+\section{CLI Integration}
+\texttt{sdfc render} and \texttt{sdfc view} share \texttt{applyRenderArgs}, initialized into \texttt{RuntimeConfig::render}. Typical usage:
+\begin{verbatim}
+sdfc render --asset rabbit.sdfc --out glass.png --material glass --sky photosphere
+sdfc render --asset rabbit.sdfc --out water.png --material water --eval-effort 3
+sdfc render --asset rabbit.sdfc --out mixed.png --material stone \
+   --material-secondary sand --material-blend 0.4 --material-blend-mode noise
+sdfc view --asset rabbit.sdfc --material water --sky photosphere
+\end{verbatim}
+Options include material/secondary presets, blend weight/mode, sky/background mode, photosphere/corona/nebula/exposure/tone-map controls, lighting/shadow/ambient controls, mixer spatial parameters, material parameter overrides, reflection/transmission/detail quality, maximum secondary steps, and disable toggles. Unknown material, sky/background or blend-mode names are rejected with a descriptive error before rendering. Headless \texttt{render} prints a second summary line with material/secondary/blend/sky/quality settings and GPU asset/total memory; the existing render line appends material/sky/secondary-ray counters.
+
+\section{Performance Considerations and Measured Results}
+Background evaluation is bounded (three star layers, fixed fBm octave counts); procedural detail uses analytic gradients and no extra SDF samples. Opaque materials avoid transmission, rough materials avoid traced reflection rays (environment-only approximation), and secondary work is skipped at low sampling effort. Reflection/transmission qualities and secondary step limits bound preview and full paths. GPU hardware timestamp measurements were taken on AMD Radeon Graphics (RADV REMBRANDT), 640$\times$480, manual finest LOD 4, \texttt{hybrid.sdfc}, default camera (yaw 35$^\circ$, pitch 18$^\circ$, distance 2.2), \texttt{--settle 5}, best of three runs on a shared machine (run-to-run variation remains possible). Average primary ray steps are 3.80 in all rows; reflection/transmission step averages are total traced steps divided by traced rays.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Measured lab rendering cost at 640$\times$480, finest LOD, effort 1--3 (GPU timestamps, best of three).}
+\label{tab:lab_perf}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Configuration & Total (ms) & March (ms) & Refl rays & Trans rays & Trans fallbacks \\
+\midrule
+Neutral + gradient, detail/refl/trans off, effort 1 & 8.42 & 8.18 & 0 & 0 & 0 \\
+Neutral + gradient, effort 2 & 11.52 & 11.28 & 0 & 0 & 0 \\
+Neutral + photosphere, effort 1 & 9.97 & 9.74 & 0 & 0 & 0 \\
+Neutral + photosphere, effort 2 (default) & 13.97 & 13.72 & 0 & 0 & 0 \\
+Neutral + photosphere, effort 3 & 17.84 & 17.60 & 44{,}542 & 0 & 0 \\
+Stone + photosphere, effort 2 & 20.08 & 19.80 & 0 & 0 & 0 \\
+Metal + photosphere, effort 2 & 20.42 & 20.17 & 44{,}542 & 0 & 0 \\
+Mixer 40\% sand / stone noise + photosphere, effort 2 & 22.20 & 21.88 & 0 & 0 & 0 \\
+Glass + photosphere, effort 2 & 43.32 & 43.02 & 44{,}542 & 44{,}542 & 9{,}213 \\
+Water + photosphere, effort 2 & 42.63 & 42.32 & 44{,}542 & 44{,}542 & 7{,}443 \\
+Glass, reflection disabled, effort 2 & 39.87 & 39.43 & 0 & 44{,}542 & 9{,}213 \\
+Glass, transmission disabled, effort 2 & 24.12 & 23.82 & 44{,}542 & 0 & 0 \\
+Glass, reflection Q1 + transmission Q1, effort 2 & 21.06 & 20.74 & 0 & 44{,}542 & 0 \\
+Glass, max secondary steps 8, effort 2 & 23.34 & 23.04 & 44{,}542 & 44{,}542 & 25{,}189 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Derived costs: opaque neutral avoids all secondary rays (13.97~ms); glass/water are 3.0--3.1$\times$ more expensive (+29.4~ms over neutral), split into transmission (+19.20~ms vs.\ transmission off) and traced reflection (+3.45~ms vs.\ reflection off). Glass preview quality 1 costs 21.06~ms; stone adds 6.11~ms over neutral; two-layer mixing adds 8.23~ms and remains cheaper than transmission. The photosphere adds 1.55~ms over the gradient at effort 1 and 2.45~ms at effort 2; shadow rays account for 3.10~ms at effort 2. Per-ray reflection/transmission averages for glass are 10.36 and 17.45 steps respectively (1.50 and 2.53 steps per screen pixel).
+
+Side-by-side with the parent commit (\texttt{9f741d7}, rebuilt and measured under the same conditions): legacy effort 1 = 8.44~ms total / 8.21~ms march; legacy effort 3 = 17.55~ms / 17.32~ms; new neutral+gradient effort 1 = 8.42~ms / 8.18~ms; new neutral+photosphere effort 1 = 9.97~ms; default effort 2 = 13.97~ms; effort 3 = 17.84~ms (+0.29~ms vs.\ legacy effort 3). The neutral simple-background path matches legacy within noise; default lab overhead is +5.53~ms over legacy effort 1. No unmeasured speed-up is claimed. GPU memory at 640$\times$480: 7108.7~KB asset buffers, 9508.8~KB total runtime buffers; persistent lab overhead is 528~B render-settings buffer plus 32~B added stats buffer (560~B total) and one extra descriptor binding. Figures~\ref{fig:lab_default}--\ref{fig:lab_mixer} show final renders.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/material_lab/default_photosphere.png}
+\caption{Default Photosphere \& Material Lab render (neutral material, photosphere background, effort 2).}\label{fig:lab_default}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/material_lab/materials_montage.png}
+\caption{All 13 procedural material presets rendered on the same compressed bunny asset without recompression.}\label{fig:lab_materials}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/material_lab/transmission_demo.png}
+\caption{Bounded transmission: Glass (IOR 1.50), Water (IOR 1.333) and Ice with Fresnel reflection, refraction, absorption and procedural ripple/frost detail.}\label{fig:lab_transmission}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/material_lab/mixer_demo.png}
+\caption{Two-layer mixer: primary stone, 45\% sand height-based mask and 45\% sand procedural-noise mask (seed 7).}\label{fig:lab_mixer}
+\end{figure}
+
+\section{Risks, Limitations and Mitigation}
+\begin{itemize}[leftmargin=1.2em]
+  \item \emph{Open or inexact fields:} interior refraction marchers are step-capped, sign-checked, bisection-refined and fall back to the thin approximation on exit failure; high-IOR TIR uses at most two bounded internal segments; outputs are finite-checked. Tests exercise max-step fallbacks, high-IOR TIR-capable paths, open/inexact fields and all materials for NaN/Inf.
+  \item \emph{Transmission cost:} nested refraction through multiple separate refractive interfaces is not recursive; transmitted rays either sample the environment or one bounded opaque secondary surface; secondary hits use raw material parameters without full detail/mixing. Default quality 2 still costs roughly 3$\times$ neutral; quality 1 preview and step caps reduce this to 21~ms.
+  \item \emph{Procedural aliasing/cost:} 3D world-space noise is camera-independent and seam-free; detail quality limits octaves and strengths are clamped. Curvature blending performs six bounded field probes only when selected.
+  \item \emph{Sampling effort:} effort 1 is intentionally preview-quality (no shadows, no traced/environment specular secondary path); default effort 2 enables shadows, environment specular and traced reflections for smooth/metallic/transmissive materials; effort 3 enables full reflection tracing and transmitted behind-surface tracing. Existing reflection/shadow tests remain satisfied.
+  \item \emph{Debug/AB compatibility:} material/environment shading applies only to the normal view; diagnostic modes keep their colours/backgrounds. Both comparison runtimes upload the same packed settings, and picking/selftest/LOD selection are unchanged.
+  \item \emph{Shared-machine timing variance:} measurements are repeated best-of-three hardware timestamps at a stated resolution/configuration; fluctuations under external GPU load are expected.
+\end{itemize}
+
+\section{Implementation Phases and Validation}
+Phases 1--7 were completed: repository audit and design; environment/sky/photosphere; opaque PBR materials and procedural detail; bounded glass/water/ice transmission; two-layer mixer; binding 14 runtime lifecycle, CLI and editor panels with synced A/B state; validation, performance measurements and documentation. \texttt{make test} reports \textbf{176 passed, 0 failed} checks (all 154 pre-existing checks preserved plus 22 lab checks). New tests cover headless photosphere/deep-space/gradient/solid skies, miss-ray sampling and environment disable, render determinism, photosphere/corona/nebula/radius/exposure controls, all 13 presets rendering distinct finite images, queries and asset hash unaffected by render settings, custom parameter/emission edits, glass reflection/transmission toggles, water IOR/absorption, max-secondary-step termination/fallbacks, high-IOR TIR and open-field safety, finite outputs, uniform/height/slope/curvature/noise mixing with deterministic seeds and transition width, preserved debug output, unchanged geometric LOD selection, material/secondary counters, and interactive editor initial lab/A-B comparison settings. The modular shader files, CPU configuration, runtime integration and updated project documentation complete the deliverables.
+
+\end{document}

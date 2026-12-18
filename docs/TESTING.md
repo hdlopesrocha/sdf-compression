@@ -133,7 +133,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reports **154 passed, 0 failed** checks (shared-machine runtime varies
+`python3 tests/run_tests.py` reports **176 passed, 0 failed** checks (shared-machine runtime varies
 with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/
@@ -145,5 +145,14 @@ bandwidth metrics, runtime agreement across algorithms, auto-LOD selection, FLDD
 narrow-band far-field proxy and wavelet dilation quality, reflection/shadow ray path, seven recursive
 synthetic SDF cases, seven self-optimizing synthetic cases, eleven symbol synthetic geometry classes
 plus memory/node budgets/quantization/entropy/determinism/empty-capacity/mixed toggles/merge/
-compatibility/corruption tests, and interactive editor single and split-view comparison smoke launches.
+compatibility/corruption tests, interactive editor single and split-view comparison smoke launches,
+and the Photosphere & Material Lab suite: miss-ray procedural sky modes (photosphere/deep-space/
+gradient/solid), environment toggle/determinism/control differences, all 13 material presets
+rendering distinct finite images, query/asset invariance under render settings, custom physical/
+emission parameter edits, glass reflection/transmission toggles, water IOR/absorption, bounded
+secondary-step refraction/fallback termination, high-IOR TIR and open-field safety, uniform/height/
+slope/curvature/noise mixer determinism and thresholds, preserved debug output, unchanged geometric
+LOD selection, secondary-ray/material counters, and interactive `view` initial lab/A-B comparison
+settings. Lab performance measurements and CLI flags are documented in
+`docs/PHOTOSPHERE_MATERIAL_LAB.md` and the design/implementation report.
 Regenerate figures/report with `docs/report/generate_figures.py` and `docs/report/generate_report.py`.
