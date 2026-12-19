@@ -107,6 +107,7 @@ def cmd_train_ehsc(args):
         refinement_probes_per_child=args.probes_per_child,
         adaptive_near_probe_fraction=args.near_probe_fraction,
         refinement_snapshot_interval=args.snapshot_interval,
+        root_selection_tolerance=args.root_selection_tolerance,
         surface_fit_weight=args.surface_fit_weight,
         refinement_per_generation=args.refinement_per_generation, pareto_selection=args.pareto_selection,
         profile=args.profile or "balanced", strategies=strategies,
@@ -350,6 +351,8 @@ def _add_ehsc_train_args(p):
                    help="capture progressive refinement snapshot every N splits (0=off)")
     p.add_argument("--surface-fit-weight", type=float, default=4.0,
                    help="weight of free dense zero-level surface samples in residual fits")
+    p.add_argument("--root-selection-tolerance", type=float, default=0.20,
+                   help="prefer the simplest root proposal within this relative accuracy margin of the best root")
     p.add_argument("--refinement-per-generation", type=int, default=0)
     p.add_argument("--pareto-selection", default="balanced")
     p.add_argument("--max-bytes", type=int, default=0, help="custom_budget hard core-byte budget")

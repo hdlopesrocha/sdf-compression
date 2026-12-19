@@ -75,6 +75,7 @@ class EHSCConfig(TrainConfig):
     refinement_probes_per_child: int = 27
     adaptive_near_probe_fraction: float = 0.25
     refinement_snapshot_interval: int = 16
+    root_selection_tolerance: float = 0.20
     surface_fit_weight: float = 4.0
     hard_surface_max: float = 0.025
     hard_surface_rms: float = 0.02
@@ -123,7 +124,7 @@ PROFILES: Dict[str, Dict[str, Any]] = {
         "prune_target_scale": 0.55, "residual_templates": True,
     },
     "high_compression": {
-        "weights": {"size": 2.1, "geo": 1.5, "max": 1.0, "normal": 0.6, "topo": 0.45, "gpu": 0.25},
+        "weights": {"size": 1.5, "geo": 1.9, "max": 1.4, "normal": 0.7, "topo": 0.50, "gpu": 0.20},
         "prune_target_scale": 0.82, "residual_templates": True,
     },
     "extreme_compression": {
@@ -3512,9 +3513,23 @@ def train_ehsc(cfg: EHSCConfig):
         m = ind.metrics
         return float(m.get("surface_rms", 1e9) + 0.55 * m.get("surface_max", 1e9) +
                      0.018 * m.get("normal_mean_deg", 0.0) + 0.001 * m.get("sdf_rms", 1e9))
-    archive_sorted = sorted(root_pool.values(), key=_root_acc_score)
-    best_root = archive_sorted[0].copy() if archive_sorted else archive[0].copy()
-    archive = archive_sorted
+    root_scored = sorted(((ind, _root_acc_score(ind)) for ind in root_pool.values()),
+                         key=lambda t: (t[1], t[0].tree.stats(True)["instructions"]))
+    archive = [ind for ind, _ in root_scored]
+    if root_scored:
+        best_root_score = root_scored[0][1]
+        tol = float(getattr(cfg, "root_selection_tolerance", 0.10))
+        near_best = [(ind, sc) for ind, sc in root_scored
+                     if sc <= best_root_score * (1.0 + max(0.0, tol)) + 1e-9]
+        # Among structurally near-best roots, prefer the simplest expression: simpler roots
+        # leave smoother residuals for quadratic octree corrections, which improves final
+        # accuracy, transition blending and GPU traversal cost after refinement.
+        def _root_complexity(pair):
+            st = pair[0].tree.stats(True)
+            return (st["instructions"], st["primitives"], pair[1])
+        best_root = min(near_best, key=_root_complexity)[0].copy()
+    else:
+        best_root = archive[0].copy()
     # Apply cost-aware composite dictionary to the best root before spatial refinement.
     if cfg.enable_composite_dictionary:
         t0 = time.time()

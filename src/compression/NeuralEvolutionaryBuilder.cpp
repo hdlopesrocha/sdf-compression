@@ -1132,8 +1132,9 @@ bool validateNeuralEvolutionaryPayload(const CompressedAsset& asset, std::string
                       qz = readPoolParam(off + 5), qw = readPoolParam(off + 6);
                 float sx = readPoolParam(off + 7), sy = readPoolParam(off + 8), sz = readPoolParam(off + 9);
                 float amp = readPoolParam(off + 10);
-                if (!(std::fabs(qx) <= 1e-4f && std::fabs(qy) <= 1e-4f && std::fabs(qz) <= 1e-4f && std::fabs(qw - 1.0f) <= 1e-4f))
-                    return fail("composite dictionary reference requires identity rotation");
+                if (!std::isfinite(qx) || !std::isfinite(qy) || !std::isfinite(qz) || !std::isfinite(qw) ||
+                    qx * qx + qy * qy + qz * qz + qw * qw < 1e-8f)
+                    return fail("composite dictionary reference has invalid rotation quaternion");
                 float smax = std::max(sx, std::max(sy, sz)), smin = std::min(sx, std::min(sy, sz));
                 if (!(sx > 0.0f && sy > 0.0f && sz > 0.0f && (smax - smin) <= 1e-3f * smax + 1e-6f))
                     return fail("composite dictionary reference requires uniform positive scale");
@@ -1318,7 +1319,8 @@ std::vector<uint32_t> lowerNeuralEvolutionaryRuntimeWords(const std::vector<uint
                                     uint32_t refFoldFlags, int& emittedCount) -> bool {
         if (refFoldFlags != 0u) return false;
         float qx = refVals[3], qy = refVals[4], qz = refVals[5], qw = refVals[6];
-        if (std::fabs(qx) > 1e-4f || std::fabs(qy) > 1e-4f || std::fabs(qz) > 1e-4f || std::fabs(qw - 1.0f) > 1e-4f) return false;
+        if (!std::isfinite(qx) || !std::isfinite(qy) || !std::isfinite(qz) || !std::isfinite(qw) ||
+            qx * qx + qy * qy + qz * qz + qw * qw < 1e-8f) return false;
         float sx = refVals[7], sy = refVals[8], sz = refVals[9];
         if (!(sx > 0.0f && sy > 0.0f && sz > 0.0f)) return false;
         float smax = std::max(sx, std::max(sy, sz)), smin = std::min(sx, std::min(sy, sz));
@@ -1328,6 +1330,32 @@ std::vector<uint32_t> lowerNeuralEvolutionaryRuntimeWords(const std::vector<uint
         const float m = ampRef * s;
         const TemplateTree& tt = getTemplate(d);
         if (!tt.valid || tt.root < 0) return false;
+        auto qnorm = [](const float q[4], float out[4]) {
+            float l = std::sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]);
+            if (l < 1e-9f) { out[0]=0; out[1]=0; out[2]=0; out[3]=1; return; }
+            out[0]=q[0]/l; out[1]=q[1]/l; out[2]=q[2]/l; out[3]=q[3]/l;
+        };
+        auto qmul = [](const float a[4], const float b[4], float out[4]) {
+            out[0] = a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1];
+            out[1] = a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0];
+            out[2] = a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3];
+            out[3] = a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2];
+        };
+        auto qrot = [](const float v[3], const float qin[4], float out[3]) {
+            float qn[4]; float l = std::sqrt(qin[0]*qin[0]+qin[1]*qin[1]+qin[2]*qin[2]+qin[3]*qin[3]);
+            if (l < 1e-9f) { out[0]=v[0]; out[1]=v[1]; out[2]=v[2]; return; }
+            qn[0]=qin[0]/l; qn[1]=qin[1]/l; qn[2]=qin[2]/l; qn[3]=qin[3]/l;
+            float ux=qn[0], uy=qn[1], uz=qn[2], w=qn[3];
+            float tx = 2.0f*(uy*v[2]-uz*v[1]);
+            float ty = 2.0f*(uz*v[0]-ux*v[2]);
+            float tz = 2.0f*(ux*v[1]-uy*v[0]);
+            out[0] = v[0] + w*tx + (uy*tz - uz*ty);
+            out[1] = v[1] + w*ty + (uz*tx - ux*tz);
+            out[2] = v[2] + w*tz + (ux*ty - uy*tx);
+        };
+        float refQ[4] = {refVals[3], refVals[4], refVals[5], refVals[6]};
+        qnorm(refQ, refQ);
+        float refQInv[4] = {-refQ[0], -refQ[1], -refQ[2], refQ[3]};
         std::function<bool(int, float, float)> emitNode = [&](int idx, float mul, float add) -> bool {
             const TNode& nd = tt.nodes[(size_t)idx];
             const uint32_t* ins = nd.ins;
@@ -1336,17 +1364,23 @@ std::vector<uint32_t> lowerNeuralEvolutionaryRuntimeWords(const std::vector<uint
                 if (off < 0 || off + 24 > srcParamSlots) return false;
                 float v[24];
                 for (int k = 0; k < 24; ++k) v[k] = params[(size_t)off + k];
+                float cRot[3];
+                float cT[3] = {v[0], v[1], v[2]};
+                qrot(cT, refQInv, cRot);
                 float worldCenter[3] = {
-                    refVals[0] + s * v[0],
-                    refVals[1] + s * v[1],
-                    refVals[2] + s * v[2]
+                    refVals[0] + s * cRot[0],
+                    refVals[1] + s * cRot[1],
+                    refVals[2] + s * cRot[2]
                 };
+                float qT[4] = {v[3], v[4], v[5], v[6]};
+                float qTNorm[4]; qnorm(qT, qTNorm);
+                float worldQuat[4]; qmul(qTNorm, refQ, worldQuat); qnorm(worldQuat, worldQuat);
                 float worldScale[3] = { s * v[7], s * v[8], s * v[9] };
                 float worldAmp = ampRef * v[10];
                 float worldBias = m * v[11] + add;
                 std::vector<float> np(24);
                 for (int k = 0; k < 3; ++k) np[(size_t)k] = worldCenter[k];
-                for (int k = 0; k < 4; ++k) np[(size_t)(3 + k)] = v[3 + k];
+                for (int k = 0; k < 4; ++k) np[(size_t)(3 + k)] = worldQuat[k];
                 for (int k = 0; k < 3; ++k) np[(size_t)(7 + k)] = worldScale[k];
                 np[10] = worldAmp; np[11] = worldBias;
                 for (int k = 0; k < 8; ++k) np[(size_t)(12 + k)] = v[12 + k];

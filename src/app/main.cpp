@@ -1995,6 +1995,11 @@ int cmdTrainEhsc(const Args& a) {
     if (a.has("root-half")) addOpt("root-half", a.get("root-half"));
     if (a.has("pareto")) addOpt("pareto-selection", a.get("pareto"));
     if (a.has("root-opt-iters")) addOpt("root-opt-iters", a.get("root-opt-iters"));
+    if (a.has("root-selection-tolerance")) addOpt("root-selection-tolerance", a.get("root-selection-tolerance"));
+    if (a.has("probes-per-child")) addOpt("probes-per-child", a.get("probes-per-child"));
+    if (a.has("near-probe-fraction")) addOpt("near-probe-fraction", a.get("near-probe-fraction"));
+    if (a.has("snapshot-interval")) addOpt("snapshot-interval", a.get("snapshot-interval"));
+    if (a.has("surface-fit-weight")) addOpt("surface-fit-weight", a.get("surface-fit-weight"));
     if (a.has("no-neural") || a.has("no-neural-guidance")) cmd += " --no-neural";
     if (a.has("no-dictionary")) cmd += " --no-dictionary";
     if (a.has("no-refinement")) cmd += " --no-refinement";

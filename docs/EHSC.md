@@ -55,6 +55,7 @@ The Python commands `train-ehsc` and `ehsc` are aliases. Important EHSC options:
 | `--near-probe-fraction` | fraction of the exact probe budget spent on distributed exact near-surface samples before adaptive splits (default 0.25) |
 | `--snapshot-interval` | capture a progressive adaptive-tree checkpoint every N splits for profile selection (default 16, 0=off) |
 | `--surface-fit-weight` | weight of free dense zero-level surface samples in residual fits (default 4.0) |
+| `--root-selection-tolerance` | prefer the simplest root proposal within this relative root-error margin of the best proposal (default 0.20) |
 | `--target` / `--error-target` | leaf residual error target |
 | `--max-depth`, `--max-nodes`, `--max-lods`, `--max-primitives`, `--max-dictionary`, `--max-instructions` | structural budgets |
 | `--quant-bits 16\|32` | runtime FLDD parameter pool precision |
@@ -120,7 +121,10 @@ normalization), computes stable structural hashes and applies structural mutatio
 - change primitive family and refit;
 - add/adjust primitives and fold symmetry/repetition;
 - extract/reuse composite dictionary expressions;
-- parameter polishing with weighted SDF coordinate hill climbing.
+- parameter polishing with weighted SDF coordinate hill climbing;
+- initial root selection: among root proposals within 20\% of the best root accuracy score,
+  choose the simplest expression (fewest instructions/primitives), yielding smoother residuals,
+  safer LOD transitions and lower GPU traversal cost after refinement.
 
 Nine cooperating strategy populations (accuracy, primitive reduction, structural compression,
 dictionary, octree pruning, residual, quantization, symmetry/repetition and hybrid) maintain
@@ -193,8 +197,9 @@ references into the caller's transformed primitive/operator instructions, produc
 word cache in which the bounded non-recursive FLDD type-14 shader executes only standard
 opcodes. Stored FLDD bytes and format remain unchanged; legacy kind-0 primitive dictionaries and
 all existing v1.1–v1.6 assets remain compatible. GPU lowering requires kind-1 composite
-references to use identity rotation, zero fold flags and uniform positive scale (the form emitted
-by EHSC extraction); other transforms are rejected descriptively. Malformed dictionary kinds,
+references to use zero fold flags and uniform positive scale; arbitrary finite rotation quaternions
+are composed into template primitives during lowering. Folded or non-uniform-scale composite
+references are rejected descriptively. Malformed dictionary kinds,
 nested references, non-finite scale/bias, invalid indices and instruction-stack errors are rejected
 descriptively.
 

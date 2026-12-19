@@ -581,9 +581,11 @@ compact payload is validated on load; for GPU upload the runtime deterministical
 10 into an equivalent `OP_POLY` instruction with folded coefficients and instantiates kind-1
 composite references into the caller's transformed primitive/operator instructions. This runtime
 cache keeps the bounded non-recursive type-14 shader on standard opcodes while the serialized
-FLDD bytes stay compact and backward compatible. GPU lowering currently requires kind-1 composite
-references to use identity rotation, zero fold flags and uniform positive scale (the form emitted
-by EHSC composite extraction); other composite reference transforms are rejected descriptively.
+FLDD bytes stay compact and backward compatible. GPU lowering requires kind-1 composite
+references to use zero fold flags and uniform positive scale; arbitrary finite rotation quaternions
+are supported through quaternion composition at template lowering (and rotation is exercised by
+the integration tests). Folded or non-uniform-scale composite references are rejected
+descriptively.
 Invalid kinds, counts, references or non-finite scale/bias values are rejected descriptively by
 loaders.
 

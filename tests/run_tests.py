@@ -2097,7 +2097,7 @@ def main():
         from neural_sdf_trainer.model import (
             SDFModel, ExprTree, NodeRecord, PrimitiveNode, DictRefNode, LocalPolyDictNode,
             PolyNode, OperatorNode, OP_UNION, OP_SMOOTH_UNION, NODE_FLAG_LEAF,
-            NODE_FLAG_HAS_RESIDUAL,
+            NODE_FLAG_HAS_RESIDUAL, _quat_normalize,
         )
         from neural_sdf_trainer.ehsc import _template_transform
         eh_dir = os.path.join(TMP, "ehsc_cpp")
@@ -2114,7 +2114,10 @@ def main():
         dict2 = {"id": 1, "kind": 2, "flags": 0, "version": 1,
                  "tree": ExprTree(PolyNode(np.array([0.0, 0.1, 0.0, 0.0, 0.05, 0, 0, 0, 0, 0]))),
                  "radius": 1.0, "error": 0.0, "lip": 1.0, "usage": 1, "complexity": 1}
-        ref = DictRefNode(0, c, np.array([0, 0, 0, 1.0]), np.array([s, s, s]), 1.0, 0.0, 0, np.zeros(4))
+        ang = 0.4
+        qref = _quat_normalize(np.array([0.2 * np.sin(ang / 2), 0.5 * np.sin(ang / 2),
+                                         0.8 * np.sin(ang / 2), np.cos(ang / 2)]))
+        ref = DictRefNode(0, c, qref, np.array([s, s, s]), 1.0, 0.0, 0, np.zeros(4))
         p_other = PrimitiveNode(0, np.array([-0.25, 0.1, 0.0]), np.array([0, 0, 0, 1.0]), np.ones(3),
                                 np.array([0.12, 0, 0, 0, 0, 0, 0, 0]))
         root_t = OperatorNode(OP_UNION, ref, p_other, 0.0)

@@ -352,6 +352,14 @@ never assumed better without measuring the complete serialized representation. A
 evaluation cache keyed by canonical structural hash and parameter signature avoids re-scoring
 identical expressions.
 
+\paragraph{Root proposal selection.} EHSC generates several cluster-union roots (2--16
+primitives) and neural proposals. Selecting strictly by unrefined root error can prefer an
+over-fitted root whose complex primitives leave less smooth local residuals and higher residual
+gradient; therefore the trainer selects the simplest root expression (fewest instructions and
+primitives) whose root accuracy score is within 20\% of the best proposal. This simple-root
+preference is measured against full refinement, validation accuracy, transition blending and
+GPU cost in the benchmark report.
+
 \section{Adaptive Sampling}
 EHSC replaces the fixed sample distribution with a deterministic mixed sampling ensemble:
 uniform volume samples, surface samples, near-surface offsets, high-curvature samples,
@@ -586,8 +594,9 @@ type 14 are:
   references (maximum 32 instructions). The C++ validator checks the stored template; for GPU
   upload, the runtime instantiates it into transformed primitive/operator instructions for the
   caller so the bounded non-recursive shader evaluates standard opcodes only. GPU lowering accepts
-  identity rotation, zero fold flags and uniform positive reference scale (the form emitted by
-  EHSC extraction) and rejects other composite reference transforms descriptively.
+  arbitrary finite reference rotation quaternions, zero fold flags and uniform positive reference
+  scale, composing the rotation into template primitives; folded or non-uniform-scale composite
+  references are rejected descriptively.
   \item \textbf{Compact local polynomial template opcode:} opcode 10 (local polynomial
   dictionary reference) uses instruction words for template index, scalar scale and
   normalized bias, reusing the node's existing center and half-size and adding no parameter

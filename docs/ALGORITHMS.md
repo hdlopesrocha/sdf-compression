@@ -461,6 +461,9 @@ configured geometric, normal and topology guards.
 - **Structural evolution:** canonicalization, stable structural hashes, primitive/subtree
   remove/replace/merge/fit, CSG/smooth simplification, tree reorganization, primitive-family
   swap, symmetry/repetition folds, composite-dictionary extraction/reuse and parameter polishing.
+  Initial root proposals are selected by preferring the simplest expression (instructions and
+  primitives) within a 20\% relative root-accuracy margin of the best proposal, which leaves
+  smoother quadratic residuals and improves final accuracy, transition stability and GPU cost.
   Nine cooperating strategy populations (accuracy, primitive reduction, structural compression,
   dictionary, octree pruning, residual, quantization, symmetry/repetition, hybrid) migrate elites
   and deduplicate candidates with structural-hash evaluation caching.
@@ -484,8 +487,10 @@ configured geometric, normal and topology guards.
   opcode 10 in stored FLDD, and the GPU payload packer deterministically lowers them (template
   instantiation: transformed primitive/operator expansion and folded `OP_POLY` coefficients) into
   the bounded non-recursive type-14 shader instruction stream without changing stored bytes.
-  Malformed kinds, nested dictionary references, unsupported composite transforms and non-finite
-  parameters are rejected descriptively.
+  Arbitrary finite composite rotation quaternions with uniform positive scale and zero fold flags
+  are supported (rotations are composed into template primitives); folded or non-uniform-scale
+  references, malformed kinds, nested dictionary references and non-finite parameters are rejected
+  descriptively.
 
 Usage: `PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc ...` (or `ehsc`) and
 `./build/sdfc train-ehsc ...`; see `docs/EHSC.md` for options and outputs. The design report is
