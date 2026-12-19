@@ -150,7 +150,8 @@ enum class CompressionAlgorithm : int {
     LiftingWavelet = 13,// multilevel CDF 5/3 / 9/7 lifting wavelet blocks
     TensorTrain = 14,   // per-block tensor-train / low-rank decomposition
     Adaptive = 15,      // adaptive multi-codec hierarchical SDF
-    Count = 16
+    NeuralEvolutionary = 16, // neural-guided evolutionary hierarchical analytical SDF
+    Count = 17
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };
@@ -326,6 +327,23 @@ struct CompressionConfig {
     float adaptiveTimeSec = 35.0f;
     bool adaptiveGlobalOptimization = true;
     std::string adaptiveParetoSelection = "balanced";
+    // Neural evolutionary hierarchical analytical codec
+    std::string neuralModelPath;                 // optional trainer .nevs file or model directory
+    std::string neuralParetoSelection = "balanced"; // balanced|accuracy|compact|speed|memory
+    bool neuralUseNeural = true;                 // trainer guidance toggle (built-in / imported metadata)
+    bool neuralEnableDictionary = true;
+    float neuralErrorTarget = 0.0040f;           // target geometric error per region
+    int neuralMaxDepth = 4;                      // spatial hierarchy depth
+    int neuralMaxNodes = 2500;
+    int neuralMaxLods = 5;
+    int neuralMaxPrimitives = 64;
+    int neuralMaxInstructions = 512;
+    int neuralMaxDictionary = 64;
+    int neuralMaxTreeDepth = 8;
+    int neuralQuantBits = 16;                    // 16 or 32
+    int neuralParamSteps = 8;
+    float neuralBlendDelta = 0.04f;
+    double neuralTimeBudgetSec = 30.0;
     std::string inputPath = "rabbit.obj";
     std::string outputPath = "rabbit.sdfc";
     int referenceGridRes = 128;
@@ -443,6 +461,13 @@ inline CompressionConfig presetConfig(const std::string& name) {
     c.adaptiveMemoryBudgetBytes = std::min<int64_t>(c.maxResidualMemoryBytes, 12 * 1024 * 1024);
     c.adaptiveTimeSec = (name == "reference") ? 70.0f : (name == "high" ? 55.0f : 32.0f);
     c.adaptiveCandidateBudget = (name == "extreme") ? 60000 : (name == "high" ? 320000 : (name == "reference" ? 480000 : 160000));
+    c.neuralErrorTarget = c.refinementErrorTarget;
+    c.neuralMaxDepth = std::min(c.maxOctreeDepth, (name == "extreme") ? 3 : (name == "high" ? 5 : (name == "reference" ? 6 : 4)));
+    c.neuralMaxNodes = (name == "extreme") ? 600 : (name == "high" ? 3500 : (name == "reference" ? 6000 : 1800));
+    c.neuralMaxLods = std::min(c.maxLods, kMaxLods);
+    c.neuralQuantBits = (name == "extreme") ? 16 : 16;
+    c.neuralMaxDictionary = (name == "extreme") ? 16 : (name == "high" ? 96 : (name == "reference" ? 128 : 64));
+    c.neuralTimeBudgetSec = (name == "reference") ? 60.0 : (name == "high" ? 45.0 : 25.0);
     return c;
 }
 

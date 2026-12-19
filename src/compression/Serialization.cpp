@@ -249,6 +249,14 @@ std::vector<uint8_t> makeMeta(const CompressedAsset& a) {
     w.i32(m.symbolQuantBits);
     w.str(m.symbolOptimizationStatus);
     w.u32(m.symbolGlobalOptimized ? 1u : 0u); w.u32(m.symbolBudgetExhausted ? 1u : 0u);
+    // neural evolutionary metadata (format 1.6; appended for backward-compatible reads)
+    w.u64(m.neuralPrimitiveCount); w.u64(m.neuralInstructionCount);
+    w.u64(m.neuralDictionaryEntries); w.u64(m.neuralDictionaryRefs);
+    w.i32(m.neuralNodeCount); w.i32(m.neuralLeafNodes); w.i32(m.neuralSubdividedNodes); w.i32(m.neuralMaxDepth);
+    w.i32(m.neuralGenerationCount); w.i32(m.neuralPopulationSize); w.i32(m.neuralParetoCount);
+    w.f64(m.neuralTrainingTimeSec); w.f32(m.neuralErrorMapMax); w.f32(m.neuralGuidanceDelta);
+    w.i32(m.neuralModelSource); w.i32(m.neuralQuantBits);
+    w.str(m.neuralSelection); w.str(m.neuralModelFormat); w.str(m.neuralCoordinateSystem);
     return w.buf;
 }
 
@@ -358,6 +366,16 @@ std::vector<uint8_t> makeCdec(const CompressedAsset& a) {
     w.f64(c.adaptiveSearchTimeSec); w.f64(c.adaptiveOptimizeTimeSec);
     w.f32(c.adaptiveBestError); w.f32(c.adaptiveEstEvalCost);
     w.str(c.adaptiveStatus);
+    // neural evolutionary metadata (format 1.6; appended for backward-compatible reads)
+    w.i32(c.neuralNodes); w.i32(c.neuralPrimitives); w.i32(c.neuralInstructions);
+    w.i32(c.neuralDictionaryEntries); w.i32(c.neuralDictionaryRefs);
+    w.i32(c.neuralExpressionTrees); w.i32(c.neuralResidualNodes);
+    w.i32(c.neuralLeaves); w.i32(c.neuralSubdivided); w.i32(c.neuralMaxDepth);
+    w.i32(c.neuralCandidateCount); w.i32(c.neuralParetoCount);
+    w.i32(c.neuralGenerationCount); w.i32(c.neuralPopulationSize);
+    w.f64(c.neuralTrainingTimeSec); w.f32(c.neuralErrorMapMax); w.f32(c.neuralGuidanceDelta);
+    w.i32(c.neuralModelSource);
+    w.str(c.neuralSelection); w.str(c.neuralModelFormat); w.str(c.neuralCoordinateSystem);
     return w.buf;
 }
 
@@ -825,6 +843,15 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
                     sr.i32(m.symbolQuantBits);
                     sr.str(m.symbolOptimizationStatus);
                     { uint32_t g = 0, be = 0; sr.u32(g); sr.u32(be); m.symbolGlobalOptimized = g != 0; m.symbolBudgetExhausted = be != 0; }
+                    if (sr.pos < sr.size) {
+                        sr.u64(m.neuralPrimitiveCount); sr.u64(m.neuralInstructionCount);
+                        sr.u64(m.neuralDictionaryEntries); sr.u64(m.neuralDictionaryRefs);
+                        sr.i32(m.neuralNodeCount); sr.i32(m.neuralLeafNodes); sr.i32(m.neuralSubdividedNodes); sr.i32(m.neuralMaxDepth);
+                        sr.i32(m.neuralGenerationCount); sr.i32(m.neuralPopulationSize); sr.i32(m.neuralParetoCount);
+                        sr.f64(m.neuralTrainingTimeSec); sr.f32(m.neuralErrorMapMax); sr.f32(m.neuralGuidanceDelta);
+                        sr.i32(m.neuralModelSource); sr.i32(m.neuralQuantBits);
+                        sr.str(m.neuralSelection); sr.str(m.neuralModelFormat); sr.str(m.neuralCoordinateSystem);
+                    }
                     parsed++;
                     break;
                 }
@@ -913,6 +940,17 @@ bool loadAsset(const std::string& path, CompressedAsset& asset, std::string* err
                     sr.f64(c.adaptiveSearchTimeSec); sr.f64(c.adaptiveOptimizeTimeSec);
                     sr.f32(c.adaptiveBestError); sr.f32(c.adaptiveEstEvalCost);
                     sr.str(c.adaptiveStatus);
+                    if (sr.pos < sr.size) {
+                        sr.i32(c.neuralNodes); sr.i32(c.neuralPrimitives); sr.i32(c.neuralInstructions);
+                        sr.i32(c.neuralDictionaryEntries); sr.i32(c.neuralDictionaryRefs);
+                        sr.i32(c.neuralExpressionTrees); sr.i32(c.neuralResidualNodes);
+                        sr.i32(c.neuralLeaves); sr.i32(c.neuralSubdivided); sr.i32(c.neuralMaxDepth);
+                        sr.i32(c.neuralCandidateCount); sr.i32(c.neuralParetoCount);
+                        sr.i32(c.neuralGenerationCount); sr.i32(c.neuralPopulationSize);
+                        sr.f64(c.neuralTrainingTimeSec); sr.f32(c.neuralErrorMapMax); sr.f32(c.neuralGuidanceDelta);
+                        sr.i32(c.neuralModelSource);
+                        sr.str(c.neuralSelection); sr.str(c.neuralModelFormat); sr.str(c.neuralCoordinateSystem);
+                    }
                     c.present = true;
                     parsed++;
                     break;

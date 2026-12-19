@@ -124,6 +124,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         bool isSymbol = cfg.algorithm == CompressionAlgorithm::Symbol;
         bool isNew = isNewCodecAlgorithm(cfg.algorithm);
         bool isAdaptive = cfg.algorithm == CompressionAlgorithm::Adaptive;
+        bool isNeural = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary;
         bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt && !isSymbol && !isNew;
 
         SpectralInfo spectralInfo;
@@ -144,7 +145,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
             if (isNew) {
                 // ---- New registry-backed codecs (predictive, block transform, BC4 texture, lifting, tensor train, adaptive) ----
                 if (ref.gridHostCache.empty()) ref.downloadGrid(ref.gridHostCache);
-                if (isAdaptive) {
+                if (isAdaptive || (isNeural && cfg.neuralModelPath.empty() && cfg.automaticPrimitiveDiscovery)) {
                     double tp0 = nowSeconds();
                     if (cfg.automaticPrimitiveDiscovery) {
                         PrimitiveDiscoveryResult pr = discovery.run(ref, cfg, nullptr);
@@ -152,7 +153,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                         for (auto& l : pr.log) out.stageLog.push_back(l);
                         out.stageLog.push_back(fmt("Adaptive analytical base: %d primitives, %d defs, %d ops, fit loss %.6f -> %.6f in %.3fs",
                             expr.primitiveCount(), (int)expr.defs.size(), expr.opCount(), pr.initialLoss, pr.finalLoss, nowSeconds() - tp0));
-                    } else {
+                    } else if (isAdaptive) {
                         out.stageLog.push_back("Primitive discovery disabled for adaptive: using single bounding ellipsoid base");
                         Vec3 bmin = mesh.normalizedBounds.bmin, bmax = mesh.normalizedBounds.bmax;
                         Vec3 c = (bmin + bmax) * 0.5f, e = (bmax - bmin) * 0.5f * 0.9f;
@@ -160,12 +161,16 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
                         PrimitiveInstance inst = makeInstance(def, c, Mat3::identity(), Vec3{1,1,1});
                         expr.appendPrimitive(def, inst, ExprOp::Union, 0.0f);
                     }
-                    if (expr.empty()) {
+                    if (isAdaptive && expr.empty()) {
                         Vec3 bmin = mesh.normalizedBounds.bmin, bmax = mesh.normalizedBounds.bmax;
                         Vec3 c = (bmin + bmax) * 0.5f, e = (bmax - bmin) * 0.5f * 0.9f;
                         PrimitiveDef def = makeEllipsoid(std::max(e.x, 0.02f), std::max(e.y, 0.02f), std::max(e.z, 0.02f));
                         PrimitiveInstance inst = makeInstance(def, c, Mat3::identity(), Vec3{1,1,1});
                         expr.appendPrimitive(def, inst, ExprOp::Union, 0.0f);
+                    }
+                    if (!expr.empty()) {
+                        out.stageLog.push_back(fmt("%s analytical base: %d primitives, %d defs, %d ops, fit %.3fs",
+                            isNeural ? "Neural root" : "Adaptive", expr.primitiveCount(), (int)expr.defs.size(), expr.opCount(), nowSeconds() - tp0));
                     }
                     primTime = nowSeconds() - tp0;
                 } else {
@@ -503,7 +508,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
 
         // Populate root error bounds for grid / analytical single-root representations so that
         // runtime LOD selection and inspection UI have conservative per-LOD bounds.
-        if (isGridAlg || isAnalytical || (isNew && !isAdaptive)) {
+        if (isGridAlg || isAnalytical || (isNew && !isAdaptive && !isNeural)) {
             for (int l = 0; l < asset.maxLods; ++l) {
                 float smax = l < (int)metrics.size() ? metrics[l].surfaceMaxDisp : 1.0f;
                 float srms = l < (int)metrics.size() ? metrics[l].surfaceRmsDisp : 1.0f;
@@ -728,6 +733,34 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
             m.totalCompressedBytes = 1024 + algData.storedFieldBytes;
         } else {
             m.totalCompressedBytes = 1024 + m.expressionBytes + m.residualBytes + (uint64_t)m.octreeBytes;
+        }
+        if (isNeural) {
+            m.residualBytes = 0; m.residualRecordCount = 0; m.fieldGridDim = 0;
+            m.storedFieldBytes = algData.storedFieldBytes;
+            m.runtimeFieldBytes = algData.runtimeFieldBytes;
+            m.primitiveCount = codecMeta.neuralPrimitives;
+            m.primitiveDefCount = codecMeta.neuralDictionaryEntries;
+            m.exprNodeCount = codecMeta.neuralInstructions;
+            m.neuralPrimitiveCount = (uint64_t)codecMeta.neuralPrimitives;
+            m.neuralInstructionCount = (uint64_t)codecMeta.neuralInstructions;
+            m.neuralDictionaryEntries = (uint64_t)codecMeta.neuralDictionaryEntries;
+            m.neuralDictionaryRefs = (uint64_t)codecMeta.neuralDictionaryRefs;
+            m.neuralNodeCount = codecMeta.neuralNodes;
+            m.neuralLeafNodes = codecMeta.neuralLeaves;
+            m.neuralSubdividedNodes = codecMeta.neuralSubdivided;
+            m.neuralMaxDepth = codecMeta.neuralMaxDepth;
+            m.neuralGenerationCount = codecMeta.neuralGenerationCount;
+            m.neuralPopulationSize = codecMeta.neuralPopulationSize;
+            m.neuralParetoCount = codecMeta.neuralParetoCount;
+            m.neuralTrainingTimeSec = codecMeta.neuralTrainingTimeSec;
+            m.neuralErrorMapMax = codecMeta.neuralErrorMapMax;
+            m.neuralGuidanceDelta = codecMeta.neuralGuidanceDelta;
+            m.neuralModelSource = codecMeta.neuralModelSource;
+            m.neuralQuantBits = codecMeta.quantBits;
+            m.neuralSelection = codecMeta.neuralSelection;
+            m.neuralModelFormat = codecMeta.neuralModelFormat;
+            m.neuralCoordinateSystem = codecMeta.neuralCoordinateSystem;
+            m.totalCompressedBytes = 1024 + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
         }
         m.referenceGridBytes = a.hasReferenceGrid ? a.refGrid.size() * 4 : 0;
         m.referenceSampleBytes = a.hasReferenceSamples ? a.refSurfaceSamples.size() * sizeof(SurfaceSample) : 0;

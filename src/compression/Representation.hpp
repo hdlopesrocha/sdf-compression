@@ -133,7 +133,16 @@ enum NodeExplanation : int32_t {
     ExplainSymbolResidual = 34,
     ExplainSymbolSubdivided = 35,
     ExplainSymbolBudgetLimited = 36,
-    ExplainSymbolDepthLimited = 37
+    ExplainSymbolDepthLimited = 37,
+    // Neural evolutionary hierarchy kinds/decisions.
+    ExplainNeuralBase = 40,
+    ExplainNeuralPrimitive = 40,
+    ExplainNeuralExpression = 41,
+    ExplainNeuralDictionary = 42,
+    ExplainNeuralResidual = 43,
+    ExplainNeuralSubdivided = 44,
+    ExplainNeuralDepthLimited = 45,
+    ExplainNeuralBudgetLimited = 46
 };
 
 struct OctreeNode {
@@ -429,6 +438,28 @@ struct CodecMetadata {
     float adaptiveBestError = 0.0f;
     float adaptiveEstEvalCost = 0.0f;
     std::string adaptiveStatus = "not_run";
+    // Neural evolutionary statistics (format 1.6, FLDD evaluator type 14)
+    int neuralNodes = 0;
+    int neuralPrimitives = 0;
+    int neuralInstructions = 0;
+    int neuralDictionaryEntries = 0;
+    int neuralDictionaryRefs = 0;
+    int neuralExpressionTrees = 0;
+    int neuralResidualNodes = 0;
+    int neuralLeaves = 0;
+    int neuralSubdivided = 0;
+    int neuralMaxDepth = 0;
+    int neuralCandidateCount = 0;
+    int neuralParetoCount = 0;
+    int neuralGenerationCount = 0;
+    int neuralPopulationSize = 0;
+    double neuralTrainingTimeSec = 0.0;
+    float neuralErrorMapMax = 0.0f;
+    float neuralGuidanceDelta = 0.0f;
+    int neuralModelSource = 0; // 0 built-in builder, 1 imported trainer model
+    std::string neuralSelection = "balanced";
+    std::string neuralModelFormat = "runtime-type14";
+    std::string neuralCoordinateSystem = "normalized-y-up";
 };
 
 // Adaptive multi-codec local model kinds (FLDD evaluator type 13).
@@ -492,6 +523,55 @@ struct AdaptiveNodeInfo {
 bool decodeAdaptiveNode(const AlgorithmData& alg, int nodeIndex, AdaptiveNodeInfo& out);
 const char* adaptiveCodecName(int codecId);
 const char* adaptiveDecisionName(int code);
+
+// Neural evolutionary FLDD (evaluator type 14) decoded descriptors.
+struct NeuralNodeInfo {
+    int kind = 0;            // 0 absolute expression, 1 inherit parent, 2 relative additive expression
+    uint32_t flags = 0;
+    int instrStart = 0;
+    int instrCount = 0;
+    float localLip = 0.0f;
+    float empiricalError = 0.0f;
+    float certifiedBound = 0.0f;
+    float evalCost = 0.0f;
+    int primitiveCount = 0;
+    int dictRefCount = 0;
+    int candidateCount = 0;
+    int paretoCount = 0;
+    int decisionCode = 0;
+    int boundType = 0;
+    float storageBytes = 0.0f;
+    bool hasValidDescriptor = false;
+};
+struct NeuralDictEntryInfo {
+    int kind = 0;
+    uint32_t flags = 0;
+    int instrStart = 0;
+    int instrCount = 0;
+    float boundingRadius = 0.0f;
+    float errorEstimate = 0.0f;
+    float lipEstimate = 0.0f;
+    int usageCount = 0;
+    int complexity = 0;
+    int version = 0;
+    bool hasValidEntry = false;
+};
+enum NeuralOpcode : uint32_t {
+    NeuralOpPrimitive = 0,
+    NeuralOpDictionaryRef = 1,
+    NeuralOpUnion = 2,
+    NeuralOpIntersect = 3,
+    NeuralOpSubtract = 4,
+    NeuralOpSmoothUnion = 5,
+    NeuralOpSmoothIntersect = 6,
+    NeuralOpSmoothSubtract = 7,
+    NeuralOpAdd = 8,
+    NeuralOpPolynomial = 9
+};
+bool decodeNeuralNode(const AlgorithmData& alg, int nodeIndex, NeuralNodeInfo& out);
+bool decodeNeuralDictEntry(const AlgorithmData& alg, int dictIndex, NeuralDictEntryInfo& out);
+const char* neuralNodeKindName(int kind);
+const char* neuralOpcodeName(int op);
 
 struct CompressionMetadata {
     std::string sourcePath;
@@ -564,6 +644,19 @@ struct CompressionMetadata {
     std::string symbolOptimizationStatus = "not_run";
     bool symbolGlobalOptimized = false;
     bool symbolBudgetExhausted = false;
+    // Neural evolutionary metadata (format 1.6)
+    uint64_t neuralPrimitiveCount = 0;
+    uint64_t neuralInstructionCount = 0;
+    uint64_t neuralDictionaryEntries = 0;
+    uint64_t neuralDictionaryRefs = 0;
+    int neuralNodeCount = 0, neuralLeafNodes = 0, neuralSubdividedNodes = 0, neuralMaxDepth = 0;
+    int neuralGenerationCount = 0, neuralPopulationSize = 0, neuralParetoCount = 0;
+    double neuralTrainingTimeSec = 0.0;
+    float neuralErrorMapMax = 0.0f, neuralGuidanceDelta = 0.0f;
+    int neuralModelSource = 0, neuralQuantBits = 0;
+    std::string neuralSelection = "balanced";
+    std::string neuralModelFormat = "runtime-type14";
+    std::string neuralCoordinateSystem = "normalized-y-up";
     std::string coordinateSystem = "normalized-y-up";
     ObjectiveWeights weights;
     int maxPrimitivesRequested = 0;

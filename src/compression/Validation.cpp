@@ -377,13 +377,14 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
         bool measuredOk = problems.empty();
         bool consOk = false;
         bool isAdaptive = asset.alg.evaluatorType == 13;
-        bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+        bool isNeural = asset.alg.evaluatorType == 14;
+        bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && asset.alg.evaluatorType != 14) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
         if (gridField) {
             maxNearBound = finest.surfaceMaxDisp * 1.15f; // conservative margin over measured surface max
             nearLeaves = 1;
             maxFarBound = finest.sdfMax;
             farLeaves = 0;
-        } else if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive) {
+        } else if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural) {
             float maxNearCert = 0.0f, maxFarCert = 0.0f, maxNearEmp = 0.0f, maxFarEmp = 0.0f;
             int classified = 0;
             bool isSelf = asset.alg.evaluatorType == 6;
@@ -396,13 +397,15 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
                 SelfOptNodeInfo si;
                 SymbolNodeInfo syi;
                 AdaptiveNodeInfo adi;
-                bool okDesc = isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
+                NeuralNodeInfo nni;
+                bool okDesc = isNeural ? decodeNeuralNode(asset.alg, (int)i, nni)
+                             : (isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
                                        : (isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
-                                       : (isSelf ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri)));
-                uint32_t flags = isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSelf ? si.flags : ri.flags));
-                float certBound = isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSelf ? si.certifiedBound : ri.certifiedBound));
-                float cert = (okDesc && (flags & RecFlagCertifiedError)) ? certBound : emp;
-                if (okDesc && (flags & RecFlagCertifiedClass)) classified++;
+                                       : (isSelf ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri))));
+                uint32_t flags = isNeural ? nni.flags : (isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSelf ? si.flags : ri.flags)));
+                float certBound = isNeural ? nni.certifiedBound : (isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSelf ? si.certifiedBound : ri.certifiedBound)));
+                float cert = (okDesc && (isNeural ? ((flags & 16u) != 0u) : ((flags & RecFlagCertifiedError) != 0u))) ? certBound : emp;
+                if (okDesc && (isNeural ? ((flags & 32u) != 0u || (flags & 64u) != 0u) : ((flags & RecFlagCertifiedClass) != 0u))) classified++;
                 if (n.flags & NodeNearSurf) {
                     maxNearBound = std::max(maxNearBound, cert);
                     maxNearEmp = std::max(maxNearEmp, emp);

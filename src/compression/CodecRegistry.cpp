@@ -2,6 +2,7 @@
 #include "Algorithms.hpp"
 #include "BlockCodecs.hpp"
 #include "AdaptiveBuilder.hpp"
+#include "NeuralEvolutionaryBuilder.hpp"
 #include "../core/Util.hpp"
 #include <algorithm>
 #include <cctype>
@@ -52,7 +53,10 @@ public:
                                   a_ == CompressionAlgorithm::LiftingWavelet || a_ == CompressionAlgorithm::TensorTrain ||
                                   a_ == CompressionAlgorithm::Adaptive;
         c.supportsAdaptiveMix = a_ == CompressionAlgorithm::Adaptive;
-        if (a_ == CompressionAlgorithm::Adaptive) c.boundClass = "lipschitz+covering";
+        c.directGpuDecode = c.directGpuDecode || a_ == CompressionAlgorithm::NeuralEvolutionary;
+        c.supportsEntropyCoding = c.supportsEntropyCoding || a_ == CompressionAlgorithm::NeuralEvolutionary;
+        c.requiresExpression = c.requiresExpression || a_ == CompressionAlgorithm::NeuralEvolutionary;
+        if (a_ == CompressionAlgorithm::Adaptive || a_ == CompressionAlgorithm::NeuralEvolutionary) c.boundClass = "lipschitz+covering";
         else if (a_ == CompressionAlgorithm::Predictive || a_ == CompressionAlgorithm::BlockTransform ||
                  a_ == CompressionAlgorithm::GpuTexture || a_ == CompressionAlgorithm::LiftingWavelet ||
                  a_ == CompressionAlgorithm::TensorTrain) c.boundClass = "empirical";
@@ -66,6 +70,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return validateLiftingWaveletConfig(cfg, err);
             case CompressionAlgorithm::TensorTrain: return validateTensorTrainConfig(cfg, err);
             case CompressionAlgorithm::Adaptive: return validateAdaptiveConfig(cfg, err);
+            case CompressionAlgorithm::NeuralEvolutionary: return validateNeuralEvolutionaryConfig(cfg, err);
             default: return true;
         }
     }
@@ -77,6 +82,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return buildLiftingWaveletAlgorithm(ctx, out, err);
             case CompressionAlgorithm::TensorTrain: return buildTensorTrainAlgorithm(ctx, out, err);
             case CompressionAlgorithm::Adaptive: return buildAdaptiveAlgorithm(ctx, out, err);
+            case CompressionAlgorithm::NeuralEvolutionary: return buildNeuralEvolutionaryAlgorithm(ctx, out, err);
             default: if (err) *err = "not a new codec"; return false;
         }
     }
@@ -88,6 +94,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return validateLiftingWaveletPayload(asset, err);
             case CompressionAlgorithm::TensorTrain: return validateTensorTrainPayload(asset, err);
             case CompressionAlgorithm::Adaptive: return validateAdaptivePayload(asset, err);
+            case CompressionAlgorithm::NeuralEvolutionary: return validateNeuralEvolutionaryPayload(asset, err);
             default: return true;
         }
     }
@@ -99,6 +106,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return prepareLiftingWaveletRuntime(asset, err);
             case CompressionAlgorithm::TensorTrain: return prepareTensorTrainRuntime(asset, err);
             case CompressionAlgorithm::Adaptive: return prepareAdaptiveRuntime(asset, err);
+            case CompressionAlgorithm::NeuralEvolutionary: return prepareNeuralEvolutionaryRuntime(asset, err);
             default: return true;
         }
     }
@@ -138,12 +146,13 @@ std::vector<CodecInfo> buildRegistry() {
     addNew(CompressionAlgorithm::LiftingWavelet, 11, true, true, "empirical");
     addNew(CompressionAlgorithm::TensorTrain, 12, true, false, "empirical");
     addNew(CompressionAlgorithm::Adaptive, 13, true, true, "lipschitz+covering");
+    addNew(CompressionAlgorithm::NeuralEvolutionary, 14, true, false, "lipschitz+covering");
     return v;
 }
 
 } // namespace
 
-const char* codecRegistryVersion() { return "multi-codec-1"; }
+const char* codecRegistryVersion() { return "multi-codec-2"; }
 
 const std::vector<CodecInfo>& codecRegistry() {
     static std::vector<CodecInfo> reg = buildRegistry();
@@ -182,6 +191,7 @@ bool parseCodecName(const std::string& name, CompressionAlgorithm& out) {
     if (n == "lifting_wavelet" || n == "liftingwavelet" || n == "lifting" || n == "cdf53" || n == "cdf97") { out = CompressionAlgorithm::LiftingWavelet; return true; }
     if (n == "tensor_train" || n == "tensortrain" || n == "tensor" || n == "tt" || n == "lowrank") { out = CompressionAlgorithm::TensorTrain; return true; }
     if (n == "adaptive" || n == "multi_codec" || n == "multicodec" || n == "auto_multi") { out = CompressionAlgorithm::Adaptive; return true; }
+    if (n == "neural_evolutionary" || n == "neuralevolutionary" || n == "neural_evolution" || n == "neural" || n == "neuroevolution" || n == "evoneural" || n == "neural_evo") { out = CompressionAlgorithm::NeuralEvolutionary; return true; }
     return false;
 }
 
@@ -203,6 +213,7 @@ const char* codecName(CompressionAlgorithm a) {
         case CompressionAlgorithm::LiftingWavelet: return "lifting_wavelet";
         case CompressionAlgorithm::TensorTrain: return "tensor_train";
         case CompressionAlgorithm::Adaptive: return "adaptive";
+        case CompressionAlgorithm::NeuralEvolutionary: return "neural_evolutionary";
         default: return "unknown";
     }
 }
@@ -225,6 +236,7 @@ const char* codecDescription(CompressionAlgorithm a) {
         case CompressionAlgorithm::LiftingWavelet: return "Multilevel separable CDF 5/3 or CDF 9/7 lifting wavelet blocks with symmetric/periodic boundary handling, surface-aware sparse coefficient selection, adaptive scale thresholds, quantization and progressive layers; GPU runtime uses per-LOD reconstructed cache";
         case CompressionAlgorithm::TensorTrain: return "Low-rank tensor-train SDF codec: per-block TT-SVD with adaptive ranks, quantized tensor cores, rank-refinement progressive LODs and selectable direct GPU tensor contraction or per-LOD cache runtime";
         case CompressionAlgorithm::Adaptive: return "Adaptive multi-codec hierarchical SDF: octree regions independently select analytical, hybrid residual, parent-predicted recursive, predictive, block-transform, BC4 texture, lifting-wavelet, shared symbol-dictionary, tensor-train or fallback models by complete rate-distortion objective, with Pareto frontiers, shared dictionary cost accounting, bounded global hierarchy optimization and smooth mixed-codec blending";
+        case CompressionAlgorithm::NeuralEvolutionary: return "Neural-guided evolutionary hierarchical analytical SDF: evolved spatial octree regions store bounded postfix expression trees over analytical primitives, CSG/smooth operators, reusable shape-dictionary references and local polynomial residuals; intersection of neural proposal training, NSGA-II structural evolution, adaptive error-driven refinement and progressive LOD, exported as compact executable FLDD without runtime neural inference";
         default: return "";
     }
 }
@@ -245,6 +257,7 @@ int codecEvaluatorType(CompressionAlgorithm a) {
         case CompressionAlgorithm::LiftingWavelet: return 11;
         case CompressionAlgorithm::TensorTrain: return 12;
         case CompressionAlgorithm::Adaptive: return 13;
+        case CompressionAlgorithm::NeuralEvolutionary: return 14;
         default: return 0;
     }
 }
@@ -286,8 +299,8 @@ bool prepareNewCodecRuntime(CompressedAsset& asset, std::string* err) {
     return codec->prepareRuntime(asset, err);
 }
 
-bool isNewEvaluatorType(int t) { return t >= 8 && t <= 13; }
+bool isNewEvaluatorType(int t) { return t >= 8 && t <= 14; }
 bool isCachedRuntimeEvaluator(int t) { return t == 8 || t == 9 || t == 11 || t == 13; }
-bool isProgressiveGridEvaluator(int t) { return t >= 8 && t <= 13; }
+bool isProgressiveGridEvaluator(int t) { return t >= 8 && t <= 14; }
 
 } // namespace sdfc

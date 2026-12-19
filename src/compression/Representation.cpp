@@ -651,4 +651,86 @@ bool decodeSymbolDictCoefficients(const AlgorithmData& alg, int dictIndex, std::
     return decodeSymbolCoeffRange(alg, info.coeffWordOffset, info.coeffCount, info.step, out);
 }
 
+// ---------------------------------------------------------------------------
+// Neural evolutionary FLDD (evaluator type 14) decoded descriptors.
+// ---------------------------------------------------------------------------
+const char* neuralNodeKindName(int kind) {
+    switch (kind) {
+        case 0: return "absolute-expression";
+        case 1: return "inherit-parent";
+        case 2: return "relative-correction";
+        default: return "unknown";
+    }
+}
+
+const char* neuralOpcodeName(int op) {
+    switch (op) {
+        case NeuralOpPrimitive: return "primitive";
+        case NeuralOpDictionaryRef: return "dictionary-ref";
+        case NeuralOpUnion: return "union";
+        case NeuralOpIntersect: return "intersect";
+        case NeuralOpSubtract: return "subtract";
+        case NeuralOpSmoothUnion: return "smooth-union";
+        case NeuralOpSmoothIntersect: return "smooth-intersect";
+        case NeuralOpSmoothSubtract: return "smooth-subtract";
+        case NeuralOpAdd: return "add";
+        case NeuralOpPolynomial: return "polynomial-residual";
+        default: return "unknown";
+    }
+}
+
+bool decodeNeuralNode(const AlgorithmData& alg, int nodeIndex, NeuralNodeInfo& out) {
+    out = NeuralNodeInfo();
+    if (alg.evaluatorType != 14 || nodeIndex < 0) return false;
+    const auto& w = alg.gpuWords;
+    if (w.size() < 16 || w[0] != 14u) return false;
+    int descBase = (int)w[1], N = (int)w[3];
+    if (nodeIndex >= N || descBase < 16) return false;
+    size_t base = (size_t)descBase + (size_t)nodeIndex * 12;
+    if (base + 11 >= w.size()) return false;
+    uint32_t w0 = w[base + 0];
+    out.kind = (int)(w0 & 0xFFu);
+    out.flags = (w0 >> 8u) & 0xFFu;
+    out.instrStart = (int)w[base + 1];
+    out.instrCount = (int)w[base + 2];
+    out.localLip = bitsFloat(w[base + 3]);
+    out.empiricalError = bitsFloat(w[base + 4]);
+    out.certifiedBound = bitsFloat(w[base + 5]);
+    out.evalCost = bitsFloat(w[base + 6]);
+    out.primitiveCount = (int)w[base + 7];
+    out.dictRefCount = (int)w[base + 8];
+    uint32_t meta = w[base + 9];
+    out.candidateCount = (int)(meta & 0xFFu);
+    out.paretoCount = (int)((meta >> 8u) & 0xFFu);
+    out.decisionCode = (int)((meta >> 16u) & 0xFFu);
+    out.boundType = (int)((meta >> 24u) & 0xFFu);
+    out.storageBytes = bitsFloat(w[base + 10]);
+    out.hasValidDescriptor = true;
+    return true;
+}
+
+bool decodeNeuralDictEntry(const AlgorithmData& alg, int dictIndex, NeuralDictEntryInfo& out) {
+    out = NeuralDictEntryInfo();
+    if (alg.evaluatorType != 14 || dictIndex < 0) return false;
+    const auto& w = alg.gpuWords;
+    if (w.size() < 16 || w[0] != 14u) return false;
+    int dictBase = (int)w[4], D = (int)w[8];
+    if (dictIndex >= D || dictBase < 16) return false;
+    size_t base = (size_t)dictBase + (size_t)dictIndex * 8;
+    if (base + 7 >= w.size()) return false;
+    uint32_t w0 = w[base + 0];
+    out.kind = (int)(w0 & 0xFFu);
+    out.flags = (w0 >> 8u) & 0xFFu;
+    out.version = (int)((w0 >> 16u) & 0xFFFFu);
+    out.instrStart = (int)w[base + 1];
+    out.instrCount = (int)w[base + 2];
+    out.boundingRadius = bitsFloat(w[base + 3]);
+    out.errorEstimate = bitsFloat(w[base + 4]);
+    out.lipEstimate = bitsFloat(w[base + 5]);
+    out.usageCount = (int)(w[base + 6] & 0xFFFFu);
+    out.complexity = (int)((w[base + 6] >> 16u) & 0xFFFFu);
+    out.hasValidEntry = true;
+    return true;
+}
+
 } // namespace sdfc
