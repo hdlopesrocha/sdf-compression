@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { asset } from '../utils/asset.js'
-import { REPO_BLOB, REPO_URL } from '../data/content.js'
+import { REPO_BLOB, REPORT_URL, REPO_URL } from '../data/content.js'
 import { kb, ratio, fixed, deg, ms } from '../utils/format.js'
 
 const props = defineProps({
@@ -120,7 +120,7 @@ onBeforeUnmount(stopTimer)
             Explore the 17 codecs
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
           </a>
-          <a class="btn" :href="`${REPO_BLOB}/docs/report/technical_report.pdf`" target="_blank" rel="noopener noreferrer">
+          <a class="btn" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
             Technical report
           </a>

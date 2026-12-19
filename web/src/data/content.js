@@ -4,6 +4,7 @@
 
 export const REPO_URL = 'https://github.com/hdlopesrocha/sdf-compression'
 export const PAGES_URL = 'https://hdlopesrocha.github.io/sdf-compression/'
+export const REPORT_URL = `${PAGES_URL}report/technical_report.pdf`
 export const REPO_BLOB = `${REPO_URL}/blob/main`
 
 export const FAMILIES = {
@@ -467,7 +468,8 @@ export const REPORT_LINKS = [
   {
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
-    kind: 'PDF · consolidated technical, design & benchmark report',
+    url: REPORT_URL,
+    kind: 'PDF · consolidated technical, design & benchmark report · 155 pages',
     desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (renders, signed difference maps, auto-LOD maps) and every exported LOD for all 17 codecs (97 individual images), plus the full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
@@ -481,6 +483,7 @@ export const DOC_LINKS = [
   { label: 'Binary format', file: 'docs/FORMAT.md' },
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
+  { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
   { label: 'Testing (211 C++/GPU + 43 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },

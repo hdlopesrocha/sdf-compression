@@ -61,4 +61,14 @@ python3 scripts/generate_report_gallery.py
   pdflatex -interaction=nonstopmode -halt-on-error technical_report.tex >/dev/null
 )
 
-echo "Built $ROOT/docs/report/technical_report.pdf (single consolidated report)"
+# Compress the merged PDF for web/GitHub preview (keeps all pages, bookmarks, text and image clarity).
+gs -q -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.5 \
+  -dPDFSETTINGS=/ebook -dDetectDuplicateImages=true -dColorImageResolution=150 \
+  -dGrayImageResolution=150 -dMonoImageResolution=300 -dJPEGQ=85 -dUseFastColor=true \
+  -dAutoRotatePages=/None -sOutputFile="$ROOT/docs/report/technical_report.compact.pdf" \
+  "$ROOT/docs/report/technical_report.pdf"
+mv "$ROOT/docs/report/technical_report.compact.pdf" "$ROOT/docs/report/technical_report.pdf"
+mkdir -p "$ROOT/web/public/report"
+cp "$ROOT/docs/report/technical_report.pdf" "$ROOT/web/public/report/technical_report.pdf"
+
+echo "Built $ROOT/docs/report/technical_report.pdf (single consolidated report, compact web copy synced)"

@@ -33,7 +33,7 @@ const count = computed(() => props.benchmark.algorithms.length)
           v-for="(r, i) in REPORT_LINKS"
           :key="r.file"
           class="report-card panel"
-          :href="`${REPO_BLOB}/${r.file}`"
+          :href="r.url || `${REPO_BLOB}/${r.file}`"
           target="_blank"
           rel="noopener noreferrer"
           v-reveal="i * 45"

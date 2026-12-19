@@ -1,5 +1,5 @@
 <script setup>
-import { PAGES_URL, REPO_BLOB, REPO_URL } from '../data/content.js'
+import { PAGES_URL, REPORT_URL, REPO_BLOB, REPO_URL } from '../data/content.js'
 </script>
 
 <template>
@@ -14,7 +14,7 @@ import { PAGES_URL, REPO_BLOB, REPO_URL } from '../data/content.js'
       </div>
       <div class="footer-links mono">
         <a :href="REPO_URL" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        <a :href="`${REPO_BLOB}/docs/report/technical_report.pdf`" target="_blank" rel="noopener noreferrer">Technical report ↗</a>
+        <a :href="REPORT_URL" target="_blank" rel="noopener noreferrer">Technical report ↗</a>
         <a :href="PAGES_URL">Project site</a>
         <a href="#top">Back to top ↑</a>
       </div>
