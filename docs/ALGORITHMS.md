@@ -442,6 +442,56 @@ blending is unsafe and falls back to discrete switching. Fine ray time is 543.71
 (avg LOD 4.28) because the empirical bounds trigger near-hit fallback; standalone trainer unit tests
 (9 tests) and C++ neural integration/negative tests cover the pipeline.
 
+## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)
+
+EHSC is a new independent training strategy (`tools/neural_sdf_trainer/ehsc.py`) that produces
+standard `neural_evolutionary` FLDD type-14 artifacts; it adds no new runtime inference and does
+not modify existing codecs. It targets the smallest actual serialized analytical model satisfying
+configured geometric, normal and topology guards.
+
+- **Neural geometry scout:** 29-output training-time MLP predicts SDF, normals, curvature,
+  complexity, symmetry/repetition probabilities, expected error, subdivision benefit, primitive
+  family probabilities (9), primitive centers/orientations/dimensions. It seeds proposals and
+  guides mutations/subdivision; an ablation compares neural vs random proposals. No network is
+  exported.
+- **Adaptive mixed sampling:** deterministic nine-category dataset (uniform, surface, near,
+  high-curvature, thin, sharp-edge, high-error feedback, feature/CSG intersection, uncertain
+  topology) plus exact dense surface and near-surface normal-offset constraints, and error-driven
+  exact BVH probes in adaptive refinement.
+- **Structural evolution:** canonicalization, stable structural hashes, primitive/subtree
+  remove/replace/merge/fit, CSG/smooth simplification, tree reorganization, primitive-family
+  swap, symmetry/repetition folds, composite-dictionary extraction/reuse and parameter polishing.
+  Nine cooperating strategy populations (accuracy, primitive reduction, structural compression,
+  dictionary, octree pruning, residual, quantization, symmetry/repetition, hybrid) migrate elites
+  and deduplicate candidates with structural-hash evaluation caching.
+- **Composite dictionary and residual compression:** FLDD type-14 dictionary entries are extended
+  backward-compatibly with kind 1 composite expressions and kind 2 residual polynomial templates,
+  plus opcode 10 compact local polynomial template references. Entries are canonicalized,
+  duplicated-merged, pruned and accepted only when compiled serialized bytes actually decrease.
+  Residual corrections use hierarchy inheritance, quantization-aware surface/near-surface fits,
+  IRLS max-error polish, inherit-node pruning and template clustering.
+- **Rate–distortion and profiles:** exact serialized core bytes
+  `1024 + nodes*(52+6*maxLods) + 4*FLDD_words` enter the objective; hard constraints are enforced
+  independently on the validation set. Profiles: `maximum_accuracy`, `high_accuracy`, `balanced`,
+  `high_compression`, `extreme_compression`, `custom_budget`; infeasible profiles choose a
+  geometry-feasible fallback and record the unmet constraint explicitly.
+- **Symmetry/repetition and quantization:** batched exact BVH symmetry/repetition detection drives
+  fold/reuse mutations; 16/32-bit pools and optional 8-bit effective-significand quantization are
+  evaluated/refined against the actual decoded model.
+- **Progressive LODs and export:** main model carries depth-cutoff LODs; standalone per-LOD
+  variants report own serialized sizes and independent metrics. Runtime accepts `--algorithm ehsc`
+  as an alias for `neural_evolutionary`; the C++ validator accepts composite dictionary entries and
+  opcode 10 in stored FLDD, and the GPU payload packer deterministically lowers them (template
+  instantiation: transformed primitive/operator expansion and folded `OP_POLY` coefficients) into
+  the bounded non-recursive type-14 shader instruction stream without changing stored bytes.
+  Malformed kinds, nested dictionary references, unsupported composite transforms and non-finite
+  parameters are rejected descriptively.
+
+Usage: `PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc ...` (or `ehsc`) and
+`./build/sdfc train-ehsc ...`; see `docs/EHSC.md` for options and outputs. The design report is
+`docs/evolved_hierarchical_sdf_compression.pdf` and measured comparisons are in
+`docs/ehsc_benchmark.pdf`.
+
 ## Multi-codec codecs and adaptive region selection (v1.5)
 
 The repository exposes seventeen `--algorithm` choices through the central `CodecRegistry`

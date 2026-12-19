@@ -1,5 +1,6 @@
 #include "Algorithms.hpp"
 #include "Codec.hpp"
+#include "NeuralEvolutionaryBuilder.hpp"
 #include "Serialization.hpp"
 #include "../core/Util.hpp"
 #include <zlib.h>
@@ -38,7 +39,15 @@ std::vector<uint32_t> defaultAlgHeaderWords() {
 }
 
 std::vector<uint32_t> packAlgWordsForAsset(const CompressedAsset& asset) {
+    if (asset.alg.evaluatorType == 14) {
+        const std::vector<uint32_t>& src = !asset.alg.diskWords.empty() ? asset.alg.diskWords : asset.alg.gpuWords;
+        if (src.size() >= 16 && src[0] == 14u) {
+            std::vector<uint32_t> lowered = lowerNeuralEvolutionaryRuntimeWords(src);
+            if (!lowered.empty()) return lowered;
+        }
+    }
     if (!asset.alg.gpuWords.empty()) return asset.alg.gpuWords;
+    if (!asset.alg.diskWords.empty()) return asset.alg.diskWords;
     return defaultAlgHeaderWords();
 }
 

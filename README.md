@@ -14,9 +14,13 @@ self-optimizing report in [`docs/report/self_optimizing_sdf.pdf`](docs/report/se
 the JPEG-inspired symbol-dictionary design report in
 [`docs/report/sdf_symbol_dictionary_design.pdf`](docs/report/sdf_symbol_dictionary_design.pdf),
 the neural-evolutionary design/implementation report in
-[`docs/neural_evolutionary_sdf.pdf`](docs/neural_evolutionary_sdf.pdf), and the
+[`docs/neural_evolutionary_sdf.pdf`](docs/neural_evolutionary_sdf.pdf), the
+EHSC design report in
+[`docs/evolved_hierarchical_sdf_compression.pdf`](docs/evolved_hierarchical_sdf_compression.pdf)
+and benchmark report in [`docs/ehsc_benchmark.pdf`](docs/ehsc_benchmark.pdf), and the
 Photosphere & Material Lab implementation report in
 [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
+See also the dedicated EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
 the project, rendered from the measured benchmark data (source in [`web/`](web/README.md), published
@@ -82,6 +86,21 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train --input rabbit.obj \
     --algorithm neural_evolutionary --neural-model models/rabbit_evolved/model.nevs
 ./build/sdfc train-neural --input rabbit.obj --model models/rabbit_evolved \
     --population 10 --generations 5 --probe-budget 42000 --max-nodes 3200
+
+# 1e) EHSC — Evolved Hierarchical SDF Compression (new independent training strategy,
+#     same FLDD type-14 runtime; six profiles, composite dictionary, residual templates,
+#     adaptive mixed sampling, rate-distortion pruning and progressive LOD exports)
+PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc --input rabbit.obj \
+    --output-dir models/rabbit_ehsc --profile balanced --population-per-strategy 1 \
+    --generations 5 --seed 42 --samples 1400 --validation-samples 800 --epochs 45 \
+    --max-depth 6 --max-nodes 3200 --max-lods 6 --max-primitives 24 \
+    --max-dictionary 64 --max-instructions 512 --error-target 0.003 --probe-budget 80000 --root-opt-iters 1500
+./build/sdfc train-ehsc --input rabbit.obj --model models/rabbit_ehsc --profile balanced --probe-budget 80000
+./build/sdfc inspect-neural --model models/rabbit_ehsc/model.nevs
+./build/sdfc compress --input rabbit.obj --output rabbit_ehsc.sdfc \
+    --algorithm ehsc --neural-model models/rabbit_ehsc/model.nevs
+# The repository ships a measured rabbit EHSC artifact (model.nevs/json, per-profile
+# pareto/*.nevs, progressive lods/*.nevs and training_summary.json) under models/rabbit_ehsc.
 
 # 2) Inspect the asset (no OBJ needed)
 ./build/sdfc info rabbit.sdfc
@@ -337,7 +356,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **208 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **211 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.

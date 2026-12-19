@@ -1961,6 +1961,55 @@ int cmdTrainNeural(const Args& a) {
     return rc == 0 ? 0 : 1;
 }
 
+int cmdTrainEhsc(const Args& a) {
+    std::string input = a.get("input", "rabbit.obj");
+    std::string outDir = a.has("model") ? a.get("model") : a.get("output-dir", "models/rabbit_ehsc");
+    std::string profile = a.get("profile", "balanced");
+    std::string cmd = "PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc --input " + shellQuote(input) +
+                      " --output-dir " + shellQuote(outDir) + " --profile " + shellQuote(profile);
+    auto addOpt = [&](const char* flag, const std::string& val) { cmd += std::string(" --") + flag + " " + shellQuote(val); };
+    if (a.has("strategies")) addOpt("strategies", a.get("strategies"));
+    if (a.has("population-per-strategy")) addOpt("population-per-strategy", a.get("population-per-strategy"));
+    if (a.has("population")) addOpt("population", a.get("population"));
+    if (a.has("generations")) addOpt("generations", a.get("generations"));
+    if (a.has("seed")) addOpt("seed", a.get("seed"));
+    if (a.has("device")) addOpt("device", a.get("device"));
+    if (a.has("samples")) addOpt("samples", a.get("samples"));
+    if (a.has("validation-samples")) addOpt("validation-samples", a.get("validation-samples"));
+    if (a.has("hidden")) addOpt("hidden", a.get("hidden"));
+    if (a.has("max-depth")) addOpt("max-depth", a.get("max-depth"));
+    if (a.has("max-nodes")) addOpt("max-nodes", a.get("max-nodes"));
+    if (a.has("max-lods")) addOpt("max-lods", a.get("max-lods"));
+    if (a.has("max-primitives")) addOpt("max-primitives", a.get("max-primitives"));
+    if (a.has("max-dictionary") || a.has("dictionary-size")) addOpt("max-dictionary", a.has("max-dictionary") ? a.get("max-dictionary") : a.get("dictionary-size"));
+    if (a.has("target")) addOpt("error-target", a.get("target"));
+    if (a.has("probe-budget")) addOpt("probe-budget", a.get("probe-budget"));
+    if (a.has("time")) addOpt("time-limit", a.get("time"));
+    if (a.has("quant-bits")) addOpt("quant-bits", a.get("quant-bits"));
+    if (a.has("effective-quant-bits")) addOpt("effective-quant-bits", a.get("effective-quant-bits"));
+    if (a.has("max-bytes")) addOpt("max-bytes", a.get("max-bytes"));
+    if (a.has("hard-surface-max")) addOpt("hard-surface-max", a.get("hard-surface-max"));
+    if (a.has("hard-normal-deg")) addOpt("hard-normal-deg", a.get("hard-normal-deg"));
+    if (a.has("resume")) addOpt("resume", a.get("resume"));
+    if (a.has("epochs")) addOpt("epochs", a.get("epochs"));
+    if (a.has("root-half")) addOpt("root-half", a.get("root-half"));
+    if (a.has("pareto")) addOpt("pareto-selection", a.get("pareto"));
+    if (a.has("root-opt-iters")) addOpt("root-opt-iters", a.get("root-opt-iters"));
+    if (a.has("no-neural") || a.has("no-neural-guidance")) cmd += " --no-neural";
+    if (a.has("no-dictionary")) cmd += " --no-dictionary";
+    if (a.has("no-refinement")) cmd += " --no-refinement";
+    if (a.has("no-ablation")) cmd += " --no-ablation";
+    if (a.has("quiet")) cmd += " --quiet";
+    if (a.has("no-pareto")) cmd += " --no-pareto";
+    if (a.has("no-pruning")) cmd += " --no-pruning";
+    if (a.has("no-residual-templates")) cmd += " --no-residual-templates";
+    if (a.has("no-composite-dictionary")) cmd += " --no-composite-dictionary";
+    if (a.has("no-symmetry")) cmd += " --no-symmetry";
+    LOGI("train-ehsc: %s", cmd.c_str());
+    int rc = std::system(cmd.c_str());
+    return rc == 0 ? 0 : 1;
+}
+
 void printUsage() {
     printf("sdfc — LOD-aware hierarchical SDF compression\n");
     printf("Usage:\n");
@@ -1991,6 +2040,7 @@ void printUsage() {
     printf("  sdfc compare [--input rabbit.obj] [--algorithms all|none,uniform16,...] [--out-assets assets/algorithms]\n");
     printf("               [--out docs/ALGORITHM_BENCHMARK.md] [--images docs/report/figures/algorithms] [--no-images]\n");
     printf("  sdfc train-neural --input rabbit.obj --model models/rabbit_evolved [--population N] [--generations N] [--samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--probe-budget N] [--target T] [--seed N] [--device auto|cpu|cuda] [--quiet]\n");
+    printf("  sdfc train-ehsc --input rabbit.obj --model models/rabbit_ehsc [--profile maximum_accuracy|high_accuracy|balanced|high_compression|extreme_compression|custom_budget] [--population-per-strategy N] [--generations N] [--samples N] [--validation-samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--max-primitives P] [--probe-budget N] [--target T] [--max-bytes B] [--effective-quant-bits 0|8] [--seed N] [--quiet]\n");
     printf("  sdfc inspect-neural --model models/rabbit_evolved/model.nevs [--pareto NAME]\n");
     printf("  predictive: [--predictor auto|first|linear|gradient|second] [--block-size B] [--quant-bits Q] [--predictive-lods L] [--predictive-entropy raw|zlib]\n");
     printf("  block_transform: [--transform dct|haar|lifting] [--block-size B] [--transform-quant-bits Q] [--transform-layers L] [--transform-threshold T]\n");
@@ -2020,6 +2070,7 @@ int main(int argc, char** argv) {
         if (cmd == "compare") return cmdCompare(a);
         if (cmd == "inspect-neural") return cmdInspectNeural(a);
         if (cmd == "train-neural") return cmdTrainNeural(a);
+        if (cmd == "train-ehsc" || cmd == "ehsc-train") return cmdTrainEhsc(a);
         if (cmd == "selftest") return cmdSelftest(a);
         if (cmd == "help" || cmd == "--help" || cmd == "-h") { printUsage(); return 0; }
         LOGE("Unknown command: %s", cmd.c_str());

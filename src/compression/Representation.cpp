@@ -675,6 +675,7 @@ const char* neuralOpcodeName(int op) {
         case NeuralOpSmoothSubtract: return "smooth-subtract";
         case NeuralOpAdd: return "add";
         case NeuralOpPolynomial: return "polynomial-residual";
+        case NeuralOpPolynomialTemplate: return "polynomial-template";
         default: return "unknown";
     }
 }

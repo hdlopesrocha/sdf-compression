@@ -85,6 +85,53 @@ def cmd_train(args):
     return 0
 
 
+def cmd_train_ehsc(args):
+    from .ehsc import EHSCConfig, train_ehsc
+    eff = args.effective_quant_bits if getattr(args, "effective_quant_bits", 0) and int(args.effective_quant_bits) > 0 else None
+    strategies = [s.strip() for s in (args.strategies or "").split(",") if s.strip()]
+    if not strategies:
+        strategies = ["accuracy", "primitive_reduction", "structural", "dictionary",
+                      "octree_pruning", "residual", "quantization", "symmetry", "hybrid"]
+    cfg = EHSCConfig(
+        input_path=args.input, output_dir=args.output_dir or args.model or "models/rabbit_ehsc",
+        population=args.population, generations=args.generations, seed=args.seed,
+        samples=args.samples, validation_samples=args.validation_samples, epochs=args.epochs,
+        hidden=args.hidden, device=args.device, max_depth=args.max_depth, max_nodes=args.max_nodes,
+        max_lods=args.max_lods, max_tree_depth=args.max_tree_depth, max_primitives=args.max_primitives,
+        max_dictionary=args.max_dictionary, max_instructions=args.max_instructions,
+        mutation_rate=args.mutation_rate, crossover_rate=args.crossover_rate, elitism=args.elitism,
+        param_steps=args.param_steps, error_target=args.error_target, time_limit=args.time_limit,
+        root_half=args.root_half, quant_bits=args.quant_bits, use_neural=not args.no_neural,
+        use_dictionary=not args.no_dictionary, enable_dictionary_mutations=not args.no_dictionary,
+        enable_refinement=not args.no_refinement, adaptive_probe_budget=args.probe_budget,
+        refinement_probes_per_child=args.probes_per_child,
+        adaptive_near_probe_fraction=args.near_probe_fraction,
+        refinement_snapshot_interval=args.snapshot_interval,
+        surface_fit_weight=args.surface_fit_weight,
+        refinement_per_generation=args.refinement_per_generation, pareto_selection=args.pareto_selection,
+        profile=args.profile or "balanced", strategies=strategies,
+        population_per_strategy=args.population_per_strategy,
+        custom_max_bytes=args.max_bytes, hard_surface_max=args.hard_surface_max,
+        hard_surface_rms=args.hard_surface_rms, hard_normal_deg=args.hard_normal_deg,
+        hard_topology_proxy=args.hard_topology_proxy, effective_quant_bits=eff,
+        quantization_aware=not args.no_quantization_aware,
+        use_adaptive_sampling=not args.no_adaptive_sampling,
+        enable_pruning=not args.no_pruning, enable_residual_templates=not args.no_residual_templates,
+        enable_composite_dictionary=not args.no_composite_dictionary,
+        enable_structural_mutations=not args.no_structural_mutations,
+        enable_symmetry=not args.no_symmetry, enable_quantization_evolution=not args.no_quantization_evolution,
+        checkpoint_path=args.checkpoint, resume_checkpoint=args.resume, compute_ablation=not args.no_ablation,
+        verbose=not args.quiet,
+    )
+    if getattr(args, "root_opt_iters", 0):
+        cfg.root_opt_iters = int(args.root_opt_iters)
+    res = train_ehsc(cfg)
+    print(f"[neural_sdf_trainer] EHSC model exported: {res['files']['model_nevs']} and {res['files']['model_json']}")
+    if args.json:
+        print(json.dumps(res["summary"], indent=2))
+    return 0
+
+
 def cmd_evaluate(args):
     from .model import SDFModel
     from .mesh import load_obj, TriangleBVH, generate_dataset
@@ -272,6 +319,60 @@ def cmd_visualize(args):
     return 0
 
 
+def _add_ehsc_train_args(p):
+    p.add_argument("--input", default="rabbit.obj")
+    p.add_argument("--output-dir", default=""); p.add_argument("--model", default="")
+    p.add_argument("--profile", default="balanced",
+                   choices=["maximum_accuracy", "high_accuracy", "balanced", "high_compression",
+                            "extreme_compression", "custom_budget"])
+    p.add_argument("--strategies", default="accuracy,primitive_reduction,structural,dictionary,octree_pruning,residual,quantization,symmetry,hybrid")
+    p.add_argument("--population-per-strategy", type=int, default=2)
+    p.add_argument("--population", type=int, default=18); p.add_argument("--generations", type=int, default=6)
+    p.add_argument("--seed", type=int, default=42); p.add_argument("--samples", type=int, default=1400)
+    p.add_argument("--validation-samples", type=int, default=800)
+    p.add_argument("--epochs", type=int, default=45); p.add_argument("--hidden", type=int, default=32)
+    p.add_argument("--device", default="auto")
+    p.add_argument("--max-depth", type=int, default=5); p.add_argument("--max-nodes", type=int, default=3200)
+    p.add_argument("--max-lods", type=int, default=6); p.add_argument("--max-tree-depth", type=int, default=8)
+    p.add_argument("--max-primitives", type=int, default=24); p.add_argument("--max-dictionary", type=int, default=64)
+    p.add_argument("--max-instructions", type=int, default=512)
+    p.add_argument("--mutation-rate", type=float, default=0.75); p.add_argument("--crossover-rate", type=float, default=0.65)
+    p.add_argument("--elitism", type=int, default=2); p.add_argument("--param-steps", type=int, default=8)
+    p.add_argument("--error-target", type=float, default=0.003); p.add_argument("--time-limit", type=float, default=300.0)
+    p.add_argument("--root-half", type=float, default=0.62); p.add_argument("--quant-bits", type=int, default=16)
+    p.add_argument("--effective-quant-bits", type=int, default=0, help="0=off, 8=8-bit significand effective precision")
+    p.add_argument("--probe-budget", type=int, default=16000)
+    p.add_argument("--probes-per-child", type=int, default=27,
+                   help="deterministic local probes per child (prefix of 27-point quadratic design)")
+    p.add_argument("--near-probe-fraction", type=float, default=0.25,
+                   help="fraction of adaptive probe budget spent on distributed exact near-surface probes")
+    p.add_argument("--snapshot-interval", type=int, default=16,
+                   help="capture progressive refinement snapshot every N splits (0=off)")
+    p.add_argument("--surface-fit-weight", type=float, default=4.0,
+                   help="weight of free dense zero-level surface samples in residual fits")
+    p.add_argument("--refinement-per-generation", type=int, default=0)
+    p.add_argument("--pareto-selection", default="balanced")
+    p.add_argument("--max-bytes", type=int, default=0, help="custom_budget hard core-byte budget")
+    p.add_argument("--hard-surface-max", type=float, default=0.025)
+    p.add_argument("--hard-surface-rms", type=float, default=0.02)
+    p.add_argument("--hard-normal-deg", type=float, default=35.0)
+    p.add_argument("--hard-topology-proxy", type=float, default=0.12)
+    p.add_argument("--root-opt-iters", type=int, default=0)
+    p.add_argument("--checkpoint", default=""); p.add_argument("--resume", default="")
+    p.add_argument("--no-neural", action="store_true"); p.add_argument("--no-dictionary", action="store_true")
+    p.add_argument("--no-refinement", action="store_true"); p.add_argument("--no-ablation", action="store_true")
+    p.add_argument("--no-pareto", action="store_true"); p.add_argument("--quiet", action="store_true")
+    p.add_argument("--no-quantization-aware", action="store_true")
+    p.add_argument("--no-adaptive-sampling", action="store_true")
+    p.add_argument("--no-pruning", action="store_true")
+    p.add_argument("--no-residual-templates", action="store_true")
+    p.add_argument("--no-composite-dictionary", action="store_true")
+    p.add_argument("--no-structural-mutations", action="store_true")
+    p.add_argument("--no-symmetry", action="store_true")
+    p.add_argument("--no-quantization-evolution", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_train_ehsc)
+
 def build_parser():
     p = argparse.ArgumentParser(prog="python -m neural_sdf_trainer",
                                 description="Standalone Neural Evolutionary SDF trainer and exporter")
@@ -310,6 +411,11 @@ def build_parser():
     tr.add_argument("--no-pareto", action="store_true"); tr.add_argument("--quiet", action="store_true")
     tr.add_argument("--json", action="store_true")
     tr.set_defaults(func=cmd_train)
+
+    eh = sub.add_parser("train-ehsc", help="Train evolved hierarchical SDF compression (EHSC) strategy")
+    _add_ehsc_train_args(eh)
+    eh2 = sub.add_parser("ehsc", help="Alias for train-ehsc (Evolved Hierarchical SDF Compression)")
+    _add_ehsc_train_args(eh2)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

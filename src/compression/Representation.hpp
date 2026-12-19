@@ -566,7 +566,8 @@ enum NeuralOpcode : uint32_t {
     NeuralOpSmoothIntersect = 6,
     NeuralOpSmoothSubtract = 7,
     NeuralOpAdd = 8,
-    NeuralOpPolynomial = 9
+    NeuralOpPolynomial = 9,
+    NeuralOpPolynomialTemplate = 10
 };
 bool decodeNeuralNode(const AlgorithmData& alg, int nodeIndex, NeuralNodeInfo& out);
 bool decodeNeuralDictEntry(const AlgorithmData& alg, int dictIndex, NeuralDictEntryInfo& out);

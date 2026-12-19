@@ -115,7 +115,7 @@ selftest checks above.
 ## Neural-evolutionary trainer and codec coverage (v1.6)
 
 * **Standalone trainer tests** (`PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests`,
-  9 tests, all passing): OBJ load/normalization/hole capping and exact triangle-BVH signed distance +
+  20 tests, all passing, of which 11 are EHSC tests): 9 legacy trainer tests cover OBJ load/normalization/hole capping and exact triangle-BVH signed distance +
   3-ray parity; deterministic dataset generation and `.npz` caching; primitive/operator evaluation;
   MLP input-gradient finite-difference correctness, neural training loss improvement, surface
   projection and synthetic primitive classifier; all structural/continuous mutations, crossover,
@@ -134,9 +134,19 @@ selftest checks above.
   `selection=balanced`), `inspect-neural` reports header/metadata, and GPU queries agree with the
   standalone Python evaluator across LODs 0/3/5; debug modes 42–48 render; `sdfc train-neural` runs
   the standalone trainer and produces NEVS/JSON/checkpoint/Pareto/LOD artifacts that import cleanly.
-* **Documentation/format:** FLDD type 14 layout, 16/32-bit parameter pools, `.nevs` v1 header/records,
+* **EHSC training strategy** (`tools/neural_sdf_trainer/tests/test_ehsc.py`, 11 tests):
+  canonicalization/structural hashing/simplification; composite dictionary extraction,
+  serialization round-trip and cost-aware pruning; structural mutations and primitive fitting;
+  residual inheritance/template references and quantization; symmetry/repetition detection;
+  training-time multi-target neural scout and adaptive sampling; Pareto profiles/hard
+  constraints/objectives; progressive pruning/LOD serialization; malformed dictionary/opcode
+  rejection; tiny end-to-end EHSC training artifacts; edge-case geometries. C++ section 11j adds
+  composite dictionary (kind 1) and residual template (kind 2) plus opcode 10 import/validation,
+  GPU-vs-Python numerical agreement on those payloads, and descriptive malformed-kind rejection.
+* **Documentation/format:** FLDD type 14 layout (including composite/residual dictionary entries
+  and opcode 10 runtime lowering), 16/32-bit parameter pools, `.nevs` v1 header/records,
   v1.6 optional metadata, CLI aliases (`--neural-model`, `--neural-pareto`, `--builtin-neural`,
-  `train-neural`, `inspect-neural`) and editor neural controls/inspector/debug modes are covered.
+  `train-neural`, `train-ehsc`, `ehsc`, `inspect-neural`) and editor neural controls/inspector/debug modes are covered.
 
 ## Feature-region coverage
 
@@ -162,7 +172,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reports **208 passed, 0 failed** checks (shared-machine runtime varies
+`python3 tests/run_tests.py` reports **211 passed, 0 failed** checks (shared-machine runtime varies
 with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/

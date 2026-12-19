@@ -23,8 +23,10 @@ OP_SMOOTH_INTERSECT = 6
 OP_SMOOTH_SUBTRACT = 7
 OP_ADD = 8
 OP_POLY = 9
+OP_POLY_DICT = 10
 OP_NAMES = ["primitive", "dictionary-ref", "union", "intersect", "subtract", "smooth-union",
-            "smooth-intersect", "smooth-subtract", "add", "polynomial-residual"]
+            "smooth-intersect", "smooth-subtract", "add", "polynomial-residual",
+            "polynomial-template"]
 OP_IDS = {n: i for i, n in enumerate(OP_NAMES)}
 # C++ node flags
 NODE_FLAG_LEAF = 1
@@ -249,7 +251,10 @@ class DictRefNode:
         if self.dict_index < 0 or self.dict_index >= len(dicts):
             return np.full(p.shape[:-1], 1e9)
         entry = dicts[self.dict_index]
-        d = entry["tree"].eval(local, dicts, np.zeros(3), 1.0, 2, reduced, allow_dict=False)
+        tree = entry.get("tree")
+        if tree is None:
+            return np.full(p.shape[:-1], 1e9)
+        d = tree.eval(local, dicts, np.zeros(3), 1.0, terms, reduced, allow_dict=False)
         sf = float(min(abs(safe[0]), min(abs(safe[1]), abs(safe[2]))))
         return self.amp * sf * d + self.bias
 
@@ -263,6 +268,44 @@ class DictRefNode:
         return DictRefNode(int(d["dict_index"]), _v3(d["center"]), _quat_normalize(d["quat"]), _v3(d["scale"]),
                            float(d.get("amp", 1.0)), float(d.get("bias", 0.0)), int(d.get("fold_flags", 0)),
                            np.asarray(d.get("fold_params", [0] * 4), dtype=np.float64))
+
+
+@dataclass
+class LocalPolyDictNode:
+    """Compact reference to a shared normalized polynomial residual template.
+
+    The node's own octree center/half-size define local coordinates u=(p-center)/half.
+    The dictionary entry (kind 2) stores a normalized 10-coefficient quadratic polynomial.
+    Value: half * (scale * poly_template(u) + bias). No parameter-pool slots are needed.
+    """
+    dict_index: int = 0
+    scale: float = 1.0
+    bias: float = 0.0
+
+    def copy(self):
+        return LocalPolyDictNode(int(self.dict_index), float(self.scale), float(self.bias))
+
+    def eval(self, p, dicts, center, half, terms=2, reduced=False):
+        if self.dict_index < 0 or self.dict_index >= len(dicts):
+            return np.full(p.shape[:-1], 1e9)
+        ent = dicts[self.dict_index]
+        tr = ent.get("tree") if isinstance(ent, dict) else None
+        if tr is None or not isinstance(tr.root, PolyNode):
+            return np.full(p.shape[:-1], 1e9)
+        u = (p - np.asarray(center, dtype=np.float64)) / max(float(half), 1e-8)
+        val = float(half) * (float(self.scale) * poly_eval_np(tr.root.coeffs, u, terms) + float(self.bias))
+        if reduced:
+            val = np.asarray([float(np.float16(np.clip(v, -65504.0, 65504.0))) for v in np.atleast_1d(val)],
+                             dtype=np.float64).reshape(np.shape(val))
+        return val
+
+    def to_dict(self):
+        return {"kind": "local_poly_dict", "dict_index": int(self.dict_index),
+                "scale": float(self.scale), "bias": float(self.bias)}
+
+    @staticmethod
+    def from_dict(d):
+        return LocalPolyDictNode(int(d["dict_index"]), float(d.get("scale", 1.0)), float(d.get("bias", 0.0)))
 
 
 @dataclass
@@ -319,6 +362,7 @@ def node_from_dict(d):
     k = d.get("kind")
     if k == "primitive": return PrimitiveNode.from_dict(d)
     if k == "dict_ref": return DictRefNode.from_dict(d)
+    if k == "local_poly_dict": return LocalPolyDictNode.from_dict(d)
     if k == "poly": return PolyNode.from_dict(d)
     if k == "operator": return OperatorNode.from_dict(d)
     raise ValueError(f"unknown expression node kind: {k}")
@@ -347,6 +391,9 @@ class ExprTree:
             if isinstance(n, PrimitiveNode):
                 prim[0] += 1; instr[0] += 1; return True
             if isinstance(n, DictRefNode):
+                if not allow_dict: return False
+                dref[0] += 1; instr[0] += 1; return True
+            if isinstance(n, LocalPolyDictNode):
                 if not allow_dict: return False
                 dref[0] += 1; instr[0] += 1; return True
             if isinstance(n, PolyNode):
@@ -613,6 +660,11 @@ class SDFModel:
                 off = add_params(vals)
                 instrs.append([OP_DICT, off, int(node.dict_index), int(node.fold_flags)])
                 return
+            if isinstance(node, LocalPolyDictNode):
+                if not allow_dict:
+                    raise ValueError("nested dictionary reference is not allowed")
+                instrs.append([OP_POLY_DICT, fbits(float(node.scale)), int(node.dict_index), fbits(float(node.bias))])
+                return
             if isinstance(node, PolyNode):
                 off = add_params(list(node.coeffs))
                 instrs.append([OP_POLY, off, 10, 0])
@@ -630,11 +682,21 @@ class SDFModel:
         for di, ent in enumerate(self.dicts):
             st = len(instrs)
             tree = ent.get("tree")
-            if tree is None or not isinstance(tree.root, PrimitiveNode):
-                raise ValueError("dictionary entry must be a primitive template")
+            if tree is None:
+                raise ValueError("dictionary entry must carry a valid expression tree")
+            kind = int(ent.get("kind", 0))
+            if kind == 0 and not isinstance(tree.root, PrimitiveNode):
+                raise ValueError("primitive dictionary entry must contain a primitive template")
+            if kind == 2 and not isinstance(tree.root, PolyNode):
+                raise ValueError("residual dictionary entry must contain a polynomial template")
             emit(tree.root, False)
             cnt = len(instrs) - st
-            if cnt != 1: raise ValueError("dictionary entry must contain one primitive instruction")
+            if cnt < 1 or cnt > 32:
+                raise ValueError(f"dictionary entry {di} exceeds 32 instruction limit or is empty")
+            if kind == 0 and cnt != 1:
+                raise ValueError("primitive dictionary entry must contain one primitive instruction")
+            if kind == 2 and cnt != 1:
+                raise ValueError("residual dictionary entry must contain one polynomial instruction")
             dict_blocks.append((st, cnt))
 
         node_blocks = []
@@ -745,7 +807,13 @@ class SDFModel:
                     prims += 1; sp += 1
                 elif op == OP_DICT:
                     idx = w[b + 2]; off = w[b + 1]
-                    if not allow_dict or idx >= D or off + 16 > slots: return "dict ref", None, None
+                    if not allow_dict or idx < 0 or idx >= D or off + 16 > slots: return "dict ref", None, None
+                    drefs += 1; sp += 1
+                elif op == OP_POLY_DICT:
+                    idx = w[b + 2]
+                    if not allow_dict or idx < 0 or idx >= D: return "poly dict ref", None, None
+                    sc = bitsf(w[b + 1]); bi = bitsf(w[b + 3])
+                    if not (math.isfinite(sc) and math.isfinite(bi)): return "poly dict params", None, None
                     drefs += 1; sp += 1
                 elif op == OP_POLY:
                     cntc = w[b + 2]; off = w[b + 1]
@@ -763,9 +831,14 @@ class SDFModel:
             b = dict_base + 8 * d
             st, cnt = w[b + 1], w[b + 2]
             if (st - instr_base) % 4 != 0: return False, "dict alignment"
-            if (w[b] & 0xFF) != 0 or cnt != 1: return False, "dictionary entry must be one primitive instruction"
-            err, _, _ = check_instr(st, cnt, False, 1)
+            kind = w[b] & 0xFF
+            if kind not in (0, 1, 2): return False, "invalid dictionary entry kind"
+            if kind in (0, 2) and cnt != 1: return False, "primitive/polynomial dictionary entry must have one instruction"
+            if cnt < 1 or cnt > 32: return False, "dictionary entry instruction count out of range"
+            err, _, _ = check_instr(st, cnt, False, 32)
             if err: return False, f"dict {d}: {err}"
+            if kind == 0 and (w[st] & 0xFF) != OP_PRIM: return False, "primitive dictionary entry is not a primitive"
+            if kind == 2 and (w[st] & 0xFF) != OP_POLY: return False, "residual dictionary entry is not a polynomial"
         have_abs = False
         for i in range(N):
             b = desc_base + 12 * i

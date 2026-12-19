@@ -2092,6 +2092,91 @@ def main():
     except Exception as e:
         check(False, "neural evolutionary codec and trainer tests", str(e)[:240])
 
+    # ------------------------------------------------------------------ 11j. EHSC composite dictionary and polynomial-template runtime
+    try:
+        from neural_sdf_trainer.model import (
+            SDFModel, ExprTree, NodeRecord, PrimitiveNode, DictRefNode, LocalPolyDictNode,
+            PolyNode, OperatorNode, OP_UNION, OP_SMOOTH_UNION, NODE_FLAG_LEAF,
+            NODE_FLAG_HAS_RESIDUAL,
+        )
+        from neural_sdf_trainer.ehsc import _template_transform
+        eh_dir = os.path.join(TMP, "ehsc_cpp")
+        os.makedirs(eh_dir, exist_ok=True)
+        # Composite dictionary template (kind 1) + residual polynomial template (kind 2).
+        sp1 = PrimitiveNode(0, np.array([0.0, 0.0, 0.0]), np.array([0, 0, 0, 1.0]), np.ones(3),
+                            np.array([0.2, 0, 0, 0, 0, 0, 0, 0]))
+        sp2 = PrimitiveNode(0, np.array([0.25, 0.0, 0.0]), np.array([0, 0, 0, 1.0]), np.ones(3),
+                            np.array([0.15, 0, 0, 0, 0, 0, 0, 0]))
+        comp_orig = OperatorNode(OP_SMOOTH_UNION, sp1, sp2, 0.03)
+        troot, c, s = _template_transform(comp_orig)
+        dict1 = {"id": 0, "kind": 1, "flags": 0, "version": 1, "tree": ExprTree(troot),
+                 "radius": float(s), "error": 0.0, "lip": 2.0, "usage": 2, "complexity": 3}
+        dict2 = {"id": 1, "kind": 2, "flags": 0, "version": 1,
+                 "tree": ExprTree(PolyNode(np.array([0.0, 0.1, 0.0, 0.0, 0.05, 0, 0, 0, 0, 0]))),
+                 "radius": 1.0, "error": 0.0, "lip": 1.0, "usage": 1, "complexity": 1}
+        ref = DictRefNode(0, c, np.array([0, 0, 0, 1.0]), np.array([s, s, s]), 1.0, 0.0, 0, np.zeros(4))
+        p_other = PrimitiveNode(0, np.array([-0.25, 0.1, 0.0]), np.array([0, 0, 0, 1.0]), np.ones(3),
+                                np.array([0.12, 0, 0, 0, 0, 0, 0, 0]))
+        root_t = OperatorNode(OP_UNION, ref, p_other, 0.0)
+        nodes = [NodeRecord(center=np.zeros(3), half=0.62, parent=-1, first_child=1, depth=0, kind=0,
+                            tree=ExprTree(root_t), flags=0)]
+        for i in range(8):
+            sgn = np.array([1.0 if (i & 1) else -1.0, 1.0 if (i & 2) else -1.0, 1.0 if (i & 4) else -1.0])
+            cc = sgn * 0.31
+            if i == 0:
+                nd = NodeRecord(center=cc, half=0.31, parent=0, first_child=-1, depth=1, kind=2,
+                                tree=ExprTree(LocalPolyDictNode(1, 1.1, 0.0)),
+                                flags=NODE_FLAG_LEAF | NODE_FLAG_HAS_RESIDUAL,
+                                empirical_error=0.001, rms_error=0.001)
+            else:
+                nd = NodeRecord(center=cc, half=0.31, parent=0, first_child=-1, depth=1, kind=1,
+                                tree=None, flags=NODE_FLAG_LEAF, empirical_error=0.001, rms_error=0.001)
+            nodes.append(nd)
+        em = SDFModel(nodes=nodes, dicts=[dict1, dict2], max_lods=1, lod_depth=[1], quant_bits=32, root_half=0.62)
+        em._ensure_bounds()
+        eh_json = os.path.join(eh_dir, "model.json"); eh_nevs = os.path.join(eh_dir, "model.nevs")
+        em.write_nevs(eh_nevs)
+        em.write_json(eh_json, {"selection": "balanced", "project": "ehsc", "candidate_count": 0,
+                                "pareto_count": 1, "generations_completed": 1, "population_size": 1,
+                                "training_time_sec": 0.1})
+        eh_points = np.array([[0.0, 0.0, 0.0], [0.2, 0.0, 0.0], [0.3, 0.05, -0.1],
+                              [0.25, 0.0, 0.0], [0.32, 0.31, 0.31], [-0.25, 0.1, 0.0]], dtype=np.float64)
+        eh_pts_str = ";".join(",".join(f"{x:.6f}" for x in p) for p in eh_points)
+        eh_asset = os.path.join(eh_dir, "ehsc_composite.sdfc")
+        eho, _, _ = run(["compress", "--input", BLOB, "--output", eh_asset, "--algorithm", "ehsc",
+                         "--neural-model", eh_nevs, "--grid", "32", "--max-depth", "2", "--max-lods", "2",
+                         "--validation-samples", "200", "--no-spectral", "--no-discovery"] + shader_arg, timeout=300)
+        ehi, _, _ = run(["info", eh_asset])
+        ehl = parse_neural_fldd(read_sdfc_sections(eh_asset))
+        kinds = [d["kind"] for d in ehl["dicts"]]
+        op10 = [ins for ins in ehl["instrs"] if ins["op"] == 10]
+        check(len(kinds) == 2 and kinds == [1, 2] and len(op10) == 1 and "2 dictionary entries" in ehi,
+              "EHSC: composite (kind 1) and polynomial-template (kind 2) dictionary entries plus opcode 10 import and validate in C++",
+              f"kinds={kinds}, op10={len(op10)}")
+        ehq, _, _ = run(["query", eh_asset, "--points", eh_pts_str, "--manual-lod", "1"] + shader_arg, timeout=300)
+        eh_gpu = [float(x) for x in re.findall(r"sdf=([-0-9.eE+]+)", ehq)]
+        eh_cpu = em.evaluate(eh_points)
+        eh_md = max(abs(a - b) for a, b in zip(eh_gpu, eh_cpu)) if len(eh_gpu) == len(eh_cpu) else 999.0
+        check(len(eh_gpu) == len(eh_cpu) and eh_md < 3e-3,
+              "EHSC: GPU FLDD type-14 evaluator agrees with standalone Python evaluator on composite dictionary and polynomial template model",
+              f"max diff={eh_md:.6f}")
+        # Corrupt dictionary kind in NEVS payload and ensure descriptive rejection.
+        raw_nev = bytearray(open(eh_nevs, "rb").read())
+        ver, jl, flddN, nodeN, maxLods = struct.unpack_from("<IIIII", raw_nev, 4)
+        words = list(struct.unpack_from(f"<{flddN}I", raw_nev, 96 + jl))
+        dict_base = int(words[4])
+        words[dict_base] = (words[dict_base] & ~0xFF) | 3
+        raw_nev[96 + jl:96 + jl + flddN * 4] = struct.pack(f"<{flddN}I", *words)
+        bad_eh_nev = os.path.join(eh_dir, "bad_ehsc.nevs"); open(bad_eh_nev, "wb").write(raw_nev)
+        ebr, ebrc, _ = run(["compress", "--input", BLOB, "--output", os.path.join(eh_dir, "bad.sdfc"),
+                            "--algorithm", "neural_evolutionary", "--neural-model", bad_eh_nev,
+                            "--grid", "32", "--validation-samples", "100", "--no-spectral", "--no-discovery"],
+                           expect_ok=False, timeout=120)
+        check(ebrc != 0 and "invalid dictionary entry kind" in ebr,
+              "EHSC: malformed composite dictionary kind in NEVS payload is rejected descriptively")
+    except Exception as e:
+        check(False, "EHSC composite dictionary and polynomial-template runtime tests", str(e)[:240])
+
     # ------------------------------------------------------------------ 11g. Photosphere & Material Lab
     def lab_stats(out):
         def gv(k):

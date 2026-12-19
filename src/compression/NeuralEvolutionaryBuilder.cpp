@@ -9,6 +9,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <limits>
 #include <queue>
 #include <string>
 #include <vector>
@@ -53,7 +55,7 @@ void fillStatsFromWords(const std::vector<uint32_t>& w, CodecMetadata& cm) {
         for (int i = 0; i < I; ++i) {
             uint32_t op = w[(size_t)instrBase + (size_t)i * 4] & 0xFFu;
             if (op == NeuralOpPrimitive) prim++;
-            else if (op == NeuralOpDictionaryRef) dref++;
+            else if (op == NeuralOpDictionaryRef || op == NeuralOpPolynomialTemplate) dref++;
         }
         cm.neuralPrimitives = prim;
         cm.neuralDictionaryRefs = dref;
@@ -856,7 +858,7 @@ bool printNeuralModelInspection(const std::string& path, std::string* errOut) {
     for (int i = 0; i < I && instrBase + i * 4 < (int)w.size(); ++i) {
         uint32_t op = w[(size_t)instrBase + (size_t)i * 4] & 0xFFu;
         if (op == NeuralOpPrimitive) prims++;
-        if (op == NeuralOpDictionaryRef) drefs++;
+        if (op == NeuralOpDictionaryRef || op == NeuralOpPolynomialTemplate) drefs++;
     }
     printf("Neural evolutionary model: %s (NEVS v%u)\n", path.c_str(), pkg.version);
     printf("  nodes=%d leaves=%d subdivided=%d maxDepth=%d maxLods=%d\n", N, leaves, subdiv, pkg.maxDepth, pkg.maxLods);
@@ -1024,6 +1026,15 @@ bool validateInstructionRange(const std::vector<uint32_t>& w, int startWord, int
             if (off < 0 || off + count > paramSlots) { why = "polynomial parameter range out of bounds"; return false; }
             if (sp >= kNeuralMaxStack) { why = "expression stack overflow"; return false; }
             sp++;
+        } else if (op == NeuralOpPolynomialTemplate) {
+            int dictIdx = (int)w[b + 2];
+            if (!allowDict) { why = "nested dictionary reference inside dictionary entry"; return false; }
+            if (dictIdx < 0 || dictIdx >= dictCount) { why = "dictionary index out of range"; return false; }
+            float sc = bitsf(w[b + 1]), bi = bitsf(w[b + 3]);
+            if (!std::isfinite(sc) || !std::isfinite(bi)) { why = "non-finite polynomial template parameters"; return false; }
+            drefs++;
+            if (sp >= kNeuralMaxStack) { why = "expression stack overflow"; return false; }
+            sp++;
         } else if (op >= NeuralOpUnion && op <= NeuralOpAdd) {
             if (sp < 2) { why = "expression stack underflow"; return false; }
             float k = bitsf(w[b + 1]);
@@ -1070,24 +1081,70 @@ bool validateNeuralEvolutionaryPayload(const CompressedAsset& asset, std::string
     if (poolWords < 0 || (size_t)poolBase + (size_t)poolWords > w.size()) return fail("param pool exceeds payload");
     if ((size_t)poolBase + (size_t)poolWords != w.size()) return fail("unexpected trailing FLDD words");
     int paramSlots = (quantBits == 16) ? poolWords * 2 : poolWords;
+    std::vector<int> dictKinds((size_t)D, 0);
     for (int d = 0; d < D; ++d) {
         size_t b = (size_t)dictBase + (size_t)d * kNeuralDictWords;
         uint32_t w0 = w[b];
         int kind = (int)(w0 & 0xFFu);
         int version = (int)((w0 >> 16u) & 0xFFFFu);
-        if (kind != 0) return fail("invalid dictionary entry kind (primitive template expected)");
+        if (kind < 0 || kind > 2) return fail("invalid dictionary entry kind");
+        dictKinds[(size_t)d] = kind;
         if (version < 1) return fail("invalid dictionary entry version");
         int start = (int)w[b + 1], count = (int)w[b + 2];
         if (start < instrBase || start >= instrBase + 4 * I) return fail("dictionary instruction start out of bounds");
         if ((start - instrBase) % 4 != 0) return fail("dictionary instruction start not word-aligned");
-        if (count != 1) return fail("dictionary entry must contain one primitive instruction");
-        if ((w[(size_t)start] & 0xFFu) != NeuralOpPrimitive) return fail("dictionary entry instruction is not a primitive");
+        if (count < 1 || count > kNeuralMaxDictInstr) return fail("dictionary entry instruction count out of range");
+        if (kind == 0) {
+            if (count != 1) return fail("primitive dictionary entry must contain one instruction");
+            if ((w[(size_t)start] & 0xFFu) != NeuralOpPrimitive) return fail("primitive dictionary entry is not a primitive");
+        } else if (kind == 2) {
+            if (count != 1) return fail("residual dictionary entry must contain one polynomial instruction");
+            if ((w[(size_t)start] & 0xFFu) != NeuralOpPolynomial) return fail("residual dictionary entry is not a polynomial");
+        }
         std::string why;
-        if (!validateInstructionRange(w, start, count, 1, D, quantBits, poolBase, paramSlots, nullptr, nullptr, why, false))
+        if (!validateInstructionRange(w, start, count, kNeuralMaxDictInstr, D, quantBits, poolBase, paramSlots, nullptr, nullptr, why, false))
             return fail("dictionary entry: " + why);
         float radius = bitsf(w[b + 3]), derr = bitsf(w[b + 4]), dlip = bitsf(w[b + 5]);
         if (!std::isfinite(radius) || radius < 0.0f || !std::isfinite(derr) || derr < 0.0f || !std::isfinite(dlip) || dlip < 0.0f)
             return fail("non-finite/invalid dictionary metadata");
+    }
+    // Validate dictionary-reference target kinds and composite transform constraints
+    // required by the bounded GPU runtime lowering.
+    auto readPoolParam = [&](int slot) -> float {
+        if (slot < 0 || slot >= paramSlots) return std::numeric_limits<float>::quiet_NaN();
+        if (quantBits == 32) return bitsf(w[(size_t)poolBase + (size_t)slot]);
+        uint32_t word = w[(size_t)poolBase + (size_t)(slot >> 1)];
+        uint16_t h = (uint16_t)((slot & 1) ? (word >> 16) : (word & 0xFFFFu));
+        return decodeHalfBits(h);
+    };
+    for (int ii = 0; ii < I; ++ii) {
+        size_t ib = (size_t)instrBase + (size_t)ii * 4;
+        uint32_t op = w[ib] & 0xFFu;
+        if (op == NeuralOpDictionaryRef) {
+            int di = (int)w[ib + 2];
+            if (di >= 0 && di < D && dictKinds[(size_t)di] == 2)
+                return fail("dictionary reference targets residual template");
+            if (di >= 0 && di < D && dictKinds[(size_t)di] == 1) {
+                int off = (int)w[ib + 1];
+                if ((w[ib + 3] & 0xFFu) != 0u) return fail("composite dictionary reference has unsupported fold flags");
+                if (off + 16 > paramSlots) continue;
+                float qx = readPoolParam(off + 3), qy = readPoolParam(off + 4),
+                      qz = readPoolParam(off + 5), qw = readPoolParam(off + 6);
+                float sx = readPoolParam(off + 7), sy = readPoolParam(off + 8), sz = readPoolParam(off + 9);
+                float amp = readPoolParam(off + 10);
+                if (!(std::fabs(qx) <= 1e-4f && std::fabs(qy) <= 1e-4f && std::fabs(qz) <= 1e-4f && std::fabs(qw - 1.0f) <= 1e-4f))
+                    return fail("composite dictionary reference requires identity rotation");
+                float smax = std::max(sx, std::max(sy, sz)), smin = std::min(sx, std::min(sy, sz));
+                if (!(sx > 0.0f && sy > 0.0f && sz > 0.0f && (smax - smin) <= 1e-3f * smax + 1e-6f))
+                    return fail("composite dictionary reference requires uniform positive scale");
+                if (!std::isfinite(amp) || !(amp > 0.0f))
+                    return fail("composite dictionary reference requires positive amplitude");
+            }
+        } else if (op == NeuralOpPolynomialTemplate) {
+            int di = (int)w[ib + 2];
+            if (di >= 0 && di < D && dictKinds[(size_t)di] != 2)
+                return fail("polynomial template reference does not target a kind-2 dictionary entry");
+        }
     }
     // Validate octree node structure.
     if (!asset.octree.nodes.empty()) {
@@ -1140,6 +1197,307 @@ bool validateNeuralEvolutionaryPayload(const CompressedAsset& asset, std::string
         for (float f : asset.octree.errorBounds) if (!std::isfinite(f) || f < 0.0f) return fail("invalid octree error bound value");
     }
     return true;
+}
+
+
+std::vector<uint32_t> lowerNeuralEvolutionaryRuntimeWords(const std::vector<uint32_t>& src) {
+    if (src.size() < 16 || src[0] != 14u) return src;
+    const int descBase = (int)src[1], instrBase = (int)src[2], N = (int)src[3], dictBase = (int)src[4];
+    const int quantBits = (int)src[5], D = (int)src[8], I = (int)src[9], maxLods = (int)src[10];
+    const int poolBase = (int)src[11], poolWords = (int)src[12];
+    if (descBase != 16 || N <= 0 || N > kNeuralMaxNodes || D < 0 || D > kNeuralMaxDict || I < 1) return src;
+    if (!(quantBits == 16 || quantBits == 32)) return src;
+    if ((size_t)poolBase + (size_t)poolWords > src.size()) return src;
+    if ((size_t)descBase + (size_t)N * kNeuralDescWords > src.size()) return src;
+    const int srcDictBase = dictBase;
+    if ((size_t)srcDictBase + (size_t)D * kNeuralDictWords > src.size()) return src;
+
+    struct DictInfo { int kind = 0, startIdx = 0, count = 0; };
+    std::vector<DictInfo> dicts((size_t)D);
+    for (int d = 0; d < D; ++d) {
+        size_t b = (size_t)srcDictBase + (size_t)d * kNeuralDictWords;
+        int kind = (int)(src[b] & 0xFFu);
+        int start = (int)src[b + 1], count = (int)src[b + 2];
+        if (start < instrBase || (start - instrBase) % 4 != 0) return src;
+        int stIdx = (start - instrBase) / 4;
+        if (stIdx < 0 || stIdx + count > I || count < 1 || count > kNeuralMaxDictInstr) return src;
+        dicts[(size_t)d] = {kind, stIdx, count};
+    }
+
+    auto getInstr = [&](int idx) -> const uint32_t* { return &src[(size_t)instrBase + (size_t)idx * 4]; };
+    const int srcParamSlots = (quantBits == 16) ? poolWords * 2 : poolWords;
+    std::vector<float> params((size_t)srcParamSlots, 0.0f);
+    auto srcParam = [&](int idx) -> float {
+        if (idx < 0 || idx >= srcParamSlots) return 0.0f;
+        if (quantBits == 32) return bitsf(src[(size_t)poolBase + idx]);
+        uint32_t word = src[(size_t)poolBase + (idx >> 1)];
+        uint16_t h = (uint16_t)((idx & 1) ? (word >> 16) : (word & 0xFFFFu));
+        return decodeHalfBits(h);
+    };
+    for (int i = 0; i < srcParamSlots; ++i) params[(size_t)i] = srcParam(i);
+
+    // Detect whether any node references a composite dictionary entry or opcode 10.
+    bool needsLower = false;
+    for (int ni = 0; ni < N && !needsLower; ++ni) {
+        size_t b = (size_t)descBase + (size_t)ni * kNeuralDescWords;
+        int kind = (int)(src[b] & 0xFFu);
+        int count = (int)src[b + 2];
+        if (kind == 1 || count <= 0) continue;
+        int start = (int)src[b + 1];
+        if (start < instrBase || (start - instrBase) % 4 != 0) continue;
+        int stIdx = (start - instrBase) / 4;
+        for (int j = 0; j < count && stIdx + j < I; ++j) {
+            const uint32_t* ins = getInstr(stIdx + j);
+            int op = (int)(ins[0] & 0xFFu);
+            if (op == 10) { needsLower = true; break; }
+            if (op == 1) {
+                int di = (int)ins[2];
+                if (di >= 0 && di < D && dicts[(size_t)di].kind == 1) { needsLower = true; break; }
+            }
+        }
+    }
+    if (!needsLower) return src;
+
+    const int newInstrBase = descBase + kNeuralDescWords * N;
+    std::vector<uint32_t> outInstrs;
+    outInstrs.reserve((size_t)I * 4 + 64);
+    auto emitIns = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+        outInstrs.push_back(a); outInstrs.push_back(b); outInstrs.push_back(c); outInstrs.push_back(d);
+    };
+    auto appendParams = [&](const float* vals, int n) -> int {
+        int off = (int)params.size();
+        for (int i = 0; i < n; ++i) params.push_back(vals[i]);
+        return off;
+    };
+
+    // Dictionary instruction blocks stay in the runtime stream for metadata/decode compatibility;
+    // composite and polynomial entries are additionally lowered inline at their use sites.
+    std::vector<int> dictNewStart((size_t)D, 0);
+    std::vector<int> dictNewCount((size_t)D, 0);
+    for (int d = 0; d < D; ++d) {
+        dictNewStart[(size_t)d] = (int)(outInstrs.size() / 4);
+        dictNewCount[(size_t)d] = dicts[(size_t)d].count;
+        for (int j = 0; j < dicts[(size_t)d].count; ++j) {
+            const uint32_t* ins = getInstr(dicts[(size_t)d].startIdx + j);
+            emitIns(ins[0], ins[1], ins[2], ins[3]);
+        }
+    }
+
+    // Parse a kind-1 composite dictionary template into a small postfix AST.
+    struct TNode { int kind = 0; const uint32_t* ins = nullptr; int left = -1, right = -1; };
+    struct TemplateTree { std::vector<TNode> nodes; int root = -1; bool valid = true; };
+    std::vector<TemplateTree> templates((size_t)D);
+    std::vector<bool> templateBuilt((size_t)D, false);
+    auto getTemplate = [&](int d) -> TemplateTree& {
+        TemplateTree& tt = templates[(size_t)d];
+        if (templateBuilt[(size_t)d]) return tt;
+        templateBuilt[(size_t)d] = true;
+        std::vector<int> st;
+        const DictInfo& di = dicts[(size_t)d];
+        for (int j = 0; j < di.count; ++j) {
+            const uint32_t* ins = getInstr(di.startIdx + j);
+            int op = (int)(ins[0] & 0xFFu);
+            TNode nd; nd.kind = op; nd.ins = ins;
+            if (op == 0 || op == 9) {
+                nd.left = nd.right = -1;
+            } else if (op >= 2 && op <= 8) {
+                if (st.size() < 2) { tt.valid = false; return tt; }
+                int r = st.back(); st.pop_back();
+                int l = st.back(); st.pop_back();
+                nd.left = l; nd.right = r;
+            } else { tt.valid = false; return tt; }
+            tt.nodes.push_back(nd);
+            st.push_back((int)tt.nodes.size() - 1);
+        }
+        if (st.size() != 1) tt.valid = false;
+        else tt.root = st.back();
+        return tt;
+    };
+
+    auto emitTemplateWithBias = [&](int d, const float* refVals, float ampRef, float biasRef,
+                                    uint32_t refFoldFlags, int& emittedCount) -> bool {
+        if (refFoldFlags != 0u) return false;
+        float qx = refVals[3], qy = refVals[4], qz = refVals[5], qw = refVals[6];
+        if (std::fabs(qx) > 1e-4f || std::fabs(qy) > 1e-4f || std::fabs(qz) > 1e-4f || std::fabs(qw - 1.0f) > 1e-4f) return false;
+        float sx = refVals[7], sy = refVals[8], sz = refVals[9];
+        if (!(sx > 0.0f && sy > 0.0f && sz > 0.0f)) return false;
+        float smax = std::max(sx, std::max(sy, sz)), smin = std::min(sx, std::min(sy, sz));
+        if (smax <= 1e-7f || (smax - smin) > 1e-3f * smax + 1e-6f) return false;
+        if (!(ampRef > 0.0f)) return false;
+        const float s = refVals[7];
+        const float m = ampRef * s;
+        const TemplateTree& tt = getTemplate(d);
+        if (!tt.valid || tt.root < 0) return false;
+        std::function<bool(int, float, float)> emitNode = [&](int idx, float mul, float add) -> bool {
+            const TNode& nd = tt.nodes[(size_t)idx];
+            const uint32_t* ins = nd.ins;
+            if (nd.kind == 0) {
+                int off = (int)ins[1];
+                if (off < 0 || off + 24 > srcParamSlots) return false;
+                float v[24];
+                for (int k = 0; k < 24; ++k) v[k] = params[(size_t)off + k];
+                float worldCenter[3] = {
+                    refVals[0] + s * v[0],
+                    refVals[1] + s * v[1],
+                    refVals[2] + s * v[2]
+                };
+                float worldScale[3] = { s * v[7], s * v[8], s * v[9] };
+                float worldAmp = ampRef * v[10];
+                float worldBias = m * v[11] + add;
+                std::vector<float> np(24);
+                for (int k = 0; k < 3; ++k) np[(size_t)k] = worldCenter[k];
+                for (int k = 0; k < 4; ++k) np[(size_t)(3 + k)] = v[3 + k];
+                for (int k = 0; k < 3; ++k) np[(size_t)(7 + k)] = worldScale[k];
+                np[10] = worldAmp; np[11] = worldBias;
+                for (int k = 0; k < 8; ++k) np[(size_t)(12 + k)] = v[12 + k];
+                for (int k = 0; k < 4; ++k) np[(size_t)(20 + k)] = v[20 + k];
+                int noff = appendParams(np.data(), 24);
+                emitIns(0u, (uint32_t)noff, ins[2], ins[3]);
+                ++emittedCount;
+                return true;
+            }
+            if (nd.kind == 2 || nd.kind == 3 || nd.kind == 5 || nd.kind == 6) {
+                if (!emitNode(nd.left, mul, add)) return false;
+                if (!emitNode(nd.right, mul, add)) return false;
+                uint32_t kbits = ins[1];
+                if (nd.kind == 5 || nd.kind == 6) kbits = fbits(bitsf(ins[1]) * mul);
+                emitIns(ins[0], kbits, 0u, 0u);
+                ++emittedCount;
+                return true;
+            }
+            if (nd.kind == 4 || nd.kind == 7) {
+                if (!emitNode(nd.left, mul, add)) return false;
+                if (!emitNode(nd.right, mul, -add)) return false;
+                uint32_t kbits = ins[1];
+                if (nd.kind == 7) kbits = fbits(bitsf(ins[1]) * mul);
+                emitIns(ins[0], kbits, 0u, 0u);
+                ++emittedCount;
+                return true;
+            }
+            if (nd.kind == 8) {
+                if (!emitNode(nd.left, mul, add)) return false;
+                if (!emitNode(nd.right, mul, 0.0f)) return false;
+                emitIns(ins[0], ins[1], 0u, 0u);
+                ++emittedCount;
+                return true;
+            }
+            return false;
+        };
+        // Wait: the root multiplier must preserve reference amp scaling; pass m and add=biasRef.
+        return emitNode(tt.root, m, biasRef);
+    };
+
+    std::vector<int> nodeNewStart((size_t)N, 0), nodeNewCount((size_t)N, 0);
+    bool anyLowerOk = true;
+    for (int ni = 0; ni < N && anyLowerOk; ++ni) {
+        size_t b = (size_t)descBase + (size_t)ni * kNeuralDescWords;
+        int kind = (int)(src[b] & 0xFFu);
+        int count = (int)src[b + 2];
+        if (kind == 1 || count <= 0) { nodeNewStart[(size_t)ni] = 0; nodeNewCount[(size_t)ni] = 0; continue; }
+        int start = (int)src[b + 1];
+        if (start < instrBase || (start - instrBase) % 4 != 0) { anyLowerOk = false; break; }
+        int stIdx = (start - instrBase) / 4;
+        int outStart = (int)(outInstrs.size() / 4);
+        int outCount = 0;
+        for (int j = 0; j < count; ++j) {
+            if (stIdx + j >= I) { anyLowerOk = false; break; }
+            const uint32_t* ins = getInstr(stIdx + j);
+            int op = (int)(ins[0] & 0xFFu);
+            if (op == 1) {
+                int di = (int)ins[2];
+                if (di < 0 || di >= D) { anyLowerOk = false; break; }
+                int dk = dicts[(size_t)di].kind;
+                if (dk == 0) {
+                    emitIns(ins[0], ins[1], ins[2], ins[3]);
+                    ++outCount;
+                } else if (dk == 1) {
+                    int poff = (int)ins[1];
+                    if (poff < 0 || poff + 16 > srcParamSlots) { anyLowerOk = false; break; }
+                    float refVals[16];
+                    for (int k = 0; k < 16; ++k) refVals[k] = params[(size_t)poff + k];
+                    float ampRef = refVals[10], biasRef = refVals[11];
+                    int before = (int)(outInstrs.size() / 4);
+                    if (!emitTemplateWithBias(di, refVals, ampRef, biasRef, ins[3], outCount)) { anyLowerOk = false; break; }
+                    (void)before;
+                } else {
+                    anyLowerOk = false; break;
+                }
+            } else if (op == 10) {
+                int di = (int)ins[2];
+                if (di < 0 || di >= D || dicts[(size_t)di].kind != 2) { anyLowerOk = false; break; }
+                const DictInfo& dinfo = dicts[(size_t)di];
+                if (dinfo.count != 1) { anyLowerOk = false; break; }
+                const uint32_t* dins = getInstr(dinfo.startIdx);
+                if ((dins[0] & 0xFFu) != 9u) { anyLowerOk = false; break; }
+                int coff = (int)dins[1], cc = (int)dins[2];
+                if (cc < 1 || cc > 10 || coff < 0 || coff + cc > srcParamSlots) { anyLowerOk = false; break; }
+                float sc = bitsf(ins[1]), bi = bitsf(ins[3]);
+                float nc[10] = {0,0,0,0,0,0,0,0,0,0};
+                for (int k = 0; k < cc; ++k) nc[k] = sc * params[(size_t)coff + k];
+                nc[0] += bi;
+                int noff = appendParams(nc, cc);
+                emitIns(9u, (uint32_t)noff, (uint32_t)cc, 0u);
+                ++outCount;
+            } else {
+                emitIns(ins[0], ins[1], ins[2], ins[3]);
+                ++outCount;
+            }
+        }
+        if (!anyLowerOk) break;
+        nodeNewStart[(size_t)ni] = outStart;
+        nodeNewCount[(size_t)ni] = outCount;
+    }
+    if (!anyLowerOk) return src;
+
+    const int newI = (int)(outInstrs.size() / 4);
+    const int newDictBase = newInstrBase + 4 * newI;
+    const int newPoolBase = newDictBase + kNeuralDictWords * D;
+    int newPoolWords = 0;
+    std::vector<uint32_t> newPool;
+    if (quantBits == 32) {
+        newPoolWords = (int)params.size();
+        newPool.resize((size_t)newPoolWords);
+        for (int i = 0; i < newPoolWords; ++i) newPool[(size_t)i] = fbits(params[(size_t)i]);
+    } else {
+        newPoolWords = ((int)params.size() + 1) / 2;
+        newPool.assign((size_t)newPoolWords, 0u);
+        for (int i = 0; i < newPoolWords; ++i) {
+            uint16_t lo = encodeHalfBits(params[(size_t)i * 2]);
+            uint16_t hi = (i * 2 + 1 < (int)params.size()) ? encodeHalfBits(params[(size_t)i * 2 + 1]) : 0u;
+            newPool[(size_t)i] = (uint32_t)lo | ((uint32_t)hi << 16);
+        }
+    }
+    std::vector<uint32_t> out((size_t)newPoolBase + (size_t)newPoolWords, 0u);
+    for (int k = 0; k < 16; ++k) out[(size_t)k] = src[(size_t)k];
+    out[0] = 14u; out[1] = (uint32_t)descBase; out[2] = (uint32_t)newInstrBase;
+    out[3] = (uint32_t)N; out[4] = (uint32_t)newDictBase; out[5] = (uint32_t)quantBits;
+    out[8] = (uint32_t)D; out[9] = (uint32_t)newI; out[10] = (uint32_t)maxLods;
+    out[11] = (uint32_t)newPoolBase; out[12] = (uint32_t)newPoolWords;
+    // Node descriptors.
+    for (int ni = 0; ni < N; ++ni) {
+        size_t sb = (size_t)descBase + (size_t)ni * kNeuralDescWords;
+        size_t db = (size_t)descBase + (size_t)ni * kNeuralDescWords;
+        for (int k = 0; k < kNeuralDescWords; ++k) out[db + k] = src[sb + k];
+        int kind = (int)(src[sb] & 0xFFu);
+        int count = (int)src[sb + 2];
+        if (kind == 1 || count <= 0) {
+            out[db + 1] = 0u; out[db + 2] = 0u;
+        } else {
+            out[db + 1] = (uint32_t)(newInstrBase + 4 * nodeNewStart[(size_t)ni]);
+            out[db + 2] = (uint32_t)nodeNewCount[(size_t)ni];
+        }
+    }
+    // Dictionary table.
+    for (int d = 0; d < D; ++d) {
+        size_t sb = (size_t)srcDictBase + (size_t)d * kNeuralDictWords;
+        size_t db = (size_t)newDictBase + (size_t)d * kNeuralDictWords;
+        for (int k = 0; k < kNeuralDictWords; ++k) out[db + k] = src[sb + k];
+        out[db + 1] = (uint32_t)(newInstrBase + 4 * dictNewStart[(size_t)d]);
+        out[db + 2] = (uint32_t)dictNewCount[(size_t)d];
+    }
+    for (size_t i = 0; i < outInstrs.size(); ++i) out[(size_t)newInstrBase + i] = outInstrs[i];
+    for (size_t i = 0; i < newPool.size(); ++i) out[(size_t)newPoolBase + i] = newPool[i];
+    return out;
 }
 
 bool prepareNeuralEvolutionaryRuntime(CompressedAsset& asset, std::string* err) {

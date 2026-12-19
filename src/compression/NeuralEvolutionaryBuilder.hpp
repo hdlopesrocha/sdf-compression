@@ -43,5 +43,10 @@ bool validateNeuralEvolutionaryConfig(const CompressionConfig& cfg, std::string*
 bool buildNeuralEvolutionaryAlgorithm(CodecContext& ctx, CodecBuildOutput& out, std::string* err);
 bool validateNeuralEvolutionaryPayload(const CompressedAsset& asset, std::string* err);
 bool prepareNeuralEvolutionaryRuntime(CompressedAsset& asset, std::string* err);
+// Lower EHSC composite dictionary references (kind 1) and compact polynomial template
+// references (opcode 10) into standard FLDD type-14 instructions for GPU upload. The stored
+// on-disk payload is untouched; runtime lowering accepts the validated format while keeping the
+// bounded evaluator instruction stream free of nested template dispatch.
+std::vector<uint32_t> lowerNeuralEvolutionaryRuntimeWords(const std::vector<uint32_t>& src);
 
 } // namespace sdfc

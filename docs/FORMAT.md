@@ -29,7 +29,7 @@ are rejected. Sections are written in order:
 | `VALID` | Validation metrics | Finest validation metrics record + vector of per-LOD metrics records (geometry, surface, normals, gradient, topology, runtime, threshold flag & report) |
 | `REFSURF` | Optional reference samples | Count + normalized surface samples (`position vec3 + pad`, `normal vec3 + pad`) for independent validation |
 | `REFGRID` | Optional reference grid | Dim, min/max bounds, count + FP32 sampled SDF grid (used by validation and debug mode 11) |
-| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4), `recursive` (evaluator type 5), `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool) `symbol` (evaluator type 7, 12-word descriptors + 8-word dictionary entries + shared quantized coefficient pool), predictive/block/BC4/lifting/tensor-train/adaptive (evaluator types 8–13) and `neural_evolutionary` (evaluator type 14, 12-word node descriptors, 4-word postfix instructions, 8-word primitive-template dictionary entries and a 16/32-bit parameter pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
+| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4), `recursive` (evaluator type 5), `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool) `symbol` (evaluator type 7, 12-word descriptors + 8-word dictionary entries + shared quantized coefficient pool), predictive/block/BC4/lifting/tensor-train/adaptive (evaluator types 8–13) and `neural_evolutionary` (evaluator type 14, 12-word node descriptors, 4-word postfix instructions, 8-word dictionary entries (kind 0 primitive template, kind 1 composite expression or kind 2 residual polynomial template) and a 16/32-bit parameter pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
 | `END!` | End | Empty sentinel section |
 
 ## Compact octree node encoding (52 bytes/node)
@@ -550,22 +550,42 @@ inspection and independent Python evaluation.
 
 Word 0 opcode: `0` primitive leaf, `1` dictionary reference, `2` union, `3` intersect, `4`
 subtract, `5` smooth union, `6` smooth intersect, `7` smooth subtract, `8` additive field
-combination, `9` polynomial residual. Word 1 is either the parameter-pool offset (leaves) or the
-float-bit smoothness radius `k` (operators). Word 2 is the primitive type (`0..8`), dictionary
-index, or polynomial coefficient count (`1..10`). Word 3 is fold flags (leaves) or reserved.
+combination, `9` polynomial residual, `10` local polynomial-template reference (EHSC extension,
+backward compatible). Word 1 is either the parameter-pool offset (leaves), the float-bit
+smoothness radius `k` (operators), or for opcode 10 the float-bit scale. Word 2 is the primitive
+type (`0..8`), dictionary index (`1` and `10`), or polynomial coefficient count (`1..10`). Word 3
+is fold flags (leaves), reserved (operators), or for opcode 10 the float-bit normalized bias.
 Per-node instruction trees are validated to reduce from an empty stack to exactly one value with
 stack depth at most 16. Primitive leaves consume 24 parameter slots in the order center3, quat4,
 scale3, amplitude, bias, shape8, foldParams4; dictionary references consume 16 slots (center3,
 quat4, scale3, amplitude, bias, foldParams4); polynomial residuals consume 10 coefficients
-`[c0, cx, cy, cz, cx2, cxy, cxz, cy2, cyz, cz2]` in normalized node coordinates.
+`[c0, cx, cy, cz, cx2, cxy, cxz, cy2, cyz, cz2]` in normalized node coordinates. Opcode 10
+consumes no parameter slots and evaluates `nodeHalf * (scale * poly_template(u) + bias)` with
+`u = (p - nodeCenter) / nodeHalf`; its dictionary index must reference a kind-2 polynomial
+template.
 
 ### Dictionary entries (8 words each)
 
-`w0 = kind | flags<<8 | version<<16` (kind 0 = primitive template, one primitive instruction),
-`w1` instruction word start, `w2` instruction count (must be 1 and primitive), `w3` bounding
-radius, `w4` error estimate, `w5` Lipschitz estimate, `w6 = usage | complexity<<16`, `w7` reserved.
-Dictionary entries are restricted to single primitive templates and cannot reference other
-dictionary entries, guaranteeing bounded stack-free evaluation.
+`w0 = kind | flags<<8 | version<<16`, `w1` instruction word start, `w2` instruction count, `w3`
+bounding radius, `w4` error estimate, `w5` Lipschitz estimate, `w6 = usage | complexity<<16`,
+`w7` reserved. Three dictionary kinds are accepted (backward compatible with v1.6):
+
+- kind `0` (legacy primitive template): exactly one primitive instruction;
+- kind `1` (EHSC composite expression): 1--32 stack-balanced instructions using primitives,
+  CSG/smooth/add operators or polynomial leaves, with no nested dictionary references;
+- kind `2` (EHSC residual polynomial template): exactly one polynomial instruction (`OP_POLY`)
+  with 10 normalized coefficients, referenced by opcode 10.
+
+Dictionary entries cannot reference other dictionary entries (including opcode 10). The stored
+compact payload is validated on load; for GPU upload the runtime deterministically lowers opcode
+10 into an equivalent `OP_POLY` instruction with folded coefficients and instantiates kind-1
+composite references into the caller's transformed primitive/operator instructions. This runtime
+cache keeps the bounded non-recursive type-14 shader on standard opcodes while the serialized
+FLDD bytes stay compact and backward compatible. GPU lowering currently requires kind-1 composite
+references to use identity rotation, zero fold flags and uniform positive scale (the form emitted
+by EHSC composite extraction); other composite reference transforms are rejected descriptively.
+Invalid kinds, counts, references or non-finite scale/bias values are rejected descriptively by
+loaders.
 
 ### Parameter pool
 

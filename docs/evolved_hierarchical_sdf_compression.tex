@@ -1,0 +1,679 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.0cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype,enumitem,float,graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\title{\textbf{EHSC: Evolved Hierarchical SDF Compression}\\
+\large Design and Implementation Plan for Structural Expression Evolution, Composite Dictionary Learning,\\
+Hierarchical Residual Compression, Rate--Distortion Optimization and Progressive GPU-Compatible LODs}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report specifies \textbf{EHSC (Evolved Hierarchical SDF Compression)}, a new independent
+training strategy for the SDF Compression project. EHSC targets the smallest practical analytical
+SDF program that reconstructs a reference signed distance field within configured geometric,
+normal and topology tolerances while remaining directly executable by the existing GPU FLDD
+type-14 runtime. The strategy improves on the v1.6 \texttt{neural\_evolutionary} trainer by
+combining (i) richer training-time neural geometry guidance, (ii) structural expression
+evolution with real serialization cost, (iii) canonical structural hashing and composite
+expression dictionaries, (iv) parent--child residual inheritance with residual templates and
+rate--distortion pruning, (v) quantization-aware fitting and refinement, (vi) symmetry and
+repetition discovery, (vii) cooperating multi-strategy populations with diversity and migration,
+and (viii) independently validated Pareto model selection and progressive LOD export. The
+runtime remains purely analytical: no neural inference is required at evaluation time. The
+report fixes the representation, operators, interfaces, serialization extension, validation
+methodology and measurable acceptance criteria used by the implementation.
+\end{abstract}
+
+\tableofcontents
+
+\section{Analysis of the Existing Compression Algorithm}
+The repository converts a triangle mesh into a normalized cubic signed distance field (SDF)
+over $[-0.62,0.62]^3$, using a GPU compute BVH, a $128^3$ GPU reference grid, spectral/symmetry
+analysis, primitive discovery and a versioned CRC32-protected \texttt{.sdfc} container. The
+seventeen registered codecs share one GPU evaluator dispatch, validation pipeline, LOD selection
+and activation system, editor and comparison benchmark. The relevant baseline for EHSC is the
+v1.6 \texttt{neural\_evolutionary} codec and its standalone trainer in
+\texttt{tools/neural\_sdf\_trainer/}.
+
+\paragraph{Existing training flow.} The trainer loads/normalizes \texttt{rabbit.obj} through
+\texttt{mesh.py} (same normalization as C++: centered, largest extent scaled to 1.0, five open
+boundary loops capped, 35{,}952 vertices / 69{,}674 triangles), builds a triangle BVH and
+generates a deterministic mixed dataset of uniform, surface, near-surface, high-curvature and
+thin-feature samples with exact closest-point distances and 3-ray majority parity signs
+(\texttt{generate\_dataset}). A small NumPy/PyTorch coordinate MLP is trained to predict
+normalized SDF and an auxiliary normal head (\texttt{neural.py}); its projections seed primitive
+proposals and measure a neural-vs-random guidance ablation. \texttt{evolution.py} evolves
+postfix analytical expression trees with NSGA-II selection over nine primitive families,
+CSG/smooth operators, primitive-template dictionary references, symmetry/repetition folds and
+mutation operators; the best accuracy candidate is then refined on a fixed octree using local
+quadratic residual polynomials fitted from 15 exact BVH probes per child plus dense zero-level
+surface constraints. Finally the selected model is exported as
+\texttt{model.nevs}/\texttt{model.json}, Pareto variants and per-LOD files. The C++
+\texttt{NeuralEvolutionaryBuilder} imports NEVS and validates the FLDD type-14 payload;
+\texttt{shaders/common/neural\_field.glsl} evaluates the root expression and ancestor residual
+chain on the GPU with bounded non-recursive loops.
+
+\paragraph{Existing representation and cost model.} A node descriptor is 12 32-bit words
+(48~B), an instruction is 4 words (16~B), a primitive uses 24 parameter slots, a dictionary
+reference uses 16, and a polynomial residual uses 10; parameters use a 16- or 32-bit pool.
+The serialized octree/bounds section costs $52 + 6L$ bytes per node for $L$ LODs, and the core
+payload is approximately $1024 + \sum n_i(52+6L) + 4\,\text{FLDDwords}$ bytes. On the bunny
+the committed v1.6 artifact has 2{,}801 nodes (350 subdivided), 2{,}803 instructions, a
+2-primitive root expression and 2{,}800 local quadratic residual nodes: 235{,}456~B FLDD plus
+246{,}488~B octree/bounds = 482{,}968~B core (471.6~KB), surface RMS 0.001121, surface maximum
+0.009030, normal mean $9.45^\circ$, and 543.71/313.20~ms finest/auto GPU ray time. The cheap
+root expression is the dominant geometric weakness: the root surface RMS is about 0.101 and
+almost all geometric accuracy comes from 2{,}800 adaptive residual nodes. Conversely, each
+removed residual branch saves roughly 170~B of core payload, while adding an analytical
+primitive to the root expression costs only about 64~B of FLDD.
+
+\paragraph{Existing dictionary, symmetry and quantization.} Dictionary entries are currently
+limited to a single primitive template instruction; composite subtrees and reusable residual
+polynomial patterns are not representable. Pruning only removes unreferenced dictionary
+entries and merges exact duplicates; it does not measure dictionary break-even cost. Symmetry
+and repetition exist as primitive fold flags and a symmetry mutation, but there is no
+automatic detection pass over the input geometry. Quantization is mostly a final export step:
+candidate selection estimates parameter bytes and fits coefficients before half-precision
+rounding, with limited quantization-aware correction afterwards. Training uses one population
+and one objective vector; budget reduction schedules are not adaptive and identical individuals
+are not deduplicated by canonical structural hash. Adaptive refinement keeps splitting high-error
+cells until the probe budget is exhausted, and all eight octants are retained without a
+rate--distortion pruning pass.
+
+\section{Identified Limitations and Opportunities}
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Weak analytical root versus large residual tree.} The 2-primitive root is
+  selected from only ~50 evolutionary candidates. A richer, cheaper root (for example a
+  smooth union of 8--16 well-fitted primitives or composite subtrees) can reduce residual
+  depth, node count and GPU traversal depth. Since primitive code is tiny relative to octree
+  records, moving complexity from the octree into the root expression is a high-leverage
+  compression opportunity.
+  \item \textbf{Estimated rather than exact rate.} Candidate objectives use an approximation
+  for serialized bytes and do not compute the true FLDD plus octree cost of each candidate.
+  EHSC will compute exact executor-compatible FLDD words and the exact serialized octree
+  formula and expose the real payload bytes in every objective.
+  \item \textbf{Single primitive-template dictionary.} The FLDD type-14 dictionary header
+  already carries an instruction start/count pair, but the validator and shader restrict it
+  to one primitive instruction. Extending dictionary entries to bounded composite expression
+  and residual-polynomial templates enables subtree sharing and residual pattern compression
+  while staying inside evaluator type 14 and preserving legacy assets.
+  \item \textbf{No structural simplification with measured cost.} Mutations exist but there
+  is no canonicalization pass, structural hashing, duplicate-subtree detection, associative
+  flattening, smooth-operator simplification, or explicit reward for measured byte reduction
+  under geometric constraints.
+  \item \textbf{Residual allocation is uniform in shape.} Refinement always materializes eight
+  children and fits unweighted quadratics with a fixed probe design. A better fit that
+  weights zero-level surface samples, constrains topology-sensitive regions and prunes
+  low-benefit subtrees can attain the same error with substantially fewer nodes.
+  \item \textbf{No feedback sampling.} Sampling is fixed before evolution; error maps do not
+  feed extra samples back into training or candidate selection, and no independent validation
+  check is performed before accepting structural mutations or dictionary entries.
+  \item \textbf{Limited quantization awareness.} Quantized parameters are re-evaluated only
+  at final error checks; precision allocation and compensation are absent, and 8-bit effective
+  precision/mixed precision is not explored.
+  \item \textbf{No symmetry/repetition detection.} Fold operators are available but not driven
+  by measured input symmetry, and repeated transformed expressions cannot be shared via
+  dictionary references.
+  \item \textbf{Single population and duplicates.} Identical trees/parameters are repeatedly
+  evaluated; no canonical structural hash cache, diversity control, multi-strategy migration or
+  restart mechanism is implemented.
+  \item \textbf{Training cost.} Exact BVH probes dominate wall time. Adaptive probe reuse,
+  caching of evaluation results, deterministic candidate de-duplication and batched query
+  designs can improve accuracy per probe and keep training practical.
+\end{enumerate}
+
+\section{EHSC Architecture}
+EHSC is added as an independent Python training strategy
+(\texttt{tools/neural\_sdf\_trainer/ehsc.py}) that reuses existing mesh, model, neural and
+FLDD infrastructure while replacing the search, representation optimization and refinement
+policies. The runtime codec remains \texttt{neural\_evolutionary} (FLDD type 14); its C++
+validator accepts composite dictionary entries and compact local polynomial template references,
+and the runtime deterministically lowers them into standard type-14 opcodes before GPU upload.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm and 8mm,
+  box/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,minimum height=10mm,text width=28mm,fill=blue!4},
+  arr/.style={-{Latex[length=2mm]},thick},
+  data/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,minimum height=10mm,text width=28mm,fill=green!5},
+  proc/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,minimum height=10mm,text width=28mm,fill=orange!6}
+]
+\node[data] (mesh) {Input OBJ\\normalize · cap · BVH};
+\node[data,right=of mesh] (ds) {EHSC mixed sampling\\uniform · surface · near · curvature\\thin · sharp · error · intersection};
+\node[proc,right=of ds] (neural) {Neural geometry discovery\\SDF · normal · curvature · family\\centers · dimensions · complexity\\symmetry · repetition · error · refinement};
+\node[proc,below=of ds] (root) {Structural expression evolution\\canonicalize · simplify · merge/replace\\symmetry/repetition folds · exact-byte Pareto};
+\node[proc,left=of root] (dict) {Composite dictionary\\subtree discovery · hashing\\cost-aware entries · transforms\\prune/remap};
+\node[proc,right=of root] (resid) {Adaptive residual tree\\parent--child corrections\\surface-weighted fits · probe reuse\\residual templates · pruning};
+\node[proc,below=of resid] (quant) {Quantization-aware optimization\\16/32-bit pools · 8-bit grids\\sensitivity allocation · compensation};
+\node[proc,left=of quant] (multi) {Multi-strategy populations\\accuracy · reduction · structure\\dictionary · pruning · residual\\quantization · symmetry · hybrid};
+\node[proc,left=of multi] (select) {Independent validation\\profiles · hard constraints\\Pareto archive · R-D selection};
+\node[data,below=of select] (lod) {Progressive LODs\\depth cutoffs · share root/dictionary\\per-LOD metrics + exports};
+\node[data,right=of lod] (export) {NEVS + JSON + FLDD type 14\\composite dict + poly templates\\C++ validator + runtime lowering};
+\draw[arr] (mesh)--(ds); \draw[arr] (ds)--(neural); \draw[arr] (neural)--(root);
+\draw[arr] (root)--(dict); \draw[arr,bend left=10] (dict)--(root);
+\draw[arr] (root)--(resid); \draw[arr] (resid)--(quant);
+\draw[arr,bend left=10] (resid)--(dict);
+\draw[arr] (quant)--(multi); \draw[arr] (multi)--(select);
+\draw[arr] (select)--(lod); \draw[arr] (lod)--(export);
+\draw[arr,dashed] (select.west) -- ++(-6mm,0) |- (ds.west);
+\draw[arr,dashed] (select.south) -- ++(0,-4mm) -| (mesh.south);
+\end{tikzpicture}
+\caption{EHSC subsystem architecture. Dashed arrows denote the adaptive sampling feedback loop and candidate refinement feedback from validation.}
+\label{fig:ehsc-architecture}
+\end{figure}
+
+The data contract between trainer and runtime is the existing NEVS v1 file and the optional
+JSON model description, both carrying FLDD type-14 words. EHSC reuses the existing
+\texttt{SDFModel}/\texttt{ExprTree}/\texttt{NodeRecord} Python objects, adding two
+backward-compatible node/dictionary capabilities: composite dictionary entries of arbitrary
+bounded postfix expressions without nested dictionary references, and compact local polynomial
+dictionary references. Existing v1.1--v1.6 assets remain readable by the extended validator and
+shader because primitive-template dictionary entries decode identically.
+
+\section{Mathematical Formulation of the Optimization Problem}
+Let $\mathcal{S} = \{(x_i, f_i, n_i, w_i)\}_{i=1}^{N}$ be the reference training dataset with
+exact signed distance $f_i = f_{\mathrm{ref}}(x_i)$, reference surface normal $n_i$ and
+importance weight $w_i$, and let $\mathcal{V}$ be an independent validation dataset generated
+from a distinct seed. A candidate representation is a hierarchical analytical program
+$\mathcal{M} = (\mathcal{E}_0, \mathcal{D}, \mathcal{T}, \mathbf{q}, \mathbf{L})$ where
+$\mathcal{E}_0$ is the root analytical expression, $\mathcal{D}$ is the shared dictionary of
+composite/residual templates, $\mathcal{T}$ is an adaptive octree whose nodes carry parent
+relative correction expressions, $\mathbf{q}$ are quantized parameters and $\mathbf{L}$ are
+LOD depth cutoffs. The represented field is
+\begin{equation}
+  \hat f_{\mathcal{M}}(x) = \Phi_{\mathcal{E}_0}(x)
+   + \sum_{v\in \operatorname{anc}(n(x))} \Phi_{v}(x;\mathbf{q}),
+  \label{eq:ehsc-field}
+\end{equation}
+where $\Phi_{\mathcal{E}_0}$ is the root base expression, $\Phi_v$ is a local residual model
+(possibly referencing a shared residual template in $\mathcal{D}$) active for the selected
+hierarchical leaf path, and smooth octant blending is used only near midplanes during temporal
+LOD transitions. Every parameter in $\mathbf{q}$ is decoded by the same quantization rule
+used by the runtime:
+\begin{equation}
+  \tilde\theta = Q_{b}(\theta),\qquad
+  b\in \{8,16,32\},\quad
+  Q_{16}(\theta)=\operatorname{float16}(\theta)\ \text{(clamped)},
+\end{equation}
+with mixed precision assigning an eligible parameter to a chosen bit width before final
+evaluation. Errors and objectives are always computed from the decoded quantized field
+$\hat f_{\mathcal{M}}(x;\mathbf{q})$, never from the full-precision draft.
+
+\paragraph{Distortion terms.}
+\begin{align}
+  D_g(\mathcal{M}) &= \frac{\sum_i w_i ( \hat f_i - f_i)^2}{\sum_i w_i}
+     + \lambda_{\max}\max_{i\in\mathcal{S}_{\mathrm{surf}}} |\hat f_i-f_i|^2,\\
+  D_n(\mathcal{M}) &= \frac{1}{|\mathcal{S}_n|}\sum_{i\in\mathcal{S}_n}
+     \arccos^2\!\left(\frac{|\langle \nabla \hat f(x_i), n_i\rangle|}
+     {\|\nabla \hat f(x_i)\|}\right),\\
+  D_t(\mathcal{M}) &= \frac{1}{|\mathcal{S}_t|}\sum_{i\in\mathcal{S}_t}
+     \mathbf{1}\!\left[\operatorname{sign}(\hat f_i)\ne \operatorname{sign}(f_i)\right]
+     + \lambda_{\mathrm{thin}} D_{\mathrm{thin}}(\mathcal{M}),
+\end{align}
+where $\mathcal{S}_{\mathrm{surf}}$ are surface/near-surface samples, $\mathcal{S}_n$ is a
+deterministic surface-normal subset and $\mathcal{S}_t$ contains thin/feature/uncertain
+samples plus signed topology consistency checks. $D_{\mathrm{thin}}$ measures weighted
+zero-crossing displacement and sign flips on thin-feature samples; GPU validation later
+supplies full occupancy IoU, component count and thin-feature recall.
+
+\paragraph{Rate and evaluation cost.}
+\begin{equation}
+  B(\mathcal{M}) = 1024
+   + \sum_{n\in\mathcal{T}} \bigl(52 + 6L\bigr)
+   + 4\,\bigl|\mathrm{FLDD}(\mathcal{M})\bigr|,
+  \label{eq:ehsc-bytes}
+\end{equation}
+which reproduces the committed C++ core-byte accounting to the byte: 16-word FLDD header,
+12-word descriptors per node, 4-word instructions, 8-word dictionary entries, quantized
+parameter pool words and the serialized octree plus per-LOD error/rms bounds. $C_{\mathrm{gpu}}$
+is the expected active-path evaluation cost measured from expression depth, primitive and
+operator count, dictionary indirection, octree traversal depth and residual evaluations, with
+penalties for deep nesting and large dictionary lookup chains.
+
+\paragraph{Rate--distortion objective and constraints.}
+\begin{equation}
+  \min_{\mathcal{M}}\ J(\mathcal{M}) =
+   \lambda_s B(\mathcal{M}) + \lambda_g D_g(\mathcal{M})
+   + \lambda_n D_n(\mathcal{M}) + \lambda_t D_t(\mathcal{M})
+   + \lambda_c C_{\mathrm{gpu}}(\mathcal{M})
+  \label{eq:ehsc-objective}
+\end{equation}
+subject to hard constraints
+\begin{equation}
+  \text{surface max} \le \varepsilon_{\mathrm{geom}},\qquad
+  \text{normal mean} \le \varepsilon_{\mathrm{norm}},\qquad
+  \text{sign/thin violation} \le \varepsilon_{\mathrm{topo}},\qquad
+  B(\mathcal{M}) \le B_{\mathrm{profile}},
+  \label{eq:ehsc-constraints}
+\end{equation}
+on the independent validation set, together with structural caps (tree depth, instruction
+count, dictionary size, node count, parameter precision and evaluator cost). A candidate that
+violates a hard constraint is never selected for a profile that declares that constraint;
+if no candidate satisfies an extreme profile, EHSC falls back to the most compressed feasible
+candidate and records the profile infeasibility explicitly.
+
+\section{Hierarchical SDF Representation}
+EHSC keeps the successful type-14 representation of an adaptive spatial octree with a root
+analytical expression and relative corrections:
+\begin{equation}
+  \hat f(x) = \Phi_0(x) + \sum_{v\in \operatorname{path}(x)} \Phi_v(x),
+  \qquad
+  \Phi_v(x) = \sum_{t\in\mathcal{E}_v} w_t\,\psi_t(x;\theta_t),
+\end{equation}
+where $\psi_t$ are primitive SDFs, CSG/smooth operators, dictionary references (primitive or
+composite) or local polynomial residuals, and $w_t$ are smooth octant blending weights near
+cell boundaries. Each node's residual is inherited by descendants so a child stores only the
+difference between the reference and its ancestor field:
+\begin{equation}
+  R_v(x) = f_{\mathrm{ref}}(x) - \left(\Phi_0(x)+\sum_{u\in\operatorname{anc}(v)}\Phi_u(x)\right).
+\end{equation}
+Nodes carry empirical maximum/RMS error, a conservative local Lipschitz/error bound compatible
+with existing validator fields, eval cost, storage and decision metadata. EHSC adds two
+features without changing the binary descriptor layout: (1) node expression trees may
+reference composite dictionary entries (with transforms) discovered across nodes; and (2)
+local quadratic residual nodes may be encoded as a compact template reference
+$\Phi_v(x)=h_v\,(s\,\psi_d(u_v)+b)$ where $u_v=(x-c_v)/h_v$, $d$ is a polynomial template
+dictionary entry, $s$ and $b$ are scale and normalized bias, and the node's existing center
+and half-size are reused instead of storing a full 16-parameter dictionary transform. Old
+assets that never emit these opcodes remain valid.
+
+\section{Composite Dictionary Learning}
+The dictionary subsystem discovers reusable expressions both at the root/structural level and
+in local residual models. Every expression node is normalized to a canonical key:
+\begin{itemize}[leftmargin=1.2em]
+  \item commutative CSG/smooth operators are ordered by their child structural hashes;
+  \item associative nested unions/intersections are flattened and duplicate operands removed;
+  \item smooth operators with radius below the quantization threshold collapse to hard
+    operators when validation shows no significant error increase;
+  \item primitive templates are canonicalized to origin with identity rotation/unit scale,
+    leaving center/orientation/scale in the reference transform;
+  \item composite entries are extracted with an exact canonical transform
+    $c=\text{bbox center}, s=\text{uniform bounding radius}$, transforming each primitive
+    center by $(c_i-c)/s$, scale by $\sigma_i/s$, bias by $b_i/s$, and smooth radius by
+    $k/s$; this guarantees exact evaluation before quantization and permits transformed reuse;
+  \item structural hashes use a stable SHA-256/BLAKE-compatible digest over the canonical
+    postfix signature with quantized parameter keys (or approximate rounded keys for
+    near-duplicate matching).
+\end{itemize}
+Dictionary candidates are ranked by usage frequency and total estimated saving:
+\begin{equation}
+  \Delta B_d = u_d \, \ell_{\mathrm{ref}} - \bigl(\ell_{\mathrm{entry}} +
+     \ell_{\mathrm{params},d} + \ell_{\mathrm{header}}\bigr)
+   - \alpha_{\mathrm{eval}} u_d \, c_{\mathrm{indirection}},
+\end{equation}
+where $u_d$ is the number of references after remapping. Duplicate entries are merged with
+reference remapping; entries with $\Delta B_d\le 0$ or excessive error impact are pruned.
+Composite extraction is accepted only if the exact serialized byte count after adding the
+dictionary entry and replacing the subtree(s) decreases and validation error stays within the
+active constraint. Residual poly templates are clustered from quantized coefficient vectors
+using normalized structural similarity and fitted scalar scale/bias; references are emitted
+with the compact local polynomial template opcode only when break-even usage is reached.
+
+\section{Structural Evolutionary Operators}
+EHSC evolves complete analytical expressions with the following operators, each followed by
+canonicalization, validation (finite parameters, stack-balanced postfix, instruction/depth/
+node budgets, dictionary bounds) and exact serialized-byte + distortion scoring:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Remove primitive/subtree:} delete a leaf or replace a binary subtree by the
+  better child; reward measured byte savings without violating the error guard.
+  \item \textbf{Replace multiple primitives with one:} fit a single primitive (sphere,
+  ellipsoid, box, capsule, cylinder, cone, torus, plane) to the weighted residual/region
+  samples of a small subtree and replace the subtree when the fit satisfies an error guard.
+  \item \textbf{Replace subtree with simpler subtree:} collapse smooth-union/smooth-subtract
+  to hard CSG, drop redundant leaves, or replace with a single fitting primitive.
+  \item \textbf{Merge equivalent expressions:} canonical duplicate elimination, constant/zero
+  simplification, associative flattening and redundant transform normalization.
+  \item \textbf{Simplify CSG operations:} choose union/intersection/subtraction against
+  complement structure and convert smooth radii to zero when error change is negligible.
+  \item \textbf{Alternative primitive family:} swap primitive type and refit shape/center/
+  orientation/scale by coordinate search and weighted least squares.
+  \item \textbf{Reorganize expression trees:} associative rotations and commutative swaps to
+  expose shared subtrees and improve canonicalization/dictionary reuse.
+  \item \textbf{Replace redundant local corrections:} convert near-zero child corrections
+  to inherit nodes, or replace repeated residual polynomials with template references.
+  \item \textbf{Reuse composite expressions:} insert a dictionary composite entry and emit
+  transformed references in high-error regions.
+  \item \textbf{Symmetry/repetition operators:} mirror, axial repeat, radial sector fold and
+  repeated transformed expression insertion, driven by the symmetry detector.
+  \item \textbf{Parameter mutations with refinement:} multi-scale Gaussian/coordinate
+  perturbations followed by local quantization-aware parameter polishing.
+\end{enumerate}
+Mutations are rewarded by exact byte reduction plus error improvement; fewer primitives are
+never assumed better without measuring the complete serialized representation. A bounded
+evaluation cache keyed by canonical structural hash and parameter signature avoids re-scoring
+identical expressions.
+
+\section{Adaptive Sampling}
+EHSC replaces the fixed sample distribution with a deterministic mixed sampling ensemble:
+uniform volume samples, surface samples, near-surface offsets, high-curvature samples,
+thin-feature samples, sharp-edge samples (triangle-edge/vertex neighborhoods), high-error
+samples, high-normal-error samples, CSG intersection samples and uncertain-topology samples
+(low BVH parity confidence or near sign ambiguity). Training and validation datasets use
+independent seeds and are never mixed. During candidate refinement, an error map is evaluated
+on the current dataset and dense free zero-level surface samples; a bounded fraction (25\%)
+of the exact BVH probe budget is spent on distributed near-surface samples at normal offsets
+on both sides of the zero set, because the zero level set alone cannot identify local
+gradient and curvature away from the surface. Worst cells/points are then identified by
+geometric error, normal error and uncertain sign. Extra exact BVH probes from a 27-point
+local quadratic design (center, corners, face centres and edge centres) are allocated in
+those cells and added to the candidate's local fit set. Validation samples are excluded
+from the adaptive loop. The feedback loop is:
+\begin{enumerate}[leftmargin=1.2em]
+  \item evaluate current candidate on training/feature samples;
+  \item compute cell error map and normal/zero-crossing map;
+  \item select poorly approximated surface, thin, sharp and intersection regions;
+  \item allocate deterministic probes/surface samples in those regions;
+  \item refit/polish the candidate and dictionary/residual allocation;
+  \item reevaluate quantized geometry and repeat until budget or target.
+\end{enumerate}
+The same seed and configuration produce byte-identical datasets and deterministic outputs.
+
+\section{Neural Geometry Discovery}
+The training-time neural component is upgraded from an SDF+normal MLP to a multi-target
+geometry scout. The MLP predicts:
+\begin{itemize}[leftmargin=1.2em]
+  \item normalized SDF and auxiliary normals;
+  \item local curvature and geometric complexity;
+  \item primitive-family probabilities over the nine supported families;
+  \item primitive centers, orientations (quaternion), and approximate dimensions;
+  \item symmetry and repetition probabilities;
+  \item expected approximation error and subdivision-benefit probability.
+\end{itemize}
+Targets are derived deterministically from the reference dataset and geometry descriptors
+(dataset curvature/strategy features, local frame from reference normals, representative
+cluster/primitive labels, and residual error maps from the initial candidate). The network
+remains a training-time proposal generator: its predictions seed primitive proposals,
+choose mutation families, prioritize subdivision and trigger symmetry/repetition exploration,
+but no network is exported to NEVS/FLDD. A guidance ablation compares neural-guided proposals
+against random proposals on the same validation constraints. Training uses the existing
+NumPy backend (with optional PyTorch when available), fixed seeds and deterministic
+initialization.
+
+\section{Hierarchical Residual Compression}
+EHSC retains parent--child inheritance but changes residual construction and compression:
+\begin{enumerate}[leftmargin=1.2em]
+  \item \textbf{Surface-weighted fitting:} child quadratics are fitted on 27-point local
+  exact probe designs, distributed exact near-surface probes, dataset samples and dense
+  zero-level surface samples inside the cell with high surface weights and bounded
+  regularization; coefficients are quantized before error evaluation and a fit that fails
+  to improve the parent residual falls back to an inherit node.
+  \item \textbf{Error-driven allocation:} a child with negligible correction is emitted as an
+  inherit node (no instruction/parameters); far-field cells are not subdivided unless their
+  residual exceeds the target or contains an important feature.
+  \item \textbf{Residual clustering/templates:} normalized coefficient vectors are clustered
+  (deterministic spherical k-means / signature matching) and converted to quantized residual
+  polynomial dictionary templates with optional scalar scale and normalized bias; a reference
+  is accepted only when the actual total serialized bytes decrease after charging dictionary
+  header/instruction/parameter cost.
+  \item \textbf{Progressive checkpoints, pruning and merging:} adaptive refinement captures
+  tree checkpoints every 16 splits, exposing progressively larger error-driven models.
+  In addition, a bottom-up rate--distortion pass evaluates whether a split subtree is worth
+  its actual byte cost versus collapsing to the parent leaf; sibling corrections that can be
+  represented by a shared template/scale are merged; redundant near-zero corrections are
+  pruned. All profile candidates are independently validated and constrained by hard
+  geometry, normal and topology guards.
+  \item \textbf{Quantization-aware refinement:} after fitting, parameters are quantized and
+  polished (coordinate/least-squares compensation) so final metrics describe the actual
+  exported values.
+\end{enumerate}
+Numerical stability is preserved by rejecting non-finite parameters, limiting extrapolation
+of quadratic coefficients at cell corners, falling back to lower-degree polynomials or zero
+corrections when fit error increases, and validating the final SDF on independent samples.
+
+\section{Symmetry and Repetition Discovery}
+EHSC scans the normalized geometry for mirror planes (axis-aligned and offset), rotational
+symmetry (order $n$ about candidate axes), axial translation repetition and radial repetition.
+Candidate transforms are scored deterministically on a bounded subset of surface and volume
+samples using exact BVH queries or candidate field consistency; accepted transforms are
+converted to existing primitive fold flags (\texttt{FOLD\_MIRROR\_*}, \texttt{FOLD\_REPEAT\_*},
+\texttt{FOLD\_RADIAL}) and/or shared composite dictionary references with quaternion,
+scale, translation and fold transforms. Symmetry is only applied when the measured error
+increase is within the active error guard and the serialized cost decreases (for example fewer
+primitives or shared references). The detector reports axis, plane offset, period, rotational
+order, score and acceptance decision in metadata and benchmark reports; synthetic symmetric,
+repeated and radial cases test the path explicitly.
+
+\section{Quantization-Aware Optimization}
+Parameters are quantized during candidate evaluation rather than only at export. EHSC
+supports a 32-bit FP32 baseline, 16-bit half-precision pools used by the current runtime,
+optional 8-bit effective-precision grids for eligible parameters, and mixed-precision
+allocation. For each candidate:
+\begin{enumerate}[leftmargin=1.2em]
+  \item build the full-precision analytical representation;
+  \item quantize eligible parameters (per-parameter or per-group precision);
+  \item evaluate the quantized SDF and normal errors on training/validation samples;
+  \item perform a bounded polishing pass on continuous parameters and residual coefficients
+     to compensate for quantization;
+  \item reduce precision where sensitivity analysis shows negligible loss;
+  \item serialize and validate the actual quantized payload and record the decoded errors.
+\end{enumerate}
+Sensitivity analysis ranks parameters by the change in weighted distortion under one
+quantization step; sensitive geometry parameters keep the higher precision while low-impact
+shape/bias/residual parameters use lower precision. The FLDD type-14 pool continues to emit
+16- or 32-bit words for runtime compatibility; optional 8-bit effective quantization rounds
+values to an 8-bit grid (and records the effective precision and quantized metrics in
+metadata) while any future packed 8-bit pool extension remains isolated behind the same
+quantization abstraction.
+
+\section{Multi-Objective Rate--Distortion Optimization}
+EHSC maintains a Pareto archive over the raw objective vector
+\begin{equation}
+  \mathbf{o}(\mathcal{M}) = \bigl(B,\ D_g,\ D_{\max},\ D_n,\ D_t,\ C_{\mathrm{gpu}},\
+     N_{\mathrm{prim}},\ I,\ N_{\mathrm{dict}},\ N_{\mathrm{nodes}}\bigr)
+\end{equation}
+where $D_{\max}$ is surface-class maximum error and $I$ is instruction count. Non-dominated
+sorting, crowding distance and weighted scalarizations per profile are used for selection.
+The six selectable profiles are:
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{EHSC selectable compression profiles. Hard geometry/normal/topology constraints are enforced before a profile may select a candidate; the extreme profile never silently violates them.}
+\label{tab:ehsc-profiles}
+\begin{tabular}{@{}p{2.4cm}p{5.2cm}p{5.8cm}@{}}
+\toprule
+Profile & Optimization emphasis & Hard constraints / notes \\
+\midrule
+\texttt{maximum\_accuracy} & lowest validation SDF/surface/normal errors; relaxed byte weight & same geometric/normal/topology guards; seek best accuracy among feasible candidates \\
+\texttt{high\_accuracy} & balanced accuracy with moderate byte weight and small error-target factor & geometric guard tightened toward baseline thresholds \\
+\texttt{balanced} & weighted geometric, normal, byte and GPU-cost objective & default profile; all hard guards enforced \\
+\texttt{high\_compression} & strong byte and GPU-cost weights with moderate error allowance & hard geometric/normal/topology guards remain enforced \\
+\texttt{extreme\_compression} & smallest exact serialized bytes under hard guards; strongest pruning/quantization schedule & falls back to the most compressed feasible candidate and marks infeasible targets explicitly \\
+\texttt{custom\_budget} & user-specified byte budget / weights / error caps & user budget is a hard constraint; infeasible budget reports best feasible candidate \\
+\bottomrule
+\end{tabular}
+\end{table}
+Candidate selection on the validation set verifies Pareto dominance and hard constraints.
+Archived solutions from previous generations and strategies are preserved so improvements in
+one strategy cannot discard successful solutions from another; final exported Pareto names
+include the six profiles and retain useful intermediate trade-offs.
+
+\section{Topology Preservation}
+Topology is protected by (i) weighting zero-level/thin/feature samples in fitting and
+selection, (ii) adding sign-consistency and zero-crossing displacement terms to $D_t$,
+(iii) rejecting structural mutations that introduce sign flips on thin or surface samples,
+(iv) preserving thin/sharp/near-surface samples during adaptive pruning, and (v) validating
+final assets with the full C++/GPU validation pipeline (geometry, normals, occupancy IoU,
+component counts, thin-feature recall). The GPU validator remains the authority for reported
+topology metrics; trainer topology proxies are labelled as proxies. If an extreme budget
+requires a topology violation, the candidate is rejected and the feasible fallback recorded.
+
+\section{GPU Execution Cost Optimization}
+Evaluation cost is estimated from the actual active representation:
+\begin{equation}
+  C_{\mathrm{gpu}} = c_1 \bar I_{\mathrm{path}} + c_2 \bar P_{\mathrm{path}}
+  + c_3 \bar D_{\mathrm{ref}} + c_4 \bar N_{\mathrm{traverse}}
+  + c_5 \bar N_{\mathrm{residual}} + c_6 \text{branch/depth penalty}.
+\end{equation}
+EHSC measures active-path instructions, primitive evaluations, dictionary indirections,
+CSG/smooth op counts, octree traversal steps and residual evaluations from the exported
+tree and node statistics, rather than only counting total stored nodes. Dictionary entries
+are flattened in postfix form without nested references, tree depth and instruction count are
+bounded, and shallow/shared expressions are preferred when rate is comparable. The runtime
+remains the existing bounded non-recursive shader; benchmark reports include GPU ray time and
+debug-mode cost/layout stats.
+
+\section{Population Diversity and Evolutionary Strategies}
+EHSC runs cooperating sub-populations, each with a strategy-specific mutation portfolio and
+profile weight vector:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Accuracy evolution:} parameter polishing and primitive fitting.
+  \item \textbf{Primitive reduction:} remove/merge/replace subtrees with fitted primitives.
+  \item \textbf{Structural subtree compression:} canonicalize, simplify, reorganize and reuse
+  composite subtrees.
+  \item \textbf{Dictionary evolution:} discover/merge/prune composite and residual templates.
+  \item \textbf{Octree pruning:} rate--distortion subtree collapse and zero-correction pruning.
+  \item \textbf{Residual compression:} surface-weighted refit, residual templates, quantization.
+  \item \textbf{Quantization evolution:} precision allocation and quantization compensation.
+  \item \textbf{Symmetry/repetition evolution:} detector-driven folds and transformed reuse.
+  \item \textbf{Hybrid evolution:} crosses successful structures/populations and applies
+  multi-step pipelines.
+\end{enumerate}
+Each strategy maintains elitism, adaptive mutation rates, canonical structural hashing,
+duplicate detection, evaluation caching and diversity measurement (unique structural hashes
+and pairwise objective spread). Successful individuals and structural patterns migrate between
+populations each generation; constrained resource allocation favors strategies with recent
+Pareto improvement; stalled populations restart from mutated global elites/random structural
+seeds. The global Pareto archive is preserved across strategies and generations.
+Complexity budgets (primitive count, tree depth, instructions, dictionary entries, octree
+nodes, residual coefficients, serialized bytes, GPU cost) follow configurable progressive
+schedules; reductions are relaxed for high-error/thin/topology-sensitive regions.
+
+\section{Progressive Compression}
+EHSC produces a progressive sequence of nested representations: the root/coarse compressed
+program is optimized first under a tight budget, then the budget is progressively relaxed
+(or accuracy target tightened) so added structural/dictionary/residual detail builds on the
+previous hierarchy. Each stage records exact serialized bytes, accuracy, normal/topology
+proxies, primitive/instruction/dictionary/node counts and active GPU cost. Because higher LODs
+reuse the same root expression, shared dictionary and ancestor corrections, lower LODs remain
+usable as compressed standalone assets and higher LODs add only incremental detail.
+
+\section{LOD Generation}
+The final EHSC artifact uses the existing depth-cutoff LOD mechanism. EHSC chooses the LOD
+count and cutoffs adaptively from the actual octree shape and error distribution rather than
+assuming a fixed number of primitives per LOD. For each LOD $\ell$:
+\begin{itemize}[leftmargin=1.2em]
+  \item active nodes have depth $\le \ell_\ell$ and share the root expression and dictionary;
+  \item per-LOD metrics include serialized size of an exported standalone variant,
+  SDF RMS/max, surface RMS/max, normal error proxy and primitive/instruction/dictionary/octree
+  counts;
+  \item error-driven cutoffs are selected to keep important thin/high-curvature features at
+  coarse levels when possible; monotone accuracy is checked on independent validation samples;
+  \item exported LOD variants and main model are validated by the C++/GPU LOD transition
+  validator; if transition blending is unsafe the runtime's existing discrete fallback is
+  recorded honestly.
+\end{itemize}
+Existing transition activation, hysteresis, overrides and evaluation-LOD budgets are
+unchanged.
+
+\section{Serialization and Runtime Integration}
+EHSC emits standard NEVS v1 files containing FLDD evaluator type-14 words and JSON model
+metadata; no new runtime codec registry entry is required. Backward-compatible extensions to
+type 14 are:
+\begin{enumerate}[leftmargin=1.2em]
+  \item \textbf{Composite dictionary entries:} dictionary entry headers already carry an
+  instruction start and count; kind 0 (primitive template, legacy), kind 1 (composite
+  expression) and kind 2 (residual polynomial template) are accepted. Entry instructions are
+  validated as bounded, stack-balanced postfix expressions with no nested dictionary
+  references (maximum 32 instructions). The C++ validator checks the stored template; for GPU
+  upload, the runtime instantiates it into transformed primitive/operator instructions for the
+  caller so the bounded non-recursive shader evaluates standard opcodes only. GPU lowering accepts
+  identity rotation, zero fold flags and uniform positive reference scale (the form emitted by
+  EHSC extraction) and rejects other composite reference transforms descriptively.
+  \item \textbf{Compact local polynomial template opcode:} opcode 10 (local polynomial
+  dictionary reference) uses instruction words for template index, scalar scale and
+  normalized bias, reusing the node's existing center and half-size and adding no parameter
+  pool slots. Python trainer/model evaluator and C++ validator implement the identical formula;
+  the runtime folds the same formula into an equivalent polynomial instruction for GPU upload.
+  \item \textbf{Metadata:} the existing NEVS JSON metadata block records EHSC version,
+  strategy/profile, exact bytes, dictionary/residual/quantization/symmetry statistics, LOD
+  metrics and validation results; old readers ignore unknown JSON fields and old assets
+  remain loadable.
+\end{enumerate}
+The C++ \texttt{NeuralEvolutionaryBuilder} validation is relaxed only where these
+backward-compatible semantics require it, and malformed composite entries, invalid references,
+non-finite scale/bias, stack errors or out-of-range instructions are rejected descriptively.
+Existing format v1.1--v1.6 assets and built-in deterministic hierarchy behavior remain
+unchanged. CLI integration adds Python \texttt{train-ehsc}/\texttt{ehsc} commands and a C++
+\texttt{sdfc train-ehsc} wrapper; exported models load with the existing
+\texttt{--algorithm neural\_evolutionary --neural-model} path (with \texttt{ehsc} accepted as
+a parsing alias) and all inspection, rendering, validation, query, debug and editor systems.
+
+\section{Implementation Phases}
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Phase 1 -- Architecture and baseline.} Repository inspection, baseline
+  profiling/benchmarks, this design report, interfaces and compatibility requirements.
+  \item \textbf{Phase 2 -- Structural compression.} Canonicalization, structural hashing,
+  duplicate detection, simplification, merge/replace/reorganize mutations and tests.
+  \item \textbf{Phase 3 -- Composite dictionary learning.} Composite/subtree extraction,
+  canonical transforms, FLDD/shader/C++ dictionary evaluation, cost-aware pruning/remapping,
+  compact residual template opcode, tests and storage savings measurement.
+  \item \textbf{Phase 4 -- Hierarchical residual compression.} Parent--child inheritance,
+  surface-weighted fitting, residual clustering/templates, pruning/merging, quantization and
+  tests.
+  \item \textbf{Phase 5 -- Rate--distortion optimization.} Exact byte accounting, objective,
+  hard constraints, Pareto archive, six profiles, independently validated model selection.
+  \item \textbf{Phase 6 -- Neural guidance and adaptive sampling.} Multi-target geometry scout,
+  curvature/feature/intersection sampling, error-driven feedback loop and ablation.
+  \item \textbf{Phase 7 -- Symmetry and quantization.} Symmetry/repetition detection and folds,
+  transformed reuse, mixed-precision quantization-aware refinement/sensitivity and tests.
+  \item \textbf{Phase 8 -- Multi-strategy evolution.} Cooperating populations, migration,
+  diversity/dedup/cache, adaptive budgets and progressive compression.
+  \item \textbf{Phase 9 -- LOD and runtime integration.} Adaptive LOD cutoffs, per-LOD exports,
+  NEVS/FLDD validation, GPU/Python agreement and runtime cost optimization.
+  \item \textbf{Phase 10 -- Final validation.} Trainer/C++ tests, full existing test suite,
+  rabbit benchmark across profiles, report generation, documentation and web/showcase sync.
+\end{enumerate}
+
+\section{Validation Methodology}
+Automated tests cover expression canonicalization and structural hashing; duplicate subtree
+detection and composite dictionary reuse/remapping/pruning; structural mutations and
+simplification; residual inheritance/compression and template reference equivalence;
+symmetry/repetition detection; quantization accuracy and compensation; Pareto dominance and
+hard-constraint rejection; progressive LOD generation and monotonic error checks; serialization
+and deserialization; Python/C++/GPU SDF equivalence including composite dictionaries and
+compact polynomial templates; malformed expression/dictionary rejection. Edge cases include
+thin geometry, sharp edges, multiple disconnected components, hollow geometry, CSG
+intersections, small features, high-curvature surfaces, symmetric objects and repeated
+structures. Existing trainer unit tests and C++ integration/negative tests remain required.
+Tests are deterministic with fixed seeds and record objective/byte/size details.
+
+\section{Performance Benchmarks and Acceptance Criteria}
+\paragraph{Benchmark protocol.} The existing Stanford bunny input, normalization, reference
+grid, validation samples, cameras and C++/GPU validation pipeline are used. EHSC is compared
+against \texttt{neural\_evolutionary} (v1.6 baseline), \texttt{symbol}, \texttt{adaptive} and
+other existing codecs from the committed benchmark. Reported metrics are actual measured
+values: original mesh size, actual \texttt{.sdfc} core and file bytes, compression ratio vs
+the FP32 grid and mesh, training wall time, CPU/GPU evaluation time, SDF RMS/max, surface
+mean/RMS/max, normal mean/grad deviation, occupancy IoU/components/thin recall, primitive,
+instruction, dictionary, node, residual counts, active GPU cost counters, and LOD progression.
+Profiles are benchmarked with documented seeds; no fabricated numbers or unmeasured claims are
+permitted.
+
+\paragraph{Acceptance criteria.} Relative to the committed v1.6 \texttt{neural\_evolutionary}
+baseline (471.6~KB core, surface RMS 0.001121, surface max 0.009030, normal $9.45^\circ$),
+EHSC is considered successful when:
+\begin{enumerate}[leftmargin=1.2em]
+  \item at least one selectable profile produces a substantially smaller serialized model
+  (target $\ge 25\%$ core-byte reduction) while satisfying the measured geometry (surface max
+  $\le 0.025$), normal ($\le 35^\circ$) and topology/IoU validation thresholds with transitions
+  reported honestly;
+  \item a high-accuracy profile preserves or improves the baseline accuracy at comparable or
+  lower bytes, and the six profiles produce a meaningful Pareto trade-off;
+  \item composite dictionary and residual-template mechanisms demonstrate measured actual
+  byte savings or are cost-pruned honestly when not beneficial;
+  \item C++/GPU validation agrees with Python FLDD evaluation on exported EHSC models and
+  all existing assets remain valid;
+  \item automated tests pass, the design and benchmark reports compile with measured tables
+  and charts, and documentation/web metadata are synchronized.
+\end{enumerate}
+
+\end{document}

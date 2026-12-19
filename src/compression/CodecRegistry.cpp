@@ -191,7 +191,7 @@ bool parseCodecName(const std::string& name, CompressionAlgorithm& out) {
     if (n == "lifting_wavelet" || n == "liftingwavelet" || n == "lifting" || n == "cdf53" || n == "cdf97") { out = CompressionAlgorithm::LiftingWavelet; return true; }
     if (n == "tensor_train" || n == "tensortrain" || n == "tensor" || n == "tt" || n == "lowrank") { out = CompressionAlgorithm::TensorTrain; return true; }
     if (n == "adaptive" || n == "multi_codec" || n == "multicodec" || n == "auto_multi") { out = CompressionAlgorithm::Adaptive; return true; }
-    if (n == "neural_evolutionary" || n == "neuralevolutionary" || n == "neural_evolution" || n == "neural" || n == "neuroevolution" || n == "evoneural" || n == "neural_evo") { out = CompressionAlgorithm::NeuralEvolutionary; return true; }
+    if (n == "neural_evolutionary" || n == "neuralevolutionary" || n == "neural_evolution" || n == "neural" || n == "neuroevolution" || n == "evoneural" || n == "neural_evo" || n == "ehsc" || n == "evolved_hierarchical" || n == "evolved_hierarchical_sdf" || n == "evolved") { out = CompressionAlgorithm::NeuralEvolutionary; return true; }
     return false;
 }
 

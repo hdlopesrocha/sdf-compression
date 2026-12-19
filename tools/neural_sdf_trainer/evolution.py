@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from .model import (
-    SDFModel, ExprTree, NodeRecord, PrimitiveNode, DictRefNode, PolyNode, OperatorNode,
+    SDFModel, ExprTree, NodeRecord, PrimitiveNode, DictRefNode, LocalPolyDictNode, PolyNode, OperatorNode,
     PRIM_NAMES, PRIM_IDS, OP_UNION, OP_INTERSECT, OP_SUBTRACT, OP_SMOOTH_UNION,
     OP_SMOOTH_INTERSECT, OP_SMOOTH_SUBTRACT, OP_ADD, OP_DICT,
     NODE_FLAG_LEAF, NODE_FLAG_HAS_RESIDUAL, NODE_FLAG_NEAR_SURF,
@@ -503,6 +503,7 @@ def model_stats(model: SDFModel) -> dict:
             nonlocal params
             if isinstance(n, PrimitiveNode): params += 24; return
             if isinstance(n, DictRefNode): params += 16; return
+            if isinstance(n, LocalPolyDictNode): return
             if isinstance(n, PolyNode): params += 10; return
             if isinstance(n, OperatorNode): walk(n.left); walk(n.right)
         walk(tr.root)
@@ -517,6 +518,7 @@ def model_stats(model: SDFModel) -> dict:
                 nonlocal dict_params
                 if isinstance(n, PrimitiveNode): dict_params += 24
                 elif isinstance(n, DictRefNode): dict_params += 16
+                elif isinstance(n, LocalPolyDictNode): pass
                 elif isinstance(n, PolyNode): dict_params += 10
                 elif isinstance(n, OperatorNode): walkp(n.left); walkp(n.right)
             walkp(tr.root)
@@ -531,6 +533,7 @@ def model_stats(model: SDFModel) -> dict:
                 nonlocal params
                 if isinstance(n, PrimitiveNode): params += 24
                 elif isinstance(n, DictRefNode): params += 16
+                elif isinstance(n, LocalPolyDictNode): pass
                 elif isinstance(n, PolyNode): params += 10
                 elif isinstance(n, OperatorNode): walkn(n.left); walkn(n.right)
             walkn(nd.tree.root)
@@ -676,7 +679,7 @@ def weighted_fitness(ind: Individual, cfg: TrainConfig, weights: Optional[dict] 
 def _dict_usage(tree: ExprTree):
     counts = {}
     for n, _ in iter_nodes(tree.root):
-        if isinstance(n, DictRefNode):
+        if isinstance(n, (DictRefNode, LocalPolyDictNode)):
             counts[n.dict_index] = counts.get(n.dict_index, 0) + 1
     return counts
 
@@ -701,7 +704,7 @@ def prune_dictionary(ind: Individual):
     def remap_tree(n):
         if isinstance(n, OperatorNode):
             return OperatorNode(n.op, remap_tree(n.left), remap_tree(n.right), n.k)
-        if isinstance(n, DictRefNode):
+        if isinstance(n, (DictRefNode, LocalPolyDictNode)):
             nn = n.copy(); nn.dict_index = remap.get(n.dict_index, 0); return nn
         return n.copy()
     ind.tree = ExprTree(remap_tree(ind.tree.root))
@@ -732,7 +735,7 @@ def merge_duplicate_dicts(ind: Individual):
         return
     def patch(n):
         if isinstance(n, OperatorNode): return OperatorNode(n.op, patch(n.left), patch(n.right), n.k)
-        if isinstance(n, DictRefNode):
+        if isinstance(n, (DictRefNode, LocalPolyDictNode)):
             nn = n.copy(); nn.dict_index = remap.get(n.dict_index, 0); return nn
         return n.copy()
     ind.tree = ExprTree(patch(ind.tree.root))
@@ -1079,12 +1082,16 @@ def validate_individual(ind: Individual, cfg: TrainConfig) -> bool:
             return False
         for i, ent in enumerate(ind.dicts):
             tr = ent.get("tree")
-            if tr is None or not isinstance(tr.root, PrimitiveNode): return False
+            if tr is None: return False
+            kind = int(ent.get("kind", 0))
             st2 = tr.stats(False)
-            if not st2["valid"] or st2["instructions"] != 1: return False
+            if not st2["valid"] or st2["instructions"] > 32: return False
+            if kind == 0 and not isinstance(tr.root, PrimitiveNode): return False
+            if kind == 2 and not isinstance(tr.root, PolyNode): return False
+            if kind in (0, 2) and st2["instructions"] != 1: return False
         # Validate refs indices
         for n, _ in iter_nodes(ind.tree.root):
-            if isinstance(n, DictRefNode) and (n.dict_index < 0 or n.dict_index >= len(ind.dicts)):
+            if isinstance(n, (DictRefNode, LocalPolyDictNode)) and (n.dict_index < 0 or n.dict_index >= len(ind.dicts)):
                 return False
         return True
     except Exception:

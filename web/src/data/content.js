@@ -439,6 +439,18 @@ export const REPORT_LINKS = [
     desc: 'Standalone neural/evolutionary trainer, hierarchical analytical expression trees, shape dictionary, NSGA-II Pareto search, adaptive refinement, progressive LOD and GPU FLDD type-14 execution.',
   },
   {
+    title: 'EHSC — Evolved Hierarchical SDF Compression',
+    file: 'docs/evolved_hierarchical_sdf_compression.pdf',
+    kind: 'PDF · design report',
+    desc: 'Independent EHSC training strategy: 29-output neural geometry scout, nine-category adaptive sampling, structural expression evolution, composite dictionaries, residual templates, quantization-aware fitting, multi-profile rate–distortion selection and progressive LODs.',
+  },
+  {
+    title: 'EHSC benchmark',
+    file: 'docs/ehsc_benchmark.pdf',
+    kind: 'PDF · benchmark report',
+    desc: 'Measured rabbit.obj EHSC profiles, C++/GPU validation, baseline comparisons against neural_evolutionary, symbol and adaptive, and honest limitations.',
+  },
+  {
     title: 'Recursive parent-predicted SDF',
     file: 'docs/report/recursive_design_report.pdf',
     kind: 'PDF · design report',
@@ -478,7 +490,8 @@ export const DOC_LINKS = [
   { label: 'LOD benchmark', file: 'docs/BENCHMARK.md' },
   { label: 'Binary format', file: 'docs/FORMAT.md' },
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
-  { label: 'Testing (208 checks)', file: 'docs/TESTING.md' },
+  { label: 'EHSC guide', file: 'docs/EHSC.md' },
+  { label: 'Testing (211 checks)', file: 'docs/TESTING.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
 ]
