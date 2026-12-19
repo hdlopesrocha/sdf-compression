@@ -38,7 +38,7 @@ const count = computed(() => props.benchmark.algorithms.length)
           v-reveal="i * 45"
         >
           <div class="report-top">
-            <span class="pdf-icon mono" aria-hidden="true">PDF</span>
+            <span class="pdf-icon mono" aria-hidden="true">{{ r.file.endsWith('.pdf') ? 'PDF' : 'MD' }}</span>
             <span class="mono report-kind">{{ r.kind }}</span>
             <span class="report-arrow" aria-hidden="true">↗</span>
           </div>
@@ -100,7 +100,8 @@ const count = computed(() => props.benchmark.algorithms.length)
           <p>
             Source, .sdfc assets, benchmark JSON, figures and LaTeX reports are all in the
             repository. <span class="mono">make -j6 &amp;&amp; make test</span> builds the CLI,
-            shaders and editor, then runs all 208 checks.
+            shaders and editor, then runs all 211 C++/GPU checks; the standalone trainer adds 43
+            Python tests covering legacy, EHSC and advanced hybrid optimization, including solid-volume/surface fitting, sign regression and multi-generation improvement checks.
           </p>
         </div>
         <div class="cta-actions">

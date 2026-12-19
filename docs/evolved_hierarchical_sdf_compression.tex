@@ -46,7 +46,7 @@ v1.6 \texttt{neural\_evolutionary} codec and its standalone trainer in
 \paragraph{Existing training flow.} The trainer loads/normalizes \texttt{rabbit.obj} through
 \texttt{mesh.py} (same normalization as C++: centered, largest extent scaled to 1.0, five open
 boundary loops capped, 35{,}952 vertices / 69{,}674 triangles), builds a triangle BVH and
-generates a deterministic mixed dataset of uniform, surface, near-surface, high-curvature and
+generates a deterministic mixed dataset of balanced interior/exterior solid volume, surface, near-surface, high-curvature and
 thin-feature samples with exact closest-point distances and 3-ray majority parity signs
 (\texttt{generate\_dataset}). A small NumPy/PyTorch coordinate MLP is trained to predict
 normalized SDF and an auxiliary normal head (\texttt{neural.py}); its projections seed primitive
@@ -362,10 +362,11 @@ GPU cost in the benchmark report.
 
 \section{Adaptive Sampling}
 EHSC replaces the fixed sample distribution with a deterministic mixed sampling ensemble:
-uniform volume samples, surface samples, near-surface offsets, high-curvature samples,
-thin-feature samples, sharp-edge samples (triangle-edge/vertex neighborhoods), high-error
-samples, high-normal-error samples, CSG intersection samples and uncertain-topology samples
-(low BVH parity confidence or near sign ambiguity). Training and validation datasets use
+balanced interior/exterior solid-volume samples, surface samples, near-surface offsets,
+high-curvature samples, thin-feature samples, sharp-edge samples (triangle-edge/vertex
+neighborhoods), high-error samples, high-normal-error samples, CSG intersection samples and
+uncertain-topology samples (low BVH parity confidence or near sign ambiguity). Importance
+weights preserve a 35\% solid-volume mass share alongside surface/near-surface strata. Training and validation datasets use
 independent seeds and are never mixed. During candidate refinement, an error map is evaluated
 on the current dataset and dense free zero-level surface samples; a bounded fraction (25\%)
 of the exact BVH probe budget is spent on distributed near-surface samples at normal offsets
@@ -409,11 +410,12 @@ initialization.
 \section{Hierarchical Residual Compression}
 EHSC retains parent--child inheritance but changes residual construction and compression:
 \begin{enumerate}[leftmargin=1.2em]
-  \item \textbf{Surface-weighted fitting:} child quadratics are fitted on 27-point local
-  exact probe designs, distributed exact near-surface probes, dataset samples and dense
-  zero-level surface samples inside the cell with high surface weights and bounded
-  regularization; coefficients are quantized before error evaluation and a fit that fails
-  to improve the parent residual falls back to an inherit node.
+  \item \textbf{Solid+surface weighted fitting:} child quadratics are fitted on 27-point local
+  exact probe designs, distributed exact near-surface probes, balanced dataset samples and
+  dense zero-level surface samples inside the cell while capping dense surface mass against
+  local dataset/probe mass; sign-violating confident samples are upweighted, coefficients are
+  quantized before error evaluation, and a fit that fails to improve the parent residual or
+  worsens occupancy sign errors falls back to an inherit node.
   \item \textbf{Error-driven allocation:} a child with negligible correction is emitted as an
   inherit node (no instruction/parameters); far-field cells are not subdivided unless their
   residual exceeds the target or contains an important feature.

@@ -119,7 +119,10 @@ class NumpyMLP:
         return history
 
     def state_dict(self):
-        return {"dims": self.dims, "W": [w.copy() for w in self.W], "b": [b.copy() for b in self.b], "t": self.t}
+        return {"kind": "mlp", "dims": list(self.dims),
+                "W": [w.copy() for w in self.W], "b": [b.copy() for b in self.b], "t": self.t,
+                "mW": [m.copy() for m in self.mW], "vW": [v.copy() for v in self.vW],
+                "mb": [m.copy() for m in self.mb], "vb": [v.copy() for v in self.vb]}
 
     @staticmethod
     def from_state_dict(sd):
@@ -129,53 +132,91 @@ class NumpyMLP:
         mlp.t = int(sd.get("t", 0))
         mlp.mW = [np.zeros_like(w) for w in mlp.W]; mlp.vW = [np.zeros_like(w) for w in mlp.W]
         mlp.mb = [np.zeros_like(b) for b in mlp.b]; mlp.vb = [np.zeros_like(b) for b in mlp.b]
+        if "mW" in sd and len(sd["mW"]) == len(mlp.W):
+            mlp.mW = [np.asarray(m, dtype=np.float64).copy() for m in sd["mW"]]
+            mlp.vW = [np.asarray(v, dtype=np.float64).copy() for v in sd.get("vW", mlp.vW)]
+            mlp.mb = [np.asarray(m, dtype=np.float64).copy() for m in sd.get("mb", mlp.mb)]
+            mlp.vb = [np.asarray(v, dtype=np.float64).copy() for v in sd.get("vb", mlp.vb)]
         return mlp
 
 
+def _feature_jacobian_unscaled(u: np.ndarray) -> np.ndarray:
+    """Jacobian d featurize / d u where u = p / root_half (shape N,16,3)."""
+    x, y, z = u[:, 0], u[:, 1], u[:, 2]
+    r = np.sqrt(x * x + y * y + z * z)
+    D = len(u)
+    J = np.zeros((D, 16, 3))
+    J[:, 0, 0] = 1.0; J[:, 1, 1] = 1.0; J[:, 2, 2] = 1.0
+    J[:, 3, 0] = 2 * x; J[:, 4, 1] = 2 * y; J[:, 5, 2] = 2 * z
+    J[:, 6, 0] = y; J[:, 6, 1] = x
+    J[:, 7, 0] = z; J[:, 7, 2] = x
+    J[:, 8, 1] = z; J[:, 8, 2] = y
+    J[:, 9, 0] = math.pi * np.cos(math.pi * x); J[:, 10, 0] = -math.pi * np.sin(math.pi * x)
+    J[:, 11, 1] = math.pi * np.cos(math.pi * y); J[:, 12, 1] = -math.pi * np.sin(math.pi * y)
+    J[:, 13, 2] = math.pi * np.cos(math.pi * z); J[:, 14, 2] = -math.pi * np.sin(math.pi * z)
+    inv_r = 1.0 / np.maximum(r, 1e-8)
+    J[:, 15, 0] = x * inv_r; J[:, 15, 1] = y * inv_r; J[:, 15, 2] = z * inv_r
+    return J
+
+
 class NeuralSDFField:
-    """Wraps the coordinate MLP, handling normalized SDF and world-space gradients."""
-    def __init__(self, mlp: NumpyMLP, root_half: float = 0.62):
+    """Wraps the coordinate neural architecture, handling normalized SDF and gradients."""
+    def __init__(self, mlp, root_half: float = 0.62):
         self.mlp = mlp
         self.root_half = float(root_half)
+
+    def encode(self, pp: np.ndarray) -> np.ndarray:
+        if hasattr(self.mlp, "encode_points"):
+            return self.mlp.encode_points(pp, self.root_half)
+        return featurize(pp, self.root_half)
 
     def sdf(self, points):
         p = np.asarray(points, dtype=np.float64)
         single = p.ndim == 1
         pp = p.reshape(1, 3) if single else p
-        X = featurize(pp, self.root_half)
+        X = self.encode(pp)
         val = self.mlp.predict(X)[:, 0] * self.root_half
         return float(val[0]) if single else val
+
+    def uncertainty(self, points):
+        if hasattr(self.mlp, "uncertainty"):
+            return self.mlp.uncertainty(points, self.root_half)
+        p = np.asarray(points, dtype=np.float64)
+        return np.zeros(len(p.reshape(1, 3)) if p.ndim == 1 else len(p), dtype=np.float64)
 
     def sdf_and_gradient(self, points):
         p = np.asarray(points, dtype=np.float64)
         single = p.ndim == 1
         pp = p.reshape(1, 3) if single else p
-        if self.mlp.dims[-1] >= 4:
-            X = featurize(pp, self.root_half)
+        # Architectures with their own raw-point gradient interface (hash grids etc.).
+        if hasattr(self.mlp, "predict_and_grad_points"):
+            sdf, grad = self.mlp.predict_and_grad_points(pp, self.root_half)
+            if single:
+                return float(np.asarray(sdf).reshape(-1)[0]), np.asarray(grad).reshape(3)
+            return np.asarray(sdf), np.asarray(grad)
+        # Advanced featurized nets explicitly flag analytic input gradients of the SDF output.
+        if bool(getattr(self.mlp, "analytic_input_grad", False)):
+            X = self.encode(pp)
+            out, gX = self.mlp.predict_and_grad_input(X, 0)
+            u = pp / max(self.root_half, 1e-6)
+            J = _feature_jacobian_unscaled(u)
+            grad = np.einsum("nd,ndc->nc", gX, J)
+            sdf = out[:, 0] * self.root_half
+            if single:
+                return float(sdf[0]), grad[0]
+            return sdf, grad
+        # Legacy NumpyMLP trained with an auxiliary normal head: preserve exact baseline behavior.
+        if getattr(self.mlp, "dims", [0, 0, 0])[-1] >= 4:
+            X = self.encode(pp)
             out = self.mlp.predict(X)
             sdf = out[:, 0] * self.root_half
             grad = out[:, 1:4]
             if single: return float(sdf[0]), grad[0]
             return sdf, grad
-        u = pp / max(self.root_half, 1e-6)
-        x, y, z = u[:, 0], u[:, 1], u[:, 2]
-        r = np.sqrt(x * x + y * y + z * z)
-        # Feature Jacobian wrt u (N,16,3)
-        D = len(u)
-        J = np.zeros((D, 16, 3))
-        J[:, 0, 0] = 1.0; J[:, 1, 1] = 1.0; J[:, 2, 2] = 1.0
-        J[:, 3, 0] = 2 * x; J[:, 4, 1] = 2 * y; J[:, 5, 2] = 2 * z
-        J[:, 6, 0] = y; J[:, 6, 1] = x
-        J[:, 7, 0] = z; J[:, 7, 2] = x
-        J[:, 8, 1] = z; J[:, 8, 2] = y
-        J[:, 9, 0] = math.pi * np.cos(math.pi * x); J[:, 10, 0] = -math.pi * np.sin(math.pi * x)
-        J[:, 11, 1] = math.pi * np.cos(math.pi * y); J[:, 12, 1] = -math.pi * np.sin(math.pi * y)
-        J[:, 13, 2] = math.pi * np.cos(math.pi * z); J[:, 14, 2] = -math.pi * np.sin(math.pi * z)
-        inv_r = 1.0 / np.maximum(r, 1e-8)
-        J[:, 15, 0] = x * inv_r; J[:, 15, 1] = y * inv_r; J[:, 15, 2] = z * inv_r
-        X = featurize(pp, self.root_half)
-        # d sdf_world / dp = d(mlp_output)/du (root_half cancels)
+        X = self.encode(pp)
         out, gX = self.mlp.predict_and_grad_input(X)
+        u = pp / max(self.root_half, 1e-6)
+        J = _feature_jacobian_unscaled(u)
         grad = np.einsum("nd,ndc->nc", gX, J)
         sdf = out[:, 0] * self.root_half
         if single:
@@ -195,76 +236,116 @@ class NeuralSDFField:
 
 
 def train_neural_field(dataset: dict, root_half: float = 0.62, epochs: int = 60, seed: int = 42,
-                       device: str = "auto", hidden: int = 32, lr: float = 0.008) -> tuple[NeuralSDFField, dict]:
-    points = np.asarray(dataset["pos"], dtype=np.float64)
-    ref = np.asarray(dataset["ref"], dtype=np.float64)
-    normals = np.asarray(dataset["normal"], dtype=np.float64)
-    weights = np.asarray(dataset["weight"], dtype=np.float64)
-    # Keep weights comparable and emphasize near-surface.
-    w = np.clip(weights / max(np.mean(weights), 1e-6), 0.1, 6.0)
-    w = w * (0.5 + 2.0 * np.exp(-(np.abs(ref) / max(root_half * 0.2, 1e-3)) ** 2))
-    X = featurize(points, root_half)
-    Y_sdf = ref / max(root_half, 1e-6)
-    # Auxiliary gradient/normal head targets (outward SDF gradient approximated by closest-triangle normal).
-    near_w = np.exp(-(np.abs(ref) / max(root_half * 0.16, 1e-3)) ** 2)
-    Y = np.concatenate([Y_sdf.reshape(-1, 1), normals.reshape(-1, 3)], axis=1)
-    W_all = np.concatenate([w.reshape(-1, 1), (w * (0.08 + 0.75 * near_w)).reshape(-1, 1) * np.ones((1, 3))], axis=1)
-    output_dim = 4
-    info = {"backend": "numpy-cpu", "device": "cpu", "epochs": int(epochs), "hidden": int(hidden), "input_dim": int(X.shape[1]),
-            "output_dim": output_dim, "training_samples": int(len(points)), "seed": int(seed)}
-    use_torch = False
-    if device in ("auto", "cuda") and device != "cpu":
+                       device: str = "auto", hidden: int = 32, lr: float = 0.008,
+                       architecture: str = "mlp", loss_weights=None,
+                       validation_dataset=None, early_stopping_patience: int = 0,
+                       siren_config=None, hash_config=None, ensemble_size: int = 3) -> tuple[NeuralSDFField, dict]:
+    """Train a coordinate neural SDF field on the balanced solid+surface dataset.
+
+    All architectures share the geometry loss in ``advanced.neural_architectures``:
+    a balanced signed-distance regression term over the full solid interior/exterior
+    volume, a separate near-surface term, a sign-margin hinge that prevents interior
+    holes or phantom exterior solids, normal alignment and an eikonal surrogate.
+    """
+    from .advanced.neural_architectures import train_advanced_neural_field, _balanced_training_weights
+    # Optional accelerated PyTorch path for the reference MLP on CUDA; every path shares the
+    # balanced solid-volume + surface + sign-margin loss (never surface-only emphasis).
+    if architecture == "mlp" and str(device).lower() in ("auto", "cuda"):
         try:
             import torch  # type: ignore
-            if device == "auto" and not torch.cuda.is_available():
-                use_torch = False
-            else:
-                use_torch = True
+            if torch.cuda.is_available():
+                points = np.asarray(dataset["pos"], dtype=np.float64)
+                ref = np.asarray(dataset["ref"], dtype=np.float64)
+                normals = np.asarray(dataset["normal"], dtype=np.float64)
+                wd = _balanced_training_weights(dataset, root_half)
+                X = featurize(points, root_half)
+                Y = np.concatenate([(ref / max(root_half, 1e-6)).reshape(-1, 1), normals.reshape(-1, 3)], axis=1)
+                lw = {"sdf": 1.0, "normal": 0.35, "eikonal": 0.08, "curvature": 0.0,
+                      "sign": 0.35, "surface": 0.55}
+                if loss_weights:
+                    lw.update({k: float(v) for k, v in loss_weights.items() if k in lw})
+                dev = torch.device("cuda")
+                torch.manual_seed(int(seed))
+                tmodel = torch.nn.Sequential(
+                    torch.nn.Linear(X.shape[1], hidden), torch.nn.Tanh(),
+                    torch.nn.Linear(hidden, hidden), torch.nn.Tanh(),
+                    torch.nn.Linear(hidden, 4)).to(dev)
+                opt = torch.optim.Adam(tmodel.parameters(), lr=lr)
+                Xt = torch.tensor(X, dtype=torch.float32, device=dev)
+                Yt = torch.tensor(Y, dtype=torch.float32, device=dev)
+                ws = torch.tensor(wd["sdf"], dtype=torch.float32, device=dev)
+                wn = torch.tensor(wd["normal"], dtype=torch.float32, device=dev)
+                wsurf = torch.tensor(wd["surface"], dtype=torch.float32, device=dev)
+                wsign = torch.tensor(wd["sign"], dtype=torch.float32, device=dev)
+                sign_margin = float(wd["sign_margin"])
+                target_n = Yt[:, 1:4] / torch.clamp(torch.linalg.norm(Yt[:, 1:4], dim=1, keepdim=True), min=1e-8)
+                sign_t = torch.where(Yt[:, 0] < 0, -torch.ones_like(Yt[:, 0]), torch.ones_like(Yt[:, 0]))
+                hist = []
+                for ep in range(int(epochs)):
+                    opt.zero_grad()
+                    out = tmodel(Xt)
+                    err = out[:, 0] - Yt[:, 0]
+                    l_sdf = (ws * err * err).sum() / torch.clamp(ws.sum(), min=1e-9)
+                    l_surf = (wsurf * err * err).sum() / torch.clamp(wsurf.sum(), min=1e-9)
+                    margins = torch.clamp(torch.abs(Yt[:, 0]) * 0.5, max=sign_margin)
+                    viol = torch.clamp(margins - sign_t * out[:, 0], min=0.0)
+                    l_sign = (wsign * viol * viol).sum() / torch.clamp(wsign.sum(), min=1e-9)
+                    pn = out[:, 1:4]
+                    unit = pn / torch.clamp(torch.linalg.norm(pn, dim=1, keepdim=True), min=1e-8)
+                    dots = torch.sum(unit * target_n, dim=1)
+                    l_norm = (wn * (1.0 - torch.clamp(dots, -1.0, 1.0))).sum() / torch.clamp(wn.sum(), min=1e-9)
+                    l_eik = (((torch.linalg.norm(pn, dim=1) - 1.0) ** 2) * wn).sum() / torch.clamp(wn.sum(), min=1e-9)
+                    loss = (lw["sdf"] * l_sdf + lw["surface"] * l_surf + lw["sign"] * l_sign +
+                            lw["normal"] * l_norm + lw["eikonal"] * l_eik)
+                    loss.backward(); opt.step()
+                    hist.append(float(loss.detach().cpu().item()))
+                mlp = NumpyMLP(X.shape[1], hidden, 4, seed, depth=2)
+                lin_layers = [layer for layer in tmodel if isinstance(layer, torch.nn.Linear)]
+                mlp.W = [layer.weight.detach().cpu().numpy().T.astype(np.float64) for layer in lin_layers]
+                mlp.b = [layer.bias.detach().cpu().numpy().astype(np.float64) for layer in lin_layers]
+                # Preserve Adam moments in the exported NumPy state where available.
+                opt_state = opt.state
+                for li, layer in enumerate(lin_layers):
+                    stt = opt_state.get(layer.weight)
+                    if stt and "exp_avg" in stt:
+                        mlp.mW[li] = stt["exp_avg"].detach().cpu().numpy().T.astype(np.float64)
+                        mlp.vW[li] = stt["exp_avg_sq"].detach().cpu().numpy().T.astype(np.float64)
+                    stb = opt_state.get(layer.bias)
+                    if stb and "exp_avg" in stb:
+                        mlp.mb[li] = stb["exp_avg"].detach().cpu().numpy().astype(np.float64)
+                        mlp.vb[li] = stb["exp_avg_sq"].detach().cpu().numpy().astype(np.float64)
+                mlp.t = int(epochs)
+                info = {"backend": "torch", "device": str(dev), "architecture": "mlp",
+                        "epochs": int(epochs), "hidden": int(hidden), "input_dim": int(X.shape[1]),
+                        "output_dim": 4, "training_samples": int(len(points)), "seed": int(seed),
+                        "solid_weight_fraction": float(np.sum(wd["sdf"] * (np.abs(ref) > 0.06)) / max(float(np.sum(wd["sdf"])), 1e-9)),
+                        "sign_weight_fraction": float(np.sum(wd["sign"]) / max(float(np.sum(wd["sdf"])), 1e-9)),
+                        "initial_loss": float(hist[0]) if hist else None,
+                        "final_loss": float(hist[-1]) if hist else None,
+                        "loss_history": [float(x) for x in hist],
+                        "loss_weights": lw,
+                        "loss_components_final": {"total": float(hist[-1]) if hist else 0.0}}
+                return NeuralSDFField(mlp, root_half), info
         except Exception:
-            use_torch = False
-    if use_torch:
-        try:
-            import torch  # type: ignore
-            dev = torch.device("cuda" if (device != "cpu" and torch.cuda.is_available()) else "cpu")
-            torch.manual_seed(int(seed))
-            model = torch.nn.Sequential(
-                torch.nn.Linear(X.shape[1], hidden), torch.nn.Tanh(),
-                torch.nn.Linear(hidden, hidden), torch.nn.Tanh(),
-                torch.nn.Linear(hidden, output_dim),
-            ).to(dev)
-            opt = torch.optim.Adam(model.parameters(), lr=lr)
-            Xt = torch.tensor(X, dtype=torch.float32, device=dev)
-            Yt = torch.tensor(Y, dtype=torch.float32, device=dev)
-            Wt = torch.tensor(W_all, dtype=torch.float32, device=dev)
-            hist = []
-            for ep in range(int(epochs)):
-                opt.zero_grad()
-                pred = model(Xt)
-                loss = torch.mean(Wt * (pred - Yt) ** 2)
-                loss.backward()
-                opt.step()
-                hist.append(float(loss.detach().cpu().item()))
-            # Convert weights into NumpyMLP-compatible state for deterministic export/projection.
-            mlp = NumpyMLP(X.shape[1], hidden, output_dim, seed, depth=2)
-            mlp.W = [layer.weight.detach().cpu().numpy().T.astype(np.float64) for layer in model if isinstance(layer, torch.nn.Linear)]
-            mlp.b = [layer.bias.detach().cpu().numpy().astype(np.float64) for layer in model if isinstance(layer, torch.nn.Linear)]
-            info.update({"backend": "torch", "device": str(dev), "loss_history": hist[-20:]})
-            return NeuralSDFField(mlp, root_half), info
-        except Exception as exc:
-            info["torch_error"] = str(exc)
-    mlp = NumpyMLP(X.shape[1], hidden, output_dim, seed=seed, depth=2)
-    hist = mlp.fit(X, Y, weights=W_all, epochs=epochs, lr=lr, eikonal_weight=0.0, normal_targets=normals)
-    info.update({"backend": "numpy-cpu", "device": "cpu", "loss_history": [float(x) for x in hist[-20:]],
-                 "initial_loss": float(hist[0]), "final_loss": float(hist[-1]),
-                 "loss_improvement": float(hist[0] - hist[-1])})
-    return NeuralSDFField(mlp, root_half), info
+            pass
+    return train_advanced_neural_field(
+        dataset, root_half=root_half, epochs=epochs, seed=seed, hidden=hidden, lr=lr,
+        architecture=architecture, loss_weights=loss_weights,
+        validation_dataset=validation_dataset, early_stopping_patience=early_stopping_patience,
+        siren_config=siren_config, hash_config=hash_config, ensemble_size=ensemble_size)
 
 
 class PrimitiveTypeClassifier:
-    """Tiny synthetic-patch classifier over the nine analytical primitive families."""
+    """Synthetic-patch classifier over the nine analytical primitive families.
+
+    Training examples include random rotations, translations, anisotropic scales,
+    probe offsets and value noise; real geometric patches can be appended through
+    ``add_examples``.
+    """
     def __init__(self, input_dim=27, hidden=32, seed=7):
         self.mlp = NumpyMLP(input_dim, hidden, 9, seed=seed, depth=1)
         self.trained = False
+        self.augmentation_counts = {}
 
     def _patch_features(self, eval_fn, centers, half=0.22):
         # 3x3x3 probes around each center; normalized SDF values.
@@ -273,15 +354,29 @@ class PrimitiveTypeClassifier:
         feats = []
         for c in centers:
             vals = eval_fn(np.asarray(c, dtype=np.float64)[None, :] + offs)
-            vals = vals / max(half, 1e-6)
-            feats.append(vals)
+            vals = np.asarray(vals, dtype=np.float64) / max(half, 1e-6)
+            feats.append(vals.ravel())
         return np.asarray(feats, dtype=np.float64)
 
-    def train(self, seed=7, per_class=80, epochs=25):
+    def _feature_from_point_fn(self, field, points, half=0.22):
+        """Compute 27-D patch features from a NeuralSDFField-like object or callable."""
+        offs = np.array([[(ix - 1) * half, (iy - 1) * half, (iz - 1) * half]
+                         for iz in range(3) for iy in range(3) for ix in range(3)], dtype=np.float64)
+        fn = field.sdf if hasattr(field, "sdf") else field
+        feats = []
+        for c in np.asarray(points, dtype=np.float64).reshape(-1, 3):
+            vals = np.asarray(fn(c[None, :] + offs), dtype=np.float64) / max(half, 1e-6)
+            feats.append(vals.ravel())
+        return np.asarray(feats, dtype=np.float64)
+
+    def train(self, seed=7, per_class=80, epochs=25, n_augment=2, noise_std=0.03,
+              real_examples=None):
         rng = np.random.default_rng(seed)
         Xs = []; ys = []
-        offs = np.array([[(ix - 1) * 0.22, (iy - 1) * 0.22, (iz - 1) * 0.22]
+        half = 0.22
+        offs = np.array([[(ix - 1) * half, (iy - 1) * half, (iz - 1) * half]
                          for iz in range(3) for iy in range(3) for ix in range(3)], dtype=np.float64)
+        # Random rotation/translation/scale/noise augmentation per example.
         for typ in range(9):
             for len_i in range(per_class):
                 shape = np.zeros(8)
@@ -303,11 +398,38 @@ class PrimitiveTypeClassifier:
                     shape[0] = rng.uniform(0.14, 0.30); shape[1] = rng.uniform(0.03, 0.09)
                 else:
                     shape[0] = rng.uniform(-0.05, 0.05)
-                vals = primitive_sdf_local(typ, shape, offs)
-                norms = np.linalg.norm(offs, axis=1)
-                vals = np.where(norms > 1e-9, vals, vals)
-                Xs.append(vals / 0.22); ys.append(typ)
+                for aug in range(1 + max(0, int(n_augment))):
+                    if aug == 0:
+                        vals = primitive_sdf_local(typ, shape, offs)
+                        scale_norm = half
+                    else:
+                        # Random rotation (axis-angle matrix), translation, anisotropic scale.
+                        axis = rng.normal(0, 1, 3); axis /= max(np.linalg.norm(axis), 1e-9)
+                        ang = rng.uniform(-math.pi, math.pi)
+                        K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+                        R = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * (K @ K)
+                        shift = rng.uniform(-0.14, 0.14, 3)
+                        sc = rng.uniform(0.65, 1.5)
+                        aniso = rng.uniform(0.8, 1.25, 3)
+                        world = (offs * aniso[None, :]) @ R.T + shift[None, :]
+                        local = world / sc
+                        vals = primitive_sdf_local(typ, shape * sc, local)
+                        if noise_std > 0:
+                            vals = vals + rng.normal(0.0, noise_std * half, size=vals.shape)
+                        # Normalize by the patch scale in world units; clamp to finite range.
+                        scale_norm = half * max(float(np.min(aniso)), 0.5) * max(sc, 0.5)
+                    vals = np.asarray(vals, dtype=np.float64)
+                    vals = np.where(np.isfinite(vals), vals, 1e3)
+                    Xs.append(vals / max(scale_norm, 1e-6)); ys.append(typ)
+        if real_examples:
+            for feat, label in real_examples:
+                Xs.append(np.asarray(feat, dtype=np.float64).ravel())
+                ys.append(int(label))
         X = np.asarray(Xs, dtype=np.float64); y = np.asarray(ys, dtype=np.int64)
+        # Record augmentation counts for diagnostics.
+        self.augmentation_counts = {"per_class": int(per_class), "n_augment": int(n_augment),
+                                    "synthetic_examples": int(len(X) - len(real_examples or [])),
+                                    "real_examples": int(len(real_examples or []))}
         # One-hot softmax cross-entropy training via simple subset of MLP fit? Implement direct Adam on 1 hidden layer.
         rng2 = np.random.default_rng(seed + 1)
         perm = rng2.permutation(len(X))
@@ -338,6 +460,9 @@ class PrimitiveTypeClassifier:
         return self
 
     def predict_proba(self, features: np.ndarray) -> np.ndarray:
+        features = np.asarray(features, dtype=np.float64)
+        if features.ndim == 1:
+            features = features.reshape(1, -1)
         if not self.trained:
             return np.full((len(features), 9), 1.0 / 9.0)
         logits = self.mlp.predict(features)
@@ -348,3 +473,17 @@ class PrimitiveTypeClassifier:
     def predict(self, features: np.ndarray):
         probs = self.predict_proba(features)
         return np.argmax(probs, axis=1), np.max(probs, axis=1)
+
+    def predict_topk(self, features: np.ndarray, k: int = 3):
+        probs = self.predict_proba(features)
+        k = max(1, min(int(k), probs.shape[1]))
+        order = np.argsort(probs, axis=1)[:, ::-1][:, :k]
+        top_probs = np.take_along_axis(probs, order, axis=1)
+        return order, top_probs
+
+    def add_examples(self, features: np.ndarray, labels: np.ndarray) -> None:
+        # Store incremental examples for future retraining (not needed for frozen classifier).
+        if not hasattr(self, "_extra_examples"):
+            self._extra_examples = []
+        for f, y in zip(np.asarray(features, dtype=np.float64), np.asarray(labels, dtype=np.int64)):
+            self._extra_examples.append((f.ravel(), int(y)))

@@ -36,6 +36,7 @@ from .model import (
 from .neural import NumpyMLP, featurize
 from .mesh import (
     load_obj, TriangleBVH, generate_dataset, save_dataset, load_dataset,
+    _sample_balanced_volume,
 )
 from .evolution import (
     TrainConfig, Individual, ReferenceEvaluator, evaluate_metrics, model_stats,
@@ -104,7 +105,7 @@ class EHSCConfig(TrainConfig):
     status_dict: Any = None
     # Training dataset strategy weights (sum ~1)
     sampling_weights: Dict[str, float] = field(default_factory=lambda: {
-        "uniform": 0.12, "surface": 0.22, "near": 0.28, "curvature": 0.10,
+        "uniform": 0.24, "surface": 0.18, "near": 0.20, "curvature": 0.10,
         "thin": 0.08, "sharp": 0.06, "high_error": 0.05, "intersection": 0.04,
         "uncertain": 0.05,
     })
@@ -1204,7 +1205,10 @@ def generate_ehsc_dataset(mesh, bvh: TriangleBVH, samples: int = 1400, seed: int
         parts_curv.append(np.asarray(curv if curv is not None else np.zeros(len(pts)), dtype=np.float32))
     n = counts["uniform"]
     if n:
-        add(rng.uniform(-root_half, root_half, (n, 3)), 0)
+        # Solid-volume supervision: equal interior and exterior samples from oversampled
+        # uniform candidates rather than raw uniform draws that are mostly exterior.
+        vol_pts, _ = _sample_balanced_volume(bvh, n, root_half, rng)
+        add(vol_pts, 0)
     for cat, sid in (("surface", 1), ("near", 2), ("thin", 4)):
         n = counts[cat]
         if not n:
@@ -1277,8 +1281,15 @@ def generate_ehsc_dataset(mesh, bvh: TriangleBVH, samples: int = 1400, seed: int
     normals = info["normals"].copy()
     cls = np.where(signed < -1e-7, -1, np.where(signed > 1e-7, 1, 0)).astype(np.int8)
     prox = np.abs(signed)
-    importance = (0.35 + 1.8 * np.exp(-(prox / max(near_band, 1e-3)) ** 2) +
-                  0.25 * (strat == 2) + 0.2 * (strat == 4) + 0.15 * ((strat == 5) | (strat == 7) | (strat == 8)))
+    raw_importance = (0.35 + 1.8 * np.exp(-(prox / max(near_band, 1e-3)) ** 2) +
+                      0.25 * (strat == 2) + 0.2 * (strat == 4) + 0.15 * ((strat == 5) | (strat == 7) | (strat == 8)))
+    # Preserve explicit solid-volume mass share (35%) alongside surface/near-surface samples.
+    importance = np.maximum(raw_importance, 1e-6).astype(np.float64)
+    vol_mask = strat == 0
+    if np.any(vol_mask) and np.any(~vol_mask):
+        Ntot = float(len(pts))
+        importance[vol_mask] *= (0.35 * Ntot) / max(float(np.sum(importance[vol_mask])), 1e-9)
+        importance[~vol_mask] *= (0.65 * Ntot) / max(float(np.sum(importance[~vol_mask])), 1e-9)
     region = np.floor((pts + root_half) / (2.0 * root_half) * 4.0).astype(np.int32)
     region = np.clip(region, 0, 3)
     region_id = region[:, 0] + 4 * (region[:, 1] + 4 * region[:, 2])
@@ -1289,7 +1300,8 @@ def generate_ehsc_dataset(mesh, bvh: TriangleBVH, samples: int = 1400, seed: int
         "region": region_id.astype(np.int32), "curvature": curv.astype(np.float32),
         "weight": importance.astype(np.float32), "strategy": strat, "confidence": info["confidence"].astype(np.float32),
         "root_half": np.float32(root_half), "sample_count": np.int32(len(pts)),
-        "method": np.array("ehsc-mixed-exact-triangle-closest+3ray-majority-parity"),
+        "solid_weight_fraction": np.float32(float(np.sum(importance[vol_mask]) / max(float(np.sum(importance)), 1e-9))),
+        "method": np.array("ehsc-mixed-exact-triangle-closest+3ray-majority-parity+balanced-solid-surface"),
         "seed": np.int32(seed),
         "strategy_counts": np.array([int(np.sum(strat == i)) for i in range(9)], dtype=np.int32),
     }
@@ -1713,7 +1725,8 @@ def train_ehsc_geometry_field(dataset: dict, cfg: EHSCConfig,
     weights[10:19] = 0.18; weights[19:22] = 0.20; weights[22:26] = 0.15; weights[26:29] = 0.20
     W = np.broadcast_to(weights, (len(pos), NEURAL_OUTPUT_DIM)).copy()
     wvec = np.asarray(dataset.get("weight", np.ones(len(ref))), dtype=np.float64)
-    W *= (0.4 + wvec / max(float(np.mean(wvec)), 1e-6))[:, None]
+    # Preserve the dataset's balanced solid-volume/surface weights (do not re-emphasize surface).
+    W *= np.clip(wvec / max(float(np.mean(wvec)), 1e-6), 0.05, 12.0)[:, None]
     mlp = NumpyMLP(16, int(cfg.hidden), NEURAL_OUTPUT_DIM, seed=int(cfg.seed), depth=2)
     hist = mlp.fit(featurize(pos, cfg.root_half), Y, weights=W, epochs=int(cfg.epochs), lr=0.008)
     field = EHSCGeometryField(mlp, cfg.root_half, primitive_bank=bank, symmetry_info=symmetry_info)
@@ -1968,13 +1981,17 @@ def adaptive_refine_ehsc(ind: Individual, dataset: dict, cfg: EHSCConfig,
         try:
             # Exact zero-level surface samples are free (reference SDF is identically zero on
             # the mesh) and give dense spatial coverage for surface-constrained local fits.
-            n_dense = int(min(36000, max(8000, int(cfg.samples) * 20)))
+            n_dense = int(min(8000, max(2000, int(cfg.samples) * 4)))
             srng = np.random.default_rng(int(cfg.seed) + 5551)
             sp, sn, _ = ref_eval.bvh.sample_surface(n_dense, srng)
             sp = np.asarray(sp, dtype=np.float64); sn = np.asarray(sn, dtype=np.float64)
             pos_list.append(sp)
             ref_list.append(np.zeros(len(sp)))
-            w_list.append(np.full(len(sp), max(1.0, float(cfg.surface_fit_weight))))
+            # Bound the total dense zero-level surface mass so it cannot swamp solid-volume
+            # samples in local weighted fits.
+            ds_mass = float(np.sum(np.asarray(dataset.get("weight", np.ones(len(dataset["pos"]))), dtype=np.float64)))
+            dense_mass = 0.25 * max(ds_mass, 1.0)
+            w_list.append(np.full(len(sp), dense_mass / max(len(sp), 1), dtype=np.float64))
             surf_flag.append(np.ones(len(sp), dtype=bool))
             # Spend a bounded fraction of the exact probe budget on distributed near-surface
             # samples (exact BVH queries at normal offsets on both sides). The zero-level set
@@ -2137,22 +2154,45 @@ def adaptive_refine_ehsc(ind: Individual, dataset: dict, cfg: EHSCConfig,
                 zero_delta_max = float(np.max(np.abs(delta))) if len(delta) else 1e9
                 zero_delta_rms = float(np.sqrt(np.mean(delta ** 2))) if len(delta) else 1e9
                 fit_w = pweights.copy()
-                # Dataset near-surface importance already carries its weights; exact dense surface
-                # samples carry surface_fit_weight. Apply only a mild near-zero boost to avoid
-                # starving volume/off-surface gradient constraints.
-                fit_w *= (1.0 + 0.8 * np.exp(-(np.abs(tgt_ref) / max(ch_half * 0.5, 0.02)) ** 2))
+                # Dataset weights already encode balanced solid-volume/surface mass; apply only a
+                # very small near-zero boost so solid probes remain dominant in the fit.
+                fit_w *= (1.0 + 0.12 * np.exp(-(np.abs(tgt_ref) / max(ch_half * 0.5, 0.02)) ** 2))
+                sign_eps_e = max(0.004, 0.015 * float(cfg.root_half))
+                conf_sign = np.abs(tgt_ref) > sign_eps_e
+                def _wrong_e(val):
+                    if not np.any(conf_sign):
+                        return 0
+                    return int(np.count_nonzero((val[conf_sign] <= 0.0) != (tgt_ref[conf_sign] < 0.0)))
+                wrong_before = _wrong_e(parent_field)
                 coeffs, maxe, rmse, wrms = fit_weighted_poly(
                     pts, delta, fit_w, ch_center, ch_half, terms=2, ridge=1e-3,
                     quant_bits=cfg.quant_bits, effective_bits=cfg.effective_quant_bits,
                     surface_weight=cfg.surface_fit_weight)
                 fd_vals = ch_half * poly_eval_np(coeffs, (pts - ch_center) / max(ch_half, 1e-8), 2)
-                e_after = np.abs((parent_field + fd_vals) - tgt_ref)
+                pred_after_e = parent_field + fd_vals
+                wrong_after = _wrong_e(pred_after_e)
+                if wrong_after > 0:
+                    w_sig = fit_w.copy()
+                    wrong_mask = conf_sign & ((pred_after_e <= 0.0) != (tgt_ref < 0.0))
+                    w_sig[wrong_mask] = np.minimum(w_sig[wrong_mask] * 4.0 + 1e-3, 500.0)
+                    c2, me2, rm2, _ = fit_weighted_poly(
+                        pts, delta, w_sig, ch_center, ch_half, terms=2, ridge=1e-3,
+                        quant_bits=cfg.quant_bits, effective_bits=cfg.effective_quant_bits,
+                        surface_weight=cfg.surface_fit_weight)
+                    fd2 = ch_half * poly_eval_np(c2, (pts - ch_center) / max(ch_half, 1e-8), 2)
+                    wrong2 = _wrong_e(parent_field + fd2)
+                    if wrong2 < wrong_after:
+                        coeffs, fd_vals, pred_after_e = c2, fd2, parent_field + fd2
+                        wrong_after = wrong2
+                e_after = np.abs(pred_after_e - tgt_ref)
                 maxe = float(np.max(e_after)) if len(e_after) else maxe
                 rmse = float(np.sqrt(np.mean(e_after ** 2))) if len(e_after) else rmse
                 surf_after = e_after[p_surf] if np.any(p_surf) else e_after
                 surf_max = float(np.max(surf_after)) if len(surf_after) else maxe
                 coeff_norm = float(np.linalg.norm(coeffs))
                 use_inherit = False
+                if wrong_after > wrong_before:
+                    use_inherit = True
                 if coeff_norm < 1e-6 or maxe > zero_delta_max * 1.02 + 2e-4:
                     use_inherit = True
                     coeffs = np.zeros(10); maxe = zero_delta_max; rmse = zero_delta_rms

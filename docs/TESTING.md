@@ -115,17 +115,36 @@ selftest checks above.
 ## Neural-evolutionary trainer and codec coverage (v1.6)
 
 * **Standalone trainer tests** (`PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests`,
-  20 tests, all passing, of which 11 are EHSC tests): 9 legacy trainer tests cover OBJ load/normalization/hole capping and exact triangle-BVH signed distance +
-  3-ray parity; deterministic dataset generation and `.npz` caching; primitive/operator evaluation;
-  MLP input-gradient finite-difference correctness, neural training loss improvement, surface
-  projection and synthetic primitive classifier; all structural/continuous mutations, crossover,
-  mirror/repetition folds, dictionary extraction/reuse/merge/prune and reference evaluation;
-  adaptive refinement/error-map/bounded polynomial fitting, Pareto sorting/crowding/selection and
-  independent LOD generation; JSON/NEVS export/import, 16- vs 32-bit FLDD validation, malformed
-  payload rejection, deterministic datasets/training, checkpoint resume, compact Pareto/LOD artifacts,
-  no-neural baseline and visualization state payload. The trainer also ships a stdlib-only HTTP
-  dashboard (`neural_sdf_trainer visualize`) with start/pause/resume/stop/save/load/export/config
-  endpoints.
+  **43 tests**, all passing: 9 legacy tests, 11 EHSC tests and **23 advanced optimization tests**):
+  the 9 legacy trainer tests cover OBJ load/normalization/hole capping and exact triangle-BVH
+  signed distance + 3-ray parity; deterministic dataset generation and `.npz` caching;
+  primitive/operator evaluation; MLP input-gradient finite-difference correctness, neural
+  training loss improvement, surface projection and synthetic primitive classifier; all
+  structural/continuous mutations, crossover, mirror/repetition folds, dictionary
+  extraction/reuse/merge/prune and reference evaluation; adaptive refinement/error-map/bounded
+  polynomial fitting, Pareto sorting/crowding/selection and independent LOD generation;
+  JSON/NEVS export/import, 16- vs 32-bit FLDD validation, malformed payload rejection,
+  deterministic datasets/training, checkpoint resume, compact Pareto/LOD artifacts, no-neural
+  baseline and visualization state payload. The 23 advanced tests cover: CMA-ES/DE/Adam/L-BFGS
+  convergence and stability; tree parameter codec bounds/quaternion normalization/structure
+  preservation and real-tree optimization; NSGA-III reference points/normalization/association;
+  MOEA/D decompositions/replacement/state; historical Pareto archive dominance/duplicate/
+  capacity/hypervolume/serialization; MAP-Elites insertion/replacement/pruning/restore; novelty
+  structural distances/archive; island migration/deep copy; UCB1/Thompson/contextual bandits,
+  reward normalization and adaptive mutation; compression-aware simplification; SIREN/hash-MLP/
+  ensemble training, loss components, gradients and uncertainty; primitive classifier topology
+  guidance and augmentation; genuine curvature/thin-feature sampling; active learning bounds and
+  dataset hash; multi-fidelity promotion/early rejection/cache; quantization-aware exact FLDD/NEVS
+  size accounting; LOD objectives and empirical topology diagnostics; versioned checkpoint
+  compatibility and deterministic continue-vs-resume equivalence; invalid configuration/budget
+  exhaustion; dashboard advanced payload; existing rabbit artifact compatibility and export
+  round-trip; synthetic shape generation and benchmark summary/report tools; balanced solid-volume
+  dataset weights, interior/exterior sign & volume evaluation metrics, neural solid-sign fidelity,
+  refinement sign/solid-volume preservation on a deliberately wrong plane root, and multi-generation
+  learning with evaluated offspring, non-worsening champion elites, monotonic error/parsimony
+  history, mutation-bandit reward feedback and real improvement across generations. The trainer also
+  ships the stdlib-only HTTP dashboard (`neural_sdf_trainer visualize`) with start/pause/resume/
+  stop/save/load/export/config endpoints and advanced experiment controls/panels.
 * **C++ neural integration** (section 11i of `tests/run_tests.py`): built-in C++ hierarchy emits a
   valid FLDD type-14 header/descriptors/instructions with stack-balanced trees; info/report metadata;
   GPU query + runtime selftest; 16-bit half and 32-bit float parameter pools both execute and agree;
@@ -223,3 +242,8 @@ legacy regression set:
   descriptor/payload, texture/format, tensor-rank and adaptive region/candidate/codec-family
   statistics. Interactive split/wipe comparison and editor smokes cover assets produced by the
   new codecs.
+* Advanced optimization reports/artifacts: `docs/neural_evolution_advanced_optimization.tex/.pdf`,
+  `docs/neural_evolution_advanced_benchmark.md/.json`, `docs/ADVANCED_OPTIMIZATION.md` and
+  `tools/neural_sdf_trainer/tests/test_advanced.py` (23 tests covering optimizers,
+  multi-objective/Q-D algorithms, mutation bandits, neural architectures, active learning,
+  multi-fidelity, quantization/LOD/topology, checkpoints and deterministic continuation).

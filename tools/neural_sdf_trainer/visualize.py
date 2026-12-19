@@ -23,6 +23,7 @@ class DashboardState:
         self.lock = threading.RLock()
         self.model_dir = model_dir or (os.path.dirname(os.path.abspath(model_path)) if model_path else "models/rabbit_evolved")
         self.model_path = model_path
+        from .advanced.config import ADVANCED_DEFAULTS
         self.config = {
             "input": getattr(initial_config, "input", "rabbit.obj") if initial_config else "rabbit.obj",
             "output_dir": self.model_dir,
@@ -35,6 +36,12 @@ class DashboardState:
             "time_limit": float(getattr(initial_config, "time_limit", 30.0)) if initial_config else 30.0,
             "use_neural": True,
         }
+        for k in ("preset", "evolution_strategy", "parameter_optimizer", "mutation_policy",
+                  "diversity_strategy", "neural_architecture", "evaluation_strategy",
+                  "active_learning", "topology_loss", "optimize_lods", "simplify_candidates",
+                  "quantization_aware", "optimizer_max_evals", "novelty_weight", "island_count",
+                  "active_learning_batch", "refine_pareto_candidates"):
+            self.config[k] = ADVANCED_DEFAULTS.get(k)
         self.status = {"phase": "idle", "generation": 0, "best": None, "history": [], "paused": False,
                        "message": "Ready", "started": False}
         self.summary = {}
@@ -103,7 +110,7 @@ class DashboardState:
             self.status_dict = self.status
             def runner():
                 try:
-                    ts = TrainConfig(
+                    ts_kwargs = dict(
                         input_path=cfgd["input"], output_dir=cfgd.get("output_dir", self.model_dir),
                         population=int(cfgd["population"]), generations=int(cfgd["generations"]),
                         seed=int(cfgd["seed"]), samples=int(cfgd["samples"]),
@@ -112,7 +119,16 @@ class DashboardState:
                         max_nodes=int(cfgd["max_nodes"]), max_lods=int(cfgd["max_lods"]),
                         mutation_rate=float(cfgd["mutation_rate"]), crossover_rate=float(cfgd["crossover_rate"]),
                         elitism=int(cfgd["elitism"]), time_limit=float(cfgd["time_limit"]),
-                        use_neural=bool(cfgd.get("use_neural", True)),
+                        use_neural=bool(cfgd.get("use_neural", True)))
+                    for k in ("preset", "evolution_strategy", "parameter_optimizer", "mutation_policy",
+                              "diversity_strategy", "neural_architecture", "evaluation_strategy",
+                              "active_learning", "topology_loss", "optimize_lods", "simplify_candidates",
+                              "quantization_aware", "optimizer_max_evals", "novelty_weight", "island_count",
+                              "active_learning_batch", "refine_pareto_candidates"):
+                        if k in cfgd:
+                            ts_kwargs[k] = cfgd[k]
+                    ts = TrainConfig(
+                        **ts_kwargs,
                         pause_event=self.pause_event, stop_event=self.stop_event, status_dict=self.status_dict,
                         checkpoint_path=self.last_checkpoint, verbose=False)
                     t0 = time.time()
@@ -187,20 +203,58 @@ class DashboardState:
         with self.lock:
             ds = self.dataset
             model = self.model
+            adv = dict(self.summary.get("advanced", {})) if isinstance(self.summary, dict) else {}
             payload = {
                 "status": dict(self.status), "config": dict(self.config), "summary": self.summary,
                 "model_summary": None, "scatter": None, "pareto": self.summary.get("pareto_solutions", []),
                 "candidates": [], "expression": None, "dictionary": [], "lods": self.summary.get("lod_metrics", []),
+                "lod_detail": self.summary.get("lod_diagnostics", {}),
                 "history": self.status.get("history") or self.summary.get("history", []),
+                "advanced": adv,
+                "optimization": adv.get("optimization", self.status.get("optimization", {})),
+                "parameter_optimizer_history": adv.get("parameter_optimizer_history", []),
+                "mutation_bandit": adv.get("mutation_bandit", self.status.get("mutation_bandit", {})),
+                "archive": adv.get("archive", self.status.get("archive", {})),
+                "archive_hypervolume_history": adv.get("archive_hypervolume_history", []),
+                "map_elites": adv.get("map_elites", self.status.get("map_elites", {})),
+                "novelty": adv.get("novelty", {}),
+                "evaluation": adv.get("evaluation_stats", self.summary.get("evaluation_stats", {})),
+                "islands": adv.get("islands", {}),
+                "active_learning": adv.get("active_learning_history", self.summary.get("active_learning", [])),
+                "classifier": adv.get("classifier", {}),
+                "proposal_history": adv.get("proposal_history", []),
+                "refinement_history": adv.get("refinement_history", []),
+                "neural_architecture": self.summary.get("neural_architecture", adv.get("neural_architecture", "mlp")),
+                "neural_loss_components": self.summary.get("neural_loss_components", {}),
             }
             if model is not None:
                 try:
                     st = model_stats(model)
+                    meta_m = (model.metadata or {}).get("metrics", {})
                     payload["model_summary"] = {
                         **st, "nodes": len(model.nodes), "max_depth": model.max_depth, "max_lods": model.max_lods,
                         "lod_depth": list(model.lod_depth),
                         "selection": (model.metadata or {}).get("selection", "?"),
-                        "metrics": (model.metadata or {}).get("metrics", {}),
+                        "metrics": meta_m,
+                    }
+                    # Geometry/topology/compression diagnostics exposed in the dashboard.
+                    payload["geometry"] = {
+                        "sdf_rms": meta_m.get("sdf_rms"), "sdf_max": meta_m.get("sdf_max"),
+                        "surface_rms": meta_m.get("surface_rms"), "surface_max": meta_m.get("surface_max"),
+                        "normal_mean_deg": meta_m.get("normal_mean_deg"),
+                        "gradient_mag_dev": meta_m.get("gradient_mag_dev"),
+                        "lipschitz_empirical": meta_m.get("lipschitz_empirical"),
+                        "topology": {k: v for k, v in meta_m.items() if str(k).startswith("topology_")},
+                        "thin_feature_sign_error": meta_m.get("topology_thin_feature_sign_error"),
+                    }
+                    payload["compression"] = {
+                        "primitives": meta_m.get("primitives", st.get("primitives")),
+                        "instructions": meta_m.get("instructions", st.get("instructions")),
+                        "dictionary_entries": meta_m.get("dictionary_entries", st.get("dictionary_entries")),
+                        "serialized_bytes": meta_m.get("serialized_bytes", st.get("serialized_bytes")),
+                        "fldd_bytes": meta_m.get("fldd_bytes"), "core_bytes": meta_m.get("core_bytes"),
+                        "gpu_eval_cost": meta_m.get("gpu_eval_cost"),
+                        "fldd_valid": meta_m.get("flld_valid"),
                     }
                     payload["dictionary"] = [{"index": i, "kind": int(e.get("kind", 0)), "usage": int(e.get("usage", 0)),
                                               "complexity": int(e.get("complexity", 0)), "error": float(e.get("error", 0.0)),
@@ -247,8 +301,28 @@ class DashboardState:
                 try:
                     with open(self.last_checkpoint, "rb") as f: ck = pickle.load(f)
                     pop = ck.get("population", [])
+                    if "mutation_bandit" in ck and not payload.get("mutation_bandit"):
+                        payload["mutation_bandit"] = ck["mutation_bandit"]
+                    if "pareto_archive" in ck and not payload.get("archive"):
+                        entries = ck["pareto_archive"].get("entries", [])
+                        payload["archive"] = {"size": len(entries),
+                                              "hypervolume_history": ck["pareto_archive"].get("hypervolume_history", [])}
+                        if not payload.get("pareto"):
+                            payload["pareto"] = [{"name": f"archive_{k}", "uid": int(getattr(e, "uid", k)),
+                                                  "sdf_rms": float(getattr(e, "metrics", {}).get("sdf_rms", 0.0)),
+                                                  "serialized_bytes": int(getattr(e, "metrics", {}).get("serialized_bytes", 0)),
+                                                  "objectives_raw": [float(x) for x in getattr(e, "objectives_raw", [])]}
+                                                 for k, e in enumerate(entries[:32])]
+                    if "map_elites" in ck and not payload.get("map_elites"):
+                        me = ck["map_elites"]
+                        payload["map_elites"] = {"size": len(me.get("cells", [])), "capacity": me.get("capacity", 0),
+                                                 "coverage": len(me.get("cells", [])) / max(1, float(np.prod(me.get("resolutions", [1])))) if me.get("resolutions") else 0.0,
+                                                 "descriptors": me.get("descriptors", [])}
                     payload["candidates"] = [{"uid": int(i.uid), "generation": int(i.generation),
                                               "parents": [int(x) for x in i.parents], "mutations": i.mutations[-6:],
+                                              "rank": int(getattr(i, "rank", 0)),
+                                              "novelty": float(getattr(i, "novelty", 0.0)),
+                                              "mutation_arm": str(getattr(i, "mutation_arm", "")),
                                               "metrics": {k: float(v) if isinstance(v, (np.floating, np.integer)) else v
                                                           for k, v in i.metrics.items() if isinstance(v, (int, float, str, bool, np.floating, np.integer))},
                                               "objectives": [float(x) for x in i.objectives_raw]}
@@ -296,8 +370,23 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 5px;b
 <label>Max LODs<input id="cfg_max_lods" type="number" style="width:100%"></label>
 <label>Error target<input id="cfg_error_target" type="number" step="0.001" style="width:100%"></label>
 <label>Time limit<input id="cfg_time_limit" type="number" style="width:100%"></label>
+<label>Preset<select id="cfg_preset" style="width:100%"><option>baseline</option><option>accuracy</option><option>maximum_compression</option><option>balanced</option><option>maximum_quality_diversity</option><option>hybrid_advanced</option></select></label>
+<label>Evolution<select id="cfg_evolution_strategy" style="width:100%"><option>nsga2</option><option>nsga3</option><option>moead</option></select></label>
+<label>Parameter optimizer<select id="cfg_parameter_optimizer" style="width:100%"><option>none</option><option>cmaes</option><option>differential-evolution</option><option>adam</option><option>lbfgs</option><option>hybrid</option></select></label>
+<label>Mutation policy<select id="cfg_mutation_policy" style="width:100%"><option>fixed</option><option>ucb1</option><option>thompson</option><option>contextual</option></select></label>
+<label>Diversity<select id="cfg_diversity_strategy" style="width:100%"><option>none</option><option>novelty</option><option>map-elites</option><option>islands</option></select></label>
+<label>Neural architecture<select id="cfg_neural_architecture" style="width:100%"><option>mlp</option><option>siren</option><option>hash-mlp</option><option>ensemble</option></select></label>
+<label>Evaluation<select id="cfg_evaluation_strategy" style="width:100%"><option>single</option><option>multi-fidelity</option></select></label>
+</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+<label><input id="cfg_active_learning" type="checkbox"> Active learning</label>
+<label><input id="cfg_topology_loss" type="checkbox"> Topology loss</label>
+<label><input id="cfg_optimize_lods" type="checkbox"> Optimize LODs</label>
+<label><input id="cfg_simplify_candidates" type="checkbox"> Simplify</label>
 </div><button class="btn" style="margin-top:8px" onclick="saveConfig()">Apply config</button></div>
 <div class="panel" style="margin-top:12px"><div class="label">Dashboard</div><div id="metrics" style="margin-top:6px"></div></div>
+<div class="panel" style="margin-top:12px"><div class="label">Optimization / mutation bandit</div><pre id="optInfo"></pre></div>
+<div class="panel" style="margin-top:12px"><div class="label">Archives / diversity / multi-fidelity</div><pre id="archiveInfo"></pre></div>
+<div class="panel" style="margin-top:12px"><div class="label">Neural, geometry and LOD diagnostics</div><pre id="diagInfo"></pre></div>
 <div class="panel" style="margin-top:12px"><div class="label">Pareto frontier (size vs error)</div><canvas id="paretoCanvas" style="height:220px"></canvas></div>
 <div class="panel" style="margin-top:12px"><div class="label">Fitness history</div><canvas id="historyCanvas" style="height:180px"></canvas></div>
 </div>
@@ -320,16 +409,20 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 5px;b
 <script>
 let state=null;
 async function api(action,extra){let body=extra||{}; if(action==='config') body={config:extra}; let r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); let j=await r.json(); if(j.message) document.getElementById('status').textContent=j.message; await refresh();}
-async function saveConfig(){let cfg={}; for(let k of ['input','population','generations','samples','seed','max_depth','max_nodes','max_lods','error_time','time_limit']){let id='cfg_'+(k==='error_time'?'error_target':k); let el=document.getElementById(id); if(el) cfg[k==='error_time'?'error_target':k]=(el.type==='number'?Number(el.value):el.value);} await api('config',cfg);}
+async function saveConfig(){let cfg={}; let numeric=['population','generations','samples','seed','max_depth','max_nodes','max_lods','time_limit']; for(let k of ['input','preset','evolution_strategy','parameter_optimizer','mutation_policy','diversity_strategy','neural_architecture','evaluation_strategy'].concat(numeric)){let el=document.getElementById('cfg_'+k); if(el){cfg[k]=numeric.includes(k)?Number(el.value):el.value;}} let et=document.getElementById('cfg_error_target'); if(et) cfg.error_target=Number(et.value); for(let k of ['active_learning','topology_loss','optimize_lods','simplify_candidates']){let el=document.getElementById('cfg_'+k); if(el) cfg[k]=!!el.checked;} await api('config',cfg);}
 function scatter(canvasId, pts, values, colorFn){let c=document.getElementById(canvasId),ctx=c.getContext('2d'); let W=c.width=c.clientWidth*2,H=c.height=c.clientHeight*2; ctx.clearRect(0,0,W,H); ctx.fillStyle='#081126';ctx.fillRect(0,0,W,H); let minx=-0.65,maxx=0.65,miny=-0.65,maxy=0.65; let sx=x=> (x-minx)/(maxx-minx)*(W-50)+25; let sy=y=> H-((y-miny)/(maxy-miny)*(H-50)+25); for(let i=0;i<pts.length;i++){let p=pts[i]; let col=colorFn(values[i],p); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(sx(p[0]),sy(p[1]),4,0,6.283); ctx.fill();}}
 function heatColor(v,mx){let t=Math.max(0,Math.min(1,mx>0?v/mx:0)); let r=Math.round(30+225*t),g=Math.round(240*(1-t)+40*t),b=Math.round(200*(1-t)+60*t); return `rgb(${r},${g},${b})`;}
 function drawAll(){
  if(!state)return; document.getElementById('status').textContent=(state.status.phase||'idle')+' | gen '+(state.status.generation||0)+' | '+(state.status.message||'');
- for(let k of ['input','population','generations','samples','seed','max_depth','max_nodes','max_lods','error_target','time_limit']){let el=document.getElementById('cfg_'+k); if(el && document.activeElement!==el) el.value=state.config[k];}
+ for(let k of ['input','population','generations','samples','seed','max_depth','max_nodes','max_lods','error_target','time_limit','preset','evolution_strategy','parameter_optimizer','mutation_policy','diversity_strategy','neural_architecture','evaluation_strategy']){let el=document.getElementById('cfg_'+k); if(el && document.activeElement!==el) el.value=state.config[k];}
+ for(let k of ['active_learning','topology_loss','optimize_lods','simplify_candidates']){let el=document.getElementById('cfg_'+k); if(el) el.checked=!!state.config[k];}
  let ms=state.model_summary||{}; let metrics=state.summary&&state.summary.selected_metrics?state.summary.selected_metrics:(ms.metrics||{});
- let html=''; for(let k of ['sdf_rms','surface_max','surface_rms','normal_mean_deg','primitives','instructions','dictionary_entries','serialized_bytes','memory_bytes','gpu_eval_cost','nodes','max_depth','max_lods']){ if(metrics[k]!==undefined) html+=`<span class="metric"><div class="label">${k}</div><b>${Number(metrics[k]).toFixed(4)}</b></span>`;}
+ let html=''; for(let k of ['sdf_rms','surface_max','surface_rms','normal_mean_deg','primitives','instructions','dictionary_entries','serialized_bytes','fldd_bytes','memory_bytes','gpu_eval_cost','nodes','max_depth','max_lods']){ if(metrics[k]!==undefined) html+=`<span class="metric"><div class="label">${k}</div><b>${typeof metrics[k]==='number'?Number(metrics[k]).toFixed(4):metrics[k]}</b></span>`;}
  html+=`<span class="metric"><div class="label">generation</div><b>${state.status.generation||0}</b></span>`;
  document.getElementById('metrics').innerHTML=html;
+ document.getElementById('optInfo').textContent=JSON.stringify({optimization:state.optimization, mutation_bandit:state.mutation_bandit},null,1).slice(0,6000);
+ document.getElementById('archiveInfo').textContent=JSON.stringify({archive:state.archive, map_elites:state.map_elites, novelty:state.novelty, islands:state.islands, evaluation:state.evaluation},null,1).slice(0,6000);
+ document.getElementById('diagInfo').textContent=JSON.stringify({geometry:state.geometry, compression:state.compression, neural_architecture:state.neural_architecture, neural_loss_components:state.neural_loss_components, classifier:state.classifier, active_learning:state.active_learning, lods:state.lods, lod_detail:state.lod_detail},null,1).slice(0,8000);
  if(state.scatter){let sc=state.scatter; scatter('refCanvas',sc.points,sc.ref,v=>heatColor(v,0.3)); scatter('recCanvas',sc.points,sc.pred,v=>heatColor(v,0.3)); scatter('selCanvas',sc.points,sc.error,v=>heatColor(Math.abs(v),Math.max(1e-4,state.summary?.selected_metrics?.surface_max||0.05)));
    // error heatmap cells as 2D x-y max over z
    let c=document.getElementById('errCanvas'),ctx=c.getContext('2d'); let W=c.width=c.clientWidth*2,H=c.height=c.clientHeight*2; ctx.clearRect(0,0,W,H); let hm=state.error_heatmap; if(hm){let n=hm.dims[0],headerH=0; let cell=Math.min(W,H)/n; let ox=(W-n*cell)/2,oy=(H-n*cell)/2; for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){let v=hm.values[z][y][x]; if(v>0){ctx.fillStyle=heatColor(v,hm.max); ctx.fillRect(ox+x*cell,oy+(n-1-y)*cell,cell,cell);}}}}

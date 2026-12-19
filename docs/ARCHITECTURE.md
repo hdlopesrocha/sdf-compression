@@ -149,22 +149,41 @@ See `docs/ALGORITHMS.md` and `docs/report/technical_report.pdf`.
 ## Standalone neural-evolutionary trainer (`tools/neural_sdf_trainer/`)
 
 The trainer is independent of Vulkan and the C++ runtime. `mesh.py` loads/normalizes/caps OBJ
-meshes, builds an exact triangle BVH with branch-and-bound closest-point queries and 3-ray
-majority parity, and generates deterministic multi-strategy datasets (parallel fork workers for
-large batches, cached `.npz`). `neural.py` implements the pure-NumPy Adam MLP (16 geometric/
-Fourier features, two tanh hidden layers, four outputs: SDF + auxiliary normal head), optional
-Torch training, analytic input-gradient surface projection and a synthetic primitive-family
-classifier scaffold. `model.py` defines primitive/dictionary-reference/polynomial/operator
-expression trees, vectorized and spatial-hierarchy evaluation, FLDD compiler/validator, NEVS
-writer and JSON import/export. `evolution.py` implements neural/random proposals and measurable
-guidance ablation, NSGA-II non-dominated sorting/crowding, structural and continuous parameter
-mutations, subtree crossover, primitive-template dictionary extract/reuse/merge/prune, adaptive
-octree refinement (15-point exact BVH probe design, cached/bounded probe budget, dense exact
-zero-level triangle surface constraints, regularized quadratic local fits with stability
-fallbacks), independent validation, Pareto selections and compact artifact/LOD/checkpoint
-exports. `visualize.py` serves a stdlib-only dashboard with training controls, error heatmap,
-expression/dictionary views, history and Pareto frontier. `__main__.py` exposes the CLI
-subcommands and resume support. `tests/test_trainer.py` covers the trainer modules end to end.
+meshes, computes SHA-256 mesh identity, area-weighted vertex normals and dihedral-angle
+triangle curvature, estimates wall/gap thickness with bounded exact ray-BVH intersections, and
+generates deterministic multi-strategy datasets (uniform, surface, near-band, genuine-curvature,
+thin-feature and interior/cavity strata; cached `.npz` with mesh hash/sampling-version metadata).
+`neural.py` implements the pure-NumPy Adam MLP (16 geometric/Fourier features, two tanh hidden
+layers, outputs SDF + auxiliary normal head), optional Torch training, analytic input-gradient
+surface projection and a synthetic-patch primitive-family classifier trained on rotated,
+translated, anisotropic-scaled and noisy examples. `model.py` defines primitive/dictionary-
+reference/polynomial/operator expression trees, vectorized and spatial-hierarchy evaluation,
+FLDD compiler/validator, NEVS writer and JSON import/export (unchanged binary format).
+`evolution.py` retains the public configuration/operators/refinement/export API and delegates
+training to `advanced/driver.py`; `model_stats()` now measures exact compiled FLDD/NEVS bytes and
+`_prepare_individual()` evaluates quantized candidates with normal, gradient/Lipschitz, optional
+LOD and topology diagnostics plus solid-volume RMS and interior/exterior sign-mismatch metrics.
+Neural losses co-fit solid and surface volumes (balanced SDF, near-surface, sign-margin, normal,
+eikonal) and refinement uses weighted sign-guarded local fits with capped dense surface mass.
+Multi-generation evolution evaluates offspring before survivor selection, preserves error/accuracy/
+parsimony/size champion elites, records monotonic best-so-far history and learns mutation outcomes
+from evaluated offspring. The modular `advanced/` package provides:
+`optimizers.py` (tree parameter codec plus CMA-ES, DE/rand/1/bin, DE/best/1/bin, Adam, L-BFGS
+and hybrid continuous optimization), `nsga3.py`, `moead.py`, `pareto.py` (persistent bounded
+historical archive, exact 2-D/approximate high-dimensional hypervolume, coverage),
+`map_elites.py`, `novelty.py`, `islands.py`, `mutation.py` (UCB1/Thompson/contextual LinUCB
+mutation bandits and normalized rewards), `neural_architectures.py` (SIREN, multi-resolution
+hash-MLP, ensemble uncertainty and explicit SDF/normal/eikonal loss components),
+`active_learning.py`, `evaluation.py` (quantization-aware exact-size evaluation, multi-fidelity
+promotion/early rejection/cache with solid sign/volume guards), `lod.py`, `topology.py`,
+`simplification.py`, `checkpoint.py`
+(versioned atomic checkpoints with RNG/optimizer/archive/bandit/dataset state and compatibility
+checks), `synthetic.py`, `benchmark.py`, and `driver.py`. `visualize.py` serves the existing
+stdlib-only dashboard with extended controls and panels for optimizer progress, mutation
+bandit statistics, archives/coverage, multi-fidelity statistics and geometry/topology/LOD
+diagnostics. `tests/test_trainer.py`, `tests/test_ehsc.py` and `tests/test_advanced.py` cover
+legacy, EHSC and advanced components end to end. See `docs/ADVANCED_OPTIMIZATION.md` and
+`docs/neural_evolution_advanced_optimization.pdf`.
 
 ## Analytical representation (`Expression`)
 

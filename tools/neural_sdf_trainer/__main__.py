@@ -40,11 +40,16 @@ def cmd_dataset(args):
     from .mesh import load_obj, TriangleBVH, generate_dataset, save_dataset
     mesh = load_obj(args.input)
     bvh = TriangleBVH(mesh)
-    ds = generate_dataset(mesh, bvh, samples=args.samples, seed=args.seed, root_half=args.root_half)
+    ds = generate_dataset(mesh, bvh, samples=args.samples, seed=args.seed, root_half=args.root_half,
+                          sampling_version=int(getattr(args, "sampling_version", 3)),
+                          thin_threshold=float(getattr(args, "thin_feature_threshold", 0.075)))
     out = args.output or os.path.join(args.output_dir or ".", "dataset.npz")
     meta = {"source": os.path.basename(args.input), "source_path": args.input, "samples": int(args.samples),
             "seed": int(args.seed), "root_half": float(args.root_half),
-            "method": "exact-triangle-closest+3ray-majority-parity",
+            "mesh_hash": getattr(mesh, "mesh_hash", ""),
+            "sampling_version": int(getattr(args, "sampling_version", 3)),
+            "thin_feature_threshold": float(getattr(args, "thin_feature_threshold", 0.075)),
+            "method": str(ds.get("method", "exact-triangle-closest+3ray-majority-parity")),
             "normalization": {"center": mesh.original_center.tolist(), "scale": mesh.normalization_scale,
                               "bounds": [mesh.normalized_bounds[0].tolist(), mesh.normalized_bounds[1].tolist()]},
             "open_boundary_edges": mesh.boundary_edges, "capped_triangles": mesh.capped_triangles,
@@ -56,8 +61,158 @@ def cmd_dataset(args):
         print(json.dumps(meta, indent=2))
 
 
+def _bool_arg(value):
+    if isinstance(value, bool):
+        return value
+    s = str(value).strip().lower()
+    if s in ("1", "true", "yes", "on", "y"):
+        return True
+    if s in ("0", "false", "no", "off", "n"):
+        return False
+    raise argparse.ArgumentTypeError(f"expected true/false, got '{value}'")
+
+
+def _add_advanced_train_args(parser):
+    from .advanced.config import CHOICES, PRESETS, ADVANCED_DEFAULTS
+    parser.add_argument("--preset", default="baseline", choices=list(PRESETS.keys()))
+    parser.add_argument("--evolution", dest="evolution_strategy", default=None, choices=CHOICES["evolution_strategy"])
+    parser.add_argument("--parameter-optimizer", dest="parameter_optimizer", default=None,
+                        choices=CHOICES["parameter_optimizer"])
+    parser.add_argument("--mutation-policy", dest="mutation_policy", default=None,
+                        choices=CHOICES["mutation_policy"])
+    parser.add_argument("--diversity", dest="diversity_strategy", default=None,
+                        choices=CHOICES["diversity_strategy"])
+    parser.add_argument("--neural-architecture", dest="neural_architecture", default=None,
+                        choices=CHOICES["neural_architecture"])
+    parser.add_argument("--evaluation", dest="evaluation_strategy", default=None,
+                        choices=CHOICES["evaluation_strategy"])
+    parser.add_argument("--active-learning", dest="active_learning", nargs="?", const=True, default=None,
+                        type=_bool_arg, help="enable active learning (or explicit true/false)")
+    parser.add_argument("--topology-loss", dest="topology_loss", nargs="?", const=True, default=None,
+                        type=_bool_arg)
+    parser.add_argument("--topology-objective", dest="topology_objective", nargs="?", const=True, default=None,
+                        type=_bool_arg)
+    parser.add_argument("--optimize-lods", dest="optimize_lods", nargs="?", const=True, default=None,
+                        type=_bool_arg)
+    parser.add_argument("--quantization-aware", dest="quantization_aware", nargs="?", const=True, default=None,
+                        type=_bool_arg)
+    parser.add_argument("--simplify-candidates", dest="simplify_candidates", nargs="?", const=True, default=None,
+                        type=_bool_arg)
+    parser.add_argument("--refine-pareto-candidates", type=int, default=None)
+    parser.add_argument("--optimizer-max-evals", type=int, default=None)
+    parser.add_argument("--optimizer-population", type=int, default=None)
+    parser.add_argument("--optimizer-context-samples", type=int, default=None)
+    parser.add_argument("--optimizer-promote-fraction", type=float, default=None)
+    parser.add_argument("--cma-sigma", type=float, default=None)
+    parser.add_argument("--de-strategy", default=None, choices=["rand1bin", "best1bin"])
+    parser.add_argument("--de-differential-weight", type=float, default=None)
+    parser.add_argument("--de-crossover-probability", type=float, default=None)
+    parser.add_argument("--lbfgs-steps", type=int, default=None)
+    parser.add_argument("--lbfgs-memory", type=int, default=None)
+    parser.add_argument("--adam-steps", type=int, default=None)
+    parser.add_argument("--adam-lr", type=float, default=None)
+    parser.add_argument("--mutation-bandit-c", type=float, default=None)
+    parser.add_argument("--mutation-bandit-alpha", type=float, default=None)
+    parser.add_argument("--mutation-bandit-exploration", type=float, default=None)
+    parser.add_argument("--pareto-archive-size", type=int, default=None)
+    parser.add_argument("--map-elites-descriptors", default=None,
+                        help="comma-separated behavior descriptors")
+    parser.add_argument("--map-elites-resolutions", default=None,
+                        help="comma-separated bin resolutions")
+    parser.add_argument("--map-elites-capacity", type=int, default=None)
+    parser.add_argument("--novelty-k", type=int, default=None)
+    parser.add_argument("--novelty-weight", type=float, default=None)
+    parser.add_argument("--island-count", type=int, default=None)
+    parser.add_argument("--island-migration-interval", type=int, default=None)
+    parser.add_argument("--island-migration-size", type=int, default=None)
+    parser.add_argument("--island-strategies", default=None, help="comma-separated strategy per island")
+    parser.add_argument("--multifidelity-stage1-fraction", type=float, default=None)
+    parser.add_argument("--multifidelity-promote-fraction", type=float, default=None)
+    parser.add_argument("--siren-hidden", type=int, default=None)
+    parser.add_argument("--siren-layers", type=int, default=None)
+    parser.add_argument("--siren-first-omega", type=float, default=None)
+    parser.add_argument("--siren-hidden-omega", type=float, default=None)
+    parser.add_argument("--hash-levels", type=int, default=None)
+    parser.add_argument("--hash-features", type=int, default=None)
+    parser.add_argument("--hash-table-size", type=int, default=None)
+    parser.add_argument("--hash-base-resolution", type=int, default=None)
+    parser.add_argument("--hash-growth", type=float, default=None)
+    parser.add_argument("--ensemble-size", type=int, default=None)
+    parser.add_argument("--neural-loss-weights", default=None,
+                        help="JSON object e.g. '{\"sdf\":1.0,\"normal\":0.35,\"eikonal\":0.08}'")
+    parser.add_argument("--neural-early-stopping-patience", type=int, default=None)
+    parser.add_argument("--classifier-top-k", type=int, default=None)
+    parser.add_argument("--classifier-confidence-threshold", type=float, default=None)
+    parser.add_argument("--no-classifier-guidance", action="store_true")
+    parser.add_argument("--active-learning-interval", type=int, default=None)
+    parser.add_argument("--active-learning-batch", type=int, default=None)
+    parser.add_argument("--active-learning-max-total", type=int, default=None)
+    parser.add_argument("--dataset-sampling-version", type=int, default=None)
+    parser.add_argument("--thin-feature-threshold", type=float, default=None)
+    parser.add_argument("--topology-grid-res", type=int, default=None)
+    parser.add_argument("--topology-weight", type=float, default=None)
+    parser.add_argument("--lod-weights", default=None, help="comma-separated per-LOD importance weights")
+    parser.add_argument("--lod-objective-weight", type=float, default=None)
+    parser.add_argument("--checkpoint-interval", type=int, default=None)
+    parser.add_argument("--max-evals-total", type=int, default=None)
+    parser.add_argument("--allow-config-change", action="store_true",
+                        help="allow resume even if immutable configuration fields differ")
+
+
+def _advanced_train_kwargs(args):
+    from .advanced.config import PRESETS, ADVANCED_DEFAULTS
+    vals = {k: copy.deepcopy(v) for k, v in ADVANCED_DEFAULTS.items() if k not in ("preset",)}
+    preset = getattr(args, "preset", "baseline") or "baseline"
+    for k, v in PRESETS.get(preset, {}).items():
+        vals[k] = copy.deepcopy(v)
+    # CLI values override preset defaults.
+    names = [
+        "evolution_strategy", "parameter_optimizer", "mutation_policy", "diversity_strategy",
+        "neural_architecture", "evaluation_strategy", "active_learning", "topology_loss",
+        "topology_objective", "optimize_lods", "quantization_aware", "simplify_candidates",
+        "refine_pareto_candidates", "optimizer_max_evals", "optimizer_population",
+        "optimizer_context_samples", "optimizer_promote_fraction", "cma_sigma", "de_strategy",
+        "de_differential_weight", "de_crossover_probability", "lbfgs_steps", "lbfgs_memory",
+        "adam_steps", "adam_lr", "mutation_bandit_c", "mutation_bandit_alpha",
+        "mutation_bandit_exploration", "pareto_archive_size", "map_elites_capacity",
+        "novelty_k", "novelty_weight", "island_count", "island_migration_interval",
+        "island_migration_size", "multifidelity_stage1_fraction", "multifidelity_promote_fraction",
+        "siren_hidden", "siren_layers", "siren_first_omega", "siren_hidden_omega",
+        "hash_levels", "hash_features", "hash_table_size", "hash_base_resolution", "hash_growth",
+        "ensemble_size", "neural_early_stopping_patience", "classifier_top_k",
+        "classifier_confidence_threshold", "active_learning_interval", "active_learning_batch",
+        "active_learning_max_total", "dataset_sampling_version", "thin_feature_threshold",
+        "topology_grid_res", "topology_weight", "lod_objective_weight", "checkpoint_interval",
+        "max_evals_total",
+    ]
+    for name in names:
+        val = getattr(args, name, None)
+        if val is not None:
+            vals[name] = val
+    if getattr(args, "no_classifier_guidance", False):
+        vals["classifier_guidance"] = False
+    if getattr(args, "allow_config_change", False):
+        vals["resume_allow_config_change"] = True
+    if getattr(args, "map_elites_descriptors", None):
+        vals["map_elites_descriptors"] = [s.strip() for s in args.map_elites_descriptors.split(",") if s.strip()]
+    if getattr(args, "map_elites_resolutions", None):
+        vals["map_elites_resolutions"] = [int(s.strip()) for s in args.map_elites_resolutions.split(",") if s.strip()]
+    if getattr(args, "island_strategies", None):
+        vals["island_strategies"] = [s.strip() for s in args.island_strategies.split(",") if s.strip()]
+    if getattr(args, "lod_weights", None):
+        vals["lod_weights"] = [float(s.strip()) for s in args.lod_weights.split(",") if s.strip()]
+    if getattr(args, "neural_loss_weights", None):
+        try:
+            vals["neural_loss_weights"] = json.loads(args.neural_loss_weights)
+        except Exception as exc:
+            raise ValueError(f"invalid --neural-loss-weights JSON: {exc}")
+    vals["preset"] = preset
+    return vals
+
+
 def cmd_train(args):
     from .evolution import TrainConfig, train
+    adv = _advanced_train_kwargs(args)
     cfg = TrainConfig(
         input_path=args.input, output_dir=args.output_dir or args.model or "models/rabbit_evolved",
         population=args.population, generations=args.generations, seed=args.seed,
@@ -72,16 +227,17 @@ def cmd_train(args):
         enable_refinement=not args.no_refinement, adaptive_probe_budget=args.probe_budget,
         refinement_per_generation=args.refinement_per_generation, pareto_selection=args.pareto_selection,
         checkpoint_path=args.checkpoint, resume_checkpoint=args.resume, compute_ablation=not args.no_ablation,
-        verbose=not args.quiet,
+        verbose=not args.quiet, **adv,
     )
     if args.resume and not cfg.resume_checkpoint:
         cfg.resume_checkpoint = args.resume
     if args.resume and args.generations == 6:
         cfg.generations = 8
     res = train(cfg)
-    print(f"[neural_sdf_trainer] model exported: {res['files']['model_nevs']} and {res['files']['model_json']}")
     if args.json:
-        print(json.dumps(res["summary"], indent=2))
+        print(json.dumps(res["summary"], indent=2, default=str))
+    else:
+        print(f"[neural_sdf_trainer] model exported: {res['files']['model_nevs']} and {res['files']['model_json']}")
     return 0
 
 
@@ -320,6 +476,39 @@ def cmd_visualize(args):
     return 0
 
 
+def cmd_benchmark_advanced(args):
+    from .advanced.benchmark import run_benchmark
+    from .advanced.synthetic import make_synthetic_shapes
+    out_dir = args.output_dir or "/tmp/neural_sdf_advanced_benchmark"
+    shapes = [s.strip() for s in args.shapes.split(",") if s.strip()] if args.shapes else None
+    seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()] if args.seeds else None
+    exp_ids = [s.strip() for s in args.experiments.split(",") if s.strip()] if args.experiments else None
+    budget = {}
+    if args.population:
+        budget["population"] = int(args.population)
+    if args.generations:
+        budget["generations"] = int(args.generations)
+    if args.samples:
+        budget["samples"] = int(args.samples)
+    if args.epochs:
+        budget["epochs"] = int(args.epochs)
+    if args.max_nodes:
+        budget["max_nodes"] = int(args.max_nodes)
+    if args.time_limit:
+        budget["time_limit"] = float(args.time_limit)
+    summary = run_benchmark(
+        out_dir, shapes=shapes, seeds=seeds, experiment_ids=exp_ids,
+        budget_overrides=budget or None, verify_runtime=bool(args.verify_runtime),
+        json_path=args.output_json or os.path.join(out_dir, "advanced_benchmark.json"),
+        md_path=args.output_md or os.path.join(out_dir, "advanced_benchmark.md"),
+        synthetic_dir=args.shape_dir or None,
+    )
+    print(f"[neural_sdf_trainer] benchmark complete: {len(summary['records'])} runs")
+    if args.json:
+        print(json.dumps({"aggregated": summary["aggregated"]}, indent=2, default=str))
+    return 0
+
+
 def _add_ehsc_train_args(p):
     p.add_argument("--input", default="rabbit.obj")
     p.add_argument("--output-dir", default=""); p.add_argument("--model", default="")
@@ -387,6 +576,8 @@ def build_parser():
     d.add_argument("--output-dir", default="")
     d.add_argument("--samples", type=int, default=1200); d.add_argument("--seed", type=int, default=42)
     d.add_argument("--root-half", type=float, default=0.62); d.add_argument("--json", action="store_true")
+    d.add_argument("--sampling-version", type=int, default=3)
+    d.add_argument("--thin-feature-threshold", type=float, default=0.075)
     d.set_defaults(func=cmd_dataset)
 
     tr = sub.add_parser("train", help="Train neural proposal + evolutionary hierarchical SDF model")
@@ -403,7 +594,7 @@ def build_parser():
     tr.add_argument("--max-instructions", type=int, default=512)
     tr.add_argument("--mutation-rate", type=float, default=0.75); tr.add_argument("--crossover-rate", type=float, default=0.65)
     tr.add_argument("--elitism", type=int, default=2); tr.add_argument("--param-steps", type=int, default=8)
-    tr.add_argument("--error-target", type=float, default=0.006); tr.add_argument("--time-limit", type=float, default=45.0)
+    tr.add_argument("--error-target", type=float, default=0.006); tr.add_argument("--time-limit", type=float, default=600.0)
     tr.add_argument("--root-half", type=float, default=0.62); tr.add_argument("--quant-bits", type=int, default=16)
     tr.add_argument("--probe-budget", type=int, default=2000)
     tr.add_argument("--refinement-per-generation", type=int, default=0)
@@ -413,6 +604,7 @@ def build_parser():
     tr.add_argument("--no-refinement", action="store_true"); tr.add_argument("--no-ablation", action="store_true")
     tr.add_argument("--no-pareto", action="store_true"); tr.add_argument("--quiet", action="store_true")
     tr.add_argument("--json", action="store_true")
+    _add_advanced_train_args(tr)
     tr.set_defaults(func=cmd_train)
 
     eh = sub.add_parser("train-ehsc", help="Train evolved hierarchical SDF compression (EHSC) strategy")
@@ -455,6 +647,18 @@ def build_parser():
     bm.add_argument("--seed", type=int, default=99); bm.add_argument("--output", default="")
     bm.set_defaults(func=cmd_benchmark)
 
+    ab = sub.add_parser("benchmark-advanced", help="Run comparative advanced trainer benchmarks with medians across seeds")
+    ab.add_argument("--output-dir", default=""); ab.add_argument("--shapes", default="torus")
+    ab.add_argument("--shape-dir", default=""); ab.add_argument("--seeds", default="11,23")
+    ab.add_argument("--experiments", default="")
+    ab.add_argument("--population", type=int, default=0); ab.add_argument("--generations", type=int, default=0)
+    ab.add_argument("--samples", type=int, default=0); ab.add_argument("--epochs", type=int, default=0)
+    ab.add_argument("--max-nodes", type=int, default=0); ab.add_argument("--time-limit", type=float, default=0.0)
+    ab.add_argument("--verify-runtime", action="store_true")
+    ab.add_argument("--output-json", default=""); ab.add_argument("--output-md", default="")
+    ab.add_argument("--json", action="store_true")
+    ab.set_defaults(func=cmd_benchmark_advanced)
+
     vis = sub.add_parser("visualize", help="Launch the standalone training visualization dashboard")
     vis.add_argument("--model-dir", default=""); vis.add_argument("--model", default="")
     vis.add_argument("--host", default="127.0.0.1"); vis.add_argument("--port", type=int, default=8765)
@@ -472,6 +676,7 @@ def _resume_cmd(a, train_parser):
     if not ckpt or ckpt == "__auto__":
         model_dir = a.output_dir or a.model or "models/rabbit_evolved"
         ckpt = os.path.join(model_dir, "checkpoint.pkl")
+    adv = _advanced_train_kwargs(a)
     cfg = TrainConfig(input_path=a.input, output_dir=a.output_dir or a.model or os.path.dirname(os.path.abspath(ckpt)),
                       population=a.population, generations=a.generations, seed=a.seed, samples=a.samples,
                       validation_samples=a.validation_samples, epochs=a.epochs, hidden=a.hidden, device=a.device,
@@ -484,7 +689,7 @@ def _resume_cmd(a, train_parser):
                       use_dictionary=not a.no_dictionary, enable_dictionary_mutations=not a.no_dictionary,
                       enable_refinement=not a.no_refinement, adaptive_probe_budget=a.probe_budget,
                       pareto_selection=a.pareto_selection, resume_checkpoint=ckpt,
-                      compute_ablation=not a.no_ablation, verbose=not a.quiet)
+                      compute_ablation=not a.no_ablation, verbose=not a.quiet, **adv)
     res = train(cfg)
     print(f"[neural_sdf_trainer] resumed/exported: {res['files']['model_nevs']}")
     return 0

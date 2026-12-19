@@ -14,7 +14,11 @@ self-optimizing report in [`docs/report/self_optimizing_sdf.pdf`](docs/report/se
 the JPEG-inspired symbol-dictionary design report in
 [`docs/report/sdf_symbol_dictionary_design.pdf`](docs/report/sdf_symbol_dictionary_design.pdf),
 the neural-evolutionary design/implementation report in
-[`docs/neural_evolutionary_sdf.pdf`](docs/neural_evolutionary_sdf.pdf), the
+[`docs/neural_evolutionary_sdf.pdf`](docs/neural_evolutionary_sdf.pdf), the advanced hybrid
+learning/evolutionary optimization design and benchmark report in
+[`docs/neural_evolution_advanced_optimization.pdf`](docs/neural_evolution_advanced_optimization.pdf)
+(comparative measurements in [`docs/neural_evolution_advanced_benchmark.md`](docs/neural_evolution_advanced_benchmark.md),
+usage guide in [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md)), the
 EHSC design report in
 [`docs/evolved_hierarchical_sdf_compression.pdf`](docs/evolved_hierarchical_sdf_compression.pdf)
 and benchmark report in [`docs/ehsc_benchmark.pdf`](docs/ehsc_benchmark.pdf), and the
@@ -84,6 +88,19 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train --input rabbit.obj \
     --output-dir models/rabbit_evolved --population 10 --generations 5 --seed 42 \
     --samples 1400 --validation-samples 800 --epochs 45 --max-depth 5 --max-nodes 3200 \
     --max-lods 6 --max-primitives 24 --error-target 0.003 --probe-budget 42000
+#     Advanced hybrid optimization (opt-in presets/flags; defaults remain the NSGA-II baseline):
+#     --preset baseline|accuracy|maximum_compression|balanced|maximum_quality_diversity|hybrid_advanced
+#     --evolution nsga2|nsga3|moead  --parameter-optimizer none|cmaes|differential-evolution|adam|lbfgs|hybrid
+#     --mutation-policy fixed|ucb1|thompson|contextual  --diversity none|novelty|map-elites|islands
+#     --neural-architecture mlp|siren|hash-mlp|ensemble  --evaluation single|multi-fidelity
+#     --active-learning true|false --topology-loss true|false --optimize-lods true|false
+PYTHONPATH=tools python3 -m neural_sdf_trainer train --input rabbit.obj \
+    --output-dir runs/rabbit_advanced --preset balanced --population 10 --generations 5 \
+    --samples 1400 --validation-samples 800 --epochs 45 --max-depth 5 --max-nodes 3200 \
+    --probe-budget 42000 --checkpoint-interval 1
+#     Comparative benchmark (medians/variability across seeds; C++ runtime import verification):
+PYTHONPATH=tools python3 -m neural_sdf_trainer benchmark-advanced --shapes torus \
+    --seeds 11,23 --verify-runtime --output-dir runs/advanced_benchmark
 ./build/sdfc inspect-neural --model models/rabbit_evolved/model.nevs
 ./build/sdfc compress --input rabbit.obj --output rabbit_neural.sdfc \
     --algorithm neural_evolutionary --neural-model models/rabbit_evolved/model.nevs
@@ -201,6 +218,36 @@ count, storage and evaluation-cost/bound status. FLDD type 14 supports 16-bit ha
 float parameter pools; `neural_evolutionary` is selectable with `--algorithm neural_evolutionary`
 (or aliases `neural`, `neuroevolution`, `evoneural`) and `--neural-model` / `--neural-pareto` /
 `--builtin-neural`.
+
+**Advanced hybrid evolutionary trainer.** The standalone trainer was redesigned as a modular
+training-time optimization framework under `tools/neural_sdf_trainer/advanced/`: NSGA-II,
+NSGA-III and MOEA/D; CMA-ES, Differential Evolution (rand/1/bin and best/1/bin), Adam, L-BFGS
+and CMA-ES+L-BFGS continuous parameter refinement; fixed, UCB1, Thompson Sampling and
+contextual LinUCB adaptive mutation; MAP-Elites, novelty search, ring-island migration and a
+persistent historical Pareto archive with hypervolume monitoring; MLP, SIREN, multi-resolution
+hash-MLP and ensemble neural architectures with explicit SDF/normal/eikonal/sign/surface loss
+components, primitive-classifier-guided proposals, active learning with ensemble uncertainty,
+multi-fidelity staged evaluation with cache/promotion, quantization-aware exact compiled
+FLDD/NEVS fitness, genuine dihedral curvature and BVH ray thickness sampling, empirical
+topology diagnostics, LOD-aware objectives, compression-aware simplification and versioned
+checkpoints preserving RNG/optimizer/archive/bandit/dataset state with deterministic
+continuation tests. The exported runtime representation remains purely analytical FLDD
+type 14; no neural or Python dependency is added to Vulkan. The reference baseline remains the
+default configuration; experimental strategies are enabled through the documented flags and
+presets (`baseline`, `accuracy`, `maximum_compression`, `balanced`,
+`maximum_quality_diversity`, `hybrid_advanced`). Training fits solid and surface volumes jointly:
+sampler version 3 balances interior/exterior solid-volume and surface samples with a 35% volume
+weight share, all neural architectures use balanced SDF + near-surface + sign-margin geometry
+losses, and local refinement caps dense zero-level surface weights against solid-volume/probe
+constraints with sign-guarded weighted fits. `evaluate_metrics()` reports volume RMS and
+interior/exterior sign-mismatch metrics that enter fitness, Pareto and multi-fidelity selection,
+preventing surface-only shells that leave interior holes or phantom exterior solids. Multi-generation
+evolution now evaluates offspring before survivor selection, preserves error/accuracy/balanced/
+fewest-primitive/size champion elites, records monotonic per-generation best error/parsimony/fitness
+history, includes explicit accuracy and parsimony challengers plus simplification every generation,
+and feeds per-offspring mutation outcomes back to the mutation learner. See
+[`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md) for CLI usage, component
+interfaces, checkpoint semantics, visualization controls and benchmark methodology.
 
 Measurements: Stanford bunny, balanced preset, 12,000 validation samples, AMD Radeon (RADV
 Rembrandt), 640×480 primary rays, camera distance 2.2, finest LOD. See
@@ -360,7 +407,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **211 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **211 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **43 passed** (9 legacy + 11 EHSC + 23 advanced optimization tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.

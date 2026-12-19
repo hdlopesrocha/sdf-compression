@@ -155,9 +155,9 @@ export const ALGORITHM_META = {
   neural_evolutionary: {
     label: 'Neural evolutionary',
     family: 'neural',
-    tagline: 'Neural-guided evolution · 6 LODs',
+    tagline: 'Hybrid evolutionary optimization · 6 LODs',
     description:
-      'A standalone Python/NumPy trainer builds exact mesh-SDF datasets, trains a coordinate neural proposal model, evolves hierarchical analytical expression trees with shape-dictionary mutations, NSGA-II Pareto selection and adaptive octree error refinement, then exports compact NEVS/FLDD. The GPU runtime executes only the evolved analytical instructions, CSG/smooth operators, primitive dictionary references and local quadratic residuals — no neural inference at runtime.',
+      'A standalone Python/NumPy trainer with advanced hybrid learning: multi-generation evolution that evaluates offspring before selection, preserves error/accuracy/parsimony champion elites, adds fewer-shape and lower-error challengers each generation with monotonic best-so-far history and mutation-outcome learning, balanced solid-volume and surface dataset/neural/refinement fitting with explicit interior/exterior sign-margin and volume-RMS safeguards, NSGA-II/NSGA-III/MOEA-D structural evolution, CMA-ES/differential-evolution/L-BFGS/Adam continuous parameter refinement, UCB1/Thompson/contextual adaptive mutation, MAP-Elites/novelty/island diversity and historical Pareto archives, MLP/SIREN/hash-MLP/ensemble neural proposal models with classifier-guided proposals, active learning, multi-fidelity and quantization-aware exact-size evaluation, LOD/topology-aware selection, compression-aware simplification and versioned deterministic checkpoints. The GPU runtime executes only the exported analytical FLDD type-14 hierarchy — no neural inference at runtime.',
   },
 }
 
@@ -439,10 +439,27 @@ export const COMMANDS = [
     ],
   },
   {
+    id: 'advanced',
+    label: 'Advanced trainer',
+    prompt: '$',
+    lines: [
+      'PYTHONPATH=tools python3 -m neural_sdf_trainer train --input rabbit.obj \\',
+      '    --output-dir runs/rabbit_advanced --preset balanced \\',
+      '    --evolution nsga3 --parameter-optimizer hybrid --mutation-policy contextual \\',
+      '    --diversity islands --neural-architecture ensemble \\',
+      '    --evaluation multi-fidelity --active-learning true \\',
+      '    --topology-loss true --optimize-lods true --simplify-candidates true',
+      '# comparative multi-seed benchmark + C++ runtime import verification:',
+      'PYTHONPATH=tools python3 -m neural_sdf_trainer benchmark-advanced \\',
+      '    --shapes torus --seeds 11,23 --verify-runtime',
+    ],
+  },
+  {
     id: 'test',
     label: 'Tests',
     prompt: '$',
-    lines: ['make test   # builds app + shaders, then runs python3 tests/run_tests.py'],
+    lines: ['make test   # builds app + shaders, then runs python3 tests/run_tests.py',
+            '# trainer suites (43 tests):', 'PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests -v'],
   },
 ]
 
@@ -460,10 +477,22 @@ export const REPORT_LINKS = [
     desc: 'Standalone neural/evolutionary trainer, hierarchical analytical expression trees, shape dictionary, NSGA-II Pareto search, adaptive refinement, progressive LOD and GPU FLDD type-14 execution.',
   },
   {
+    title: 'Advanced hybrid optimization',
+    file: 'docs/neural_evolution_advanced_optimization.pdf',
+    kind: 'PDF · design, implementation & benchmark report',
+    desc: 'Audit of baseline limitations, solid-volume/surface co-fitting and gap prevention, evaluated-offspring multi-generation learning with non-worsening champion elites and adaptive mutation feedback, module architecture, CMA-ES/DE/L-BFGS, NSGA-III/MOEA-D, MAP-Elites/novelty/islands, adaptive mutation bandits, SIREN/hash/ensemble neural learning, active learning, multi-fidelity evaluation, LOD/topology objectives, checkpoint reproducibility, comparative benchmarks and limitations.',
+  },
+  {
+    title: 'Advanced optimization benchmark',
+    file: 'docs/neural_evolution_advanced_benchmark.md',
+    kind: 'Markdown · comparative measurements',
+    desc: 'Multi-seed comparative trainer benchmark across evolution, continuous optimizer, mutation, neural, evaluation/active-learning and diversity configurations on controlled shapes and repository assets with medians, variability, solid-volume/sign metrics and per-run quantized model metrics.',
+  },
+  {
     title: 'EHSC — Evolved Hierarchical SDF Compression',
     file: 'docs/evolved_hierarchical_sdf_compression.pdf',
     kind: 'PDF · design report',
-    desc: 'Independent EHSC training strategy: 29-output neural geometry scout, nine-category adaptive sampling, structural expression evolution, composite dictionaries, residual templates, quantization-aware fitting, multi-profile rate–distortion selection and progressive LODs.',
+    desc: 'Independent EHSC training strategy: 29-output neural geometry scout, balanced solid-volume and surface nine-category sampling, structural expression evolution, composite dictionaries, residual templates, sign-guarded quantization-aware fitting, multi-profile rate–distortion selection and progressive LODs.',
   },
   {
     title: 'EHSC benchmark',
@@ -512,7 +541,8 @@ export const DOC_LINKS = [
   { label: 'Binary format', file: 'docs/FORMAT.md' },
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
-  { label: 'Testing (211 checks)', file: 'docs/TESTING.md' },
+  { label: 'Testing (211 C++/GPU + 43 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
 ]

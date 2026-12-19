@@ -306,7 +306,7 @@ const caution = computed(() => {
   if (!a) return ''
   switch (a.name) {
     case 'neural_evolutionary':
-      return 'The neural network is training-time only: the exported artifact stores compact analytical expressions and local quadratic residuals (no per-ray neural inference). Its FLDD type-14 payload has 6 LODs and meets measured geometry/normal thresholds; certified leaf bounds stay loose (conservative refinement target NOT met), and topology component counting differs on some LODs while IoU stays above 0.98.'
+      return 'The neural network, classifiers, ensembles and adaptive optimizer are training-time only: the exported artifact stores compact analytical expressions and local quadratic residuals (no per-ray neural inference). Current training balances solid interior/exterior volume with surface fitting (35% volume weight, sign-margin loss, weighted sign-guarded refinement and volume/sign metrics) so surface-only shells do not create holes or phantom solids; multi-generation evolution evaluates offspring before selection, preserves accuracy/parsimony/balanced champion elites, adds lower-error and fewer-shape challengers each generation and records monotonic best-so-far history; the committed rabbit artifact predates sampler v3 and meets measured geometry/normal thresholds, while certified leaf bounds stay loose (conservative refinement target NOT met) and topology component counting differs on some LODs while IoU stays above 0.98.'
     case 'analytical':
       return 'Analytical CSG alone fails the measured geometry and normal thresholds (surface max 0.123 vs 0.025 limit, normal mean 42.6° vs 35°) and is reported as UNSATISFIED. It is kept as the LOD 0 base of hybrid.'
     case 'symbol':

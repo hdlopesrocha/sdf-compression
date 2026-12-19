@@ -1,4 +1,4 @@
-"""NSGA-II evolutionary structural optimization, neural proposals, adaptive refinement and Pareto/LOD export."""
+"""Hybrid evolutionary structural optimization, neural proposals, continuous refinement and Pareto/LOD export."""
 from __future__ import annotations
 import copy
 import json
@@ -20,7 +20,25 @@ from .model import (
     quat_from_matrix, quat_matrix, _quat_normalize, primitive_sdf_local, poly_eval_np, smin_poly, smax_poly,
 )
 from .neural import NumpyMLP, NeuralSDFField, PrimitiveTypeClassifier, train_neural_field
-from .mesh import MeshData, TriangleBVH, generate_dataset, save_dataset, load_dataset
+from .mesh import MeshData, TriangleBVH, generate_dataset, save_dataset, load_dataset, mesh_content_hash
+from .advanced.config import ADVANCED_DEFAULTS, PRESETS, apply_preset, validate_config, serialize_config
+from .advanced.pareto import ParetoArchive, genotype_signature, dominates as adv_dominates, non_dominated_sort as adv_non_dominated_sort
+from .advanced.nsga3 import assign_nsga3, nsga3_survivor_selection, choose_reference_points
+from .advanced.moead import MOEADState, decompose_objective
+from .advanced.map_elites import MapElitesArchive
+from .advanced.novelty import NoveltySearch, structural_distance
+from .advanced.islands import IslandModel
+from .advanced.mutation import MutationBandit, MUTATION_ARMS, mutation_context, compute_mutation_reward
+from .advanced.optimizers import optimize_individual_parameters
+from .advanced.simplification import simplify_individual, simplify_tree
+from .advanced.evaluation import MultiFidelityEvaluator, exact_model_sizes, quantized_copy, quantized_individual_copy, subset_dataset
+from .advanced.lod import evaluate_lods
+from .advanced.topology import topology_diagnostics
+from .advanced.active_learning import ActiveLearner, dataset_content_hash
+from .advanced.checkpoint import (
+    CHECKPOINT_VERSION, save_checkpoint, load_checkpoint, dataset_identity,
+    config_signature, compare_config_signatures,
+)
 
 
 @dataclass
@@ -47,7 +65,7 @@ class TrainConfig:
     elitism: int = 2
     param_steps: int = 8
     error_target: float = 0.006
-    time_limit: float = 45.0
+    time_limit: float = 600.0
     root_half: float = 0.62
     quant_bits: int = 16
     use_neural: bool = True
@@ -61,6 +79,90 @@ class TrainConfig:
     resume_checkpoint: Optional[str] = None
     compute_ablation: bool = True
     verbose: bool = True
+    # --- Advanced hybrid evolutionary configuration (defaults = baseline) ---
+    preset: str = "baseline"
+    evolution_strategy: str = "nsga2"
+    parameter_optimizer: str = "none"
+    mutation_policy: str = "fixed"
+    diversity_strategy: str = "none"
+    neural_architecture: str = "mlp"
+    evaluation_strategy: str = "single"
+    active_learning: bool = False
+    topology_loss: bool = False
+    topology_objective: bool = False
+    optimize_lods: bool = False
+    quantization_aware: bool = True
+    refine_pareto_candidates: int = 3
+    simplify_candidates: bool = False
+    optimizer_population: int = 10
+    optimizer_iterations: int = 8
+    optimizer_context_samples: int = 96
+    optimizer_promote_fraction: float = 0.4
+    optimizer_max_evals: int = 180
+    cma_sigma: float = 0.15
+    de_differential_weight: float = 0.6
+    de_crossover_probability: float = 0.7
+    de_strategy: str = "rand1bin"
+    lbfgs_memory: int = 6
+    lbfgs_steps: int = 10
+    lbfgs_fd_eps: float = 1e-4
+    adam_steps: int = 10
+    adam_lr: float = 0.02
+    parameter_bounds_scale: float = 1.0
+    mutation_bandit_c: float = 1.1
+    mutation_bandit_alpha: float = 1.0
+    mutation_bandit_exploration: float = 0.05
+    mutation_bandit_min_trials: int = 1
+    mutation_bandit_state_path: str = ""
+    pareto_archive_size: int = 48
+    pareto_archive_ref_point: float = 8.0
+    hypervolume_samples: int = 2048
+    map_elites_descriptors: List[str] = field(default_factory=lambda: list(ADVANCED_DEFAULTS["map_elites_descriptors"]))
+    map_elites_resolutions: List[int] = field(default_factory=lambda: list(ADVANCED_DEFAULTS["map_elites_resolutions"]))
+    map_elites_capacity: int = 128
+    novelty_k: int = 4
+    novelty_archive_size: int = 64
+    novelty_weight: float = 0.12
+    island_count: int = 4
+    island_migration_interval: int = 2
+    island_migration_size: int = 1
+    island_strategies: List[str] = field(default_factory=lambda: list(ADVANCED_DEFAULTS["island_strategies"]))
+    multifidelity_stage1_fraction: float = 0.18
+    multifidelity_promote_fraction: float = 0.45
+    multifidelity_cache_size: int = 512
+    siren_hidden: int = 32
+    siren_layers: int = 2
+    siren_first_omega: float = 20.0
+    siren_hidden_omega: float = 1.0
+    hash_levels: int = 4
+    hash_features: int = 4
+    hash_table_size: int = 256
+    hash_base_resolution: int = 4
+    hash_growth: float = 2.0
+    ensemble_size: int = 3
+    neural_loss_weights: Dict[str, float] = field(default_factory=lambda: dict(ADVANCED_DEFAULTS["neural_loss_weights"]))
+    neural_validation_fraction: float = 0.15
+    neural_early_stopping_patience: int = 0
+    classifier_guidance: bool = True
+    classifier_top_k: int = 2
+    classifier_confidence_threshold: float = 0.35
+    active_learning_interval: int = 2
+    active_learning_batch: int = 24
+    active_learning_max_total: int = 160
+    active_learning_disagreement_weight: float = 1.5
+    active_learning_thin_weight: float = 1.2
+    dataset_sampling_version: int = 3
+    thin_feature_threshold: float = 0.075
+    curvature_sample_fraction: float = 0.16
+    thin_sample_fraction: float = 0.10
+    topology_grid_res: int = 12
+    topology_weight: float = 0.35
+    lod_weights: List[float] = field(default_factory=list)
+    lod_objective_weight: float = 0.25
+    lod_transition_weight: float = 0.1
+    max_evals_total: int = 0
+    checkpoint_interval: int = 1
+    resume_allow_config_change: bool = False
     log_callback: Optional[Callable[[str], None]] = None
     status_callback: Optional[Callable[[dict], None]] = None
     pause_event: Any = None
@@ -83,6 +185,15 @@ class Individual:
     rank: int = 0
     crowding: float = 0.0
     scalar_fitness: float = 1e9
+    niche: int = 0
+    niche_distance: float = 0.0
+    novelty: float = 0.0
+    island: int = -1
+    mutation_arm: str = ""
+    mutation_context: List[float] = field(default_factory=list)
+    mutation_time: float = 0.0
+    mutation_provisional_reward: float = 0.0
+    before_metrics: Dict[str, Any] = field(default_factory=dict)
 
     def root_node(self, root_half: float) -> NodeRecord:
         if self.nodes:
@@ -133,6 +244,13 @@ class Individual:
         ind.metrics = copy.deepcopy(self.metrics)
         ind.objectives_raw = self.objectives_raw.copy(); ind.objectives = self.objectives.copy()
         ind.rank = self.rank; ind.crowding = self.crowding; ind.scalar_fitness = self.scalar_fitness
+        ind.niche = self.niche; ind.niche_distance = self.niche_distance; ind.novelty = self.novelty
+        ind.island = self.island; ind.mutation_arm = self.mutation_arm
+        ind.mutation_context = list(self.mutation_context); ind.mutation_time = self.mutation_time
+        ind.mutation_provisional_reward = self.mutation_provisional_reward
+        ind.before_metrics = copy.deepcopy(self.before_metrics)
+        if hasattr(self, "_eval_signature"):
+            ind._eval_signature = self._eval_signature
         return ind
 
 
@@ -360,7 +478,12 @@ def _cluster_to_primitive(points: np.ndarray, typ: int, seed: int = 0) -> Primit
 
 
 def build_neural_proposals(field: NeuralSDFField, rng: np.random.Generator, count: int = 4,
-                           root_half: float = 0.62) -> List[ExprTree]:
+                           root_half: float = 0.62,
+                           classifier: Optional[PrimitiveTypeClassifier] = None,
+                           feature_fn: Optional[Callable] = None,
+                           use_classifier: bool = True,
+                           top_k: int = 2, confidence_threshold: float = 0.35,
+                           proposal_stats: Optional[List[dict]] = None) -> List[ExprTree]:
     proposals = []
     if field is None:
         return proposals
@@ -377,9 +500,42 @@ def build_neural_proposals(field: NeuralSDFField, rng: np.random.Generator, coun
         for j in range(k):
             m = labels == j
             cluster_pts = pts[m] if np.any(m) else pts
+            center = cluster_pts.mean(axis=0)
             typ = int(rng.choice([0, 1, 2, 3, 4, 5, 6, 7]))
-            if j == 0: typ = 1
+            chosen_info = {"mode": "random", "type": typ, "confidence": 0.0}
+            if use_classifier and classifier is not None:
+                try:
+                    fn = feature_fn if feature_fn is not None else (field.sdf if field is not None else None)
+                    if fn is not None:
+                        half = max(0.12, min(0.25, float(np.std(cluster_pts) * 1.5 + 0.08)))
+                        feat = classifier._patch_features(fn, [center], half=half)
+                        if getattr(classifier, "trained", False):
+                            order, probs_top = classifier.predict_topk(feat, k=max(1, int(top_k)))
+                            top_ids = [int(x) for x in order[0]]
+                            conf = float(probs_top[0, 0])
+                            if conf >= float(confidence_threshold) and top_ids:
+                                # Sample among top-k according to normalized top-k probabilities.
+                                p = np.asarray(probs_top[0], dtype=np.float64)
+                                p = np.maximum(p, 0.0)
+                                if float(np.sum(p)) <= 1e-12:
+                                    typ = top_ids[0]
+                                else:
+                                    p = p / np.sum(p)
+                                    typ = int(rng.choice(top_ids, p=p))
+                                chosen_info = {"mode": "classifier", "type": typ, "confidence": conf,
+                                               "top_k": top_ids}
+                            else:
+                                # Low confidence: random exploration, avoid always type 0.
+                                typ = int(rng.integers(0, 9))
+                                chosen_info = {"mode": "explore", "type": typ, "confidence": conf,
+                                               "top_k": top_ids}
+                except Exception as exc:
+                    chosen_info = {"mode": "fallback", "type": typ, "error": str(exc)}
+            if j == 0 and k == 1 and chosen_info.get("mode") == "random":
+                typ = 1
             leaves.append(_cluster_to_primitive(cluster_pts, typ, seed=k * 10 + j))
+            if proposal_stats is not None:
+                proposal_stats.append({"cluster": j, "k": k, **chosen_info})
         root = leaves[0]
         for leaf in leaves[1:]:
             root = OperatorNode(OP_SMOOTH_UNION if k > 1 else OP_UNION, root, leaf, 0.06)
@@ -451,8 +607,14 @@ def evaluate_metrics(model: SDFModel, dataset: dict, terms: int = 2, compute_nor
                      lod: int = -1) -> dict:
     pos = np.asarray(dataset["pos"], dtype=np.float64)
     ref = np.asarray(dataset["ref"], dtype=np.float64)
-    weight = np.asarray(dataset["weight"], dtype=np.float64)
-    pred = model.evaluate(pos, lod=lod, terms=terms)
+    weight = np.asarray(dataset.get("weight", np.ones(len(ref), dtype=np.float64)), dtype=np.float64)
+    root_half = float(dataset.get("root_half", 0.62))
+    raw_pred = model.evaluate(pos, lod=lod, terms=terms)
+    pred = np.atleast_1d(np.asarray(raw_pred, dtype=np.float64)).reshape(-1)
+    if len(pred) == 1 and len(pos) == 1:
+        pass
+    elif len(pred) != len(pos):
+        pred = np.asarray(raw_pred, dtype=np.float64).reshape(-1)
     finite = np.isfinite(pred)
     if not np.all(finite):
         pred = np.where(finite, pred, 1e3)
@@ -462,12 +624,42 @@ def evaluate_metrics(model: SDFModel, dataset: dict, terms: int = 2, compute_nor
     sdf_max = float(np.max(np.abs(err)))
     # Surface error: use surface/near-surface samples (proximity small) if available.
     prox = np.asarray(dataset.get("proximity", np.abs(ref)), dtype=np.float64)
-    surf_mask = prox <= max(0.03, 0.06 * float(dataset.get("root_half", 0.62)))
+    surf_threshold = max(0.03, 0.06 * root_half)
+    surf_mask = prox <= surf_threshold
     if np.count_nonzero(surf_mask) < 8:
         surf_mask = np.ones(len(ref), dtype=bool)
     s_err = err[surf_mask]
     surface_rms = float(np.sqrt(np.mean(s_err * s_err))) if len(s_err) else sdf_rms
     surface_max = float(np.max(np.abs(s_err))) if len(s_err) else sdf_max
+    # Solid-volume diagnostics: signed distance regression away from the zero set plus
+    # explicit interior/exterior occupancy sign errors (holes vs phantom solids/gaps).
+    sign_eps = max(0.002, 0.02 * root_half)
+    sign_mask = np.abs(ref) > sign_eps
+    vol_mask = (~surf_mask) & sign_mask
+    if np.count_nonzero(vol_mask) < 4:
+        vol_mask = sign_mask
+    if np.count_nonzero(vol_mask) < 1:
+        vol_mask = np.ones(len(ref), dtype=bool)
+    v_err = err[vol_mask]
+    volume_rms = float(np.sqrt(np.mean(v_err * v_err))) if len(v_err) else sdf_rms
+    volume_max = float(np.max(np.abs(v_err))) if len(v_err) else sdf_max
+    interior_mask = sign_mask & (ref < 0.0)
+    exterior_mask = sign_mask & (ref > 0.0)
+    pred_inside = pred <= 0.0
+    true_inside = ref < 0.0
+    mismatch = pred_inside != true_inside
+    if np.any(sign_mask):
+        sign_mismatch_rate = float(np.mean(mismatch[sign_mask]))
+    else:
+        sign_mismatch_rate = 0.0
+    interior_sign_error = float(np.mean(~pred_inside[interior_mask])) if np.any(interior_mask) else 0.0
+    exterior_sign_error = float(np.mean(pred_inside[exterior_mask])) if np.any(exterior_mask) else 0.0
+    deep_in = ref < -surf_threshold
+    deep_out = ref > surf_threshold
+    interior_rms = (float(np.sqrt(np.mean(err[deep_in] ** 2))) if np.count_nonzero(deep_in) >= 4
+                    else (float(np.sqrt(np.mean(err[interior_mask] ** 2))) if np.any(interior_mask) else sdf_rms))
+    exterior_rms = (float(np.sqrt(np.mean(err[deep_out] ** 2))) if np.count_nonzero(deep_out) >= 4
+                    else (float(np.sqrt(np.mean(err[exterior_mask] ** 2))) if np.any(exterior_mask) else sdf_rms))
     normal_deg = 0.0
     if compute_normal:
         normals = np.asarray(dataset.get("normal", np.zeros_like(pos)), dtype=np.float64)
@@ -476,10 +668,15 @@ def evaluate_metrics(model: SDFModel, dataset: dict, terms: int = 2, compute_nor
             idx = idx[np.linspace(0, len(idx) - 1, 96).astype(int)]
         if len(idx) > 0:
             pp = pos[idx]; h = 2e-3
-            g = np.zeros_like(pp)
+            # Batch all finite-difference stubs into one evaluator call (less Python/traversal overhead).
+            stubs = []
             for ax in range(3):
                 dp = np.zeros(3); dp[ax] = h
-                g[:, ax] = (model.evaluate(pp + dp, lod=lod, terms=terms) - model.evaluate(pp - dp, lod=lod, terms=terms)) / (2 * h)
+                stubs.append(pp + dp); stubs.append(pp - dp)
+            batch_vals = np.asarray(model.evaluate(np.concatenate(stubs, axis=0), lod=lod, terms=terms), dtype=np.float64)
+            n = len(pp)
+            g = np.stack([(batch_vals[(2 * ax) * n:(2 * ax + 1) * n] -
+                           batch_vals[(2 * ax + 1) * n:(2 * ax + 2) * n]) / (2 * h) for ax in range(3)], axis=1)
             gl = np.linalg.norm(g, axis=1, keepdims=True)
             gn = g / np.maximum(gl, 1e-8)
             nref = normals[idx]
@@ -490,7 +687,27 @@ def evaluate_metrics(model: SDFModel, dataset: dict, terms: int = 2, compute_nor
             ang = np.degrees(np.arccos(np.clip(np.abs(dots), 0.0, 1.0)))
             normal_deg = float(np.mean(ang))
     return {"sdf_rms": sdf_rms, "sdf_max": sdf_max, "surface_rms": surface_rms, "surface_max": surface_max,
-            "normal_mean_deg": normal_deg, "samples": int(len(pos))}
+            "normal_mean_deg": normal_deg, "samples": int(len(pos)),
+            "volume_rms": volume_rms, "volume_max": volume_max,
+            "interior_rms": interior_rms, "exterior_rms": exterior_rms,
+            "sign_mismatch_rate": sign_mismatch_rate,
+            "sign_mismatch_count": int(np.count_nonzero(mismatch & sign_mask)),
+            "interior_sign_error": interior_sign_error,
+            "exterior_sign_error": exterior_sign_error,
+            "volume_sign_accuracy": float(1.0 - sign_mismatch_rate),
+            "sign_evaluated_samples": int(np.count_nonzero(sign_mask)),
+            "volume_evaluated_samples": int(np.count_nonzero(vol_mask))}
+
+
+def solid_accuracy_score(metrics: dict, root_half: float = 0.62) -> float:
+    """Combined surface+volume accuracy score always sensitive to solid/sign errors."""
+    sdf_rms = float(metrics.get("sdf_rms", 1e9))
+    surface_max = float(metrics.get("surface_max", 0.0))
+    volume_rms = float(metrics.get("volume_rms", sdf_rms))
+    sign_err = float(metrics.get("sign_mismatch_rate", 0.0))
+    normal = float(metrics.get("normal_mean_deg", 0.0))
+    return (sdf_rms + 0.35 * surface_max + 0.30 * volume_rms +
+            0.22 * max(float(root_half), 0.1) * sign_err + 0.004 * normal)
 
 
 def model_stats(model: SDFModel) -> dict:
@@ -539,10 +756,6 @@ def model_stats(model: SDFModel) -> dict:
             walkn(nd.tree.root)
     D = len(model.dicts)
     total_instr = instr + dict_instr
-    # Estimate FLDD bytes matching runtime layout header + descriptors + instructions + dict table + pool.
-    param_bytes = params * (2 if int(model.quant_bits) != 32 else 4)
-    est_fldd = 16 * 4 + len(model.nodes) * 12 * 4 + total_instr * 16 + D * 8 * 4 + ((dict_params + params) * (2 if int(model.quant_bits) != 32 else 4))
-    est_octree = len(model.nodes) * 52 + len(model.nodes) * max(1, model.max_lods) * 6
     # Runtime evaluation cost is per-query active path, not the sum over all stored nodes.
     leaf_path_instr = []; leaf_path_prim = []; leaf_path_dref = []
     for i, nd in enumerate(model.nodes):
@@ -554,26 +767,53 @@ def model_stats(model: SDFModel) -> dict:
             an = model.nodes[k]
             if an.kind == 1 or an.tree is None:
                 continue
-            st = an.tree.stats(True)
-            pi += st["instructions"]; pr += st["primitives"]; dr += st["dict_refs"]
+            st_ = an.tree.stats(True)
+            pi += st_["instructions"]; pr += st_["primitives"]; dr += st_["dict_refs"]
         leaf_path_instr.append(pi); leaf_path_prim.append(pr); leaf_path_dref.append(dr)
     if not leaf_path_instr:
         leaf_path_instr = [0]; leaf_path_prim = [0]; leaf_path_dref = [0]
     avg_path_instr = float(np.mean(leaf_path_instr)); avg_path_prim = float(np.mean(leaf_path_prim)); avg_path_dref = float(np.mean(leaf_path_dref))
     max_path_instr = float(np.max(leaf_path_instr))
     expr_complexity = float(avg_path_instr + avg_path_prim * 1.4 + avg_path_dref * 0.8 + dict_instr * 0.08)
+    # Runtime-compatible cost estimate from active path instructions/primitives/dictionary refs.
     gpu_cost = float(avg_path_prim * 1.25 + avg_path_instr * 0.55 + D * 0.05 + avg_path_dref * 0.75)
-    # Lipschitz quality estimated as max node lip; lower is better.
     lip = float(max((nd.lip for nd in model.nodes), default=1.0))
+    # Exact compiled serialized payload (FLDD words + node records + minimal NEVS header/JSON).
+    # This replaces the previous hand-estimate for fitness/selection and falls back only if
+    # compilation is impossible (e.g. a partially constructed invalid candidate).
+    exact: Dict[str, Any] = {}
+    try:
+        exact = exact_model_sizes(model)
+    except Exception as exc:
+        exact = {"flld_valid": False, "flld_error": str(exc), "fldd_bytes": 0,
+                 "min_nevs_bytes": 0, "memory_bytes": 0, "fldd_words": 0, "core_bytes": 0}
+    if int(exact.get("min_nevs_bytes", 0)) > 0:
+        serialized_bytes = int(exact["min_nevs_bytes"])
+        memory_bytes = int(exact["memory_bytes"])
+        fldd_bytes = int(exact["fldd_bytes"])
+        fldd_words = int(exact["fldd_words"])
+        core_bytes = int(exact["core_bytes"])
+    else:
+        # Defensive fallback for malformed partially constructed models.
+        param_bytes = (dict_params + params) * (2 if int(model.quant_bits) != 32 else 4)
+        fldd_bytes = 16 * 4 + len(model.nodes) * 12 * 4 + total_instr * 16 + D * 8 * 4 + param_bytes
+        serialized_bytes = 96 + fldd_bytes + len(model.nodes) * (56 + 8 * max(1, model.max_lods))
+        memory_bytes = serialized_bytes
+        fldd_words = fldd_bytes // 4
+        core_bytes = fldd_bytes + len(model.nodes) * (32 + 4 + 4 + max(1, model.max_lods) * 8)
     return {"primitives": int(prim), "dictionary_entries": int(D), "dictionary_refs": int(dref),
             "instructions": int(total_instr), "complexity": expr_complexity,
             "active_path_instructions_avg": avg_path_instr, "active_path_instructions_max": max_path_instr,
-            "serialized_bytes": int(est_fldd), "memory_bytes": int(est_fldd + est_octree),
+            "serialized_bytes": int(serialized_bytes), "memory_bytes": int(memory_bytes),
+            "fldd_bytes": int(fldd_bytes), "fldd_words": int(fldd_words), "core_bytes": int(core_bytes),
+            "flld_valid": bool(exact.get("flld_valid", False)),
+            "flld_error": str(exact.get("flld_error", "")),
             "dictionary_bytes": int(D * 8 * 4 + dict_instr * 16 + dict_params * (2 if int(model.quant_bits) != 32 else 4)),
             "gpu_eval_cost": gpu_cost, "lip": lip, "nodes": len(model.nodes),
             "leaves": sum(1 for n in model.nodes if n.first_child < 0),
             "subdivided": sum(1 for n in model.nodes if n.first_child >= 0),
-            "residual_nodes": sum(1 for n in model.nodes if n.kind == 2)}
+            "residual_nodes": sum(1 for n in model.nodes if n.kind == 2),
+            "max_depth": int(model.max_depth), "max_lods": int(model.max_lods)}
 
 
 OBJECTIVE_KEYS = ["sdf_rms", "surface_max", "normal_mean_deg", "primitives", "complexity",
@@ -583,8 +823,12 @@ OBJECTIVE_KEYS = ["sdf_rms", "surface_max", "normal_mean_deg", "primitives", "co
 def compute_objectives(metrics: dict, stats: dict, cfg: TrainConfig) -> Tuple[np.ndarray, np.ndarray]:
     err_scale = max(float(cfg.error_target), 1e-5)
     grid_bytes = max(1.0, (128 ** 3 * 4) * 0.05)
+    root_half = float(getattr(cfg, "root_half", 0.62))
+    fit_error = float(metrics["sdf_rms"]) + 0.35 * float(metrics.get("volume_rms", metrics["sdf_rms"])) \
+        + 0.22 * max(root_half, 0.1) * float(metrics.get("sign_mismatch_rate", 0.0))
+    metrics["volume_fit_weighted"] = float(fit_error)
     raw = np.array([
-        metrics["sdf_rms"],
+        fit_error,
         metrics["surface_max"],
         metrics["normal_mean_deg"] / 45.0,
         float(stats["primitives"]) / max(1.0, float(cfg.max_primitives)),
@@ -596,9 +840,9 @@ def compute_objectives(metrics: dict, stats: dict, cfg: TrainConfig) -> Tuple[np
     ], dtype=np.float64)
     # Fixed-scale + log compression for accuracy/size; all objectives minimized and similarly scaled.
     norm = np.array([
-        math.log1p(metrics["sdf_rms"] / err_scale),
-        math.log1p(metrics["surface_max"] / err_scale),
-        metrics["normal_mean_deg"] / 45.0,
+        math.log1p(max(0.0, fit_error) / err_scale),
+        math.log1p(metrics.get("surface_max", 0.0) / err_scale),
+        metrics.get("normal_mean_deg", 0.0) / 45.0,
         float(stats["primitives"]) / max(1.0, float(cfg.max_primitives)),
         stats["complexity"] / max(1.0, float(cfg.max_instructions)),
         float(stats["dictionary_bytes"]) / max(1.0, float(grid_bytes)),
@@ -606,6 +850,18 @@ def compute_objectives(metrics: dict, stats: dict, cfg: TrainConfig) -> Tuple[np
         stats["gpu_eval_cost"] / max(1.0, float(cfg.max_primitives) * 4.0),
         math.log1p(float(stats["memory_bytes"]) / 16384.0),
     ], dtype=np.float64)
+    extra_raw = []; extra_norm = []
+    if bool(getattr(cfg, "optimize_lods", False)):
+        lod_e = float(metrics.get("lod_weighted_error", metrics.get("sdf_rms", 0.0)))
+        extra_raw.append(lod_e)
+        extra_norm.append(math.log1p(max(0.0, lod_e) / err_scale))
+    if bool(getattr(cfg, "topology_objective", False)):
+        topo = float(metrics.get("topology_discrepancy", 0.0))
+        extra_raw.append(topo)
+        extra_norm.append(max(0.0, topo))
+    if extra_raw:
+        raw = np.concatenate([raw, np.asarray(extra_raw, dtype=np.float64)])
+        norm = np.concatenate([norm, np.asarray(extra_norm, dtype=np.float64)])
     return raw, norm
 
 
@@ -663,14 +919,54 @@ def assign_ranks(pop: List[Individual]):
 
 def weighted_fitness(ind: Individual, cfg: TrainConfig, weights: Optional[dict] = None) -> float:
     w = weights or {"accuracy": 2.5, "size": 0.45, "eval": 0.25, "memory": 0.15, "complexity": 0.3}
-    o = ind.objectives
-    # indices: 0 sdf_rms,1 surface_max,2 normal,3 primitives,4 complexity,5 dict,6 size,7 eval,8 memory
-    acc = 0.65 * o[0] + 0.35 * o[1] + 0.02 * o[2]
+    o = np.asarray(ind.objectives, dtype=np.float64)
+    # Indices: 0 sdf_rms,1 surface_max,2 normal,3 primitives,4 complexity,5 dict,6 size,7 eval,8 memory,
+    # optional 9+ LOD/topology objectives.  Geometry is always the primary term.
+    if o.size < 9:
+        o = np.pad(o, (0, 9 - o.size), constant_values=0.0)
+    acc = 0.65 * o[0] + 0.35 * o[1] + 0.08 * o[2]
     size = o[6] + 0.2 * o[5]
     comp = 0.6 * o[4] + 0.4 * o[3]
     ev = o[7]
     mem = o[8]
-    return float(w["accuracy"] * acc + w["size"] * size + w["complexity"] * comp + w["eval"] * ev + w["memory"] * mem)
+    fit = float(w["accuracy"] * acc + w["size"] * size + w["complexity"] * comp + w["eval"] * ev + w["memory"] * mem)
+    if o.size > 9:
+        idx = 9
+        if bool(getattr(cfg, "optimize_lods", False)):
+            fit += float(getattr(cfg, "lod_objective_weight", 0.25)) * float(o[idx]) / max(1, int(getattr(cfg, "max_lods", 1)))
+            idx += 1
+        if bool(getattr(cfg, "topology_objective", False)) and idx < o.size:
+            fit += float(getattr(cfg, "topology_weight", 0.35)) * float(o[idx])
+            idx += 1
+    # Topology and LOD quality always influence scalar fitness when enabled, even if not
+    # added as separate NSGA-II dimensions.
+    m = getattr(ind, "metrics", {}) or {}
+    if bool(getattr(cfg, "topology_loss", False)) and not bool(getattr(cfg, "topology_objective", False)):
+        fit += float(getattr(cfg, "topology_weight", 0.35)) * float(m.get("topology_discrepancy", 0.0))
+    if bool(getattr(cfg, "optimize_lods", False)):
+        fit += 0.10 * float(m.get("lod_weighted_error", 0.0)) / max(0.01, float(getattr(cfg, "error_target", 0.01)))
+        fit += float(getattr(cfg, "lod_transition_weight", 0.1)) * float(m.get("lod_transition_rms", 0.0)) / max(0.01, float(getattr(cfg, "error_target", 0.01)))
+    if bool(getattr(cfg, "topology_loss", False)) and bool(getattr(cfg, "topology_objective", False)):
+        pass
+    # Solid-volume preservation penalty: never let a surface-only fit win if it fills
+    # exterior space or leaves holes inside the solid.
+    root_half = float(getattr(cfg, "root_half", 0.62))
+    sign_err = float(m.get("sign_mismatch_rate", 0.0))
+    vol_rms = float(m.get("volume_rms", 0.0))
+    if sign_err > 0.0:
+        fit += 1.2 * sign_err
+    if vol_rms > 0.0:
+        fit += 0.25 * math.log1p(vol_rms / max(float(getattr(cfg, "error_target", 0.01)), 1e-5))
+    # Hard-constraint penalty for severe geometric violations (never allow tiny size to win).
+    if bool(getattr(cfg, "topology_loss", False)):
+        surf_max = float(m.get("surface_max", 0.0))
+        norm_deg = float(m.get("normal_mean_deg", 0.0))
+        limit = max(0.05, float(getattr(cfg, "error_target", 0.01)) * 4.0)
+        if surf_max > limit:
+            fit += 2.0 * (surf_max - limit) / max(limit, 1e-6)
+        if norm_deg > 45.0:
+            fit += 0.5 * (norm_deg - 45.0) / 45.0
+    return float(fit)
 
 
 # ---------------------------------------------------------------------------
@@ -1108,6 +1404,8 @@ def mutate_individual(ind: Individual, rng: np.random.Generator, samples: np.nda
         ("operator", lambda: mutation_operator(ind, rng)),
         ("add_primitive", lambda: mutation_add_primitive(ind, rng, samples, cfg)),
         ("remove_primitive", lambda: mutation_remove_primitive(ind, rng)),
+        ("remove_primitive", lambda: mutation_remove_primitive(ind, rng)),
+        ("simplify", lambda: mutation_simplify(ind, rng, cfg)),
         ("split_primitive", lambda: mutation_split_primitive(ind, rng, cfg)),
         ("duplicate_subtree", lambda: mutation_duplicate_subtree(ind, rng, cfg)),
         ("symmetry", lambda: mutation_symmetry(ind, rng, cfg)),
@@ -1137,6 +1435,79 @@ def mutate_individual(ind: Individual, rng: np.random.Generator, samples: np.nda
     prune_dictionary(ind)
 
 
+def mutation_simplify(ind: Individual, rng: np.random.Generator, cfg: TrainConfig) -> bool:
+    """Compression-aware algebraic simplification mutation."""
+    changed, info = simplify_individual(ind, int(getattr(cfg, "quant_bits", 16)))
+    if changed:
+        ind.nodes = []
+        return True
+    return False
+
+
+def apply_mutation_arm(ind: Individual, rng: np.random.Generator, samples: np.ndarray,
+                       cfg: TrainConfig, arm: str, strength: float = 1.0) -> Tuple[bool, bool, float]:
+    """Apply one named mutation arm; returns (changed, invalid, elapsed_sec)."""
+    t0 = time.perf_counter()
+    snapshot_tree = ind.tree.copy()
+    snapshot_dicts = copy.deepcopy(ind.dicts)
+    snapshot_nodes = copy.deepcopy(ind.nodes)
+    fn_map = {
+        "parameter": lambda: mutation_parameter(ind, rng, strength),
+        "change_type": lambda: mutation_change_type(ind, rng),
+        "operator": lambda: mutation_operator(ind, rng),
+        "add_primitive": lambda: mutation_add_primitive(ind, rng, samples, cfg),
+        "remove_primitive": lambda: mutation_remove_primitive(ind, rng),
+        "split_primitive": lambda: mutation_split_primitive(ind, rng, cfg),
+        "duplicate_subtree": lambda: mutation_duplicate_subtree(ind, rng, cfg),
+        "symmetry": lambda: mutation_symmetry(ind, rng, cfg),
+        "repetition": lambda: mutation_repetition(ind, rng),
+        "dict_extract": lambda: introduce_dictionary_entry(ind, rng, cfg) if cfg.enable_dictionary_mutations else False,
+        "dict_reuse": lambda: reuse_dictionary_entry(ind, rng, cfg) if cfg.enable_dictionary_mutations else False,
+        "simplify": lambda: mutation_simplify(ind, rng, cfg),
+    }
+    if arm not in fn_map:
+        return False, True, time.perf_counter() - t0
+    ok = False
+    try:
+        ok = bool(fn_map[arm]() if arm == "simplify" else fn_map[arm]())
+    except Exception:
+        ok = False
+    invalid = False
+    if ok and validate_individual(ind, cfg):
+        ind.mutations.append(arm)
+        if arm != "simplify":
+            ind.nodes = []
+        prune_dictionary(ind)
+    else:
+        if ok:
+            invalid = True
+        ind.tree = snapshot_tree
+        ind.dicts = snapshot_dicts
+        ind.nodes = snapshot_nodes
+        ok = False
+    return ok, invalid, time.perf_counter() - t0
+
+
+def mutate_individual_policy(ind: Individual, rng: np.random.Generator, samples: np.ndarray,
+                             cfg: TrainConfig, bandit: MutationBandit, context: List[float],
+                             strength: float = 1.0) -> Dict[str, Any]:
+    """Mutate using fixed legacy probabilities or an adaptive bandit policy."""
+    policy = str(getattr(cfg, "mutation_policy", "fixed"))
+    before_names = len(ind.mutations)
+    t0 = time.perf_counter()
+    if policy == "fixed":
+        mutate_individual(ind, rng, samples, cfg, strength)
+        names = ind.mutations[before_names:]
+        return {"arm": str(names[-1]) if names else "", "selected_arm": "fixed",
+                "changed": bool(names), "invalid": not bool(names),
+                "elapsed": time.perf_counter() - t0, "context": context,
+                "attempted_arms": names}
+    arm = bandit.select(context)
+    ok, invalid, elapsed = apply_mutation_arm(ind, rng, samples, cfg, arm, strength)
+    return {"arm": arm, "selected_arm": arm, "changed": bool(ok), "invalid": bool(invalid),
+            "elapsed": elapsed, "context": list(context), "attempted_arms": [arm]}
+
+
 # ---------------------------------------------------------------------------
 # Adaptive error-driven spatial refinement
 # ---------------------------------------------------------------------------
@@ -1158,19 +1529,35 @@ def _poly_corner_max(c: np.ndarray) -> float:
 
 
 def fit_node_correction(points: np.ndarray, targets: np.ndarray, center: np.ndarray, half: float,
-                        terms: int = 2, ridge: float = 1e-4):
+                        terms: int = 2, ridge: float = 1e-4,
+                        weights: Optional[np.ndarray] = None):
+    """Bounded weighted quadratic/linear/constant residual fit inside a child cell.
+
+    ``weights`` carries the balanced solid-volume/surface importance.  Without explicit
+    weights this reduces to the legacy unweighted least-squares behavior.
+    """
     if len(points) < 6:
         return np.zeros(10), float(np.max(np.abs(targets))) if len(targets) else 1e9, float(np.sqrt(np.mean(targets**2))) if len(targets) else 1e9
     B, u = _poly_basis(points, center, half)
     y = targets / max(half, 1e-8)
+    if weights is None:
+        w = np.ones(len(points), dtype=np.float64)
+    else:
+        w = np.nan_to_num(np.asarray(weights, dtype=np.float64), nan=0.0, posinf=1e6, neginf=0.0)
+        w = np.maximum(w, 0.0)
+    if float(np.sum(w)) <= 1e-12:
+        w = np.ones(len(points), dtype=np.float64)
+    w = w / max(float(np.mean(w)), 1e-9)
+    sw = np.sqrt(np.maximum(w, 1e-12))
     tscale = max(float(np.max(np.abs(targets))), 1e-4)
     allowed_delta = max(tscale * 3.0, half * 0.5, 0.02)
     def solve_n(cols: int, lam: float):
         Bc = B[:, :cols]
-        A = Bc.T @ Bc + lam * max(1.0, float(len(points))) * np.eye(cols)
-        b = Bc.T @ y
+        Bw = Bc * sw[:, None]
+        A = Bw.T @ Bw + lam * max(1.0, float(np.sum(w))) * np.eye(cols)
+        b = Bw.T @ (y * sw)
         try: c0 = np.linalg.solve(A, b)
-        except Exception: c0 = np.linalg.lstsq(Bc, y, rcond=None)[0]
+        except Exception: c0 = np.linalg.lstsq(Bw, y * sw, rcond=None)[0]
         out = np.zeros(10, dtype=np.float64)
         out[:cols] = c0
         return out
@@ -1188,13 +1575,14 @@ def fit_node_correction(points: np.ndarray, targets: np.ndarray, center: np.ndar
         c_q = c_q * (allowed_delta * 1.5 / max(_poly_corner_max(c_q) * half, 1e-9))
     pred = half * (B @ c_q)
     err = pred - targets
-    # If correction makes the training error worse than a zero correction, fall back to zero.
+    # If correction makes the (weighted) training error worse than a zero correction, fall back to zero.
     zero_err = float(np.max(np.abs(targets))) if len(targets) else 0.0
     if float(np.max(np.abs(err))) > zero_err * 1.05 + 1e-5:
         c_q = np.zeros(10, dtype=np.float64)
         pred = np.zeros_like(targets)
         err = pred - targets
-    return c_q, float(np.max(np.abs(err))), float(np.sqrt(np.mean(err * err)))
+    wrms = float(np.sqrt(np.sum(w * err * err) / max(float(np.sum(w)), 1e-9)))
+    return c_q, float(np.max(np.abs(err))), wrms
 
 
 def _node_absolute_field(ind: Individual, node_idx: int, pts: np.ndarray, terms: int = 2):
@@ -1216,29 +1604,37 @@ def _node_absolute_field(ind: Individual, node_idx: int, pts: np.ndarray, terms:
 
 
 def _local_probe_design(center: np.ndarray, half: float) -> np.ndarray:
-    """15-point quadratic design (center, 8 corners, 6 face centres) inside a child cell."""
-    s = float(half) * 0.72
-    offs = [np.zeros(3)]
-    for sx in (-1.0, 1.0):
-        for sy in (-1.0, 1.0):
-            for sz in (-1.0, 1.0):
-                offs.append(np.array([sx * s, sy * s, sz * s]))
-    for ax in range(3):
-        for sg in (-1.0, 1.0):
-            o = np.zeros(3); o[ax] = sg * s
-            offs.append(o)
-    return np.asarray(center, dtype=np.float64)[None, :] + np.asarray(offs, dtype=np.float64)
+    """27-point quadratic design inside a child cell.
+
+    Order is center, 8 corners, 6 face centres, 12 edge centres so smaller budget subsets
+    (first 9/15 points) still cover the cell volume and all sign regions uniformly.
+    """
+    s = float(half) * 0.78
+    signs = [(0.0, 0.0, 0.0)]
+    signs += [(sx, sy, sz) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)]
+    signs += [(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 1.0, 0.0),
+              (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, -1.0)]
+    signs += [(sx, sy, 0.0) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+    signs += [(sx, 0.0, sz) for sx in (-1.0, 1.0) for sz in (-1.0, 1.0)]
+    signs += [(0.0, sy, sz) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)]
+    return np.asarray(center, dtype=np.float64)[None, :] + s * np.asarray(signs, dtype=np.float64)
 
 
 def refine_individual_spatial(ind: Individual, dataset: dict, cfg: TrainConfig, ref_eval: Optional[ReferenceEvaluator] = None,
                               rng: Optional[np.random.Generator] = None, max_new_nodes: int = 8,
                               target_error: Optional[float] = None, force_min_depth: int = 0):
-    """Adaptive error-driven octree refinement with local quadratic corrections.
+    """Adaptive error-driven octree refinement with solid+surface local corrections.
 
-    Each split adds 8 octants. Corrections are fit relative to the parent's absolute field using
-    a deterministic local probe design evaluated with the exact reference evaluator (when available)
-    plus any dataset samples inside the child cell. Probes are cached and bounded by the evaluator's
-    adaptive probe budget.
+    Each split adds 8 octants. Corrections are fit relative to the parent's absolute field
+    over the full signed-distance volume using:
+      * balanced interior/exterior dataset samples (solid volume supervision),
+      * exact 27-point local probes (or 15/9 under a tight query budget) covering both
+        signs throughout the child cell,
+      * dense zero-level surface samples whose combined per-cell weight is explicitly capped
+        relative to the local dataset/probe weight so surface constraints can never swamp
+        the solid-volume fit.
+    Candidate corrections are reweighted on any sign-violating confident samples and rejected
+    if they increase occupancy sign errors or regress the local error.
     """
     if not cfg.enable_refinement or cfg.max_depth <= 0 or cfg.max_nodes <= len(ind.nodes):
         return 0
@@ -1246,29 +1642,36 @@ def refine_individual_spatial(ind: Individual, dataset: dict, cfg: TrainConfig, 
         ind.root_node(cfg.root_half)
     rng = rng or np.random.default_rng(cfg.seed)
     target = float(target_error if target_error is not None else cfg.error_target)
-    pos = np.asarray(dataset["pos"], dtype=np.float64)
-    ref = np.asarray(dataset["ref"], dtype=np.float64)
-    # Dense exact zero-level surface samples are cheap to draw directly from the mesh triangles
-    # (SDF = 0 on the surface) and prevent localized errors between volumetric probes from being
-    # missed. They also act as exact surface-projection constraints during local polynomial fitting.
-    dense_pos = None
+    base_pos = np.asarray(dataset["pos"], dtype=np.float64)
+    base_ref = np.asarray(dataset["ref"], dtype=np.float64)
+    ds_weight = np.asarray(dataset.get("weight", np.ones(len(base_ref))), dtype=np.float64)
+    ds_weight = np.maximum(ds_weight, 1e-6)
+    pos = base_pos
+    ref = base_ref
+    is_dense = np.zeros(len(pos), dtype=bool)
+    # Dense exact zero-level surface samples are cheap to draw directly from mesh triangles and
+    # prevent localized zero-set errors between volumetric probes from being missed.  Their
+    # weights are assigned per child cell below (capped against local solid/probe mass).
     if ref_eval is not None and getattr(ref_eval, "bvh", None) is not None:
         try:
-            n_dense = int(min(24000, max(4000, int(cfg.samples) * 12)))
+            n_dense = int(min(8000, max(1200, int(cfg.samples) * 4)))
             srng = np.random.default_rng(int(cfg.seed) + 5551)
             sp, _, _ = ref_eval.bvh.sample_surface(n_dense, srng)
             dense_pos = np.asarray(sp, dtype=np.float64)
-            pos = np.concatenate([pos, dense_pos], axis=0)
-            ref = np.concatenate([ref, np.zeros(len(dense_pos), dtype=np.float64)], axis=0)
+            pos = np.concatenate([base_pos, dense_pos], axis=0)
+            ref = np.concatenate([base_ref, np.zeros(len(dense_pos), dtype=np.float64)], axis=0)
+            is_dense = np.arange(len(pos)) >= len(base_pos)
         except Exception:
-            dense_pos = None
-    # Initialize root empirical statistics.
+            pos = base_pos; ref = base_ref; is_dense = np.zeros(len(pos), dtype=bool)
+    n_base = int(len(base_pos))
     root_pred = ind.tree.eval(pos, ind.dicts, np.zeros(3), cfg.root_half, 2)
     ind.nodes[0].empirical_error = float(np.max(np.abs(root_pred - ref)))
     ind.nodes[0].rms_error = float(np.sqrt(np.mean((root_pred - ref) ** 2)))
     ind.nodes[0].near_surface = bool(np.any(np.abs(ref) < cfg.root_half * 0.18))
     added = 0
     max_new_nodes = max(8, int(max_new_nodes))
+    sign_eps = max(0.004, 0.015 * float(cfg.root_half))
+    vol_thr = max(0.03, 0.06 * float(cfg.root_half))
     while added + 8 <= max_new_nodes and len(ind.nodes) + 8 <= cfg.max_nodes:
         best_idx = -1; best_err = target; best_priority = -1.0; cell_mask = None
         for ni, nd in enumerate(ind.nodes):
@@ -1277,18 +1680,22 @@ def refine_individual_spatial(ind: Individual, dataset: dict, cfg: TrainConfig, 
             half = max(nd.half, 1e-8)
             mask = np.all(np.abs(pos - nd.center) <= half * 1.0001, axis=1)
             n_pts = int(np.count_nonzero(mask))
-            data_err = 0.0
+            data_err = 0.0; vol_err = 0.0
             if n_pts >= 4:
                 pred = _node_absolute_field(ind, ni, pos[mask], 2)
-                data_err = float(np.max(np.abs(pred - ref[mask])))
+                e_local = np.abs(pred - ref[mask])
+                data_err = float(np.max(e_local))
+                confident_local = np.abs(ref[mask]) > vol_thr
+                vol_err = float(np.max(e_local[confident_local])) if np.any(confident_local) else 0.0
             stored_err = float(nd.empirical_error) if nd.empirical_error > 0 else 0.0
             err = max(data_err, stored_err)
             if err <= target:
                 continue
-            # Prioritize near-surface cells and cells with larger absolute error; far field still
-            # refines when its residual exceeds the target.
+            # Prioritize near-surface cells only mildly; large solid-volume/sign errors in
+            # interior or far-exterior cells must be refined as well.
             near = bool(np.any(np.abs(ref[mask]) < cfg.root_half * 0.16)) if n_pts > 0 else bool(nd.near_surface)
-            priority = err * (1.35 if near else 1.0) * (1.0 + 0.04 * math.log1p(n_pts))
+            priority = max(err, vol_err) * (1.10 if near else 1.0) * (1.0 + 0.04 * math.log1p(n_pts))
+            priority *= (1.0 + 0.25 * (vol_err / max(err, 1e-9))) if err > 1e-9 else 1.0
             if priority > best_priority:
                 best_priority = priority; best_idx = ni; best_err = err; cell_mask = mask
         if best_idx < 0:
@@ -1311,34 +1718,137 @@ def refine_individual_spatial(ind: Individual, dataset: dict, cfg: TrainConfig, 
             ch_center = parent.center + sgn * parent.half * 0.5
             cmask = np.all(np.abs(pos - ch_center) <= ch_half * 1.0001, axis=1)
             child_specs.append((ch_center, cmask))
-            if ref_eval is not None and ch_half > 1e-4:
+            if ch_half > 1e-4:
                 designs.append(_local_probe_design(ch_center, ch_half))
+        per_child = 0
+        if designs and ref_eval is not None and ch_half > 1e-4:
+            rem = ref_eval.remaining()
+            if rem >= 8 * 27:
+                per_child = 27
+            elif rem >= 8 * 15:
+                per_child = 15
+            elif rem >= 8 * 9:
+                per_child = 9
         probe_vals = None
-        if designs:
-            all_probes = np.concatenate(designs, axis=0)
-            probe_vals = ref_eval(all_probes)
+        if per_child > 0 and designs:
+            all_probes = np.concatenate([d[:per_child] for d in designs], axis=0)
+            probe_vals = np.asarray(ref_eval(all_probes), dtype=np.float64)
+        probe_weight_base = max(1.0, float(np.mean(ds_weight)) * 1.25)
         for octv, (ch_center, cmask) in enumerate(child_specs):
-            pts = pos[cmask].copy(); tgt_ref = ref[cmask].copy()
+            parts_pts = []; parts_tgt = []; parts_w = []
+            ds_local = cmask & ~is_dense
+            w_ds_local = 0.0
+            if np.any(ds_local):
+                idx_base = np.where(ds_local)[0]
+                # ds_local only selects base dataset points (all dense indices are >= n_base).
+                w_ds_local = float(np.sum(ds_weight[idx_base]))
+                parts_pts.append(pos[idx_base].copy())
+                parts_tgt.append(ref[idx_base].copy())
+                parts_w.append(ds_weight[idx_base].copy())
             probe_count = 0
-            if probe_vals is not None and ch_half > 1e-4:
-                sl = slice(octv * 15, (octv + 1) * 15)
-                pp = designs[octv] if octv < len(designs) else np.zeros((0, 3))
-                rv = probe_vals[sl] if len(probe_vals) >= (octv + 1) * 15 else np.array([])
-                if len(rv) == 15:
+            if probe_vals is not None and per_child > 0 and ch_half > 1e-4:
+                start = octv * per_child
+                rv = probe_vals[start:start + per_child] if len(probe_vals) >= start + per_child else np.array([])
+                pp = designs[octv][:per_child] if octv < len(designs) else np.zeros((0, 3))
+                if len(rv) == per_child:
                     good = np.isfinite(rv)
                     probe_count = int(np.count_nonzero(good))
                     if probe_count > 0:
-                        pts = np.concatenate([pts, pp[good]], axis=0)
-                        tgt_ref = np.concatenate([tgt_ref, rv[good]], axis=0)
+                        parts_pts.append(pp[good].copy())
+                        parts_tgt.append(rv[good].copy())
+                        parts_w.append(np.full(probe_count, probe_weight_base, dtype=np.float64))
+            dense_local = cmask & is_dense
+            if np.any(dense_local):
+                n_d = int(np.count_nonzero(dense_local))
+                w_probe_local = float(probe_count * probe_weight_base) if probe_count > 0 else 0.0
+                dense_budget = 0.30 * w_ds_local + 0.25 * w_probe_local
+                if dense_budget > 1e-9:
+                    parts_pts.append(pos[dense_local].copy())
+                    parts_tgt.append(ref[dense_local].copy())
+                    parts_w.append(np.full(n_d, dense_budget / max(n_d, 1), dtype=np.float64))
+            if parts_pts:
+                pts = np.concatenate(parts_pts, axis=0)
+                tgt_ref = np.concatenate(parts_tgt, axis=0)
+                fit_w = np.concatenate(parts_w, axis=0)
+            else:
+                pts = np.zeros((0, 3), dtype=np.float64)
+                tgt_ref = np.zeros(0, dtype=np.float64)
+                fit_w = np.zeros(0, dtype=np.float64)
             near_surface = bool(np.any(np.abs(tgt_ref) < max(ch_half * 0.65, 0.015))) if len(tgt_ref) else bool(parent.near_surface)
-            if len(pts) >= 10:
+            if len(pts) >= 6:
                 parent_field = _node_absolute_field(ind, pi, pts, 2)
                 delta = tgt_ref - parent_field
-                coeffs, _, _ = fit_node_correction(pts, delta, ch_center, ch_half, terms=2, ridge=1e-3)
+                zero_max = float(np.max(np.abs(delta))) if len(delta) else 1e9
+                zero_rmse = float(np.sqrt(np.mean(delta ** 2))) if len(delta) else 1e9
+                u = (pts - ch_center) / max(ch_half, 1e-8)
+                confident = np.abs(tgt_ref) > sign_eps
+                def pred_abs(c):
+                    return parent_field + ch_half * poly_eval_np(c, u, 2)
+                def wrong_count(pv):
+                    if not np.any(confident):
+                        return 0
+                    return int(np.count_nonzero((pv[confident] <= 0.0) != (tgt_ref[confident] < 0.0)))
+                before_wrong = wrong_count(parent_field)
+                coeffs, _, _ = fit_node_correction(pts, delta, ch_center, ch_half, terms=2, ridge=1e-3, weights=fit_w)
+                # IRLS w.r.t. solid sign: upweight confident points whose sign is still wrong.
+                for _irls in range(3):
+                    pv = pred_abs(coeffs)
+                    wrong = confident & ((pv <= 0.0) != (tgt_ref < 0.0))
+                    if not np.any(wrong):
+                        break
+                    w_new = fit_w.copy()
+                    floor_w = 0.05 * max(float(np.mean(fit_w)), 1e-6)
+                    w_new[wrong] = np.minimum(w_new[wrong] * 4.0 + floor_w, 500.0)
+                    c_new, _, _ = fit_node_correction(pts, delta, ch_center, ch_half, terms=2, ridge=1e-3, weights=w_new)
+                    pv_new = pred_abs(c_new)
+                    if wrong_count(pv_new) < wrong_count(pv):
+                        coeffs, fit_w = c_new, w_new
+                    else:
+                        break
+                # Homogeneous-sign guard: if every confident sample in the cell has the same
+                # sign and is well separated from zero, forbid phantom sign islands inside the
+                # polynomial on a full 27-point cell stencil (catches extrapolated negative dips
+                # in far-exterior cells and positive holes inside far-interior cells).
+                vals_c = tgt_ref[confident] if np.any(confident) else np.zeros(0)
+                all_pos = bool(len(vals_c) >= 4 and np.all(vals_c > 0.0))
+                all_neg = bool(len(vals_c) >= 4 and np.all(vals_c < 0.0))
+                grid_pts = _local_probe_design(ch_center, ch_half)
+                grid_parent = _node_absolute_field(ind, pi, grid_pts, 2)
+                u_grid = (grid_pts - ch_center) / max(ch_half, 1e-8)
+                if (all_pos or all_neg) and float(np.min(np.abs(vals_c))) >= 0.12 * ch_half:
+                    for _guard in range(2):
+                        pv_grid = grid_parent + ch_half * poly_eval_np(coeffs, u_grid, 2)
+                        bad_grid = (pv_grid <= 0.0) if all_pos else (pv_grid >= 0.0)
+                        if not np.any(bad_grid):
+                            break
+                        margin_val = max(0.002, 0.03 * ch_half)
+                        pseudo_tgt = np.full(int(np.count_nonzero(bad_grid)), margin_val if all_pos else -margin_val)
+                        pts_aug = np.concatenate([pts, grid_pts[bad_grid]], axis=0)
+                        tgt_aug = np.concatenate([tgt_ref, pseudo_tgt], axis=0)
+                        w_aug = np.concatenate([fit_w, np.full(len(pseudo_tgt), max(2.0 * float(np.mean(fit_w)), 1.0))])
+                        parent_aug = _node_absolute_field(ind, pi, pts_aug, 2)
+                        delta_aug = tgt_aug - parent_aug
+                        c_new, _, _ = fit_node_correction(pts_aug, delta_aug, ch_center, ch_half, terms=2, ridge=1e-3, weights=w_aug)
+                        if wrong_count(pred_abs(c_new)) <= wrong_count(pred_abs(coeffs)):
+                            coeffs = c_new
+                        else:
+                            break
+                pred_after = pred_abs(coeffs)
+                e_after = np.abs(pred_after - tgt_ref)
+                maxe = float(np.max(e_after)) if len(e_after) else zero_max
+                rmse = float(np.sqrt(np.mean(e_after ** 2))) if len(e_after) else zero_rmse
+                after_wrong = wrong_count(pred_after)
+                bad_fit = (not np.all(np.isfinite(coeffs))) or (after_wrong > before_wrong)
+                if not bad_fit and maxe > zero_max * 1.05 + 1e-4 and after_wrong >= before_wrong:
+                    bad_fit = True
+                if not bad_fit and after_wrong == before_wrong and rmse > zero_rmse * 1.02 + 1e-5:
+                    bad_fit = True
+                if bad_fit:
+                    coeffs = np.zeros(10, dtype=np.float64)
+                    e_after = np.abs(parent_field - tgt_ref)
+                    maxe = float(np.max(e_after)) if len(e_after) else zero_max
+                    rmse = float(np.sqrt(np.mean(e_after ** 2))) if len(e_after) else zero_rmse
                 tree = ExprTree(PolyNode(coeffs))
-                fd_vals = ch_half * poly_eval_np(coeffs, (pts - ch_center) / max(ch_half, 1e-8), 2)
-                e_after = np.abs((parent_field + fd_vals) - tgt_ref)
-                maxe = float(np.max(e_after)); rmse = float(np.sqrt(np.mean(e_after ** 2)))
             else:
                 coeffs = np.zeros(10); tree = ExprTree(PolyNode(coeffs))
                 # With no local samples the child inherits parent error rather than pretending accuracy.
@@ -1371,12 +1881,90 @@ def _log(cfg: TrainConfig, msg: str):
         cfg.log_callback(msg)
 
 
-def _prepare_individual(ind: Individual, dataset: dict, cfg: TrainConfig) -> Individual:
+def _prepare_individual(ind: Individual, dataset: dict, cfg: TrainConfig,
+                        evaluator: Optional[MultiFidelityEvaluator] = None,
+                        force_full: bool = False) -> Individual:
+    """Evaluate a candidate with corrected normal, quantization, size, LOD and topology metrics."""
+    preserve = {k: v for k, v in ind.metrics.items() if k in (
+        "candidate_count", "population_size", "generations_completed", "training_time_sec",
+        "neural_guidance_delta", "error_map_max", "parameter_optimization", "mutation_arm",
+        "mutation_reward")}
+    if evaluator is not None and str(getattr(cfg, "evaluation_strategy", "single")) == "multi-fidelity" and not force_full:
+        res = evaluator.evaluate(ind, compute_normal=True,
+                                 topology=bool(getattr(cfg, "topology_loss", False)),
+                                 lods=bool(getattr(cfg, "optimize_lods", False)),
+                                 force_stage=3 if force_full else None)
+        ind.metrics = {**preserve, **res["metrics"], "model_paths": []}
+        ind.metrics["quant_bits"] = int(cfg.quant_bits)
+        ind.objectives_raw = np.asarray(res["objectives_raw"], dtype=np.float64)
+        ind.objectives = np.asarray(res["objectives"], dtype=np.float64)
+        ind.scalar_fitness = weighted_fitness(ind, cfg)
+        return ind
     model = ind.to_model(cfg)
-    metrics = evaluate_metrics(model, dataset, terms=2, compute_normal=False)
-    stats = model_stats(model)
+    eval_model = quantized_copy(model, int(cfg.quant_bits)) if bool(getattr(cfg, "quantization_aware", True)) else model
+    metrics = evaluate_metrics(eval_model, dataset, terms=2, compute_normal=True)
+    if bool(getattr(cfg, "quantization_aware", True)):
+        raw_sub = evaluate_metrics(model, subset_dataset(dataset, min(1.0, max(0.15, 48.0 / max(1, len(dataset["pos"])))),
+                                                         int(getattr(cfg, "seed", 42)) + 4101),
+                                   terms=2, compute_normal=False)
+        metrics["sdf_rms_unquantized"] = float(raw_sub["sdf_rms"])
+        metrics["quantization_sdf_error"] = float(abs(metrics["sdf_rms"] - raw_sub["sdf_rms"]))
+    else:
+        metrics["quantization_sdf_error"] = 0.0
+        metrics["sdf_rms_unquantized"] = float(metrics["sdf_rms"])
+    stats = model_stats(eval_model)
+    # Exact compiled serialized bytes from the evaluated quantized model.
+    try:
+        exact = exact_model_sizes(eval_model)
+        stats.update({"serialized_bytes": int(exact["min_nevs_bytes"]),
+                      "memory_bytes": int(exact["memory_bytes"]),
+                      "fldd_bytes": int(exact["fldd_bytes"]), "fldd_words": int(exact["fldd_words"]),
+                      "core_bytes": int(exact["core_bytes"]), "flld_valid": bool(exact["flld_valid"]),
+                      "flld_error": str(exact["flld_error"])})
+    except Exception:
+        pass
+    # Gradient/Lipschitz empirical diagnostics on a subset (finite differences).
+    metrics.update({"lipschitz_empirical": float(stats.get("lip", 1.0)),
+                    "gradient_mag_dev": 0.0})
+    try:
+        pos_s = np.asarray(dataset["pos"][:min(48, len(dataset["pos"]))], dtype=np.float64)
+        h = 2e-3; stubs = []
+        for ax in range(3):
+            dp = np.zeros(3); dp[ax] = h
+            stubs.append(pos_s + dp); stubs.append(pos_s - dp)
+        bvals = np.asarray(eval_model.evaluate(np.concatenate(stubs, axis=0), terms=2), dtype=np.float64)
+        ns = len(pos_s)
+        gmag = [(bvals[(2 * ax) * ns:(2 * ax + 1) * ns] - bvals[(2 * ax + 1) * ns:(2 * ax + 2) * ns]) / (2 * h)
+                for ax in range(3)]
+        gnorm = np.sqrt(sum(g * g for g in gmag))
+        metrics["gradient_mag_dev"] = float(np.mean(np.abs(gnorm - 1.0))) if len(gnorm) else 0.0
+        metrics["lipschitz_empirical"] = float(max(stats.get("lip", 1.0), float(np.max(gnorm)) if len(gnorm) else 1.0))
+    except Exception:
+        pass
+    if bool(getattr(cfg, "optimize_lods", False)):
+        try:
+            lod_info = evaluate_lods(eval_model, dataset, int(cfg.max_lods),
+                                     weights=getattr(cfg, "lod_weights", None),
+                                     compute_normal=False)
+            metrics["lod_metrics"] = lod_info["lods"]
+            metrics["lod_weighted_error"] = float(lod_info["weighted_error"])
+            metrics["lod_transition_rms"] = float(lod_info["transition_rms"])
+            metrics["lod_bytes"] = lod_info["bytes_per_lod"]
+        except Exception as exc:
+            metrics["lod_error"] = str(exc)
+    if bool(getattr(cfg, "topology_loss", False)):
+        try:
+            topo = topology_diagnostics(eval_model, dataset,
+                                        root_half=float(cfg.root_half),
+                                        grid_res=int(getattr(cfg, "topology_grid_res", 12)))
+            metrics.update({f"topology_{k}": v for k, v in topo.items() if k != "certified"})
+            metrics["topology_discrepancy"] = float(topo.get("topology_discrepancy", 0.0))
+            metrics["topology_proxy"] = float(metrics["topology_discrepancy"])
+        except Exception as exc:
+            metrics["topology_error"] = str(exc)
     raw, norm = compute_objectives(metrics, stats, cfg)
-    ind.metrics = {**metrics, **stats, "model_paths": []}
+    ind.metrics = {**preserve, **metrics, **stats, "model_paths": [],
+                   "quant_bits": int(cfg.quant_bits)}
     ind.objectives_raw = raw; ind.objectives = norm
     ind.scalar_fitness = weighted_fitness(ind, cfg)
     return ind
@@ -1429,7 +2017,7 @@ def select_pareto_solutions(pop: List[Individual], cfg: TrainConfig) -> dict:
     """Return named selectable solutions from the population/Pareto archive."""
     if not pop: return {}
     out = {}
-    def key_acc(ind): return ind.metrics.get("sdf_rms", 1e9) + 0.35 * ind.metrics.get("surface_max", 0.0) + 0.005 * ind.metrics.get("normal_mean_deg", 0.0)
+    def key_acc(ind): return solid_accuracy_score(ind.metrics, float(getattr(cfg, "root_half", 0.62)))
     def key_size(ind): return ind.metrics.get("serialized_bytes", 1e18)
     def key_mem(ind): return ind.metrics.get("memory_bytes", 1e18)
     def key_cost(ind): return ind.metrics.get("gpu_eval_cost", 1e18)
@@ -1443,8 +2031,13 @@ def select_pareto_solutions(pop: List[Individual], cfg: TrainConfig) -> dict:
     out["maximum_compression"] = best_size
     out["minimum_gpu_cost"] = best_cost
     out["minimum_memory"] = best_mem
-    # Custom budget: smallest among those meeting error target, else most accurate.
-    budget_candidates = [i for i in pop if i.metrics.get("sdf_rms", 1e9) <= cfg.error_target]
+    # Custom budget: smallest among those meeting error target and solid sign/volume
+    # consistency constraints, else the most accurate solid-consistent candidate.
+    solid_limit = max(0.03, 2.5 * float(getattr(cfg, "error_target", 0.01)))
+    budget_candidates = [i for i in pop
+                         if i.metrics.get("sdf_rms", 1e9) <= cfg.error_target
+                         and i.metrics.get("sign_mismatch_rate", 0.0) <= 0.03
+                         and i.metrics.get("volume_rms", i.metrics.get("sdf_rms", 1e9)) <= solid_limit]
     out["custom_budget"] = min(budget_candidates, key=key_size) if budget_candidates else best_acc
     return out
 
@@ -1483,7 +2076,7 @@ def save_individual_artifacts(ind: Individual, out_dir: str, name: str, cfg: Tra
     return nevs, jsonp
 
 
-def train(cfg: TrainConfig):
+def _train_legacy(cfg: TrainConfig):
     tStart = time.time()
     rng = np.random.default_rng(int(cfg.seed))
     mesh = None; bvh = None; dataset = None; val_dataset = None
@@ -1574,13 +2167,16 @@ def train(cfg: TrainConfig):
             except Exception as exc:
                 neural_info["ablation_error"] = str(exc)
         pool_trees = list(neural_trees) + list(random_trees)
-        # Add mutated variants up to population size.
+        # Bootstrap candidates contain trees only; disable dictionary-reference mutations
+        # here so a DictRefNode can never be separated from its required template pool.
+        pool_cfg = copy.copy(cfg)
+        pool_cfg.enable_dictionary_mutations = False
         while len(pool_trees) < cfg.population:
             if pool_trees and rng.random() < 0.75:
                 base = pool_trees[int(rng.integers(0, len(pool_trees)))].copy()
                 ind_tmp = Individual(tree=base)
-                mutate_individual(ind_tmp, rng, surf_samples, cfg, 1.0)
-                if validate_individual(ind_tmp, cfg):
+                mutate_individual(ind_tmp, rng, surf_samples, pool_cfg, 1.0)
+                if validate_individual(ind_tmp, pool_cfg) and not ind_tmp.dicts:
                     pool_trees.append(ind_tmp.tree.copy())
                 else:
                     pool_trees.append(build_random_proposals(rng, surf_samples, 1)[0])
@@ -1682,7 +2278,7 @@ def train(cfg: TrainConfig):
         _prepare_individual(ind, dataset, cfg)
     # Refine the strongest accuracy candidate with the full exact-reference probe budget.
     # Residuals are always fitted to the current root so structural and adaptive stages stay coherent.
-    acc_sorted = sorted(pop, key=lambda i: (i.metrics.get("sdf_rms", 1e9) + 0.35 * i.metrics.get("surface_max", 1e9),
+    acc_sorted = sorted(pop, key=lambda i: (solid_accuracy_score(i.metrics, cfg.root_half),
                                            i.metrics.get("serialized_bytes", 1e9)))
     refine_targets = [acc_sorted[0]] if acc_sorted else []
     if cfg.enable_refinement and cfg.adaptive_probe_budget > 0 and refine_targets:
@@ -1712,6 +2308,9 @@ def train(cfg: TrainConfig):
                 ind.metrics["validation_sdf_rms"] = vm["sdf_rms"]
                 ind.metrics["validation_surface_max"] = vm["surface_max"]
                 ind.metrics["validation_normal_deg"] = vm["normal_mean_deg"]
+                ind.metrics["validation_volume_rms"] = vm.get("volume_rms", vm["sdf_rms"])
+                ind.metrics["validation_sign_mismatch_rate"] = vm.get("sign_mismatch_rate", 0.0)
+                ind.metrics["validation_volume_sign_accuracy"] = vm.get("volume_sign_accuracy", 1.0)
             except Exception as exc:
                 validation_cache[cache_key] = {"error": str(exc)}
                 ind.metrics["validation_error"] = str(exc)
@@ -1722,6 +2321,9 @@ def train(cfg: TrainConfig):
                 ind.metrics["validation_sdf_rms"] = vm.get("sdf_rms", 0.0)
                 ind.metrics["validation_surface_max"] = vm.get("surface_max", 0.0)
                 ind.metrics["validation_normal_deg"] = vm.get("normal_mean_deg", 0.0)
+                ind.metrics["validation_volume_rms"] = vm.get("volume_rms", vm.get("sdf_rms", 0.0))
+                ind.metrics["validation_sign_mismatch_rate"] = vm.get("sign_mismatch_rate", 0.0)
+                ind.metrics["validation_volume_sign_accuracy"] = vm.get("volume_sign_accuracy", 1.0)
     # Final metadata for each.
     training_time = time.time() - tStart
     for ind in pop:
@@ -1851,3 +2453,10 @@ def train(cfg: TrainConfig):
             "history": history, "history_pareto": pareto_meta, "dataset": dataset, "validation": val_dataset,
             "neural_info": neural_info, "neural_guidance_delta": neural_guidance_delta,
             "exported_files": exported_files, "files": {"model_nevs": main_nevs, "model_json": main_json}}
+
+
+
+def train(cfg: TrainConfig):
+    """Hybrid evolutionary training driver (defaults preserve the NSGA-II baseline)."""
+    from .advanced.driver import run_training
+    return run_training(cfg)

@@ -79,6 +79,7 @@ def main() -> None:
         "lod_progression.png": ("lod_progression.webp", 1400, 84),
         "lod_montage.png": ("lod_montage.webp", 1400, 82),
         "lod_single_montage.png": ("lod_single_montage.webp", 1400, 82),
+        "advanced_benchmark_summary.png": ("advanced_benchmark_summary.webp", 1500, 84),
     }
     for src_name, (dst_name, max_width, quality) in figure_specs.items():
         save_webp(FIGURES / src_name, OUT / "figures" / dst_name, max_width=max_width, quality=quality)

@@ -28,7 +28,7 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `adaptive` | Multi-codec hierarchical SDF: per-region candidate fitting over analytical, hybrid, parent-predicted recursive, predictive, block transform, BC4 texture, lifting wavelet, shared symbol dictionary, tensor train and direct fallback; Pareto frontiers, complete disk/runtime/eval/boundary cost accounting, shared dictionary pruning/cost sharing, global bottom-up hierarchy DP with conservative target constraints, Lipschitz+covering bounds and smooth mixed-codec blending | up to 8 | adaptive descriptors (16 words/node) + shared dictionary + per-node compact payloads; deterministic mixed runtime payloads/caches | Recursive/adaptive SDFs; rate–distortion optimization; symbol dictionaries; low-rank/tensor approximation |
 | `analytical` | Shared primitive dictionary + postfix CSG expression graph (10 primitives, 19 ops), no residuals | 1 | 2.5 KB core (1.4 KB expression) | Ricci 1973; constructive solid geometry |
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
-| `neural_evolutionary` | Standalone neural-guided evolutionary trainer (NumPy/PyTorch, exact triangle-BVH SDF dataset, neural proposal field, NSGA-II, primitive shape dictionary, adaptive exact-probe/surface-constrained refinement, Pareto/LOD exports) producing a hierarchical analytical expression tree evaluated by FLDD type 14 on the GPU with no runtime neural inference | 6 (cutoffs 0–5 at depth 5) | 471.6 KB core (229.9 KB FLDD type-14 descriptors/instructions/params + 240.7 KB octree/bounds); 2,801 nodes, 2,803 instructions, 2 root primitives + 2,800 local quadratic residuals | Neural-guided evolutionary program synthesis; analytical SDF primitives/CSG; NSGA-II Pareto optimization |
+| `neural_evolutionary` | Standalone neural-guided hybrid evolutionary trainer (NumPy/PyTorch, exact triangle-BVH dataset with curvature/thin/cavity sampling, neural proposal field + classifier guidance, selectable NSGA-II/NSGA-III/MOEA-D, CMA-ES/DE/Adam/L-BFGS continuous refinement, UCB1/Thompson/contextual mutation, MAP-Elites/novelty/islands/historical Pareto archives, SIREN/hash-MLP/ensemble, active learning/multi-fidelity/LOD/topology-aware quantization-aware fitness, compression-aware simplification, adaptive exact-probe refinement, Pareto/LOD exports) producing a hierarchical analytical expression tree evaluated by FLDD type 14 on the GPU with no runtime neural inference | 6 (cutoffs 0–5 at depth 5) | 471.6 KB core (229.9 KB FLDD type-14 descriptors/instructions/params + 240.7 KB octree/bounds); 2,801 nodes, 2,803 instructions, 2 root primitives + 2,800 local quadratic residuals | Neural-guided evolutionary program synthesis; analytical SDF primitives/CSG; multi-objective/quality-diversity optimization |
 
 All algorithms produce the same versioned `.sdfc` asset format (format v1.6 adds FLDD evaluator type 14 neural-evolutionary payloads and optional neural metadata while remaining backward compatible with v1.1–v1.5, preserving optional `CDEC` metadata and evaluator types 8–13 from v1.5) and share one GPU runtime evaluator, validation pipeline and interactive editor. The codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.6 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), 719.5/1027.9 KB (adaptive) and 229.9/229.9 KB (neural_evolutionary, plus 240.7 KB octree/bounds); the adaptive run selected hybrid (1,581), recursive (288), predictive (4,351) and BC4 texture (237) regions with `bounded_dp`, 6,457 regions (5,650 leaves, 807 subdivided), 59,481 candidates, 44,751 Pareto entries, 109 depth-limited leaves, 0 fallbacks, dictionary 0 entries after pruning, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
 
@@ -406,12 +406,28 @@ Structural/continuous mutations, subtree crossover, dictionary extract/reuse/mer
 exports (`maximum_accuracy`, `balanced`, `maximum_compression`, `minimum_gpu_cost`, `minimum_memory`,
 `custom_budget`), checkpoints, resume/pause/stop and a stdlib HTTP visualization dashboard are included.
 
-Adaptive refinement splits the highest-priority octree leaves and fits regularized ten-coefficient
-local quadratics relative to the accumulated parent field. Each child uses dataset points, a
-deterministic 15-point quadratic design evaluated through exact triangle-BVH probes (cached and bounded
-by `--probe-budget`) and dense exact zero-level surface samples drawn directly from mesh triangles
-(up to 24,000), catching localized errors between volumetric probes. Training and independent
-validation metrics are reported separately. The trainer writes compact `.nevs` binaries (96-byte
+Dataset sampler version 3 uses balanced solid interior/exterior volume sampling and explicit
+stratum weights (35% solid-volume mass), and all neural architectures use a balanced solid SDF +
+near-surface + sign-margin geometry loss rather than surface-only emphasis.
+
+Multi-generation evolution evaluates every offspring before survivor selection, preserves champion
+elites for balanced/accuracy/lowest-error/fewest-primitive/smallest-size trade-offs, adds targeted
+accuracy and parsimony challenger offspring plus always-on semantics-preserving simplification,
+records monotonic per-generation error/parsimony/fitness history with improvement flags, and feeds
+offspring mutation outcomes back to the adaptive mutation learner. `history` includes the final
+selected generation; default runtime is 600 s with 6 generations.
+
+Adaptive refinement splits the highest-priority octree leaves and fits regularized weighted
+ten-coefficient local quadratics relative to the accumulated parent field. Each child uses balanced
+dataset points, a deterministic 27-point quadratic design evaluated through exact triangle-BVH
+probes (prefix 15/9 under tight budgets, cached and bounded by `--probe-budget`) and dense exact
+zero-level surface samples drawn directly from mesh triangles whose combined per-cell weight is
+capped relative to local solid/probe mass. Sign-violating confident samples are upweighted in IRLS
+refits, a homogeneous-sign stencil guard rejects phantom sign islands, and corrections that worsen
+occupancy sign errors or weighted error fall back to inheritance. `evaluate_metrics()` reports
+solid `volume_rms`, interior/exterior RMS and sign-mismatch/volume-sign-accuracy metrics used by
+fitness, Pareto accuracy, custom-budget and multi-fidelity promotion selection. Training and
+independent validation metrics are reported separately. The trainer writes compact `.nevs` binaries (96-byte
 header + JSON metadata + FLDD words + per-node records), JSON models, independent LOD variants
 (`lods/lodX.nevs` with compact summaries), Pareto variants, training summary and checkpoint.
 
@@ -454,10 +470,11 @@ configured geometric, normal and topology guards.
   family probabilities (9), primitive centers/orientations/dimensions. It seeds proposals and
   guides mutations/subdivision; an ablation compares neural vs random proposals. No network is
   exported.
-- **Adaptive mixed sampling:** deterministic nine-category dataset (uniform, surface, near,
-  high-curvature, thin, sharp-edge, high-error feedback, feature/CSG intersection, uncertain
-  topology) plus exact dense surface and near-surface normal-offset constraints, and error-driven
-  exact BVH probes in adaptive refinement.
+- **Adaptive mixed sampling:** deterministic nine-category dataset (balanced interior/exterior
+  uniform volume, surface, near, high-curvature, thin, sharp-edge, high-error feedback,
+  feature/CSG intersection, uncertain topology) with explicit 35% solid-volume weight share, plus
+  weight-capped exact dense surface and near-surface normal-offset constraints, sign-guarded
+  weighted quadratic fits and error-driven exact BVH probes in adaptive refinement.
 - **Structural evolution:** canonicalization, stable structural hashes, primitive/subtree
   remove/replace/merge/fit, CSG/smooth simplification, tree reorganization, primitive-family
   swap, symmetry/repetition folds, composite-dictionary extraction/reuse and parameter polishing.
@@ -471,8 +488,9 @@ configured geometric, normal and topology guards.
   backward-compatibly with kind 1 composite expressions and kind 2 residual polynomial templates,
   plus opcode 10 compact local polynomial template references. Entries are canonicalized,
   duplicated-merged, pruned and accepted only when compiled serialized bytes actually decrease.
-  Residual corrections use hierarchy inheritance, quantization-aware surface/near-surface fits,
-  IRLS max-error polish, inherit-node pruning and template clustering.
+  Residual corrections use hierarchy inheritance, quantization-aware solid+surface weighted fits
+  with capped dense surface mass and sign guards, IRLS max-error polish, inherit-node pruning and
+  template clustering.
 - **Rate–distortion and profiles:** exact serialized core bytes
   `1024 + nodes*(52+6*maxLods) + 4*FLDD_words` enter the objective; hard constraints are enforced
   independently on the validation set. Profiles: `maximum_accuracy`, `high_accuracy`, `balanced`,

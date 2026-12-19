@@ -97,14 +97,17 @@ random-seeded proposals on the same evaluator; no network is exported for runtim
 
 ### 2. Adaptive mixed sampling
 
-`generate_ehsc_dataset` samples nine deterministic categories: uniform volume, surface,
-near-surface, high-curvature, thin-feature, sharp-edge, high-error feedback, CSG/feature
-intersection and uncertain-topology samples. The independent validation dataset uses a distinct
+`generate_ehsc_dataset` samples nine deterministic categories: balanced solid interior/exterior
+volume, surface, near-surface, high-curvature, thin-feature, sharp-edge, high-error feedback,
+CSG/feature intersection and uncertain-topology samples. Importance weights preserve a 35%
+solid-volume mass share alongside surface/near-surface strata. The independent validation dataset uses a distinct
 seed and is never used for candidate fitting. A feedback round selects poorly approximated
 training points from the current base model and queries exact BVH distances for them. During
-adaptive octree refinement, dense free zero-level surface samples plus distributed exact
-near-surface probes (normal offsets on both sides of the zero set, charged to the probe budget)
-are combined with a 27-point local quadratic probe design allocated to high-error surface cells;
+adaptive octree refinement, dense free zero-level surface samples (with their combined weight
+capped against dataset/probe mass) plus distributed exact near-surface probes (normal offsets on
+both sides of the zero set, charged to the probe budget) are combined with a 27-point local
+quadratic probe design allocated to high-error cells; sign-violating confident samples are
+upweighted during fitting and corrections that worsen occupancy sign errors are inherited instead;
 point ownership is updated incrementally so error-map priority scales with sample count rather than
 leaves × samples. Progressive tree checkpoints captured during error-driven splitting expose a
 feasible rate–distortion frontier for the six profiles in addition to explicit octree pruning.
@@ -151,8 +154,8 @@ instructions, parameter pool, references, transforms and GPU indirection cost.
 ### 5. Hierarchical residual compression and rate–distortion pruning
 
 Each non-root node stores a correction relative to the accumulated ancestor field. Children use
-surface/near-surface/dataset/probe samples with quantization-aware weighted quadratic fitting and
-IRLS maximum-error polish; negligible or non-improving corrections become inherit nodes (zero
+balanced solid-volume/dataset/probe/surface samples with quantization-aware weighted quadratic
+fitting, capped dense surface weights, sign guards and IRLS maximum-error polish; negligible or non-improving corrections become inherit nodes (zero
 instructions/parameters). Residual polynomial templates (opcode 10) cluster normalized
 coefficients and reference a kind-2 dictionary entry with compact scale/bias. Profile candidates
 combine progressive adaptive-tree checkpoints (every 16 splits by default) with rate–distortion
