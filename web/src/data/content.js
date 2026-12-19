@@ -448,7 +448,7 @@ export const REPORT_LINKS = [
     title: 'EHSC benchmark',
     file: 'docs/ehsc_benchmark.pdf',
     kind: 'PDF · benchmark report',
-    desc: 'Measured rabbit.obj EHSC profiles (full, high-compression and extreme), C++/GPU validation and timing, baseline comparisons, rate–distortion frontier, symmetric_blob check and remaining limitations.',
+    desc: 'Extended 160,000-probe rabbit.obj EHSC run: maximum-accuracy, balanced, high-compression and extreme profiles, C++/GPU validation, baseline comparisons, rate–distortion frontier, symmetric_blob check and remaining limitations.',
   },
   {
     title: 'Recursive parent-predicted SDF',

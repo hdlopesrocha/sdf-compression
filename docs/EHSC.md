@@ -17,13 +17,14 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc \
     --input rabbit.obj --output-dir models/rabbit_ehsc \
     --profile balanced --population-per-strategy 1 --generations 5 --seed 42 \
     --samples 1400 --validation-samples 800 --epochs 45 --hidden 32 \
-    --max-depth 6 --max-nodes 3200 --max-lods 6 --max-primitives 24 \
+    --max-depth 6 --max-nodes 5200 --max-lods 6 --max-primitives 24 \
     --max-dictionary 64 --max-instructions 512 --error-target 0.003 \
-    --probe-budget 80000 --root-opt-iters 1500
+    --probe-budget 160000 --near-probe-fraction 0.125 --time-limit 1800 \
+    --snapshot-interval 32 --root-opt-iters 1500
 
 # Equivalent C++ wrapper
 ./build/sdfc train-ehsc --input rabbit.obj --model models/rabbit_ehsc \
-    --profile balanced --probe-budget 80000
+    --profile balanced --probe-budget 160000
 
 # Inspect/import the exported model through the existing FLDD type-14 runtime
 ./build/sdfc inspect-neural --model models/rabbit_ehsc/model.nevs
