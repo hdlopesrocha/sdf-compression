@@ -6,6 +6,7 @@ const links = [
   { id: 'overview', label: 'Overview' },
   { id: 'lod', label: 'LOD' },
   { id: 'algorithms', label: 'Algorithms' },
+  { id: 'results', label: 'Results' },
   { id: 'pipeline', label: 'Pipeline' },
   { id: 'lab', label: 'Lab' },
   { id: 'runtime', label: 'Runtime' },

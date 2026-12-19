@@ -35,7 +35,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
   <section id="pipeline" class="section" aria-labelledby="pipeline-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--lime">03 — Pipeline &amp; tooling</p>
+        <p class="eyebrow eyebrow--lime">04 — Pipeline &amp; tooling</p>
         <h2 id="pipeline-title" class="section-title">From triangle mesh to <em>GPU-executable SDF</em></h2>
         <p class="section-lede">
           Reference construction, primitive discovery, spectral analysis, validation and runtime
@@ -108,7 +108,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
 
           <article class="callout-card panel" v-reveal="150">
             <span class="tag mono">Verification</span>
-            <h3>208 checks, 0 failures</h3>
+            <h3>211 checks, 0 failures</h3>
             <p>
               <span class="mono">make test</span> exercises end-to-end compression, asset-only
               validation, CRC corruption, all 48 debug views, LOD selection and transitions,

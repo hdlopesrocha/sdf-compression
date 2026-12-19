@@ -45,7 +45,7 @@ const shaders = [
   <section id="runtime" class="section" aria-labelledby="runtime-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--magenta">05 — Runtime &amp; editor</p>
+        <p class="eyebrow eyebrow--magenta">06 — Runtime &amp; editor</p>
         <h2 id="runtime-title" class="section-title">Per-region LOD, <em>ray-marched on the GPU</em></h2>
         <p class="section-lede">
           One shared evaluator renders every codec without reconstructing the mesh. The interactive

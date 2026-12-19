@@ -18,7 +18,7 @@ const count = computed(() => props.benchmark.algorithms.length)
   <section id="reports" class="section" aria-labelledby="reports-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--amber">06 — Reports &amp; resources</p>
+        <p class="eyebrow eyebrow--amber">07 — Reports &amp; resources</p>
         <h2 id="reports-title" class="section-title">Read the <em>full technical story</em></h2>
         <p class="section-lede">
           Every design decision, algorithm derivation, benchmark table and honest limitation is

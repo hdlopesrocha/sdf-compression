@@ -5,6 +5,7 @@ import SiteHeader from './components/SiteHeader.vue'
 import HeroSection from './components/HeroSection.vue'
 import LodHierarchySection from './components/LodHierarchySection.vue'
 import AlgorithmSection from './components/AlgorithmSection.vue'
+import ResultsSection from './components/ResultsSection.vue'
 import PipelineSection from './components/PipelineSection.vue'
 import MaterialLabSection from './components/MaterialLabSection.vue'
 import RuntimeSection from './components/RuntimeSection.vue'
@@ -56,6 +57,7 @@ onBeforeUnmount(() => window.clearTimeout(deepLinkTimer))
       <HeroSection :benchmark="benchmark" />
       <LodHierarchySection :benchmark="benchmark" />
       <AlgorithmSection :benchmark="benchmark" />
+      <ResultsSection :benchmark="benchmark" />
       <PipelineSection />
       <MaterialLabSection />
       <RuntimeSection />
