@@ -20,6 +20,7 @@ const byName = computed(() => {
 const activeMeta = computed(
   () => LOD_ALGORITHMS.find((a) => a.id === activeAlgId.value) ?? LOD_ALGORITHMS[0]
 )
+const activeAlg = computed(() => byName.value[activeAlgId.value])
 
 const perLod = computed(() => byName.value[activeAlgId.value]?.perLod ?? [])
 const displayLod = computed(() => Math.min(lod.value, Math.max(0, perLod.value.length - 1)))
@@ -48,7 +49,7 @@ function perLodFor(id) {
 
 function lodCostTitle(p) {
   if (!p) return ''
-  return `${p.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(p.renderMs, p.renderEstimated)} at 640×480; estimated ${flops(p.flops)} per frame`
+  return `${p.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(p.renderMs, p.renderEstimated)} at 640×480; measured compression time ${fixed(p.compressSec, 2)} s; estimated ${flops(p.flops)} per frame`
 }
 
 function lodShortCost(p) {
@@ -132,7 +133,7 @@ const features = [
               decoding="async"
             />
             <span class="mono image-tag">{{ activeAlgId }} · LOD {{ displayLod }}</span>
-            <span v-if="current" class="mono image-cost">{{ approxMs(current.renderMs, current.renderEstimated) }} · {{ approxFlops(current.flops) }} est.</span>
+            <span v-if="current" class="mono image-cost">{{ approxMs(current.renderMs, current.renderEstimated) }} · compress {{ fixed(current.compressSec ?? activeAlg?.compressSec, 2) }} s · {{ approxFlops(current.flops) }} est.</span>
           </div>
 
           <div class="lod-controls">
@@ -195,6 +196,7 @@ const features = [
               />
               <span class="mono">L{{ i }}</span>
               <span class="mono thumb-cost">{{ lodShortCost(p) }}</span>
+              <span class="mono thumb-compress">comp {{ fixed(p.compressSec, 2) }} s</span>
             </button>
           </div>
 
@@ -238,6 +240,10 @@ const features = [
               <span class="mono mm-label">Est. FLOPs / frame</span>
               <strong>{{ approxFlops(current?.flops) }}</strong>
             </div>
+            <div class="mini-metric">
+              <span class="mono mm-label">Compress time</span>
+              <strong>{{ fixed(current?.compressSec ?? activeAlg?.compressSec, 2) }} s</strong>
+            </div>
             <template v-if="hybridLevel">
               <div class="mini-metric">
                 <span class="mono mm-label">Octree residuals</span>
@@ -264,7 +270,9 @@ const features = [
           <p class="viewer-note cost-note">
             <strong>Per-image cost.</strong> Finest-LOD ray times are measured GPU hardware
             timestamps at 640×480; earlier manual-LOD times are scaled estimates, and FLOPs are
-            estimated from per-codec shader operation counts (not hardware counters).
+            estimated from per-codec shader operation counts (not hardware counters). Compression
+            time is the measured per-asset build time from <span class="mono">sdfc compare</span>
+            and is shared by all images of that algorithm.
           </p>
         </div>
 
@@ -314,7 +322,7 @@ const features = [
             <span class="tag mono">All algorithms · all LODs</span>
             <h3>Every LOD image in one contact sheet</h3>
           </div>
-          <span class="mono gallery-count">52 images · each shows ray time + estimated FLOPs · click to inspect</span>
+          <span class="mono gallery-count">52 images · each shows ray time, compression time + estimated FLOPs · click to inspect</span>
         </div>
         <div class="lod-gallery-grid">
           <div
@@ -347,6 +355,7 @@ const features = [
                 />
                 <span class="mono">L{{ i }} · {{ fixed(p.surfaceRms, 4) }}</span>
                 <span class="mono tile-cost">{{ lodShortCost(p) }}</span>
+                <span class="mono tile-compress">compress {{ fixed(p.compressSec, 2) }} s</span>
               </button>
             </div>
           </div>
@@ -694,14 +703,19 @@ const features = [
   text-align: center;
 }
 
-.lod-thumb .thumb-cost {
+.lod-thumb .thumb-cost,
+.lod-thumb .thumb-compress {
   padding-top: 0;
-  padding-bottom: 4px;
   font-size: 7.5px;
   color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.lod-thumb .thumb-compress {
+  padding-bottom: 4px;
+  color: rgba(69, 240, 208, 0.72);
 }
 
 .lod-thumb.active {
@@ -830,9 +844,15 @@ const features = [
 
 .gallery-tile .tile-cost {
   padding-top: 0;
-  padding-bottom: 4px;
   font-size: 7.5px;
   color: rgba(69, 240, 208, 0.72);
+}
+
+.gallery-tile .tile-compress {
+  padding-top: 0;
+  padding-bottom: 4px;
+  font-size: 7.5px;
+  color: var(--faint);
 }
 
 @media (max-width: 1020px) {

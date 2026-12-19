@@ -67,6 +67,7 @@ if (fs.existsSync(imageMetricsSrc)) {
       if (!lm) continue
       p.renderMs = lm.renderMs
       p.renderEstimated = lm.renderEstimated
+      p.compressSec = lm.compressSec
       p.flops = lm.flops
       p.flopsEstimated = lm.flopsEstimated
     }

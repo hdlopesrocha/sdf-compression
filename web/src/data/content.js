@@ -469,7 +469,7 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · consolidated technical, design & benchmark report · 155 pages',
+    kind: 'PDF · consolidated technical, design & benchmark report · 156 pages',
     desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (renders, signed difference maps, auto-LOD maps) and every exported LOD for all 17 codecs (97 individual images), plus the full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]

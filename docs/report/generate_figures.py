@@ -36,11 +36,23 @@ def _fmt_flops(value):
     return f"~{value / 1e6:.0f} MFLOP"
 
 
+def _fmt_compress(alg):
+    metrics = METRICS.get("algorithms", {}).get(alg, {})
+    return f"{float(metrics.get('compressSec', 0.0)):.2f} s"
+
+
 def cost_line(alg, key="render"):
     item = METRICS.get("algorithms", {}).get(alg, {}).get("images", {}).get(key)
     if not item:
         return ""
-    return f"{_fmt_ms(item['renderMs'], item.get('renderEstimated', False))} · {_fmt_flops(item['flops'])} est."
+    return (
+        f"{_fmt_ms(item['renderMs'], item.get('renderEstimated', False))} · "
+        f"{_fmt_flops(item['flops'])} est.\ncompress {_fmt_compress(alg)}"
+    )
+
+
+def cost_inline(alg, key="render"):
+    return cost_line(alg, key).replace("\n", " · ")
 
 
 def lod_cost_line(alg, lod):
@@ -105,7 +117,7 @@ def save(fig, name):
 def montage(names, suffix, out_name, ncols=5, title_fn=None):
     n = len(names)
     nrows = (n + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows, ncols, figsize=(ncols * 3.15, nrows * 2.75))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(ncols * 3.15, nrows * 3.05))
     axes = np.atleast_1d(axes).ravel()
     for i in range(nrows * ncols):
         ax = axes[i]
@@ -250,12 +262,13 @@ for r, alg in enumerate(MULTI_LOD):
         ax.axis("off")
         item = next((x for x in METRICS.get("algorithms", {}).get(alg, {}).get("lods", []) if int(x["lod"]) == l), None)
         if item:
-            msv = f"{'~' if item.get('renderEstimated', False) else ''}{item['renderMs']:.2f}ms"
+            msv = f"{'~' if item.get('renderEstimated', False) else ''}{item['renderMs']:.1f}ms"
             fv = f"~{item['flops']/1e9:.2f}GF" if item["flops"] >= 1e9 else f"~{item['flops']/1e6:.0f}MF"
-            lab = f"{msv} · {fv} est."
+            comp = f"{float(item.get('compressSec', 0.0)):.2f}s"
+            lab = f"{msv} · {comp} · {fv}"
         else:
             lab = ""
-        ax.text(0.02, 0.03, lab, transform=ax.transAxes, fontsize=6.0, color="white",
+        ax.text(0.02, 0.03, lab, transform=ax.transAxes, fontsize=5.5, color="white",
                 va="bottom", ha="left",
                 bbox=dict(boxstyle="round,pad=0.22", facecolor="black", edgecolor="none", alpha=0.62))
 save(fig, "lod_montage.png")
@@ -280,8 +293,9 @@ for i, alg in enumerate(SINGLE_LOD):
     fig.text(cx, 1 - (top_in + 0.13) / S_FIG_H, PRETTY[alg],
              fontsize=10.5, weight="bold", va="center", ha="center", color="#111111")
     fig.text(cx, 1 - (top_in + 0.33) / S_FIG_H,
-             f"single LOD 0 · {per[0]['surfaceRms']:.5f} RMS · {cost_line(alg)}",
-             fontsize=8.0, va="center", ha="center", color="#555555")
+             f"LOD 0 · {per[0]['surfaceRms']:.5f} RMS · {_fmt_ms(METRICS['algorithms'][alg]['finest']['renderMs'])} · "
+             f"{_fmt_compress(alg)} comp · {_fmt_flops(METRICS['algorithms'][alg]['finest']['flops'])}",
+             fontsize=7.2, va="center", ha="center", color="#555555")
     bottom = 1 - (top_in + S_TITLE_H + S_IMG_H) / S_FIG_H
     ax = fig.add_axes([x_in / S_FIG_W, bottom, S_IMG_W / S_FIG_W, S_IMG_H / S_FIG_H])
     ax.imshow(lod_image(alg, 0))

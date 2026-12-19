@@ -18,7 +18,7 @@ EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol d
 Multi-codec v1.5 and Photosphere \& Material Lab reports. Specialist report LaTeX sources remain in `docs/` and build into the consolidated report via
 `scripts/build_consolidated_report.sh`. For an immediately browsable visual comparison of all
 algorithms and all LOD screenshots, see [`docs/RESULTS.md`](docs/RESULTS.md) (17 algorithms and
-all 52 exported LOD images with metrics, GPU ray-march render times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
+all 52 exported LOD images with metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
 and the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing

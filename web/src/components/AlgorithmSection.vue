@@ -66,13 +66,13 @@ function galleryMetric(a) {
 function galleryCost(a) {
   const m = galleryMetric(a)
   if (!m) return ''
-  return `${approxMs(m.renderMs, m.renderEstimated)} · ${approxFlops(m.flops)} est.`
+  return `${approxMs(m.renderMs, m.renderEstimated)} · compress ${fixed(a.compressSec, 2)} s · ${approxFlops(m.flops)} est.`
 }
 
 function galleryCostTitle(a) {
   const m = galleryMetric(a)
   if (!m) return `Inspect ${a.label} ${galleryMode.value} screenshot`
-  return `${m.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(m.renderMs, m.renderEstimated)}; estimated ${flops(m.flops)} per 640×480 frame (${m.basis})`
+  return `${m.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(m.renderMs, m.renderEstimated)}; measured compression time ${fixed(a.compressSec, 2)} s; estimated ${flops(m.flops)} per 640×480 frame (${m.basis})`
 }
 
 const filtered = computed(() => {
@@ -177,6 +177,7 @@ const sortableColumns = [
   { key: 'lods', label: 'LODs', type: 'num' },
   { key: 'finestRayMs', label: 'Ray ms', type: 'num' },
   { key: 'flopsEst', label: 'FLOP est.', type: 'num' },
+  { key: 'compressSec', label: 'Compress s', type: 'num' },
   { key: 'thresholdSatisfied', label: 'Status', type: 'text' },
 ]
 
@@ -511,7 +512,7 @@ const chartAria = computed(() => {
             />
             <span class="media-badge mono">{{ selected.name }}</span>
             <span v-if="selectedImageMetric" class="media-cost mono">
-              {{ approxMs(selectedImageMetric.renderMs, selectedImageMetric.renderEstimated) }} · {{ approxFlops(selectedImageMetric.flops) }} est.
+              {{ approxMs(selectedImageMetric.renderMs, selectedImageMetric.renderEstimated) }} · compress {{ fixed(selected.compressSec, 2) }} s · {{ approxFlops(selectedImageMetric.flops) }} est.
             </span>
           </div>
           <p class="media-caption">{{ viewCaption }}</p>
@@ -622,8 +623,8 @@ const chartAria = computed(() => {
             <p>
               Every codec rendered on the same Stanford bunny at 640×480. Switch between shaded
               renders, reference difference maps and per-region LOD maps — every image shows its
-              GPU ray-march time and estimated FLOPs per frame. Click a screenshot to inspect its
-              metrics, storage and caveats above.
+              GPU ray-march time, compression time and estimated FLOPs per frame. Click a screenshot
+              to inspect its metrics, storage and caveats above.
             </p>
           </div>
           <div class="shot-modes mono" role="tablist" aria-label="Compression screenshot type">
@@ -729,6 +730,7 @@ const chartAria = computed(() => {
               <td class="num">{{ a.lods }}</td>
               <td class="num">{{ fixed(a.finestRayMs, 2) }}</td>
               <td class="num">{{ approxFlops(a.flopsEst) }}</td>
+              <td class="num">{{ fixed(a.compressSec, 2) }}</td>
               <td>
                 <span class="status-chip mono" :class="a.thresholdSatisfied ? 'ok' : 'bad'">
                   {{ a.thresholdSatisfied ? 'SATISFIED' : 'UNSATISFIED' }}
@@ -1291,11 +1293,10 @@ const chartAria = computed(() => {
 }
 
 .as-cost {
-  font-size: 8.5px;
+  font-size: 8px;
+  line-height: 1.45;
   color: rgba(69, 240, 208, 0.78);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 
 .table-head {

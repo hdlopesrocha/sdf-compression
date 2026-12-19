@@ -24,6 +24,10 @@ def _fmt_flops(value):
     return rf"$\sim${value / 1e6:.0f}~MFLOP"
 
 
+def _fmt_compress(metrics):
+    return f"{float(metrics.get('compressSec', 0.0)):.2f}~s compress"
+
+
 def _image_caption(alg_id, key, base_caption):
     metrics = METRICS.get("algorithms", {}).get(alg_id, {})
     item = metrics.get("images", {}).get(key)
@@ -31,7 +35,10 @@ def _image_caption(alg_id, key, base_caption):
         return base_caption
     estimated = bool(item.get("renderEstimated"))
     tag = "est." if estimated else "measured"
-    return f"{base_caption} ({_fmt_ms(item['renderMs'], estimated)} {tag}, {_fmt_flops(item['flops'])} est.)"
+    return (
+        f"{base_caption} ({_fmt_ms(item['renderMs'], estimated)} {tag}, "
+        f"{_fmt_compress(metrics)}, {_fmt_flops(item['flops'])} est.)"
+    )
 
 
 def _lod_caption(alg_id, lod, base_caption):
@@ -41,7 +48,10 @@ def _lod_caption(alg_id, lod, base_caption):
         return base_caption
     estimated = bool(item.get("renderEstimated"))
     tag = "est." if estimated else "measured"
-    return f"{base_caption} ({_fmt_ms(item['renderMs'], estimated)} {tag}, {_fmt_flops(item['flops'])} est.)"
+    return (
+        f"{base_caption} ({_fmt_ms(item['renderMs'], estimated)} {tag}, "
+        f"{_fmt_compress(metrics)}, {_fmt_flops(item['flops'])} est.)"
+    )
 
 ALGORITHMS = [
     ("none", "None", "dense $128^3$ FP32 grid"),
@@ -155,10 +165,12 @@ def main() -> None:
         r"of every multi-LOD codec and the single LOD~0 image of the single-LOD codecs). The "
         r"higher-level montages appear in the main results section; this appendix provides the "
         r"individual labeled images for inspection. Every caption also reports the GPU ray-march "
-        r"render time and estimated FLOPs per 640$\times$480 frame. Finest-LOD and single-LOD "
-        r"times are measured GPU hardware timestamps from \texttt{comparison.json}; earlier "
-        r"multi-LOD times are scaled estimates from the modelled LOD workload, and FLOPs are "
-        r"operation-count estimates from per-codec shader weights (\texttt{scripts/generate\_image\_metrics.py}).",
+        r"render time, measured compression time and estimated FLOPs per 640$\times$480 frame. "
+        r"Finest-LOD and single-LOD times are measured GPU hardware timestamps from "
+        r"\texttt{comparison.json}; compression time is the measured per-asset build time shared "
+        r"by all images of that algorithm; earlier multi-LOD times are scaled estimates from the "
+        r"modelled LOD workload, and FLOPs are operation-count estimates from per-codec shader "
+        r"weights (\texttt{scripts/generate\_image\_metrics.py}).",
         r"\begin{itemize}[leftmargin=1.3em]",
         r"  \item Complete algorithm results: 17 finest-LOD renders, 17 signed difference maps and "
         r"11 automatic LOD maps (45 images).",

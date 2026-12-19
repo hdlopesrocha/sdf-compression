@@ -41,7 +41,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <h2 id="results-title" class="section-title">All algorithms. All LODs. <em>One report.</em></h2>
         <p class="section-lede">
           The complete comparison for all seventeen codecs, every exported LOD screenshot and every
-          specialist report is now in one place. Open the 155-page consolidated PDF, browse the
+          specialist report is now in one place. Open the 156-page consolidated PDF, browse the
           results index on GitHub, or jump straight to the complete render and LOD galleries.
         </p>
       </div>
@@ -49,7 +49,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single consolidated report</span>
-          <h3>155 pages · all specialist reports merged · compact 4.2 MB PDF</h3>
+          <h3>156 pages · all specialist reports merged · compact 4.2 MB PDF</h3>
           <p>
             Main technical report + Neural Evolutionary SDF + Advanced Hybrid Optimization + EHSC
             design &amp; benchmark + Recursive + Self-optimizing + Symbol dictionary + Multi-codec
@@ -85,7 +85,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>155</strong>
+            <strong>156</strong>
             <span class="mono">report pages</span>
           </div>
         </div>
@@ -112,6 +112,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
                 <th class="num">IoU</th>
                 <th class="num">LODs</th>
                 <th class="num">Finest ray</th>
+                <th class="num">Compress</th>
                 <th class="num">FLOP est.</th>
                 <th>Thresholds</th>
               </tr>
@@ -132,6 +133,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
                 <td class="num">{{ fixed(a.iou, 4) }}</td>
                 <td class="num">{{ a.lods }}</td>
                 <td class="num">{{ ms(a.finestRayMs) }}</td>
+                <td class="num">{{ fixed(a.compressSec, 2) }} s</td>
                 <td class="num">{{ approxFlops(a.flopsEst) }}</td>
                 <td>
                   <span class="mono status" :class="a.thresholdSatisfied ? 'ok' : 'bad'">
@@ -150,7 +152,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="tag mono">Finest-LOD renders</span>
             <h3>Every algorithm at a glance</h3>
           </div>
-          <span class="mono hint">Measured ray time · estimated FLOPs per 640×480 frame · click to inspect</span>
+          <span class="mono hint">Measured ray &amp; compression times · estimated FLOPs per 640×480 frame · click to inspect</span>
         </div>
         <div class="results-render-grid">
           <a
@@ -172,6 +174,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
               <span class="mono">{{ kb(a.coreBytes) }} KB · {{ fixed(a.surfaceRms, 5) }} RMS · {{ a.lods }} LOD{{ a.lods > 1 ? 's' : '' }}</span>
               <span class="mono result-render-perf">
                 {{ a.imageMetrics?.render ? approxMs(a.imageMetrics.render.renderMs, a.imageMetrics.render.renderEstimated) : '—' }} ray ·
+                {{ fixed(a.compressSec, 2) }} s compress ·
                 {{ a.imageMetrics?.render ? approxFlops(a.imageMetrics.render.flops) : '—' }} est.
               </span>
             </span>
@@ -273,7 +276,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
 .results-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 860px;
+  min-width: 980px;
 }
 .results-table th,
 .results-table td {

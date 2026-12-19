@@ -66,16 +66,16 @@ def main() -> None:
         "This page is the direct visual results index for the benchmark: it contains the comparison "
         "table for all 17 algorithms, every algorithm's render, signed difference map and auto-LOD "
         "map, and **all 52 exported LOD screenshots** for all algorithms with their measured metrics. "
-        "Every image also reports its GPU ray-march render time and estimated FLOPs per 640×480 frame.",
+        "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.",
         "",
-        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (155 pages, compact 4.2 MB; includes all specialist reports and the full 97-image gallery)",
+        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (156 pages, compact 4.2 MB; includes all specialist reports and the full 97-image gallery)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
         "",
         "## Comparison of all 17 algorithms (finest LOD)",
         "",
-        "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Est. FLOPs/frame | Thresholds |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Compress s | Est. FLOPs/frame | Thresholds |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     total_lods = 0
     for name in ORDER:
@@ -90,7 +90,8 @@ def main() -> None:
             f"{float(a.get('ratioVsGrid',0)):.2f}× | {float(a.get('surfaceRms',0)):.6f} | "
             f"{float(a.get('surfaceMax',0)):.6f} | {float(a.get('normalMeanDeg',0)):.2f} | "
             f"{float(a.get('iou',0)):.4f} | {int(a.get('lods',0))} | "
-            f"{_ms(float(a.get('finestRayMs',0)))} | {_flops(int(finest.get('flops',0)))} | {ok} |")
+            f"{_ms(float(a.get('finestRayMs',0)))} | {float(a.get('compressSec',0)):.2f} s | "
+            f"{_flops(int(finest.get('flops',0)))} | {ok} |")
     lines += ["", "## Every algorithm: results and all LOD screenshots", ""]
     for name in ORDER:
         a = by_name.get(name)
@@ -102,12 +103,14 @@ def main() -> None:
         m_all = metric_by_name.get(name, {})
         imgs = m_all.get("images", {})
         lod_metrics = {int(x["lod"]): x for x in m_all.get("lods", [])}
+        compress_s = float(m_all.get("compressSec", a.get("compressSec", 0.0)))
         lines += [
             f"### `{name}` — {LABELS.get(name, name)}",
             "",
             f"Core payload **{float(a.get('coreBytes',0))/1024:.1f} KB** ({float(a.get('ratioVsGrid',0)):.2f}× vs grid) · "
             f"surface RMS **{float(a.get('surfaceRms',0)):.6f}** · surface max **{float(a.get('surfaceMax',0)):.6f}** · "
             f"normal mean **{float(a.get('normalMeanDeg',0)):.2f}°** · IoU **{float(a.get('iou',0)):.4f}** · "
+            f"compression time **{compress_s:.2f} s** · "
             f"**{len(lods)} exported LOD{'s' if len(lods)!=1 else ''}**.",
             "",
             "| Finest-LOD render | Signed difference map | Auto-LOD map |",
@@ -120,14 +123,14 @@ def main() -> None:
         def cap(key):
             x = imgs.get(key)
             if not x: return ""
-            return f"{_ms(x['renderMs'], x.get('renderEstimated', False))} · {_flops(x['flops'])} est."
+            return f"{_ms(x['renderMs'], x.get('renderEstimated', False))} render · {compress_s:.2f} s compress · {_flops(x['flops'])} est."
         lines.append(
             f"| ![render]({render})<br>{cap('render')} | ![difference]({diff})<br>{cap('diff')} | "
             + (f"![LOD map]({lodmap})<br>{cap('lodmap')} |" if has_map else "— |"))
         lines += [
             "",
-            "| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |",
-            "|---:|---|---:|---:|---:|---:|---:|---:|",
+            "| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |",
+            "|---:|---|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for lod, path in lods:
             m = per_lod.get(lod, {})
@@ -136,6 +139,7 @@ def main() -> None:
             lines.append(
                 f"| {lod} | ![LOD {lod}]({rel}) | "
                 f"{_ms(lm.get('renderMs', 0), lm.get('renderEstimated', False))} | "
+                f"{float(lm.get('compressSec', compress_s)):.2f} s | "
                 f"{_flops(lm.get('flops', 0))} | "
                 f"{float(m.get('surfaceRms', a.get('surfaceRms', 0))):.6f} | "
                 f"{float(m.get('surfaceMax', a.get('surfaceMax', 0))):.6f} | "
@@ -152,6 +156,7 @@ def main() -> None:
         "## Cost model notes",
         "",
         "- **Render time:** finest-LOD ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Earlier manual-LOD times are estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
+        "- **Compression time:** measured wall-clock time to build each compressed `.sdfc` asset (reference preprocessing, compression/fitting and validation) from `assets/algorithms/comparison.json`; shared by all images and LOD levels of that algorithm.",
         "- **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.",
         "",
     ]

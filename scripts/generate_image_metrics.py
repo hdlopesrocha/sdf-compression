@@ -13,6 +13,8 @@ assets/algorithms/image_metrics.json
     Per-algorithm metrics for the three algorithm result images (finest render,
     signed difference map, auto-LOD map) and for every exported manual-LOD image,
     consumed by the web showcase, docs/RESULTS.md and the LaTeX report gallery.
+    Every algorithm entry also carries the measured compression time
+    (``compressSec`` from comparison.json), shared by its result and LOD images.
 
 Cost model (all estimates are explicitly labelled ``estimated``)
 ---------------------------------------------------------------
@@ -189,6 +191,7 @@ def build_algorithm(alg: dict) -> dict:
                 "lod": lod,
                 "renderMs": round(render_ms, 4),
                 "renderEstimated": estimated,
+                "compressSec": round(float(alg.get("compressSec", 0.0) or 0.0), 4),
                 "flops": int(flops_lods[i]),
                 "flopsEstimated": True,
             }
@@ -197,17 +200,20 @@ def build_algorithm(alg: dict) -> dict:
     auto_lod = float(alg.get("autoAvgLod", 0.0) or 0.0)
     auto_flops = float(round(interpolate(flops_lods, auto_lod)))
     auto_ms = float(alg["autoRayMs"]) * (PIXELS / AUTO_PIXELS)
+    compress_sec = round(float(alg.get("compressSec", 0.0) or 0.0), 4)
     auto = {
         "lod": round(auto_lod, 4),
         "renderMs": round(auto_ms, 4),
         "renderEstimated": True,
         "measuredRayMs480": round(float(alg["autoRayMs"]), 4),
+        "compressSec": compress_sec,
         "flops": int(auto_flops),
         "flopsEstimated": True,
     }
     finest = {
         "renderMs": round(finest_ms, 4),
         "renderEstimated": False,
+        "compressSec": compress_sec,
         "flops": int(finest_flops),
         "flopsEstimated": True,
     }
@@ -224,6 +230,7 @@ def build_algorithm(alg: dict) -> dict:
             "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass",
         }
     return {
+        "compressSec": compress_sec,
         "finest": finest,
         "auto": auto,
         "images": images,
@@ -260,7 +267,9 @@ def main() -> None:
                 "manual-LOD times are estimated by scaling the finest time by modelled LOD "
                 "workload, and auto-LOD map time scales the measured 480x360 auto-LOD time "
                 "to 640x480 by pixel count. Estimates are relative operation counts, not "
-                "hardware performance counters."
+                "hardware performance counters. Compression times are the measured per-asset "
+                "wall-clock build times (compressSec) from comparison.json and apply to every "
+                "result and LOD image of that algorithm."
             ),
         },
         "algorithms": algorithms,

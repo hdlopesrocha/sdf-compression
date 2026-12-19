@@ -1,273 +1,273 @@
 # SDF Compression — Complete Results: All Algorithms and All LODs
 
-This page is the direct visual results index for the benchmark: it contains the comparison table for all 17 algorithms, every algorithm's render, signed difference map and auto-LOD map, and **all 52 exported LOD screenshots** for all algorithms with their measured metrics. Every image also reports its GPU ray-march render time and estimated FLOPs per 640×480 frame.
+This page is the direct visual results index for the benchmark: it contains the comparison table for all 17 algorithms, every algorithm's render, signed difference map and auto-LOD map, and **all 52 exported LOD screenshots** for all algorithms with their measured metrics. Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.
 
-- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (155 pages, compact 4.2 MB; includes all specialist reports and the full 97-image gallery)
+- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (156 pages, compact 4.2 MB; includes all specialist reports and the full 97-image gallery)
 - **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)
 - **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>
 
 ## Comparison of all 17 algorithms (finest LOD)
 
-| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Est. FLOPs/frame | Thresholds |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| `none` | No compression — dense FP32 grid | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 5.32 ms | ~128 MFLOP | SATISFIED |
-| `uniform16` | Dense FP16 grid | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 6.00 ms | ~128 MFLOP | SATISFIED |
-| `deflate16` | Deflate-compressed FP16 grid | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 5.35 ms | ~128 MFLOP | SATISFIED |
-| `narrowband` | Sparse narrow-band bricks | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 6.28 ms | ~189 MFLOP | SATISFIED |
-| `wavelet` | Sparse Haar / Walsh–Hadamard wavelets | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35 | 0.9907 | 5 | 39.76 ms | ~984 MFLOP | SATISFIED |
-| `recursive` | Recursive parent-predicted octree | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75 | 0.9887 | 5 | 93.24 ms | ~589 MFLOP | SATISFIED |
-| `self_optimizing` | Self-optimizing function discovery | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69 | 0.9930 | 5 | 202.19 ms | ~986 MFLOP | SATISFIED |
-| `symbol` | Learned symbol dictionary | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87 | 0.9870 | 5 | 239.18 ms | ~658 MFLOP | SATISFIED |
-| `analytical` | Analytical CSG expression graph | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60 | 0.6900 | 1 | 25.02 ms | ~376 MFLOP | UNSATISFIED |
-| `hybrid` | Analytical base + adaptive trilinear residuals | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13 | 0.9898 | 5 | 28.78 ms | ~452 MFLOP | SATISFIED |
-| `predictive` | Predictive block vector coding | 3256.6 | 2.52× | 0.000300 | 0.004590 | 4.47 | 0.9999 | 2 | 10.89 ms | ~150 MFLOP | SATISFIED |
-| `block_transform` | Block transform (DCT / Haar / lifting) | 505.4 | 16.21× | 0.000526 | 0.005066 | 6.08 | 0.9964 | 3 | 14.16 ms | ~150 MFLOP | SATISFIED |
-| `gpu_texture` | Direct BC4 texture | 1025.1 | 7.99× | 0.000740 | 0.004749 | 9.27 | 0.9942 | 1 | 17.40 ms | ~425 MFLOP | SATISFIED |
-| `lifting_wavelet` | CDF lifting wavelets | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78 | 0.9955 | 3 | 14.44 ms | ~150 MFLOP | SATISFIED |
-| `tensor_train` | Tensor-train low-rank blocks | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44 | 0.9984 | 2 | 13.68 ms | ~150 MFLOP | SATISFIED |
-| `adaptive` | Adaptive multi-codec hierarchy | 1239.0 | 6.61× | 0.001116 | 0.005866 | 7.56 | 0.9898 | 5 | 134.37 ms | ~645 MFLOP | SATISFIED |
-| `neural_evolutionary` | Neural-evolutionary analytical hierarchy | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45 | 0.9910 | 6 | 543.71 ms | ~1.13 GFLOP | SATISFIED |
+| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Compress s | Est. FLOPs/frame | Thresholds |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `none` | No compression — dense FP32 grid | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 5.32 ms | 1.23 s | ~128 MFLOP | SATISFIED |
+| `uniform16` | Dense FP16 grid | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 6.00 ms | 1.13 s | ~128 MFLOP | SATISFIED |
+| `deflate16` | Deflate-compressed FP16 grid | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 5.35 ms | 1.31 s | ~128 MFLOP | SATISFIED |
+| `narrowband` | Sparse narrow-band bricks | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47 | 1.0000 | 1 | 6.28 ms | 1.17 s | ~189 MFLOP | SATISFIED |
+| `wavelet` | Sparse Haar / Walsh–Hadamard wavelets | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35 | 0.9907 | 5 | 39.76 ms | 1.33 s | ~984 MFLOP | SATISFIED |
+| `recursive` | Recursive parent-predicted octree | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75 | 0.9887 | 5 | 93.24 ms | 5.67 s | ~589 MFLOP | SATISFIED |
+| `self_optimizing` | Self-optimizing function discovery | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69 | 0.9930 | 5 | 202.19 ms | 12.73 s | ~986 MFLOP | SATISFIED |
+| `symbol` | Learned symbol dictionary | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87 | 0.9870 | 5 | 239.18 ms | 4.59 s | ~658 MFLOP | SATISFIED |
+| `analytical` | Analytical CSG expression graph | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60 | 0.6900 | 1 | 25.02 ms | 1.12 s | ~376 MFLOP | UNSATISFIED |
+| `hybrid` | Analytical base + adaptive trilinear residuals | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13 | 0.9898 | 5 | 28.78 ms | 1.61 s | ~452 MFLOP | SATISFIED |
+| `predictive` | Predictive block vector coding | 3256.6 | 2.52× | 0.000300 | 0.004590 | 4.47 | 0.9999 | 2 | 10.89 ms | 2.76 s | ~150 MFLOP | SATISFIED |
+| `block_transform` | Block transform (DCT / Haar / lifting) | 505.4 | 16.21× | 0.000526 | 0.005066 | 6.08 | 0.9964 | 3 | 14.16 ms | 3.78 s | ~150 MFLOP | SATISFIED |
+| `gpu_texture` | Direct BC4 texture | 1025.1 | 7.99× | 0.000740 | 0.004749 | 9.27 | 0.9942 | 1 | 17.40 ms | 1.61 s | ~425 MFLOP | SATISFIED |
+| `lifting_wavelet` | CDF lifting wavelets | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78 | 0.9955 | 3 | 14.44 ms | 6.95 s | ~150 MFLOP | SATISFIED |
+| `tensor_train` | Tensor-train low-rank blocks | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44 | 0.9984 | 2 | 13.68 ms | 1.85 s | ~150 MFLOP | SATISFIED |
+| `adaptive` | Adaptive multi-codec hierarchy | 1239.0 | 6.61× | 0.001116 | 0.005866 | 7.56 | 0.9898 | 5 | 134.37 ms | 20.37 s | ~645 MFLOP | SATISFIED |
+| `neural_evolutionary` | Neural-evolutionary analytical hierarchy | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45 | 0.9910 | 6 | 543.71 ms | 15.87 s | ~1.13 GFLOP | SATISFIED |
 
 ## Every algorithm: results and all LOD screenshots
 
 ### `none` — No compression — dense FP32 grid
 
-Core payload **8193.1 KB** (1.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · **1 exported LOD**.
+Core payload **8193.1 KB** (1.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.23 s** · **1 exported LOD**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/none_render.png)<br>5.32 ms · ~128 MFLOP est. | ![difference](report/figures/algorithms/none_diff.png)<br>5.32 ms · ~128 MFLOP est. | — |
+| ![render](report/figures/algorithms/none_render.png)<br>5.32 ms render · 1.23 s compress · ~128 MFLOP est. | ![difference](report/figures/algorithms/none_diff.png)<br>5.32 ms render · 1.23 s compress · ~128 MFLOP est. | — |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/none_lod0.png) | 5.32 ms | ~128 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/none_lod0.png) | 5.32 ms | 1.23 s | ~128 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
 
 ### `uniform16` — Dense FP16 grid
 
-Core payload **4097.1 KB** (2.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · **1 exported LOD**.
+Core payload **4097.1 KB** (2.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.13 s** · **1 exported LOD**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/uniform16_render.png)<br>6.00 ms · ~128 MFLOP est. | ![difference](report/figures/algorithms/uniform16_diff.png)<br>6.00 ms · ~128 MFLOP est. | — |
+| ![render](report/figures/algorithms/uniform16_render.png)<br>6.00 ms render · 1.13 s compress · ~128 MFLOP est. | ![difference](report/figures/algorithms/uniform16_diff.png)<br>6.00 ms render · 1.13 s compress · ~128 MFLOP est. | — |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/uniform16_lod0.png) | 6.00 ms | ~128 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/uniform16_lod0.png) | 6.00 ms | 1.13 s | ~128 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
 
 ### `deflate16` — Deflate-compressed FP16 grid
 
-Core payload **3182.5 KB** (2.57× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · **1 exported LOD**.
+Core payload **3182.5 KB** (2.57× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.31 s** · **1 exported LOD**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/deflate16_render.png)<br>5.35 ms · ~128 MFLOP est. | ![difference](report/figures/algorithms/deflate16_diff.png)<br>5.35 ms · ~128 MFLOP est. | — |
+| ![render](report/figures/algorithms/deflate16_render.png)<br>5.35 ms render · 1.31 s compress · ~128 MFLOP est. | ![difference](report/figures/algorithms/deflate16_diff.png)<br>5.35 ms render · 1.31 s compress · ~128 MFLOP est. | — |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/deflate16_lod0.png) | 5.35 ms | ~128 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/deflate16_lod0.png) | 5.35 ms | 1.31 s | ~128 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
 
 ### `narrowband` — Sparse narrow-band bricks
 
-Core payload **2337.1 KB** (3.51× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · **1 exported LOD**.
+Core payload **2337.1 KB** (3.51× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.17 s** · **1 exported LOD**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/narrowband_render.png)<br>6.28 ms · ~189 MFLOP est. | ![difference](report/figures/algorithms/narrowband_diff.png)<br>6.28 ms · ~189 MFLOP est. | — |
+| ![render](report/figures/algorithms/narrowband_render.png)<br>6.28 ms render · 1.17 s compress · ~189 MFLOP est. | ![difference](report/figures/algorithms/narrowband_diff.png)<br>6.28 ms render · 1.17 s compress · ~189 MFLOP est. | — |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/narrowband_lod0.png) | 6.28 ms | ~189 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/narrowband_lod0.png) | 6.28 ms | 1.17 s | ~189 MFLOP | 0.000300 | 0.004590 | 4.47 | 1.0000 |
 
 ### `wavelet` — Sparse Haar / Walsh–Hadamard wavelets
 
-Core payload **1911.1 KB** (4.29× vs grid) · surface RMS **0.001057** · surface max **0.006452** · normal mean **5.35°** · IoU **0.9907** · **5 exported LODs**.
+Core payload **1911.1 KB** (4.29× vs grid) · surface RMS **0.001057** · surface max **0.006452** · normal mean **5.35°** · IoU **0.9907** · compression time **1.33 s** · **5 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/wavelet_render.png)<br>39.76 ms · ~984 MFLOP est. | ![difference](report/figures/algorithms/wavelet_diff.png)<br>39.76 ms · ~984 MFLOP est. | ![LOD map](report/figures/algorithms/wavelet_lodmap.png)<br>~45.80 ms · ~984 MFLOP est. |
+| ![render](report/figures/algorithms/wavelet_render.png)<br>39.76 ms render · 1.33 s compress · ~984 MFLOP est. | ![difference](report/figures/algorithms/wavelet_diff.png)<br>39.76 ms render · 1.33 s compress · ~984 MFLOP est. | ![LOD map](report/figures/algorithms/wavelet_lodmap.png)<br>~45.80 ms render · 1.33 s compress · ~984 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/wavelet_lod0.png) | ~19.01 ms | ~470 MFLOP | 0.045630 | 0.125656 | 84.26 | 0.6925 |
-| 1 | ![LOD 1](report/figures/lod/wavelet_lod1.png) | ~24.20 ms | ~599 MFLOP | 0.020148 | 0.057681 | 78.36 | 0.8159 |
-| 2 | ![LOD 2](report/figures/lod/wavelet_lod2.png) | ~29.38 ms | ~727 MFLOP | 0.008496 | 0.025702 | 67.76 | 0.9253 |
-| 3 | ![LOD 3](report/figures/lod/wavelet_lod3.png) | ~34.57 ms | ~855 MFLOP | 0.003024 | 0.009479 | 42.10 | 0.9745 |
-| 4 | ![LOD 4](report/figures/lod/wavelet_lod4.png) | 39.76 ms | ~984 MFLOP | 0.001057 | 0.006452 | 5.35 | 0.9907 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/wavelet_lod0.png) | ~19.01 ms | 1.33 s | ~470 MFLOP | 0.045630 | 0.125656 | 84.26 | 0.6925 |
+| 1 | ![LOD 1](report/figures/lod/wavelet_lod1.png) | ~24.20 ms | 1.33 s | ~599 MFLOP | 0.020148 | 0.057681 | 78.36 | 0.8159 |
+| 2 | ![LOD 2](report/figures/lod/wavelet_lod2.png) | ~29.38 ms | 1.33 s | ~727 MFLOP | 0.008496 | 0.025702 | 67.76 | 0.9253 |
+| 3 | ![LOD 3](report/figures/lod/wavelet_lod3.png) | ~34.57 ms | 1.33 s | ~855 MFLOP | 0.003024 | 0.009479 | 42.10 | 0.9745 |
+| 4 | ![LOD 4](report/figures/lod/wavelet_lod4.png) | 39.76 ms | 1.33 s | ~984 MFLOP | 0.001057 | 0.006452 | 5.35 | 0.9907 |
 
 ### `recursive` — Recursive parent-predicted octree
 
-Core payload **3573.2 KB** (2.29× vs grid) · surface RMS **0.001164** · surface max **0.006015** · normal mean **10.75°** · IoU **0.9887** · **5 exported LODs**.
+Core payload **3573.2 KB** (2.29× vs grid) · surface RMS **0.001164** · surface max **0.006015** · normal mean **10.75°** · IoU **0.9887** · compression time **5.67 s** · **5 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/recursive_render.png)<br>93.24 ms · ~589 MFLOP est. | ![difference](report/figures/algorithms/recursive_diff.png)<br>93.24 ms · ~589 MFLOP est. | ![LOD map](report/figures/algorithms/recursive_lodmap.png)<br>~109.30 ms · ~566 MFLOP est. |
+| ![render](report/figures/algorithms/recursive_render.png)<br>93.24 ms render · 5.67 s compress · ~589 MFLOP est. | ![difference](report/figures/algorithms/recursive_diff.png)<br>93.24 ms render · 5.67 s compress · ~589 MFLOP est. | ![LOD map](report/figures/algorithms/recursive_lodmap.png)<br>~109.30 ms render · 5.67 s compress · ~566 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/recursive_lod0.png) | ~64.50 ms | ~407 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
-| 1 | ![LOD 1](report/figures/lod/recursive_lod1.png) | ~74.08 ms | ~468 MFLOP | 0.019980 | 0.078948 | 34.67 | 0.8350 |
-| 2 | ![LOD 2](report/figures/lod/recursive_lod2.png) | ~78.87 ms | ~498 MFLOP | 0.009395 | 0.037253 | 25.26 | 0.9217 |
-| 3 | ![LOD 3](report/figures/lod/recursive_lod3.png) | ~88.45 ms | ~559 MFLOP | 0.001347 | 0.006691 | 11.19 | 0.9870 |
-| 4 | ![LOD 4](report/figures/lod/recursive_lod4.png) | 93.24 ms | ~589 MFLOP | 0.001164 | 0.006015 | 10.75 | 0.9887 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/recursive_lod0.png) | ~64.50 ms | 5.67 s | ~407 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
+| 1 | ![LOD 1](report/figures/lod/recursive_lod1.png) | ~74.08 ms | 5.67 s | ~468 MFLOP | 0.019980 | 0.078948 | 34.67 | 0.8350 |
+| 2 | ![LOD 2](report/figures/lod/recursive_lod2.png) | ~78.87 ms | 5.67 s | ~498 MFLOP | 0.009395 | 0.037253 | 25.26 | 0.9217 |
+| 3 | ![LOD 3](report/figures/lod/recursive_lod3.png) | ~88.45 ms | 5.67 s | ~559 MFLOP | 0.001347 | 0.006691 | 11.19 | 0.9870 |
+| 4 | ![LOD 4](report/figures/lod/recursive_lod4.png) | 93.24 ms | 5.67 s | ~589 MFLOP | 0.001164 | 0.006015 | 10.75 | 0.9887 |
 
 ### `self_optimizing` — Self-optimizing function discovery
 
-Core payload **4070.8 KB** (2.01× vs grid) · surface RMS **0.000922** · surface max **0.006015** · normal mean **8.69°** · IoU **0.9930** · **5 exported LODs**.
+Core payload **4070.8 KB** (2.01× vs grid) · surface RMS **0.000922** · surface max **0.006015** · normal mean **8.69°** · IoU **0.9930** · compression time **12.73 s** · **5 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/self_optimizing_render.png)<br>202.19 ms · ~986 MFLOP est. | ![difference](report/figures/algorithms/self_optimizing_diff.png)<br>202.19 ms · ~986 MFLOP est. | ![LOD map](report/figures/algorithms/self_optimizing_lodmap.png)<br>~238.74 ms · ~912 MFLOP est. |
+| ![render](report/figures/algorithms/self_optimizing_render.png)<br>202.19 ms render · 12.73 s compress · ~986 MFLOP est. | ![difference](report/figures/algorithms/self_optimizing_diff.png)<br>202.19 ms render · 12.73 s compress · ~986 MFLOP est. | ![LOD map](report/figures/algorithms/self_optimizing_lodmap.png)<br>~238.74 ms render · 12.73 s compress · ~912 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/self_optimizing_lod0.png) | ~80.13 ms | ~391 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
-| 1 | ![LOD 1](report/figures/lod/self_optimizing_lod1.png) | ~120.82 ms | ~589 MFLOP | 0.020470 | 0.081950 | 35.20 | 0.8284 |
-| 2 | ![LOD 2](report/figures/lod/self_optimizing_lod2.png) | ~141.16 ms | ~689 MFLOP | 0.009644 | 0.040619 | 25.91 | 0.9203 |
-| 3 | ![LOD 3](report/figures/lod/self_optimizing_lod3.png) | ~181.84 ms | ~887 MFLOP | 0.001253 | 0.007417 | 10.36 | 0.9891 |
-| 4 | ![LOD 4](report/figures/lod/self_optimizing_lod4.png) | 202.19 ms | ~986 MFLOP | 0.000922 | 0.006015 | 8.69 | 0.9930 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/self_optimizing_lod0.png) | ~80.13 ms | 12.73 s | ~391 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
+| 1 | ![LOD 1](report/figures/lod/self_optimizing_lod1.png) | ~120.82 ms | 12.73 s | ~589 MFLOP | 0.020470 | 0.081950 | 35.20 | 0.8284 |
+| 2 | ![LOD 2](report/figures/lod/self_optimizing_lod2.png) | ~141.16 ms | 12.73 s | ~689 MFLOP | 0.009644 | 0.040619 | 25.91 | 0.9203 |
+| 3 | ![LOD 3](report/figures/lod/self_optimizing_lod3.png) | ~181.84 ms | 12.73 s | ~887 MFLOP | 0.001253 | 0.007417 | 10.36 | 0.9891 |
+| 4 | ![LOD 4](report/figures/lod/self_optimizing_lod4.png) | 202.19 ms | 12.73 s | ~986 MFLOP | 0.000922 | 0.006015 | 8.69 | 0.9930 |
 
 ### `symbol` — Learned symbol dictionary
 
-Core payload **650.9 KB** (12.58× vs grid) · surface RMS **0.001540** · surface max **0.008353** · normal mean **9.87°** · IoU **0.9870** · **5 exported LODs**.
+Core payload **650.9 KB** (12.58× vs grid) · surface RMS **0.001540** · surface max **0.008353** · normal mean **9.87°** · IoU **0.9870** · compression time **4.59 s** · **5 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/symbol_render.png)<br>239.18 ms · ~658 MFLOP est. | ![difference](report/figures/algorithms/symbol_diff.png)<br>239.18 ms · ~658 MFLOP est. | ![LOD map](report/figures/algorithms/symbol_lodmap.png)<br>~295.65 ms · ~519 MFLOP est. |
+| ![render](report/figures/algorithms/symbol_render.png)<br>239.18 ms render · 4.59 s compress · ~658 MFLOP est. | ![difference](report/figures/algorithms/symbol_diff.png)<br>239.18 ms render · 4.59 s compress · ~658 MFLOP est. | ![LOD map](report/figures/algorithms/symbol_lodmap.png)<br>~295.65 ms render · 4.59 s compress · ~519 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/symbol_lod0.png) | ~23.96 ms | ~66 MFLOP | 0.009053 | 0.039097 | 18.90 | 0.9167 |
-| 1 | ![LOD 1](report/figures/lod/symbol_lod1.png) | ~153.09 ms | ~421 MFLOP | 0.003701 | 0.020017 | 13.44 | 0.9685 |
-| 2 | ![LOD 2](report/figures/lod/symbol_lod2.png) | ~196.13 ms | ~540 MFLOP | 0.001653 | 0.008353 | 10.12 | 0.9851 |
-| 3 | ![LOD 3](report/figures/lod/symbol_lod3.png) | ~239.18 ms | ~658 MFLOP | 0.001540 | 0.008353 | 9.87 | 0.9870 |
-| 4 | ![LOD 4](report/figures/lod/symbol_lod4.png) | 239.18 ms | ~658 MFLOP | 0.001540 | 0.008353 | 9.87 | 0.9870 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/symbol_lod0.png) | ~23.96 ms | 4.59 s | ~66 MFLOP | 0.009053 | 0.039097 | 18.90 | 0.9167 |
+| 1 | ![LOD 1](report/figures/lod/symbol_lod1.png) | ~153.09 ms | 4.59 s | ~421 MFLOP | 0.003701 | 0.020017 | 13.44 | 0.9685 |
+| 2 | ![LOD 2](report/figures/lod/symbol_lod2.png) | ~196.13 ms | 4.59 s | ~540 MFLOP | 0.001653 | 0.008353 | 10.12 | 0.9851 |
+| 3 | ![LOD 3](report/figures/lod/symbol_lod3.png) | ~239.18 ms | 4.59 s | ~658 MFLOP | 0.001540 | 0.008353 | 9.87 | 0.9870 |
+| 4 | ![LOD 4](report/figures/lod/symbol_lod4.png) | 239.18 ms | 4.59 s | ~658 MFLOP | 0.001540 | 0.008353 | 9.87 | 0.9870 |
 
 ### `analytical` — Analytical CSG expression graph
 
-Core payload **2.5 KB** (3294.82× vs grid) · surface RMS **0.028705** · surface max **0.123166** · normal mean **42.60°** · IoU **0.6900** · **1 exported LOD**.
+Core payload **2.5 KB** (3294.82× vs grid) · surface RMS **0.028705** · surface max **0.123166** · normal mean **42.60°** · IoU **0.6900** · compression time **1.12 s** · **1 exported LOD**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/analytical_render.png)<br>25.02 ms · ~376 MFLOP est. | ![difference](report/figures/algorithms/analytical_diff.png)<br>25.02 ms · ~376 MFLOP est. | — |
+| ![render](report/figures/algorithms/analytical_render.png)<br>25.02 ms render · 1.12 s compress · ~376 MFLOP est. | ![difference](report/figures/algorithms/analytical_diff.png)<br>25.02 ms render · 1.12 s compress · ~376 MFLOP est. | — |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/analytical_lod0.png) | 25.02 ms | ~376 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/analytical_lod0.png) | 25.02 ms | 1.12 s | ~376 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
 
 ### `hybrid` — Analytical base + adaptive trilinear residuals
 
-Core payload **6753.2 KB** (1.21× vs grid) · surface RMS **0.001511** · surface max **0.013071** · normal mean **9.13°** · IoU **0.9898** · **5 exported LODs**.
+Core payload **6753.2 KB** (1.21× vs grid) · surface RMS **0.001511** · surface max **0.013071** · normal mean **9.13°** · IoU **0.9898** · compression time **1.61 s** · **5 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/hybrid_render.png)<br>28.78 ms · ~452 MFLOP est. | ![difference](report/figures/algorithms/hybrid_diff.png)<br>28.78 ms · ~452 MFLOP est. | ![LOD map](report/figures/algorithms/hybrid_lodmap.png)<br>~24.76 ms · ~403 MFLOP est. |
+| ![render](report/figures/algorithms/hybrid_render.png)<br>28.78 ms render · 1.61 s compress · ~452 MFLOP est. | ![difference](report/figures/algorithms/hybrid_diff.png)<br>28.78 ms render · 1.61 s compress · ~452 MFLOP est. | ![LOD map](report/figures/algorithms/hybrid_lodmap.png)<br>~24.76 ms render · 1.61 s compress · ~403 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/hybrid_lod0.png) | ~22.26 ms | ~350 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
-| 1 | ![LOD 1](report/figures/lod/hybrid_lod1.png) | ~23.51 ms | ~370 MFLOP | 0.022375 | 0.092747 | 35.90 | 0.8026 |
-| 2 | ![LOD 2](report/figures/lod/hybrid_lod2.png) | ~24.10 ms | ~379 MFLOP | 0.012158 | 0.062120 | 25.25 | 0.8990 |
-| 3 | ![LOD 3](report/figures/lod/hybrid_lod3.png) | ~25.31 ms | ~398 MFLOP | 0.004824 | 0.028934 | 15.60 | 0.9654 |
-| 4 | ![LOD 4](report/figures/lod/hybrid_lod4.png) | 28.78 ms | ~452 MFLOP | 0.001511 | 0.013071 | 9.13 | 0.9898 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/hybrid_lod0.png) | ~22.26 ms | 1.61 s | ~350 MFLOP | 0.028705 | 0.123166 | 42.60 | 0.6900 |
+| 1 | ![LOD 1](report/figures/lod/hybrid_lod1.png) | ~23.51 ms | 1.61 s | ~370 MFLOP | 0.022375 | 0.092747 | 35.90 | 0.8026 |
+| 2 | ![LOD 2](report/figures/lod/hybrid_lod2.png) | ~24.10 ms | 1.61 s | ~379 MFLOP | 0.012158 | 0.062120 | 25.25 | 0.8990 |
+| 3 | ![LOD 3](report/figures/lod/hybrid_lod3.png) | ~25.31 ms | 1.61 s | ~398 MFLOP | 0.004824 | 0.028934 | 15.60 | 0.9654 |
+| 4 | ![LOD 4](report/figures/lod/hybrid_lod4.png) | 28.78 ms | 1.61 s | ~452 MFLOP | 0.001511 | 0.013071 | 9.13 | 0.9898 |
 
 ### `predictive` — Predictive block vector coding
 
-Core payload **3256.6 KB** (2.52× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **0.9999** · **2 exported LODs**.
+Core payload **3256.6 KB** (2.52× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **0.9999** · compression time **2.76 s** · **2 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/predictive_render.png)<br>10.89 ms · ~150 MFLOP est. | ![difference](report/figures/algorithms/predictive_diff.png)<br>10.89 ms · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/predictive_lodmap.png)<br>~12.22 ms · ~150 MFLOP est. |
+| ![render](report/figures/algorithms/predictive_render.png)<br>10.89 ms render · 2.76 s compress · ~150 MFLOP est. | ![difference](report/figures/algorithms/predictive_diff.png)<br>10.89 ms render · 2.76 s compress · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/predictive_lodmap.png)<br>~12.22 ms render · 2.76 s compress · ~150 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/predictive_lod0.png) | ~10.89 ms | ~150 MFLOP | 0.000681 | 0.007760 | 6.18 | 0.9973 |
-| 1 | ![LOD 1](report/figures/lod/predictive_lod1.png) | 10.89 ms | ~150 MFLOP | 0.000300 | 0.004590 | 4.47 | 0.9999 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/predictive_lod0.png) | ~10.89 ms | 2.76 s | ~150 MFLOP | 0.000681 | 0.007760 | 6.18 | 0.9973 |
+| 1 | ![LOD 1](report/figures/lod/predictive_lod1.png) | 10.89 ms | 2.76 s | ~150 MFLOP | 0.000300 | 0.004590 | 4.47 | 0.9999 |
 
 ### `block_transform` — Block transform (DCT / Haar / lifting)
 
-Core payload **505.4 KB** (16.21× vs grid) · surface RMS **0.000526** · surface max **0.005066** · normal mean **6.08°** · IoU **0.9964** · **3 exported LODs**.
+Core payload **505.4 KB** (16.21× vs grid) · surface RMS **0.000526** · surface max **0.005066** · normal mean **6.08°** · IoU **0.9964** · compression time **3.78 s** · **3 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/block_transform_render.png)<br>14.16 ms · ~150 MFLOP est. | ![difference](report/figures/algorithms/block_transform_diff.png)<br>14.16 ms · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/block_transform_lodmap.png)<br>~12.35 ms · ~150 MFLOP est. |
+| ![render](report/figures/algorithms/block_transform_render.png)<br>14.16 ms render · 3.78 s compress · ~150 MFLOP est. | ![difference](report/figures/algorithms/block_transform_diff.png)<br>14.16 ms render · 3.78 s compress · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/block_transform_lodmap.png)<br>~12.35 ms render · 3.78 s compress · ~150 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/block_transform_lod0.png) | ~14.16 ms | ~150 MFLOP | 0.001764 | 0.014185 | 11.91 | 0.9851 |
-| 1 | ![LOD 1](report/figures/lod/block_transform_lod1.png) | ~14.16 ms | ~150 MFLOP | 0.000661 | 0.005341 | 6.70 | 0.9956 |
-| 2 | ![LOD 2](report/figures/lod/block_transform_lod2.png) | 14.16 ms | ~150 MFLOP | 0.000526 | 0.005066 | 6.08 | 0.9964 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/block_transform_lod0.png) | ~14.16 ms | 3.78 s | ~150 MFLOP | 0.001764 | 0.014185 | 11.91 | 0.9851 |
+| 1 | ![LOD 1](report/figures/lod/block_transform_lod1.png) | ~14.16 ms | 3.78 s | ~150 MFLOP | 0.000661 | 0.005341 | 6.70 | 0.9956 |
+| 2 | ![LOD 2](report/figures/lod/block_transform_lod2.png) | 14.16 ms | 3.78 s | ~150 MFLOP | 0.000526 | 0.005066 | 6.08 | 0.9964 |
 
 ### `gpu_texture` — Direct BC4 texture
 
-Core payload **1025.1 KB** (7.99× vs grid) · surface RMS **0.000740** · surface max **0.004749** · normal mean **9.27°** · IoU **0.9942** · **1 exported LOD**.
+Core payload **1025.1 KB** (7.99× vs grid) · surface RMS **0.000740** · surface max **0.004749** · normal mean **9.27°** · IoU **0.9942** · compression time **1.61 s** · **1 exported LOD**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/gpu_texture_render.png)<br>17.40 ms · ~425 MFLOP est. | ![difference](report/figures/algorithms/gpu_texture_diff.png)<br>17.40 ms · ~425 MFLOP est. | — |
+| ![render](report/figures/algorithms/gpu_texture_render.png)<br>17.40 ms render · 1.61 s compress · ~425 MFLOP est. | ![difference](report/figures/algorithms/gpu_texture_diff.png)<br>17.40 ms render · 1.61 s compress · ~425 MFLOP est. | — |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/gpu_texture_lod0.png) | 17.40 ms | ~425 MFLOP | 0.000740 | 0.004749 | 9.27 | 0.9942 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/gpu_texture_lod0.png) | 17.40 ms | 1.61 s | ~425 MFLOP | 0.000740 | 0.004749 | 9.27 | 0.9942 |
 
 ### `lifting_wavelet` — CDF lifting wavelets
 
-Core payload **584.2 KB** (14.02× vs grid) · surface RMS **0.000670** · surface max **0.005465** · normal mean **6.78°** · IoU **0.9955** · **3 exported LODs**.
+Core payload **584.2 KB** (14.02× vs grid) · surface RMS **0.000670** · surface max **0.005465** · normal mean **6.78°** · IoU **0.9955** · compression time **6.95 s** · **3 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/lifting_wavelet_render.png)<br>14.44 ms · ~150 MFLOP est. | ![difference](report/figures/algorithms/lifting_wavelet_diff.png)<br>14.44 ms · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/lifting_wavelet_lodmap.png)<br>~17.23 ms · ~150 MFLOP est. |
+| ![render](report/figures/algorithms/lifting_wavelet_render.png)<br>14.44 ms render · 6.95 s compress · ~150 MFLOP est. | ![difference](report/figures/algorithms/lifting_wavelet_diff.png)<br>14.44 ms render · 6.95 s compress · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/lifting_wavelet_lodmap.png)<br>~17.23 ms render · 6.95 s compress · ~150 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/lifting_wavelet_lod0.png) | ~14.44 ms | ~150 MFLOP | 0.003090 | 0.022349 | 15.74 | 0.9733 |
-| 1 | ![LOD 1](report/figures/lod/lifting_wavelet_lod1.png) | ~14.44 ms | ~150 MFLOP | 0.000913 | 0.006649 | 7.80 | 0.9927 |
-| 2 | ![LOD 2](report/figures/lod/lifting_wavelet_lod2.png) | 14.44 ms | ~150 MFLOP | 0.000670 | 0.005465 | 6.78 | 0.9955 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/lifting_wavelet_lod0.png) | ~14.44 ms | 6.95 s | ~150 MFLOP | 0.003090 | 0.022349 | 15.74 | 0.9733 |
+| 1 | ![LOD 1](report/figures/lod/lifting_wavelet_lod1.png) | ~14.44 ms | 6.95 s | ~150 MFLOP | 0.000913 | 0.006649 | 7.80 | 0.9927 |
+| 2 | ![LOD 2](report/figures/lod/lifting_wavelet_lod2.png) | 14.44 ms | 6.95 s | ~150 MFLOP | 0.000670 | 0.005465 | 6.78 | 0.9955 |
 
 ### `tensor_train` — Tensor-train low-rank blocks
 
-Core payload **579.7 KB** (14.13× vs grid) · surface RMS **0.000430** · surface max **0.005133** · normal mean **5.44°** · IoU **0.9984** · **2 exported LODs**.
+Core payload **579.7 KB** (14.13× vs grid) · surface RMS **0.000430** · surface max **0.005133** · normal mean **5.44°** · IoU **0.9984** · compression time **1.85 s** · **2 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/tensor_train_render.png)<br>13.68 ms · ~150 MFLOP est. | ![difference](report/figures/algorithms/tensor_train_diff.png)<br>13.68 ms · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/tensor_train_lodmap.png)<br>~12.68 ms · ~150 MFLOP est. |
+| ![render](report/figures/algorithms/tensor_train_render.png)<br>13.68 ms render · 1.85 s compress · ~150 MFLOP est. | ![difference](report/figures/algorithms/tensor_train_diff.png)<br>13.68 ms render · 1.85 s compress · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/tensor_train_lodmap.png)<br>~12.68 ms render · 1.85 s compress · ~150 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/tensor_train_lod0.png) | ~13.68 ms | ~150 MFLOP | 0.004590 | 0.026985 | 15.81 | 0.9661 |
-| 1 | ![LOD 1](report/figures/lod/tensor_train_lod1.png) | 13.68 ms | ~150 MFLOP | 0.000430 | 0.005133 | 5.44 | 0.9984 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/tensor_train_lod0.png) | ~13.68 ms | 1.85 s | ~150 MFLOP | 0.004590 | 0.026985 | 15.81 | 0.9661 |
+| 1 | ![LOD 1](report/figures/lod/tensor_train_lod1.png) | 13.68 ms | 1.85 s | ~150 MFLOP | 0.000430 | 0.005133 | 5.44 | 0.9984 |
 
 ### `adaptive` — Adaptive multi-codec hierarchy
 
-Core payload **1239.0 KB** (6.61× vs grid) · surface RMS **0.001116** · surface max **0.005866** · normal mean **7.56°** · IoU **0.9898** · **5 exported LODs**.
+Core payload **1239.0 KB** (6.61× vs grid) · surface RMS **0.001116** · surface max **0.005866** · normal mean **7.56°** · IoU **0.9898** · compression time **20.37 s** · **5 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/adaptive_render.png)<br>134.37 ms · ~645 MFLOP est. | ![difference](report/figures/algorithms/adaptive_diff.png)<br>134.37 ms · ~645 MFLOP est. | ![LOD map](report/figures/algorithms/adaptive_lodmap.png)<br>~147.99 ms · ~570 MFLOP est. |
+| ![render](report/figures/algorithms/adaptive_render.png)<br>134.37 ms render · 20.37 s compress · ~645 MFLOP est. | ![difference](report/figures/algorithms/adaptive_diff.png)<br>134.37 ms render · 20.37 s compress · ~645 MFLOP est. | ![LOD map](report/figures/algorithms/adaptive_lodmap.png)<br>~147.99 ms render · 20.37 s compress · ~570 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/adaptive_lod0.png) | ~39.96 ms | ~192 MFLOP | 0.031499 | 0.131336 | 42.39 | 0.6843 |
-| 1 | ![LOD 1](report/figures/lod/adaptive_lod1.png) | ~77.72 ms | ~373 MFLOP | 0.013576 | 0.052984 | 22.05 | 0.8752 |
-| 2 | ![LOD 2](report/figures/lod/adaptive_lod2.png) | ~96.60 ms | ~464 MFLOP | 0.004360 | 0.022191 | 13.48 | 0.9577 |
-| 3 | ![LOD 3](report/figures/lod/adaptive_lod3.png) | ~115.49 ms | ~554 MFLOP | 0.001564 | 0.009925 | 8.62 | 0.9823 |
-| 4 | ![LOD 4](report/figures/lod/adaptive_lod4.png) | 134.37 ms | ~645 MFLOP | 0.001116 | 0.005866 | 7.56 | 0.9898 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/adaptive_lod0.png) | ~39.96 ms | 20.37 s | ~192 MFLOP | 0.031499 | 0.131336 | 42.39 | 0.6843 |
+| 1 | ![LOD 1](report/figures/lod/adaptive_lod1.png) | ~77.72 ms | 20.37 s | ~373 MFLOP | 0.013576 | 0.052984 | 22.05 | 0.8752 |
+| 2 | ![LOD 2](report/figures/lod/adaptive_lod2.png) | ~96.60 ms | 20.37 s | ~464 MFLOP | 0.004360 | 0.022191 | 13.48 | 0.9577 |
+| 3 | ![LOD 3](report/figures/lod/adaptive_lod3.png) | ~115.49 ms | 20.37 s | ~554 MFLOP | 0.001564 | 0.009925 | 8.62 | 0.9823 |
+| 4 | ![LOD 4](report/figures/lod/adaptive_lod4.png) | 134.37 ms | 20.37 s | ~645 MFLOP | 0.001116 | 0.005866 | 7.56 | 0.9898 |
 
 ### `neural_evolutionary` — Neural-evolutionary analytical hierarchy
 
-Core payload **471.6 KB** (17.37× vs grid) · surface RMS **0.001121** · surface max **0.009030** · normal mean **9.45°** · IoU **0.9910** · **6 exported LODs**.
+Core payload **471.6 KB** (17.37× vs grid) · surface RMS **0.001121** · surface max **0.009030** · normal mean **9.45°** · IoU **0.9910** · compression time **15.87 s** · **6 exported LODs**.
 
 | Finest-LOD render | Signed difference map | Auto-LOD map |
 |---|---|---|
-| ![render](report/figures/algorithms/neural_evolutionary_render.png)<br>543.71 ms · ~1.13 GFLOP est. | ![difference](report/figures/algorithms/neural_evolutionary_diff.png)<br>543.71 ms · ~1.13 GFLOP est. | ![LOD map](report/figures/algorithms/neural_evolutionary_lodmap.png)<br>~556.79 ms · ~992 MFLOP est. |
+| ![render](report/figures/algorithms/neural_evolutionary_render.png)<br>543.71 ms render · 15.87 s compress · ~1.13 GFLOP est. | ![difference](report/figures/algorithms/neural_evolutionary_diff.png)<br>543.71 ms render · 15.87 s compress · ~1.13 GFLOP est. | ![LOD map](report/figures/algorithms/neural_evolutionary_lodmap.png)<br>~556.79 ms render · 15.87 s compress · ~992 MFLOP est. |
 
-| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 0 | ![LOD 0](report/figures/lod/neural_evolutionary_lod0.png) | ~87.21 ms | ~181 MFLOP | 0.103794 | 0.345392 | 58.41 | 0.3232 |
-| 1 | ![LOD 1](report/figures/lod/neural_evolutionary_lod1.png) | ~178.51 ms | ~370 MFLOP | 0.061179 | 0.345392 | 56.04 | 0.4311 |
-| 2 | ![LOD 2](report/figures/lod/neural_evolutionary_lod2.png) | ~269.81 ms | ~559 MFLOP | 0.010099 | 0.122124 | 34.37 | 0.8181 |
-| 3 | ![LOD 3](report/figures/lod/neural_evolutionary_lod3.png) | ~361.11 ms | ~749 MFLOP | 0.004349 | 0.071458 | 18.24 | 0.9546 |
-| 4 | ![LOD 4](report/figures/lod/neural_evolutionary_lod4.png) | ~452.41 ms | ~938 MFLOP | 0.001863 | 0.035653 | 11.40 | 0.9892 |
-| 5 | ![LOD 5](report/figures/lod/neural_evolutionary_lod5.png) | 543.71 ms | ~1.13 GFLOP | 0.001121 | 0.009030 | 9.45 | 0.9910 |
+| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | ![LOD 0](report/figures/lod/neural_evolutionary_lod0.png) | ~87.21 ms | 15.87 s | ~181 MFLOP | 0.103794 | 0.345392 | 58.41 | 0.3232 |
+| 1 | ![LOD 1](report/figures/lod/neural_evolutionary_lod1.png) | ~178.51 ms | 15.87 s | ~370 MFLOP | 0.061179 | 0.345392 | 56.04 | 0.4311 |
+| 2 | ![LOD 2](report/figures/lod/neural_evolutionary_lod2.png) | ~269.81 ms | 15.87 s | ~559 MFLOP | 0.010099 | 0.122124 | 34.37 | 0.8181 |
+| 3 | ![LOD 3](report/figures/lod/neural_evolutionary_lod3.png) | ~361.11 ms | 15.87 s | ~749 MFLOP | 0.004349 | 0.071458 | 18.24 | 0.9546 |
+| 4 | ![LOD 4](report/figures/lod/neural_evolutionary_lod4.png) | ~452.41 ms | 15.87 s | ~938 MFLOP | 0.001863 | 0.035653 | 11.40 | 0.9892 |
+| 5 | ![LOD 5](report/figures/lod/neural_evolutionary_lod5.png) | 543.71 ms | 15.87 s | ~1.13 GFLOP | 0.001121 | 0.009030 | 9.45 | 0.9910 |
 
 ## Totals
 
@@ -278,4 +278,5 @@ Core payload **471.6 KB** (17.37× vs grid) · surface RMS **0.001121** · surfa
 ## Cost model notes
 
 - **Render time:** finest-LOD ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Earlier manual-LOD times are estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.
+- **Compression time:** measured wall-clock time to build each compressed `.sdfc` asset (reference preprocessing, compression/fitting and validation) from `assets/algorithms/comparison.json`; shared by all images and LOD levels of that algorithm.
 - **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.
