@@ -15,6 +15,7 @@ const repoRoot = path.resolve(webRoot, '..')
 const mediaSrc = path.join(repoRoot, 'docs', 'web', 'media')
 const mediaDst = path.join(webRoot, 'public', 'media')
 const benchmarkSrc = path.join(repoRoot, 'assets', 'algorithms', 'comparison.json')
+const imageMetricsSrc = path.join(repoRoot, 'assets', 'algorithms', 'image_metrics.json')
 const benchmarkDst = path.join(webRoot, 'src', 'data', 'benchmark.generated.json')
 
 if (!fs.existsSync(mediaSrc)) {
@@ -49,6 +50,31 @@ const benchmark = JSON.parse(fs.readFileSync(benchmarkSrc, 'utf8'))
 if (!Array.isArray(benchmark.algorithms) || benchmark.algorithms.length === 0) {
   throw new Error('comparison.json does not contain an algorithms list')
 }
+
+// Merge per-image render-time and estimated-FLOPs metrics derived from
+// comparison.json by scripts/generate_image_metrics.py.
+if (fs.existsSync(imageMetricsSrc)) {
+  const metrics = JSON.parse(fs.readFileSync(imageMetricsSrc, 'utf8'))
+  benchmark.costModel = metrics.model
+  for (const alg of benchmark.algorithms) {
+    const m = metrics.algorithms?.[alg.name]
+    if (!m) continue
+    alg.flopsEst = m.finest.flops
+    alg.renderMsEst = m.finest.renderMs
+    alg.imageMetrics = m.images
+    for (const p of alg.perLod ?? []) {
+      const lm = m.lods?.find((x) => x.lod === p.lod)
+      if (!lm) continue
+      p.renderMs = lm.renderMs
+      p.renderEstimated = lm.renderEstimated
+      p.flops = lm.flops
+      p.flopsEstimated = lm.flopsEstimated
+    }
+  }
+} else {
+  console.warn(`Missing ${imageMetricsSrc}; run python3 scripts/generate_image_metrics.py`)
+}
+
 fs.mkdirSync(path.dirname(benchmarkDst), { recursive: true })
 fs.writeFileSync(benchmarkDst, JSON.stringify(benchmark, null, 2) + '\n', 'utf8')
 

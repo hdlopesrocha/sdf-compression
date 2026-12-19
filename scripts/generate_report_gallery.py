@@ -1,12 +1,47 @@
 #!/usr/bin/env python3
 """Generate the LaTeX gallery including every algorithm result and every exported LOD image."""
 from __future__ import annotations
+import json
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "docs" / "report" / "figures"
+METRICS_FILE = ROOT / "assets" / "algorithms" / "image_metrics.json"
 OUT = ROOT / "docs" / "report" / "algorithm_lod_gallery.tex"
+
+METRICS = json.loads(METRICS_FILE.read_text()) if METRICS_FILE.exists() else {"algorithms": {}}
+
+
+def _fmt_ms(value, estimated=False):
+    prefix = r"$\sim$" if estimated else ""
+    return f"{prefix}{value:.2f}~ms"
+
+
+def _fmt_flops(value):
+    if value >= 1e9:
+        return rf"$\sim${value / 1e9:.2f}~GFLOP"
+    return rf"$\sim${value / 1e6:.0f}~MFLOP"
+
+
+def _image_caption(alg_id, key, base_caption):
+    metrics = METRICS.get("algorithms", {}).get(alg_id, {})
+    item = metrics.get("images", {}).get(key)
+    if not item:
+        return base_caption
+    estimated = bool(item.get("renderEstimated"))
+    tag = "est." if estimated else "measured"
+    return f"{base_caption} ({_fmt_ms(item['renderMs'], estimated)} {tag}, {_fmt_flops(item['flops'])} est.)"
+
+
+def _lod_caption(alg_id, lod, base_caption):
+    metrics = METRICS.get("algorithms", {}).get(alg_id, {})
+    item = next((x for x in metrics.get("lods", []) if int(x["lod"]) == int(lod)), None)
+    if not item:
+        return base_caption
+    estimated = bool(item.get("renderEstimated"))
+    tag = "est." if estimated else "measured"
+    return f"{base_caption} ({_fmt_ms(item['renderMs'], estimated)} {tag}, {_fmt_flops(item['flops'])} est.)"
 
 ALGORITHMS = [
     ("none", "None", "dense $128^3$ FP32 grid"),
@@ -45,11 +80,11 @@ def _results_figure(alg_id: str, title: str, summary: str) -> str:
     diff = FIG / "algorithms" / f"{alg_id}_diff.png"
     lodmap = FIG / "algorithms" / f"{alg_id}_lodmap.png"
     if render.exists():
-        items.append((render, "Finest-LOD render"))
+        items.append((render, _image_caption(alg_id, "render", "Finest-LOD render")))
     if diff.exists():
-        items.append((diff, "Signed difference map"))
+        items.append((diff, _image_caption(alg_id, "diff", "Signed difference map")))
     if lodmap.exists():
-        items.append((lodmap, "Auto-LOD selection map"))
+        items.append((lodmap, _image_caption(alg_id, "lodmap", "Auto-LOD selection map")))
     if not items:
         return ""
     width = 0.32 if len(items) >= 3 else (0.47 if len(items) == 2 else 0.55)
@@ -91,7 +126,7 @@ def _lods_figure(alg_id: str, title: str, lods) -> str:
             r"\begin{subfigure}[t]{%0.2f\textwidth}" % width,
             r"\centering",
             r"\includegraphics[width=\linewidth]{%s}" % rel,
-            r"\caption{LOD %d}" % lod,
+            r"\caption{%s}" % _lod_caption(alg_id, lod, f"LOD {lod}"),
             r"\end{subfigure}%s" % (r"\hfill" if ((i + 1) % 3 != 0 and i < n - 1) else ""),
         ]
         if (i + 1) % 3 == 0 and i < n - 1:
@@ -119,7 +154,11 @@ def main() -> None:
         r"codec with geometric LODs, and the complete manual per-LOD gallery (all exported levels "
         r"of every multi-LOD codec and the single LOD~0 image of the single-LOD codecs). The "
         r"higher-level montages appear in the main results section; this appendix provides the "
-        r"individual labeled images for inspection.",
+        r"individual labeled images for inspection. Every caption also reports the GPU ray-march "
+        r"render time and estimated FLOPs per 640$\times$480 frame. Finest-LOD and single-LOD "
+        r"times are measured GPU hardware timestamps from \texttt{comparison.json}; earlier "
+        r"multi-LOD times are scaled estimates from the modelled LOD workload, and FLOPs are "
+        r"operation-count estimates from per-codec shader weights (\texttt{scripts/generate\_image\_metrics.py}).",
         r"\begin{itemize}[leftmargin=1.3em]",
         r"  \item Complete algorithm results: 17 finest-LOD renders, 17 signed difference maps and "
         r"11 automatic LOD maps (45 images).",

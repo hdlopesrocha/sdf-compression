@@ -1,0 +1,1120 @@
+{
+  "model": {
+    "resolution": [
+      640,
+      480
+    ],
+    "pixels": 307200,
+    "autoResolution": [
+      480,
+      360
+    ],
+    "fieldEvalsPerPixel": "avgSteps + 4*hitRate + hitRate*fallbackHitFrac",
+    "flatFlopsPerEval": {
+      "none": 96,
+      "uniform16": 96,
+      "deflate16": 96,
+      "narrowband": 136,
+      "analytical": 260,
+      "predictive": 112,
+      "block_transform": 112,
+      "lifting_wavelet": 112,
+      "tensor_train": 112,
+      "gpu_texture": 320
+    },
+    "hierarchy": {
+      "wavelet": {
+        "baseFlopsPerEval": 64,
+        "flopsPerLevel": 96,
+        "cutoffs": [
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "recursive": {
+        "baseFlopsPerEval": 260,
+        "traversalFlops": 12,
+        "modelFlops": 28
+      },
+      "self_optimizing": {
+        "baseFlopsPerEval": 140,
+        "traversalFlops": 12,
+        "modelFlops": 44
+      },
+      "symbol": {
+        "baseFlopsPerEval": 12,
+        "traversalFlops": 12,
+        "modelFlops": 76
+      },
+      "hybrid": {
+        "baseFlopsPerEval": 260,
+        "traversalFlops": 12,
+        "residualFlops": 24,
+        "residualCounts": [
+          0,
+          576,
+          3400,
+          15303,
+          60631
+        ]
+      },
+      "adaptive": {
+        "baseFlopsPerEval": 32,
+        "traversalFlops": 12,
+        "modelFlops": 52
+      },
+      "neural_evolutionary": {
+        "baseFlopsPerEval": 18,
+        "traversalFlops": 12,
+        "modelFlops": 68
+      }
+    },
+    "notes": "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel (march/normal field evaluations plus measured traversal, active-model and residual counters weighted by per-evaluator shader op estimates). Finest-LOD ray-march times are measured GPU hardware timestamps; earlier manual-LOD times are estimated by scaling the finest time by modelled LOD workload, and auto-LOD map time scales the measured 480x360 auto-LOD time to 640x480 by pixel count. Estimates are relative operation counts, not hardware performance counters."
+  },
+  "algorithms": {
+    "none": {
+      "finest": {
+        "renderMs": 5.3249,
+        "renderEstimated": false,
+        "flops": 128368116,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 0.0,
+        "renderMs": 5.5733,
+        "renderEstimated": true,
+        "measuredRayMs480": 3.135,
+        "flops": 128368116,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 5.3249,
+          "renderEstimated": false,
+          "flops": 128368116,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 5.3249,
+          "renderEstimated": false,
+          "flops": 128368116,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 5.3249,
+          "renderEstimated": false,
+          "flops": 128368116,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "uniform16": {
+      "finest": {
+        "renderMs": 6.0031,
+        "renderEstimated": false,
+        "flops": 128362217,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 0.0,
+        "renderMs": 5.8316,
+        "renderEstimated": true,
+        "measuredRayMs480": 3.2803,
+        "flops": 128362217,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 6.0031,
+          "renderEstimated": false,
+          "flops": 128362217,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 6.0031,
+          "renderEstimated": false,
+          "flops": 128362217,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 6.0031,
+          "renderEstimated": false,
+          "flops": 128362217,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "deflate16": {
+      "finest": {
+        "renderMs": 5.3532,
+        "renderEstimated": false,
+        "flops": 128362217,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 0.0,
+        "renderMs": 5.1627,
+        "renderEstimated": true,
+        "measuredRayMs480": 2.904,
+        "flops": 128362217,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 5.3532,
+          "renderEstimated": false,
+          "flops": 128362217,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 5.3532,
+          "renderEstimated": false,
+          "flops": 128362217,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 5.3532,
+          "renderEstimated": false,
+          "flops": 128362217,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "narrowband": {
+      "finest": {
+        "renderMs": 6.2756,
+        "renderEstimated": false,
+        "flops": 188852847,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 0.0,
+        "renderMs": 7.1378,
+        "renderEstimated": true,
+        "measuredRayMs480": 4.015,
+        "flops": 188852847,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 6.2756,
+          "renderEstimated": false,
+          "flops": 188852847,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 6.2756,
+          "renderEstimated": false,
+          "flops": 188852847,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 6.2756,
+          "renderEstimated": false,
+          "flops": 188852847,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "wavelet": {
+      "finest": {
+        "renderMs": 39.7561,
+        "renderEstimated": false,
+        "flops": 983576740,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 4.0,
+        "renderMs": 45.8018,
+        "renderEstimated": true,
+        "measuredRayMs480": 25.7635,
+        "flops": 983576740,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 39.7561,
+          "renderEstimated": false,
+          "flops": 983576740,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 39.7561,
+          "renderEstimated": false,
+          "flops": 983576740,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 4.0,
+          "renderMs": 45.8018,
+          "renderEstimated": true,
+          "measuredRayMs480": 25.7635,
+          "flops": 983576740,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 19.0138,
+          "renderEstimated": true,
+          "flops": 470406267,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 24.1994,
+          "renderEstimated": true,
+          "flops": 598698885,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 29.3849,
+          "renderEstimated": true,
+          "flops": 726991503,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 34.5705,
+          "renderEstimated": true,
+          "flops": 855284122,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 39.7561,
+          "renderEstimated": false,
+          "flops": 983576740,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "recursive": {
+      "finest": {
+        "renderMs": 93.2373,
+        "renderEstimated": false,
+        "flops": 588970598,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 3.2396,
+        "renderMs": 109.299,
+        "renderEstimated": true,
+        "measuredRayMs480": 61.4807,
+        "flops": 565968448,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 93.2373,
+          "renderEstimated": false,
+          "flops": 588970598,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 93.2373,
+          "renderEstimated": false,
+          "flops": 588970598,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 3.2396,
+          "renderMs": 109.299,
+          "renderEstimated": true,
+          "measuredRayMs480": 61.4807,
+          "flops": 565968448,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 64.5048,
+          "renderEstimated": true,
+          "flops": 407470203,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 74.0823,
+          "renderEstimated": true,
+          "flops": 467970335,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 78.871,
+          "renderEstimated": true,
+          "flops": 498220401,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 88.4485,
+          "renderEstimated": true,
+          "flops": 558720532,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 93.2373,
+          "renderEstimated": false,
+          "flops": 588970598,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "self_optimizing": {
+      "finest": {
+        "renderMs": 202.1854,
+        "renderEstimated": false,
+        "flops": 986440704,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 3.2515,
+        "renderMs": 238.7392,
+        "renderEstimated": true,
+        "measuredRayMs480": 134.2908,
+        "flops": 912153940,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 202.1854,
+          "renderEstimated": false,
+          "flops": 986440704,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 202.1854,
+          "renderEstimated": false,
+          "flops": 986440704,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 3.2515,
+          "renderMs": 238.7392,
+          "renderEstimated": true,
+          "measuredRayMs480": 134.2908,
+          "flops": 912153940,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 80.1321,
+          "renderEstimated": true,
+          "flops": 390955622,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 120.8165,
+          "renderEstimated": true,
+          "flops": 589450650,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 141.1587,
+          "renderEstimated": true,
+          "flops": 688698163,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 181.8432,
+          "renderEstimated": true,
+          "flops": 887193190,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 202.1854,
+          "renderEstimated": false,
+          "flops": 986440704,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "symbol": {
+      "finest": {
+        "renderMs": 239.1757,
+        "renderEstimated": false,
+        "flops": 658204324,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 1.8276,
+        "renderMs": 295.6535,
+        "renderEstimated": true,
+        "measuredRayMs480": 166.3051,
+        "flops": 519330341,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 239.1757,
+          "renderEstimated": false,
+          "flops": 658204324,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 239.1757,
+          "renderEstimated": false,
+          "flops": 658204324,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 1.8276,
+          "renderMs": 295.6535,
+          "renderEstimated": true,
+          "measuredRayMs480": 166.3051,
+          "flops": 519330341,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 23.9613,
+          "renderEstimated": true,
+          "flops": 65940664,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 153.0899,
+          "renderEstimated": true,
+          "flops": 421298860,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 196.1328,
+          "renderEstimated": true,
+          "flops": 539751592,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 239.1757,
+          "renderEstimated": true,
+          "flops": 658204324,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 239.1757,
+          "renderEstimated": false,
+          "flops": 658204324,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "analytical": {
+      "finest": {
+        "renderMs": 25.0237,
+        "renderEstimated": false,
+        "flops": 375523000,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 0.0,
+        "renderMs": 26.5705,
+        "renderEstimated": true,
+        "measuredRayMs480": 14.9459,
+        "flops": 375523000,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 25.0237,
+          "renderEstimated": false,
+          "flops": 375523000,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 25.0237,
+          "renderEstimated": false,
+          "flops": 375523000,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 25.0237,
+          "renderEstimated": false,
+          "flops": 375523000,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "hybrid": {
+      "finest": {
+        "renderMs": 28.7761,
+        "renderEstimated": false,
+        "flops": 452485571,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 3.0907,
+        "renderMs": 24.7602,
+        "renderEstimated": true,
+        "measuredRayMs480": 13.9276,
+        "flops": 402920697,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 28.7761,
+          "renderEstimated": false,
+          "flops": 452485571,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 28.7761,
+          "renderEstimated": false,
+          "flops": 452485571,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 3.0907,
+          "renderMs": 24.7602,
+          "renderEstimated": true,
+          "measuredRayMs480": 13.9276,
+          "flops": 402920697,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 22.2643,
+          "renderEstimated": true,
+          "flops": 350091756,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 23.5097,
+          "renderEstimated": true,
+          "flops": 369674464,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 24.1027,
+          "renderEstimated": true,
+          "flops": 378999947,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 25.3096,
+          "renderEstimated": true,
+          "flops": 397976747,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 28.7761,
+          "renderEstimated": false,
+          "flops": 452485571,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "predictive": {
+      "finest": {
+        "renderMs": 10.8912,
+        "renderEstimated": false,
+        "flops": 149759361,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 1.0,
+        "renderMs": 12.2156,
+        "renderEstimated": true,
+        "measuredRayMs480": 6.8713,
+        "flops": 149759361,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 10.8912,
+          "renderEstimated": false,
+          "flops": 149759361,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 10.8912,
+          "renderEstimated": false,
+          "flops": 149759361,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 1.0,
+          "renderMs": 12.2156,
+          "renderEstimated": true,
+          "measuredRayMs480": 6.8713,
+          "flops": 149759361,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 10.8912,
+          "renderEstimated": true,
+          "flops": 149759361,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 10.8912,
+          "renderEstimated": false,
+          "flops": 149759361,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "block_transform": {
+      "finest": {
+        "renderMs": 14.1605,
+        "renderEstimated": false,
+        "flops": 149819228,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 2.0,
+        "renderMs": 12.3509,
+        "renderEstimated": true,
+        "measuredRayMs480": 6.9474,
+        "flops": 149819228,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 14.1605,
+          "renderEstimated": false,
+          "flops": 149819228,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 14.1605,
+          "renderEstimated": false,
+          "flops": 149819228,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 2.0,
+          "renderMs": 12.3509,
+          "renderEstimated": true,
+          "measuredRayMs480": 6.9474,
+          "flops": 149819228,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 14.1605,
+          "renderEstimated": true,
+          "flops": 149819228,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 14.1605,
+          "renderEstimated": true,
+          "flops": 149819228,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 14.1605,
+          "renderEstimated": false,
+          "flops": 149819228,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "gpu_texture": {
+      "finest": {
+        "renderMs": 17.3991,
+        "renderEstimated": false,
+        "flops": 424661484,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 0.0,
+        "renderMs": 16.6537,
+        "renderEstimated": true,
+        "measuredRayMs480": 9.3677,
+        "flops": 424661484,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 17.3991,
+          "renderEstimated": false,
+          "flops": 424661484,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 17.3991,
+          "renderEstimated": false,
+          "flops": 424661484,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 17.3991,
+          "renderEstimated": false,
+          "flops": 424661484,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "lifting_wavelet": {
+      "finest": {
+        "renderMs": 14.4352,
+        "renderEstimated": false,
+        "flops": 149552923,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 2.0,
+        "renderMs": 17.2276,
+        "renderEstimated": true,
+        "measuredRayMs480": 9.6905,
+        "flops": 149552923,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 14.4352,
+          "renderEstimated": false,
+          "flops": 149552923,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 14.4352,
+          "renderEstimated": false,
+          "flops": 149552923,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 2.0,
+          "renderMs": 17.2276,
+          "renderEstimated": true,
+          "measuredRayMs480": 9.6905,
+          "flops": 149552923,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 14.4352,
+          "renderEstimated": true,
+          "flops": 149552923,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 14.4352,
+          "renderEstimated": true,
+          "flops": 149552923,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 14.4352,
+          "renderEstimated": false,
+          "flops": 149552923,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "tensor_train": {
+      "finest": {
+        "renderMs": 13.6753,
+        "renderEstimated": false,
+        "flops": 149757985,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 1.0,
+        "renderMs": 12.6786,
+        "renderEstimated": true,
+        "measuredRayMs480": 7.1317,
+        "flops": 149757985,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 13.6753,
+          "renderEstimated": false,
+          "flops": 149757985,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 13.6753,
+          "renderEstimated": false,
+          "flops": 149757985,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 1.0,
+          "renderMs": 12.6786,
+          "renderEstimated": true,
+          "measuredRayMs480": 7.1317,
+          "flops": 149757985,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 13.6753,
+          "renderEstimated": true,
+          "flops": 149757985,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 13.6753,
+          "renderEstimated": false,
+          "flops": 149757985,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "adaptive": {
+      "finest": {
+        "renderMs": 134.3675,
+        "renderEstimated": false,
+        "flops": 644884070,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 3.175,
+        "renderMs": 147.9858,
+        "renderEstimated": true,
+        "measuredRayMs480": 83.242,
+        "flops": 570121946,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 134.3675,
+          "renderEstimated": false,
+          "flops": 644884070,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 134.3675,
+          "renderEstimated": false,
+          "flops": 644884070,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 3.175,
+          "renderMs": 147.9858,
+          "renderEstimated": true,
+          "measuredRayMs480": 83.242,
+          "flops": 570121946,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 39.9592,
+          "renderEstimated": true,
+          "flops": 191780291,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 77.7225,
+          "renderEstimated": true,
+          "flops": 373021802,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 96.6042,
+          "renderEstimated": true,
+          "flops": 463642558,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 115.4858,
+          "renderEstimated": true,
+          "flops": 554263314,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 134.3675,
+          "renderEstimated": false,
+          "flops": 644884070,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "neural_evolutionary": {
+      "finest": {
+        "renderMs": 543.7105,
+        "renderEstimated": false,
+        "flops": 1127108905,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 4.284,
+        "renderMs": 556.7945,
+        "renderEstimated": true,
+        "measuredRayMs480": 313.1969,
+        "flops": 991594612,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 543.7105,
+          "renderEstimated": false,
+          "flops": 1127108905,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 543.7105,
+          "renderEstimated": false,
+          "flops": 1127108905,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 4.284,
+          "renderMs": 556.7945,
+          "renderEstimated": true,
+          "measuredRayMs480": 313.1969,
+          "flops": 991594612,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 87.2072,
+          "renderEstimated": true,
+          "flops": 180780042,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 178.5079,
+          "renderEstimated": true,
+          "flops": 370045815,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 269.8085,
+          "renderEstimated": true,
+          "flops": 559311587,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 361.1092,
+          "renderEstimated": true,
+          "flops": 748577360,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 452.4098,
+          "renderEstimated": true,
+          "flops": 937843132,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 5,
+          "renderMs": 543.7105,
+          "renderEstimated": false,
+          "flops": 1127108905,
+          "flopsEstimated": true
+        }
+      ]
+    }
+  }
+}

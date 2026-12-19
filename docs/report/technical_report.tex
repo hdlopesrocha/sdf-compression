@@ -318,7 +318,7 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/algorithm_renders.png}
-  \caption{Rendered bunny for all seventeen representations at their finest LOD (640$\times$480, primary rays). Titles give core payload and compression ratio versus the uncompressed grid. Rows 1--2 cover the primary eight plus self-optimizing and symbol; rows 3--4 cover the v1.5 codecs and neural-evolutionary. Note the dense/narrow-band surfaces, the dilated wavelet reconstruction, the recursive/self-optimizing/hybrid residuals, the missing features of the analytical graph, compact symbol/block/tensor-train reconstructions, and the neural-evolutionary analytical reconstruction.}
+  \caption{Rendered bunny for all seventeen representations at their finest LOD (640$\times$480, primary rays). Titles give core payload, compression ratio versus the uncompressed grid, measured GPU ray-march time and estimated FLOPs per frame. Rows 1--2 cover the primary eight plus self-optimizing and symbol; rows 3--4 cover the v1.5 codecs and neural-evolutionary. Note the dense/narrow-band surfaces, the dilated wavelet reconstruction, the recursive/self-optimizing/hybrid residuals, the missing features of the analytical graph, compact symbol/block/tensor-train reconstructions, and the neural-evolutionary analytical reconstruction.}
   \label{fig:renders}
 \end{figure}
 
@@ -349,30 +349,30 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \begin{table}[htbp]
 \centering
 \footnotesize
-\caption{Rendering performance (GPU hardware timestamps; 640$\times$480, camera distance 2.2, primary rays only, finest LOD, best-of-three 5-frame batches). Auto-LOD columns use $480\times360$ with target 1.0~px; values fluctuate slightly with shared-machine load.}
+\caption{Rendering performance (GPU hardware timestamps; 640$\times$480, camera distance 2.2, primary rays only, finest LOD, best-of-three 5-frame batches). Auto-LOD columns use $480\times360$ with target 1.0~px; values fluctuate slightly with shared-machine load. Estimated GFLOP is the per-frame operation-count model from \texttt{scripts/generate\_image\_metrics.py} (march steps, hit-rate normals, and per-codec traversal/model/residual weights), not a hardware counter.}
 \label{tab:perf}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-Algorithm & Hit rate & Avg steps & Ray ms finest & Avg auto LOD & Auto ray ms \\
+Algorithm & Hit rate & Avg steps & Ray ms finest & Avg auto LOD & Auto ray ms & Est. GFLOP \\
 \midrule
-\texttt{none} & 14.5\% & 3.77 & 5.32 & 0.00 & 3.13 \\
-\texttt{uniform16} & 14.5\% & 3.77 & 6.00 & 0.00 & 3.28 \\
-\texttt{deflate16} & 14.5\% & 3.77 & 5.35 & 0.00 & 2.90 \\
-\texttt{narrowband} & 14.5\% & 3.94 & 6.28 & 0.00 & 4.01 \\
-\texttt{wavelet} & 14.6\% & 3.77 & 39.76 & 4.00 & 25.76 \\
-\texttt{recursive} & 14.5\% & 4.52 & 93.24 & 3.24 & 61.48 \\
-\texttt{self\_optimizing} & 14.5\% & 8.36 & 202.19 & 3.25 & 134.29 \\
-\texttt{symbol} & 14.2\% & 17.18 & 239.18 & 1.83 & 166.31 \\
-\texttt{analytical} & 15.0\% & 4.10 & 25.02 & 0.00 & 14.95 \\
-\texttt{hybrid} & 14.5\% & 3.80 & 28.78 & 3.09 & 13.93 \\
-\texttt{predictive} & 14.5\% & 3.77 & 10.89 & 1.00 & 6.87 \\
-\texttt{block\_transform} & 14.5\% & 3.77 & 14.16 & 2.00 & 6.95 \\
-\texttt{gpu\_texture} & 14.6\% & 3.74 & 17.40 & 0.00 & 9.37 \\
-\texttt{lifting\_wavelet} & 14.6\% & 3.76 & 14.44 & 2.00 & 9.69 \\
-\texttt{tensor\_train} & 14.5\% & 3.77 & 13.68 & 1.00 & 7.13 \\
-\texttt{adaptive} & 14.3\% & 18.79 & 134.37 & 3.17 & 83.24 \\
-\texttt{neural\_evolutionary} & 12.6\% & 32.06 & 543.71 & 4.28 & 313.20 \\
+\texttt{none} & 14.5\% & 3.77 & 5.32 & 0.00 & 3.13 & $\sim$0.13 \\
+\texttt{uniform16} & 14.5\% & 3.77 & 6.00 & 0.00 & 3.28 & $\sim$0.13 \\
+\texttt{deflate16} & 14.5\% & 3.77 & 5.35 & 0.00 & 2.90 & $\sim$0.13 \\
+\texttt{narrowband} & 14.5\% & 3.94 & 6.28 & 0.00 & 4.01 & $\sim$0.19 \\
+\texttt{wavelet} & 14.6\% & 3.77 & 39.76 & 4.00 & 25.76 & $\sim$0.98 \\
+\texttt{recursive} & 14.5\% & 4.52 & 93.24 & 3.24 & 61.48 & $\sim$0.59 \\
+\texttt{self\_optimizing} & 14.5\% & 8.36 & 202.19 & 3.25 & 134.29 & $\sim$0.99 \\
+\texttt{symbol} & 14.2\% & 17.18 & 239.18 & 1.83 & 166.31 & $\sim$0.66 \\
+\texttt{analytical} & 15.0\% & 4.10 & 25.02 & 0.00 & 14.95 & $\sim$0.38 \\
+\texttt{hybrid} & 14.5\% & 3.80 & 28.78 & 3.09 & 13.93 & $\sim$0.45 \\
+\texttt{predictive} & 14.5\% & 3.77 & 10.89 & 1.00 & 6.87 & $\sim$0.15 \\
+\texttt{block\_transform} & 14.5\% & 3.77 & 14.16 & 2.00 & 6.95 & $\sim$0.15 \\
+\texttt{gpu\_texture} & 14.6\% & 3.74 & 17.40 & 0.00 & 9.37 & $\sim$0.42 \\
+\texttt{lifting\_wavelet} & 14.6\% & 3.76 & 14.44 & 2.00 & 9.69 & $\sim$0.15 \\
+\texttt{tensor\_train} & 14.5\% & 3.77 & 13.68 & 1.00 & 7.13 & $\sim$0.15 \\
+\texttt{adaptive} & 14.3\% & 18.79 & 134.37 & 3.17 & 83.24 & $\sim$0.64 \\
+\texttt{neural\_evolutionary} & 12.6\% & 32.06 & 543.71 & 4.28 & 313.20 & $\sim$1.13 \\
 \bottomrule
 \end{tabular}}
 \end{table}

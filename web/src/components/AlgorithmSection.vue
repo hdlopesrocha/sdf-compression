@@ -8,7 +8,7 @@ import {
   LOD_MAP_ALGORITHMS,
   REPO_BLOB,
 } from '../data/content.js'
-import { kb, ratio, fixed, deg, ms, integer } from '../utils/format.js'
+import { kb, ratio, fixed, deg, ms, integer, flops, approxMs, approxFlops } from '../utils/format.js'
 
 const props = defineProps({
   benchmark: { type: Object, required: true },
@@ -58,6 +58,23 @@ const galleryAlgorithms = computed(() =>
     : algos.value
 )
 
+function galleryMetric(a) {
+  const key = galleryMode.value === 'diff' ? 'diff' : galleryMode.value === 'lodmap' ? 'lodmap' : 'render'
+  return a.imageMetrics?.[key] ?? a.imageMetrics?.render ?? null
+}
+
+function galleryCost(a) {
+  const m = galleryMetric(a)
+  if (!m) return ''
+  return `${approxMs(m.renderMs, m.renderEstimated)} · ${approxFlops(m.flops)} est.`
+}
+
+function galleryCostTitle(a) {
+  const m = galleryMetric(a)
+  if (!m) return `Inspect ${a.label} ${galleryMode.value} screenshot`
+  return `${m.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(m.renderMs, m.renderEstimated)}; estimated ${flops(m.flops)} per 640×480 frame (${m.basis})`
+}
+
 const filtered = computed(() => {
   const list =
     activeFilter.value === 'all'
@@ -106,6 +123,13 @@ const viewCaption = computed(() => {
   return 'GPU ray-marched render of the compressed .sdfc asset at the finest LOD (640×480, primary rays).'
 })
 
+const selectedImageMetric = computed(() => {
+  const a = selected.value
+  if (!a) return null
+  const key = activeView.value === 'lodmap' ? 'lodmap' : activeView.value === 'diff' ? 'diff' : 'render'
+  return a.imageMetrics?.[key] ?? a.imageMetrics?.render ?? null
+})
+
 function select(name) {
   selectedName.value = name
   activeView.value = 'render'
@@ -152,6 +176,7 @@ const sortableColumns = [
   { key: 'iou', label: 'IoU', type: 'num' },
   { key: 'lods', label: 'LODs', type: 'num' },
   { key: 'finestRayMs', label: 'Ray ms', type: 'num' },
+  { key: 'flopsEst', label: 'FLOP est.', type: 'num' },
   { key: 'thresholdSatisfied', label: 'Status', type: 'text' },
 ]
 
@@ -485,6 +510,9 @@ const chartAria = computed(() => {
               decoding="async"
             />
             <span class="media-badge mono">{{ selected.name }}</span>
+            <span v-if="selectedImageMetric" class="media-cost mono">
+              {{ approxMs(selectedImageMetric.renderMs, selectedImageMetric.renderEstimated) }} · {{ approxFlops(selectedImageMetric.flops) }} est.
+            </span>
           </div>
           <p class="media-caption">{{ viewCaption }}</p>
         </div>
@@ -549,6 +577,10 @@ const chartAria = computed(() => {
               <strong>{{ ms(selected.autoRayMs) }}</strong>
             </div>
             <div class="metric">
+              <span class="mono m-label">Est. FLOPs / frame</span>
+              <strong>{{ approxFlops(selected.flopsEst) }}</strong>
+            </div>
+            <div class="metric">
               <span class="mono m-label">Compress time</span>
               <strong>{{ fixed(selected.compressSec, 2) }} <small>s</small></strong>
             </div>
@@ -589,8 +621,9 @@ const chartAria = computed(() => {
             <h3>All {{ algos.length }} compressed SDFs, side by side</h3>
             <p>
               Every codec rendered on the same Stanford bunny at 640×480. Switch between shaded
-              renders, reference difference maps and per-region LOD maps — click a screenshot to
-              inspect its metrics, storage and caveats above.
+              renders, reference difference maps and per-region LOD maps — every image shows its
+              GPU ray-march time and estimated FLOPs per frame. Click a screenshot to inspect its
+              metrics, storage and caveats above.
             </p>
           </div>
           <div class="shot-modes mono" role="tablist" aria-label="Compression screenshot type">
@@ -617,6 +650,7 @@ const chartAria = computed(() => {
             :class="{ active: selectedName === a.name }"
             :aria-pressed="selectedName === a.name ? 'true' : 'false'"
             :aria-label="`Inspect ${a.label} ${galleryMode} screenshot`"
+            :title="galleryCostTitle(a)"
             @click="inspectFromGallery(a.name)"
           >
             <span class="as-frame">
@@ -636,6 +670,7 @@ const chartAria = computed(() => {
             <span class="as-meta">
               <strong class="mono">{{ a.name }}</strong>
               <span class="as-stats mono">{{ kb(a.coreBytes) }} KB · {{ ratio(a.ratioVsGrid) }}× · RMS {{ fixed(a.surfaceRms, 5) }}</span>
+              <span class="as-cost mono">{{ galleryCost(a) }}</span>
             </span>
           </button>
         </div>
@@ -693,6 +728,7 @@ const chartAria = computed(() => {
               <td class="num">{{ fixed(a.iou, 4) }}</td>
               <td class="num">{{ a.lods }}</td>
               <td class="num">{{ fixed(a.finestRayMs, 2) }}</td>
+              <td class="num">{{ approxFlops(a.flopsEst) }}</td>
               <td>
                 <span class="status-chip mono" :class="a.thresholdSatisfied ? 'ok' : 'bad'">
                   {{ a.thresholdSatisfied ? 'SATISFIED' : 'UNSATISFIED' }}
@@ -902,6 +938,20 @@ const chartAria = computed(() => {
   border: 1px solid rgba(140, 190, 245, 0.24);
   font-size: 9.5px;
   color: var(--cyan);
+}
+
+.media-cost {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(4, 8, 17, 0.8);
+  border: 1px solid rgba(69, 240, 208, 0.28);
+  color: var(--cyan);
+  font-size: 9px;
+  line-height: 1;
+  backdrop-filter: blur(6px);
 }
 
 .media-caption {
@@ -1235,6 +1285,14 @@ const chartAria = computed(() => {
 .as-stats {
   font-size: 9px;
   color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.as-cost {
+  font-size: 8.5px;
+  color: rgba(69, 240, 208, 0.78);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

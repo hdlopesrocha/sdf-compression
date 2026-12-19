@@ -7,7 +7,7 @@ import {
   REPORT_URL,
   REPO_BLOB,
 } from '../data/content.js'
-import { kb, ratio, fixed, deg } from '../utils/format.js'
+import { kb, ratio, fixed, deg, ms, approxMs, approxFlops } from '../utils/format.js'
 
 const props = defineProps({
   benchmark: { type: Object, required: true },
@@ -111,6 +111,8 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
                 <th class="num">Normal</th>
                 <th class="num">IoU</th>
                 <th class="num">LODs</th>
+                <th class="num">Finest ray</th>
+                <th class="num">FLOP est.</th>
                 <th>Thresholds</th>
               </tr>
             </thead>
@@ -129,6 +131,8 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
                 <td class="num">{{ deg(a.normalMeanDeg) }}</td>
                 <td class="num">{{ fixed(a.iou, 4) }}</td>
                 <td class="num">{{ a.lods }}</td>
+                <td class="num">{{ ms(a.finestRayMs) }}</td>
+                <td class="num">{{ approxFlops(a.flopsEst) }}</td>
                 <td>
                   <span class="mono status" :class="a.thresholdSatisfied ? 'ok' : 'bad'">
                     {{ a.thresholdSatisfied ? 'SATISFIED' : 'UNSATISFIED' }}
@@ -146,7 +150,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="tag mono">Finest-LOD renders</span>
             <h3>Every algorithm at a glance</h3>
           </div>
-          <span class="mono hint">Click an image to inspect diffs, LOD maps and metrics</span>
+          <span class="mono hint">Measured ray time · estimated FLOPs per 640×480 frame · click to inspect</span>
         </div>
         <div class="results-render-grid">
           <a
@@ -166,6 +170,10 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="result-render-meta">
               <strong>{{ a.meta.label }}</strong>
               <span class="mono">{{ kb(a.coreBytes) }} KB · {{ fixed(a.surfaceRms, 5) }} RMS · {{ a.lods }} LOD{{ a.lods > 1 ? 's' : '' }}</span>
+              <span class="mono result-render-perf">
+                {{ a.imageMetrics?.render ? approxMs(a.imageMetrics.render.renderMs, a.imageMetrics.render.renderEstimated) : '—' }} ray ·
+                {{ a.imageMetrics?.render ? approxFlops(a.imageMetrics.render.flops) : '—' }} est.
+              </span>
             </span>
           </a>
         </div>
@@ -361,6 +369,10 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
 .result-render-meta span {
   font-size: 9.5px;
   color: var(--muted);
+}
+.result-render-meta .result-render-perf {
+  color: rgba(69, 240, 208, 0.8);
+  font-size: 9px;
 }
 .results-links {
   display: flex;

@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COMP = ROOT / "assets" / "algorithms" / "comparison.json"
+METRICS = ROOT / "assets" / "algorithms" / "image_metrics.json"
 FIG = ROOT / "docs" / "report" / "figures"
 OUT = ROOT / "docs" / "RESULTS.md"
 
@@ -44,15 +45,28 @@ def _lods(alg):
     return sorted(found, key=lambda t: t[0])
 
 
+def _flops(v):
+    if v >= 1e9:
+        return f"~{v / 1e9:.2f} GFLOP"
+    return f"~{v / 1e6:.0f} MFLOP"
+
+
+def _ms(v, estimated=False):
+    return f"{'~' if estimated else ''}{v:.2f} ms"
+
+
 def main() -> None:
     data = json.load(open(COMP))
+    metrics = json.load(open(METRICS)) if METRICS.exists() else {"algorithms": {}}
     by_name = {a["name"]: a for a in data.get("algorithms", [])}
+    metric_by_name = metrics.get("algorithms", {})
     lines = [
         "# SDF Compression — Complete Results: All Algorithms and All LODs",
         "",
         "This page is the direct visual results index for the benchmark: it contains the comparison "
         "table for all 17 algorithms, every algorithm's render, signed difference map and auto-LOD "
-        "map, and **all 52 exported LOD screenshots** for all algorithms with their measured metrics.",
+        "map, and **all 52 exported LOD screenshots** for all algorithms with their measured metrics. "
+        "Every image also reports its GPU ray-march render time and estimated FLOPs per 640×480 frame.",
         "",
         f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (155 pages, compact 4.2 MB; includes all specialist reports and the full 97-image gallery)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
@@ -60,8 +74,8 @@ def main() -> None:
         "",
         "## Comparison of all 17 algorithms (finest LOD)",
         "",
-        "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Thresholds |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Est. FLOPs/frame | Thresholds |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     total_lods = 0
     for name in ORDER:
@@ -69,11 +83,14 @@ def main() -> None:
         if not a:
             continue
         ok = "SATISFIED" if a.get("thresholdSatisfied") else "UNSATISFIED"
+        m = metric_by_name.get(name, {})
+        finest = m.get("finest", {})
         lines.append(
             f"| `{name}` | {LABELS.get(name, name)} | {float(a.get('coreBytes',0))/1024:.1f} | "
             f"{float(a.get('ratioVsGrid',0)):.2f}× | {float(a.get('surfaceRms',0)):.6f} | "
             f"{float(a.get('surfaceMax',0)):.6f} | {float(a.get('normalMeanDeg',0)):.2f} | "
-            f"{float(a.get('iou',0)):.4f} | {int(a.get('lods',0))} | {ok} |")
+            f"{float(a.get('iou',0)):.4f} | {int(a.get('lods',0))} | "
+            f"{_ms(float(a.get('finestRayMs',0)))} | {_flops(int(finest.get('flops',0)))} | {ok} |")
     lines += ["", "## Every algorithm: results and all LOD screenshots", ""]
     for name in ORDER:
         a = by_name.get(name)
@@ -82,6 +99,9 @@ def main() -> None:
         lods = _lods(name)
         per_lod = {int(x.get("lod", -1)): x for x in (a.get("perLod") or [])}
         total_lods += len(lods)
+        m_all = metric_by_name.get(name, {})
+        imgs = m_all.get("images", {})
+        lod_metrics = {int(x["lod"]): x for x in m_all.get("lods", [])}
         lines += [
             f"### `{name}` — {LABELS.get(name, name)}",
             "",
@@ -97,19 +117,26 @@ def main() -> None:
         diff = f"report/figures/algorithms/{name}_diff.png"
         lodmap = f"report/figures/algorithms/{name}_lodmap.png"
         has_map = (FIG / "algorithms" / f"{name}_lodmap.png").exists()
+        def cap(key):
+            x = imgs.get(key)
+            if not x: return ""
+            return f"{_ms(x['renderMs'], x.get('renderEstimated', False))} · {_flops(x['flops'])} est."
         lines.append(
-            f"| ![render]({render}) | ![difference]({diff}) | "
-            + (f"![LOD map]({lodmap}) |" if has_map else "— |"))
+            f"| ![render]({render})<br>{cap('render')} | ![difference]({diff})<br>{cap('diff')} | "
+            + (f"![LOD map]({lodmap})<br>{cap('lodmap')} |" if has_map else "— |"))
         lines += [
             "",
-            "| LOD | Render | Surface RMS | Surface max | Normal° | IoU |",
-            "|---:|---|---:|---:|---:|---:|",
+            "| LOD | Render | Render time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |",
+            "|---:|---|---:|---:|---:|---:|---:|---:|",
         ]
         for lod, path in lods:
             m = per_lod.get(lod, {})
+            lm = lod_metrics.get(lod, {})
             rel = path.relative_to(ROOT / "docs").as_posix()
             lines.append(
                 f"| {lod} | ![LOD {lod}]({rel}) | "
+                f"{_ms(lm.get('renderMs', 0), lm.get('renderEstimated', False))} | "
+                f"{_flops(lm.get('flops', 0))} | "
                 f"{float(m.get('surfaceRms', a.get('surfaceRms', 0))):.6f} | "
                 f"{float(m.get('surfaceMax', a.get('surfaceMax', 0))):.6f} | "
                 f"{float(m.get('normalMeanDeg', a.get('normalMeanDeg', 0))):.2f} | "
@@ -121,6 +148,11 @@ def main() -> None:
         f"- **17 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
         f"- **{total_lods} exported LOD screenshots** included above",
         "- **17 renders + 17 signed difference maps + 11 auto-LOD maps + 52 per-LOD renders = 97 individual images** also embedded in the consolidated report appendix",
+        "",
+        "## Cost model notes",
+        "",
+        "- **Render time:** finest-LOD ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Earlier manual-LOD times are estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
+        "- **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.",
         "",
     ]
     OUT.write_text("\n".join(lines))

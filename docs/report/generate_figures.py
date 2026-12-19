@@ -22,6 +22,32 @@ os.makedirs(FIG, exist_ok=True)
 with open(os.path.join(ROOT, "assets", "algorithms", "comparison.json")) as f:
     DATA = json.load(f)
 ALGS = {a["name"]: a for a in DATA["algorithms"]}
+_METRICS_PATH = os.path.join(ROOT, "assets", "algorithms", "image_metrics.json")
+METRICS = json.load(open(_METRICS_PATH)) if os.path.exists(_METRICS_PATH) else {"algorithms": {}}
+
+
+def _fmt_ms(value, estimated=False):
+    return f"{'~' if estimated else ''}{value:.2f} ms"
+
+
+def _fmt_flops(value):
+    if value >= 1e9:
+        return f"~{value / 1e9:.2f} GFLOP"
+    return f"~{value / 1e6:.0f} MFLOP"
+
+
+def cost_line(alg, key="render"):
+    item = METRICS.get("algorithms", {}).get(alg, {}).get("images", {}).get(key)
+    if not item:
+        return ""
+    return f"{_fmt_ms(item['renderMs'], item.get('renderEstimated', False))} · {_fmt_flops(item['flops'])} est."
+
+
+def lod_cost_line(alg, lod):
+    item = next((x for x in METRICS.get("algorithms", {}).get(alg, {}).get("lods", []) if int(x["lod"]) == int(lod)), None)
+    if not item:
+        return ""
+    return f"{_fmt_ms(item['renderMs'], item.get('renderEstimated', False))} · {_fmt_flops(item['flops'])}"
 ORDER = [
     "none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
     "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
@@ -94,7 +120,7 @@ def montage(names, suffix, out_name, ncols=5, title_fn=None):
     save(fig, out_name)
 
 montage(ORDER, "render", "algorithm_renders.png", ncols=5,
-        title_fn=lambda n: f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid)")
+        title_fn=lambda n: f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid)\n{cost_line(n)}")
 montage(ORDER, "diff", "algorithm_diffs.png", ncols=5,
         title_fn=lambda n: f"{PRETTY[n]} — field error")
 
@@ -213,14 +239,25 @@ for r, alg in enumerate(MULTI_LOD):
     axlab.text(0.0, 0.61, PRETTY[alg], transform=axlab.transAxes, va="center", ha="left",
                fontsize=10.2, weight="bold", color="#111111")
     axlab.text(0.0, 0.30,
-               f"{len(per)} LODs · finest RMS {per[-1]['surfaceRms']:.5f}",
+               f"{len(per)} LODs · finest RMS {per[-1]['surfaceRms']:.5f}\n"
+               f"finest {cost_line(alg)}",
                transform=axlab.transAxes, va="center", ha="left",
-               fontsize=7.4, color="#555555")
+               fontsize=6.6, color="#555555")
     for l in range(len(per)):
         x_in = x0 + l * (IMG_W + COL_GAP)
         ax = fig.add_axes([x_in / FIG_W, bottom, IMG_W / FIG_W, IMG_H / FIG_H])
         ax.imshow(lod_image(alg, l))
         ax.axis("off")
+        item = next((x for x in METRICS.get("algorithms", {}).get(alg, {}).get("lods", []) if int(x["lod"]) == l), None)
+        if item:
+            msv = f"{'~' if item.get('renderEstimated', False) else ''}{item['renderMs']:.2f}ms"
+            fv = f"~{item['flops']/1e9:.2f}GF" if item["flops"] >= 1e9 else f"~{item['flops']/1e6:.0f}MF"
+            lab = f"{msv} · {fv} est."
+        else:
+            lab = ""
+        ax.text(0.02, 0.03, lab, transform=ax.transAxes, fontsize=6.0, color="white",
+                va="bottom", ha="left",
+                bbox=dict(boxstyle="round,pad=0.22", facecolor="black", edgecolor="none", alpha=0.62))
 save(fig, "lod_montage.png")
 
 # Single-LOD codecs still have a manual-LOD image (LOD 0); show them in a compact 2x3 grid.
@@ -243,7 +280,7 @@ for i, alg in enumerate(SINGLE_LOD):
     fig.text(cx, 1 - (top_in + 0.13) / S_FIG_H, PRETTY[alg],
              fontsize=10.5, weight="bold", va="center", ha="center", color="#111111")
     fig.text(cx, 1 - (top_in + 0.33) / S_FIG_H,
-             f"single LOD 0 · {per[0]['surfaceRms']:.5f} surface RMS",
+             f"single LOD 0 · {per[0]['surfaceRms']:.5f} RMS · {cost_line(alg)}",
              fontsize=8.0, va="center", ha="center", color="#555555")
     bottom = 1 - (top_in + S_TITLE_H + S_IMG_H) / S_FIG_H
     ax = fig.add_axes([x_in / S_FIG_W, bottom, S_IMG_W / S_FIG_W, S_IMG_H / S_FIG_H])
@@ -254,7 +291,7 @@ save(fig, "lod_single_montage.png")
 # ---------------------------------------------------------------- 5b. v1.5 + all LOD maps
 V15 = ["predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]
 montage(V15, "render", "multicodec_renders.png", ncols=3,
-        title_fn=lambda n: f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid, RMS {ALGS[n]['surfaceRms']:.5f})")
+        title_fn=lambda n: f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid, RMS {ALGS[n]['surfaceRms']:.5f})\n{cost_line(n)}")
 montage(V15, "diff", "multicodec_diffs.png", ncols=3,
         title_fn=lambda n: f"{PRETTY[n]} — field error")
 montage([n for n in V15 if n in LODMAP_ALGS], "lodmap", "multicodec_lodmaps.png", ncols=3,

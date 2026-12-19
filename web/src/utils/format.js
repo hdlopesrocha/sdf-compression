@@ -40,3 +40,20 @@ export function humanBytes(bytes) {
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${bytes} B`
 }
+
+export function flops(value) {
+  if (value == null) return '—'
+  if (value >= 1e9) return `${(value / 1e9).toFixed(2)} GFLOP`
+  if (value >= 1e6) return `${Math.round(value / 1e6)} MFLOP`
+  return `${Math.round(value / 1e3)} KFLOP`
+}
+
+export function approxMs(value, estimated = false) {
+  if (value == null) return '—'
+  return `${estimated ? '~' : ''}${Number(value).toFixed(2)} ms`
+}
+
+export function approxFlops(value, estimated = true) {
+  if (value == null) return '—'
+  return `${estimated ? '~' : ''}${flops(value)}`
+}

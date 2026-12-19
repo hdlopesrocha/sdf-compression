@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { asset } from '../utils/asset.js'
 import { LOD_ALGORITHMS } from '../data/content.js'
-import { fixed, deg } from '../utils/format.js'
+import { fixed, deg, flops, approxMs, approxFlops } from '../utils/format.js'
 
 const props = defineProps({
   benchmark: { type: Object, required: true },
@@ -44,6 +44,18 @@ function selectLod(index) {
 
 function perLodFor(id) {
   return byName.value[id]?.perLod ?? []
+}
+
+function lodCostTitle(p) {
+  if (!p) return ''
+  return `${p.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(p.renderMs, p.renderEstimated)} at 640×480; estimated ${flops(p.flops)} per frame`
+}
+
+function lodShortCost(p) {
+  if (!p) return ''
+  const time = `${p.renderEstimated ? '~' : ''}${Number(p.renderMs).toFixed(1)} ms`
+  const rate = p.flops >= 1e9 ? `${(p.flops / 1e9).toFixed(2)} GFLOP` : `${Math.round(p.flops / 1e6)} MFLOP`
+  return `${time} · ~${rate}`
 }
 
 function barWidth(entry) {
@@ -120,6 +132,7 @@ const features = [
               decoding="async"
             />
             <span class="mono image-tag">{{ activeAlgId }} · LOD {{ displayLod }}</span>
+            <span v-if="current" class="mono image-cost">{{ approxMs(current.renderMs, current.renderEstimated) }} · {{ approxFlops(current.flops) }} est.</span>
           </div>
 
           <div class="lod-controls">
@@ -169,7 +182,7 @@ const features = [
               type="button"
               class="lod-thumb"
               :class="{ active: displayLod === i }"
-              :title="`${activeMeta.label} — LOD ${i}`"
+              :title="`${activeMeta.label} — LOD ${i}: ${lodCostTitle(p)}`"
               @click="selectLod(i)"
             >
               <img
@@ -181,6 +194,7 @@ const features = [
                 decoding="async"
               />
               <span class="mono">L{{ i }}</span>
+              <span class="mono thumb-cost">{{ lodShortCost(p) }}</span>
             </button>
           </div>
 
@@ -216,6 +230,14 @@ const features = [
               <span class="mono mm-label">Topology IoU</span>
               <strong>{{ fixed(current?.iou, 4) }}</strong>
             </div>
+            <div class="mini-metric">
+              <span class="mono mm-label">{{ current?.renderEstimated ? 'Est. render' : 'Render (ray)' }}</span>
+              <strong>{{ approxMs(current?.renderMs, current?.renderEstimated) }}</strong>
+            </div>
+            <div class="mini-metric">
+              <span class="mono mm-label">Est. FLOPs / frame</span>
+              <strong>{{ approxFlops(current?.flops) }}</strong>
+            </div>
             <template v-if="hybridLevel">
               <div class="mini-metric">
                 <span class="mono mm-label">Octree residuals</span>
@@ -238,6 +260,11 @@ const features = [
               This representation exports a single LOD (LOD 0); its finest field is evaluated at all
               distances.
             </template>
+          </p>
+          <p class="viewer-note cost-note">
+            <strong>Per-image cost.</strong> Finest-LOD ray times are measured GPU hardware
+            timestamps at 640×480; earlier manual-LOD times are scaled estimates, and FLOPs are
+            estimated from per-codec shader operation counts (not hardware counters).
           </p>
         </div>
 
@@ -287,7 +314,7 @@ const features = [
             <span class="tag mono">All algorithms · all LODs</span>
             <h3>Every LOD image in one contact sheet</h3>
           </div>
-          <span class="mono gallery-count">52 images · click any tile to inspect</span>
+          <span class="mono gallery-count">52 images · each shows ray time + estimated FLOPs · click to inspect</span>
         </div>
         <div class="lod-gallery-grid">
           <div
@@ -307,7 +334,7 @@ const features = [
                 type="button"
                 class="gallery-tile"
                 :class="{ current: activeAlgId === a.id && displayLod === i }"
-                :title="`${a.label} — LOD ${i} · surface RMS ${fixed(p.surfaceRms, 5)}`"
+                :title="`${a.label} — LOD ${i}: RMS ${fixed(p.surfaceRms, 5)} · ${lodCostTitle(p)}`"
                 @click="selectAlg(a.id, i)"
               >
                 <img
@@ -319,6 +346,7 @@ const features = [
                   decoding="async"
                 />
                 <span class="mono">L{{ i }} · {{ fixed(p.surfaceRms, 4) }}</span>
+                <span class="mono tile-cost">{{ lodShortCost(p) }}</span>
               </button>
             </div>
           </div>
@@ -379,6 +407,23 @@ const features = [
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.image-cost {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(4, 8, 17, 0.82);
+  border: 1px solid rgba(69, 240, 208, 0.32);
+  color: var(--cyan);
+  font-size: 10px;
+  backdrop-filter: blur(6px);
+}
+
+.cost-note {
+  margin-top: -4px;
 }
 
 .image-tag {
@@ -625,7 +670,7 @@ const features = [
 
 .lod-thumb {
   position: relative;
-  width: 86px;
+  width: 108px;
   padding: 0;
   border-radius: 8px;
   overflow: hidden;
@@ -644,9 +689,19 @@ const features = [
 
 .lod-thumb span {
   display: block;
-  padding: 3px 5px;
+  padding: 3px 5px 2px;
   font-size: 9.5px;
   text-align: center;
+}
+
+.lod-thumb .thumb-cost {
+  padding-top: 0;
+  padding-bottom: 4px;
+  font-size: 7.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lod-thumb.active {
@@ -734,7 +789,7 @@ const features = [
 }
 
 .gallery-tile {
-  width: 116px;
+  width: 132px;
   padding: 0;
   border-radius: 7px;
   overflow: hidden;
@@ -771,6 +826,13 @@ const features = [
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.gallery-tile .tile-cost {
+  padding-top: 0;
+  padding-bottom: 4px;
+  font-size: 7.5px;
+  color: rgba(69, 240, 208, 0.72);
 }
 
 @media (max-width: 1020px) {

@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Derive per-image render time and estimated FLOPs for every benchmark render/LOD image.
+
+Inputs
+------
+assets/algorithms/comparison.json
+    Measured GPU benchmark data written by ``sdfc compare`` (ray-march timestamps,
+    average march steps, hit rate, traversal/model counters and per-LOD accuracy).
+
+Outputs
+-------
+assets/algorithms/image_metrics.json
+    Per-algorithm metrics for the three algorithm result images (finest render,
+    signed difference map, auto-LOD map) and for every exported manual-LOD image,
+    consumed by the web showcase, docs/RESULTS.md and the LaTeX report gallery.
+
+Cost model (all estimates are explicitly labelled ``estimated``)
+---------------------------------------------------------------
+Resolution is 640x480 (307,200 pixels).  The benchmark counters give average march
+steps per pixel and hit rate.  Field evaluations per pixel are approximated as
+
+    avgSteps + 4 * hitRate + hitRate * fallbackHitFrac
+
+(the four extra evaluations are the tetrahedral 4-tap normal on hit pixels, plus
+one near-hit fallback evaluation when a fallback hit occurred).  Estimated FLOPs
+per frame multiply that by per-evaluator operation weights derived from the shader
+evaluators (dense trilinear grid, sparse wavelet levels, expression graph, octree
+traversal, residual/model evaluations, block caches, BC4 direct decode).  For
+hierarchical evaluators the benchmark's measured traversal and active-model counts
+per pixel are used directly.  These are relative operation-count estimates, not
+hardware performance-counter measurements.
+
+Finest-LOD ray-march timestamps are measured GPU timestamp values from
+comparison.json.  Single-LOD images use that measured finest time.  Difference
+maps reuse the same finest-LOD ray-march pass.  Auto-LOD map times scale the
+measured 480x360 auto-LOD ray time to 640x480 by pixel count.  For multi-LOD
+codecs, earlier LOD levels estimate their time by scaling the measured finest-LOD
+time by the modelled LOD workload ratio (active depth cutoffs / residual counts /
+wavelet levels); those values are marked estimated while the finest level remains
+the measured value.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+COMP = ROOT / "assets" / "algorithms" / "comparison.json"
+OUT = ROOT / "assets" / "algorithms" / "image_metrics.json"
+
+WIDTH, HEIGHT = 640, 480
+PIXELS = WIDTH * HEIGHT
+AUTO_WIDTH, AUTO_HEIGHT = 480, 360
+AUTO_PIXELS = AUTO_WIDTH * AUTO_HEIGHT
+
+# Per-evaluator operation weights (estimated FLOPs per field evaluation or per
+# traversal/model/residual step).  The weights reflect the shader implementations:
+# dense/cached trilinear lookup, sparse wavelet level evaluation, analytical CSG
+# expression evaluation, octree node traversal, residual/model evaluation, BC4
+# palette decoding and direct hierarchical evaluators.
+FLAT_FLOPS = {
+    "none": 96,
+    "uniform16": 96,
+    "deflate16": 96,
+    "narrowband": 136,
+    "analytical": 260,
+    "predictive": 112,
+    "block_transform": 112,
+    "lifting_wavelet": 112,
+    "tensor_train": 112,
+    "gpu_texture": 320,
+}
+
+# kind: "flat" = fixed FLOPs per field evaluation (multi-LOD cache codecs keep the
+# same runtime field evaluation cost across levels); "wavelet" = base + per-level
+# cost with cutoffs {3,4,5,6,7}; "hier"/"hybrid" = analytical/cache base per field
+# eval plus measured traversal and active-model/residual counts scaled per LOD.
+CONFIG = {
+    "wavelet": ("wavelet", 64, 96),
+    "recursive": ("hier", 260, 12, 28),
+    "self_optimizing": ("hier", 140, 12, 44),
+    "symbol": ("hier", 12, 12, 76),
+    "hybrid": ("hybrid", 260, 12, 24),
+    "adaptive": ("hier", 32, 12, 52),
+    "neural_evolutionary": ("hier", 18, 12, 68),
+}
+
+LOD_CUTOFFS = {
+    "wavelet": [3, 4, 5, 6, 7],
+    "recursive": [0, 2, 3, 5, 6],
+    "self_optimizing": [0, 2, 3, 5, 6],
+    "symbol": [0, 3, 4, 5, 6],
+    "hybrid": [0, 3, 4, 5, 6],
+    "adaptive": [0, 2, 3, 4, 5],
+    "neural_evolutionary": [0, 1, 2, 3, 4, 5],
+    "predictive": [0, 1],
+    "block_transform": [0, 1, 2],
+    "lifting_wavelet": [0, 1, 2],
+    "tensor_train": [0, 1],
+}
+MAX_DEPTH = {
+    "recursive": 6,
+    "self_optimizing": 6,
+    "symbol": 5,
+    "hybrid": 6,
+    "adaptive": 5,
+    "neural_evolutionary": 5,
+}
+# Active hybrid residuals per LOD as reported in docs/BENCHMARK.md and web metadata.
+HYBRID_RESIDUALS = [0, 576, 3400, 15303, 60631]
+
+
+def field_evals_per_pixel(alg: dict) -> float:
+    hit = float(alg.get("hitRate", 0.0))
+    fallback = float(alg.get("fallbackHitFrac", 0.0))
+    return float(alg.get("avgSteps", 0.0)) + 4.0 * hit + hit * fallback
+
+
+def per_pixel_flops(alg: dict, lod_index: int) -> float:
+    name = alg["name"]
+    fe = field_evals_per_pixel(alg)
+    if name in FLAT_FLOPS:
+        return fe * FLAT_FLOPS[name]
+    kind, base, *rest = CONFIG[name]
+    if kind == "wavelet":
+        per_level = rest[0]
+        return fe * (base + per_level * LOD_CUTOFFS[name][lod_index])
+    if kind == "hier":
+        traversed, model_cost = rest
+        max_depth = MAX_DEPTH[name]
+        cutoff = min(LOD_CUTOFFS[name][lod_index], max_depth)
+        ratio = cutoff / max_depth if max_depth else 0.0
+        return fe * base + ratio * (
+            float(alg.get("avgTraversalSteps", 0.0)) * traversed
+            + float(alg.get("avgCorrectionEvals", 0.0)) * model_cost
+        )
+    if kind == "hybrid":
+        traversed, residual_cost = rest
+        max_depth = MAX_DEPTH["hybrid"]
+        cutoff = min(LOD_CUTOFFS["hybrid"][lod_index], max_depth)
+        depth_ratio = cutoff / max_depth if max_depth else 0.0
+        residual_ratio = (
+            HYBRID_RESIDUALS[lod_index] / HYBRID_RESIDUALS[-1]
+            if HYBRID_RESIDUALS[-1]
+            else 0.0
+        )
+        node_cost = float(alg.get("avgTraversalSteps", 0.0)) * traversed * depth_ratio
+        res_cost = (
+            float(alg.get("avgCorrectionEvals", 0.0)) * residual_cost * residual_ratio
+        )
+        return fe * base + node_cost + res_cost
+    raise ValueError(f"unknown model kind {kind!r} for {name}")
+
+
+def interpolate(values: list[float], x: float) -> float:
+    if not values:
+        return 0.0
+    x = max(0.0, min(len(values) - 1.0, x))
+    lo = int(x)
+    hi = min(lo + 1, len(values) - 1)
+    t = x - lo
+    return values[lo] * (1.0 - t) + values[hi] * t
+
+
+def build_algorithm(alg: dict) -> dict:
+    name = alg["name"]
+    lods = [int(p["lod"]) for p in alg.get("perLod", [])] or [0]
+    flops_lods = [
+        float(round(PIXELS * per_pixel_flops(alg, i))) for i in range(len(lods))
+    ]
+    finest_ms = float(alg["finestRayMs"])
+    finest_flops = flops_lods[-1]
+
+    lod_entries = []
+    for i, lod in enumerate(lods):
+        is_finest = i == len(lods) - 1
+        if is_finest:
+            render_ms = finest_ms
+            estimated = False
+        elif len(lods) == 1:
+            render_ms = finest_ms
+            estimated = False
+        else:
+            factor = flops_lods[i] / finest_flops if finest_flops else 1.0
+            render_ms = finest_ms * factor
+            estimated = True
+        lod_entries.append(
+            {
+                "lod": lod,
+                "renderMs": round(render_ms, 4),
+                "renderEstimated": estimated,
+                "flops": int(flops_lods[i]),
+                "flopsEstimated": True,
+            }
+        )
+
+    auto_lod = float(alg.get("autoAvgLod", 0.0) or 0.0)
+    auto_flops = float(round(interpolate(flops_lods, auto_lod)))
+    auto_ms = float(alg["autoRayMs"]) * (PIXELS / AUTO_PIXELS)
+    auto = {
+        "lod": round(auto_lod, 4),
+        "renderMs": round(auto_ms, 4),
+        "renderEstimated": True,
+        "measuredRayMs480": round(float(alg["autoRayMs"]), 4),
+        "flops": int(auto_flops),
+        "flopsEstimated": True,
+    }
+    finest = {
+        "renderMs": round(finest_ms, 4),
+        "renderEstimated": False,
+        "flops": int(finest_flops),
+        "flopsEstimated": True,
+    }
+    images = {
+        "render": {**finest, "basis": "measured finest-LOD ray-march pass (640x480)"},
+        "diff": {
+            **finest,
+            "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)",
+        },
+    }
+    if len(lods) > 1:
+        images["lodmap"] = {
+            **auto,
+            "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass",
+        }
+    return {
+        "finest": finest,
+        "auto": auto,
+        "images": images,
+        "lods": lod_entries,
+    }
+
+
+def main() -> None:
+    data = json.loads(COMP.read_text())
+    algorithms = {}
+    for alg in data.get("algorithms", []):
+        algorithms[alg["name"]] = build_algorithm(alg)
+    out = {
+        "model": {
+            "resolution": [WIDTH, HEIGHT],
+            "pixels": PIXELS,
+            "autoResolution": [AUTO_WIDTH, AUTO_HEIGHT],
+            "fieldEvalsPerPixel": "avgSteps + 4*hitRate + hitRate*fallbackHitFrac",
+            "flatFlopsPerEval": FLAT_FLOPS,
+            "hierarchy": {
+                "wavelet": {"baseFlopsPerEval": 64, "flopsPerLevel": 96, "cutoffs": LOD_CUTOFFS["wavelet"]},
+                "recursive": {"baseFlopsPerEval": 260, "traversalFlops": 12, "modelFlops": 28},
+                "self_optimizing": {"baseFlopsPerEval": 140, "traversalFlops": 12, "modelFlops": 44},
+                "symbol": {"baseFlopsPerEval": 12, "traversalFlops": 12, "modelFlops": 76},
+                "hybrid": {"baseFlopsPerEval": 260, "traversalFlops": 12, "residualFlops": 24, "residualCounts": HYBRID_RESIDUALS},
+                "adaptive": {"baseFlopsPerEval": 32, "traversalFlops": 12, "modelFlops": 52},
+                "neural_evolutionary": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68},
+            },
+            "notes": (
+                "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel "
+                "(march/normal field evaluations plus measured traversal, active-model and "
+                "residual counters weighted by per-evaluator shader op estimates). "
+                "Finest-LOD ray-march times are measured GPU hardware timestamps; earlier "
+                "manual-LOD times are estimated by scaling the finest time by modelled LOD "
+                "workload, and auto-LOD map time scales the measured 480x360 auto-LOD time "
+                "to 640x480 by pixel count. Estimates are relative operation counts, not "
+                "hardware performance counters."
+            ),
+        },
+        "algorithms": algorithms,
+    }
+    OUT.write_text(json.dumps(out, indent=2, sort_keys=False) + "\n")
+    print(f"wrote {OUT}: {len(algorithms)} algorithms, {sum(len(v['lods']) for v in algorithms.values())} LOD images")
+
+
+if __name__ == "__main__":
+    main()
