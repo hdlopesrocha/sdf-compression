@@ -12,9 +12,9 @@ branch.
 
 - **Hero** — interactive viewport switching between hybrid, symbol-dictionary and Photosphere lab renders, live metric strip from the benchmark JSON, and links to source / report.
 - **LOD hierarchy** — interactive per-LOD viewer for `hybrid`, `recursive` and `wavelet` with measured per-LOD surface RMS / max / normal / IoU, hybrid residual counts and memory, and cards explaining geometric LOD, evaluation LOD and progressive residuals.
-- **Algorithm benchmark** — log–log compression frontier scatter across all 16 codecs, family filters, selected-codec inspector with Render / Difference map / LOD map tabs, codec-specific metadata, honest caveats and a sortable comparison table.
-- **Pipeline & tooling** — eight-stage compression pipeline, architecture diagram, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
-- **Photosphere & Material Lab** — render-only PBR material library (13 presets with swatches), multi-step refraction, multi-bounce reflection, material mixer and procedural photosphere captures.
+- **Algorithm benchmark** — log–log compression frontier scatter across all 16 codecs, family filters, selected-codec inspector with Render / Difference map / LOD map tabs, codec-specific metadata, honest caveats, an **all-16 compression screenshot gallery** (renders / difference maps / LOD maps, click to inspect) and a sortable comparison table.
+- **Pipeline & tooling** — eight-stage compression pipeline, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
+- **Photosphere & Material Lab** — render-only PBR material library with **13 individual material screenshots** in a click-to-enlarge lightbox (keyboard arrows / Escape), multi-step refraction, multi-bounce reflection, material mixer and procedural photosphere captures.
 - **Runtime & editor** — GPU compute shader roles, screen-space LOD equation, independent per-operation evaluation configs, 35 debug visualisation modes and comparison workflow.
 - **Reports & resources** — links to all six LaTeX PDF reports, Markdown engineering docs, methodology and an honest limitations note.
 - **Responsive glass UI** — sticky scroll-spy header, mobile drawer, self-hosted Space Grotesk & JetBrains Mono, dark technical theme, `prefers-reduced-motion` support.
@@ -49,6 +49,7 @@ python3 scripts/optimize_web_images.py   # Pillow required; writes docs/web/medi
 | `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | renders, difference maps and LOD maps for all 16 codecs |
 | `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD renders for hybrid, recursive and wavelet |
 | `docs/web/media/lab/*.webp` | `public/media/lab/` | Photosphere & Material Lab captures |
+| `docs/web/media/lab/materials/*.webp` | `public/media/lab/materials/` | 13 individual material screenshots sliced from `materials_montage.png` |
 | `docs/web/media/figures/*.webp` | `public/media/figures/` | architecture, editor, octree and progression figures |
 | `assets/algorithms/comparison.json` | `src/data/benchmark.generated.json` | full measured metrics imported at build time |
 
@@ -59,6 +60,9 @@ Both generated destinations are git-ignored; the build works from a fresh checko
 
 `web/dist/` is a static bundle built with `base: './'`, so it works from a domain root, a GitHub
 Pages project sub-path or any static host. No server-side routing is required.
+
+Keep the site synchronised with code changes: see [`../AGENTS.md`](../AGENTS.md) for the mandatory
+update checklist.
 
 ### Automatic deployment (GitHub Actions)
 

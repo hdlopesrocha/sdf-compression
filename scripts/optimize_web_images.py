@@ -51,6 +51,26 @@ def main() -> None:
         dst = OUT / "lab" / f"{src.stem}.webp"
         save_webp(src, dst, quality=85)
 
+    print("Slicing individual material screenshots from materials_montage.png...")
+    montage = Image.open(FIGURES / "material_lab" / "materials_montage.png").convert("RGB")
+    tile_w, tile_h = montage.width // 4, montage.height // 4
+    material_slugs = [
+        "neutral", "glass", "water", "stone",
+        "earth", "sand", "mud", "metal",
+        "wood", "ceramic", "ice", "snow",
+        "grass",
+    ]
+    mat_out = OUT / "lab" / "materials"
+    mat_out.mkdir(parents=True, exist_ok=True)
+    for index, slug in enumerate(material_slugs):
+        col, row = index % 4, index // 4
+        tile = montage.crop((col * tile_w, row * tile_h, (col + 1) * tile_w, (row + 1) * tile_h))
+        # 2x Lanczos upsample keeps cards crisp without shipping the full montage per material.
+        tile = tile.resize((tile_w * 2, tile_h * 2), Image.Resampling.LANCZOS)
+        dst = mat_out / f"{slug}.webp"
+        tile.save(dst, "WEBP", quality=86, method=6)
+        print(f"  materials_montage.png[{index}] -> {dst.relative_to(ROOT)} ({dst.stat().st_size // 1024} KB)")
+
     print("Optimising architecture / editor figures...")
     figure_specs = {
         "architecture_pipeline.png": ("architecture_pipeline.webp", 1500, 84),

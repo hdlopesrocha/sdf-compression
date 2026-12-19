@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { asset } from '../utils/asset.js'
 import {
   ALGORITHM_META,
@@ -43,6 +43,19 @@ const activeView = ref('render')
 const hovered = ref(null)
 const sortKey = ref('order')
 const sortDir = ref('asc')
+const inspectorEl = ref(null)
+
+const galleryModes = [
+  { id: 'render', label: 'Renders' },
+  { id: 'diff', label: 'Difference maps' },
+  { id: 'lodmap', label: 'LOD maps' },
+]
+const galleryMode = ref('render')
+const galleryAlgorithms = computed(() =>
+  galleryMode.value === 'lodmap'
+    ? algos.value.filter((a) => LOD_MAP_ALGORITHMS.has(a.name))
+    : algos.value
+)
 
 const filtered = computed(() => {
   const list =
@@ -77,7 +90,9 @@ const views = computed(() => {
 })
 
 watch(selectedName, () => {
-  activeView.value = 'render'
+  if (activeView.value === 'lodmap' && !LOD_MAP_ALGORITHMS.has(selectedName.value)) {
+    activeView.value = 'render'
+  }
 })
 
 const viewCaption = computed(() => {
@@ -92,13 +107,28 @@ const viewCaption = computed(() => {
 
 function select(name) {
   selectedName.value = name
+  activeView.value = 'render'
+}
+
+function inspectFromGallery(name) {
+  selectedName.value = name
+  activeView.value = galleryMode.value
+  nextTick(() => {
+    const el = inspectorEl.value
+    if (!el) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({
+      top: el.getBoundingClientRect().top + window.scrollY - 78,
+      behavior: reduced ? 'auto' : 'smooth',
+    })
+  })
 }
 
 function setFilter(id) {
   activeFilter.value = id
   if (id !== 'all' && selected.value.family !== id) {
     const first = algos.value.find((a) => a.family === id)
-    if (first) selectedName.value = first.name
+    if (first) select(first.name)
   }
 }
 
@@ -417,7 +447,7 @@ const chartAria = computed(() => {
       </div>
 
       <!-- Selected algorithm inspector -->
-      <div class="inspector panel" v-reveal>
+      <div ref="inspectorEl" class="inspector panel" v-reveal>
         <div class="inspector-media">
           <div class="media-tabs" role="tablist" aria-label="Algorithm visualization">
             <button
@@ -535,6 +565,66 @@ const chartAria = computed(() => {
           >
             Full benchmark report →
           </a>
+        </div>
+      </div>
+
+      <!-- Compression screenshot gallery -->
+      <div class="shots-block" v-reveal>
+        <div class="shots-head">
+          <div>
+            <span class="tag mono">Compression screenshots</span>
+            <h3>All {{ algos.length }} compressed SDFs, side by side</h3>
+            <p>
+              Every codec rendered on the same Stanford bunny at 640×480. Switch between shaded
+              renders, reference difference maps and per-region LOD maps — click a screenshot to
+              inspect its metrics, storage and caveats above.
+            </p>
+          </div>
+          <div class="shot-modes mono" role="tablist" aria-label="Compression screenshot type">
+            <button
+              v-for="mode in galleryModes"
+              :key="mode.id"
+              type="button"
+              role="tab"
+              class="shot-mode"
+              :class="{ active: galleryMode === mode.id }"
+              :aria-selected="galleryMode === mode.id ? 'true' : 'false'"
+              @click="galleryMode = mode.id"
+            >
+              {{ mode.label }}
+            </button>
+          </div>
+        </div>
+        <div class="shot-grid">
+          <button
+            v-for="a in galleryAlgorithms"
+            :key="`${galleryMode}-${a.name}`"
+            type="button"
+            class="algo-shot"
+            :class="{ active: selectedName === a.name }"
+            :aria-pressed="selectedName === a.name ? 'true' : 'false'"
+            :aria-label="`Inspect ${a.label} ${galleryMode} screenshot`"
+            @click="inspectFromGallery(a.name)"
+          >
+            <span class="as-frame">
+              <img
+                :src="asset(`media/algorithms/${a.name}_${galleryMode}.webp`)"
+                :alt="`${a.label} ${galleryMode} of the compressed SDF`"
+                width="640"
+                height="480"
+                loading="lazy"
+                decoding="async"
+              />
+              <span class="as-family mono" :style="{ '--fam': FAMILIES[a.family].color }">
+                <i></i>{{ FAMILIES[a.family].short }}
+              </span>
+              <span v-if="galleryMode === 'render'" class="as-lods mono">{{ a.lods }} LOD{{ a.lods > 1 ? 's' : '' }}</span>
+            </span>
+            <span class="as-meta">
+              <strong class="mono">{{ a.name }}</strong>
+              <span class="as-stats mono">{{ kb(a.coreBytes) }} KB · {{ ratio(a.ratioVsGrid) }}× · RMS {{ fixed(a.surfaceRms, 5) }}</span>
+            </span>
+          </button>
         </div>
       </div>
 
@@ -968,6 +1058,175 @@ const chartAria = computed(() => {
   text-decoration: underline;
 }
 
+/* ---------- Compression screenshot gallery ---------- */
+.shots-block {
+  margin-bottom: 44px;
+}
+
+.shots-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.shots-head h3 {
+  margin-top: 8px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.shots-head p {
+  margin-top: 6px;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.shot-modes {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 11px;
+  border: 1px solid var(--stroke);
+  background: rgba(5, 9, 18, 0.65);
+}
+
+.shot-mode {
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.shot-mode:hover { color: var(--text); }
+
+.shot-mode.active {
+  color: var(--amber);
+  border-color: rgba(255, 190, 85, 0.35);
+  background: rgba(255, 190, 85, 0.09);
+}
+
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.algo-shot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 7px;
+  border-radius: 13px;
+  border: 1px solid var(--stroke);
+  background: rgba(8, 14, 26, 0.62);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-out), border-color 0.18s, background 0.18s;
+}
+
+.algo-shot:hover {
+  transform: translateY(-3px);
+  border-color: rgba(69, 240, 208, 0.45);
+  background: rgba(69, 240, 208, 0.045);
+}
+
+.algo-shot.active {
+  border-color: rgba(69, 240, 208, 0.68);
+  background: rgba(69, 240, 208, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(69, 240, 208, 0.14);
+}
+
+.as-frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(128, 170, 225, 0.13);
+  background: #03060d;
+}
+
+.as-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s var(--ease-out);
+}
+
+.algo-shot:hover .as-frame img {
+  transform: scale(1.045);
+}
+
+.as-family,
+.as-lods {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(4, 8, 17, 0.8);
+  border: 1px solid rgba(140, 190, 245, 0.24);
+  font-size: 8.5px;
+  line-height: 1;
+  color: var(--fam, var(--muted));
+  backdrop-filter: blur(6px);
+}
+
+.as-family {
+  left: 6px;
+  top: 6px;
+}
+
+.as-family i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.as-lods {
+  right: 6px;
+  bottom: 6px;
+  color: var(--cyan);
+}
+
+.as-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 3px 3px;
+  min-width: 0;
+}
+
+.as-meta strong {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #e9f4ff;
+}
+
+.as-stats {
+  font-size: 9px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .table-head {
   display: flex;
   align-items: flex-end;
@@ -1081,6 +1340,9 @@ const chartAria = computed(() => {
 }
 
 @media (max-width: 720px) {
+  .shot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

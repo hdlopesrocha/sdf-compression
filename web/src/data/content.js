@@ -273,19 +273,19 @@ export const DEBUG_MODES = [
 ]
 
 export const MATERIALS = [
-  { name: 'Neutral', swatch: '#b8b0a4', note: 'Warm grey reference surface' },
-  { name: 'Glass', swatch: '#eaf7fa', note: 'Pale cyan, clearcoat, transmission 0.94' },
-  { name: 'Water', swatch: '#a8d6eb', note: 'Analytic ripples, IOR 1.333, absorption' },
-  { name: 'Stone', swatch: '#756e63', note: 'Mineral layers, pores, fracture veins' },
-  { name: 'Earth / Soil', swatch: '#4d3320', note: 'Clumpy layers, grains, cavities' },
-  { name: 'Sand', swatch: '#bd944f', note: 'Fine grains and directional ripples' },
-  { name: 'Mud', swatch: '#2e241a', note: 'Wet/dry roughness and cracks' },
-  { name: 'Metal', swatch: '#b8b8c2', note: 'Brushed anisotropy, roughness 0.22' },
-  { name: 'Wood', swatch: '#754a29', note: 'Growth rings and fibre relief' },
-  { name: 'Ceramic', swatch: '#d1ccc2', note: 'Glaze clearcoat and sparse speckle' },
-  { name: 'Ice', swatch: '#b8dbef', note: 'Crystalline frost, transmission 0.72' },
-  { name: 'Snow', swatch: '#dce0eb', note: 'Granular sparkle and subsurface wrap' },
-  { name: 'Grass / Vegetation', swatch: '#3a7a29', note: 'Organic clumps, blade-like streaks' },
+  { name: 'Neutral', slug: 'neutral', swatch: '#b8b0a4', note: 'Warm grey reference surface' },
+  { name: 'Glass', slug: 'glass', swatch: '#eaf7fa', note: 'Pale cyan, clearcoat, transmission 0.94' },
+  { name: 'Water', slug: 'water', swatch: '#a8d6eb', note: 'Analytic ripples, IOR 1.333, absorption' },
+  { name: 'Stone', slug: 'stone', swatch: '#756e63', note: 'Mineral layers, pores, fracture veins' },
+  { name: 'Earth / Soil', slug: 'earth', swatch: '#4d3320', note: 'Clumpy layers, grains, cavities' },
+  { name: 'Sand', slug: 'sand', swatch: '#bd944f', note: 'Fine grains and directional ripples' },
+  { name: 'Mud', slug: 'mud', swatch: '#2e241a', note: 'Wet/dry roughness and cracks' },
+  { name: 'Metal', slug: 'metal', swatch: '#b8b8c2', note: 'Brushed anisotropy, roughness 0.22' },
+  { name: 'Wood', slug: 'wood', swatch: '#754a29', note: 'Growth rings and fibre relief' },
+  { name: 'Ceramic', slug: 'ceramic', swatch: '#d1ccc2', note: 'Glaze clearcoat and sparse speckle' },
+  { name: 'Ice', slug: 'ice', swatch: '#b8dbef', note: 'Crystalline frost, transmission 0.72' },
+  { name: 'Snow', slug: 'snow', swatch: '#dce0eb', note: 'Granular sparkle and subsurface wrap' },
+  { name: 'Grass / Vegetation', slug: 'grass', swatch: '#3a7a29', note: 'Organic clumps, blade-like streaks' },
 ]
 
 export const PIPELINE_STAGES = [
