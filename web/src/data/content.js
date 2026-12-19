@@ -465,70 +465,10 @@ export const COMMANDS = [
 
 export const REPORT_LINKS = [
   {
-    title: 'Technical report',
+    title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
-    kind: 'PDF · main report',
-    desc: 'Full LaTeX treatment with literature citations, public-domain figures, benchmark tables and measured results across all seventeen codecs.',
-  },
-  {
-    title: 'Neural Evolutionary SDF',
-    file: 'docs/neural_evolutionary_sdf.pdf',
-    kind: 'PDF · design & implementation report',
-    desc: 'Standalone neural/evolutionary trainer, hierarchical analytical expression trees, shape dictionary, NSGA-II Pareto search, adaptive refinement, progressive LOD and GPU FLDD type-14 execution.',
-  },
-  {
-    title: 'Advanced hybrid optimization',
-    file: 'docs/neural_evolution_advanced_optimization.pdf',
-    kind: 'PDF · design, implementation & benchmark report',
-    desc: 'Audit of baseline limitations, solid-volume/surface co-fitting and gap prevention, evaluated-offspring multi-generation learning with non-worsening champion elites and adaptive mutation feedback, module architecture, CMA-ES/DE/L-BFGS, NSGA-III/MOEA-D, MAP-Elites/novelty/islands, adaptive mutation bandits, SIREN/hash/ensemble neural learning, active learning, multi-fidelity evaluation, LOD/topology objectives, checkpoint reproducibility, comparative benchmarks and limitations.',
-  },
-  {
-    title: 'Advanced optimization benchmark',
-    file: 'docs/neural_evolution_advanced_benchmark.md',
-    kind: 'Markdown · comparative measurements',
-    desc: 'Multi-seed comparative trainer benchmark across evolution, continuous optimizer, mutation, neural, evaluation/active-learning and diversity configurations on controlled shapes and repository assets with medians, variability, solid-volume/sign metrics and per-run quantized model metrics.',
-  },
-  {
-    title: 'EHSC — Evolved Hierarchical SDF Compression',
-    file: 'docs/evolved_hierarchical_sdf_compression.pdf',
-    kind: 'PDF · design report',
-    desc: 'Independent EHSC training strategy: 29-output neural geometry scout, balanced solid-volume and surface nine-category sampling, structural expression evolution, composite dictionaries, residual templates, sign-guarded quantization-aware fitting, multi-profile rate–distortion selection and progressive LODs.',
-  },
-  {
-    title: 'EHSC benchmark',
-    file: 'docs/ehsc_benchmark.pdf',
-    kind: 'PDF · benchmark report',
-    desc: 'Extended 160,000-probe rabbit.obj EHSC run: maximum-accuracy, balanced, high-compression and extreme profiles, C++/GPU validation, baseline comparisons, rate–distortion frontier, symmetric_blob check and remaining limitations.',
-  },
-  {
-    title: 'Recursive parent-predicted SDF',
-    file: 'docs/report/recursive_design_report.pdf',
-    kind: 'PDF · design report',
-    desc: 'Specification of the parent correction hierarchy, quantized local models, smooth octant blending and certified covering bounds.',
-  },
-  {
-    title: 'Self-optimizing SDF',
-    file: 'docs/report/self_optimizing_sdf.pdf',
-    kind: 'PDF · design report',
-    desc: 'Automatic mathematical representation discovery, Pareto rate–distortion selection and bounded global hierarchy optimization.',
-  },
-  {
-    title: 'Symbol dictionary design',
-    file: 'docs/report/sdf_symbol_dictionary_design.pdf',
-    kind: 'PDF · design report',
-    desc: 'JPEG-inspired learned SDF vocabulary: patch clustering, transform alignment, sparse DCT residual layers and dictionary optimization.',
-  },
-  {
-    title: 'Multi-codec v1.5 design',
-    file: 'docs/report/multi_codec_sdf_compression_design.pdf',
-    kind: 'PDF · design report',
-    desc: 'Predictive, block transform, BC4 texture, lifting wavelet, tensor-train and adaptive per-region mixed-codec hierarchy.',
-  },
-  {
-    title: 'Photosphere & Material Lab',
-    file: 'docs/report/photosphere_material_lab_design.pdf',
-    kind: 'PDF · implementation report',
-    desc: 'Procedural cosmic environment, thirteen PBR materials, multi-step refraction, multi-bounce reflection and the live two-layer mixer.',
+    kind: 'PDF · consolidated technical, design & benchmark report',
+    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (renders, signed difference maps, auto-LOD maps) and every exported LOD for all 17 codecs (97 individual images), plus the full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
 

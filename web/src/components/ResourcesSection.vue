@@ -22,8 +22,9 @@ const count = computed(() => props.benchmark.algorithms.length)
         <h2 id="reports-title" class="section-title">Read the <em>full technical story</em></h2>
         <p class="section-lede">
           Every design decision, algorithm derivation, benchmark table and honest limitation is
-          written down — as LaTeX reports, Markdown engineering docs and raw JSON measurements,
-          all in the public repository.
+          written down in one consolidated LaTeX report with complete all-algorithm and all-LOD
+          picture galleries, plus Markdown engineering docs and raw JSON measurements in the public
+          repository.
         </p>
       </div>
 
@@ -98,7 +99,7 @@ const count = computed(() => props.benchmark.algorithms.length)
           <span class="eyebrow">Public repository · deterministic benchmarks · reproducible build</span>
           <h3>Build it, compress the bunny, inspect every region.</h3>
           <p>
-            Source, .sdfc assets, benchmark JSON, figures and LaTeX reports are all in the
+            Source, .sdfc assets, benchmark JSON, figures and the consolidated LaTeX report are all in the
             repository. <span class="mono">make -j6 &amp;&amp; make test</span> builds the CLI,
             shaders and editor, then runs all 211 C++/GPU checks; the standalone trainer adds 43
             Python tests covering legacy, EHSC and advanced hybrid optimization, including solid-volume/surface fitting, sign regression and multi-generation improvement checks.

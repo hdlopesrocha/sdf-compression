@@ -5,26 +5,19 @@ A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (defaul
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
 **seventeen SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
-editor. A LaTeX technical report with literature citations, public-domain figures, and measured
-results is provided in [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf)
-(source [`docs/report/technical_report.tex`](docs/report/technical_report.tex)). The initial design
-report for the recursive representation is in
-[`docs/report/recursive_design_report.pdf`](docs/report/recursive_design_report.pdf), the
-self-optimizing report in [`docs/report/self_optimizing_sdf.pdf`](docs/report/self_optimizing_sdf.pdf),
-the JPEG-inspired symbol-dictionary design report in
-[`docs/report/sdf_symbol_dictionary_design.pdf`](docs/report/sdf_symbol_dictionary_design.pdf),
-the neural-evolutionary design/implementation report in
-[`docs/neural_evolutionary_sdf.pdf`](docs/neural_evolutionary_sdf.pdf), the advanced hybrid
-learning/evolutionary optimization design and benchmark report in
-[`docs/neural_evolution_advanced_optimization.pdf`](docs/neural_evolution_advanced_optimization.pdf)
-(comparative measurements in [`docs/neural_evolution_advanced_benchmark.md`](docs/neural_evolution_advanced_benchmark.md),
-usage guide in [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md)), the
-EHSC design report in
-[`docs/evolved_hierarchical_sdf_compression.pdf`](docs/evolved_hierarchical_sdf_compression.pdf)
-and benchmark report in [`docs/ehsc_benchmark.pdf`](docs/ehsc_benchmark.pdf), and the
-Photosphere & Material Lab implementation report in
-[`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
-See also the dedicated EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md).
+editor. A single consolidated LaTeX report with literature citations, public-domain figures, measured
+results, complete individual picture galleries for every algorithm result and every exported LOD
+(97 gallery images across all 17 codecs), and all specialist design and benchmark reports merged
+into one document is provided in
+[`docs/report/technical_report.pdf`](docs/report/technical_report.pdf) (source
+[`docs/report/technical_report.tex`](docs/report/technical_report.tex) and
+[`docs/report/algorithm_lod_gallery.tex`](docs/report/algorithm_lod_gallery.tex); gallery generator
+[`scripts/generate_report_gallery.py`](scripts/generate_report_gallery.py)). The merged report
+includes the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparative benchmark,
+EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
+Multi-codec v1.5 and Photosphere \& Material Lab reports. Individual specialist PDFs remain in
+`docs/` for source reference; see also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md) and
+the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
 the project, rendered from the measured benchmark data (source in [`web/`](web/README.md), published
@@ -315,7 +308,7 @@ See `docs/ARCHITECTURE.md` for details, `docs/FORMAT.md` for the binary format,
 per-algorithm benchmarks, `docs/BENCHMARK.md` for the hybrid/LOD benchmark,
 `docs/COMPRESSION_REPORT.md` for the generated hybrid asset report,
 `docs/TESTING.md` / `docs/PHASES.md` for test coverage and phase status, and
-`docs/report/technical_report.pdf` for the full LaTeX technical report with citations,
+`docs/report/technical_report.pdf` for the single consolidated LaTeX report with citations, all specialist reports and complete algorithm/all-LOD picture galleries,
 public-domain figures, and plots.
 
 ## Compressed representation

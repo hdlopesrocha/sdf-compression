@@ -3,7 +3,7 @@
 This document summarizes the algorithms investigated and the subset implemented in this
 repository, with measured results on the Stanford bunny (`rabbit.obj`). A full scientific
 treatment with equations, citations, public-domain figures, and plots is in
-[`report/technical_report.pdf`](report/technical_report.pdf) (source:
+[`report/technical_report.pdf`](report/technical_report.pdf) — the single consolidated report with all specialist reports merged and complete algorithm/all-LOD picture galleries (source:
 [`report/technical_report.tex`](report/technical_report.tex), bibliography:
 [`report/references.bib`](report/references.bib)). The raw measured benchmark is in
 [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) and `assets/algorithms/comparison.json`.

@@ -6,7 +6,7 @@ branch.
 
 - **Live:** https://hdlopesrocha.github.io/sdf-compression/
 - **Repository:** https://github.com/hdlopesrocha/sdf-compression
-- **Technical report:** [`../docs/report/technical_report.pdf`](../docs/report/technical_report.pdf)
+- **Consolidated report:** [`../docs/report/technical_report.pdf`](../docs/report/technical_report.pdf) (all specialist reports merged, plus complete algorithm and all-LOD picture galleries)
 
 ## What's on the site
 
@@ -16,7 +16,7 @@ branch.
 - **Pipeline & tooling** — eight-stage compression pipeline, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
 - **Photosphere & Material Lab** — render-only PBR material library with **13 individual material screenshots** in a click-to-enlarge lightbox (keyboard arrows / Escape), multi-step refraction, multi-bounce reflection, material mixer and procedural photosphere captures.
 - **Runtime & editor** — GPU compute shader roles, screen-space LOD equation, independent per-operation evaluation configs, 48 debug visualisation modes and comparison workflow.
-- **Reports & resources** — links to all report PDFs/Markdown including the advanced hybrid optimization report (including solid-volume/surface co-fitting and monotonic multi-generation learning) and comparative benchmark, Markdown engineering docs, methodology and an honest limitations note.
+- **Reports & resources** — a single consolidated report link (all specialist PDF reports merged with complete algorithm and all-LOD picture galleries), Markdown engineering docs, methodology and an honest limitations note.
 - **Responsive glass UI** — sticky scroll-spy header, mobile drawer, self-hosted Space Grotesk & JetBrains Mono, dark technical theme, `prefers-reduced-motion` support.
 
 ## Quick start

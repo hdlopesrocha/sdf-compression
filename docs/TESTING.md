@@ -242,6 +242,11 @@ legacy regression set:
   descriptor/payload, texture/format, tensor-rank and adaptive region/candidate/codec-family
   statistics. Interactive split/wipe comparison and editor smokes cover assets produced by the
   new codecs.
+* Consolidated report: `docs/report/technical_report.tex` with the generated
+  `docs/report/algorithm_lod_gallery.tex` (from `scripts/generate_report_gallery.py`) builds the
+  single `docs/report/technical_report.pdf`, merging the main technical report, all 97 individual
+  algorithm/LOD gallery images (all results for all 17 algorithms and all 52 exported LODs) and all
+  nine specialist design/benchmark reports into one document.
 * Advanced optimization reports/artifacts: `docs/neural_evolution_advanced_optimization.tex/.pdf`,
   `docs/neural_evolution_advanced_benchmark.md/.json`, `docs/ADVANCED_OPTIMIZATION.md` and
   `tools/neural_sdf_trainer/tests/test_advanced.py` (23 tests covering optimizers,
