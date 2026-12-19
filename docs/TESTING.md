@@ -162,7 +162,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reports **209 passed, 0 failed** checks (shared-machine runtime varies
+`python3 tests/run_tests.py` reports **208 passed, 0 failed** checks (shared-machine runtime varies
 with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/

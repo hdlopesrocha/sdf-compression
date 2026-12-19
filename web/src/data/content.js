@@ -478,7 +478,7 @@ export const DOC_LINKS = [
   { label: 'LOD benchmark', file: 'docs/BENCHMARK.md' },
   { label: 'Binary format', file: 'docs/FORMAT.md' },
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
-  { label: 'Testing (209 checks)', file: 'docs/TESTING.md' },
+  { label: 'Testing (208 checks)', file: 'docs/TESTING.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
 ]

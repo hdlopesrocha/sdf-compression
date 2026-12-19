@@ -208,7 +208,7 @@ sky or blend-mode names fail with a descriptive error.
 
 ## Validation
 
-`make test` reports **209 passed, 0 failed** checks (24 rendering/material checks added while
+`make test` reports **208 passed, 0 failed** checks (24 rendering/material checks added while
 preserving all 154 prior checks and the v1.5 compressor/adaptive checks). New coverage includes:
 miss-ray sky modes, environment toggle, determinism, photosphere/corona/nebula/radius/exposure
 controls; all 13 material presets rendering distinct finite images; queries and asset bytes unchanged

@@ -100,7 +100,7 @@ const count = computed(() => props.benchmark.algorithms.length)
           <p>
             Source, .sdfc assets, benchmark JSON, figures and LaTeX reports are all in the
             repository. <span class="mono">make -j6 &amp;&amp; make test</span> builds the CLI,
-            shaders and editor, then runs all 209 checks.
+            shaders and editor, then runs all 208 checks.
           </p>
         </div>
         <div class="cta-actions">

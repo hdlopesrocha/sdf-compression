@@ -34,7 +34,7 @@ const stats = computed(() => [
     detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
-    value: '209',
+    value: '208',
     label: 'automated checks pass',
     detail: '0 failed — format, codecs, LOD runtime, editor and lab',
   },

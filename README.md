@@ -337,7 +337,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **209 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **208 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.
