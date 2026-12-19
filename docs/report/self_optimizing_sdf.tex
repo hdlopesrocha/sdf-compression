@@ -4,6 +4,8 @@
 \usepackage{lmodern}
 \usepackage[margin=2.3cm]{geometry}
 \usepackage{amsmath,amssymb,booktabs,xcolor,hyperref,url,microtype}
+\usepackage{graphicx}
+\usepackage{float}
 \hypersetup{colorlinks=true,linkcolor=blue!50!black}
 \title{\textbf{Design Report: Self-Optimizing Hierarchical SDF Compression}\\
 \large Automatic Mathematical Representation Discovery, Global Hierarchy Optimization, Error Certification and GPU Evaluation}
@@ -100,9 +102,36 @@ The new algorithm is expected to beat or complement the existing approaches by s
 
 
 \section{Measured Validation Summary}
-The implemented algorithm was measured through the shared \texttt{sdfc compare} pipeline on the Stanford bunny (balanced preset, 12{,}000 validation samples, $128^3$ reference grid) and through synthetic SDF cases (smooth sphere, sharp box, thin slab, disconnected/symmetric two-sphere pair, repeated sphere row and torus at $48^3$ reference resolution). All 176 automated checks pass.
+The implemented algorithm was measured through the shared \texttt{sdfc compare} pipeline on the Stanford bunny (balanced preset, 12{,}000 validation samples, $128^3$ reference grid) and through synthetic SDF cases (smooth sphere, sharp box, thin slab, disconnected/symmetric two-sphere pair, repeated sphere row and torus at $48^3$ reference resolution). All 208 automated checks pass in the current seventeen-codec suite.
 
-On the bunny, \texttt{self\_optimizing} produces a 4{,}070.8~KB core payload ($2.01\times$ compression versus the uncompressed grid; 4{,}451.8~KB on-disk file including validation samples) with five LODs; surface RMS 0.000922, surface maximum 0.006015, normal mean $8.69^\circ$, gradient deviation 0.064, occupancy IoU 0.9930, thin-feature recall 0.992 and matching component count (2/2). Measured geometry/normal thresholds are satisfied and the LOD transition blend is validated safe. The selected model mix across 29{,}681 tree nodes is: constant 138, linear 840, quadratic 19{,}440, spectral 3{,}219, wavelet/trilinear 6{,}011, local primitive 26, composed analytical 6, and root analytical expression 1. There are 272{,}238 logical coefficients in a 544{,}816-byte deduplicated pool (plus 1{,}187{,}240 bytes of descriptors), 153{,}291 evaluated candidates and 133{,}013 Pareto-frontier evaluations; 21{,}211 leaves are conservatively classified, 29{,}680 nodes have valid certified bounds and one expression-root node is explicitly empirical-only. The bounded optimization compared 49 leaf-vs-subdivision options and completed with status \texttt{bounded\_dp} (6.94~s candidate fitting, 3.28~s optimization); spectral truncation prediction had mean absolute RMS error 0.000222 across 30{,}073 spectral candidates. Certified Lipschitz+covering bounds remain deliberately conservative (0.090438 near-surface, 0.099843 far-field) versus empirical leaf maxima (0.010421 / 0.009432), so the report explicitly states that the conservative refinement target is not met. Shared-template reuse is shape dependent: the bunny uses no exact duplicates after canonicalization, while synthetic repeated/symmetric cases reuse 24--71 templates (416--1{,}352~B saved) with cross-depth boundary continuity error $\le 3.4\times 10^{-5}$. Hard memory (20.3~KB core under a 20.48~KB budget) and node-count (49 nodes under a 50-node limit) constraints were enforced with budget-limited leaves and \texttt{bounded\_heuristic} status; 8-bit versus 32-bit quantization changed payload size while preserving validity. Runtime rendering is more expensive than hybrid/recursive because of multi-family branching, conservative Lipschitz-aware stepping and near-hit fallback (averaged under shared-machine load: 8.36 march steps, 33.66 model evaluations/pixel, 107.95~ms finest, 73.37~ms auto-LOD, average auto LOD 3.25).
+On the bunny, \texttt{self\_optimizing} produces a 4{,}070.8~KB core payload ($2.01\times$ compression versus the uncompressed grid; 4{,}452.5~KB on-disk file including validation samples; 1{,}691.5~KB stored/runtime field) with five LODs; surface RMS 0.000922, surface maximum 0.006015, normal mean $8.69^\circ$, gradient deviation 0.064, occupancy IoU 0.9930, thin-feature recall 0.992 and matching component count (2/2). Measured geometry/normal thresholds are satisfied and the LOD transition blend is validated safe. The selected model mix across 29{,}681 tree nodes is: constant 138, linear 840, quadratic 19{,}440, spectral 3{,}219, wavelet/trilinear 6{,}011, local primitive 26, composed analytical 6, and root analytical expression 1. There are 272{,}238 logical coefficients in a 544{,}816-byte deduplicated pool (plus 1{,}187{,}240 bytes of descriptors), 153{,}291 evaluated candidates and 133{,}013 Pareto-frontier evaluations; 21{,}211 leaves are conservatively classified, 29{,}680 nodes have valid certified bounds and one expression-root node is explicitly empirical-only. The bounded optimization compared 49 leaf-vs-subdivision options and completed with status \texttt{bounded\_dp} (7.30~s candidate fitting, 3.58~s optimization under shared load); spectral truncation prediction had mean absolute RMS error 0.000222 across 30{,}073 spectral candidates. Certified Lipschitz+covering bounds remain deliberately conservative (0.090438 near-surface, 0.099843 far-field) versus empirical leaf maxima (0.010421 / 0.009432), so the report explicitly states that the conservative refinement target is not met. Shared-template reuse is shape dependent: the bunny uses no exact duplicates after canonicalization, while synthetic repeated/symmetric cases reuse 24--71 templates (416--1{,}352~B saved) with cross-depth boundary continuity error $\le 3.4\times 10^{-5}$. Hard memory (20.3~KB core under a 20.48~KB budget) and node-count (49 nodes under a 50-node limit) constraints were enforced with budget-limited leaves and \texttt{bounded\_heuristic} status; 8-bit versus 32-bit quantization changed payload size while preserving validity. Runtime rendering is more expensive than hybrid/recursive because of multi-family branching, conservative Lipschitz-aware stepping and near-hit fallback (averaged under shared-machine load: 8.36 march steps, 38.13 traversal steps/pixel, 33.66 model evaluations/pixel, 1,032.7~MB/frame estimated traffic, 202.19~ms finest, 134.29~ms auto-LOD, average auto LOD 3.25).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.32\textwidth]{figures/algorithms/self_optimizing_render.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/self_optimizing_diff.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/self_optimizing_lodmap.png}
+\caption{Self-optimizing codec on the bunny: finest-LOD render (left), debug-mode signed difference versus the $128^3$ reference grid (middle; blue negative, red positive, grey near zero) and automatic LOD map (right).}
+\label{fig:selfopt-render}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Independent per-LOD validation of the self-optimizing asset (12{,}000 surface samples).}
+\label{tab:selfopt-lod}
+\begin{tabular}{@{}crrrr@{}}
+\toprule
+LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
+\midrule
+0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
+1 & 0.020470 & 0.081950 & 35.20 & 0.8284 \\
+2 & 0.009644 & 0.040619 & 25.91 & 0.9203 \\
+3 & 0.001253 & 0.007417 & 10.36 & 0.9891 \\
+4 & 0.000922 & 0.006015 & 8.69 & 0.9930 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 The initial report is intentionally preserved as the pre-implementation design; this results summary records actual measured behavior without replacing the existing technical report. All new project documentation is under \texttt{docs/}; existing algorithms, formats v1.1/v1.2, and their tests remain supported.
 

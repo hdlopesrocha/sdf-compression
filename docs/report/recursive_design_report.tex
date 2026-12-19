@@ -9,6 +9,8 @@
 \usepackage{hyperref}
 \usepackage{url}
 \usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{float}
 \usepackage[numbers,sort&compress]{natbib}
 \hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black}
 \title{\textbf{Design Report: Recursive Parent-Predicted SDF Compression}\\
@@ -326,6 +328,91 @@ empirical vs certified bounds, ray-march time/steps/model evaluations, parent tr
 coefficient bandwidth and LOD transition stability. No performance or accuracy improvement is
 claimed without measured evidence; limitations (e.g., conservative certified bound tightness,
 approximate ray fallback, CPU construction, isotropic cells) will be stated explicitly.
+
+\section{Measured Validation Summary}
+\label{sec:recursive-results}
+
+The recursive parent-predicted codec was implemented and measured through the shared
+\texttt{sdfc compare} pipeline on the Stanford bunny (balanced preset, $128^3$ reference grid,
+12{,}000 validation samples) alongside the other sixteen codecs in the current 208-check automated
+suite. Table~\ref{tab:recursive-results} summarizes the committed asset; all measured geometry
+and normal thresholds are satisfied and the LOD transition blend is validated safe. The tree has
+29{,}161 nodes (25{,}516 leaves) and 156{,}757 quantized coefficients across 29{,}161 descriptors;
+the model mix is 9{,}243 constant, 6{,}905 linear, 7{,}899 quadratic, 5{,}113 spectral and one
+analytical-root node, with 18{,}928 conservatively classified leaves and 25{,}502 leaves carrying
+certified error bounds.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Measured recursive parent-predicted result on the Stanford bunny (balanced preset, $128^3$ reference grid, 12{,}000 validation samples, RADV Rembrandt; timings vary with shared-machine load).}
+\label{tab:recursive-results}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Metric & Value & Notes \\
+\midrule
+Core payload & 3573.2~KB & $2.29\times$ vs FP32 grid, $0.66\times$ vs OBJ; 3954.6~KB on disk with validation data \\
+Field payload & 1235.6~KB & 324.2~KB 16-bit coefficients + descriptors; octree/bounds 2335.2~KB \\
+Compression time & 5.67~s & Shared mesh/BVH/reference setup and validation included \\
+Volume SDF error & RMS 0.000967, max 0.006457 & Reference-grid subsample \\
+Surface error & mean 0.000899, RMS 0.001164, max 0.006015 & Limit 0.025; \textbf{SATISFIED} \\
+Normals / gradient & $10.75^\circ$ mean, grad dev 0.093 & Limit $35^\circ$; \textbf{SATISFIED} \\
+Topology & IoU 0.9887, thin recall 0.988, components 2/3 & Conservative reference component count 2 \\
+LODs & 5 & Depth cutoffs $\{0,3,4,5,6\}$; transition blend \textbf{SAFE} \\
+Ray-march time & 93.24~ms finest / 61.48~ms auto & Auto $480\times360$, 1~px target, average auto LOD 3.24; 4.52 march steps/pixel \\
+Traversal / traffic & 14.18 model evals, 16.15 traversal steps/pixel & Estimated 407.3~MB/frame, 4.58~GB/s \\
+Certified bounds & near 0.09127 / far 0.09984 & Valid but loose vs empirical leaf maxima 0.00495 / 0.00410; conservative target NOT met \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.32\textwidth]{figures/algorithms/recursive_render.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/recursive_diff.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/recursive_lodmap.png}
+\caption{Recursive codec on the bunny: finest-LOD render (left), debug-mode signed difference versus the $128^3$ reference grid (middle) and automatic LOD map (right).}
+\label{fig:recursive-render}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod0.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod1.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod2.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod3.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod4.png}
+\caption{Manual LOD progression 0--4 for the recursive asset. LOD~0 evaluates only the selected root model; higher LODs smoothly activate deeper quantized parent-predicted corrections.}
+\label{fig:recursive-lods}
+\end{figure}
+
+Table~\ref{tab:recursive-lods} gives the independent per-LOD validation progression. Surface RMS
+falls monotonically from 0.028705 at the root to 0.001164 at LOD~4; LOD~3--4 transition validation
+is marked safe (surface mean 0.00094, RMS 0.00122, max 0.00602, normal mean $10.71^\circ$, 0\%
+sign flips). Certified Lipschitz+covering bounds are deliberately conservative because path
+Lipschitz constants accumulate with depth; the report explicitly separates them from empirical
+errors and states that the conservative refinement target is not met. Runtime rendering is slower
+than \texttt{hybrid} and \texttt{wavelet} because smooth octant blending can evaluate multiple
+children near midplanes and near-hit fallback re-evaluates the finest model. Full cross-codec
+comparisons and all limitations are in \texttt{docs/report/technical\_report.pdf}.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Independent per-LOD validation of the recursive asset (12{,}000 surface samples).}
+\label{tab:recursive-lods}
+\begin{tabular}{@{}crrrr@{}}
+\toprule
+LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
+\midrule
+0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
+1 & 0.019980 & 0.078948 & 34.67 & 0.8350 \\
+2 & 0.009395 & 0.037253 & 25.26 & 0.9217 \\
+3 & 0.001347 & 0.006691 & 11.19 & 0.9870 \\
+4 & 0.001164 & 0.006015 & 10.75 & 0.9887 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \bibliographystyle{plainnat}
 \bibliography{references}

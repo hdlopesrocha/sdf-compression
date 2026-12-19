@@ -114,6 +114,15 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train --input rabbit.obj \
 \end{verbatim}
 The run completed successfully in 378.76~s on the shared host (the committed benchmark artifact records 218.65~s from a less loaded run). Despite the wall-clock difference, the run was deterministic: its exported FLDD payload matches the committed model word-for-word (58{,}864 words), and all tree, validation and Pareto metrics are identical.
 
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.32\textwidth]{report/figures/algorithms/neural_evolutionary_render.png}\hfill
+\includegraphics[width=0.32\textwidth]{report/figures/algorithms/neural_evolutionary_diff.png}\hfill
+\includegraphics[width=0.32\textwidth]{report/figures/algorithms/neural_evolutionary_lodmap.png}
+\caption{Committed neural-evolutionary rabbit asset rendered on the GPU at finest LOD (left), debug-mode signed difference versus the $128^3$ reference grid (middle; blue negative, red positive, grey near zero) and automatic LOD selection map (right).}
+\label{fig:neural-render}
+\end{figure}
+
 \begin{table}[H]
 \centering
 \footnotesize
@@ -138,6 +147,13 @@ Wall-clock training time & 378.76~s fresh reproduction run; committed benchmark 
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{report/figures/neural_training.png}
+\caption{Fresh training diagnostics: neural proposal loss (initial value, final recorded 20-epoch segment and final value), random-vs-neural guidance ablation, evolved root versus refined accuracy, and unique Pareto export payloads.}
+\label{fig:neural-training}
+\end{figure}
 
 \paragraph{Evolution dynamics.} The generational search evaluates 50 candidates (10 individuals over 5 generations) and maintains a 7-solution Pareto archive. The best evolved root expression remains stable at weighted SDF RMS 0.103074 (two root primitives, 256-byte serialized estimate) through generation~4; the neural ablation confirms that the neural-seeded proposals outperform the random-proposal baseline (normalized best fitness 5.8606 vs 7.6958, $\Delta=1.8352$). The main geometric accuracy gain comes from the final adaptive refinement stage, which adds 2,800 local quadratic nodes using all 42,000 exact BVH probes and 24,000 dense zero-level triangle constraints: training SDF RMS drops from 0.103074 to 0.001258 and independent validation SDF RMS reaches 0.001673.
 
@@ -178,6 +194,13 @@ LOD & Cutoff depth & SDF RMS & SDF max & Surface RMS & Surface max \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{report/figures/neural_lod.png}
+\caption{Per-LOD validation of the selected balanced model: trainer exact-SDF validation on 800 independent samples (left), independent C++/GPU surface error on 12,000 samples (middle), and C++/GPU normal error and occupancy IoU (right).}
+\label{fig:neural-lod}
+\end{figure}
 
 \textbf{Independent C++/GPU validation (128$^3$ reference grid, 12,000 surface samples, finest LOD 5).} The committed artifact imports as FLDD evaluator type~14 with 2,801 nodes, 6 LODs, 2,803 instructions, 2 primitives, zero dictionary entries and a 16-bit parameter pool. Volume SDF RMS is 0.002938, surface mean/RMS/max are 0.000792/0.001121/0.009030 (geometry limit 0.025), normal mean $9.45^\circ$ (limit $35^\circ$), gradient deviation 0.088, occupancy IoU 0.9910, thin-feature recall 0.992, and topology components count 2/1 while IoU remains above 0.99. Measured geometry and normal thresholds are \textbf{SATISFIED}; conservative leaf bounds remain loose (near 0.0508 / far 0.0594 vs target 0.004), so the conservative refinement target is explicitly NOT met. The model uses 471.6~KB core (17.37$\times$ vs the $128^3$ FP32 grid; on-disk asset 853.0~KB including validation samples), 229.9~KB FLDD + 240.7~KB octree/bounds. Finest/auto GPU ray time in the shared compare run is 543.71/313.20~ms (average auto LOD 4.28) because empirical bounds trigger near-hit fallback.
 

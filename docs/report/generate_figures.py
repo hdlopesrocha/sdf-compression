@@ -22,17 +22,41 @@ os.makedirs(FIG, exist_ok=True)
 with open(os.path.join(ROOT, "assets", "algorithms", "comparison.json")) as f:
     DATA = json.load(f)
 ALGS = {a["name"]: a for a in DATA["algorithms"]}
-ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive", "analytical", "hybrid"]
+ORDER = [
+    "none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
+    "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
+    "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
+    "adaptive", "neural_evolutionary",
+]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
     "narrowband": "#2ca02c", "wavelet": "#ff7f0e", "recursive": "#e377c2",
-    "analytical": "#9467bd", "hybrid": "#d62728",
+    "self_optimizing": "#8c564b", "symbol": "#bcbd22", "analytical": "#9467bd",
+    "hybrid": "#d62728", "predictive": "#393b79", "block_transform": "#637939",
+    "gpu_texture": "#8c6d31", "lifting_wavelet": "#843c39", "tensor_train": "#7b4173",
+    "adaptive": "#3182bd", "neural_evolutionary": "#e6550d",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
     "narrowband": "Narrow-band", "wavelet": "Wavelet", "recursive": "Recursive (parent-pred.)",
+    "self_optimizing": "Self-optimizing", "symbol": "Symbol dictionary",
     "analytical": "Analytical", "hybrid": "Hybrid (octree+LOD)",
+    "predictive": "Predictive", "block_transform": "Block transform",
+    "gpu_texture": "BC4 texture", "lifting_wavelet": "Lifting wavelet",
+    "tensor_train": "Tensor train", "adaptive": "Adaptive multi-codec",
+    "neural_evolutionary": "Neural evolutionary",
 }
+SHORT = {
+    "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
+    "narrowband": "Narrow-band", "wavelet": "Wavelet", "recursive": "Recursive",
+    "self_optimizing": "Self-opt.", "symbol": "Symbol", "analytical": "Analytical",
+    "hybrid": "Hybrid", "predictive": "Predictive", "block_transform": "Block transform",
+    "gpu_texture": "BC4 texture", "lifting_wavelet": "Lifting wavelet",
+    "tensor_train": "Tensor train", "adaptive": "Adaptive",
+    "neural_evolutionary": "Neural evol.",
+}
+LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
+LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
 plt.rcParams.update({
     "font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9,
     "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 8,
@@ -44,13 +68,18 @@ def save(fig, name):
     path = os.path.join(FIG, name)
     fig.savefig(path)
     plt.close(fig)
+    # Keep report figures crisp (~300 dpi at full text width) without oversized PNGs.
+    im = Image.open(path).convert("RGB")
+    if im.width > 2000:
+        im = im.resize((2000, round(im.height * 2000 / im.width)), Image.LANCZOS)
+    im.save(path, optimize=True)
     print("wrote", path)
 
 # ---------------------------------------------------------------- 1. montage of renders
-def montage(names, suffix, out_name, ncols=4, title_fn=None):
+def montage(names, suffix, out_name, ncols=5, title_fn=None):
     n = len(names)
     nrows = (n + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows, ncols, figsize=(ncols * 3.4, nrows * 2.75))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(ncols * 3.15, nrows * 2.75))
     axes = np.atleast_1d(axes).ravel()
     for i in range(nrows * ncols):
         ax = axes[i]
@@ -60,83 +89,92 @@ def montage(names, suffix, out_name, ncols=4, title_fn=None):
         name = names[i]
         img = Image.open(os.path.join(ALGDIR, f"{name}_{suffix}.png")).convert("RGB")
         ax.imshow(img)
-        ax.set_title(title_fn(name) if title_fn else PRETTY[name], fontsize=9, pad=3)
+        ax.set_title(title_fn(name) if title_fn else PRETTY[name], fontsize=8.5, pad=3)
     plt.tight_layout(pad=0.5, h_pad=1.4, w_pad=0.6)
     save(fig, out_name)
 
-montage(ORDER, "render", "algorithm_renders.png",
-        title_fn=lambda n: f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.0f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid)")
-montage(ORDER, "diff", "algorithm_diffs.png",
+montage(ORDER, "render", "algorithm_renders.png", ncols=5,
+        title_fn=lambda n: f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid)")
+montage(ORDER, "diff", "algorithm_diffs.png", ncols=5,
         title_fn=lambda n: f"{PRETTY[n]} — field error")
 
 # ---------------------------------------------------------------- 2. compression vs accuracy scatter
-fig, ax = plt.subplots(figsize=(9.6, 4.4))
+fig, ax = plt.subplots(figsize=(12.2, 5.2))
 num = {n: i + 1 for i, n in enumerate(ORDER)}
 x = [max(ALGS[n]["coreBytes"] / 1024.0, 0.5) for n in ORDER]
 y = [max(ALGS[n]["surfaceRms"], 1e-5) for n in ORDER]
 for n, xi, yi in zip(ORDER, x, y):
-    ax.scatter(xi, yi, s=95, color=COLORS[n], edgecolor="black", linewidth=0.5, zorder=3)
-    ax.annotate(str(num[n]), (xi, yi), xytext=(7, 5), textcoords="offset points",
-                fontsize=8, weight="bold", color=COLORS[n])
+    ax.scatter(xi, yi, s=78, color=COLORS[n], edgecolor="black", linewidth=0.5, zorder=3)
+    ax.annotate(str(num[n]), (xi, yi), xytext=(6, 5), textcoords="offset points",
+                fontsize=7.5, weight="bold", color=COLORS[n])
     ax.plot([], [], marker="o", ls="none", color=COLORS[n], markeredgecolor="black",
-            markersize=7, label=f"{num[n]}. {PRETTY[n]} — {ALGS[n]['coreBytes']/1024:.1f} KB, RMS {ALGS[n]['surfaceRms']:.5f}")
+            markersize=6, label=f"{num[n]}. {SHORT[n]} — {ALGS[n]['coreBytes']/1024:.1f} KB, RMS {ALGS[n]['surfaceRms']:.5f}")
 ax.set_xscale("log"); ax.set_yscale("log")
-ax.set_xlim(1.4, 30000)
+ax.set_xlim(1.2, 30000)
 ax.set_ylim(1.0e-4, 8e-2)
 ax.set_xlabel("Core compressed payload (KB, log scale)")
 ax.set_ylabel("Surface RMS displacement (log)")
 ax.set_title("Compression vs. accuracy on Stanford bunny (finest representation)")
 ax.axhline(ALGS["none"]["surfaceRms"], color="#888", lw=0.8, ls="--", zorder=1)
 ax.axvline(ALGS["none"]["coreBytes"] / 1024.0, color="#888", lw=0.8, ls=":", zorder=1)
-ax.legend(loc="center left", bbox_to_anchor=(1.02, 0.5), frameon=False, fontsize=7.5, title="Algorithm — payload, accuracy", title_fontsize=8)
-fig.subplots_adjust(right=0.56)
+ax.legend(loc="center left", bbox_to_anchor=(1.02, 0.5), frameon=False, fontsize=6.8,
+          ncol=1, title="Algorithm — payload, accuracy", title_fontsize=7.5)
+fig.subplots_adjust(right=0.62)
 save(fig, "compression_scatter.png")
 
 # ---------------------------------------------------------------- 3. storage + performance bars
-fig, axes = plt.subplots(1, 2, figsize=(11.0, 3.8))
+fig, axes = plt.subplots(1, 2, figsize=(13.6, 4.6))
 ax = axes[0]
 xs = np.arange(len(ORDER))
 core = [ALGS[n]["coreBytes"] / 1024.0 for n in ORDER]
 ax.bar(xs, core, color=[COLORS[n] for n in ORDER], edgecolor="black", linewidth=0.4)
 ax.set_yscale("log")
-ax.set_xticks(xs); ax.set_xticklabels([PRETTY[n] for n in ORDER], rotation=25, ha="right")
+ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=38, ha="right", fontsize=7)
 ax.set_ylabel("Core payload (KB, log scale)")
-ax.set_title("Compressed representation size")
+ax.set_title("Compressed representation size (all 17 codecs)")
 for i, v in enumerate(core):
-    ax.text(i, v * 1.3, f"{v:.1f}" if v < 100 else f"{v:.0f}", ha="center", va="bottom", fontsize=7)
+    ax.text(i, v * 1.28, f"{v:.1f}" if v < 100 else f"{v:.0f}", ha="center", va="bottom", fontsize=5.6)
 ax.axhline(ALGS["none"]["coreBytes"] / 1024.0, color="#4d4d4d", ls="--", lw=0.8)
-ax.set_ylim(1, max(core) * 5)
+ax.set_ylim(1, max(core) * 6)
 ax = axes[1]
 ray = [ALGS[n]["finestRayMs"] for n in ORDER]
 autoray = [ALGS[n]["autoRayMs"] for n in ORDER]
 w = 0.38
 ax.bar(xs - w / 2, ray, width=w, color=[COLORS[n] for n in ORDER], edgecolor="black", linewidth=0.4, label="finest LOD (640x480)")
 ax.bar(xs + w / 2, autoray, width=w, color=[COLORS[n] for n in ORDER], alpha=0.45, hatch="//", edgecolor="black", linewidth=0.4, label="auto LOD 1 px (480x360)")
-ax.set_xticks(xs); ax.set_xticklabels([PRETTY[n] for n in ORDER], rotation=25, ha="right")
-ax.set_ylabel("Ray-march time (ms, GPU timestamps)")
+ax.set_yscale("log")
+ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=38, ha="right", fontsize=7)
+ax.set_ylabel("Ray-march time (ms, log, GPU timestamps)")
 ax.set_title("Rendering cost per frame")
-ax.legend(loc="upper left", frameon=False)
+ax.legend(loc="upper left", frameon=False, fontsize=7)
 for i, v in enumerate(ray):
-    ax.text(i - w / 2, v + 0.8, f"{v:.1f}", ha="center", va="bottom", fontsize=7)
+    ax.text(i - w / 2, v * 1.18, f"{v:.1f}", ha="center", va="bottom", fontsize=5.2, rotation=90)
+ax.set_ylim(1, max(ray) * 5)
+plt.tight_layout()
 save(fig, "storage_performance.png")
 
 # ---------------------------------------------------------------- 4. LOD progression
-fig, axes = plt.subplots(1, 2, figsize=(10.2, 3.7))
-for alg, marker, ls in [("hybrid", "o", "-"), ("wavelet", "s", "--"), ("recursive", "^", ":")]:
+fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.4))
+markers = ["o", "s", "^", "v", "D", "P", "X", "*", "h", "<", ">"]
+linestyles = ["-", "--", ":", "-."]
+for i, alg in enumerate(LOD_ALGS):
     per = ALGS[alg]["perLod"]
     lods = [p["lod"] for p in per]
-    axes[0].plot(lods, [p["surfaceRms"] for p in per], marker=marker, ls=ls, color=COLORS[alg], label=f"{PRETTY[alg]} RMS")
-    axes[0].plot(lods, [p["surfaceMax"] for p in per], marker=marker, ls=":", color=COLORS[alg], alpha=0.7, label=f"{PRETTY[alg]} max")
-    axes[1].plot(lods, [p["normalMeanDeg"] for p in per], marker=marker, ls=ls, color=COLORS[alg], label=PRETTY[alg])
+    mk = markers[i % len(markers)]
+    ls = linestyles[i % len(linestyles)]
+    axes[0].plot(lods, [p["surfaceRms"] for p in per], marker=mk, ls=ls, color=COLORS[alg],
+                 label=SHORT[alg], markersize=5, linewidth=1.3)
+    axes[1].plot(lods, [p["normalMeanDeg"] for p in per], marker=mk, ls=ls, color=COLORS[alg],
+                 label=SHORT[alg], markersize=5, linewidth=1.3)
 axes[0].set_yscale("log")
-axes[0].set_xlabel("LOD index"); axes[0].set_ylabel("Surface error (log)")
+axes[0].set_xlabel("LOD index"); axes[0].set_ylabel("Surface RMS (log)")
 axes[0].set_title("Progressive geometric error by LOD")
-axes[0].legend(frameon=False, fontsize=7, ncol=2)
 axes[1].set_xlabel("LOD index"); axes[1].set_ylabel("Mean normal error (degrees)")
 axes[1].set_title("Progressive normal error by LOD")
-axes[1].legend(frameon=False, fontsize=8)
 for ax in axes:
-    ax.set_xticks(range(0, 5))
+    ax.set_xticks(range(0, 6))
+axes[0].legend(frameon=False, fontsize=6.3, ncol=2)
+axes[1].legend(frameon=False, fontsize=6.3, ncol=2)
 plt.tight_layout()
 save(fig, "lod_progression.png")
 
@@ -154,6 +192,117 @@ for r, alg in enumerate(["hybrid", "recursive", "wavelet"]):
                     va="center", ha="right", fontsize=10, weight="bold")
 plt.tight_layout(pad=0.35)
 save(fig, "lod_montage.png")
+
+# ---------------------------------------------------------------- 5b. v1.5 + all LOD maps
+V15 = ["predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]
+montage(V15, "render", "multicodec_renders.png", ncols=3,
+        title_fn=lambda n: f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid, RMS {ALGS[n]['surfaceRms']:.5f})")
+montage(V15, "diff", "multicodec_diffs.png", ncols=3,
+        title_fn=lambda n: f"{PRETTY[n]} — field error")
+montage([n for n in V15 if n in LODMAP_ALGS], "lodmap", "multicodec_lodmaps.png", ncols=3,
+        title_fn=lambda n: f"{PRETTY[n]} — auto-LOD map")
+montage(LODMAP_ALGS, "lodmap", "lodmaps_overview.png", ncols=4,
+        title_fn=lambda n: PRETTY[n])
+
+# ---------------------------------------------------------------- 5c. neural-evolutionary results
+with open(os.path.join(ROOT, "models", "rabbit_evolved", "training_summary.json")) as f:
+    NEURAL = json.load(f)
+ab = NEURAL["ablation"]
+sel = NEURAL["selected_metrics"]
+
+fig, axes = plt.subplots(2, 2, figsize=(11.2, 7.2))
+ax = axes[0][0]
+hist = ab.get("loss_history", [])
+epochs = list(range(46 - len(hist), 46))
+ax.plot(epochs, hist, color="#e6550d", marker="o", markersize=3.5, linewidth=1.6,
+        label="final 20 epochs (recorded checkpoints)")
+ax.axhline(ab["initial_loss"], color="#4d4d4d", ls="--", lw=1.0,
+           label=f"initial loss {ab['initial_loss']:.4f}")
+ax.axhline(ab["final_loss"], color="#2ca02c", ls=":", lw=1.0,
+           label=f"final loss {ab['final_loss']:.4f}")
+ax.set_xlabel("epoch"); ax.set_ylabel("normalized loss")
+ax.set_title("Neural proposal MLP training loss (45 epochs)")
+ax.legend(frameon=False, fontsize=7.5, loc="center right")
+ax.set_ylim(0.18, 0.88)
+
+ax = axes[0][1]
+bars = ax.bar(["random proposals", "neural proposals"],
+              [ab["ablation_random_best"], ab["ablation_neural_best"]],
+              color=["#8c8c8c", "#e6550d"], edgecolor="black", linewidth=0.5)
+for b, v in zip(bars, [ab["ablation_random_best"], ab["ablation_neural_best"]]):
+    ax.text(b.get_x() + b.get_width()/2, v + 0.12, f"{v:.3f}", ha="center", fontsize=8)
+ax.annotate(f"$\\Delta={ab['ablation_delta']:.3f}$ (-{100*ab['ablation_delta']/ab['ablation_random_best']:.1f}%)",
+            xy=(0.5, 6.8), ha="center", fontsize=9, color="#e6550d", weight="bold")
+ax.set_ylabel("normalized best fitness (lower is better)")
+ax.set_title("Neural guidance ablation (seed 42)")
+ax.set_ylim(0, ab["ablation_random_best"] * 1.12)
+
+ax = axes[1][0]
+labels = ["evolved root\nsurface RMS", "refined train\nSDF RMS", "refined validation\nSDF RMS"]
+vals = [NEURAL["history"][0]["best_surface_rms"], sel["sdf_rms"], sel["validation_sdf_rms"]]
+bars = ax.bar(labels, vals, color=["#8c8c8c", "#e6550d", "#fdae6b"], edgecolor="black", linewidth=0.5)
+ax.set_yscale("log")
+for b, v in zip(bars, vals):
+    ax.text(b.get_x() + b.get_width()/2, v * 1.15, f"{v:.6f}", ha="center", fontsize=7.5)
+ax.set_ylabel("RMS error (log scale)")
+ax.set_title("Evolution root vs. adaptive refinement")
+ax.set_ylim(1e-4, 0.4)
+ax.tick_params(axis="x", labelsize=7.5)
+
+ax = axes[1][1]
+seen = {}
+for p in NEURAL["pareto_solutions"]:
+    w = p.get("validation", {})
+    key = (p["nodes"], p["serialized_bytes"])
+    if key not in seen:
+        seen[key] = (p["name"], p["serialized_bytes"], w.get("sdf_rms", 0),
+                     w.get("surface_max", 0), w.get("normal_mean_deg", 0))
+for name, byt, vrms, vmax, vnorm in seen.values():
+    ax.scatter(byt, vrms, s=80, edgecolor="black", linewidth=0.5, zorder=3)
+    ax.annotate(name.replace("_", " "), (byt, vrms), xytext=(6, 4), textcoords="offset points",
+                fontsize=7.5)
+ax.set_xscale("log"); ax.set_yscale("log")
+ax.set_xlabel("FLDD serialized bytes (log)")
+ax.set_ylabel("independent validation SDF RMS (log)")
+ax.set_title("Pareto export solutions (unique payloads)")
+ax.set_xlim(120, 500000)
+ax.set_ylim(0.0008, 0.5)
+ax.grid(alpha=0.25)
+plt.tight_layout()
+save(fig, "neural_training.png")
+
+fig, axes = plt.subplots(1, 3, figsize=(13.4, 3.9))
+lm = NEURAL["lod_metrics"]
+lods = [p["lod"] for p in lm]
+ax = axes[0]
+ax.plot(lods, [p["sdf_rms"] for p in lm], marker="o", color="#e6550d", label="SDF RMS")
+ax.plot(lods, [p["surface_rms"] for p in lm], marker="s", color="#3182bd", label="Surface RMS")
+ax.plot(lods, [p["surface_max"] for p in lm], marker="^", color="#31a354", label="Surface max")
+ax.set_yscale("log"); ax.set_xlabel("LOD index"); ax.set_ylabel("error (log)")
+ax.set_title("Trainer validation (800 exact samples)")
+ax.legend(frameon=False, fontsize=7)
+ax.set_xticks(range(0, 6))
+ax = axes[1]
+gp = ALGS["neural_evolutionary"]["perLod"]
+gl = [p["lod"] for p in gp]
+ax.plot(gl, [p["surfaceRms"] for p in gp], marker="o", color="#e6550d", label="Surface RMS")
+ax.plot(gl, [p["surfaceMax"] for p in gp], marker="^", color="#31a354", label="Surface max")
+ax.set_yscale("log"); ax.set_xlabel("LOD index"); ax.set_ylabel("error (log)")
+ax.set_title("C++/GPU validation (12,000 samples)")
+ax.legend(frameon=False, fontsize=7)
+ax.set_xticks(range(0, 6))
+ax = axes[2]
+ax2 = ax.twinx()
+l1 = ax.plot(gl, [p["normalMeanDeg"] for p in gp], marker="o", color="#3182bd", label="Normal mean (deg)")
+l2 = ax2.plot(gl, [p["iou"] for p in gp], marker="s", color="#756bb1", label="IoU")
+ax.set_xlabel("LOD index"); ax.set_ylabel("normal mean error (deg)")
+ax2.set_ylabel("occupancy IoU"); ax2.set_ylim(0, 1.05)
+ax.set_title("C++/GPU normal error and IoU")
+lines = l1 + l2; labels = [l.get_label() for l in lines]
+ax.legend(lines, labels, frameon=False, fontsize=7, loc="center right")
+ax.set_xticks(range(0, 6))
+plt.tight_layout()
+save(fig, "neural_lod.png")
 
 # ---------------------------------------------------------------- 6. symmetry folding chart
 fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.0))
@@ -191,8 +340,10 @@ box(48, 52, 21, 7, "GPU BVH + 128³ reference SDF\nMorton sort + closest point +
 box(74, 52, 23, 7, "GPU analysis\n3D FFT/wavelet · symmetry · primitives")
 arrow(18, 55.5, 23, 55.5); arrow(43, 55.5, 48, 55.5); arrow(69, 55.5, 74, 55.5)
 
-ax.text(2, 49.6, "Compression algorithms (selectable, compared in benchmark and live editor)",
+ax.text(2, 50.2, "Compression algorithms (selectable, compared in benchmark and live editor)",
         ha="left", fontsize=9.5, weight="bold", color="#31527a")
+ax.text(2, 48.0, "Primary 8 + v1.3-1.6: self-optimizing, symbol, predictive, block transform, BC4, lifting, tensor train, adaptive, neural-evolutionary",
+        ha="left", fontsize=7.2, color="#31527a")
 
 algs = [
     (2, "none / uniform16 /\ndeflate16\n(dense grid, zlib)", "#e8f1fb"),
@@ -223,8 +374,8 @@ arrow(30, 24, 36, 24); arrow(63, 24, 68, 24)
 
 box(2, 5, 20, 9, "GPU LOD selection\nlod_select: screen-space error\northo / perspective · hysteresis\noverrides · distance fallback", fc="#e8f1fb")
 box(25, 5, 20, 9, "GPU LOD activation\nlod_activate: per-node weights\nprogressive residual blending\nvalidated transition safety", fc="#e8f1fb")
-box(49, 5, 20, 9, "GPU evaluator & ray marcher\nCSG + octree + trilinear residuals\n+ recursive FLDD models (poly/spectral)\nor grid/brick/wavelet fields", fc="#e8f1fb")
-box(73, 5, 24, 9, "Outputs & queries\n17 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
+box(49, 5, 20, 9, "GPU evaluator & ray marcher\n17 codec FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nshared query & validation paths", fc="#e8f1fb")
+box(73, 5, 24, 9, "Outputs & queries\n48 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
 arrow(50, 20, 22, 14); arrow(22, 9.5, 25, 9.5); arrow(45, 9.5, 49, 9.5); arrow(69, 9.5, 73, 9.5)
 arrow(84, 20, 84, 14.2, lw=0.8, color="#8a6d1f")
 save(fig, "architecture_pipeline.png")

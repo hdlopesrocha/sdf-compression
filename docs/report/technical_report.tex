@@ -42,7 +42,7 @@ We present a GPU-accelerated C++20/Vulkan system that compresses triangle meshes
 
 A signed distance field (SDF) represents a solid $\Omega \subset \mathbb{R}^3$ by a scalar function $f:\mathbb{R}^3\to\mathbb{R}$ whose zero level set is the boundary $\partial\Omega$, with negative values inside and positive values outside. Because an ideal SDF satisfies the eikonal equation $|\nabla f| = 1$ almost everywhere, it is 1-Lipschitz and supports sphere tracing~\cite{hart1996sphere}, collision queries, and constructive operations without re-meshing. Implicit distance representations trade explicit connectivity for volumetric data; a raw $128^3$ or $256^3$ FP32 grid costs 8--64~MB and scales cubically with resolution. The central question of this report is therefore how to store an SDF compactly while preserving a dynamically queryable, GPU-evaluable function and, ideally, progressive levels of detail.
 
-This project implements and compares eight representations behind one GPU evaluator, validation harness, binary format, and interactive viewer:
+This project implements and compares seventeen representations behind one GPU evaluator, validation harness, binary format, and interactive viewer. The original eight representations are:
 \begin{enumerate}[label=(\arabic*)]
   \item \textbf{None} (no compression): dense $128^3$ FP32 grid with trilinear interpolation, our accuracy and size baseline.
   \item \textbf{Uniform16}: dense $128^3$ IEEE FP16 grid with trilinear interpolation.
@@ -52,6 +52,7 @@ This project implements and compares eight representations behind one GPU evalua
   \item \textbf{Recursive} (parent-predicted): an adaptive octree whose root and internal/leaf nodes store compact local models (constant, linear, quadratic, windowed-spectral, or analytical-root expression); children store only quantized corrections relative to the inherited parent field, with conservative classification, smooth hierarchical blending, and LOD activation.
   \item \textbf{Analytical}: shared primitive dictionary and postfix CSG expression graph with GPU primitive discovery, no residual storage~\cite{ricci1973constructive}.
   \item \textbf{Hybrid}: the analytical base as LOD~0 plus an adaptive octree carrying progressive shared-vertex trilinear residual cells for higher LODs, with GPU spectral/wavelet guidance and symmetry folding~\cite{frisken2000adfs,laney2002multiresolution,museth2013vdb}.
+  \item \textbf{v1.3--v1.6 extensions}: self-optimizing hierarchical function discovery, a JPEG-inspired learned symbol dictionary, predictive block coding, block transforms, direct BC4 texture coding, lifting wavelets, tensor-train low-rank blocks, an adaptive multi-codec hierarchy, and the neural-evolutionary analytical codec (described in the extension sections below).
 \end{enumerate}
 All representations share the same GPU runtime: the \texttt{.sdfc} asset supplies either an expression/octree/residual hierarchy or a packed algorithm field (dense grid, narrow-band bricks, wavelet levels), and compute shaders evaluate it during sphere tracing, normals, shadows/reflections, picking, and field queries. The editor can load multiple algorithm assets and compare them side by side in real time (split-screen or wipe), while a CLI benchmark writes per-algorithm metrics, images, and JSON summaries.
 
@@ -168,7 +169,7 @@ Figure~\ref{fig:pipeline} summarizes the pipeline. Mesh preprocessing normalizes
 
 \paragraph{Runtime micro-optimizations.} Independently of the quality fixes above (measured before them on the then-current assets), we profiled and optimized the GPU evaluators without changing semantic output. (i) The ray-march normal estimator now uses a tetrahedral four-tap gradient instead of six central-difference evaluations, reducing normal field evaluations by one third. (ii) The sparse wavelet evaluator adds levels whose wavelet child cell is shared by all eight trilinear corners only once (the common case at coarse levels), decodes the seven int8 coefficients with three 32-bit loads instead of seven byte loads, and pads the payload with two guard words for safe vectorized decoding. (iii) All compiler-generated expression graphs are left-deep CSG chains (validated at load time); we replaced the dynamically indexed postfix stack with a two-register chain evaluator, precomputed ellipsoid inverse radii in unused primitive parameter lanes, and added a direct FP32 residual evaluation path that avoids copying the eight-corner array. In back-to-back A/B shader benchmarks on the same $640\times480$ frame (20-frame GPU timestamp averages), ray-march time dropped from 10.19~ms to 6.23~ms ($\approx1.6\times$) for wavelet, from 4.15~ms to 2.47~ms ($\approx1.7\times$) for hybrid, from 3.45~ms to 1.86~ms ($\approx1.9\times$) for analytical, and from 0.57~ms to 0.50~ms for narrow-band; dense lookup stayed around 0.5~ms (within run-to-run noise). Benchmark timings below use hardware timestamps averaged over 5-frame batches, taking the best of three batches to suppress transient shared-machine load; sustained external load can still shift absolute numbers.
 
-\section{Compression Algorithms Implemented}\section{Compression Algorithms Implemented}
+\section{Compression Algorithms Implemented}
 \label{sec:algorithms}
 
 \begin{table}[htbp]
@@ -188,6 +189,16 @@ Algorithm & Storage idea & LOD & Notes / primary sources \\
 \texttt{recursive} & Parent-predicted octree of quantized local models (constant/linear/quadratic/spectral/root CSG) & 5 & Recursive correction residual $S_{child}=S_{parent}+R_{child}$; smooth blending; certified bounds; shared-memory iterative GPU traversal \\
 \texttt{analytical} & Shared primitive dictionary + CSG postfix graph & 1 & CSG~\cite{ricci1973constructive}; GPU primitive fitting; no residual data \\
 \texttt{hybrid} & CSG base + adaptive octree shared-vertex trilinear residuals & 5 & ADF/octree/level-set ideas~\cite{frisken2000adfs,museth2013vdb}; progressive residuals \\
+\texttt{self\_optimizing} & Parent-predicted octree with automatic model-family discovery, Pareto selection and bounded hierarchy DP & 5 & FLDD type 6 (v1.3); true/false bound types; debug modes 16--22 \\
+\texttt{symbol} & Learned shared block/cosine symbol dictionary with quaternion transforms, sparse $4^3$ DCT residual layers and zlib disk option & 5 & FLDD type 7 (v1.4); global dictionary optimization; debug modes 23--35 \\
+\texttt{predictive} & Causal block vector prediction, adaptive quantization, RLE and progressive cache layers & 2 & FLDD type 8 (v1.5); first-order/linear/gradient/second-order predictors \\
+\texttt{block\_transform} & Sparse block-adaptive 3D DCT/Haar coefficient layers & 3 & FLDD type 9 (v1.5); cache runtime mode \\
+\texttt{gpu\_texture} & Direct buffer-backed BC4 SNORM $4\times4$ slice blocks & 1 & FLDD type 10 (v1.5); no dense runtime cache \\
+\texttt{lifting\_wavelet} & Multilevel separable CDF 5/3 lifting blocks & 3 & FLDD type 11 (v1.5); symmetric boundaries \\
+\texttt{tensor\_train} & Per-block TT-SVD low-rank cores with rank-refinement LODs & 2 & FLDD type 12 (v1.5); direct or cache runtime \\
+\texttt{adaptive} & Mixed per-region multi-codec octree with candidate Pareto frontiers and global DP & 5 & FLDD type 13 (v1.5); CDEC metadata; debug modes 36--41 \\
+\texttt{neural\_evolutionary} & Neural-evolved analytical expression octree plus local quadratic residuals & 6 & FLDD type 14 (v1.6); NEVS import or built-in fallback; debug modes 42--48 \\
+
 \bottomrule
 \end{tabular}
 \end{table}
@@ -202,12 +213,12 @@ Algorithm & Storage idea & LOD & Notes / primary sources \\
 
 \paragraph{Hybrid representation.} The hybrid asset keeps the analytical expression as LOD~0 and adds an adaptive octree with 60{,}641 nodes, 53{,}061 leaves and 60{,}631 trilinear residual records at depth~6. Each depth-level residual field uses least-squares fitting on 64 lattice samples with ridge and edge-smoothness regularization, shared-vertex averaging, gradient limiting against parent gradients, and one smoothing pass, with exposed faces constrained to zero. Residuals occupy 1{,}894.7~KB; octree compact nodes and bounds occupy 4{,}856.0~KB; total core is 6{,}753.2~KB. Symmetry folding halves residual storage on mirror-symmetric shapes; a synthetic test (\S\ref{sec:symmetry}) stores 964 instead of 1{,}960 records. The header/section layout is compatible with optional half-precision residuals (validated before enabling; enabled in the extreme preset) and progressive LOD publication.
 
-\paragraph{Recursive parent-predicted representation.} The recursive compressor (\texttt{--algorithm recursive}, aliases \texttt{parent\_predicted}/\texttt{parent-predicted}) builds an isotropic octree over the same root cube using the cached GPU reference field. At each node it samples the reference and inherited parent total on a $5^3$ lattice, fits constant/linear/quadratic/windowed-cosine candidates by regularized least squares (the configured prediction strength adds ridge shrinkage toward zero correction), and at the root evaluates the GPU-discovered CSG expression as an absolute candidate. Coefficients are quantized with a per-node fixed-point step (8/16 bit) or FP32 (32 bit), and errors are re-evaluated on decoded parameters before selection. A region is classified conservatively outside/inside only when all lattice samples exceed $L_{\mathrm{ref}}r_{\mathrm{cov}}$ in magnitude, in which case a compact residual model under a relaxed (still target-bounded) tolerance terminates the branch; central/surface regions meet the stricter geometric target or subdivide until the configured maximum depth or hard memory budget (overloads are flagged budget-limited). On the bunny (balanced preset, depth 6, target 0.004, 16-bit coefficients, blend band $\delta=0.04$) the tree has 29{,}161 nodes (25{,}516 leaves) and 156{,}757 coefficients; model counts are constant 9{,}243, linear 6{,}905, quadratic 7{,}899, spectral 5{,}113, analytical-root 1; 18{,}928 leaves are conservatively classified and 25{,}502 have valid certified error descriptors. Compact octree nodes/bounds occupy 2335.2~KB and the recursive \texttt{FLDD} descriptor/coefficient payload occupies 1235.6~KB (of which 324.2~KB are coefficient words), giving a 3573.2~KB core (2.29$\times$ versus the grid) and a 3953.7~KB asset file with validation samples. The local spectral basis is selected from the same low-frequency cosine family guided by GPU spectral statistics; no dense per-region SDF volumes are created and the GPU BVH/reference evaluator and validation pipeline are reused unchanged.
+\paragraph{Recursive parent-predicted representation.} The recursive compressor (\texttt{--algorithm recursive}, aliases \texttt{parent\_predicted}/\texttt{parent-predicted}) builds an isotropic octree over the same root cube using the cached GPU reference field. At each node it samples the reference and inherited parent total on a $5^3$ lattice, fits constant/linear/quadratic/windowed-cosine candidates by regularized least squares (the configured prediction strength adds ridge shrinkage toward zero correction), and at the root evaluates the GPU-discovered CSG expression as an absolute candidate. Coefficients are quantized with a per-node fixed-point step (8/16 bit) or FP32 (32 bit), and errors are re-evaluated on decoded parameters before selection. A region is classified conservatively outside/inside only when all lattice samples exceed $L_{\mathrm{ref}}r_{\mathrm{cov}}$ in magnitude, in which case a compact residual model under a relaxed (still target-bounded) tolerance terminates the branch; central/surface regions meet the stricter geometric target or subdivide until the configured maximum depth or hard memory budget (overloads are flagged budget-limited). On the bunny (balanced preset, depth 6, target 0.004, 16-bit coefficients, blend band $\delta=0.04$) the tree has 29{,}161 nodes (25{,}516 leaves) and 156{,}757 coefficients; model counts are constant 9{,}243, linear 6{,}905, quadratic 7{,}899, spectral 5{,}113, analytical-root 1; 18{,}928 leaves are conservatively classified and 25{,}502 have valid certified error descriptors. Compact octree nodes/bounds occupy 2335.2~KB and the recursive \texttt{FLDD} descriptor/coefficient payload occupies 1235.6~KB (of which 324.2~KB are coefficient words), giving a 3573.2~KB core (2.29$\times$ versus the grid) and a 3954.6~KB asset file with validation samples. The local spectral basis is selected from the same low-frequency cosine family guided by GPU spectral statistics; no dense per-region SDF volumes are created and the GPU BVH/reference evaluator and validation pipeline are reused unchanged.
 
 \section{Experimental Methodology}
 \label{sec:method}
 
-\paragraph{Hardware and software.} Measurements were collected on an AMD Radeon Graphics (RADV REMBRANDT) integrated GPU via Vulkan API 1.4.318, C++20, GLSL compiled with \texttt{glslc}, GLFW/ImGui for the editor, and zlib for \texttt{deflate16}. The system was compiled with \texttt{g++ -O2} on Linux. The automated test suite runs 101 checks covering format integrity and v1.1 backward compatibility, validation, LOD selection, algorithms and compare reports, recursive FLDD parsing/bounds/classification safety, adaptive-boundary continuity, quantized models and memory budgets, seven synthetic SDF cases plus the bunny, quality regression checks (narrow-band proxy, wavelet dilation, reflection path), and the editor smoke tests.
+\paragraph{Hardware and software.} Measurements were collected on an AMD Radeon Graphics (RADV REMBRANDT) integrated GPU via Vulkan API 1.4.318, C++20, GLSL compiled with \texttt{glslc}, GLFW/ImGui for the editor, and zlib for \texttt{deflate16}. The system was compiled with \texttt{g++ -O2} on Linux. The automated test suite runs 208 checks covering format integrity and v1.1--v1.5 backward compatibility, validation, LOD selection, all seventeen codecs and compare reports, recursive/self-optimizing/symbol/adaptive FLDD parsing, bounds and classification safety, adaptive-boundary continuity, quantized models and memory budgets, synthetic SDF cases plus the bunny, neural trainer/type-14 import/GPU agreement and malformed-payload rejection, quality regression checks (narrow-band proxy, wavelet dilation, reflection path), render-lab tests, and the editor smoke tests.
 
 \paragraph{Mesh and validation.} The source model is the Stanford bunny~\cite{stanfordbunny,turk1994zippered} (\texttt{rabbit.obj}, 2{,}408{,}417 bytes; after capping boundary holes: 35{,}952 vertices, 69{,}674 triangles), normalized to maximum extent 1.0 inside a cubic domain $[-0.62,0.62]^3$. Validation uses 12{,}000 area-weighted surface samples (16{,}000 for the standalone hybrid report) and a $128^3$ GPU reference grid. For each algorithm we report:
 \begin{itemize}
@@ -230,7 +241,7 @@ make -j6
     --out docs/ALGORITHM_BENCHMARK.md \
     --images docs/report/figures/algorithms
 python3 docs/report/generate_figures.py
-python3 docs/report/generate_report.py
+# compile with pdflatex/bibtex (technical_report.tex is maintained directly)
 make test
 \end{verbatim}
 
@@ -250,14 +261,23 @@ Tables~\ref{tab:storage}--\ref{tab:perf} summarize the measured comparison on th
 \toprule
 Algorithm & Representation & Core KB & $/$\ grid & $/$\ OBJ & File KB & Stored KB & Runtime KB & Time s & LODs \\
 \midrule
-\texttt{none} & dense FP32 grid (trilinear) & 8193.1 & 1.00$\times$ & 0.29$\times$ & 8570.1 & 8192.1 & 8192.1 & 0.92 & 1 \\
-\texttt{uniform16} & dense FP16 grid (trilinear) & 4097.1 & 2.00$\times$ & 0.57$\times$ & 4474.1 & 4096.1 & 4096.1 & 0.81 & 1 \\
-\texttt{deflate16} & FP16 grid + zlib/deflate & 3182.5 & 2.57$\times$ & 0.74$\times$ & 3559.6 & 3181.5 & 4096.1 & 1.12 & 1 \\
-\texttt{narrowband} & sparse FP16 bricks + $32^3$ proxy & 2337.1 & 3.51$\times$ & 1.01$\times$ & 2714.3 & 2336.1 & 2336.1 & 0.94 & 1 \\
-\texttt{wavelet} & dilated sparse Haar/WHT + int8 & 1911.1 & 4.29$\times$ & 1.23$\times$ & 2289.8 & 1910.1 & 1910.1 & 1.06 & 5 \\
-\texttt{recursive} & parent-predicted local models + quantized corrections & 3573.2 & 2.29$\times$ & 0.66$\times$ & 3953.7 & 1235.6 & 1235.6 & 7.29 & 5 \\
-\texttt{analytical} & primitive CSG expression graph & 2.5 & 3294.82$\times$ & 945.96$\times$ & 381.1 & 0.0 & 0.0 & 1.56 & 1 \\
-\texttt{hybrid} & CSG base + adaptive octree residuals & 6753.2 & 1.21$\times$ & 0.35$\times$ & 7133.8 & 0.0 & 0.0 & 1.98 & 5 \\
+\texttt{none} & dense FP32 grid (trilinear) & 8193.1 & 1.00$\times$ & 0.29$\times$ & 8571.0 & 8192.1 & 8192.1 & 1.23 & 1 \\
+\texttt{uniform16} & dense FP16 grid (trilinear) & 4097.1 & 2.00$\times$ & 0.57$\times$ & 4475.0 & 4096.1 & 4096.1 & 1.13 & 1 \\
+\texttt{deflate16} & FP16 grid + zlib/deflate & 3182.5 & 2.57$\times$ & 0.74$\times$ & 3560.5 & 3181.5 & 4096.1 & 1.31 & 1 \\
+\texttt{narrowband} & sparse FP16 bricks + $32^3$ proxy & 2337.1 & 3.51$\times$ & 1.01$\times$ & 2715.2 & 2336.1 & 2336.1 & 1.17 & 1 \\
+\texttt{wavelet} & dilated sparse Haar/WHT + int8 & 1911.1 & 4.29$\times$ & 1.23$\times$ & 2290.7 & 1910.1 & 1910.1 & 1.33 & 5 \\
+\texttt{recursive} & parent-predicted local models + quantized corrections & 3573.2 & 2.29$\times$ & 0.66$\times$ & 3954.6 & 1235.6 & 1235.6 & 5.67 & 5 \\
+\texttt{self\_optimizing} & discovered local models + hierarchy DP & 4070.8 & 2.01$\times$ & 0.58$\times$ & 4452.5 & 1691.5 & 1691.5 & 12.73 & 5 \\
+\texttt{symbol} & learned block/cosine symbol dictionary & 650.9 & 12.58$\times$ & 3.61$\times$ & 1031.8 & 350.0 & 435.1 & 4.59 & 5 \\
+\texttt{analytical} & primitive CSG expression graph & 2.5 & 3294.82$\times$ & 945.96$\times$ & 382.0 & 0.0 & 0.0 & 1.12 & 1 \\
+\texttt{hybrid} & CSG base + adaptive octree residuals & 6753.2 & 1.21$\times$ & 0.35$\times$ & 7134.7 & 0.0 & 0.0 & 1.61 & 5 \\
+\texttt{predictive} & causal block prediction + bit-packed residuals & 3256.6 & 2.52$\times$ & 0.72$\times$ & 3635.4 & 3255.5 & 8192.1 & 2.76 & 2 \\
+\texttt{block\_transform} & sparse block DCT/Haar transform & 505.4 & 16.21$\times$ & 4.65$\times$ & 884.4 & 504.3 & 12288.1 & 3.78 & 3 \\
+\texttt{gpu\_texture} & direct BC4 SNORM slice blocks & 1025.1 & 7.99$\times$ & 2.29$\times$ & 1403.3 & 1024.1 & 1024.1 & 1.61 & 1 \\
+\texttt{lifting\_wavelet} & CDF 5/3 lifting wavelet blocks & 584.2 & 14.02$\times$ & 4.03$\times$ & 963.4 & 583.1 & 12288.1 & 6.95 & 3 \\
+\texttt{tensor\_train} & per-block TT-SVD low-rank cores & 579.7 & 14.13$\times$ & 4.06$\times$ & 958.4 & 578.6 & 8192.1 & 1.85 & 2 \\
+\texttt{adaptive} & mixed per-region multi-codec octree & 1239.0 & 6.61$\times$ & 1.90$\times$ & 1620.4 & 719.5 & 1027.9 & 20.37 & 5 \\
+\texttt{neural\_evolutionary} & neural-evolved analytical expressions + local quadratics & 471.6 & 17.37$\times$ & 4.99$\times$ & 853.0 & 229.9 & 229.9 & 15.87 & 6 \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -279,8 +299,17 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \texttt{narrowband} & 0.020101 & 0.132252 & 0.000180 & 0.000300 & 0.004590 & 4.47 & 0.018 & 1.0000 & 2/2 & 1.000 & SAT. \\
 \texttt{wavelet} & 0.002284 & 0.010825 & 0.000823 & 0.001057 & 0.006452 & 5.35 & 0.031 & 0.9907 & 2/2 & 0.991 & SAT. \\
 \texttt{recursive} & 0.000967 & 0.006457 & 0.000899 & 0.001164 & 0.006015 & 10.75 & 0.093 & 0.9887 & 2/3 & 0.988 & SAT. \\
+\texttt{self\_optimizing} & 0.000813 & 0.017286 & 0.000667 & 0.000922 & 0.006015 & 8.69 & 0.064 & 0.9930 & 2/2 & 0.992 & SAT. \\
+\texttt{symbol} & 0.001218 & 0.017733 & 0.001144 & 0.001540 & 0.008353 & 9.87 & 0.081 & 0.9870 & 2/2 & 0.982 & SAT. \\
 \texttt{analytical} & 0.034996 & 0.173055 & 0.022759 & 0.028705 & 0.123166 & 42.60 & 0.036 & 0.6900 & 2/5 & 0.705 & UNSAT. \\
 \texttt{hybrid} & 0.014710 & 0.108672 & 0.000908 & 0.001511 & 0.013071 & 9.13 & 0.063 & 0.9898 & 2/2 & 0.989 & SAT. \\
+\texttt{predictive} & 0.000060 & 0.000769 & 0.000180 & 0.000300 & 0.004590 & 4.47 & 0.018 & 0.9999 & 2/2 & 1.000 & SAT. \\
+\texttt{block\_transform} & 0.000501 & 0.006565 & 0.000374 & 0.000526 & 0.005066 & 6.08 & 0.038 & 0.9964 & 2/2 & 0.996 & SAT. \\
+\texttt{gpu\_texture} & 0.001148 & 0.004885 & 0.000573 & 0.000740 & 0.004749 & 9.27 & 0.087 & 0.9942 & 2/2 & 0.994 & SAT. \\
+\texttt{lifting\_wavelet} & 0.000580 & 0.009387 & 0.000486 & 0.000670 & 0.005465 & 6.78 & 0.041 & 0.9955 & 2/2 & 0.996 & SAT. \\
+\texttt{tensor\_train} & 0.001250 & 0.015627 & 0.000300 & 0.000430 & 0.005133 & 5.44 & 0.027 & 0.9984 & 2/2 & 0.999 & SAT. \\
+\texttt{adaptive} & 0.001011 & 0.010511 & 0.000823 & 0.001116 & 0.005866 & 7.56 & 0.052 & 0.9898 & 2/2 & 0.983 & SAT. \\
+\texttt{neural\_evolutionary} & 0.002938 & 0.046529 & 0.000792 & 0.001121 & 0.009030 & 9.45 & 0.088 & 0.9910 & 2/1 & 0.992 & SAT. \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -288,52 +317,61 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/algorithm_renders.png}
-  \caption{Rendered bunny for each representation at its finest LOD (640$\times$480, primary rays). Titles give core payload and compression ratio versus the uncompressed grid. Note the smooth dense/narrow-band results, the dilated wavelet reconstruction, the recursive parent-predicted reconstruction (comparable surface error to wavelet/hybrid at a larger payload than wavelet), the missing features of the analytical graph, and the hybrid residuals.}
+  \caption{Rendered bunny for all seventeen representations at their finest LOD (640$\times$480, primary rays). Titles give core payload and compression ratio versus the uncompressed grid. Rows 1--2 cover the primary eight plus self-optimizing and symbol; rows 3--4 cover the v1.5 codecs and neural-evolutionary. Note the dense/narrow-band surfaces, the dilated wavelet reconstruction, the recursive/self-optimizing/hybrid residuals, the missing features of the analytical graph, compact symbol/block/tensor-train reconstructions, and the neural-evolutionary analytical reconstruction.}
   \label{fig:renders}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/algorithm_diffs.png}
-  \caption{Debug mode 11: reference SDF minus compressed SDF sampled at hit points (blue = negative difference, red = positive difference, grey = close to zero). The dense variants are effectively error-free; wavelet, recursive, and hybrid show sparse localized errors; analytical shows large global deviation.}
+  \caption{Debug mode 11: reference SDF minus compressed SDF sampled at hit points (blue = negative difference, red = positive difference, grey = close to zero) for all seventeen codecs. The dense/predictive variants are effectively error-free; wavelet, recursive, self-optimizing, symbol, hybrid, block-transform, lifting, tensor-train and adaptive show localized errors of varying intensity; analytical shows large global deviation; neural-evolutionary shows localized error around a compact analytical hierarchy.}
   \label{fig:diffs}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.94\textwidth]{figures/compression_scatter.png}
-  \caption{Core payload versus surface RMS (log--log). Dashed horizontal line: uncompressed-grid surface RMS; dotted vertical line: uncompressed-grid core size. Analytical is tiny but inaccurate; narrow-band/uniform16/deflate16 match dense accuracy; wavelet, recursive, and hybrid trade some accuracy for compression/LOD functionality.}
+  \caption{Core payload versus surface RMS (log--log) for all seventeen codecs. Dashed horizontal line: uncompressed-grid surface RMS; dotted vertical line: uncompressed-grid core size. Analytical is tiny but inaccurate; narrow-band/uniform16/deflate16/predictive match dense accuracy; block-transform, lifting-wavelet, tensor-train, symbol and neural-evolutionary occupy the compact accurate region; wavelet, recursive, self-optimizing, hybrid and adaptive trade some accuracy for compression/LOD functionality.}
   \label{fig:scatter}
 \end{figure}
 
-\paragraph{No-compression baseline and dense quantization.} The uncompressed FP32 grid (\texttt{none}) stores 8{,}193.1~KB core (8{,}570.1~KB on disk) and gives surface RMS $3.01\times10^{-4}$, max $4.59\times10^{-3}$, normal mean $4.47^\circ$ (discretization plus sampling error), IoU 1.0000, and 2.11~ms ray time. \texttt{uniform16} halves the core to 4{,}097.1~KB with identical surface metrics and volume SDF RMS $5.6\times10^{-5}$ (FP16 quantization), while \texttt{deflate16} shrinks the stored payload to 3{,}182.5~KB (2.57$\times$ grid; 3{,}181.5~KB stored field) but requires 4{,}096.1~KB runtime memory after inflation, identical to \texttt{uniform16}. These methods have no LOD and remain $O(N^3)$.
+\paragraph{No-compression baseline and dense quantization.} The uncompressed FP32 grid (\texttt{none}) stores 8{,}193.1~KB core (8{,}571.0~KB on disk) and gives surface RMS $3.01\times10^{-4}$, max $4.59\times10^{-3}$, normal mean $4.47^\circ$ (discretization plus sampling error), IoU 1.0000, and 5.32~ms ray time. \texttt{uniform16} halves the core to 4{,}097.1~KB with identical surface metrics and volume SDF RMS $5.6\times10^{-5}$ (FP16 quantization), while \texttt{deflate16} shrinks the stored payload to 3{,}182.5~KB (2.57$\times$ grid; 3{,}181.5~KB stored field) but requires 4{,}096.1~KB runtime memory after inflation, identical to \texttt{uniform16}. These methods have no LOD and remain $O(N^3)$.
 
-\paragraph{Narrow-band.} Storing 1{,}582 of 4{,}096 bricks (38.6\%) plus the 64~KB $32^3$ far-field proxy yields a 2337.1~KB core (3.51$\times$ grid) and 2336.1~KB field payload, the smallest random-access representation with dense-grid surface accuracy (surface RMS $3.01\times10^{-4}$, normal $4.47^\circ$, IoU 1.0000). The coarse proxy reduces volume SDF RMS to 0.0201 (max 0.1323) and average ray steps to 3.94 versus 3.77 for dense; ray time is 3.34~ms versus 2.11~ms for the dense FP32 grid, reflecting its smaller memory footprint (2.28~MB) and memory-bandwidth-bound dense lookup. Far-field queries return conservative distances (about 5\% below the dense approximation) rather than a constant. This representation is a strong practical compromise when only surface accuracy and random-access GPU evaluation matter.
+\paragraph{Narrow-band.} Storing 1{,}582 of 4{,}096 bricks (38.6\%) plus the 64~KB $32^3$ far-field proxy yields a 2337.1~KB core (3.51$\times$ grid) and 2336.1~KB field payload, the smallest random-access representation with dense-grid surface accuracy (surface RMS $3.01\times10^{-4}$, normal $4.47^\circ$, IoU 1.0000). The coarse proxy reduces volume SDF RMS to 0.0201 (max 0.1323) and average ray steps to 3.94 versus 3.77 for dense; ray time is 6.28~ms versus 5.32~ms for the dense FP32 grid, reflecting its smaller memory footprint (2.28~MB) and shared-machine timing variance. Far-field queries return conservative distances (about 5\% below the dense approximation) rather than a constant. This representation is a strong practical compromise when only surface accuracy and random-access GPU evaluation matter.
 
-\paragraph{Wavelet.} With 26-neighbour detail-cell dilation the sparse Haar/WHT coder reaches 4.29$\times$ grid compression (1911.1~KB core, 1910.1~KB field, 268{,}691 kept cells at threshold 0.0038). Finest surface metrics are RMS 0.001057, max 0.006452, normal mean $5.35^\circ$, gradient deviation 0.031, IoU 0.9907, thin recall 0.991; volume SDF RMS is 0.002284. Dilation removed most of the visible boundary/crack artifacts and normal error of undilated thresholding (Figures~\ref{fig:renders}, \ref{fig:diffs}) at a cost of about 404~KB. It provides five progressive LODs (cutoffs 3--7) with surface RMS decreasing monotonically (Table~\ref{tab:lod}); however multi-level sparse reconstruction remains computationally heavier on the GPU: 24.77~ms for the finest LOD vs.\ 2.11~ms for dense trilinear, and 16.42~ms at auto-LOD 1~px on $480\times360$ (auto-selected LOD average 4.00 because per-root conservative bounds make coarse LOD errors exceed 1~px at that distance). The wavelet representation is attractive for compact storage and progressive transmission; further work on lifting/B-spline wavelets and faster traversal is discussed below.
+\paragraph{Wavelet.} With 26-neighbour detail-cell dilation the sparse Haar/WHT coder reaches 4.29$\times$ grid compression (1911.1~KB core, 1910.1~KB field, 268{,}691 kept cells at threshold 0.0038). Finest surface metrics are RMS 0.001057, max 0.006452, normal mean $5.35^\circ$, gradient deviation 0.031, IoU 0.9907, thin recall 0.991; volume SDF RMS is 0.002284. Dilation removed most of the visible boundary/crack artifacts and normal error of undilated thresholding (Figures~\ref{fig:renders}, \ref{fig:diffs}) at a cost of about 404~KB. It provides five progressive LODs (cutoffs 3--7) with surface RMS decreasing monotonically (Table~\ref{tab:lod}); however multi-level sparse reconstruction remains computationally heavier on the GPU: 39.76~ms for the finest LOD vs.\ 5.32~ms for dense trilinear, and 25.76~ms at auto-LOD 1~px on $480\times360$ (auto-selected LOD average 4.00 because per-root conservative bounds make coarse LOD errors exceed 1~px at that distance). The wavelet representation is attractive for compact storage and progressive transmission; further work on lifting/B-spline wavelets and faster traversal is discussed below.
 
-\paragraph{Analytical and hybrid.} The analytical CSG graph is tiny (2.5~KB core, 2{,}353$\times$ smaller than the grid) but its surface max error is 0.1232, normal mean $42.60^\circ$, gradient deviation 0.036, IoU 0.6900 with five components instead of two; it fails both measured geometry and normal thresholds (Table~\ref{tab:accuracy}) and demonstrates why residuals are necessary for complex scanned geometry. The hybrid representation adds adaptive octree residuals and five LODs for 6{,}753.2~KB core (1.21$\times$ grid; 6{,}753.2~KB excluding optional embedded reference data, 7{,}133.8~KB on-disk benchmark file): surface mean 0.000908, RMS 0.00151, max 0.01307 ($<0.025$ limit), normal mean $9.13^\circ$ ($<35^\circ$), gradient deviation 0.063, IoU 0.9898, thin recall 0.989. Its LOD surface RMS decreases monotonically $0.02869 \to 0.02233 \to 0.01212 \to 0.00481 \to 0.00151$, with LOD~0 being pure analytical CSG. Ray time is 13.63~ms finest and 9.11~ms at auto-LOD (average selected LOD 3.09 on $480\times360$, 1~px target). The hybrid is larger than several alternatives (notably wavelet and narrow-band) because it stores the expression graph, 60{,}641 octree nodes, bounds, and 60{,}631 FP32 residual records; it offers the richest LOD hierarchy, per-region selection/overrides, evaluation LOD independence, symmetry folding, and validated temporal transitions. Its transition blend test measured surface mean 0.00194, RMS 0.00305, max 0.01994, gradient deviation mean 0.083/max 0.989, normal mean $11.71^\circ$, and 0\% sign flips, marked safe. The conservative near-surface leaf bound is 0.02327 versus refinement target 0.00400, so the threshold report explicitly states \emph{measured thresholds SATISFIED} and \emph{conservative refinement target NOT MET}: the bound is a sampled bound with a safety margin, not a formal proof, and we do not conflate it with the measured RMS.
+\paragraph{Analytical and hybrid.} The analytical CSG graph is tiny (2.5~KB core, 2{,}353$\times$ smaller than the grid) but its surface max error is 0.1232, normal mean $42.60^\circ$, gradient deviation 0.036, IoU 0.6900 with five components instead of two; it fails both measured geometry and normal thresholds (Table~\ref{tab:accuracy}) and demonstrates why residuals are necessary for complex scanned geometry. The hybrid representation adds adaptive octree residuals and five LODs for 6{,}753.2~KB core (1.21$\times$ grid; 6{,}753.2~KB excluding optional embedded reference data, 7{,}134.7~KB on-disk benchmark file): surface mean 0.000908, RMS 0.00151, max 0.01307 ($<0.025$ limit), normal mean $9.13^\circ$ ($<35^\circ$), gradient deviation 0.063, IoU 0.9898, thin recall 0.989. Its LOD surface RMS decreases monotonically $0.028705 \to 0.022375 \to 0.012158 \to 0.004824 \to 0.001511$, with LOD~0 being pure analytical CSG. Ray time is 28.78~ms finest and 13.93~ms at auto-LOD (average selected LOD 3.09 on $480\times360$, 1~px target). The hybrid is larger than several alternatives (notably wavelet and narrow-band) because it stores the expression graph, 60{,}641 octree nodes, bounds, and 60{,}631 FP32 residual records; it offers the richest LOD hierarchy, per-region selection/overrides, evaluation LOD independence, symmetry folding, and validated temporal transitions. Its transition blend test measured surface mean 0.00194, RMS 0.00305, max 0.01994, gradient deviation mean 0.083/max 0.989, normal mean $11.71^\circ$, and 0\% sign flips, marked safe. The conservative near-surface leaf bound is 0.02327 versus refinement target 0.00400, so the threshold report explicitly states \emph{measured thresholds SATISFIED} and \emph{conservative refinement target NOT MET}: the bound is a sampled bound with a safety margin, not a formal proof, and we do not conflate it with the measured RMS.
 
-\paragraph{Recursive parent-predicted models.} The recursive representation balances accuracy and size between wavelet/hybrid: 3573.2~KB core (2.29$\times$ grid; 1235.6~KB \texttt{FLDD} field payload, of which 324.2~KB are 16-bit quantized coefficients, and 2335.2~KB compact octree nodes/bounds), 156{,}757 coefficients across 29{,}161 descriptors, five LODs. Finest surface metrics are RMS 0.001164, max 0.006015 (limit 0.025), normal mean $10.75^\circ$ (limit $35^\circ$), gradient deviation 0.093, IoU 0.9887, thin recall 0.988; volume SDF RMS is 0.000967. The model mix is constant 9{,}243, linear 6{,}905, quadratic 7{,}899, spectral 5{,}113, analytical-root 1 nodes; 18{,}928 leaves use certified classification and 25{,}502 carry certified error bounds. LOD surface RMS decreases from 0.02870 (root model) through 0.01998, 0.00940, 0.00135 to 0.001164; transition validation between LOD~3 and~4 is SAFE (surface mean 0.00094, RMS 0.00122, max 0.00602, gradient mean 0.093, normal mean $10.71^\circ$, 0\% sign flips). Ray time is 52.78~ms finest and 37.33~ms at auto-LOD (average selected LOD 3.24 on $480\times360$); average march steps 4.52, active non-root model evaluations 14.18/pixel, traversal steps 16.15/pixel, estimated evaluator traffic 407.3~MB/frame (8.09~GB/s estimated from decisions $\times$ record sizes, ignoring caches). The Lipschitz+covering certified bounds are very conservative (near-surface max 0.09127, far-field 0.09984) while empirical leaf maxima are 0.00410 far and 0.00495 near; the threshold report explicitly says measured thresholds SATISFIED and conservative refinement target NOT MET. Runtime rendering is slower than hybrid/wavelet because the smooth octant blending can evaluate multiple child paths near midplanes and because near-hit fallback re-evaluates the finest full-quality model; the evaluator uses a shared-memory per-workgroup stack with bounded traversal and a fast single-path branch. On synthetic sphere/box/thin-slab/two-sphere/repeated/torus cases (48$^3$ reference grid, depth 4, target 0.012) the recursive algorithm preserved component counts and reached IoU 0.926--0.997 with smooth cross-depth boundaries (max query jump $3.8\times10^{-5}$ across a $\pm2\times10^{-5}$ face offset), 8-of-8 quantized coefficients halved payload versus 32-bit, and a 0.03~MiB budget produced a 30.3~KB core with 12 budget-limited leaves.
+\paragraph{Recursive parent-predicted models.} The recursive representation balances accuracy and size between wavelet/hybrid: 3573.2~KB core (2.29$\times$ grid; 1235.6~KB \texttt{FLDD} field payload, of which 324.2~KB are 16-bit quantized coefficients, and 2335.2~KB compact octree nodes/bounds), 156{,}757 coefficients across 29{,}161 descriptors, five LODs. Finest surface metrics are RMS 0.001164, max 0.006015 (limit 0.025), normal mean $10.75^\circ$ (limit $35^\circ$), gradient deviation 0.093, IoU 0.9887, thin recall 0.988; volume SDF RMS is 0.000967. The model mix is constant 9{,}243, linear 6{,}905, quadratic 7{,}899, spectral 5{,}113, analytical-root 1 nodes; 18{,}928 leaves use certified classification and 25{,}502 carry certified error bounds. LOD surface RMS decreases from 0.028705 (root model) through 0.019980, 0.009395, 0.001347 to 0.001164; transition validation between LOD~3 and~4 is SAFE (surface mean 0.00094, RMS 0.00122, max 0.00602, gradient mean 0.093, normal mean $10.71^\circ$, 0\% sign flips). Ray time is 93.24~ms finest and 61.48~ms at auto-LOD (average selected LOD 3.24 on $480\times360$); average march steps 4.52, active non-root model evaluations 14.18/pixel, traversal steps 16.15/pixel, estimated evaluator traffic 407.3~MB/frame (4.58~GB/s estimated from decisions $\times$ record sizes, ignoring caches). The Lipschitz+covering certified bounds are very conservative (near-surface max 0.09127, far-field 0.09984) while empirical leaf maxima are 0.00410 far and 0.00495 near; the threshold report explicitly says measured thresholds SATISFIED and conservative refinement target NOT MET. Runtime rendering is slower than hybrid/wavelet because the smooth octant blending can evaluate multiple child paths near midplanes and because near-hit fallback re-evaluates the finest full-quality model; the evaluator uses a shared-memory per-workgroup stack with bounded traversal and a fast single-path branch. On synthetic sphere/box/thin-slab/two-sphere/repeated/torus cases (48$^3$ reference grid, depth 4, target 0.012) the recursive algorithm preserved component counts and reached IoU 0.926--0.997 with smooth cross-depth boundaries (max query jump $3.8\times10^{-5}$ across a $\pm2\times10^{-5}$ face offset), 8-of-8 quantized coefficients halved payload versus 32-bit, and a 0.03~MiB budget produced a 30.3~KB core with 12 budget-limited leaves.
 
 \begin{table}[htbp]
 \centering
 \footnotesize
-\caption{Rendering performance (GPU hardware timestamps; 640$\times$480, camera distance 2.2, primary rays only, finest LOD, averaged over three frames after warm-up). Auto-LOD columns use $480\times360$ with target 1.0~px.}
+\caption{Rendering performance (GPU hardware timestamps; 640$\times$480, camera distance 2.2, primary rays only, finest LOD, best-of-three 5-frame batches). Auto-LOD columns use $480\times360$ with target 1.0~px; values fluctuate slightly with shared-machine load.}
 \label{tab:perf}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 Algorithm & Hit rate & Avg steps & Ray ms finest & Avg auto LOD & Auto ray ms \\
 \midrule
-\texttt{none} & 14.5\% & 3.77 & 2.11 & 0.00 & 1.42 \\
-\texttt{uniform16} & 14.5\% & 3.77 & 2.10 & 0.00 & 1.43 \\
-\texttt{deflate16} & 14.5\% & 3.77 & 2.06 & 0.00 & 1.64 \\
-\texttt{narrowband} & 14.5\% & 3.94 & 3.34 & 0.00 & 1.31 \\
-\texttt{wavelet} & 14.6\% & 3.77 & 24.77 & 4.00 & 16.42 \\
-\texttt{recursive} & 14.5\% & 4.52 & 52.78 & 3.24 & 37.33 \\
-\texttt{analytical} & 15.0\% & 4.10 & 11.94 & 0.00 & 7.25 \\
-\texttt{hybrid} & 14.5\% & 3.80 & 13.63 & 3.09 & 9.11 \\
+\texttt{none} & 14.5\% & 3.77 & 5.32 & 0.00 & 3.13 \\
+\texttt{uniform16} & 14.5\% & 3.77 & 6.00 & 0.00 & 3.28 \\
+\texttt{deflate16} & 14.5\% & 3.77 & 5.35 & 0.00 & 2.90 \\
+\texttt{narrowband} & 14.5\% & 3.94 & 6.28 & 0.00 & 4.01 \\
+\texttt{wavelet} & 14.6\% & 3.77 & 39.76 & 4.00 & 25.76 \\
+\texttt{recursive} & 14.5\% & 4.52 & 93.24 & 3.24 & 61.48 \\
+\texttt{self\_optimizing} & 14.5\% & 8.36 & 202.19 & 3.25 & 134.29 \\
+\texttt{symbol} & 14.2\% & 17.18 & 239.18 & 1.83 & 166.31 \\
+\texttt{analytical} & 15.0\% & 4.10 & 25.02 & 0.00 & 14.95 \\
+\texttt{hybrid} & 14.5\% & 3.80 & 28.78 & 3.09 & 13.93 \\
+\texttt{predictive} & 14.5\% & 3.77 & 10.89 & 1.00 & 6.87 \\
+\texttt{block\_transform} & 14.5\% & 3.77 & 14.16 & 2.00 & 6.95 \\
+\texttt{gpu\_texture} & 14.6\% & 3.74 & 17.40 & 0.00 & 9.37 \\
+\texttt{lifting\_wavelet} & 14.6\% & 3.76 & 14.44 & 2.00 & 9.69 \\
+\texttt{tensor\_train} & 14.5\% & 3.77 & 13.68 & 1.00 & 7.13 \\
+\texttt{adaptive} & 14.3\% & 18.79 & 134.37 & 3.17 & 83.24 \\
+\texttt{neural\_evolutionary} & 12.6\% & 32.06 & 543.71 & 4.28 & 313.20 \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -341,24 +379,29 @@ Algorithm & Hit rate & Avg steps & Ray ms finest & Avg auto LOD & Auto ray ms \\
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/storage_performance.png}
-  \caption{Left: core payload size on a log scale with the no-compression baseline line. Right: ray-march GPU time at finest LOD (solid) and automatic 1~px LOD at $480\times360$ (hatched). Dense lookups are the fastest; sparse wavelet traversal, recursive model traversal and CSG/residual evaluation are significantly more expensive (recursive adds branching/additive model corrections along the active path).}
+  \caption{Left: core payload size on a log scale with the no-compression baseline line for all seventeen codecs. Right: ray-march GPU time (log scale) at finest LOD (solid) and automatic 1~px LOD at $480\times360$ (hatched). Dense and predictive caches are fastest; neural-evolutionary, symbol, self-optimizing, adaptive, recursive and sparse wavelet traversal are significantly more expensive (neural-evolutionary's empirical bounds force near-hit fallback).}
   \label{fig:storage_perf}
 \end{figure}
 
 \begin{table}[htbp]
 \centering
 \footnotesize
-\caption{Progressive LOD accuracy for the three multi-LOD representations (finest LOD rows correspond to Table~\ref{tab:accuracy}).}
+\caption{Progressive LOD accuracy for every multi-LOD representation (finest LOD rows correspond to Table~\ref{tab:accuracy}).}
 \label{tab:lod}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \midrule
-\texttt{hybrid} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
-\texttt{hybrid} & 1 & 0.022375 & 0.092747 & 35.90 & 0.8026 \\
-\texttt{hybrid} & 2 & 0.012158 & 0.062120 & 25.25 & 0.8990 \\
-\texttt{hybrid} & 3 & 0.004824 & 0.028934 & 15.60 & 0.9654 \\
-\texttt{hybrid} & 4 & 0.001511 & 0.013071 & 9.13 & 0.9898 \\
+\texttt{wavelet} & 0 & 0.045630 & 0.125656 & 84.26 & 0.6925 \\
+\texttt{wavelet} & 1 & 0.020148 & 0.057681 & 78.36 & 0.8159 \\
+\texttt{wavelet} & 2 & 0.008496 & 0.025702 & 67.76 & 0.9253 \\
+\texttt{wavelet} & 3 & 0.003024 & 0.009479 & 42.10 & 0.9745 \\
+\texttt{wavelet} & 4 & 0.001057 & 0.006452 & 5.35 & 0.9907 \\
+\texttt{recursive} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
+\texttt{recursive} & 1 & 0.019980 & 0.078948 & 34.67 & 0.8350 \\
+\texttt{recursive} & 2 & 0.009395 & 0.037253 & 25.26 & 0.9217 \\
+\texttt{recursive} & 3 & 0.001347 & 0.006691 & 11.19 & 0.9870 \\
+\texttt{recursive} & 4 & 0.001164 & 0.006015 & 10.75 & 0.9887 \\
 \texttt{self\_optimizing} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
 \texttt{self\_optimizing} & 1 & 0.020470 & 0.081950 & 35.20 & 0.8284 \\
 \texttt{self\_optimizing} & 2 & 0.009644 & 0.040619 & 25.91 & 0.9203 \\
@@ -369,16 +412,32 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \texttt{symbol} & 2 & 0.001653 & 0.008353 & 10.12 & 0.9851 \\
 \texttt{symbol} & 3 & 0.001540 & 0.008353 & 9.87 & 0.9870 \\
 \texttt{symbol} & 4 & 0.001540 & 0.008353 & 9.87 & 0.9870 \\
-\texttt{recursive} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
-\texttt{recursive} & 1 & 0.019980 & 0.078948 & 34.67 & 0.8350 \\
-\texttt{recursive} & 2 & 0.009395 & 0.037253 & 25.26 & 0.9217 \\
-\texttt{recursive} & 3 & 0.001347 & 0.006691 & 11.19 & 0.9870 \\
-\texttt{recursive} & 4 & 0.001164 & 0.006015 & 10.75 & 0.9887 \\
-\texttt{wavelet} & 0 & 0.045630 & 0.125656 & 84.26 & 0.6925 \\
-\texttt{wavelet} & 1 & 0.020148 & 0.057681 & 78.36 & 0.8159 \\
-\texttt{wavelet} & 2 & 0.008496 & 0.025702 & 67.76 & 0.9253 \\
-\texttt{wavelet} & 3 & 0.003024 & 0.009479 & 42.10 & 0.9745 \\
-\texttt{wavelet} & 4 & 0.001057 & 0.006452 & 5.35 & 0.9907 \\
+\texttt{hybrid} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
+\texttt{hybrid} & 1 & 0.022375 & 0.092747 & 35.90 & 0.8026 \\
+\texttt{hybrid} & 2 & 0.012158 & 0.062120 & 25.25 & 0.8990 \\
+\texttt{hybrid} & 3 & 0.004824 & 0.028934 & 15.60 & 0.9654 \\
+\texttt{hybrid} & 4 & 0.001511 & 0.013071 & 9.13 & 0.9898 \\
+\texttt{predictive} & 0 & 0.000681 & 0.007760 & 6.18 & 0.9973 \\
+\texttt{predictive} & 1 & 0.000300 & 0.004590 & 4.47 & 0.9999 \\
+\texttt{block\_transform} & 0 & 0.001764 & 0.014185 & 11.91 & 0.9851 \\
+\texttt{block\_transform} & 1 & 0.000661 & 0.005341 & 6.70 & 0.9956 \\
+\texttt{block\_transform} & 2 & 0.000526 & 0.005066 & 6.08 & 0.9964 \\
+\texttt{lifting\_wavelet} & 0 & 0.003090 & 0.022349 & 15.74 & 0.9733 \\
+\texttt{lifting\_wavelet} & 1 & 0.000913 & 0.006649 & 7.80 & 0.9927 \\
+\texttt{lifting\_wavelet} & 2 & 0.000670 & 0.005465 & 6.78 & 0.9955 \\
+\texttt{tensor\_train} & 0 & 0.004590 & 0.026985 & 15.81 & 0.9661 \\
+\texttt{tensor\_train} & 1 & 0.000430 & 0.005133 & 5.44 & 0.9984 \\
+\texttt{adaptive} & 0 & 0.031499 & 0.131336 & 42.39 & 0.6843 \\
+\texttt{adaptive} & 1 & 0.013576 & 0.052984 & 22.05 & 0.8752 \\
+\texttt{adaptive} & 2 & 0.004360 & 0.022191 & 13.48 & 0.9577 \\
+\texttt{adaptive} & 3 & 0.001564 & 0.009925 & 8.62 & 0.9823 \\
+\texttt{adaptive} & 4 & 0.001116 & 0.005866 & 7.56 & 0.9898 \\
+\texttt{neural\_evolutionary} & 0 & 0.103794 & 0.345392 & 58.41 & 0.3232 \\
+\texttt{neural\_evolutionary} & 1 & 0.061179 & 0.345392 & 56.04 & 0.4311 \\
+\texttt{neural\_evolutionary} & 2 & 0.010099 & 0.122124 & 34.37 & 0.8181 \\
+\texttt{neural\_evolutionary} & 3 & 0.004349 & 0.071458 & 18.24 & 0.9546 \\
+\texttt{neural\_evolutionary} & 4 & 0.001863 & 0.035653 & 11.40 & 0.9892 \\
+\texttt{neural\_evolutionary} & 5 & 0.001121 & 0.009030 & 9.45 & 0.9910 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -386,7 +445,7 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/lod_progression.png}
-  \caption{Measured surface RMS/max and mean normal error versus LOD index for hybrid, recursive and wavelet assets. All reduce geometric error monotonically; hybrid LOD~0 is the analytical CSG root, recursive LOD~0 is its selected root model, and wavelet LODs are cumulative wavelet-level cutoffs.}
+  \caption{Measured surface RMS (left) and mean normal error (right) versus LOD index for every multi-LOD codec. All reduce geometric error monotonically; hybrid/recursive/self-optimizing LOD~0 is the analytical CSG or selected root model, adaptive LOD~0 uses coarse active regions, neural-evolutionary LOD~0 uses the evolved root expression, and wavelet/lifting LODs are cumulative level/coefficient cutoffs.}
   \label{fig:lod_plot}
 \end{figure}
 
@@ -395,6 +454,13 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
   \includegraphics[width=\textwidth]{figures/lod_montage.png}
   \caption{Visual LOD progression (manual global LOD 0--4) for hybrid (top), recursive (middle) and wavelet (bottom). Recursive LOD~0 evaluates only the root model (selected between polynomial/spectral/analytical-root candidates), and higher LODs smoothly activate deeper quantized parent-predicted corrections; wavelet LODs progressively add Haar levels.}
   \label{fig:lod_montage}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/lodmaps_overview.png}
+  \caption{Auto-LOD selection maps for all eleven codecs with geometric LODs (neural-evolutionary has six LODs; BC4 texture and the dense/single-LOD codecs are omitted).}
+  \label{fig:lodmaps}
 \end{figure}
 
 \subsection{Symmetry and repetition}
@@ -436,16 +502,18 @@ The interactive editor loads all generated assets from \texttt{assets/algorithms
 \section{Discussion and Limitations}
 \label{sec:discussion}
 
-\paragraph{Trade-offs.} The measurements show no single winner, which is precisely why exposing multiple algorithms and a live comparison tool matters. Dense FP32/FP16 and deflate give the highest and fastest accuracy at 1--2.57$\times$ reduction versus the grid (and are still larger than the 2.35~MB OBJ file, i.e., ratios vs.\ OBJ of 0.29--0.74$\times$). Narrow-band storage reaches 3.51$\times$ grid compression with dense-level surface accuracy and fast ray marching; its $32^3$ far-field proxy reduces volume RMS to 0.0201 at the cost of 64~KB and a 5\% conservative scale. Sparse wavelets reach 4.29$\times$ with progressive LODs and good normals (5.35$^\circ$) after 26-neighbour detail dilation, at the cost of some residual boundary error and several times slower evaluation (about 11.7$\times$ dense at the finest LOD) due to multi-level sparse traversal. The analytical graph is extremely compact but fails geometric thresholds alone; adding adaptive octree residuals (hybrid) restores accuracy and provides five LODs, per-region selection, and rich validation, while increasing payload above wavelet/narrow-band because of FP32 residuals and octree bounds/nodes. The recursive parent-predicted model reaches slightly better surface RMS than hybrid at about half the core payload (3.57~MB vs.\ 6.75~MB) because it stores compact quantized polynomial/spectral coefficients instead of 32-byte residual corner records, but its certified bounds are loose and its GPU traversal is slower due to smooth multi-child blending. A practical deployment could choose per use case: narrow-band/wavelet for compact distribution, recursive for adaptive compact model hierarchies with certified classification/error metadata, hybrid for fastest rich LOD evaluation, and dense FP16/deflate for simple exact-accuracy baking.
+\paragraph{Trade-offs.} The measurements show no single winner, which is precisely why exposing multiple algorithms and a live comparison tool matters. Dense FP32/FP16 and deflate give the highest and fastest accuracy at 1--2.57$\times$ reduction versus the grid (and are still larger than the 2.35~MB OBJ file, i.e., ratios vs.\ OBJ of 0.29--0.74$\times$). Narrow-band storage reaches 3.51$\times$ grid compression with dense-level surface accuracy and fast ray marching; its $32^3$ far-field proxy reduces volume RMS to 0.0201 at the cost of 64~KB and a 5\% conservative scale. Sparse wavelets reach 4.29$\times$ with progressive LODs and good normals (5.35$^\circ$) after 26-neighbour detail dilation, at the cost of some residual boundary error and several times slower evaluation (about 7.5$\times$ dense at the finest LOD on this run) due to multi-level sparse traversal. The analytical graph is extremely compact but fails geometric thresholds alone; adding adaptive octree residuals (hybrid) restores accuracy and provides five LODs, per-region selection, and rich validation, while increasing payload above wavelet/narrow-band because of FP32 residuals and octree bounds/nodes. The recursive parent-predicted model reaches slightly better surface RMS than hybrid at about half the core payload (3.57~MB vs.\ 6.75~MB) because it stores compact quantized polynomial/spectral coefficients instead of 32-byte residual corner records, but its certified bounds are loose and its GPU traversal is slower due to smooth multi-child blending. A practical deployment could choose per use case: narrow-band/wavelet for compact distribution, recursive for adaptive compact model hierarchies with certified classification/error metadata, hybrid for fastest rich LOD evaluation, and dense FP16/deflate for simple exact-accuracy baking.
 
-\paragraph{Better algorithm candidates and recommended optimizations.} Beyond the fixes applied above, our investigation identifies the following concrete next steps, ordered by expected impact:
+\paragraph{Later-codec trade-offs.} Among the v1.3--v1.6 codecs, tensor train reaches the lowest surface RMS among sub-megabyte payloads (579.7~KB core, RMS 0.000430, 14.13$\times$), while block transform is the smallest accurate multi-LOD representation (505.4~KB core, 16.21$\times$, RMS 0.000526). Both sparse transform codecs expand their compact disk streams to 12,288.1~KB runtime FP16 caches, predictive expands to 8,192.1~KB, and tensor train to 8,192.1~KB; by contrast BC4 texture (1,024.1~KB direct, RMS 0.000740), symbol dictionary (435.1~KB inflated runtime words, RMS 0.001540), self-optimizing (1,691.5~KB direct, RMS 0.000922), adaptive (1,027.9~KB mixed runtime, 5 LODs, RMS 0.001116) and neural-evolutionary (229.9~KB direct, 6 LODs, RMS 0.001121) run from smaller runtime payloads. Adaptive mixes 1,581 hybrid, 288 recursive, 4,351 predictive and 237 BC4 regions; neural-evolutionary reaches the highest compression ratio (17.37$\times$) but the slowest traversal (543.71/313.20~ms finest/auto-LOD) because its empirical bounds force near-hit fallback. All non-analytical codecs satisfy measured geometry and normal thresholds, while conservative refinement targets remain unmet for recursive, self-optimizing, symbol, adaptive and neural-evolutionary assets.
+
+\paragraph{Better algorithm candidates and recommended optimizations.} Many of the directions identified in the earlier version of this report have since been implemented (v1.3--v1.6); remaining concrete next steps, ordered by expected impact, are:
 \begin{itemize}
-  \item \textbf{Predictive/entropy coding of values and topology}~\cite{jones2004distance,ibarra2003outofcore,nielsen2007outofcore}. Our narrow-band and wavelet payloads store coefficients/samples with fixed-width quantization and no entropy stage; in narrow bands, values dominate memory (Nielsen et al.\ report typically over 80\%), and the Lorenzo/vector-transform predictors plus arithmetic coding compress distance fields substantially better than raw storage. Applying tile-local Lorenzo prediction and range/arithmetic coding to brick values and wavelet coefficients could reduce payloads further; decoding could be done per accessed brick or at load time for offline use.
-  \item \textbf{B-spline/lifting wavelets and zerotree coding}~\cite{sweldens1998lifting,laney2002multiresolution}. Our first-generation Haar basis plus 26-neighbour dilation is a cheap deblocking strategy; linear/B-spline wavelets or lifted interpolating wavelets are smoother, and zerotree/EZW significance coding encodes coefficient locations more compactly than per-level presence bitsets. Lifting also supports in-place GPU transforms.
-  \item \textbf{Compact sparse-brick/trilinear hierarchy for the hybrid method}. Hybrid payload is dominated by octree metadata and per-LOD bounds (4.86~MB of 6.75~MB), not residuals (1.89~MB). Replacing per-node bounds/lattice records with sparse regular bricks, a 32-byte runtime node layout, delta/quantized error bounds, and compact leaf tables could substantially reduce hybrid size while preserving its five-LOD quality.
-  \item \textbf{Block-compressed GPU textures (BC4/RGTC)}~\cite{microsoftbc4}. For dense/far-field fields, hardware 4$\times$4 scalar block compression (8-bit endpoints plus indices, 0.5~byte/voxel, 4$\times$ smaller than FP16) with hardware trilinear filtering can make dense evaluation almost free; combined with narrow-band surface bricks or wavelet details, it could replace our custom far-field proxy and accelerate dense lookups.
-  \item \textbf{Low-rank tensor decompositions for smooth far fields}~\cite{oseledets2011tensor}. A tensor-train decomposition of a coarse distance grid can represent the far field with very few parameters and fast separable evaluation, leaving sparse residuals for the near-surface band; this is a promising research direction for extreme compression ratios.
-  \item \textbf{Neural implicit models}~\cite{park2019deepsdf,mescheder2019occupancy,muller2022instant} are surveyed but not integrated because they require training and do not provide deterministic conservative distance bounds; they are a possible option for approximate, data-driven content pipelines.
+  \item \textbf{Predictive/entropy coding across codecs}~\cite{jones2004distance,ibarra2003outofcore,nielsen2007outofcore}. The v1.5 predictive codec applies causal block predictors, RLE and optional zlib to packed block streams; extending tile-local prediction and range/arithmetic coding to narrow-band brick values, sparse wavelet coefficients and hybrid/recursive coefficients could reduce legacy payloads further. Decoding could be done per accessed brick or at load time for offline use.
+  \item \textbf{B-spline/lifting wavelets and zerotree coding}~\cite{sweldens1998lifting,laney2002multiresolution}. The v1.5 lifting wavelet codec implements block-local CDF 5/3 transforms; applying biorthogonal lifting and zerotree/EZW significance coding to the global sparse Haar coder could improve its boundary behavior and bit efficiency while retaining progressive decoding.
+  \item \textbf{Compact sparse-brick/trilinear hierarchy for the hybrid method}. Hybrid payload is still dominated by octree metadata and per-LOD bounds (4.86~MB of 6.75~MB), not residuals (1.89~MB). Replacing per-node bounds/lattice records with sparse regular bricks, a 32-byte runtime node layout, delta/quantized error bounds and compact leaf tables could substantially reduce hybrid size while preserving its five-LOD quality.
+  \item \textbf{Block-compressed GPU textures (BC4/RGTC)}~\cite{microsoftbc4}. The v1.5 BC4 texture codec demonstrates direct buffer-backed $4\times4$ SNORM block decoding with no dense cache (1,025.1~KB core, RMS 0.000740). Combining hardware-filtered BC4 images with sparse near-surface bricks or using RGTC/BC7 for far fields are natural next steps.
+  \item \textbf{Low-rank tensor decompositions for smooth far fields}~\cite{oseledets2011tensor}. The v1.5 tensor-train codec already stores per-block TT-SVD cores with rank-refinement LODs (579.7~KB core, RMS 0.000430); larger adaptive ranks, cross-block core sharing and direct contraction tuning are promising extensions for extreme compression ratios.
+  \item \textbf{Neural implicit models}~\cite{park2019deepsdf,mescheder2019occupancy,muller2022instant} remain surveyed for end-to-end runtime inference because they do not provide deterministic conservative distance bounds; the v1.6 neural-evolutionary codec instead uses a training-time neural proposal model and exports GPU-executable analytical FLDD type~14 instructions, leaving runtime neural fields as a possible approximate data-driven option.
 \end{itemize}
 
 \paragraph{Honest limitations.}
@@ -460,19 +528,26 @@ The interactive editor loads all generated assets from \texttt{assets/algorithms
   \item \textbf{Symmetry/repetition.} Folded storage is implemented for centered axis-aligned bilateral reflection only; rotational/translation repetition is metadata only. Repetition detection on the bunny reports three similar primitive pairs, but exact shared-instance findings depend on threshold.
   \item \textbf{Rendering and timing variance.} Ray timings were measured on an integrated GPU with hardware timestamps and can vary with external load; benchmark renders are primary-ray only unless sampling effort is raised. Images in Figures~\ref{fig:renders}--\ref{fig:diffs} are at 640$\times$480 with a fixed camera; the GUI screenshot uses manual LOD~4.
   \item \textbf{On-disk vs.\ core size.} Each benchmark asset includes ~219--375~KB of validation surface samples and metadata not counted in the core payload; no optional reference grid was embedded in the compared algorithm assets.
-  \item \textbf{Neural methods.} DeepSDF/occupancy networks/NeRF-style neural implicit compression was surveyed; the v1.6 \texttt{neural\_evolutionary} codec implements a training-time neural proposal model and GPU-executable analytical FLDD type 14 (no runtime neural inference), reported in Section~\ref{sec:neural}.
+  \item \textbf{Neural methods and bounds.} DeepSDF/occupancy networks/NeRF-style neural implicit compression was surveyed; the v1.6 \texttt{neural\_evolutionary} codec implements a training-time neural proposal model and GPU-executable analytical FLDD type 14 (no runtime neural inference), reported in Section~\ref{sec:neural}. Its conservative bounds are empirical/loose (near 0.0508 / far 0.0594 vs target 0.004), its topology component count is 2/1, LOD4--5 transition blending is unsafe (discrete switching), and its finest/auto ray time is 543.71/313.20~ms. Fresh training reproduces the committed artifact deterministically (58{,}864-word FLDD payload word-for-word) but wall time varies with shared CPU load (378.76~s fresh vs 218.65~s recorded in the benchmark artifact).
 \end{itemize}
 
 \section{Conclusion and Future Work}
-We implemented and compared the original eight SDF compression algorithms plus the v1.3 self-optimizing, v1.4 symbol-dictionary, v1.5 predictive/block-transform/BC4/lifting/tensor-train/adaptive multi-codec and v1.6 neural-evolutionary extensions (seventeen representations total) within one GPU-validated, versioned, LOD-aware system, and fixed the key quality/correctness issues found by benchmarking. On the Stanford bunny, sparse wavelets with detail dilation give the best payload reduction among accurate random-access alternatives (4.29$\times$ vs.\ the uncompressed grid, RMS 0.001057, normal 5.35$^\circ$), narrow-band bricks with a coarse far-field proxy preserve dense surface accuracy at 3.51$\times$ with much improved volume error and step counts, the hybrid analytical-plus-octree representation delivers five progressive LODs with strong normal accuracy, per-region selection, and safe transitions, and the new recursive parent-predicted representation reaches five LODs with 3573.2~KB core, surface RMS 0.001164, quantized local polynomial/spectral models, smooth cross-region blending, certified classification/error metadata, and hard memory-budget enforcement, at the cost of slower evaluation and loose certified bounds. The negative results are equally instructive: analytical CSG alone fails thresholds and pure entropy coding requires full runtime inflation. The real-time editor, Photosphere \& Material Lab, multi-codec adaptive hierarchy, and automated 208-check test suite make the comparison reproducible and interactive.
-
-Future work includes: moving alternative payload construction and recursive fitting to GPU compute or a GPU/warp-cooperative traversal with wider nodes; tighter recursive certified bounds via local interval/trilinear-cell bounds instead of path-sum Lipschitz overestimates; adaptive anisotropic or smoother high-order/neural base models; lifting/B-spline wavelets with zerotree coding; Lorenzo/vector-transform predictive coding plus entropy coding for narrow-band bricks, wavelet and recursive coefficients~\cite{jones2004distance,ibarra2003outofcore,nielsen2007outofcore}; compact sparse-brick hybrid storage and 32-byte runtime nodes; more symmetric folding (rotational/translational); faster sparse wavelet traversal; hardware block-compressed far fields~\cite{microsoftbc4}; low-rank far-field proxies~\cite{oseledets2011tensor}; and multi-mesh benchmarking with statistical variance reporting.
+We implemented and compared seventeen SDF compression representations within one GPU-validated, versioned, LOD-aware system. On the Stanford bunny, the original eight establish the trade-off baseline: dense FP32/FP16/deflate give exact surface accuracy at 1--2.57$\times$ grid compression, narrow-band gives 3.51$\times$ at dense surface accuracy, sparse wavelets give 4.29$\times$ with five LODs and $5.35^\circ$ normals, the analytical graph is 2.5~KB but fails thresholds alone, hybrid gives five LODs at 1.21$\times$, and recursive gives 3573.2~KB core, surface RMS 0.001164 and five LODs with certified metadata but loose certified bounds. The v1.3--v1.6 extensions push compression further: self-optimizing reaches 4070.8~KB at surface RMS 0.000922 (2.01$\times$); symbol dictionary reaches 650.9~KB (12.58$\times$) at RMS 0.001540; predictive reaches 3256.6~KB (2.52$\times$) with two LODs; block transform reaches 505.4~KB (16.21$\times$) at RMS 0.000526; BC4 texture reaches 1025.1~KB (7.99$\times$) at RMS 0.000740; lifting wavelets reach 584.2~KB (14.02$\times$) at RMS 0.000670; tensor train reaches 579.7~KB (14.13$\times$) at RMS 0.000430; adaptive selects mixed local codecs for 1239.0~KB (6.61$\times$) at RMS 0.001116 with five LODs; and neural-evolutionary reaches 471.6~KB (17.37$\times$) at RMS 0.001121 with six LODs. All measured geometry and normal thresholds are satisfied by every non-analytical codec; conservative refinement targets remain unmet for the recursive, self-optimizing, symbol, adaptive and neural-evolutionary codecs, and LOD transition blending falls back to discrete switching where validated unsafe (notably neural-evolutionary LOD4--5). The negative results are equally instructive: analytical CSG alone fails thresholds, pure entropy coding requires full runtime inflation, and cache-backed block codecs trade compact disk size for 8--12~MB runtime caches. The real-time editor, Photosphere \& Material Lab, multi-codec adaptive hierarchy, and automated 208-check test suite make the comparison reproducible and interactive.
 
 \section{Extended Algorithms: Self-Optimizing and Symbol Dictionary (v1.3--v1.4)}
 Two later experimental algorithms extend the comparison to ten selectable representations behind the same validated runtime and format.
 
 \subsection{Self-optimizing hierarchical SDF (evaluator type 6)}
-The self-optimizing compressor builds a parent-predicted additive octree whose per-region candidate families are fitted automatically: constant/linear/quadratic polynomials, local tensor-cosine spectral, Haar/WHT trilinear wavelet cells, nine local analytical primitives, two-primitive composed CSG and the root CSG expression. Candidates are quantized, scored consistently for volume/near-surface/normal/gradient/boundary error, exact bytes and GPU evaluation cost, filtered by safety constraints, organized into Pareto frontiers and selected by a configurable weighted objective. A bounded global hierarchy DP compares optimized leaves against simpler parents plus children under depth/node/memory/evaluation-cost/time budgets, reporting \texttt{bounded\_dp} or \texttt{bounded\_heuristic}; canonical templates are shared under local axis flips. Each node stores separate empirical and Lipschitz+covering certified bounds with conservative classification and FP16 field-Lipschitz metadata. On the bunny it uses FLDD type 6 (16-word header, 10-word descriptors, deduplicated pool; format v1.3): core 4,070.8 KB (2.01$\times$ vs grid), five LODs, surface RMS 0.000922, max 0.006015, normal 8.69$^\circ$, IoU 0.9930, thin recall 0.992, thresholds satisfied and transitions safe; selected models mix quadratic (19,440), spectral (3,219), wavelet (6,011), primitive (26), composed (6), expression (1), constant (138) and linear (840). Its certified bounds are valid but loose (near 0.0904 vs empirical 0.0104), so the conservative refinement target is reported not met. Details are in \texttt{docs/report/self\_optimizing\_sdf.tex}.
+The self-optimizing compressor builds a parent-predicted additive octree whose per-region candidate families are fitted automatically: constant/linear/quadratic polynomials, local tensor-cosine spectral, Haar/WHT trilinear wavelet cells, nine local analytical primitives, two-primitive composed CSG and the root CSG expression. Candidates are quantized, scored consistently for volume/near-surface/normal/gradient/boundary error, exact bytes and GPU evaluation cost, filtered by safety constraints, organized into Pareto frontiers and selected by a configurable weighted objective. A bounded global hierarchy DP compares optimized leaves against simpler parents plus children under depth/node/memory/evaluation-cost/time budgets, reporting \texttt{bounded\_dp} or \texttt{bounded\_heuristic}; canonical templates are shared under local axis flips. Each node stores separate empirical and Lipschitz+covering certified bounds with conservative classification and FP16 field-Lipschitz metadata. On the bunny it uses FLDD type 6 (16-word header, 10-word descriptors, deduplicated pool; format v1.3): core 4,070.8 KB (2.01$\times$ vs grid), five LODs, surface RMS 0.000922, max 0.006015, normal 8.69$^\circ$, IoU 0.9930, thin recall 0.992, thresholds satisfied and transitions safe; selected models mix quadratic (19,440), spectral (3,219), wavelet (6,011), primitive (26), composed (6), expression (1), constant (138) and linear (840). Its certified bounds are valid but loose (near 0.090438 vs empirical 0.010421; far 0.099843 vs 0.009432), so the conservative refinement target is reported not met. Compression takes 12.73~s and the 1,691.5~KB stored/runtime field renders in 202.19~ms finest / 134.29~ms auto-LOD (average auto LOD 3.25, 8.36 march steps, 33.66 model evaluations/pixel, 38.13 traversal steps/pixel, estimated 1,032.7~MB/frame traffic). Details are in \texttt{docs/report/self\_optimizing\_sdf.tex}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.32\textwidth]{figures/algorithms/self_optimizing_render.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/self_optimizing_diff.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/self_optimizing_lodmap.png}
+\caption{Self-optimizing codec on the bunny: render (left), signed difference versus the $128^3$ reference grid (middle) and auto-LOD map (right).}
+\label{fig:selfopt}
+\end{figure}
 
 \subsection{JPEG-inspired SDF symbol dictionary (evaluator type 7)}
 The symbol algorithm treats the SDF as a vocabulary of reusable local patterns. Deterministic multi-scale normalized $4^3$ patches are centered at their local zero plane and clustered by farthest-first surface-aware $K$-means with adaptive splitting. Every cluster yields both a reconstructed quantized $4^3$ block symbol (Approach A) and a sparse $3^3$ tensor-cosine transform-domain symbol (Approach B); entries are stored once in a shared codebook. Each octree region stores a 48-byte descriptor referencing a symbol through a signed-axis permutation/reflection, gradient-aligned continuous quaternion rotation (four signed bytes), analytic+refined local offset (normalized signed byte), quantized positive amplitude, optional sparse $4^3$ DCT-II progressive residual layers (64-bit mode mask, up to 64 modes, 1--3 layers) and local $4^3$ block, quadratic or root coarse-block ($8^3$ under tight memory, $16^3$ otherwise) fallbacks. A configurable rate--distortion objective $J=\lambda_E E+\lambda_S S+\lambda_C C+\lambda_B B$ and five presets choose candidates; bounded global optimization performs adaptive splitting, near-duplicate merging with configurable tolerance, unused-symbol pruning, frequency-descending ordering and bounded leaf reassignment. Absolute regional models replace coarser regions at higher geometric LOD with product-octant smooth spatial blending and forced-fine temporal mixing at the first fractional activation boundary; LOD cutoffs are filled from finer depths backward (e.g. 0,3,4,5,6 for maxDepth 6 / five LODs) so quality is monotone. Evaluation LOD independently truncates residual/polynomial terms and can half-quantize decoded coefficients. Certified Lipschitz+covering bounds (block slopes, cosine masks, DCT derivative bounds, quadratic/root fallbacks) are stored separately from empirical errors; conservative ray stepping uses certified bounds when usable and empirical margins with finest/full-quality fallback otherwise. On disk, payloads may be raw or zlib-compressed (default); zlib is inflated once into random-access GPU words.
@@ -486,11 +561,12 @@ The symbol algorithm treats the SDF as a vocabulary of reusable local patterns. 
 \toprule
 Algorithm & Core KB & Ratio & Surface RMS & Surface max & Normal ($^\circ$) & IoU & Finest ms \\
 \midrule
-\texttt{wavelet} & 1911.1 & 4.29$\times$ & 0.001057 & 0.006452 & 5.35 & 0.9907 & 39.59 \\
-\texttt{recursive} & 3573.2 & 2.29$\times$ & 0.001164 & 0.006015 & 10.75 & 0.9887 & 82.68 \\
-\texttt{self\_optimizing} & 4070.8 & 2.01$\times$ & 0.000922 & 0.006015 & 8.69 & 0.9930 & 112.87 \\
-\texttt{symbol} & 650.9 & 12.58$\times$ & 0.001540 & 0.008353 & 9.87 & 0.9870 & 203.53 \\
-\texttt{hybrid} & 6753.2 & 1.21$\times$ & 0.001511 & 0.013071 & 9.13 & 0.9898 & 17.82 \\
+\texttt{wavelet} & 1911.1 & 4.29$\times$ & 0.001057 & 0.006452 & 5.35 & 0.9907 & 39.76 \\
+\texttt{recursive} & 3573.2 & 2.29$\times$ & 0.001164 & 0.006015 & 10.75 & 0.9887 & 93.24 \\
+\texttt{self\_optimizing} & 4070.8 & 2.01$\times$ & 0.000922 & 0.006015 & 8.69 & 0.9930 & 202.19 \\
+\texttt{symbol} & 650.9 & 12.58$\times$ & 0.001540 & 0.008353 & 9.87 & 0.9870 & 239.18 \\
+\texttt{hybrid} & 6753.2 & 1.21$\times$ & 0.001511 & 0.013071 & 9.13 & 0.9898 & 28.78 \\
+\texttt{neural\_evolutionary} & 471.6 & 17.37$\times$ & 0.001121 & 0.009030 & 9.45 & 0.9910 & 543.71 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -504,7 +580,7 @@ Algorithm & Core KB & Ratio & Surface RMS & Surface max & Normal ($^\circ$) & Io
 \label{fig:symbol}
 \end{figure}
 
-Measured on the bunny, the symbol asset has a 650.9 KB core (12.58$\times$ vs the uncompressed grid; 1,031.2 KB on-disk file with validation samples), stored field 358.4 KB zlib vs 445.6 KB inflated runtime words, 3,745 nodes (3,277 leaves, 468 subdivided), 52 dictionary entries (30 block, 22 cosine; 6.1 KB headers+coefficients), 600 training patches, 41,647 candidate matches, 1,391 dictionary-referenced nodes (1,255 block, 136 cosine; max usage 112 regions), 1,391 residual-layer nodes (layers 1/2/3: 4/187/1,200), 1,200 local/root-block and 1,154 quadratic fallbacks, 2,167 classified leaves and 3,745 certified-bound/0 empirical-only nodes; global optimization split 16, pruned 12 and reassigned 15 entries with status \texttt{bounded\_greedy}. LOD surface RMS progresses 0.009053 $\to$ 0.003701 $\to$ 0.001653 $\to$ 0.001540 $\to$ 0.001540 with optimal thresholds satisfied and transitions safe. Certified bounds are very conservative (near 0.2564 / far 0.2097 vs empirical leaf max 0.0040 / 0.0040), so the conservative refinement target is honestly reported NOT met. Rendering is the slowest measured (17.18 avg march steps, 15.70 model evaluations/pixel, 61.2 traversal steps, estimated 1,334 MB/frame traffic, 203.5 ms finest / 156.7 ms auto-LOD) due to multi-family dispatch, conservative stepping and near-hit fallback. Synthetic tests cover sphere, box, rounded box, capsule, cylinder, torus, thin slab, high curvature, disconnected/symmetric/repeated structures and irregular smooth shapes (shared symbols reused up to 112 regions, cross-depth continuity $\leq$4.2$\times$10$^-$$^5$, budgets/quantization/entropy/determinism/compatibility/malformed-payload checks). Implementation and full validation are documented in \texttt{docs/report/sdf\_symbol\_dictionary\_design.tex}.
+Measured on the bunny, the symbol asset has a 650.9 KB core (12.58$\times$ vs the uncompressed grid; 1,031.8 KB on-disk file with validation samples), stored field 350.0 KB zlib vs 435.1 KB inflated runtime words, 3,745 nodes (3,277 leaves, 468 subdivided), 52 dictionary entries (30 block, 22 cosine; 6.1 KB headers+coefficients), 600 training patches, 41,647 candidate matches, 1,391 dictionary-referenced nodes (1,255 block, 136 cosine; max usage 112 regions), 1,391 residual-layer nodes (layers 1/2/3: 4/187/1,200), 1,200 local/root-block and 1,154 quadratic fallbacks, 2,167 classified leaves and 3,745 certified-bound/0 empirical-only nodes; global optimization split 16, pruned 12 and reassigned 15 entries with status \texttt{bounded\_greedy} (fit 14.01~s, optimization 0.025~s). LOD surface RMS progresses 0.009053 $\to$ 0.003701 $\to$ 0.001653 $\to$ 0.001540 $\to$ 0.001540 with optimal thresholds satisfied and transitions safe. Certified bounds are very conservative (near 0.2564 / far 0.2097 vs empirical leaf max 0.0040 / 0.0040), so the conservative refinement target is honestly reported NOT met. Rendering is among the slowest measured (17.18 avg march steps, 15.70 model evaluations/pixel, 61.2 traversal steps, estimated 1,334 MB/frame traffic and 5.85 GB/s, 239.2 ms finest / 166.3 ms auto-LOD at average auto LOD 1.83; only neural-evolutionary is slower) due to multi-family dispatch, conservative stepping and near-hit fallback. Synthetic tests cover sphere, box, rounded box, capsule, cylinder, torus, thin slab, high curvature, disconnected/symmetric/repeated structures and irregular smooth shapes (shared symbols reused up to 112 regions, cross-depth continuity $\leq$4.2$\times$10$^-$$^5$, budgets/quantization/entropy/determinism/compatibility/malformed-payload checks). Implementation and full validation are documented in \texttt{docs/report/sdf\_symbol\_dictionary\_design.tex}.
 
 \section{Photosphere \& Material Lab (Render-Only)}
 The normal-shaded viewport now renders the compressed SDF surface inside a procedural cosmic environment with a physically based procedural material laboratory. This system is deliberately render-only: it is configured through \texttt{RuntimeConfig::render} (\texttt{RenderLabConfig}), never enters compressed geometry or the \texttt{.sdfc} format, and does not alter field evaluation, LOD selection/activation, picking, validation, collision or physics queries. Switching materials or environment settings re-renders immediately without recompressing or reloading the asset.
@@ -607,8 +683,29 @@ Codec & Core (KB) & Ratio & Stored/Runtime (KB) & Surface RMS & Surface max & No
 
 The standalone codecs implement: (i) predictive block coding with first-order, fitted linear, gradient and second-order causal predictors, signed per-block adaptive quantization/bias, 8/10/12/16/24-bit residual streams, sparse zero-run RLE, optional zlib disk pools and progressive layers; (ii) sparse block-adaptive 3D DCT-II/Haar/lifting transforms with a frequency quantization matrix, surface-aware coefficient ordering and progressive coefficient layers; (iii) direct buffer-backed BC4 UNORM/SNORM 4$\times$4 slice-block coding with exact shader-side BC4 palette decode, affine mapping, Vulkan format-capability query and recorded fallback (the query reports \texttt{bc4\_snorm} support on the RADV test device and affine SNORM encoding is used; fallback metadata is recorded but not used); (iv) multilevel separable CDF 5/3, CDF 9/7 and Haar lifting wavelets with symmetric/periodic boundaries, adaptive scaling and progressive cache layers; and (v) per-block TT-SVD low-rank tensor trains with Jacobi eigen decomposition, adaptive rank truncation, core quantization, rank-refinement LODs and selectable direct GPU contraction or cache runtime.
 
-The adaptive codec builds an absolute octree whose regions select among analytical, hybrid expression+quadratic, parent-predicted recursive, local predictive, sparse continuous-cosine block transform, local BC4, lifting wavelet, shared symbol dictionary, local tensor train and direct fallback candidates. Each node fits enabled candidates on a 4$^3$ lattice plus interior cell-center probes and evaluates empirical RMS/max, surface-weighted and boundary error, normal error, local Lipschitz/certified bound, disk/runtime bytes and GPU evaluation cost; a Pareto frontier and configurable weighted objective drive selection. A deterministic multi-scale symbol dictionary is trained, clustered and usage-pruned with amortized dictionary bytes; a bottom-up hierarchy DP with locked internal coarse models optimizes splits with explicit error-target refinement and node/time/memory/candidate budgets. On the bunny run the adaptive hierarchy used 6,457 regions (5,650 leaves, 807 subdivided; 109 depth-limited leaves, 0 fallbacks), 59,481 candidate evaluations, 44,751 Pareto entries, selected 1,581 hybrid, 288 recursive, 4,351 predictive and 237 BC4 texture regions (dictionary pruned to 0 entries), achieved \texttt{bounded\_dp} status, 5 LODs, surface RMS 0.001116, max 0.005866, normal 7.56$^\circ$, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. GPU runtime uses bounded iterative shared-stack traversal without shader recursion, smooth midplane octant blending and temporal activation; debug modes 36--41 visualize selected codec, candidate/Pareto counts, storage, cost, bounds and decisions.
+The adaptive codec builds an absolute octree whose regions select among analytical, hybrid expression+quadratic, parent-predicted recursive, local predictive, sparse continuous-cosine block transform, local BC4, lifting wavelet, shared symbol dictionary, local tensor train and direct fallback candidates. Each node fits enabled candidates on a 4$^3$ lattice plus interior cell-center probes and evaluates empirical RMS/max, surface-weighted and boundary error, normal error, local Lipschitz/certified bound, disk/runtime bytes and GPU evaluation cost; a Pareto frontier and configurable weighted objective drive selection. A deterministic multi-scale symbol dictionary is trained, clustered and usage-pruned with amortized dictionary bytes; a bottom-up hierarchy DP with locked internal coarse models optimizes splits with explicit error-target refinement and node/time/memory/candidate budgets. On the bunny run the adaptive hierarchy used 6,457 regions (5,650 leaves, 807 subdivided; 109 depth-limited leaves, 0 fallbacks), 59,481 candidate evaluations, 44,751 Pareto entries, selected 1,581 hybrid, 288 recursive, 4,351 predictive and 237 BC4 texture regions (dictionary pruned to 0 entries), achieved \texttt{bounded\_dp} status, 5 LODs, surface RMS 0.001116, max 0.005866, normal 7.56$^\circ$, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. Compression takes 20.37~s; the 719.5/1,027.9 KB stored/runtime field renders in 134.37~ms finest / 83.24~ms auto-LOD (average auto LOD 3.17, 18.79 march steps, 14.63 model evaluations/pixel, 59.5 traversal steps, estimated 974~MB/frame traffic). GPU runtime uses bounded iterative shared-stack traversal without shader recursion, smooth midplane octant blending and temporal activation; debug modes 36--41 visualize selected codec, candidate/Pareto counts, storage, cost, bounds and decisions.
 
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/multicodec_renders.png}
+\caption{v1.5 codec renders at finest LOD (rows: predictive, block transform, BC4 texture; lifting wavelet, tensor train, adaptive). Titles give core payload, ratio versus the $128^3$ grid and surface RMS.}
+\label{fig:multicodec_renders}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/multicodec_diffs.png}
+\caption{v1.5 codec signed difference maps versus the $128^3$ reference grid (debug mode 11; blue negative, red positive, grey near zero).}
+\label{fig:multicodec_diffs}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/multicodec_lodmaps.png}
+\caption{Auto-LOD maps for the five v1.5 codecs with geometric LOD selection (BC4 texture has a single direct representation).}
+\label{fig:multicodec_lodmaps}
+\end{figure}
 
 \section{Neural-Evolutionary Hierarchical Analytical SDF (v1.6)}
 \label{sec:neural}
@@ -631,6 +728,15 @@ shared-memory stacks, ancestor correction chains, smooth octant blending and LOD
 neural inference occurs at runtime. The editor adds neural controls, per-node/dictionary
 inspection and debug modes 42--48. Format v1.6 appends backward-compatible neural metadata and
 preserves v1.1--v1.5 compatibility.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.32\textwidth]{figures/algorithms/neural_evolutionary_render.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/neural_evolutionary_diff.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/neural_evolutionary_lodmap.png}
+\caption{Neural-evolutionary codec on the bunny: render at finest LOD (left), signed difference versus the $128^3$ reference grid (middle) and auto-LOD map (right).}
+\label{fig:neural_render}
+\end{figure}
 
 \subsection{Training run results}
 A fresh run of the committed configuration (seed 42, 5 generations, population 10, 1,400
@@ -675,6 +781,13 @@ Wall-clock training time & 378.76~s fresh reproduction run; committed benchmark 
 \end{tabular}
 \end{table}
 
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/neural_training.png}
+\caption{Fresh neural-evolutionary training results: neural-proposal loss (final 20 recorded epochs and initial/final values), random-vs-neural guidance ablation, evolved root versus refined accuracy, and unique Pareto export payloads.}
+\label{fig:neural_training}
+\end{figure}
+
 \begin{table}[H]
 \centering
 \footnotesize
@@ -712,6 +825,13 @@ LOD & Cutoff & SDF RMS & SDF max & Surface RMS & Surface max \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/neural_lod.png}
+\caption{Neural-evolutionary per-LOD validation: trainer exact-SDF validation on 800 samples (left), independent C++/GPU surface error on 12,000 samples (middle), and C++/GPU normal error and occupancy IoU (right).}
+\label{fig:neural_lod}
+\end{figure}
 
 Independent C++/GPU validation on the committed asset (128$^3$ reference grid, 12,000 surface
 samples) reports volume SDF RMS 0.002938, surface mean/RMS/max
@@ -775,12 +895,44 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \texttt{recursive} & 2 & 0.009395 & 0.037253 & 25.26 & 0.9217 \\
 \texttt{recursive} & 3 & 0.001347 & 0.006691 & 11.19 & 0.9870 \\
 \texttt{recursive} & 4 & 0.001164 & 0.006015 & 10.75 & 0.9887 \\
+\texttt{self\_optimizing} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
+\texttt{self\_optimizing} & 1 & 0.020470 & 0.081950 & 35.20 & 0.8284 \\
+\texttt{self\_optimizing} & 2 & 0.009644 & 0.040619 & 25.91 & 0.9203 \\
+\texttt{self\_optimizing} & 3 & 0.001253 & 0.007417 & 10.36 & 0.9891 \\
+\texttt{self\_optimizing} & 4 & 0.000922 & 0.006015 & 8.69 & 0.9930 \\
+\texttt{symbol} & 0 & 0.009053 & 0.039097 & 18.90 & 0.9167 \\
+\texttt{symbol} & 1 & 0.003701 & 0.020017 & 13.44 & 0.9685 \\
+\texttt{symbol} & 2 & 0.001653 & 0.008353 & 10.12 & 0.9851 \\
+\texttt{symbol} & 3 & 0.001540 & 0.008353 & 9.87 & 0.9870 \\
+\texttt{symbol} & 4 & 0.001540 & 0.008353 & 9.87 & 0.9870 \\
 \texttt{analytical} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
 \texttt{hybrid} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
 \texttt{hybrid} & 1 & 0.022375 & 0.092747 & 35.90 & 0.8026 \\
 \texttt{hybrid} & 2 & 0.012158 & 0.062120 & 25.25 & 0.8990 \\
 \texttt{hybrid} & 3 & 0.004824 & 0.028934 & 15.60 & 0.9654 \\
 \texttt{hybrid} & 4 & 0.001511 & 0.013071 & 9.13 & 0.9898 \\
+\texttt{predictive} & 0 & 0.000681 & 0.007760 & 6.18 & 0.9973 \\
+\texttt{predictive} & 1 & 0.000300 & 0.004590 & 4.47 & 0.9999 \\
+\texttt{block\_transform} & 0 & 0.001764 & 0.014185 & 11.91 & 0.9851 \\
+\texttt{block\_transform} & 1 & 0.000661 & 0.005341 & 6.70 & 0.9956 \\
+\texttt{block\_transform} & 2 & 0.000526 & 0.005066 & 6.08 & 0.9964 \\
+\texttt{gpu\_texture} & 0 & 0.000740 & 0.004749 & 9.27 & 0.9942 \\
+\texttt{lifting\_wavelet} & 0 & 0.003090 & 0.022349 & 15.74 & 0.9733 \\
+\texttt{lifting\_wavelet} & 1 & 0.000913 & 0.006649 & 7.80 & 0.9927 \\
+\texttt{lifting\_wavelet} & 2 & 0.000670 & 0.005465 & 6.78 & 0.9955 \\
+\texttt{tensor\_train} & 0 & 0.004590 & 0.026985 & 15.81 & 0.9661 \\
+\texttt{tensor\_train} & 1 & 0.000430 & 0.005133 & 5.44 & 0.9984 \\
+\texttt{adaptive} & 0 & 0.031499 & 0.131336 & 42.39 & 0.6843 \\
+\texttt{adaptive} & 1 & 0.013576 & 0.052984 & 22.05 & 0.8752 \\
+\texttt{adaptive} & 2 & 0.004360 & 0.022191 & 13.48 & 0.9577 \\
+\texttt{adaptive} & 3 & 0.001564 & 0.009925 & 8.62 & 0.9823 \\
+\texttt{adaptive} & 4 & 0.001116 & 0.005866 & 7.56 & 0.9898 \\
+\texttt{neural\_evolutionary} & 0 & 0.103794 & 0.345392 & 58.41 & 0.3232 \\
+\texttt{neural\_evolutionary} & 1 & 0.061179 & 0.345392 & 56.04 & 0.4311 \\
+\texttt{neural\_evolutionary} & 2 & 0.010099 & 0.122124 & 34.37 & 0.8181 \\
+\texttt{neural\_evolutionary} & 3 & 0.004349 & 0.071458 & 18.24 & 0.9546 \\
+\texttt{neural\_evolutionary} & 4 & 0.001863 & 0.035653 & 11.40 & 0.9892 \\
+\texttt{neural\_evolutionary} & 5 & 0.001121 & 0.009030 & 9.45 & 0.9910 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -790,7 +942,7 @@ The following figures are included with license/attribution; our own plots, diag
 \begin{itemize}
   \item \textbf{Figure~\ref{fig:sphere_tracing}}: ``2D visualization of ray marching sphere tracing'' by Vyrii, Wikimedia Commons, CC0 1.0 Public Domain Dedication, \url{https://commons.wikimedia.org/wiki/File:2D_visualization_of_ray_marching_sphere_tracing.svg}~\cite{vyrii2026sphere}. Quote from the file description: ``Scheme explaining the principle of operation of steps of tracing spheres.''
   \item \textbf{Figure~\ref{fig:sdf_duck}}: ``Signed distance field duck'' by Drummyfish, Wikimedia Commons, CC0 1.0 Public Domain Dedication, \url{https://commons.wikimedia.org/wiki/File:Signed_distance_field_duck.svg}~\cite{drummyfish2020sdf}. Quote from the file description: ``This is an image visualizing a discrete 2D signed distance field (SDF).''
-  \item \textbf{Figures~\ref{fig:pipeline}, \ref{fig:renders}, \ref{fig:diffs}, \ref{fig:scatter}, \ref{fig:storage_perf}, \ref{fig:lod_plot}, \ref{fig:lod_montage}, \ref{fig:symmetry}, \ref{fig:gui}}: generated from measured data and actual runtime renders of this project (scripts in \texttt{docs/report/}).
+  \item \textbf{Figures~\ref{fig:pipeline}, \ref{fig:renders}, \ref{fig:diffs}, \ref{fig:scatter}, \ref{fig:storage_perf}, \ref{fig:lod_plot}, \ref{fig:lod_montage}, \ref{fig:lodmaps}, \ref{fig:selfopt}, \ref{fig:symbol}, \ref{fig:multicodec_renders}, \ref{fig:multicodec_diffs}, \ref{fig:multicodec_lodmaps}, \ref{fig:neural_render}, \ref{fig:neural_training}, \ref{fig:neural_lod}, \ref{fig:symmetry}, \ref{fig:gui}}: generated from measured data, training summaries and actual runtime renders of this project (scripts in \texttt{docs/report/}).
 \end{itemize}
 Public-domain files are stored under \texttt{docs/report/figures/public\_domain/} alongside credits (\texttt{PUBLIC\_DOMAIN\_IMAGES.md}); the CC0 deed waives copyright to the extent permitted by law.
 

@@ -4,6 +4,7 @@
 \usepackage{lmodern}
 \usepackage[margin=2.05cm]{geometry}
 \usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype,enumitem,float}
+\usepackage{graphicx}
 \hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black}
 \title{\textbf{Design Report: Six SDF Compression Codecs and an Adaptive Multi-Codec Architecture}\\
 \large Vector Prediction, Block Transforms, Hardware BC4, Lifting Wavelets, Symbol Dictionaries, Tensor Trains and Region-Level Rate--Distortion Selection}
@@ -22,7 +23,7 @@ The current design has three structural limitations for the requested work. Firs
 The reference grid is used both for fitting and for GPU validation, so all new codecs integrate with the same \texttt{CompressedAsset}, validation metrics, LOD selection/activation, rendering, querying, compare/benchmark/JSON reporting and serialization. The existing \texttt{.sdfc} parser tolerates unknown optional sections and older minor versions; the new format bumps the minor version to v1.5 while preserving v1.1--v1.4 loading.
 
 \section{Proposed Codecs and Identifiers}
-The six requested new codeck families are registered under the existing CLI conventions, together with the adaptive meta-codec:
+The six requested new codec families are registered under the existing CLI conventions, together with the adaptive meta-codec:
 \begin{center}
 \footnotesize
 \begin{tabular}{@{}llll@{}}
@@ -195,7 +196,7 @@ No new representation is assumed to be an exact SDF. Each codec reports its math
 \end{enumerate}
 
 \section{Benchmark and Validation Strategy}
-All 16 algorithms are compared on identical reference data/samples/camera/resolution/settings via extended \texttt{sdfc compare}: sizes (total file, core, codec metadata, dictionary, residual, transform, tensor, texture, block descriptor), compression time, peak memory, ratios vs FP32 grid, separate disk vs runtime memory; volume/surface/normal/gradient/topology/thin/zero-crossing metrics; GPU memory, field/ray time, average/worst steps, estimated codec cost/traffic; per-LOD payload/error/runtime/transition metrics; adaptive region/candidate/codec counts, candidate time, dictionary bytes, fallback percentage, and comparison against each best single global codec. Automated tests cover mathematical unit properties for every codec (forward/inverse, encoder/decoder consistency, quantization, sparse decoding, progressive layers, block independence, boundaries), CPU/GPU reconstruction agreement within tolerance, load/save round-trip, GPU validation/render/selftest for each codec, synthetic fields (sphere, rounded box, capsule, torus, disconnected, thin slab, high curvature, repeated, smooth organic, noisy, far-field), adaptive candidate/Pareto/DP/dictionary accounting/mixed codecs/boundary continuity/determinism/budget fallback, editor/compare/debug integration, malformed payload rejection and v1.1--v1.4 backward compatibility. Existing regression checks and thresholds remain intact and must all pass.
+The current seventeen-codec suite (the sixteen algorithms covered by this design plus the v1.6 \texttt{neural\_evolutionary} codec documented in \texttt{docs/neural\_evolutionary\_sdf.tex}) is compared on identical reference data/samples/camera/resolution/settings via extended \texttt{sdfc compare}: sizes (total file, core, codec metadata, dictionary, residual, transform, tensor, texture, block descriptor), compression time, peak memory, ratios vs FP32 grid, separate disk vs runtime memory; volume/surface/normal/gradient/topology/thin/zero-crossing metrics; GPU memory, field/ray time, average/worst steps, estimated codec cost/traffic; per-LOD payload/error/runtime/transition metrics; adaptive region/candidate/codec counts, candidate time, dictionary bytes, fallback percentage, and comparison against each best single global codec. Automated tests cover mathematical unit properties for every codec (forward/inverse, encoder/decoder consistency, quantization, sparse decoding, progressive layers, block independence, boundaries), CPU/GPU reconstruction agreement within tolerance, load/save round-trip, GPU validation/render/selftest for each codec, synthetic fields (sphere, rounded box, capsule, torus, disconnected, thin slab, high curvature, repeated, smooth organic, noisy, far-field), adaptive candidate/Pareto/DP/dictionary accounting/mixed codecs/boundary continuity/determinism/budget fallback, editor/compare/debug integration, malformed payload rejection and v1.1--v1.4 backward compatibility. Existing regression checks and thresholds remain intact and must all pass.
 
 \begin{thebibliography}{99}
 \bibitem{ahmed1974} N. Ahmed, T. Natarajan and K. R. Rao, ``Discrete Cosine Transform,'' \emph{IEEE Trans. Computers}, C-23(1), 90--93, 1974.
@@ -215,5 +216,108 @@ All 16 algorithms are compared on identical reference data/samples/camera/resolu
 \bibitem{wolberg1990} G. Wolberg, \emph{Digital Image Warping}, IEEE Computer Society Press, 1990 (vector quantization and JPEG background).
 \bibitem{ibarra2003} L. Ibarra et al., ``Out-of-Core Compression and Decompression of Large n-Dimensional Scalar Fields,'' IEEE Visualization, 2003.
 \end{thebibliography}
+
+\section{Measured Validation Summary (v1.5 Implementation)}
+\label{sec:multicodec-results}
+
+The implemented v1.5 codecs were measured through the shared \texttt{sdfc compare} pipeline on
+the Stanford bunny (balanced preset, $128^3$ reference grid, 12{,}000 validation samples, AMD
+RADV Rembrandt) alongside the existing codecs in the current 208-check automated suite. All six
+new codecs satisfy the measured geometry and normal thresholds and have monotone LOD progression;
+all multi-LOD codecs validate their temporal transitions as safe. The
+retained v1.4 symbol codec measures 650.9~KB core ($12.58\times$ vs grid, surface RMS 0.001540,
+five LODs) and is included in the full comparison. Table~\ref{tab:multicodec-results}
+summarizes the six new codecs; stored/runtime field sizes exclude the 1~KB container allowance
+and optional reference data.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Measured v1.5 codec results on the Stanford bunny (balanced preset, $128^3$ reference grid, 12{,}000 validation samples; stored/runtime field sizes in KB; ray times are finest/auto-LOD in ms and vary with shared-machine load).}
+\label{tab:multicodec-results}
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Codec & Core KB & Ratio & Stored/Runtime KB & Surface RMS & Surface max & Normal ($^\circ$) & LODs & Comp.\ s & Ray ms finest/auto \\
+\midrule
+predictive & 3256.6 & 2.52$\times$ & 3255.5 / 8192.1 & 0.000300 & 0.004590 & 4.47 & 2 & 2.76 & 10.89 / 6.87 \\
+block\_transform & 505.4 & 16.21$\times$ & 504.3 / 12288.1 & 0.000526 & 0.005066 & 6.08 & 3 & 3.78 & 14.16 / 6.95 \\
+gpu\_texture & 1025.1 & 7.99$\times$ & 1024.1 / 1024.1 & 0.000740 & 0.004749 & 9.27 & 1 & 1.61 & 17.40 / 9.37 \\
+lifting\_wavelet & 584.2 & 14.02$\times$ & 583.1 / 12288.1 & 0.000670 & 0.005465 & 6.78 & 3 & 6.95 & 14.44 / 9.69 \\
+tensor\_train & 579.7 & 14.13$\times$ & 578.6 / 8192.1 & 0.000430 & 0.005133 & 5.44 & 2 & 1.85 & 13.68 / 7.13 \\
+adaptive & 1239.0 & 6.61$\times$ & 719.5 / 1027.9 & 0.001116 & 0.005866 & 7.56 & 5 & 20.37 & 134.37 / 83.24 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Predictive (FLDD type 8).} The predictive codec uses 4{,}096 $8^3$ blocks with 8-bit,
+two-layer residual streams (3{,}255.5~KB stored field), RLE on 153 blocks, and all four causal
+predictors plus the uncompressed fallback path selected across blocks; the runtime expands to
+8{,}192.1~KB FP16 cache grids. It matches dense surface accuracy (RMS 0.000300, max 0.004590,
+normal $4.47^\circ$, IoU 0.9999) with two LODs (LOD0 RMS 0.000681, LOD1 0.000300), at 2.52$\times$
+grid compression and 2.76~s compression time; finest/auto ray time is 10.89/6.87~ms.
+
+\paragraph{Block transform (FLDD type 9).} The block-transform codec selects sparse block-adaptive
+3D DCT-II coefficients (4{,}096 $8^3$ blocks, 12-bit, three progressive layers, 504.3~KB stored
+field) and reconstructs 12{,}288.1~KB of per-LOD FP16 cache grids at load time. It achieves the
+smallest accurate multi-LOD payload (505.4~KB core, 16.21$\times$ grid) with surface RMS 0.000526,
+max 0.005066, normal $6.08^\circ$, IoU 0.9964 and three monotone LODs (0.001764 $\to$ 0.000661
+$\to$ 0.000526); compression takes 3.78~s and rendering is 14.16/6.95~ms finest/auto.
+
+\paragraph{Direct BC4 texture (FLDD type 10).} The direct BC4 codec encodes 131{,}072 $4\times4$
+slice blocks with affine SNORM mapping (both BC4 UNORM and SNORM are reported supported on the
+test device); the 1{,}024.1~KB payload is evaluated directly in the shader with no dense cache.
+It gives 7.99$\times$ grid compression, surface RMS 0.000740, max 0.004749, normal $9.27^\circ$,
+IoU 0.9942 and single-level representation; compression takes 1.61~s and rendering is
+17.40/9.37~ms finest/auto.
+
+\paragraph{Lifting wavelet (FLDD type 11).} The lifting codec applies multilevel separable CDF 5/3
+transforms with symmetric boundaries on 4{,}096 $8^3$ blocks, 12-bit coefficients and three
+progressive layers (583.1~KB stored field), expanding to 12{,}288.1~KB of runtime cache grids. It
+reaches 14.02$\times$ compression (584.2~KB core), surface RMS 0.000670, max 0.005465, normal
+$6.78^\circ$, IoU 0.9955 and three monotone LODs (0.003090 $\to$ 0.000913 $\to$ 0.000670);
+compression takes 6.95~s and rendering is 14.44/9.69~ms finest/auto.
+
+\paragraph{Tensor train (FLDD type 12).} Per-block TT-SVD cores with maximum rank 4, 16-bit
+quantization and two rank-refinement LODs (578.6~KB stored field, 8{,}192.1~KB runtime cache) give
+the lowest surface RMS among sub-megabyte payloads: 579.7~KB core (14.13$\times$), RMS 0.000430,
+max 0.005133, normal $5.44^\circ$, IoU 0.9984; LOD0 RMS is 0.004590 and LOD1 0.000430. Compression
+takes 1.85~s and rendering is 13.68/7.13~ms finest/auto.
+
+\paragraph{Adaptive multi-codec hierarchy (FLDD type 13).} The adaptive hierarchy used 6{,}457
+regions (5{,}650 leaves, 807 subdivided, 109 depth-limited, 0 fallbacks), 59{,}481 candidate
+evaluations and 44{,}751 Pareto entries, selecting 1{,}581 hybrid, 288 recursive, 4,351 predictive
+and 237 BC4 texture regions (symbol/lifting/block-transform/tensor-train candidates pruned to zero
+entries). It completed with status \texttt{bounded\_dp}, five LODs and surface RMS 0.001116, max
+0.005866, normal $7.56^\circ$, IoU 0.9898, thin recall 0.983; certified near/far bounds are
+0.19529/0.20214 versus empirical 0.00499/0.00606 (conservative refinement target NOT met), and
+transitions are safe. Core is 1{,}239.0~KB (6.61$\times$; stored/runtime field 719.5/1{,}027.9~KB),
+compression takes 20.37~s (6.33~s search, 0.009~s optimization), and rendering is
+134.37/83.24~ms finest/auto (average auto LOD 3.17, 18.79 march steps, 14.63 model
+evaluations/pixel, 59.5 traversal steps, 1{,}027.9~KB runtime asset, estimated 974~MB/frame
+traffic). Its LOD surface RMS progresses 0.031499 $\to$ 0.013576 $\to$ 0.004360 $\to$ 0.001564
+$\to$ 0.001116.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/multicodec_renders.png}
+\caption{v1.5 codec renders at finest LOD (rows: predictive, block transform, BC4 texture; lifting wavelet, tensor train, adaptive). Titles give core payload, ratio versus the $128^3$ grid and surface RMS.}
+\label{fig:multicodec-renders}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/multicodec_diffs.png}
+\caption{v1.5 codec signed difference maps versus the $128^3$ reference grid (debug mode 11; blue negative, red positive, grey near zero).}
+\label{fig:multicodec-diffs}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/multicodec_lodmaps.png}
+\caption{Auto-LOD maps for the five v1.5 codecs with geometric LOD selection (BC4 texture is direct single-LOD).}
+\label{fig:multicodec-lodmaps}
+\end{figure}
 
 \end{document}
