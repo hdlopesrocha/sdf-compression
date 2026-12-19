@@ -19,6 +19,7 @@ layout(std430, binding = 10) readonly buffer LodStates { GpuLodState gState[]; }
 #include "common/self_opt_field.glsl"
 #include "common/symbol_field.glsl"
 #include "common/adaptive_field.glsl"
+#include "common/neural_field.glsl"
 
 layout(push_constant, std430) uniform PC {
     int count;
@@ -77,6 +78,11 @@ void main() {
     if (gAlg[0] == 13u) {
         int leafTmp; float magTmp; float empTmp; float certTmp; float lipTmp; int accTmp = 0; int octTmp = 0;
         gOut[gid] = evalAdaptiveField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp);
+        return;
+    }
+    if (gAlg[0] == 14u) {
+        int leafTmp; float magTmp; float empTmp; float certTmp; float lipTmp; int accTmp = 0; int octTmp = 0;
+        gOut[gid] = evalNeuralField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp);
         return;
     }
     if (gAlg[0] != 0u) {

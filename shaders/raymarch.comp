@@ -22,6 +22,7 @@ layout(std430, binding = 12) readonly buffer RefGrid { float gRef[]; };
 #include "common/self_opt_field.glsl"
 #include "common/symbol_field.glsl"
 #include "common/adaptive_field.glsl"
+#include "common/neural_field.glsl"
 
 struct MarchResult {
     bool hit;
@@ -97,6 +98,13 @@ float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduc
         int adCut = useResiduals ? -1 : 0;
         float emp = 0.0, cert = -1.0, lip = 1.0;
         float d = evalAdaptiveField(v, p, adCut, terms, reduced, leafOut, resMag, emp, cert, lip, resAcc, octSteps);
+        errBoundOut = emp; certErrOut = cert; lipOut = lip;
+        return d;
+    }
+    if (gAlg[0] == 14u) {
+        int ndCut = useResiduals ? -1 : 0;
+        float emp = 0.0, cert = -1.0, lip = 1.0;
+        float d = evalNeuralField(v, p, ndCut, terms, reduced, leafOut, resMag, emp, cert, lip, resAcc, octSteps);
         errBoundOut = emp; certErrOut = cert; lipOut = lip;
         return d;
     }
@@ -199,7 +207,7 @@ MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals
         // Fallback near uncertain hits: when the candidate hit is reached under reduced
         // evaluation quality, or for the recursive evaluator (uncertain approximate field),
         // confirm with full evaluation quality / the finest available hierarchy.
-        bool isSopt = (gAlg[0] == 6u || gAlg[0] == 7u || gAlg[0] == 13u);
+        bool isSopt = (gAlg[0] == 6u || gAlg[0] == 7u || gAlg[0] == 13u || gAlg[0] == 14u);
         bool soptBoundInsufficient = isSopt && (lastCert < 0.0 || lastCert > 0.05 || lastCert > lastErr * 8.0 + 2e-4);
         if (isSopt && soptBoundInsufficient) r.fallbackUsed = true;
         if (d < eps) {
@@ -219,7 +227,7 @@ MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals
                 if (gAlg[0] == 5u) recursiveGeomFallback = isInternalNotFinest;
                 else soptGeomFallback = isInternalNotFinest;
             }
-            if (gAlg[0] == 13u) {
+            if (gAlg[0] == 13u || gAlg[0] == 14u) {
                 int curLod = clamp(gLodState[0].selectedLod, 0, max(gP.lodInfo.x, 1) - 1);
                 if (lodCutoffForLod(curLod) <= 0) soptGeomFallback = false;
             }
@@ -243,8 +251,10 @@ MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals
                         dfull = evalSelfOptField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
                     else if (gAlg[0] == 7u)
                         dfull = evalSymbolField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
-                    else
+                    else if (gAlg[0] == 13u)
                         dfull = evalAdaptiveField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
+                    else
+                        dfull = evalNeuralField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
                     lastErr = femp; lastCert = fcert; lastLip = flip;
                     r.fallbackUsed = true;
                 } else {
