@@ -7,6 +7,7 @@
 #include "compression/Serialization.hpp"
 #include "compression/Algorithms.hpp"
 #include "compression/Validation.hpp"
+#include "compression/NeuralEvolutionaryBuilder.hpp"
 #include "runtime/Runtime.hpp"
 #include "Interactive.hpp"
 #include <cstdio>
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <filesystem>
+#include <cstdlib>
 
 using namespace sdfc;
 
@@ -461,6 +463,27 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (!a.has("adaptive-max-depth") && a.has("max-depth")) cfg.adaptiveMaxDepth = std::min(cfg.maxOctreeDepth, 8);
     if (!a.has("adaptive-lods") && a.has("max-lods")) cfg.adaptiveLods = std::min(cfg.maxLods, kMaxLods);
     if (!a.has("adaptive-memory") && a.has("residual-memory")) cfg.adaptiveMemoryBudgetBytes = std::min<int64_t>(cfg.maxResidualMemoryBytes, 12 * 1024 * 1024);
+    // ---------------- Neural evolutionary codec ----------------
+    if (a.has("neural-model") || a.has("model")) cfg.neuralModelPath = a.has("neural-model") ? a.get("neural-model") : a.get("model");
+    if (a.has("neural-pareto") || a.has("pareto")) cfg.neuralParetoSelection = a.has("neural-pareto") ? a.get("neural-pareto") : a.get("pareto");
+    if (a.has("neural-error")) {
+        cfg.neuralErrorTarget = a.getf("neural-error", cfg.neuralErrorTarget);
+        if (!a.has("target")) cfg.refinementErrorTarget = cfg.neuralErrorTarget;
+    }
+    if (a.has("neural-max-depth")) cfg.neuralMaxDepth = a.geti("neural-max-depth", cfg.neuralMaxDepth);
+    if (a.has("neural-max-nodes")) cfg.neuralMaxNodes = a.geti("neural-max-nodes", cfg.neuralMaxNodes);
+    if (a.has("neural-max-lods") || a.has("lods")) cfg.neuralMaxLods = a.has("neural-max-lods") ? a.geti("neural-max-lods", cfg.neuralMaxLods) : a.geti("lods", cfg.neuralMaxLods);
+    if (a.has("neural-quant-bits")) cfg.neuralQuantBits = a.geti("neural-quant-bits", cfg.neuralQuantBits);
+    if (a.has("neural-dictionary")) cfg.neuralMaxDictionary = a.geti("neural-dictionary", cfg.neuralMaxDictionary);
+    if (a.has("neural-blend")) cfg.neuralBlendDelta = a.getf("neural-blend", cfg.neuralBlendDelta);
+    if (a.has("neural-param-steps")) cfg.neuralParamSteps = a.geti("neural-param-steps", cfg.neuralParamSteps);
+    if (a.has("neural-time")) cfg.neuralTimeBudgetSec = a.getf("neural-time", (float)cfg.neuralTimeBudgetSec);
+    if (a.has("no-neural-guidance")) cfg.neuralUseNeural = false;
+    if (a.has("no-neural-dictionary")) cfg.neuralEnableDictionary = false;
+    if (!a.has("neural-error")) cfg.neuralErrorTarget = cfg.refinementErrorTarget;
+    if (!a.has("neural-max-depth") && a.has("max-depth")) cfg.neuralMaxDepth = std::min(cfg.maxOctreeDepth, 8);
+    if (!a.has("neural-max-lods") && !a.has("lods") && a.has("max-lods")) cfg.neuralMaxLods = std::min(cfg.maxLods, kMaxLods);
+    if (a.has("max-primitives")) cfg.neuralMaxPrimitives = cfg.maxPrimitives;
     return cfg;
 }
 
@@ -507,6 +530,17 @@ void printCodecDetails(const CompressedAsset& asset) {
         printf("Adaptive codec usage: analytical=%d hybrid=%d recursive=%d predictive=%d block_transform=%d gpu_texture=%d lifting_wavelet=%d symbol=%d tensor_train=%d direct_fallback=%d\n",
                c.adaptiveCodecCounts[0], c.adaptiveCodecCounts[1], c.adaptiveCodecCounts[2], c.adaptiveCodecCounts[3], c.adaptiveCodecCounts[4],
                c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
+    } else if (alg.evaluatorType == 14) {
+        const auto& m = asset.meta;
+        printf("Neural evolutionary: %d nodes (%d leaves, %d subdivided), depth %d, %d instructions, %llu primitives, %llu dictionary entries, %llu dictionary refs, %d expression trees, %d residual nodes, %d LODs, %d-bit params, blend %.3f | source=%s format=%s selection=%s generation=%d population=%d candidates=%d pareto=%d errorMapMax=%.5f guidanceDelta=%.5f training=%.3fs\n",
+               c.neuralNodes, c.neuralLeaves, c.neuralSubdivided, c.neuralMaxDepth, c.neuralInstructions,
+               (unsigned long long)c.neuralPrimitives, (unsigned long long)c.neuralDictionaryEntries, (unsigned long long)c.neuralDictionaryRefs,
+               c.neuralExpressionTrees, c.neuralResidualNodes, c.maxLods, c.quantBits,
+               asset.alg.gpuWords.size() > 14 ? bitsFloat(asset.alg.gpuWords[14]) : 0.0f,
+               c.neuralModelSource == 1 ? "trainer" : "builtin", c.neuralModelFormat.c_str(), c.neuralSelection.c_str(),
+               c.neuralGenerationCount, c.neuralPopulationSize, c.neuralCandidateCount, c.neuralParetoCount,
+               c.neuralErrorMapMax, c.neuralGuidanceDelta, c.neuralTrainingTimeSec);
+        (void)m;
     }
 }
 
@@ -827,24 +861,26 @@ BoundSummary summarizeBounds(const CompressedAsset& asset) {
     BoundSummary bs;
     const auto& v = asset.validation;
     bool isAdaptive = asset.alg.evaluatorType == 13;
-    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
-    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive) {
+    bool isNeural = asset.alg.evaluatorType == 14;
+    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && asset.alg.evaluatorType != 14) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural) {
         bool isSo = asset.alg.evaluatorType == 6;
         bool isSymbol = asset.alg.evaluatorType == 7;
-        bs.kind = isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound"));
+        bs.kind = isNeural ? "hierarchical analytical neural-evolutionary bounds (empirical/certified labels)" : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
         bs.certified = true;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
             if (!n.isLeaf() || (n.flags & NodeMirrorSkip)) continue;
-            RecursiveNodeInfo ri; SelfOptNodeInfo si; SymbolNodeInfo syi; AdaptiveNodeInfo adi;
-            bool ok = isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
+            RecursiveNodeInfo ri; SelfOptNodeInfo si; SymbolNodeInfo syi; AdaptiveNodeInfo adi; NeuralNodeInfo nni;
+            bool ok = isNeural ? decodeNeuralNode(asset.alg, (int)i, nni)
+                               : (isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
                                : (isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
-                               : (isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri)));
-            uint32_t flags = isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSo ? si.flags : ri.flags));
-            float certBound = isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSo ? si.certifiedBound : ri.certifiedBound));
+                               : (isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri))));
+            uint32_t flags = isNeural ? nni.flags : (isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSo ? si.flags : ri.flags)));
+            float certBound = isNeural ? nni.certifiedBound : (isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSo ? si.certifiedBound : ri.certifiedBound)));
             float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
-            float cert = (ok && (flags & RecFlagCertifiedError)) ? certBound : emp;
-            if (ok && (flags & RecFlagCertifiedClass)) bs.classifiedLeaves++;
+            float cert = (ok && (isNeural ? ((flags & 16u) != 0u) : ((flags & RecFlagCertifiedError) != 0u))) ? certBound : emp;
+            if (ok && (isNeural ? ((flags & 32u) != 0u || (flags & 64u) != 0u) : ((flags & RecFlagCertifiedClass) != 0u))) bs.classifiedLeaves++;
             if (n.flags & NodeNearSurf) {
                 bs.nearBound = std::max(bs.nearBound, cert);
                 bs.nearEmpirical = std::max(bs.nearEmpirical, emp);
@@ -1409,7 +1445,8 @@ int cmdCompare(const Args& a) {
                 CompressionAlgorithm::NarrowBand, CompressionAlgorithm::Wavelet, CompressionAlgorithm::Recursive,
                 CompressionAlgorithm::SelfOptimizing, CompressionAlgorithm::Symbol, CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid,
                 CompressionAlgorithm::Predictive, CompressionAlgorithm::BlockTransform, CompressionAlgorithm::GpuTexture,
-                CompressionAlgorithm::LiftingWavelet, CompressionAlgorithm::TensorTrain, CompressionAlgorithm::Adaptive};
+                CompressionAlgorithm::LiftingWavelet, CompressionAlgorithm::TensorTrain, CompressionAlgorithm::Adaptive,
+                CompressionAlgorithm::NeuralEvolutionary};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -1555,6 +1592,9 @@ int cmdCompare(const Args& a) {
                 bytesPerModel += (double)r.asset.meta.selfOptModelBytes / (double)std::max<uint64_t>(1, r.asset.meta.selfOptDescriptorCount);
             } else if (r.asset.alg.evaluatorType == 7) {
                 bytesPerModel += (double)(r.asset.meta.symbolDictBytes + r.asset.meta.symbolCoeffBytes) / (double)std::max<uint64_t>(1, r.asset.meta.symbolDescriptorCount);
+            } else if (r.asset.alg.evaluatorType == 14) {
+                double totalBytes = (double)r.asset.meta.storedFieldBytes + (double)r.asset.meta.octreeBytes;
+                bytesPerModel += totalBytes / (double)std::max<uint64_t>(1, (uint64_t)r.asset.meta.neuralNodeCount);
             } else if (r.asset.meta.halfResidualsEnabled) bytesPerModel = 16.0;
             double perPixelBytes = (double)r.avgTraversalSteps * 48.0 + (double)r.avgResidualAccess * bytesPerModel;
             double frameBytes = perPixelBytes * 640.0 * 480.0;
@@ -1714,6 +1754,19 @@ int cmdCompare(const Args& a) {
                       (unsigned long long)rm.octreeBytes, (unsigned long long)rr->asset.meta.storedFieldBytes);
         }
     }
+    {
+        const auto* nn = findResult(results, "neural_evolutionary");
+        if (nn) {
+            const auto& m = nn->asset.meta;
+            md += fmt("- `neural_evolutionary` uses a hierarchical analytical expression-tree representation with shape-dictionary references and local polynomial residuals (no runtime neural inference): %llu primitives, %llu instructions, %llu dictionary entries / %llu references, %d nodes (%d leaves, %d subdivided), depth %d, %d LODs, %d-bit params, source=%s, format=%s, selection=%s, generations=%d, population=%d, candidates=%d, Pareto=%d, error-map max %.5f, neural guidance delta %.5f, training %.3fs.\n",
+                      (unsigned long long)m.neuralPrimitiveCount, (unsigned long long)m.neuralInstructionCount,
+                      (unsigned long long)m.neuralDictionaryEntries, (unsigned long long)m.neuralDictionaryRefs,
+                      m.neuralNodeCount, m.neuralLeafNodes, m.neuralSubdividedNodes, m.neuralMaxDepth, nn->asset.maxLods,
+                      m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin", m.neuralModelFormat.c_str(),
+                      m.neuralSelection.c_str(), m.neuralGenerationCount, m.neuralPopulationSize, m.neuralParetoCount,
+                      m.neuralErrorMapMax, m.neuralGuidanceDelta, m.neuralTrainingTimeSec);
+        }
+    }
     for (const char* nm : {"predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"}) {
         const auto* rc = findResult(results, nm);
         if (!rc) continue;
@@ -1838,6 +1891,50 @@ int cmdCompare(const Args& a) {
     return 0;
 }
 
+int cmdInspectNeural(const Args& a) {
+    std::string path = a.has("model") ? a.get("model") : (a.pos.empty() ? "" : a.pos[0]);
+    if (path.empty()) { LOGE("inspect-neural requires --model <model.nevs|model-dir>"); return 1; }
+    std::string resolved = resolveNeuralModelPath(path, a.get("pareto", "balanced"));
+    std::string err;
+    if (!printNeuralModelInspection(resolved, &err)) { LOGE("%s", err.c_str()); return 1; }
+    return 0;
+}
+
+static std::string shellQuote(const std::string& s) {
+    std::string q = "'";
+    for (char c : s) { if (c == '\'') q += "'\\''"; else q += c; }
+    q += "'";
+    return q;
+}
+
+int cmdTrainNeural(const Args& a) {
+    std::string input = a.get("input", "rabbit.obj");
+    std::string outDir = a.has("model") ? a.get("model") : a.get("output-dir", "models/rabbit_evolved");
+    std::string cmd = "PYTHONPATH=tools python3 -m neural_sdf_trainer train --input " + shellQuote(input) + " --output-dir " + shellQuote(outDir);
+    auto addOpt = [&](const char* flag, const std::string& val) { cmd += std::string(" --") + flag + " " + shellQuote(val); };
+    if (a.has("population")) addOpt("population", a.get("population"));
+    if (a.has("generations")) addOpt("generations", a.get("generations"));
+    if (a.has("seed")) addOpt("seed", a.get("seed"));
+    if (a.has("device")) addOpt("device", a.get("device"));
+    if (a.has("samples")) addOpt("samples", a.get("samples"));
+    if (a.has("max-depth")) addOpt("max-depth", a.get("max-depth"));
+    if (a.has("max-nodes")) addOpt("max-nodes", a.get("max-nodes"));
+    if (a.has("max-lods")) addOpt("max-lods", a.get("max-lods"));
+    if (a.has("target")) addOpt("error-target", a.get("target"));
+    if (a.has("time")) addOpt("time-limit", a.get("time"));
+    if (a.has("quant-bits")) addOpt("quant-bits", a.get("quant-bits"));
+    if (a.has("dictionary-size")) addOpt("max-dictionary", a.get("dictionary-size"));
+    if (a.has("resume")) addOpt("resume", a.get("resume"));
+    if (a.has("epochs")) addOpt("epochs", a.get("epochs"));
+    if (a.has("root-half")) addOpt("root-half", a.get("root-half"));
+    if (a.has("pareto")) addOpt("pareto-selection", a.get("pareto"));
+    if (a.has("no-neural") || a.has("no-neural-guidance")) cmd += " --no-neural";
+    if (a.has("no-pareto")) cmd += " --no-pareto";
+    LOGI("train-neural: %s", cmd.c_str());
+    int rc = std::system(cmd.c_str());
+    return rc == 0 ? 0 : 1;
+}
+
 void printUsage() {
     printf("sdfc — LOD-aware hierarchical SDF compression\n");
     printf("Usage:\n");
@@ -1867,13 +1964,16 @@ void printUsage() {
     printf("  sdfc benchmark [--input rabbit.obj] [--out docs/BENCHMARK.md]\n");
     printf("  sdfc compare [--input rabbit.obj] [--algorithms all|none,uniform16,...] [--out-assets assets/algorithms]\n");
     printf("               [--out docs/ALGORITHM_BENCHMARK.md] [--images docs/report/figures/algorithms] [--no-images]\n");
+    printf("  sdfc train-neural --input rabbit.obj --model models/rabbit_evolved [--population N] [--generations N] [--seed N] [--device auto|cpu|cuda]\n");
+    printf("  sdfc inspect-neural --model models/rabbit_evolved/model.nevs [--pareto NAME]\n");
     printf("  predictive: [--predictor auto|first|linear|gradient|second] [--block-size B] [--quant-bits Q] [--predictive-lods L] [--predictive-entropy raw|zlib]\n");
     printf("  block_transform: [--transform dct|haar|lifting] [--block-size B] [--transform-quant-bits Q] [--transform-layers L] [--transform-threshold T]\n");
     printf("  gpu_texture: [--texture-format auto|bc4_snorm|bc4_unorm] [--no-texture-fallback]\n");
     printf("  lifting_wavelet: [--wavelet cdf53|cdf97|haar_lifting] [--block-size B] [--lifting-boundary symmetric|periodic] [--lifting-levels L]\n");
     printf("  tensor_train: [--tensor-rank R] [--tensor-block-size B] [--tensor-runtime cache|direct] [--tensor-lods L] [--tensor-quant-bits Q]\n");
     printf("  adaptive: [--adaptive-codecs list] [--adaptive-error E] [--adaptive-max-depth D] [--adaptive-max-nodes N] [--adaptive-dictionary-size K] [--adaptive-time S]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive]\n");
+    printf("  neural_evolutionary: [--neural-model PATH] [--neural-pareto NAME] [--neural-error E] [--neural-max-depth D] [--neural-max-nodes N] [--neural-max-lods L] [--neural-quant-bits 16|32] [--neural-dictionary K] [--neural-blend D]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary]\n");
     printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 
@@ -1892,6 +1992,8 @@ int main(int argc, char** argv) {
         if (cmd == "view") return cmdView(a);
         if (cmd == "benchmark") return cmdBenchmark(a);
         if (cmd == "compare") return cmdCompare(a);
+        if (cmd == "inspect-neural") return cmdInspectNeural(a);
+        if (cmd == "train-neural") return cmdTrainNeural(a);
         if (cmd == "selftest") return cmdSelftest(a);
         if (cmd == "help" || cmd == "--help" || cmd == "-h") { printUsage(); return 0; }
         LOGE("Unknown command: %s", cmd.c_str());
