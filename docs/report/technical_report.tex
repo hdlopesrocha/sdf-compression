@@ -610,6 +610,143 @@ The standalone codecs implement: (i) predictive block coding with first-order, f
 The adaptive codec builds an absolute octree whose regions select among analytical, hybrid expression+quadratic, parent-predicted recursive, local predictive, sparse continuous-cosine block transform, local BC4, lifting wavelet, shared symbol dictionary, local tensor train and direct fallback candidates. Each node fits enabled candidates on a 4$^3$ lattice plus interior cell-center probes and evaluates empirical RMS/max, surface-weighted and boundary error, normal error, local Lipschitz/certified bound, disk/runtime bytes and GPU evaluation cost; a Pareto frontier and configurable weighted objective drive selection. A deterministic multi-scale symbol dictionary is trained, clustered and usage-pruned with amortized dictionary bytes; a bottom-up hierarchy DP with locked internal coarse models optimizes splits with explicit error-target refinement and node/time/memory/candidate budgets. On the bunny run the adaptive hierarchy used 6,457 regions (5,650 leaves, 807 subdivided; 109 depth-limited leaves, 0 fallbacks), 59,481 candidate evaluations, 44,751 Pareto entries, selected 1,581 hybrid, 288 recursive, 4,351 predictive and 237 BC4 texture regions (dictionary pruned to 0 entries), achieved \texttt{bounded\_dp} status, 5 LODs, surface RMS 0.001116, max 0.005866, normal 7.56$^\circ$, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. GPU runtime uses bounded iterative shared-stack traversal without shader recursion, smooth midplane octant blending and temporal activation; debug modes 36--41 visualize selected codec, candidate/Pareto counts, storage, cost, bounds and decisions.
 
 
+\section{Neural-Evolutionary Hierarchical Analytical SDF (v1.6)}
+\label{sec:neural}
+
+The v1.6 \texttt{neural\_evolutionary} codec adds an independent standalone Python trainer and a
+training-time neural proposal model while keeping the deployed runtime purely analytical. The
+trainer (NumPy CPU backend by default, optional PyTorch) builds exact triangle-BVH signed-distance
+datasets with 3-ray majority parity, trains a 16-feature coordinate MLP with SDF plus auxiliary
+normal outputs, measures neural-vs-random proposal guidance, evolves hierarchical postfix
+analytical expression trees with NSGA-II selection and primitive-template shape-dictionary
+mutations, performs adaptive octree refinement using exact BVH probes and dense zero-level
+surface constraints, and exports compact \texttt{.nevs}/JSON artifacts, Pareto solutions,
+independent LOD variants and checkpoints. The C++ compressor imports NEVS as codec~17 (FLDD
+evaluator type~14, format v1.6): a 16-word header, 12-word node descriptors, 4-word expression
+instructions over nine analytical primitives/CSG/smooth operators/dictionary references/local
+quadratic residuals, 8-word dictionary entries and a 16/32-bit parameter pool, or builds a
+deterministic hierarchical fallback from the reference grid. The GPU evaluator
+(\texttt{neural\_field.glsl}) uses bounded non-recursive expression/dictionary loops with
+shared-memory stacks, ancestor correction chains, smooth octant blending and LOD activation; no
+neural inference occurs at runtime. The editor adds neural controls, per-node/dictionary
+inspection and debug modes 42--48. Format v1.6 appends backward-compatible neural metadata and
+preserves v1.1--v1.5 compatibility.
+
+\subsection{Training run results}
+A fresh run of the committed configuration (seed 42, 5 generations, population 10, 1,400
+training and 800 independent validation samples, 45 neural epochs, max depth 5, 3,200-node
+budget, 6 LODs, target 0.003, 42,000-probe budget) completed successfully in 378.76\,s on
+the shared host; the previously committed benchmark artifact records 218.65\,s from a less
+loaded run. The rerun is deterministic: its FLDD payload is word-for-word identical (58{,}864
+words) and all model, Pareto and LOD metrics match. Neural regression loss improves from
+0.811868 to 0.204543 (74.8\% reduction); the guidance ablation
+compares neural-seeded proposals (normalized best fitness 5.8606) against
+random proposals (7.6958), giving $\Delta=1.8352$.
+The evolutionary search evaluates 50 candidates and finds 7 Pareto solutions; the best root
+expression remains at training SDF RMS 0.103074 over the five generations (two primitives, 256 B),
+after which final adaptive refinement adds 2,800 quadratic nodes using all 42,000 exact BVH probes
+and 24,000 dense surface constraints. The refined balanced model reaches training SDF RMS
+0.001258, training surface max 0.004346, independent validation SDF
+RMS 0.001673, validation surface max 0.006980
+and validation normal mean 10.31$^\circ$.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Fresh neural-evolutionary rabbit training run summary (CPU NumPy backend, seed 42).}
+\label{tab:neural-training}
+\begin{tabular}{@{}p{4.2cm}p{11.2cm}@{}}
+\toprule
+Item & Result \\
+\midrule
+Training input / seed & \texttt{rabbit.obj} (69{,}674 triangles), seed 42 \\
+Dataset & 1,400 training + 800 independent validation samples; exact triangle-BVH + 3-ray parity; domain $[-0.62,0.62]^3$ \\
+Neural proposal field & NumPy CPU MLP: 16 features, 2 tanh hidden layers (width 32), 4 outputs (SDF + normal); 45 Adam epochs \\
+Neural loss & 0.811868 $\to$ 0.204543 (improvement 0.607325, 74.8\%) \\
+Neural guidance ablation & random-best 7.6958 vs neural-best 5.8606; $\Delta=1.8352$ \\
+Evolution & 5 generations (0--4), population 10, 50 candidate evaluations, 7 Pareto solutions; best root SDF RMS 0.103074 (2 primitives, 256 B) \\
+Refinement & +2{,}800 nodes, 42{,}000/42{,}000 exact BVH probes, 24{,}000 dense surface constraints; root error-map max 0.362263 \\
+Selected artifact & 2,801 nodes (2,451 leaves, 350 subdivided), depth 5, 2,803 instructions, 2 root primitives, 0 dictionary entries, 16-bit params, 6 LODs \\
+Training SDF fit & RMS 0.001258, max 0.006483, surface RMS 0.001169, surface max 0.004346 \\
+Independent validation & SDF RMS 0.001673, surface max 0.006980, normal mean 10.31$^\circ$ \\
+Compact payload & FLDD estimate 235{,}456 B (229.9 KiB); memory estimate 481{,}944 B (470.6 KiB); 58{,}864 FLDD words \\
+Wall-clock training time & 378.76~s fresh reproduction run; committed benchmark artifact metadata 218.65~s (shared CPU load varies) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Pareto selections from the fresh rabbit run (train and independent-validation metrics; normal error is evaluated on validation samples).}
+\label{tab:neural-pareto}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Solution & Nodes & FLDD B & Train RMS & Train max & Val RMS & Val max & Val normal ($^\circ$) \\
+\midrule
+\texttt{maximum\_accuracy} & 2801 & 235456 & 0.001258 & 0.004346 & 0.001673 & 0.006980 & 10.31 \\
+\texttt{balanced} & 2801 & 235456 & 0.001258 & 0.004346 & 0.001673 & 0.006980 & 10.31 \\
+\texttt{maximum\_compression} & 1 & 416 & 0.094558 & 0.354279 & 0.095694 & 0.340914 & 46.62 \\
+\texttt{minimum\_gpu\_cost} & 2801 & 235456 & 0.001258 & 0.004346 & 0.001673 & 0.006980 & 10.31 \\
+\texttt{minimum\_memory} & 1 & 176 & 0.257999 & 0.563494 & 0.257314 & 0.560857 & 47.11 \\
+\texttt{custom\_budget} & 2801 & 235456 & 0.001258 & 0.004346 & 0.001673 & 0.006980 & 10.31 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Trainer per-LOD validation on 800 independent exact-SDF samples (selected balanced model).}
+\label{tab:neural-lod-trainer}
+\begin{tabular}{@{}crrrrr@{}}
+\toprule
+LOD & Cutoff & SDF RMS & SDF max & Surface RMS & Surface max \\
+\midrule
+0 & 0 & 0.100405 & 0.319774 & 0.099408 & 0.290618 \\
+1 & 1 & 0.060246 & 0.319774 & 0.057205 & 0.274158 \\
+2 & 2 & 0.017734 & 0.147736 & 0.013306 & 0.058306 \\
+3 & 3 & 0.007795 & 0.052440 & 0.007126 & 0.032362 \\
+4 & 4 & 0.002712 & 0.023211 & 0.002615 & 0.012490 \\
+5 & 5 & 0.001673 & 0.010018 & 0.001533 & 0.006980 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Independent C++/GPU validation on the committed asset (128$^3$ reference grid, 12,000 surface
+samples) reports volume SDF RMS 0.002938, surface mean/RMS/max
+0.000792/0.001121/0.009030 (limit 0.025), normal mean $9.45^\circ$ (limit $35^\circ$),
+gradient deviation 0.088, IoU 0.9910 and thin recall 0.992. Topology components count 2/1 while
+IoU remains above 0.99; measured geometry/normal thresholds are SATISFIED. The selected model uses
+471.6 KB core (229.9 KB FLDD + 240.7 KB octree/bounds; 17.37$\times$ vs the $128^3$ FP32 grid) and
+853.0 KB on disk including validation samples. Conservative leaf bounds are empirical/loose
+(near 0.0508 / far 0.0594 vs target 0.004), so the conservative refinement target is NOT met;
+LOD4--5 transition blending is unsafe and falls back to discrete switching. Finest/auto GPU ray
+time is 543.71/313.20 ms (average auto LOD 4.28) because empirical bounds trigger near-hit
+fallback. Trainer unit tests (9 tests) and C++ integration/negative tests cover FLDD type 14,
+16/32-bit pools, GPU/Python agreement across LODs, malformed payload rejection, debug modes
+42--48, \texttt{train-neural}/\texttt{inspect-neural} and comparison metadata. Full details
+are in \texttt{docs/neural\_evolutionary\_sdf.pdf}.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Independent C++/GPU per-LOD validation of the committed neural-evolutionary rabbit artifact (12,000 surface samples).}
+\label{tab:neural-lod-gpu}
+\begin{tabular}{@{}crrrr@{}}
+\toprule
+LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
+\midrule
+0 & 0.103794 & 0.345392 & 58.41 & 0.3232 \\
+1 & 0.061179 & 0.345392 & 56.04 & 0.4311 \\
+2 & 0.010099 & 0.122124 & 34.37 & 0.8181 \\
+3 & 0.004349 & 0.071458 & 18.24 & 0.9546 \\
+4 & 0.001863 & 0.035653 & 11.40 & 0.9892 \\
+5 & 0.001121 & 0.009030 & 9.45 & 0.9910 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \appendix
 \section{Asset Format Summary}
 The \texttt{.sdfc} binary format v1.6 (backward compatible with v1.1--v1.5) contains a 20-byte header (\texttt{SDFC}, version, flags, CRC32, section count) and length-prefixed sections \texttt{INFO}, \texttt{EXPR}, \texttt{OCTREE}, \texttt{BOUNDS}, \texttt{META}, \texttt{VALID}, optional \texttt{REFSURF}, \texttt{REFGRID}, \texttt{FLDD}, and optional \texttt{CDEC} codec-metadata section, terminated by \texttt{END!}. Algorithm \texttt{FLDD} payloads start with a 16-word header specifying evaluator type (1 FP32 grid, 2 FP16 grid, 3 narrow-band, 4 wavelet, 5 recursive parent-predicted model tree, 6 self-optimizing model-discovery tree, 7 symbol-dictionary tree, 8 predictive, 9 block transform, 10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec), resolution/parameters, domain bounds, and algorithm fields; recursive assets store 8-word descriptors per octree node followed by packed quantized coefficients in the shared word pool and append recursive statistics to \texttt{META} (v1.2, optional for v1.1 backward compatibility). Dense payloads store raw FP32 words or packed FP16 pairs. Narrow-band payloads store a brick lookup table, a sign bitmap, 365-word FP16 brick blocks ($9^3$ corner values sharing boundary samples), and a trailing $32^3$ FP16 far-field proxy (header word 12 = proxy resolution, word 15 = proxy word offset). Wavelet payloads store a level table at words 16--47 (bitset offset, prefix offset, coefficient byte offset, quantization scale), and packed int8 coefficients. \texttt{Deflate16} stores the 16-word header plus a zlib-compressed packed-FP16 blob and inflates it at load.
@@ -662,47 +799,5 @@ All source code, shaders, tests, generated assets, benchmark JSON/Markdown, figu
 
 \bibliographystyle{plainnat}
 \bibliography{references}
-
-\section{Neural-evolutionary hierarchical analytical SDF (v1.6)}
-\label{sec:neural}
-
-The v1.6 \texttt{neural\_evolutionary} codec adds an independent standalone trainer and a
-training-time neural proposal model while keeping the runtime purely analytical. A Python
-trainer (NumPy by default, optional PyTorch; exact triangle-BVH closest-point and 3-ray parity
-SDF queries, deterministic multi-strategy datasets, coordinate MLP with SDF plus auxiliary normal
-head and surface projection, neural-vs-random guidance ablation, NSGA-II multi-objective
-evolution, primitive-template dictionary mutations, subtree crossover, adaptive octree refinement
-with exact BVH probe designs and dense triangle-surface zero-level constraints, Pareto and
-independent LOD exports, checkpoints and a stdlib visualization dashboard) exports compact
-\texttt{.nevs} binaries and JSON. The C++ application imports NEVS as codec ID 16, FLDD evaluator
-type 14 (16-word header, 12-word node descriptors, 4-word postfix expression instructions over
-nine analytical primitives, CSG/smooth operators, dictionary references and ten-coefficient local
-quadratic residuals, 8-word dictionary entries and a 16/32-bit parameter pool), or builds a
-deterministic hierarchical fallback from the reference grid. The GPU evaluator
-(\texttt{neural\_field.glsl}) executes bounded non-recursive expression/dictionary loops with
-shared-memory stacks, ancestor correction chains, smooth octant blending and LOD activation; no
-neural inference occurs at runtime. Format v1.6 appends backwards-compatible neural metadata and
-keeps v1.1--v1.5 assets loadable. The editor adds a neural controls panel, per-node/expression/
-dictionary inspector and debug modes 42--48.
-
-Measured on the Stanford bunny (committed \texttt{models/rabbit\_evolved/}; 5 generations,
-population 10, 50 candidates, 7 Pareto solutions, 1,400/800 samples, 45 epochs, target 0.003,
-42,000 probes, 218.6\,s CPU training, neural guidance $\Delta=1.835$): 2,801 nodes (2,451 leaves,
-350 subdivided), depth 5, 6 LODs, 2,803 instructions (2 root primitives plus 2,800 quadratic
-residuals), 16-bit parameters, 471.6\,KB core (229.9\,KB FLDD + 240.7\,KB octree/bounds),
-17.37$\times$ compression vs the $128^3$ FP32 grid. Independent C++/GPU validation (12,000
-surface samples) reports volume SDF RMS 0.002938, surface mean/RMS/max 0.000792/0.001121/0.009030
-(threshold 0.025), normal mean $9.45^\circ$ (threshold $35^\circ$), gradient deviation 0.088,
-IoU 0.9910, thin recall 0.992, measured geometry/normal thresholds SATISFIED; topology components
-count 2/1 while IoU remains above 0.99. Per-LOD surface RMS decreases
-0.1038 $\to$ 0.0612 $\to$ 0.0101 $\to$ 0.00435 $\to$ 0.00186 $\to$ 0.00112. Conservative leaf
-bounds are labelled empirical/loose (near 0.0508 / far 0.0594 vs target 0.004), so the
-conservative refinement target is explicitly NOT met; LOD4--5 transition blending is marked
-unsafe and falls back to discrete LOD switching. Finest/auto GPU ray time is 543.71/313.20\,ms
-(average auto LOD 4.28) because empirical bounds trigger near-hit fallback. Trainer unit tests
-(9 tests) and C++ integration/negative tests cover the trainer, FLDD validation, GPU/Python
-agreement across LODs, 16/32-bit quantization, malformed payload rejection, debug modes 42--48,
-\texttt{train-neural}/\texttt{inspect-neural} and comparison metadata. Full details are in
-\texttt{docs/neural\_evolutionary\_sdf.pdf}.
 
 \end{document}
