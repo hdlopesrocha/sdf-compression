@@ -8,11 +8,12 @@ analytical FLDD type-14/NEVS artifacts evaluated without Python or neural infere
 
 - Single consolidated report (all reports merged, with complete all-algorithm and all-LOD gallery):
   [`docs/report/technical_report.pdf`](report/technical_report.pdf)
-- Design/final engineering report: [`docs/neural_evolution_advanced_optimization.pdf`](neural_evolution_advanced_optimization.pdf)
+- Design/final engineering report (merged): [`docs/report/technical_report.pdf`](report/technical_report.pdf)
   (source: [`docs/neural_evolution_advanced_optimization.tex`](neural_evolution_advanced_optimization.tex))
 - Comparative benchmark: [`docs/neural_evolution_advanced_benchmark.md`](neural_evolution_advanced_benchmark.md)
   and JSON: [`docs/neural_evolution_advanced_benchmark.json`](neural_evolution_advanced_benchmark.json)
-- Original neural-evolutionary report: [`docs/neural_evolutionary_sdf.pdf`](neural_evolutionary_sdf.pdf)
+- Original neural-evolutionary report (merged): [`docs/report/technical_report.pdf`](report/technical_report.pdf)
+  (source: [`docs/neural_evolutionary_sdf.tex`](neural_evolutionary_sdf.tex))
 
 ## Architecture
 

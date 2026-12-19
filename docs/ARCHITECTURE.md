@@ -183,7 +183,7 @@ stdlib-only dashboard with extended controls and panels for optimizer progress, 
 bandit statistics, archives/coverage, multi-fidelity statistics and geometry/topology/LOD
 diagnostics. `tests/test_trainer.py`, `tests/test_ehsc.py` and `tests/test_advanced.py` cover
 legacy, EHSC and advanced components end to end. See `docs/ADVANCED_OPTIMIZATION.md` and
-`docs/neural_evolution_advanced_optimization.pdf`.
+the consolidated `docs/report/technical_report.pdf`.
 
 ## Analytical representation (`Expression`)
 

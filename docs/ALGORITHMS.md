@@ -105,7 +105,7 @@ Honest notes:
 ## Investigation findings: recursive parent-predicted compression (new algorithm)
 
 The recursive algorithm (`--algorithm recursive`, aliases `parent_predicted`/`parent-predicted`) was
-specified in the Phase-A design report (`docs/report/recursive_design_report.pdf`) before
+specified in the recursive design report merged into `docs/report/technical_report.pdf` before
 implementation. Each region stores the simplest compact local correction relative to the inherited
 parent field, $S_{child}=S_{parent}+R_{child}$: candidates are constant (1 coefficient), linear (4),
 quadratic (10), windowed tensor-cosine spectral (adaptive mode mask, up to the spectral budget,
@@ -512,8 +512,7 @@ configured geometric, normal and topology guards.
 
 Usage: `PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc ...` (or `ehsc`) and
 `./build/sdfc train-ehsc ...`; see `docs/EHSC.md` for options and outputs. The design report is
-`docs/evolved_hierarchical_sdf_compression.pdf` and measured comparisons are in
-`docs/ehsc_benchmark.pdf`.
+the consolidated `docs/report/technical_report.pdf` (EHSC design and benchmark sections).
 
 ## Multi-codec codecs and adaptive region selection (v1.5)
 

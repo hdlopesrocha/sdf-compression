@@ -15,8 +15,8 @@ into one document is provided in
 [`scripts/generate_report_gallery.py`](scripts/generate_report_gallery.py)). The merged report
 includes the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparative benchmark,
 EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
-Multi-codec v1.5 and Photosphere \& Material Lab reports. Individual specialist PDFs remain in
-`docs/` for source reference; see also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md) and
+Multi-codec v1.5 and Photosphere \& Material Lab reports. Specialist report LaTeX sources remain in `docs/` and build into the consolidated report via
+`scripts/build_consolidated_report.sh`; see also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md) and
 the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
@@ -402,7 +402,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
   reflection-step sliders and live secondary-ray/TIR counters.
 * **Tests and measurements:** `make test` reports **211 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **43 passed** (9 legacy + 11 EHSC + 23 advanced optimization tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
-  and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
+  all included in the single consolidated [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.
 
 ## Runtime evaluator
