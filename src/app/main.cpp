@@ -1796,7 +1796,7 @@ int cmdCompare(const Args& a) {
                       c.formatFallbackUsed ? 1 : 0, c.rleBlocks, c.sparseBlocks);
         }
     }
-    if (!referenceGrid.empty()) md += "- Visual renders and reference-vs-compressed difference maps for each algorithm are in `" + imagesDir + "` (`<name>_render.png`, `<name>_diff.png`, and `<name>_lodmap.png` for multi-LOD representations).\n";
+    if (!referenceGrid.empty()) md += "- Visual renders and reference-vs-compressed difference maps for each algorithm are in `" + imagesDir + "` (`<name>_render.png`, `<name>_diff.png`, and `<name>_lodmap.png` for multi-LOD representations). Manual per-LOD renders for every exported level of every algorithm (52 images across all 17 assets) are in `docs/report/figures/lod` (`<name>_lod<level>.png`).\n";
     md += "\n";
 
     if (!writeTextFile(outReport, md)) { LOGE("compare: failed to write report %s", outReport.c_str()); }

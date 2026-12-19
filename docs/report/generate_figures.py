@@ -178,20 +178,78 @@ axes[1].legend(frameon=False, fontsize=6.3, ncol=2)
 plt.tight_layout()
 save(fig, "lod_progression.png")
 
-# ---------------------------------------------------------------- 5. LOD visual montage
-fig, axes = plt.subplots(3, 5, figsize=(13.5, 8.8))
-for r, alg in enumerate(["hybrid", "recursive", "wavelet"]):
-    for l in range(5):
-        ax = axes[r][l]
-        img = Image.open(os.path.join(FIG, "lod", f"{alg}_lod{l}.png")).convert("RGB")
-        ax.imshow(img); ax.axis("off")
-        if r == 0:
-            ax.set_title(f"LOD {l}", fontsize=10, pad=2)
-        if l == 0:
-            ax.text(-0.04, 0.5, PRETTY[alg], transform=ax.transAxes, rotation=90,
-                    va="center", ha="right", fontsize=10, weight="bold")
-plt.tight_layout(pad=0.35)
+# ---------------------------------------------------------------- 5. LOD visual montages
+def lod_image(alg, level):
+    return Image.open(os.path.join(FIG, "lod", f"{alg}_lod{level}.png")).convert("RGB")
+
+# Complete manual-LOD gallery for every multi-LOD codec (one tile per exported level),
+# including the 2-, 3- and 6-LOD codecs as well as the five-LOD hierarchy codecs.
+MULTI_LOD = [n for n in ORDER if len(ALGS[n].get("perLod", [])) > 1]
+MAX_LODS = max(len(ALGS[n]["perLod"]) for n in MULTI_LOD)
+FIG_W = 11.4
+MARGIN_L, MARGIN_R, MARGIN_B = 0.10, 0.10, 0.08
+LABEL_W = 1.95
+COL_GAP = 0.055
+IMG_W = (FIG_W - MARGIN_L - MARGIN_R - LABEL_W - COL_GAP * MAX_LODS) / MAX_LODS
+IMG_H = IMG_W * 0.75
+ROW_GAP = 0.07
+HEADER_H = 0.34
+FIG_H = HEADER_H + len(MULTI_LOD) * (IMG_H + ROW_GAP) - ROW_GAP + MARGIN_B
+fig = plt.figure(figsize=(FIG_W, FIG_H), facecolor="white")
+x0 = MARGIN_L + LABEL_W
+head_y = 1 - (HEADER_H * 0.55) / FIG_H
+fig.text(MARGIN_L / FIG_W, head_y, "Algorithm", fontsize=10.5, weight="bold",
+         va="center", ha="left", color="#223344")
+for c in range(MAX_LODS):
+    cx = x0 + c * (IMG_W + COL_GAP) + IMG_W / 2
+    fig.text(cx / FIG_W, head_y, f"LOD {c}", fontsize=10.5, weight="bold",
+             va="center", ha="center", color="#223344")
+for r, alg in enumerate(MULTI_LOD):
+    per = ALGS[alg]["perLod"]
+    top_in = HEADER_H + r * (IMG_H + ROW_GAP)
+    bottom = 1 - (top_in + IMG_H) / FIG_H
+    axlab = fig.add_axes([MARGIN_L / FIG_W, bottom, LABEL_W / FIG_W, IMG_H / FIG_H])
+    axlab.axis("off")
+    axlab.text(0.0, 0.61, PRETTY[alg], transform=axlab.transAxes, va="center", ha="left",
+               fontsize=10.2, weight="bold", color="#111111")
+    axlab.text(0.0, 0.30,
+               f"{len(per)} LODs · finest RMS {per[-1]['surfaceRms']:.5f}",
+               transform=axlab.transAxes, va="center", ha="left",
+               fontsize=7.4, color="#555555")
+    for l in range(len(per)):
+        x_in = x0 + l * (IMG_W + COL_GAP)
+        ax = fig.add_axes([x_in / FIG_W, bottom, IMG_W / FIG_W, IMG_H / FIG_H])
+        ax.imshow(lod_image(alg, l))
+        ax.axis("off")
 save(fig, "lod_montage.png")
+
+# Single-LOD codecs still have a manual-LOD image (LOD 0); show them in a compact 2x3 grid.
+SINGLE_LOD = [n for n in ORDER if len(ALGS[n].get("perLod", [])) == 1]
+S_COLS = 3
+S_ROWS = (len(SINGLE_LOD) + S_COLS - 1) // S_COLS
+S_FIG_W = 9.4
+S_MARGIN_L, S_MARGIN_R, S_MARGIN_T, S_MARGIN_B = 0.10, 0.10, 0.10, 0.08
+S_COL_GAP, S_ROW_GAP, S_TITLE_H = 0.10, 0.16, 0.50
+S_IMG_W = (S_FIG_W - S_MARGIN_L - S_MARGIN_R - S_COL_GAP * (S_COLS - 1)) / S_COLS
+S_IMG_H = S_IMG_W * 0.75
+S_FIG_H = S_MARGIN_T + S_MARGIN_B + S_ROWS * (S_TITLE_H + S_IMG_H) + S_ROW_GAP * (S_ROWS - 1)
+fig = plt.figure(figsize=(S_FIG_W, S_FIG_H), facecolor="white")
+for i, alg in enumerate(SINGLE_LOD):
+    r, c = divmod(i, S_COLS)
+    per = ALGS[alg]["perLod"]
+    x_in = S_MARGIN_L + c * (S_IMG_W + S_COL_GAP)
+    top_in = S_MARGIN_T + r * (S_TITLE_H + S_IMG_H + S_ROW_GAP)
+    cx = (x_in + S_IMG_W / 2) / S_FIG_W
+    fig.text(cx, 1 - (top_in + 0.13) / S_FIG_H, PRETTY[alg],
+             fontsize=10.5, weight="bold", va="center", ha="center", color="#111111")
+    fig.text(cx, 1 - (top_in + 0.33) / S_FIG_H,
+             f"single LOD 0 · {per[0]['surfaceRms']:.5f} surface RMS",
+             fontsize=8.0, va="center", ha="center", color="#555555")
+    bottom = 1 - (top_in + S_TITLE_H + S_IMG_H) / S_FIG_H
+    ax = fig.add_axes([x_in / S_FIG_W, bottom, S_IMG_W / S_FIG_W, S_IMG_H / S_FIG_H])
+    ax.imshow(lod_image(alg, 0))
+    ax.axis("off")
+save(fig, "lod_single_montage.png")
 
 # ---------------------------------------------------------------- 5b. v1.5 + all LOD maps
 V15 = ["predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]

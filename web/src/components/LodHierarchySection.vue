@@ -22,14 +22,28 @@ const activeMeta = computed(
 )
 
 const perLod = computed(() => byName.value[activeAlgId.value]?.perLod ?? [])
-const current = computed(() => perLod.value[lod.value] ?? perLod.value[perLod.value.length - 1])
+const displayLod = computed(() => Math.min(lod.value, Math.max(0, perLod.value.length - 1)))
+const current = computed(() => perLod.value[displayLod.value] ?? perLod.value[perLod.value.length - 1])
 const lod0Rms = computed(() => perLod.value[0]?.surfaceRms || 1)
+const singleLod = computed(() => perLod.value.length <= 1)
 const hybridLevel = computed(() =>
-  activeAlgId.value === 'hybrid' ? activeMeta.value.levels?.[lod.value] : null
+  activeAlgId.value === 'hybrid' ? activeMeta.value.levels?.[displayLod.value] : null
 )
 
-function selectAlg(id) {
+function selectAlg(id, targetLod = null) {
   activeAlgId.value = id
+  const entries = byName.value[id]?.perLod ?? []
+  const maxLod = Math.max(0, entries.length - 1)
+  const desired = targetLod === null ? lod.value : targetLod
+  lod.value = Math.max(0, Math.min(maxLod, desired))
+}
+
+function selectLod(index) {
+  lod.value = Math.max(0, Math.min(Math.max(0, perLod.value.length - 1), index))
+}
+
+function perLodFor(id) {
+  return byName.value[id]?.perLod ?? []
 }
 
 function barWidth(entry) {
@@ -86,52 +100,54 @@ const features = [
                 class="chip"
                 :class="{ 'is-active': activeAlgId === a.id }"
                 :aria-pressed="activeAlgId === a.id ? 'true' : 'false'"
+                :title="a.label"
                 @click="selectAlg(a.id)"
               >
-                {{ a.label }}
+                {{ a.short || a.label }}
               </button>
             </div>
-            <span class="mono lod-badge">LOD {{ lod }} / {{ perLod.length - 1 }}</span>
+            <span class="mono lod-badge">LOD {{ displayLod }} / {{ perLod.length - 1 }}</span>
           </div>
 
           <div class="lod-image-wrap">
             <img
-              :src="asset(`media/lod/${activeAlgId}_lod${lod}.webp`)"
-              :alt="`${activeMeta.label} SDF rendered at LOD ${lod}`"
+              :src="asset(`media/lod/${activeAlgId}_lod${displayLod}.webp`)"
+              :alt="`${activeMeta.label} SDF rendered at LOD ${displayLod}`"
               width="640"
               height="480"
               class="lod-image"
               loading="lazy"
               decoding="async"
             />
-            <span class="mono image-tag">{{ activeAlgId }} · LOD {{ lod }}</span>
+            <span class="mono image-tag">{{ activeAlgId }} · LOD {{ displayLod }}</span>
           </div>
 
           <div class="lod-controls">
             <button
               class="step-btn mono"
               type="button"
-              :disabled="lod === 0"
+              :disabled="displayLod === 0"
               aria-label="Previous LOD"
-              @click="lod = Math.max(0, lod - 1)"
+              @click="selectLod(displayLod - 1)"
             >−</button>
             <div class="lod-slider-wrap">
               <input
-                v-model.number="lod"
+                :value="displayLod"
                 class="lod-slider"
                 type="range"
                 min="0"
                 :max="perLod.length - 1"
                 step="1"
                 aria-label="Select LOD level"
+                @input="selectLod(Number($event.target.value))"
               />
               <div class="lod-ticks mono">
                 <button
                   v-for="(p, i) in perLod"
                   :key="p.lod"
                   type="button"
-                  :class="{ active: lod === i }"
-                  @click="lod = i"
+                  :class="{ active: displayLod === i }"
+                  @click="selectLod(i)"
                 >
                   L{{ i }}
                 </button>
@@ -140,10 +156,32 @@ const features = [
             <button
               class="step-btn mono"
               type="button"
-              :disabled="lod === perLod.length - 1"
+              :disabled="displayLod === perLod.length - 1"
               aria-label="Next LOD"
-              @click="lod = Math.min(perLod.length - 1, lod + 1)"
+              @click="selectLod(displayLod + 1)"
             >+</button>
+          </div>
+
+          <div class="lod-thumbs" aria-label="All exported LOD images for the active algorithm">
+            <button
+              v-for="(p, i) in perLod"
+              :key="`thumb-${p.lod}`"
+              type="button"
+              class="lod-thumb"
+              :class="{ active: displayLod === i }"
+              :title="`${activeMeta.label} — LOD ${i}`"
+              @click="selectLod(i)"
+            >
+              <img
+                :src="asset(`media/lod/${activeAlgId}_lod${i}.webp`)"
+                :alt="`${activeMeta.label} LOD ${i} thumbnail`"
+                width="160"
+                height="120"
+                loading="lazy"
+                decoding="async"
+              />
+              <span class="mono">L{{ i }}</span>
+            </button>
           </div>
 
           <div class="lod-bars" aria-label="Surface RMS by LOD">
@@ -152,8 +190,8 @@ const features = [
               :key="p.lod"
               type="button"
               class="lod-bar-row"
-              :class="{ active: lod === i }"
-              @click="lod = i"
+              :class="{ active: displayLod === i }"
+              @click="selectLod(i)"
             >
               <span class="mono bar-label">L{{ i }}</span>
               <span class="bar-track"><span class="bar-fill" :style="{ width: barWidth(p) }"></span></span>
@@ -196,6 +234,10 @@ const features = [
               This LOD activates octree residuals at depth {{ hybridLevel.depth }} of the balanced
               bunny asset.
             </template>
+            <template v-if="singleLod">
+              This representation exports a single LOD (LOD 0); its finest field is evaluated at all
+              distances.
+            </template>
           </p>
         </div>
 
@@ -231,11 +273,56 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>Five LODs, monotone refinement.</strong> On the balanced Stanford bunny the hybrid
-          surface RMS drops from <span class="mono">0.0287</span> at LOD 0 (analytical only) to
-          <span class="mono">0.0015</span> at LOD 4 across 60,631 residuals — and transition-blend
-          validation confirms the LOD 3↔4 cross-fade is safe.
+          <strong>17 assets · 52 exported LOD images.</strong> Every representation in the benchmark
+          is rendered at every LOD it exports: six single-LOD codecs show LOD 0, while the other
+          eleven expose 2–6 independently validated levels (for hybrid, surface RMS drops from
+          <span class="mono">0.0287</span> at LOD 0 to <span class="mono">0.0015</span> at LOD 4
+          across 60,631 residuals, with safe LOD 3↔4 transition blending).
         </p>
+      </div>
+
+      <div class="lod-gallery panel" v-reveal>
+        <div class="lod-gallery-head">
+          <div>
+            <span class="tag mono">All algorithms · all LODs</span>
+            <h3>Every LOD image in one contact sheet</h3>
+          </div>
+          <span class="mono gallery-count">52 images · click any tile to inspect</span>
+        </div>
+        <div class="lod-gallery-grid">
+          <div
+            v-for="a in LOD_ALGORITHMS"
+            :key="`gallery-${a.id}`"
+            class="lod-gallery-row"
+            :class="{ active: activeAlgId === a.id }"
+          >
+            <button type="button" class="gallery-label" @click="selectAlg(a.id)">
+              <strong>{{ a.short || a.label }}</strong>
+              <span class="mono">{{ perLodFor(a.id).length }} LOD{{ perLodFor(a.id).length === 1 ? '' : 's' }}</span>
+            </button>
+            <div class="gallery-strip">
+              <button
+                v-for="(p, i) in perLodFor(a.id)"
+                :key="`${a.id}-${i}`"
+                type="button"
+                class="gallery-tile"
+                :class="{ current: activeAlgId === a.id && displayLod === i }"
+                :title="`${a.label} — LOD ${i} · surface RMS ${fixed(p.surfaceRms, 5)}`"
+                @click="selectAlg(a.id, i)"
+              >
+                <img
+                  :src="asset(`media/lod/${a.id}_lod${i}.webp`)"
+                  :alt="`${a.label} rendered at LOD ${i}`"
+                  width="640"
+                  height="480"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="mono">L{{ i }} · {{ fixed(p.surfaceRms, 4) }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -530,6 +617,162 @@ const features = [
   font-size: 0.92em;
 }
 
+.lod-thumbs {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.lod-thumb {
+  position: relative;
+  width: 86px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  background: #03060d;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.lod-thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.lod-thumb span {
+  display: block;
+  padding: 3px 5px;
+  font-size: 9.5px;
+  text-align: center;
+}
+
+.lod-thumb.active {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px rgba(69, 240, 208, 0.3);
+  color: var(--cyan);
+}
+
+.lod-gallery {
+  margin-top: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lod-gallery-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lod-gallery-head h3 {
+  margin: 6px 0 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.gallery-count {
+  font-size: 10.5px;
+  color: var(--faint);
+}
+
+.lod-gallery-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.lod-gallery-row {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(5, 9, 18, 0.4);
+}
+
+.lod-gallery-row.active {
+  border-color: rgba(69, 240, 208, 0.26);
+  background: rgba(69, 240, 208, 0.045);
+}
+
+.gallery-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  padding: 4px 5px;
+}
+
+.gallery-label strong {
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.gallery-label span {
+  font-size: 9.5px;
+  color: var(--faint);
+}
+
+.gallery-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gallery-tile {
+  width: 116px;
+  padding: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  background: #03060d;
+  cursor: pointer;
+  color: var(--muted);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.gallery-tile:hover {
+  border-color: var(--cyan);
+  transform: translateY(-1px);
+}
+
+.gallery-tile.current {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px rgba(69, 240, 208, 0.35);
+  color: var(--cyan);
+}
+
+.gallery-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.gallery-tile span {
+  display: block;
+  padding: 3px 5px;
+  font-size: 8.5px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 1020px) {
   .lod-layout {
     grid-template-columns: 1fr;
@@ -549,6 +792,12 @@ const features = [
   }
   .lod-side {
     grid-template-columns: 1fr;
+  }
+  .lod-gallery-row {
+    grid-template-columns: 1fr;
+  }
+  .gallery-tile {
+    width: 102px;
   }
 }
 </style>

@@ -197,38 +197,59 @@ export const LOD_MAP_ALGORITHMS = new Set([
   'neural_evolutionary',
 ])
 
-export const LOD_ALGORITHMS = [
-  {
-    id: 'hybrid',
-    label: 'Hybrid',
-    subtitle: 'Analytical CSG + adaptive octree residuals',
-    detail:
-      'LOD 0 is purely analytical (10 primitives, 19 expression ops). Each higher LOD activates residual octree depths ≤ 3, 4, 5 and 6; at LOD 4 the 60,631 sparse shared-vertex residuals refine the bunny to a 0.0015 surface RMS.',
-    levels: [
-      { depth: '—', memoryKB: 1.7, residuals: 0, rayMs: 2.79 },
-      { depth: '≤ 3', memoryKB: 49.0, residuals: 576, rayMs: 2.92 },
-      { depth: '≤ 4', memoryKB: 280.6, residuals: 3400, rayMs: 2.54 },
-      { depth: '≤ 5', memoryKB: 1257.1, residuals: 15303, rayMs: 2.31 },
-      { depth: '≤ 6', memoryKB: 4975.8, residuals: 60631, rayMs: 2.86 },
-    ],
-  },
-  {
-    id: 'recursive',
-    label: 'Recursive',
-    subtitle: 'Parent-predicted quantized local models',
-    detail:
-      '29,161 octree nodes store compact quantized corrections relative to the inherited parent field. Smooth octant blending keeps depth and LOD transitions continuous; Lipschitz+covering certified bounds are stored separately from empirical error.',
-    levels: null,
-  },
-  {
-    id: 'wavelet',
-    label: 'Wavelet',
-    subtitle: 'Sparse dilated 3D Haar/WHT coefficients',
-    detail:
-      'Per-level int8 details with 26-neighbour dilation and presence bitsets. LOD cutoffs progressively enable the sparse wavelet levels; LOD 4 reaches the finest compressed surface.',
-    levels: null,
-  },
-]
+const LOD_SHORT = {
+  none: 'None',
+  uniform16: 'Uniform16',
+  deflate16: 'Deflate16',
+  narrowband: 'Narrow-band',
+  wavelet: 'Wavelet',
+  recursive: 'Recursive',
+  self_optimizing: 'Self-opt.',
+  symbol: 'Symbol',
+  analytical: 'Analytical',
+  hybrid: 'Hybrid',
+  predictive: 'Predictive',
+  block_transform: 'Block transform',
+  gpu_texture: 'BC4 texture',
+  lifting_wavelet: 'Lifting wavelet',
+  tensor_train: 'Tensor train',
+  adaptive: 'Adaptive',
+  neural_evolutionary: 'Neural evol.',
+}
+
+const LOD_DETAILS = {
+  hybrid: 'LOD 0 is purely analytical (10 primitives, 19 expression ops). Each higher LOD activates residual octree depths ≤ 3, 4, 5 and 6; at LOD 4 the 60,631 sparse shared-vertex residuals refine the bunny to a 0.0015 surface RMS.',
+  recursive: '29,161 octree nodes store compact quantized corrections relative to the inherited parent field. Smooth octant blending keeps depth and LOD transitions continuous; Lipschitz+covering certified bounds are stored separately from empirical error.',
+  wavelet: 'Per-level int8 details with 26-neighbour dilation and presence bitsets. LOD cutoffs progressively enable the sparse wavelet levels; LOD 4 reaches the finest compressed surface.',
+  self_optimizing: 'Per-region model choices are stored per octree depth; LOD cutoffs activate depths ≤ 3, 4, 5 and 6, replacing coarse ancestors with finer polynomial, spectral, wavelet and primitive cells.',
+  symbol: 'The dictionary-patched octree exposes five progressive levels. On the balanced bunny asset LODs 3 and 4 export identical finest-field metrics (surface RMS 0.001540).',
+  predictive: 'Two progressive residual layers: LOD 0 reconstructs the coarse cached field (surface RMS 0.000681) and LOD 1 adds refinement to reach dense-grid accuracy (0.000300).',
+  block_transform: 'Three progressive coefficient layers: LOD 0 is the coarsest sparse transform layer (surface RMS 0.001764) and LODs 1–2 refine toward 0.000526.',
+  lifting_wavelet: 'Three progressive lifting layers: LOD 0 carries the coarsest sparse coefficients (surface RMS 0.003090), refining through LOD 1 to 0.000670 at LOD 2.',
+  tensor_train: 'Two rank-refinement levels: LOD 0 uses lower-rank TT cores (surface RMS 0.004590) and LOD 1 raises rank to reach 0.000430.',
+  adaptive: 'Mixed-codec octree with backward-filled depth cutoffs {0, 3, 4, 5, 6}; deeper regions replace coarse ancestors and switch among analytical, hybrid, recursive, predictive and BC4 models.',
+  neural_evolutionary: 'Six progressive depth cutoffs build from the evolved root expression (LOD 0, surface RMS 0.104) through deeper local quadratic residual models to LOD 5 (surface RMS 0.001121).',
+}
+
+export const LOD_ALGORITHMS = ALGORITHM_ORDER.map((id) => {
+  const meta = ALGORITHM_META[id]
+  return {
+    id,
+    label: meta.label,
+    short: LOD_SHORT[id] ?? meta.label,
+    subtitle: meta.tagline,
+    detail: LOD_DETAILS[id] ?? meta.description,
+    levels: id === 'hybrid'
+      ? [
+          { depth: '—', memoryKB: 1.7, residuals: 0, rayMs: 2.79 },
+          { depth: '≤ 3', memoryKB: 49.0, residuals: 576, rayMs: 2.92 },
+          { depth: '≤ 4', memoryKB: 280.6, residuals: 3400, rayMs: 2.54 },
+          { depth: '≤ 5', memoryKB: 1257.1, residuals: 15303, rayMs: 2.31 },
+          { depth: '≤ 6', memoryKB: 4975.8, residuals: 60631, rayMs: 2.86 },
+        ]
+      : null,
+  }
+})
 
 // Hybrid per-LOD payload/memory numbers reported in docs/BENCHMARK.md.
 export const OPERATION_CONFIGS = [

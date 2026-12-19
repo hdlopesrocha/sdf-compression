@@ -11,7 +11,7 @@ branch.
 ## What's on the site
 
 - **Hero** — interactive viewport switching between hybrid, symbol-dictionary and Photosphere lab renders, live metric strip from the benchmark JSON, and links to source / report.
-- **LOD hierarchy** — interactive per-LOD viewer for `hybrid`, `recursive` and `wavelet` with measured per-LOD surface RMS / max / normal / IoU, hybrid residual counts and memory, and cards explaining geometric LOD, evaluation LOD and progressive residuals.
+- **LOD hierarchy** — interactive per-LOD viewer for all 17 algorithms (52 manual-LOD renders: every exported level of the eleven multi-LOD codecs plus LOD 0 for the six single-LOD codecs), with thumbnails, an all-algorithm contact sheet, measured per-LOD surface RMS / max / normal / IoU, hybrid residual counts and memory, and cards explaining geometric LOD, evaluation LOD and progressive residuals.
 - **Algorithm benchmark** — log–log compression frontier scatter across all 17 codecs, family filters, selected-codec inspector with Render / Difference map / LOD map tabs, codec-specific metadata, honest caveats, an **all-17 compression screenshot gallery** (renders / difference maps / LOD maps, click to inspect) and a sortable comparison table.
 - **Pipeline & tooling** — eight-stage compression pipeline, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
 - **Photosphere & Material Lab** — render-only PBR material library with **13 individual material screenshots** in a click-to-enlarge lightbox (keyboard arrows / Escape), multi-step refraction, multi-bounce reflection, material mixer and procedural photosphere captures.
@@ -47,7 +47,7 @@ python3 scripts/optimize_web_images.py   # Pillow required; writes docs/web/medi
 | Source | Destination | Notes |
 |---|---|---|
 | `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | renders, difference maps and LOD maps for all 17 codecs |
-| `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD renders for hybrid, recursive and wavelet |
+| `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD renders for all 17 algorithms (52 images: every exported level) |
 | `docs/web/media/lab/*.webp` | `public/media/lab/` | Photosphere & Material Lab captures |
 | `docs/web/media/lab/materials/*.webp` | `public/media/lab/materials/` | 13 individual material screenshots sliced from `materials_montage.png` |
 | `docs/web/media/figures/*.webp` | `public/media/figures/` | architecture, editor, octree and progression figures |

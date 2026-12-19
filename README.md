@@ -38,6 +38,9 @@ LOD is built into the compressed representation:
   budget, reduced precision, step/epsilon/max-step settings, adaptive sampling effort and
   conservative near-hit fallback) are configured separately for primary, secondary, reflection,
   refraction, shadow, collision and physics queries.
+* **Every algorithm and LOD is rendered**. The web showcase and technical report include manual
+  per-LOD renders for all 17 benchmark assets — 52 images covering all 46 levels exported by the
+  eleven multi-LOD codecs plus LOD 0 for the six single-LOD codecs (`docs/report/figures/lod/`).
 
 ## Build
 
@@ -143,9 +146,9 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc --input rabbit.obj \
 # or compress + open in one step:
 ./build/sdfc view --input rabbit.obj --preset balanced
 
-# 9) Regenerate the LaTeX technical report (figures + tables + PDF)
+# 9) Regenerate the technical report figures + PDF
+#    (technical_report.tex is maintained directly; generate_report.py is a legacy snapshot)
 python3 docs/report/generate_figures.py
-python3 docs/report/generate_report.py
 cd docs/report && pdflatex technical_report && bibtex technical_report && \
     pdflatex technical_report && pdflatex technical_report
 ```

@@ -56,7 +56,7 @@ This project implements and compares seventeen representations behind one GPU ev
 \end{enumerate}
 All representations share the same GPU runtime: the \texttt{.sdfc} asset supplies either an expression/octree/residual hierarchy or a packed algorithm field (dense grid, narrow-band bricks, wavelet levels), and compute shaders evaluate it during sphere tracing, normals, shadows/reflections, picking, and field queries. The editor can load multiple algorithm assets and compare them side by side in real time (split-screen or wipe), while a CLI benchmark writes per-algorithm metrics, images, and JSON summaries.
 
-Our contributions are: (i) a documented survey and taxonomy of SDF compression approaches (Section~\ref{sec:related}), (ii) a compact GPU-oriented storage format and evaluator covering all seventeen algorithms including an explicit no-compression baseline, recursive parent-predicted model, v1.3 self-optimizing and v1.4 symbol-dictionary extensions, v1.5 predictive/block-transform/BC4/lifting/tensor-train/adaptive multi-codec extensions and the v1.6 neural-evolutionary codec with a central codec registry, (iii) measured compression/accuracy/runtime benchmarks with per-LOD validation on a non-trivial scanned mesh, (iv) a real-time multi-algorithm comparison editor, and (v) a reproducible technical report with public-domain figures and literature citations.
+Our contributions are: (i) a documented survey and taxonomy of SDF compression approaches (Section~\ref{sec:related}), (ii) a compact GPU-oriented storage format and evaluator covering all seventeen algorithms including an explicit no-compression baseline, recursive parent-predicted model, v1.3 self-optimizing and v1.4 symbol-dictionary extensions, v1.5 predictive/block-transform/BC4/lifting/tensor-train/adaptive multi-codec extensions and the v1.6 neural-evolutionary codec with a central codec registry, (iii) measured compression/accuracy/runtime benchmarks with per-LOD validation and rendered galleries of every exported LOD for all seventeen algorithms on a non-trivial scanned mesh, (iv) a real-time multi-algorithm comparison editor, and (v) a reproducible technical report with public-domain figures and literature citations.
 
 \section{Related Work}
 \label{sec:related}
@@ -452,8 +452,15 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/lod_montage.png}
-  \caption{Visual LOD progression (manual global LOD 0--4) for hybrid (top), recursive (middle) and wavelet (bottom). Recursive LOD~0 evaluates only the root model (selected between polynomial/spectral/analytical-root candidates), and higher LODs smoothly activate deeper quantized parent-predicted corrections; wavelet LODs progressively add Haar levels.}
+  \caption{Visual LOD progression for every multi-LOD codec (manual global LOD 0 to finest; 46 images, one per exported level). Recursive, self-optimizing, symbol, hybrid and adaptive LOD~0 evaluate root or coarse hierarchy models, while finer LODs activate deeper residuals and local models; wavelet and lifting-wavelet LODs cumulatively enable levels or coefficients; predictive, block-transform and tensor-train layers progressively refine cached fields; neural-evolutionary builds from its evolved root expression through six depth cutoffs.}
   \label{fig:lod_montage}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/lod_single_montage.png}
+  \caption{Single-LOD codecs rendered at LOD~0 (manual global LOD 0): dense FP32/FP16 grids, Deflate16, narrow-band bricks, analytical CSG and direct BC4 texture. Together with the 46 multi-LOD images in Figure~\ref{fig:lod_montage}, all 52 exported LOD images across all 17 benchmark algorithms are shown.}
+  \label{fig:lod_single_montage}
 \end{figure}
 
 \begin{figure}[htbp]
@@ -462,6 +469,8 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
   \caption{Auto-LOD selection maps for all eleven codecs with geometric LODs (neural-evolutionary has six LODs; BC4 texture and the dense/single-LOD codecs are omitted).}
   \label{fig:lodmaps}
 \end{figure}
+
+\noindent\parbox{\linewidth}{\textbf{Complete per-LOD visual gallery.} Every benchmark representation is rendered at every LOD it exports (52 images across all 17 assets: 46 levels from the eleven multi-LOD codecs plus one LOD~0 image for each of the six single-LOD codecs) with \texttt{sdfc render --lod manual --manual-lod L}. Figures~\ref{fig:lod_montage} and~\ref{fig:lod_single_montage} show the complete set; the same images are exported as individual PNGs in \texttt{docs/report/figures/lod/} and presented interactively in the web showcase's LOD hierarchy section (\url{https://hdlopesrocha.github.io/sdf-compression/\#lod}).}
 
 \subsection{Symmetry and repetition}
 \label{sec:symmetry}
@@ -942,7 +951,7 @@ The following figures are included with license/attribution; our own plots, diag
 \begin{itemize}
   \item \textbf{Figure~\ref{fig:sphere_tracing}}: ``2D visualization of ray marching sphere tracing'' by Vyrii, Wikimedia Commons, CC0 1.0 Public Domain Dedication, \url{https://commons.wikimedia.org/wiki/File:2D_visualization_of_ray_marching_sphere_tracing.svg}~\cite{vyrii2026sphere}. Quote from the file description: ``Scheme explaining the principle of operation of steps of tracing spheres.''
   \item \textbf{Figure~\ref{fig:sdf_duck}}: ``Signed distance field duck'' by Drummyfish, Wikimedia Commons, CC0 1.0 Public Domain Dedication, \url{https://commons.wikimedia.org/wiki/File:Signed_distance_field_duck.svg}~\cite{drummyfish2020sdf}. Quote from the file description: ``This is an image visualizing a discrete 2D signed distance field (SDF).''
-  \item \textbf{Figures~\ref{fig:pipeline}, \ref{fig:renders}, \ref{fig:diffs}, \ref{fig:scatter}, \ref{fig:storage_perf}, \ref{fig:lod_plot}, \ref{fig:lod_montage}, \ref{fig:lodmaps}, \ref{fig:selfopt}, \ref{fig:symbol}, \ref{fig:multicodec_renders}, \ref{fig:multicodec_diffs}, \ref{fig:multicodec_lodmaps}, \ref{fig:neural_render}, \ref{fig:neural_training}, \ref{fig:neural_lod}, \ref{fig:symmetry}, \ref{fig:gui}}: generated from measured data, training summaries and actual runtime renders of this project (scripts in \texttt{docs/report/}).
+  \item \textbf{Figures~\ref{fig:pipeline}, \ref{fig:renders}, \ref{fig:diffs}, \ref{fig:scatter}, \ref{fig:storage_perf}, \ref{fig:lod_plot}, \ref{fig:lod_montage}, \ref{fig:lod_single_montage}, \ref{fig:lodmaps}, \ref{fig:selfopt}, \ref{fig:symbol}, \ref{fig:multicodec_renders}, \ref{fig:multicodec_diffs}, \ref{fig:multicodec_lodmaps}, \ref{fig:neural_render}, \ref{fig:neural_training}, \ref{fig:neural_lod}, \ref{fig:symmetry}, \ref{fig:gui}}: generated from measured data, training summaries and actual runtime renders of this project (scripts in \texttt{docs/report/}).
 \end{itemize}
 Public-domain files are stored under \texttt{docs/report/figures/public\_domain/} alongside credits (\texttt{PUBLIC\_DOMAIN\_IMAGES.md}); the CC0 deed waives copyright to the extent permitted by law.
 
