@@ -5,7 +5,7 @@
 | Offset | Type | Field |
 |---:|---|---|
 | 0 | `char[4]` | Magic `"SDFC"` |
-| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010005` = 1.5; v1.1–v1.4 assets remain readable) |
+| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010006` = 1.6; v1.1–v1.5 assets remain readable) |
 | 8 | `uint32` | Flags (reserved, 0) |
 | 12 | `uint32` | CRC32 (IEEE) of all bytes from offset 20 to EOF |
 | 16 | `uint32` | Section count |
@@ -25,11 +25,11 @@ are rejected. Sections are written in order:
 | `EXPR` | Expression graph | Primitive dictionary definitions (`type, p[8]`), primitive instances (`primDef, foldFlags, invRot 3×3, invTrans, distScale, foldParams[4]`), postfix ops (`op, arg, k`) |
 | `OCTREE` | Octree + residuals | Node count, residual count, max LODs, LOD depths; compact nodes; residual storage flag (FP32/FP16); residual records (8 corner values each) |
 | `BOUNDS` | Error bounds | Per-node per-LOD conservative error bounds (FP32) and measured RMS errors (FP16), flat node-major arrays |
-| `META` | Compression metadata | Source path, preset, coordinate system, objective weights, limits, stage timings, counts, memory sizes & ratios, symmetry/repetition/spectral flags, feasibility notes, threshold report, per-LOD validation report text, stage log lines, progressive flags, algorithm metadata (v1.1), recursive model/quantization/classification statistics (v1.2, 64 bytes), self-optimizing candidate/model/Pareto/sharing/optimization/bound/spectral-prediction statistics (v1.3, trailing fields) and symbol-dictionary entries/families/training/matching/fallback/residual/optimization/entropy statistics (v1.4, trailing fields) |
+| `META` | Compression metadata | Source path, preset, coordinate system, objective weights, limits, stage timings, counts, memory sizes & ratios, symmetry/repetition/spectral flags, feasibility notes, threshold report, per-LOD validation report text, stage log lines, progressive flags, algorithm metadata (v1.1), recursive model/quantization/classification statistics (v1.2, 64 bytes), self-optimizing candidate/model/Pareto/sharing/optimization/bound/spectral-prediction statistics (v1.3, trailing fields) symbol-dictionary entries/families/training/matching/fallback/residual/optimization/entropy statistics (v1.4, trailing fields) and neural-evolutionary node/instruction/dictionary/generation/population/Pareto/training/guidance/source/selection statistics (v1.6, trailing fields) |
 | `VALID` | Validation metrics | Finest validation metrics record + vector of per-LOD metrics records (geometry, surface, normals, gradient, topology, runtime, threshold flag & report) |
 | `REFSURF` | Optional reference samples | Count + normalized surface samples (`position vec3 + pad`, `normal vec3 + pad`) for independent validation |
 | `REFGRID` | Optional reference grid | Dim, min/max bounds, count + FP32 sampled SDF grid (used by validation and debug mode 11) |
-| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4), `recursive` (evaluator type 5), `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool) and `symbol` (evaluator type 7, 12-word descriptors + 8-word dictionary entries + shared quantized coefficient pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
+| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4), `recursive` (evaluator type 5), `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool) `symbol` (evaluator type 7, 12-word descriptors + 8-word dictionary entries + shared quantized coefficient pool), predictive/block/BC4/lifting/tensor-train/adaptive (evaluator types 8–13) and `neural_evolutionary` (evaluator type 14, 12-word node descriptors, 4-word postfix instructions, 8-word primitive-template dictionary entries and a 16/32-bit parameter pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
 | `END!` | End | Empty sentinel section |
 
 ## Compact octree node encoding (52 bytes/node)
@@ -56,10 +56,10 @@ re-validation confirmed accuracy preservation; otherwise the flag stays FP32.
 
 The `FLDD` chunk header stores the algorithm enum (0 hybrid, 1 analytical, 2 none, 3 uniform16,
 4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol, 10 predictive,
-11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive), evaluator type (0 expression/octree,
+11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary), evaluator type (0 expression/octree,
 1 dense FP32, 2 dense FP16, 3 narrow-band bricks, 4 wavelet, 5 recursive parent-predicted tree,
 6 self-optimizing model-discovery tree, 7 symbol dictionary tree, 8 predictive, 9 block transform,
-10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec), grid resolution,
+10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary expression/dictionary hierarchy), grid resolution,
 grid domain bounds, narrow-band width/block size/bricks-per-axis, wavelet levels/threshold, kept
 brick/detail counts, stored/runtime field bytes, a zlib flag, the total GPU word count, and the
 16-word GPU header. In raw mode the remaining words
@@ -493,3 +493,89 @@ The adaptive shader performs bounded iterative traversal over the OCTREE `GpuNod
 per-node evaluation dispatches to the selected codec, including parent-predicted recursive
 ancestor chains bounded by maxDepth. Descriptor bounds and payload offsets are range-checked by
 both disk validation and load-time reconstruction.
+
+## Neural evolutionary evaluator payload (format v1.6, `FLDD` type 14)
+
+Neural-evolutionary assets reuse the existing `OCTREE`/`BOUNDS` sections for the spatial hierarchy
+and store all executable analytical content in `FLDD` evaluator type 14. Format v1.6 keeps the
+20-byte header, section framing, CRC32 and all earlier `META` bytes unchanged; the neural statistics
+are appended to `META` and the optional `CDEC` section is populated with codec metadata. The
+trainer's compact `.nevs` artifact contains a 96-byte `NEVS` v1 header (magic, version, JSON
+metadata byte length, FLDD word count, node count, max LODs, fp32 blend delta, max depth, root
+bounds, eight LOD depth cutoffs, flags, reserved32), followed by the JSON metadata, the FLDD words
+and one record per octree node (`center vec3`, `half`, `parent`, `firstChild`, `depth`, `flags`,
+`maxAvailableLod`, `primitiveCount`, `explanation`, `empiricalError`, `certifiedBound`, `evalCost`
+and per-LOD `errorBounds[]`/`rmsErrors[]`). JSON `model.json` stores the same trees for
+inspection and independent Python evaluation.
+
+### FLDD header (16 words)
+
+| Word | Meaning |
+|---:|---|
+| 0 | evaluator type `14` |
+| 1 | node descriptor base word index (`16`) |
+| 2 | instruction base word index (`16 + 12 * nodeCount`) |
+| 3 | node count (must equal `OCTREE` node count) |
+| 4 | dictionary entry base word index (`instrBase + 4 * instrCount`) |
+| 5 | parameter quantization bits (`16` half pairs or `32` float words) |
+| 6 | root node index (`0`) |
+| 7 | maximum achieved octree depth |
+| 8 | dictionary entry count `D` (`0..512`) |
+| 9 | instruction count `I` |
+| 10 | max LODs |
+| 11 | parameter pool base word index (`dictBase + 8 * D`) |
+| 12 | parameter pool word count (`poolBase + poolWords == total FLDD words`) |
+| 13 | validity class (`1`) |
+| 14 | smooth octree blend delta (float bits; default 0.04) |
+| 15 | flags: bit0 dictionary present, bit1 32-bit parameter pool |
+
+### Node descriptors (12 words each, at word `16 + 12 * i`)
+
+| Word | Meaning |
+|---:|---|
+| 0 | bits 0–7 model kind (`0` absolute expression, `1` inherit parent, `2` relative additive correction); bits 8–15 flags (`bit0` leaf, `bit1` subdivided, `bit2` depth-limited, `bit3` budget-limited, `bit4` certified bound, `bit5`/`bit6` conservative class inside/outside) |
+| 1 | instruction start word index (absolute word index in the FLDD word array) |
+| 2 | instruction count (0 for kind 1; 1..96 for expression nodes) |
+| 3 | local/path Lipschitz estimate (float bits) |
+| 4 | empirical max error (float bits) |
+| 5 | certified/effective upper bound (float bits, `>=` empirical) |
+| 6 | estimated evaluation cost (float bits) |
+| 7 | primitive instruction count in this node's tree |
+| 8 | dictionary-reference instruction count in this node's tree |
+| 9 | packed metadata: bits 0–7 candidate count, bits 8–15 Pareto count, bits 16–23 decision/explanation code, bits 24–31 bound type (`0` empirical, `1` certified) |
+| 10 | estimated storage bytes (float bits) |
+| 11 | reserved (0) |
+
+### Instructions (4 words each, at absolute word index `instrStart + 4 * j`)
+
+Word 0 opcode: `0` primitive leaf, `1` dictionary reference, `2` union, `3` intersect, `4`
+subtract, `5` smooth union, `6` smooth intersect, `7` smooth subtract, `8` additive field
+combination, `9` polynomial residual. Word 1 is either the parameter-pool offset (leaves) or the
+float-bit smoothness radius `k` (operators). Word 2 is the primitive type (`0..8`), dictionary
+index, or polynomial coefficient count (`1..10`). Word 3 is fold flags (leaves) or reserved.
+Per-node instruction trees are validated to reduce from an empty stack to exactly one value with
+stack depth at most 16. Primitive leaves consume 24 parameter slots in the order center3, quat4,
+scale3, amplitude, bias, shape8, foldParams4; dictionary references consume 16 slots (center3,
+quat4, scale3, amplitude, bias, foldParams4); polynomial residuals consume 10 coefficients
+`[c0, cx, cy, cz, cx2, cxy, cxz, cy2, cyz, cz2]` in normalized node coordinates.
+
+### Dictionary entries (8 words each)
+
+`w0 = kind | flags<<8 | version<<16` (kind 0 = primitive template, one primitive instruction),
+`w1` instruction word start, `w2` instruction count (must be 1 and primitive), `w3` bounding
+radius, `w4` error estimate, `w5` Lipschitz estimate, `w6 = usage | complexity<<16`, `w7` reserved.
+Dictionary entries are restricted to single primitive templates and cannot reference other
+dictionary entries, guaranteeing bounded stack-free evaluation.
+
+### Parameter pool
+
+For 16-bit quantization each 32-bit word stores two IEEE half values (even slot low half, odd slot
+high half); for 32-bit quantization each word is one IEEE float bit pattern. Slot indices in
+instructions are parameter-slot indices, not byte offsets. The runtime requires all node
+instructions, primitive/dictionary parameter ranges, polynomial coefficient counts, dictionary
+entries, bounds, parent indices and child ranges to be in range; malformed headers, descriptor
+kinds, opcodes, stack imbalances, parameter overflows and truncated/trailing payloads are rejected
+descriptively after CRC validation. `META` appends (v1.6) neural primitive/instruction/dictionary
+counts, node/leaf/subdivided/depth statistics, generation/population/Pareto counts, training time,
+error-map maximum, neural guidance ablation delta, model source (`0` built-in, `1` trainer),
+quantization bits and selection/format/coordinate strings.

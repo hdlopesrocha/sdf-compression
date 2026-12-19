@@ -32,6 +32,11 @@ export const FAMILIES = {
     short: 'Analytical',
     color: '#ff9d57',
   },
+  neural: {
+    label: 'Neural & evolutionary',
+    short: 'Neural',
+    color: '#c58cff',
+  },
 }
 
 export const ALGORITHM_META = {
@@ -147,6 +152,13 @@ export const ALGORITHM_META = {
     description:
       'A hierarchy of octree regions where each region independently selects an analytical, hybrid, recursive, predictive, block-transform, BC4, lifting, symbol, tensor-train or direct fallback model — chosen with Pareto frontiers, shared dictionary accounting and bounded global DP.',
   },
+  neural_evolutionary: {
+    label: 'Neural evolutionary',
+    family: 'neural',
+    tagline: 'Neural-guided evolution · 6 LODs',
+    description:
+      'A standalone Python/NumPy trainer builds exact mesh-SDF datasets, trains a coordinate neural proposal model, evolves hierarchical analytical expression trees with shape-dictionary mutations, NSGA-II Pareto selection and adaptive octree error refinement, then exports compact NEVS/FLDD. The GPU runtime executes only the evolved analytical instructions, CSG/smooth operators, primitive dictionary references and local quadratic residuals — no neural inference at runtime.',
+  },
 }
 
 // Algorithm display order follows the benchmark report.
@@ -167,6 +179,7 @@ export const ALGORITHM_ORDER = [
   'lifting_wavelet',
   'tensor_train',
   'adaptive',
+  'neural_evolutionary',
 ]
 
 // Codecs with a rendered LOD colour map in docs/report/figures/algorithms.
@@ -181,6 +194,7 @@ export const LOD_MAP_ALGORITHMS = new Set([
   'lifting_wavelet',
   'tensor_train',
   'adaptive',
+  'neural_evolutionary',
 ])
 
 export const LOD_ALGORITHMS = [
@@ -270,6 +284,19 @@ export const DEBUG_MODES = [
   'Per-region evaluation cost',
   'Certified vs empirical error',
   'Active refinement level',
+  'Adaptive codec per region',
+  'Adaptive candidate / Pareto count',
+  'Adaptive per-region storage',
+  'Adaptive evaluation cost',
+  'Adaptive certified vs empirical error',
+  'Adaptive decision / fallback / blend',
+  'Neural primitive / operator family',
+  'Neural active expression complexity',
+  'Neural dictionary reuse',
+  'Neural refinement / error heatmap',
+  'Neural candidate / Pareto count',
+  'Neural per-region storage',
+  'Neural evaluation cost / bound status',
 ]
 
 export const MATERIALS = [
@@ -307,7 +334,7 @@ export const PIPELINE_STAGES = [
   {
     step: '04',
     title: 'Hierarchical compression',
-    text: 'One CodecRegistry routes to all sixteen strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4 or adaptive selection.',
+    text: 'One CodecRegistry routes to all seventeen strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection or neural-evolved analytical FLDD.',
   },
   {
     step: '05',
@@ -317,12 +344,12 @@ export const PIPELINE_STAGES = [
   {
     step: '06',
     title: 'Versioned .sdfc asset',
-    text: 'INFO, EXPR, OCTREE, BOUNDS, META, VALID, REFSURF/REFGRID and FLDD sections with CRC32; format v1.5 stays readable back to v1.1.',
+    text: 'INFO, EXPR, OCTREE, BOUNDS, META, VALID, REFSURF/REFGRID and FLDD sections with CRC32; format v1.6 adds FLDD type 14 and stays readable back to v1.1.',
   },
   {
     step: '07',
     title: 'GPU runtime',
-    text: 'lod_select, lod_activate, raymarch and field_query shaders evaluate every algorithm through one runtime — no mesh reconstruction, no CPU readback.',
+    text: 'lod_select, lod_activate, raymarch and field_query shaders evaluate every algorithm through one runtime — including neural-evolutionary FLDD type 14 — with no mesh reconstruction or CPU readback.',
   },
   {
     step: '08',
@@ -349,6 +376,17 @@ export const COMMANDS = [
       './build/sdfc compress --input rabbit.obj --output rabbit_symbol.sdfc \\',
       '    --algorithm symbol --preset balanced --symbol-target 0.004 \\',
       '    --symbol-max-symbols 64 --symbol-memory 6 --symbol-entropy zlib',
+    ],
+  },
+  {
+    id: 'neural',
+    label: 'Neural trainer',
+    prompt: '$',
+    lines: [
+      'PYTHONPATH=tools python3 -m neural_sdf_trainer train --input rabbit.obj \\',
+      '    --output-dir models/rabbit_evolved --probe-budget 42000 --max-nodes 3200',
+      './build/sdfc compress --input rabbit.obj --output rabbit_neural.sdfc \\',
+      '    --algorithm neural_evolutionary --neural-model models/rabbit_evolved/model.nevs',
     ],
   },
   {
@@ -392,7 +430,13 @@ export const REPORT_LINKS = [
     title: 'Technical report',
     file: 'docs/report/technical_report.pdf',
     kind: 'PDF · main report',
-    desc: 'Full LaTeX treatment with literature citations, public-domain figures, benchmark tables and measured results across all sixteen codecs.',
+    desc: 'Full LaTeX treatment with literature citations, public-domain figures, benchmark tables and measured results across all seventeen codecs.',
+  },
+  {
+    title: 'Neural Evolutionary SDF',
+    file: 'docs/neural_evolutionary_sdf.pdf',
+    kind: 'PDF · design & implementation report',
+    desc: 'Standalone neural/evolutionary trainer, hierarchical analytical expression trees, shape dictionary, NSGA-II Pareto search, adaptive refinement, progressive LOD and GPU FLDD type-14 execution.',
   },
   {
     title: 'Recursive parent-predicted SDF',
@@ -434,7 +478,7 @@ export const DOC_LINKS = [
   { label: 'LOD benchmark', file: 'docs/BENCHMARK.md' },
   { label: 'Binary format', file: 'docs/FORMAT.md' },
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
-  { label: 'Testing (197 checks)', file: 'docs/TESTING.md' },
+  { label: 'Testing (209 checks)', file: 'docs/TESTING.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
 ]

@@ -29,12 +29,13 @@ const byName = computed(() => {
 })
 
 const filters = [
-  { id: 'all', label: 'All 16' },
+  { id: 'all', label: 'All 17' },
   { id: 'baseline', label: 'Grid baselines' },
   { id: 'transform', label: 'Transforms' },
   { id: 'hierarchical', label: 'Hierarchical' },
   { id: 'adaptive', label: 'Adaptive' },
   { id: 'analytical', label: 'Analytical' },
+  { id: 'neural', label: 'Neural' },
 ]
 
 const activeFilter = ref('all')
@@ -266,6 +267,16 @@ const extraFacts = computed(() => {
     add('Quantization', `${a.codecQuantBits}-bit`)
     add('Layers', a.codecLayerCount)
     add('Runtime', a.codecRuntimeMode)
+  } else if (a.name === 'neural_evolutionary') {
+    add('Model', `${a.neuralModelSource === 1 ? 'trainer NEVS' : 'built-in C++'} · ${a.neuralModelFormat}`)
+    add('Nodes', `${integer(a.neuralNodeCount)} (${integer(a.neuralLeafNodes)} leaves · depth ${a.neuralMaxDepth})`)
+    add('Instructions', `${integer(a.neuralInstructionCount)} · ${integer(a.neuralPrimitiveCount)} primitives`)
+    add('Dictionary', `${integer(a.neuralDictionaryEntries)} entries · ${integer(a.neuralDictionaryRefs)} refs`)
+    add('Evolution', `${a.neuralGenerationCount} gens · pop ${a.neuralPopulationSize} · ${integer(a.neuralCandidateCount)} candidates`)
+    add('Pareto', `${a.neuralParetoCount} solutions · selected ${a.neuralSelection}`)
+    add('Guidance ablation', `Δ ${fixed(a.neuralGuidanceDelta, 3)}`)
+    add('Trainer time', `${fixed(a.neuralTrainingTimeSec, 1)} s`)
+    add('Params', `${a.neuralQuantBits}-bit`)
   } else if (a.name === 'adaptive') {
     add('Regions', `${integer(a.adaptiveRegions)} (${integer(a.adaptiveLeaves)} leaves)`)
     add('Selected codecs', `${a.adaptiveCodecUsage.hybrid} hybrid · ${a.adaptiveCodecUsage.recursive} recursive · ${a.adaptiveCodecUsage.predictive} predictive · ${a.adaptiveCodecUsage.gpu_texture} BC4`)
@@ -294,6 +305,8 @@ const caution = computed(() => {
   const a = selected.value
   if (!a) return ''
   switch (a.name) {
+    case 'neural_evolutionary':
+      return 'The neural network is training-time only: the exported artifact stores compact analytical expressions and local quadratic residuals (no per-ray neural inference). Its FLDD type-14 payload has 6 LODs and meets measured geometry/normal thresholds; certified leaf bounds stay loose (conservative refinement target NOT met), and topology component counting differs on some LODs while IoU stays above 0.98.'
     case 'analytical':
       return 'Analytical CSG alone fails the measured geometry and normal thresholds (surface max 0.123 vs 0.025 limit, normal mean 42.6° vs 35°) and is reported as UNSATISFIED. It is kept as the LOD 0 base of hybrid.'
     case 'symbol':
@@ -321,7 +334,7 @@ const caution = computed(() => {
 
 const chartAria = computed(() => {
   const best = algos.value.reduce((m, a) => (a.ratioVsGrid > m.ratioVsGrid ? a : m), algos.value[0])
-  return `Log-log scatter of compression ratio versus surface RMS for 16 algorithms. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
+  return `Log-log scatter of compression ratio versus surface RMS for 17 algorithms. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
 })
 </script>
 
@@ -330,7 +343,7 @@ const chartAria = computed(() => {
     <div class="container">
       <div class="section-head" v-reveal>
         <p class="eyebrow eyebrow--amber">02 — Algorithm benchmark</p>
-        <h2 id="algorithms-title" class="section-title">One format, <em>sixteen strategies</em></h2>
+        <h2 id="algorithms-title" class="section-title">One format, <em>seventeen strategies</em></h2>
         <p class="section-lede">
           Every codec is compressed from the same Stanford bunny and measured by the same GPU
           validation pipeline: 12,000 surface samples, geometry, normals, topology and exact

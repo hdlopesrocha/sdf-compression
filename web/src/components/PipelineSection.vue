@@ -93,7 +93,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
 
         <div class="side-stack">
           <article class="callout-card panel" v-reveal="80">
-            <span class="tag mono">.sdfc container · v1.5</span>
+            <span class="tag mono">.sdfc container · v1.6</span>
             <h3>Self-describing and backward compatible</h3>
             <p>
               A 20-byte header with magic, version and CRC32 guards sections:
@@ -101,17 +101,17 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
               <span class="mono">OCTREE</span>, <span class="mono">BOUNDS</span>,
               <span class="mono">META</span>, <span class="mono">VALID</span>,
               <span class="mono">REFSURF</span>/<span class="mono">REFGRID</span> and
-              <span class="mono">FLDD</span>. Format v1.5 adds optional CDEC metadata and evaluator
-              types 8–13 while loading v1.1–v1.4 assets unchanged.
+              <span class="mono">FLDD</span>. Format v1.6 adds optional CDEC metadata and evaluator
+              types 8–14 (including neural-evolutionary FLDD) while loading v1.1–v1.5 assets unchanged.
             </p>
           </article>
 
           <article class="callout-card panel" v-reveal="150">
             <span class="tag mono">Verification</span>
-            <h3>197 checks, 0 failures</h3>
+            <h3>209 checks, 0 failures</h3>
             <p>
               <span class="mono">make test</span> exercises end-to-end compression, asset-only
-              validation, CRC corruption, all 35 debug views, LOD selection and transitions,
+              validation, CRC corruption, all 48 debug views, LOD selection and transitions,
               overrides, progressive assets, every codec, synthetic geometry suites, format
               compatibility, interactive editor smoke tests and the material lab.
             </p>

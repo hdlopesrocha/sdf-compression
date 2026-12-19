@@ -7,29 +7,30 @@ Generated automatically on `rabbit.obj` (preset `balanced`, validation samples 1
 - GPU: `AMD Radeon Graphics (RADV REMBRANDT)`
 - Source mesh: `rabbit.obj` (35952 vertices, 69674 triangles, 2352.0 KB OBJ file)
 - No-compression SDF reference: dense 128^3 FP32 grid = 8192.0 KB (stored trilinearly as algorithm `none`)
-- Algorithms compared: 16 (including the uncompressed `none` baseline)
+- Algorithms compared: 17 (including the uncompressed `none` baseline)
 - Rendering benchmark: 640x480, camera distance 2.2, primary rays only (sampling effort 1), finest LOD; auto-LOD column uses 480x360, target 1.0 px.
 
 ## 1. Compression and storage comparison
 
 | Algorithm | Description | Core payload (KB) | Ratio vs uncompressed grid | Ratio vs OBJ | On-disk file (KB) | Stored field (KB) | Runtime field (KB) | Runtime GPU asset buffers (MB) | Compress time (s) | LODs |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `none` | Uncompressed dense FP32 SDF grid (trilinear interpolation) - no-compression baseline | 8193.1 | 1.00x | 0.29x | 8570.8 | 8192.1 | 8192.1 | 8.00 | 1.04 | 1 |
-| `uniform16` | Dense FP16 uniform SDF grid with trilinear interpolation | 4097.1 | 2.00x | 0.57x | 4474.8 | 4096.1 | 4096.1 | 4.00 | 0.98 | 1 |
-| `deflate16` | Dense FP16 grid entropy-coded with zlib/deflate on disk and inflated into a GPU grid at load time | 3182.5 | 2.57x | 0.74x | 3560.3 | 3181.5 | 4096.1 | 4.00 | 1.23 | 1 |
-| `narrowband` | Sparse narrow-band level set: 8^3-cell bricks around the zero isosurface stored as FP16 + brick sign bits | 2337.1 | 3.51x | 1.01x | 2714.9 | 2336.1 | 2336.1 | 2.28 | 1.02 | 1 |
-| `wavelet` | Sparse 3D Haar/Walsh-Hadamard wavelet transform with 26-neighbour detail-cell dilation: per-level presence bitsets + popcount prefix ranks + per-level int8 quantized coefficients; progressive reconstruction LODs | 1911.1 | 4.29x | 1.23x | 2290.5 | 1910.1 | 1910.1 | 1.87 | 1.18 | 5 |
-| `recursive` | Recursive parent-predicted hierarchical SDF: per-region compact local polynomial/spectral/classification approximations, children store quantized corrections relative to parent, smooth hierarchical blending, certified conservative classification and explicit empirical/certified error bounds | 3573.2 | 2.29x | 0.66x | 3954.3 | 1235.6 | 1235.6 | 3.66 | 4.84 | 5 |
-| `self_optimizing` | Self-optimizing hierarchical SDF: automatic per-region mathematical function discovery (analytic primitives, composed analytical functions, linear/quadratic, local spectral, wavelet/trilinear cells, parent-predicted residuals), rate-distortion/Pareto selection, bounded global hierarchy optimization, shared/symmetry reuse, certified vs empirical bounds and GPU compact type-tagged evaluation | 4070.8 | 2.01x | 0.58x | 4452.3 | 1691.5 | 1691.5 | 4.15 | 11.95 | 5 |
-| `symbol` | JPEG-inspired learned SDF symbol dictionary: automatically discovers reusable normalized local SDF patterns (reconstructed 4^3 blocks and sparse 3D cosine coefficients), encodes octree regions as symbol references with signed-axis-permutation rotations/reflections, offsets, amplitude scaling and optional progressive residual layers, with local block/polynomial fallbacks and global dictionary pruning/merging/reassignment | 650.9 | 12.58x | 3.61x | 1031.5 | 350.0 | 435.1 | 0.74 | 4.28 | 5 |
-| `analytical` | Procedural analytical SDF: shared primitive dictionary + postfix CSG expression graph, no residual storage | 2.5 | 3294.82x | 945.96x | 381.8 | 0.0 | 0.0 | 0.00 | 1.13 | 1 |
-| `hybrid` | Analytical primitive expression graph (LOD 0) + adaptive octree with progressive shared-vertex trilinear residuals (higher LODs) | 6753.2 | 1.21x | 0.35x | 7134.5 | 0.0 | 0.0 | 6.94 | 1.48 | 5 |
-| `predictive` | Vector transform predictor codec for spatially correlated SDF fields: independently decodable blocks with first-order, fitted linear, gradient, second-order and adaptive causal predictors, signed per-block adaptive quantization/bias, variable 8/10/12/16/24-bit packing, zero-run sparse residuals, optional zlib and progressive residual layers; GPU runtime uses decoded per-LOD FP16 cache | 3256.6 | 2.52x | 0.72x | 3635.1 | 3255.5 | 8192.1 | 8.00 | 2.75 | 2 |
-| `block_transform` | Block-adaptive 3D transform codec: per-block JPEG-style 3D DCT, normalized Haar or lifting transform with configurable quantization matrix, surface-aware coefficient selection, sparse index/value coding and progressive coefficient layers; GPU runtime uses per-LOD reconstructed cache | 505.4 | 16.21x | 4.65x | 884.1 | 504.3 | 12288.1 | 12.00 | 3.37 | 3 |
-| `gpu_texture` | Hardware-style BC4 (BC4_SNORM / BC4_UNORM with affine range mapping) 4x4 slice block compression with exact shader-side BC4 decoding, device format capability query, per-asset scale/offset and error validation; direct buffer-backed GPU evaluator | 1025.1 | 7.99x | 2.29x | 1403.0 | 1024.1 | 1024.1 | 1.00 | 1.57 | 1 |
-| `lifting_wavelet` | Multilevel separable CDF 5/3 or CDF 9/7 lifting wavelet blocks with symmetric/periodic boundary handling, surface-aware sparse coefficient selection, adaptive scale thresholds, quantization and progressive layers; GPU runtime uses per-LOD reconstructed cache | 584.2 | 14.02x | 4.03x | 963.1 | 583.1 | 12288.1 | 12.00 | 8.32 | 3 |
-| `tensor_train` | Low-rank tensor-train SDF codec: per-block TT-SVD with adaptive ranks, quantized tensor cores, rank-refinement progressive LODs and selectable direct GPU tensor contraction or per-LOD cache runtime | 579.7 | 14.13x | 4.06x | 958.1 | 578.6 | 8192.1 | 8.00 | 1.38 | 2 |
-| `adaptive` | Adaptive multi-codec hierarchical SDF: octree regions independently select analytical, hybrid residual, parent-predicted recursive, predictive, block-transform, BC4 texture, lifting-wavelet, shared symbol-dictionary, tensor-train or fallback models by complete rate-distortion objective, with Pareto frontiers, shared dictionary cost accounting, bounded global hierarchy optimization and smooth mixed-codec blending | 1239.0 | 6.61x | 1.90x | 1620.1 | 719.5 | 1027.9 | 1.55 | 6.86 | 5 |
+| `none` | Uncompressed dense FP32 SDF grid (trilinear interpolation) - no-compression baseline | 8193.1 | 1.00x | 0.29x | 8571.0 | 8192.1 | 8192.1 | 8.00 | 1.23 | 1 |
+| `uniform16` | Dense FP16 uniform SDF grid with trilinear interpolation | 4097.1 | 2.00x | 0.57x | 4475.0 | 4096.1 | 4096.1 | 4.00 | 1.13 | 1 |
+| `deflate16` | Dense FP16 grid entropy-coded with zlib/deflate on disk and inflated into a GPU grid at load time | 3182.5 | 2.57x | 0.74x | 3560.5 | 3181.5 | 4096.1 | 4.00 | 1.31 | 1 |
+| `narrowband` | Sparse narrow-band level set: 8^3-cell bricks around the zero isosurface stored as FP16 + brick sign bits | 2337.1 | 3.51x | 1.01x | 2715.2 | 2336.1 | 2336.1 | 2.28 | 1.17 | 1 |
+| `wavelet` | Sparse 3D Haar/Walsh-Hadamard wavelet transform with 26-neighbour detail-cell dilation: per-level presence bitsets + popcount prefix ranks + per-level int8 quantized coefficients; progressive reconstruction LODs | 1911.1 | 4.29x | 1.23x | 2290.7 | 1910.1 | 1910.1 | 1.87 | 1.33 | 5 |
+| `recursive` | Recursive parent-predicted hierarchical SDF: per-region compact local polynomial/spectral/classification approximations, children store quantized corrections relative to parent, smooth hierarchical blending, certified conservative classification and explicit empirical/certified error bounds | 3573.2 | 2.29x | 0.66x | 3954.6 | 1235.6 | 1235.6 | 3.66 | 5.67 | 5 |
+| `self_optimizing` | Self-optimizing hierarchical SDF: automatic per-region mathematical function discovery (analytic primitives, composed analytical functions, linear/quadratic, local spectral, wavelet/trilinear cells, parent-predicted residuals), rate-distortion/Pareto selection, bounded global hierarchy optimization, shared/symmetry reuse, certified vs empirical bounds and GPU compact type-tagged evaluation | 4070.8 | 2.01x | 0.58x | 4452.5 | 1691.5 | 1691.5 | 4.15 | 12.73 | 5 |
+| `symbol` | JPEG-inspired learned SDF symbol dictionary: automatically discovers reusable normalized local SDF patterns (reconstructed 4^3 blocks and sparse 3D cosine coefficients), encodes octree regions as symbol references with signed-axis-permutation rotations/reflections, offsets, amplitude scaling and optional progressive residual layers, with local block/polynomial fallbacks and global dictionary pruning/merging/reassignment | 650.9 | 12.58x | 3.61x | 1031.8 | 350.0 | 435.1 | 0.74 | 4.59 | 5 |
+| `analytical` | Procedural analytical SDF: shared primitive dictionary + postfix CSG expression graph, no residual storage | 2.5 | 3294.82x | 945.96x | 382.0 | 0.0 | 0.0 | 0.00 | 1.12 | 1 |
+| `hybrid` | Analytical primitive expression graph (LOD 0) + adaptive octree with progressive shared-vertex trilinear residuals (higher LODs) | 6753.2 | 1.21x | 0.35x | 7134.7 | 0.0 | 0.0 | 6.94 | 1.61 | 5 |
+| `predictive` | Vector transform predictor codec for spatially correlated SDF fields: independently decodable blocks with first-order, fitted linear, gradient, second-order and adaptive causal predictors, signed per-block adaptive quantization/bias, variable 8/10/12/16/24-bit packing, zero-run sparse residuals, optional zlib and progressive residual layers; GPU runtime uses decoded per-LOD FP16 cache | 3256.6 | 2.52x | 0.72x | 3635.4 | 3255.5 | 8192.1 | 8.00 | 2.76 | 2 |
+| `block_transform` | Block-adaptive 3D transform codec: per-block JPEG-style 3D DCT, normalized Haar or lifting transform with configurable quantization matrix, surface-aware coefficient selection, sparse index/value coding and progressive coefficient layers; GPU runtime uses per-LOD reconstructed cache | 505.4 | 16.21x | 4.65x | 884.4 | 504.3 | 12288.1 | 12.00 | 3.78 | 3 |
+| `gpu_texture` | Hardware-style BC4 (BC4_SNORM / BC4_UNORM with affine range mapping) 4x4 slice block compression with exact shader-side BC4 decoding, device format capability query, per-asset scale/offset and error validation; direct buffer-backed GPU evaluator | 1025.1 | 7.99x | 2.29x | 1403.3 | 1024.1 | 1024.1 | 1.00 | 1.61 | 1 |
+| `lifting_wavelet` | Multilevel separable CDF 5/3 or CDF 9/7 lifting wavelet blocks with symmetric/periodic boundary handling, surface-aware sparse coefficient selection, adaptive scale thresholds, quantization and progressive layers; GPU runtime uses per-LOD reconstructed cache | 584.2 | 14.02x | 4.03x | 963.4 | 583.1 | 12288.1 | 12.00 | 6.95 | 3 |
+| `tensor_train` | Low-rank tensor-train SDF codec: per-block TT-SVD with adaptive ranks, quantized tensor cores, rank-refinement progressive LODs and selectable direct GPU tensor contraction or per-LOD cache runtime | 579.7 | 14.13x | 4.06x | 958.4 | 578.6 | 8192.1 | 8.00 | 1.85 | 2 |
+| `adaptive` | Adaptive multi-codec hierarchical SDF: octree regions independently select analytical, hybrid residual, parent-predicted recursive, predictive, block-transform, BC4 texture, lifting-wavelet, shared symbol-dictionary, tensor-train or fallback models by complete rate-distortion objective, with Pareto frontiers, shared dictionary cost accounting, bounded global hierarchy optimization and smooth mixed-codec blending | 1239.0 | 6.61x | 1.90x | 1620.4 | 719.5 | 1027.9 | 1.55 | 20.37 | 5 |
+| `neural_evolutionary` | Neural-guided evolutionary hierarchical analytical SDF: evolved spatial octree regions store bounded postfix expression trees over analytical primitives, CSG/smooth operators, reusable shape-dictionary references and local polynomial residuals; intersection of neural proposal training, NSGA-II structural evolution, adaptive error-driven refinement and progressive LOD, exported as compact executable FLDD without runtime neural inference | 471.6 | 17.37x | 4.99x | 853.0 | 229.9 | 229.9 | 0.47 | 15.87 | 6 |
 
 Notes: *core payload* is the compressed representation proper (field payload, expression/octree/residuals plus a 1 KB header allowance; optional validation samples/reference grid excluded). *Stored field* is the algorithm payload on disk/in the `.sdfc` field chunk; for `deflate16` it is the zlib-compressed size while *runtime field* is the inflated FP16 grid uploaded to the GPU. On-disk file size additionally includes validation samples (375.0 KB for 12000 samples) and metadata.
 
@@ -53,6 +54,7 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `lifting_wavelet` | 0.000580 | 0.009387 | 0.000486 | 0.000670 | 0.005465 | 6.78 | 0.041 | 0.9955 | 2/2 | 0.996 | SATISFIED |
 | `tensor_train` | 0.001250 | 0.015627 | 0.000300 | 0.000430 | 0.005133 | 5.44 | 0.027 | 0.9984 | 2/2 | 0.999 | SATISFIED |
 | `adaptive` | 0.001011 | 0.010511 | 0.000823 | 0.001116 | 0.005866 | 7.56 | 0.052 | 0.9898 | 2/2 | 0.983 | SATISFIED |
+| `neural_evolutionary` | 0.002938 | 0.046529 | 0.000792 | 0.001121 | 0.009030 | 9.45 | 0.088 | 0.9910 | 2/1 | 0.992 | SATISFIED |
 
 - `none` threshold report: geometry: surface max=0.00459 (limit 0.02500), rms=0.00030, sdf rms=0.00000 | normal: mean=4.47 deg (limit 35.00), max=173.15 deg | topology: components ref=2 comp=2, IoU=1.0000, thinRecall=1.0000 | conservative bound: surface max x1.15=0.00528 (target 0.00400 -> met), volume max=0.00000 | measured thresholds SATISFIED
 - `uniform16` threshold report: geometry: surface max=0.00459 (limit 0.02500), rms=0.00030, sdf rms=0.00006 | normal: mean=4.47 deg (limit 35.00), max=173.15 deg | topology: components ref=2 comp=2, IoU=1.0000, thinRecall=1.0000 | conservative bound: surface max x1.15=0.00528 (target 0.00400 -> met), volume max=0.00024 | measured thresholds SATISFIED
@@ -70,27 +72,29 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 - `lifting_wavelet` threshold report: geometry: surface max=0.00546 (limit 0.02500), rms=0.00067, sdf rms=0.00058 | normal: mean=6.78 deg (limit 35.00), max=169.01 deg | topology: components ref=2 comp=2, IoU=0.9955, thinRecall=0.9960 | conservative bound: surface max x1.15=0.00628 (target 0.00400 -> NOT met), volume max=0.00939 | measured thresholds SATISFIED | conservative refinement target NOT MET
 - `tensor_train` threshold report: geometry: surface max=0.00513 (limit 0.02500), rms=0.00043, sdf rms=0.00125 | normal: mean=5.44 deg (limit 35.00), max=170.85 deg | topology: components ref=2 comp=2, IoU=0.9984, thinRecall=0.9986 | conservative bound: surface max x1.15=0.00590 (target 0.00400 -> met), volume max=0.01563 | measured thresholds SATISFIED
 - `adaptive` threshold report: geometry: surface max=0.00587 (limit 0.02500), rms=0.00112, sdf rms=0.00101 | normal: mean=7.56 deg (limit 35.00), max=174.86 deg | topology: components ref=2 comp=2, IoU=0.9898, thinRecall=0.9834 | certified leaf bounds (Lipschitz+covering certified / mixed codecs (adaptive), leaves 1039 near/4611 far, classified=3069): near-surface max=0.19529 (target 0.00400 -> NOT met), far-field max=0.20213 | empirical leaf max near=0.00499 far=0.00606 | measured thresholds SATISFIED | conservative refinement target NOT MET
+- `neural_evolutionary` threshold report: geometry: surface max=0.00903 (limit 0.02500), rms=0.00112, sdf rms=0.00294 | normal: mean=9.45 deg (limit 35.00), max=174.85 deg | topology: components ref=2 comp=1, IoU=0.9910, thinRecall=0.9918 | topology component count differs (ref=2 comp=1); leaf bounds (empirical/conservative local polynomial bounds (neural-evolutionary), leaves 1180 near/1271 far, classified=0): near-surface max=0.05076 (target 0.00400 -> NOT met), far-field max=0.05936 | empirical leaf max near=0.05076 far=0.05936conservative leaf bounds: near-surface max=0.05076 (1180 leaves, target 0.00400 -> NOT met), far-field max=0.05936 (1271 leaves) | measured thresholds SATISFIED | conservative refinement target NOT MET
 
 ## 3. Rendering performance (640x480, camera distance 2.2, primary rays only)
 
 | Algorithm | Finest LOD hit rate | Avg march steps | Avg correction/model evaluations | Avg traversal steps | Fallback hit frac | Est. traffic (MB/frame) | Est. evaluator bandwidth (GB/s) | Ray time finest (ms) | Total GPU pass finest (ms) | Auto-LOD avg (480x360, 1 px) | Auto ray time (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `none` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 2.73 | 8.55 | 8.56 | 0.00 | 5.74 |
-| `uniform16` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 1.52 | 15.34 | 15.36 | 0.00 | 9.80 |
-| `deflate16` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 1.96 | 11.92 | 11.94 | 0.00 | 6.42 |
-| `narrowband` | 14.5% | 3.94 | 0.00 | 1.62 | 0.000 | 22.82 | 1.51 | 15.88 | 15.90 | 0.00 | 7.46 |
-| `wavelet` | 14.6% | 3.77 | 0.00 | 1.59 | 0.000 | 22.34 | 0.63 | 36.93 | 36.94 | 4.00 | 26.91 |
-| `recursive` | 14.5% | 4.52 | 14.18 | 16.15 | 0.000 | 407.34 | 6.34 | 67.40 | 67.61 | 3.24 | 39.04 |
-| `self_optimizing` | 14.5% | 8.36 | 33.66 | 38.13 | 1.000 | 1032.70 | 9.92 | 109.19 | 109.31 | 3.25 | 74.03 |
-| `symbol` | 14.2% | 17.18 | 15.70 | 61.20 | 1.000 | 1334.32 | 11.41 | 122.58 | 122.61 | 1.83 | 94.60 |
-| `analytical` | 15.0% | 4.10 | 0.00 | 1.75 | 0.000 | 24.56 | 3.23 | 7.98 | 7.98 | 0.00 | 6.33 |
-| `hybrid` | 14.5% | 3.80 | 8.74 | 10.29 | 0.000 | 226.69 | 15.60 | 15.24 | 15.59 | 3.09 | 9.18 |
-| `predictive` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 2.89 | 8.08 | 8.09 | 1.00 | 4.52 |
-| `block_transform` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.23 | 2.57 | 9.07 | 9.08 | 2.00 | 5.56 |
-| `gpu_texture` | 14.6% | 3.74 | 0.00 | 1.58 | 0.000 | 22.25 | 1.77 | 13.16 | 13.17 | 0.00 | 7.75 |
-| `lifting_wavelet` | 14.6% | 3.76 | 0.00 | 1.58 | 0.000 | 22.27 | 2.41 | 9.69 | 9.70 | 2.00 | 5.60 |
-| `tensor_train` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.24 | 1.84 | 12.66 | 12.67 | 1.00 | 6.75 |
-| `adaptive` | 14.3% | 18.79 | 14.63 | 59.50 | 1.000 | 973.96 | 10.55 | 96.80 | 96.85 | 3.18 | 40.87 |
+| `none` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 4.38 | 5.32 | 5.33 | 0.00 | 3.13 |
+| `uniform16` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 3.89 | 6.00 | 6.01 | 0.00 | 3.28 |
+| `deflate16` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 4.36 | 5.35 | 5.36 | 0.00 | 2.90 |
+| `narrowband` | 14.5% | 3.94 | 0.00 | 1.62 | 0.000 | 22.82 | 3.81 | 6.28 | 6.28 | 0.00 | 4.02 |
+| `wavelet` | 14.6% | 3.77 | 0.00 | 1.59 | 0.000 | 22.34 | 0.59 | 39.76 | 39.76 | 4.00 | 25.76 |
+| `recursive` | 14.5% | 4.52 | 14.18 | 16.15 | 0.000 | 407.34 | 4.58 | 93.24 | 93.38 | 3.24 | 61.48 |
+| `self_optimizing` | 14.5% | 8.36 | 33.66 | 38.13 | 1.000 | 1032.70 | 5.36 | 202.19 | 202.33 | 3.25 | 134.29 |
+| `symbol` | 14.2% | 17.18 | 15.70 | 61.20 | 1.000 | 1334.32 | 5.85 | 239.18 | 239.21 | 1.83 | 166.31 |
+| `analytical` | 15.0% | 4.10 | 0.00 | 1.75 | 0.000 | 24.56 | 1.03 | 25.02 | 25.04 | 0.00 | 14.95 |
+| `hybrid` | 14.5% | 3.80 | 8.74 | 10.29 | 0.000 | 226.69 | 8.26 | 28.78 | 29.26 | 3.09 | 13.93 |
+| `predictive` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.27 | 2.14 | 10.89 | 10.90 | 1.00 | 6.87 |
+| `block_transform` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.23 | 1.65 | 14.16 | 14.18 | 2.00 | 6.95 |
+| `gpu_texture` | 14.6% | 3.74 | 0.00 | 1.58 | 0.000 | 22.25 | 1.34 | 17.40 | 17.42 | 0.00 | 9.37 |
+| `lifting_wavelet` | 14.6% | 3.76 | 0.00 | 1.58 | 0.000 | 22.27 | 1.62 | 14.44 | 14.45 | 2.00 | 9.69 |
+| `tensor_train` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.24 | 1.71 | 13.68 | 13.69 | 1.00 | 7.13 |
+| `adaptive` | 14.3% | 18.79 | 14.63 | 59.50 | 1.000 | 973.96 | 7.60 | 134.37 | 134.42 | 3.18 | 83.24 |
+| `neural_evolutionary` | 12.6% | 32.06 | 26.46 | 106.75 | 1.000 | 3083.23 | 5.95 | 543.71 | 543.75 | 4.28 | 313.20 |
 
 *GPU times are hardware timestamp measurements averaged over 5-frame batches after warm-up, taking the best of three batches to suppress transient shared-machine load; run-to-run variation remains possible under sustained external load. Correction/model evaluations count active residual cells (hybrid) or active non-root recursive models; traversal steps count visited tree nodes per pixel. Traffic/bandwidth are estimates from decisions × runtime node/record sizes (caches ignored) and are reported to compare relative access volume, not as a hardware-counter measurement.*
 
@@ -144,6 +148,12 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `adaptive` | 2 | 0.004360 | 0.022191 | 13.48 | 0.093 | 0.9577 | 0.920 |
 | `adaptive` | 3 | 0.001564 | 0.009925 | 8.62 | 0.063 | 0.9823 | 0.969 |
 | `adaptive` | 4 | 0.001116 | 0.005866 | 7.56 | 0.052 | 0.9898 | 0.983 |
+| `neural_evolutionary` | 0 | 0.103794 | 0.345392 | 58.41 | 0.065 | 0.3232 | 0.517 |
+| `neural_evolutionary` | 1 | 0.061179 | 0.345392 | 56.04 | 0.316 | 0.4311 | 0.669 |
+| `neural_evolutionary` | 2 | 0.010099 | 0.122124 | 34.37 | 0.370 | 0.8181 | 0.808 |
+| `neural_evolutionary` | 3 | 0.004349 | 0.071458 | 18.24 | 0.255 | 0.9546 | 0.949 |
+| `neural_evolutionary` | 4 | 0.001863 | 0.035653 | 11.40 | 0.131 | 0.9892 | 0.990 |
+| `neural_evolutionary` | 5 | 0.001121 | 0.009030 | 9.45 | 0.088 | 0.9910 | 0.992 |
 
 ## 4b. Error bounds and transition stability
 
@@ -165,75 +175,80 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `lifting_wavelet` | 1.15x measured surface max / volume max | 0.00628 | 0.00939 | 1/0 | 0 | yes | empirical leaf max 0.00546 near / 0.00939 far |
 | `tensor_train` | 1.15x measured surface max / volume max | 0.00590 | 0.01563 | 1/0 | 0 | yes | empirical leaf max 0.00513 near / 0.01563 far |
 | `adaptive` | Lipschitz+covering certified / mixed codecs (adaptive) | 0.19529 | 0.20213 | 1039/4611 | 3069 | yes | empirical leaf max 0.00499 near / 0.00606 far |
+| `neural_evolutionary` | neural-evolutionary empirical/conservative local bounds | 0.05076 | 0.05936 | 1180/1271 | 0 | no/untested | empirical leaf max 0.05076 near / 0.05936 far |
 
 ## 4c. Auto-LOD sensitivity across resolution, distance and target error
 
 | Algorithm | Resolution | Distance | Target px | Avg selected LOD | Hit rate | Avg steps | Ray time (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `none` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 9.60 |
-| `none` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 13.12 |
-| `none` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 23.78 |
-| `none` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 29.15 |
-| `uniform16` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 18.57 |
-| `uniform16` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 12.82 |
-| `uniform16` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 33.66 |
-| `uniform16` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 29.94 |
-| `deflate16` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 17.06 |
-| `deflate16` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 8.25 |
-| `deflate16` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 50.74 |
-| `deflate16` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 31.98 |
-| `narrowband` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 6.0 | 13.65 |
-| `narrowband` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.8 | 13.33 |
-| `narrowband` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 6.0 | 44.63 |
-| `narrowband` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.8 | 37.49 |
-| `wavelet` | 480x360 | 1.8 | 1.0 | 4.00 | 22.0% | 5.8 | 34.75 |
-| `wavelet` | 480x360 | 3.2 | 2.5 | 3.00 | 6.9% | 1.6 | 21.85 |
-| `wavelet` | 800x600 | 1.8 | 1.0 | 4.00 | 22.0% | 5.8 | 84.33 |
-| `wavelet` | 800x600 | 3.2 | 2.5 | 4.00 | 6.8% | 1.7 | 47.43 |
-| `recursive` | 480x360 | 1.8 | 1.0 | 3.48 | 22.0% | 6.9 | 64.24 |
-| `recursive` | 480x360 | 3.2 | 2.5 | 2.70 | 6.8% | 2.1 | 46.89 |
-| `recursive` | 800x600 | 1.8 | 1.0 | 3.82 | 22.0% | 6.9 | 161.38 |
-| `recursive` | 800x600 | 3.2 | 2.5 | 2.90 | 6.8% | 2.1 | 88.83 |
-| `self_optimizing` | 480x360 | 1.8 | 1.0 | 3.49 | 21.9% | 12.8 | 96.05 |
-| `self_optimizing` | 480x360 | 3.2 | 2.5 | 2.71 | 6.7% | 4.7 | 49.49 |
-| `self_optimizing` | 800x600 | 1.8 | 1.0 | 3.69 | 21.9% | 12.8 | 205.46 |
-| `self_optimizing` | 800x600 | 3.2 | 2.5 | 2.89 | 6.8% | 4.4 | 97.67 |
-| `symbol` | 480x360 | 1.8 | 1.0 | 2.15 | 21.3% | 26.5 | 109.13 |
-| `symbol` | 480x360 | 3.2 | 2.5 | 1.00 | 6.2% | 9.5 | 47.52 |
-| `symbol` | 800x600 | 1.8 | 1.0 | 2.81 | 21.4% | 26.2 | 217.73 |
-| `symbol` | 800x600 | 3.2 | 2.5 | 1.16 | 6.3% | 9.4 | 98.36 |
-| `analytical` | 480x360 | 1.8 | 1.0 | 0.00 | 22.5% | 6.3 | 13.62 |
-| `analytical` | 480x360 | 3.2 | 2.5 | 0.00 | 7.1% | 1.9 | 7.94 |
-| `analytical` | 800x600 | 1.8 | 1.0 | 0.00 | 22.5% | 6.3 | 32.99 |
-| `analytical` | 800x600 | 3.2 | 2.5 | 0.00 | 7.1% | 1.9 | 23.82 |
-| `hybrid` | 480x360 | 1.8 | 1.0 | 3.24 | 21.9% | 5.8 | 20.51 |
-| `hybrid` | 480x360 | 3.2 | 2.5 | 1.75 | 6.7% | 1.7 | 12.88 |
-| `hybrid` | 800x600 | 1.8 | 1.0 | 3.56 | 21.9% | 5.8 | 43.71 |
-| `hybrid` | 800x600 | 3.2 | 2.5 | 2.36 | 6.8% | 1.7 | 24.79 |
-| `predictive` | 480x360 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 9.09 |
-| `predictive` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 7.15 |
-| `predictive` | 800x600 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 22.26 |
-| `predictive` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 7.85 |
-| `block_transform` | 480x360 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 6.99 |
-| `block_transform` | 480x360 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 6.45 |
-| `block_transform` | 800x600 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 29.28 |
-| `block_transform` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 26.38 |
-| `gpu_texture` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.7 | 9.37 |
-| `gpu_texture` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 10.16 |
-| `gpu_texture` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.7 | 30.14 |
-| `gpu_texture` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 11.59 |
-| `lifting_wavelet` | 480x360 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 9.76 |
-| `lifting_wavelet` | 480x360 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 4.66 |
-| `lifting_wavelet` | 800x600 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 12.49 |
-| `lifting_wavelet` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 25.52 |
-| `tensor_train` | 480x360 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 15.33 |
-| `tensor_train` | 480x360 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 13.60 |
-| `tensor_train` | 800x600 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 20.69 |
-| `tensor_train` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 27.74 |
-| `adaptive` | 480x360 | 1.8 | 1.0 | 3.43 | 21.6% | 28.6 | 72.73 |
-| `adaptive` | 480x360 | 3.2 | 2.5 | 1.83 | 6.4% | 9.5 | 18.67 |
-| `adaptive` | 800x600 | 1.8 | 1.0 | 3.71 | 21.6% | 28.5 | 162.95 |
-| `adaptive` | 800x600 | 3.2 | 2.5 | 2.38 | 6.5% | 9.2 | 82.04 |
+| `none` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 3.25 |
+| `none` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 2.77 |
+| `none` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 10.40 |
+| `none` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 8.73 |
+| `uniform16` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 3.85 |
+| `uniform16` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 3.07 |
+| `uniform16` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 10.33 |
+| `uniform16` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 7.21 |
+| `deflate16` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 4.05 |
+| `deflate16` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 3.21 |
+| `deflate16` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.8 | 10.63 |
+| `deflate16` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 7.65 |
+| `narrowband` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 6.0 | 4.58 |
+| `narrowband` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.8 | 3.21 |
+| `narrowband` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 6.0 | 12.07 |
+| `narrowband` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.8 | 8.51 |
+| `wavelet` | 480x360 | 1.8 | 1.0 | 4.00 | 22.0% | 5.8 | 34.24 |
+| `wavelet` | 480x360 | 3.2 | 2.5 | 3.00 | 6.9% | 1.6 | 11.58 |
+| `wavelet` | 800x600 | 1.8 | 1.0 | 4.00 | 22.0% | 5.8 | 77.48 |
+| `wavelet` | 800x600 | 3.2 | 2.5 | 4.00 | 6.8% | 1.7 | 33.15 |
+| `recursive` | 480x360 | 1.8 | 1.0 | 3.48 | 22.0% | 6.9 | 85.28 |
+| `recursive` | 480x360 | 3.2 | 2.5 | 2.70 | 6.8% | 2.1 | 32.55 |
+| `recursive` | 800x600 | 1.8 | 1.0 | 3.82 | 22.0% | 6.9 | 178.31 |
+| `recursive` | 800x600 | 3.2 | 2.5 | 2.90 | 6.8% | 2.1 | 70.65 |
+| `self_optimizing` | 480x360 | 1.8 | 1.0 | 3.49 | 21.9% | 12.8 | 199.28 |
+| `self_optimizing` | 480x360 | 3.2 | 2.5 | 2.71 | 6.7% | 4.7 | 110.54 |
+| `self_optimizing` | 800x600 | 1.8 | 1.0 | 3.69 | 21.9% | 12.8 | 410.60 |
+| `self_optimizing` | 800x600 | 3.2 | 2.5 | 2.89 | 6.8% | 4.4 | 225.24 |
+| `symbol` | 480x360 | 1.8 | 1.0 | 2.15 | 21.3% | 26.5 | 225.53 |
+| `symbol` | 480x360 | 3.2 | 2.5 | 1.00 | 6.2% | 9.5 | 119.59 |
+| `symbol` | 800x600 | 1.8 | 1.0 | 2.81 | 21.4% | 26.2 | 449.80 |
+| `symbol` | 800x600 | 3.2 | 2.5 | 1.16 | 6.3% | 9.4 | 229.28 |
+| `analytical` | 480x360 | 1.8 | 1.0 | 0.00 | 22.5% | 6.3 | 30.18 |
+| `analytical` | 480x360 | 3.2 | 2.5 | 0.00 | 7.1% | 1.9 | 21.32 |
+| `analytical` | 800x600 | 1.8 | 1.0 | 0.00 | 22.5% | 6.3 | 63.56 |
+| `analytical` | 800x600 | 3.2 | 2.5 | 0.00 | 7.1% | 1.9 | 38.95 |
+| `hybrid` | 480x360 | 1.8 | 1.0 | 3.24 | 21.9% | 5.8 | 25.35 |
+| `hybrid` | 480x360 | 3.2 | 2.5 | 1.75 | 6.7% | 1.7 | 21.20 |
+| `hybrid` | 800x600 | 1.8 | 1.0 | 3.56 | 21.9% | 5.8 | 75.13 |
+| `hybrid` | 800x600 | 3.2 | 2.5 | 2.36 | 6.8% | 1.7 | 48.05 |
+| `predictive` | 480x360 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 12.58 |
+| `predictive` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 20.62 |
+| `predictive` | 800x600 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 22.83 |
+| `predictive` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 27.78 |
+| `block_transform` | 480x360 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 9.79 |
+| `block_transform` | 480x360 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 14.16 |
+| `block_transform` | 800x600 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 36.93 |
+| `block_transform` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 36.68 |
+| `gpu_texture` | 480x360 | 1.8 | 1.0 | 0.00 | 22.0% | 5.7 | 16.31 |
+| `gpu_texture` | 480x360 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 12.53 |
+| `gpu_texture` | 800x600 | 1.8 | 1.0 | 0.00 | 22.0% | 5.7 | 51.16 |
+| `gpu_texture` | 800x600 | 3.2 | 2.5 | 0.00 | 6.8% | 1.7 | 34.53 |
+| `lifting_wavelet` | 480x360 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 22.89 |
+| `lifting_wavelet` | 480x360 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 11.01 |
+| `lifting_wavelet` | 800x600 | 1.8 | 1.0 | 2.00 | 22.0% | 5.8 | 38.31 |
+| `lifting_wavelet` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 31.49 |
+| `tensor_train` | 480x360 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 16.21 |
+| `tensor_train` | 480x360 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 12.72 |
+| `tensor_train` | 800x600 | 1.8 | 1.0 | 1.00 | 22.0% | 5.8 | 29.07 |
+| `tensor_train` | 800x600 | 3.2 | 2.5 | 1.00 | 6.8% | 1.7 | 35.51 |
+| `adaptive` | 480x360 | 1.8 | 1.0 | 3.43 | 21.6% | 28.6 | 137.96 |
+| `adaptive` | 480x360 | 3.2 | 2.5 | 1.83 | 6.4% | 9.5 | 51.41 |
+| `adaptive` | 800x600 | 1.8 | 1.0 | 3.71 | 21.6% | 28.5 | 301.37 |
+| `adaptive` | 800x600 | 3.2 | 2.5 | 2.38 | 6.5% | 9.2 | 136.19 |
+| `neural_evolutionary` | 480x360 | 1.8 | 1.0 | 4.28 | 18.9% | 49.0 | 401.35 |
+| `neural_evolutionary` | 480x360 | 3.2 | 2.5 | 3.53 | 5.5% | 15.5 | 148.20 |
+| `neural_evolutionary` | 800x600 | 1.8 | 1.0 | 4.28 | 18.9% | 49.0 | 741.40 |
+| `neural_evolutionary` | 800x600 | 3.2 | 2.5 | 3.96 | 5.8% | 15.1 | 331.28 |
 
 ## 5. Observations
 
@@ -243,14 +258,15 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 - `narrowband` stores only 8^3-cell bricks intersecting the surface band as FP16 plus brick sign bits; surface metrics remain at the dense-grid baseline while far-field volume error (volume SDF RMS) reflects the band clamping.
 - `wavelet` is a sparse 3D Haar/Walsh-Hadamard wavelet representation with per-level int8 quantized details and bitset/prefix-rank indexing. It supports progressive LOD reconstruction and achieves a compact, accurate surface; its per-sample cost is higher than dense trilinear lookup because of the multi-level sparse traversal.
 - `hybrid` is the analytical primitive base plus adaptive octree shared-vertex trilinear residuals; it provides the richest LOD hierarchy (5 LODs on the balanced preset) and the most accurate normals.
-- `self_optimizing` automatically discovers per-region models among analytical primitives, composed analytical functions, linear/quadratic polynomials, local cosine spectral, wavelet/trilinear cells and parent-predicted residuals: 272238 logical coefficients (544816 B unique pool), 29681 descriptors, 153291 candidate evaluations, 133013 Pareto-frontier evaluations, shared nodes=0 (saved 0 B), symmetry/repetition reuse transformed nodes=0, decisions leaf=25971 subdiv=3710 globalCompare=49 globalSubdiv=0 depth-limited=43 budget-limited=0, global status=bounded_dp, fit 7.040s, optimize 3.413s, spectral prediction MAE=0.000222 (30073 spectral candidates); models const=138 linear=840 quad=19440 spectral=3219 wavelet=6011 primitive=26 composed=6 expr=1; certified-bound nodes=29680, empirical-only=1.
-- `symbol` learns a shared dictionary of normalized local SDF patterns from the reference field (reconstructed 4^3 blocks and sparse 3D cosine symbols) and encodes regions via dictionary references, signed-axis-permutation rotations/reflections, local offsets/amplitude, optional progressive cosine residuals and local block/polynomial fallbacks: 52 entries (block=30 cosine=22, 6.1 KB headers+coeffs), 3745 node descriptors, 600 patches, 41647 candidate matches, nodes block=1255 cosine=136 residual=1391 fallbackBlock=1200 fallbackPoly=1154, residual layers L1/L2/L3=4/187/1200, decisions leaf=3277 subdiv=468 depthLim=0 budgetLim=0, certified=3745 empirical=0 classified=2167, pruned=12 merged=0 split=16 reassigned=15, entropy 2.22 bits/node, status=bounded_greedy, fit 14.224s optimize 0.037s; 16-bit quantized, blend 0.040, stored field 350.0 KB vs runtime 435.1 KB (zlib-compressed disk payload inflated once at load).
+- `self_optimizing` automatically discovers per-region models among analytical primitives, composed analytical functions, linear/quadratic polynomials, local cosine spectral, wavelet/trilinear cells and parent-predicted residuals: 272238 logical coefficients (544816 B unique pool), 29681 descriptors, 153291 candidate evaluations, 133013 Pareto-frontier evaluations, shared nodes=0 (saved 0 B), symmetry/repetition reuse transformed nodes=0, decisions leaf=25971 subdiv=3710 globalCompare=49 globalSubdiv=0 depth-limited=43 budget-limited=0, global status=bounded_dp, fit 7.299s, optimize 3.575s, spectral prediction MAE=0.000222 (30073 spectral candidates); models const=138 linear=840 quad=19440 spectral=3219 wavelet=6011 primitive=26 composed=6 expr=1; certified-bound nodes=29680, empirical-only=1.
+- `symbol` learns a shared dictionary of normalized local SDF patterns from the reference field (reconstructed 4^3 blocks and sparse 3D cosine symbols) and encodes regions via dictionary references, signed-axis-permutation rotations/reflections, local offsets/amplitude, optional progressive cosine residuals and local block/polynomial fallbacks: 52 entries (block=30 cosine=22, 6.1 KB headers+coeffs), 3745 node descriptors, 600 patches, 41647 candidate matches, nodes block=1255 cosine=136 residual=1391 fallbackBlock=1200 fallbackPoly=1154, residual layers L1/L2/L3=4/187/1200, decisions leaf=3277 subdiv=468 depthLim=0 budgetLim=0, certified=3745 empirical=0 classified=2167, pruned=12 merged=0 split=16 reassigned=15, entropy 2.22 bits/node, status=bounded_greedy, fit 14.009s optimize 0.025s; 16-bit quantized, blend 0.040, stored field 350.0 KB vs runtime 435.1 KB (zlib-compressed disk payload inflated once at load).
 - `recursive` stores per-region compact models selected among constant/linear/quadratic/windowed-spectral/analytical-root candidates in a parent-predicted octree: 156757 coefficients (324.2 KB coefficient words), 29161 node descriptors, classified leaves=18928, budget-limited=0, 16-bit quantized, smooth blend delta 0.040; memory is dominated by octree metadata (2391202 bytes) and descriptors/coefficients (1265216 bytes). Its certified Lipschitz+covering bounds are conservative and reported separately from empirical errors.
+- `neural_evolutionary` uses a hierarchical analytical expression-tree representation with shape-dictionary references and local polynomial residuals (no runtime neural inference): 2 primitives, 2803 instructions, 0 dictionary entries / 0 references, 2801 nodes (2451 leaves, 350 subdivided), depth 5, 6 LODs, 16-bit params, source=trainer, format=nevs-v1, selection=balanced, generations=5, population=10, candidates=50, Pareto=7, error-map max 0.36226, neural guidance delta 1.83518, training 218.647s.
 - `predictive` (predictive, evaluator 8): disk 3255.5 KB vs runtime 8192.1 KB, 4096 blocks of size 8, 8-bit quant, 2 LODs, transform= wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=153, sparse blocks=4096.
 - `block_transform` (block_transform, evaluator 9): disk 504.3 KB vs runtime 12288.1 KB, 4096 blocks of size 8, 12-bit quant, 3 LODs, transform=dct wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=0, sparse blocks=4096.
 - `gpu_texture` (gpu_texture, evaluator 10): disk 1024.1 KB vs runtime 1024.1 KB, 131072 blocks of size 4, 0-bit quant, 1 LODs, transform= wavelet= texture=bc4_snorm runtimeMode=direct-buffer-bc4, formatFallback=0, RLE blocks=0, sparse blocks=0.
 - `lifting_wavelet` (lifting_wavelet, evaluator 11): disk 583.1 KB vs runtime 12288.1 KB, 4096 blocks of size 8, 12-bit quant, 3 LODs, transform=cdf53 wavelet=cdf53 texture= runtimeMode=cache, formatFallback=0, RLE blocks=0, sparse blocks=4096.
 - `tensor_train` (tensor_train, evaluator 12): disk 578.6 KB vs runtime 8192.1 KB, 4096 blocks of size 8, 16-bit quant, 2 LODs, transform= wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=0, sparse blocks=0.
-- `adaptive` mixes per-region codecs (analytical=0, hybrid=1581, recursive=288, predictive=4351, block_transform=0, gpu_texture=237, lifting_wavelet=0, symbol=0, tensor_train=0, direct_fallback=0): 6457 regions (5650 leaves, 807 subdivided), 59481 candidate evaluations, 44751 Pareto sum, dictionary 0 entries (0 B), fallback regions 0, status=bounded_dp, search 5.323s, optimize 0.005s, disk 719.5 KB vs runtime 1027.9 KB.
+- `adaptive` mixes per-region codecs (analytical=0, hybrid=1581, recursive=288, predictive=4351, block_transform=0, gpu_texture=237, lifting_wavelet=0, symbol=0, tensor_train=0, direct_fallback=0): 6457 regions (5650 leaves, 807 subdivided), 59481 candidate evaluations, 44751 Pareto sum, dictionary 0 entries (0 B), fallback regions 0, status=bounded_dp, search 6.334s, optimize 0.009s, disk 719.5 KB vs runtime 1027.9 KB.
 - Visual renders and reference-vs-compressed difference maps for each algorithm are in `docs/report/figures/algorithms` (`<name>_render.png`, `<name>_diff.png`, and `<name>_lodmap.png` for multi-LOD representations).
 

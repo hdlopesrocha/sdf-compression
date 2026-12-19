@@ -1,0 +1,20 @@
+{
+ "lod": {
+  "lod": 3,
+  "depth_cutoff": 3,
+  "sdf_rms": 0.007795487704276251,
+  "sdf_max": 0.05244038429896669,
+  "surface_rms": 0.00712638458078555,
+  "surface_max": 0.03236212752678335
+ },
+ "model_nevs": "lod3.nevs",
+ "model_summary": {
+  "nodes": 2801,
+  "depth": 0,
+  "max_lods": 1,
+  "lod_depth": [
+   3
+  ],
+  "selection": "balanced"
+ }
+}

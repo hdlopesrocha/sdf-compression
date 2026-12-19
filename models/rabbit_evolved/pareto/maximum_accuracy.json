@@ -1,0 +1,51 @@
+{
+ "name": "maximum_accuracy",
+ "alias_of": "balanced",
+ "model_nevs": "balanced.nevs",
+ "frontier_entry": {
+  "name": "maximum_accuracy",
+  "uid": 1,
+  "generation": 4,
+  "sdf_rms": 0.0012579944549999185,
+  "surface_rms": 0.0011690934133454834,
+  "surface_max": 0.0043460671795540265,
+  "normal_mean_deg": 0.0,
+  "primitives": 2,
+  "instructions": 2803,
+  "dictionary_entries": 0,
+  "nodes": 2801,
+  "serialized_bytes": 235456,
+  "memory_bytes": 481944,
+  "gpu_eval_cost": 6.506181150550796,
+  "validation": {
+   "sdf_rms": 0.001673270068082275,
+   "sdf_max": 0.010017997218023149,
+   "surface_rms": 0.001532554636350315,
+   "surface_max": 0.0069796017261279375,
+   "normal_mean_deg": 10.305721072545145,
+   "samples": 800
+  },
+  "objectives_raw": [
+   0.0012579944549999185,
+   0.0043460671795540265,
+   0.0,
+   0.08333333333333333,
+   0.019695245563035493,
+   0.0,
+   0.561370849609375,
+   0.06777272031823746,
+   0.7660293579101561
+  ],
+  "objective_names": [
+   "sdf_rms",
+   "surface_max",
+   "normal_mean_deg",
+   "primitives",
+   "complexity",
+   "dictionary_bytes",
+   "serialized_bytes",
+   "gpu_eval_cost",
+   "memory_bytes"
+  ]
+ }
+}

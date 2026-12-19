@@ -50,7 +50,7 @@ const shaders = [
         <p class="section-lede">
           One shared evaluator renders every codec without reconstructing the mesh. The interactive
           GLFW + Vulkan + ImGui editor exposes the full compression and evaluation state, live
-          statistics, algorithm comparison and 35 debug views.
+          statistics, algorithm comparison and 48 debug views.
         </p>
       </div>
 
@@ -145,7 +145,7 @@ const shaders = [
             <h3>35 diagnostic modes, shared by every codec</h3>
             <p>
               Per-region error, LOD cuts, fallback flags, representation families, candidate and
-              Pareto counts, symbol reuse, quantization error, certified vs empirical bounds and
+              Pareto counts, symbol reuse, neural family/dictionary/error diagnostics, quantization error, certified vs empirical bounds and
               active refinement level — all rendered by the same runtime shader.
             </p>
           </div>

@@ -28,8 +28,9 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `adaptive` | Multi-codec hierarchical SDF: per-region candidate fitting over analytical, hybrid, parent-predicted recursive, predictive, block transform, BC4 texture, lifting wavelet, shared symbol dictionary, tensor train and direct fallback; Pareto frontiers, complete disk/runtime/eval/boundary cost accounting, shared dictionary pruning/cost sharing, global bottom-up hierarchy DP with conservative target constraints, Lipschitz+covering bounds and smooth mixed-codec blending | up to 8 | adaptive descriptors (16 words/node) + shared dictionary + per-node compact payloads; deterministic mixed runtime payloads/caches | Recursive/adaptive SDFs; rate–distortion optimization; symbol dictionaries; low-rank/tensor approximation |
 | `analytical` | Shared primitive dictionary + postfix CSG expression graph (10 primitives, 19 ops), no residuals | 1 | 2.5 KB core (1.4 KB expression) | Ricci 1973; constructive solid geometry |
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
+| `neural_evolutionary` | Standalone neural-guided evolutionary trainer (NumPy/PyTorch, exact triangle-BVH SDF dataset, neural proposal field, NSGA-II, primitive shape dictionary, adaptive exact-probe/surface-constrained refinement, Pareto/LOD exports) producing a hierarchical analytical expression tree evaluated by FLDD type 14 on the GPU with no runtime neural inference | 6 (cutoffs 0–5 at depth 5) | 471.6 KB core (229.9 KB FLDD type-14 descriptors/instructions/params + 240.7 KB octree/bounds); 2,801 nodes, 2,803 instructions, 2 root primitives + 2,800 local quadratic residuals | Neural-guided evolutionary program synthesis; analytical SDF primitives/CSG; NSGA-II Pareto optimization |
 
-All algorithms produce the same versioned `.sdfc` asset format (format v1.5 adds optional `CDEC` codec metadata and `FLDD` evaluator types 8–13 while remaining backward compatible with v1.1–v1.4; `META` layout is unchanged) and share one GPU runtime evaluator, validation pipeline and interactive editor. The new codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.5 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), and 719.5/1027.9 KB (adaptive); the adaptive run selected hybrid (1,581), recursive (288), predictive (4,351) and BC4 texture (237) regions with `bounded_dp`, 6,457 regions (5,650 leaves, 807 subdivided), 59,481 candidates, 44,751 Pareto entries, 109 depth-limited leaves, 0 fallbacks, dictionary 0 entries after pruning, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
+All algorithms produce the same versioned `.sdfc` asset format (format v1.6 adds FLDD evaluator type 14 neural-evolutionary payloads and optional neural metadata while remaining backward compatible with v1.1–v1.5, preserving optional `CDEC` metadata and evaluator types 8–13 from v1.5) and share one GPU runtime evaluator, validation pipeline and interactive editor. The codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.6 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), 719.5/1027.9 KB (adaptive) and 229.9/229.9 KB (neural_evolutionary, plus 240.7 KB octree/bounds); the adaptive run selected hybrid (1,581), recursive (288), predictive (4,351) and BC4 texture (237) regions with `bounded_dp`, 6,457 regions (5,650 leaves, 807 subdivided), 59,481 candidates, 44,751 Pareto entries, 109 depth-limited leaves, 0 fallbacks, dictionary 0 entries after pruning, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
 
 ## Key measured results (AMD RADV Rembrandt, 128³ reference grid, 12,000 validation samples)
 
@@ -51,6 +52,7 @@ All algorithms produce the same versioned `.sdfc` asset format (format v1.5 adds
 | `lifting_wavelet` | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78° | 0.9955 | 9.69 |
 | `tensor_train` | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44° | 0.9984 | 12.66 |
 | `adaptive` | 1239.0 | 6.61× | 0.001116 | 0.005866 | 7.56° | 0.9898 | 96.80 |
+| `neural_evolutionary` | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45° | 0.9910 | 543.71 |
 
 Honest notes:
 - `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
@@ -387,9 +389,62 @@ caching, and moving the alternative packers/transforms onto GPU compute.
 ```
 
 
+## Neural evolutionary hierarchical analytical SDF (v1.6)
+
+The `neural_evolutionary` codec (aliases `neural`, `neural_evolution`, `neuroevolution`, `evoneural`;
+FLDD evaluator type 14) joins a standalone Python trainer with a pure-FLDD GPU runtime. The trainer
+never ships a neural network for inference: it uses a coordinate-conditioned NumPy/PyTorch MLP
+(16 engineered/Fourier features, two tanh hidden layers, SDF plus auxiliary normal output) only to
+propose initial population geometry and measure neural-vs-random guidance ablation. It loads/normalizes
+OBJ meshes, caps boundary loops, builds an exact triangle-BVH closest-point + 3-ray parity SDF query
+engine (parallel fork workers for large batches), and generates deterministic multi-strategy
+training/validation datasets. NSGA-II evolution optimizes nine objectives (SDF RMS/max, normal error,
+primitives, active-path expression complexity, dictionary bytes, serialized bytes, per-query GPU cost
+and memory) over hierarchical postfix expression trees containing the nine analytical primitives,
+CSG/smooth operators, primitive-template dictionary references and local quadratic residuals.
+Structural/continuous mutations, subtree crossover, dictionary extract/reuse/merge/prune, Pareto
+exports (`maximum_accuracy`, `balanced`, `maximum_compression`, `minimum_gpu_cost`, `minimum_memory`,
+`custom_budget`), checkpoints, resume/pause/stop and a stdlib HTTP visualization dashboard are included.
+
+Adaptive refinement splits the highest-priority octree leaves and fits regularized ten-coefficient
+local quadratics relative to the accumulated parent field. Each child uses dataset points, a
+deterministic 15-point quadratic design evaluated through exact triangle-BVH probes (cached and bounded
+by `--probe-budget`) and dense exact zero-level surface samples drawn directly from mesh triangles
+(up to 24,000), catching localized errors between volumetric probes. Training and independent
+validation metrics are reported separately. The trainer writes compact `.nevs` binaries (96-byte
+header + JSON metadata + FLDD words + per-node records), JSON models, independent LOD variants
+(`lods/lodX.nevs` with compact summaries), Pareto variants, training summary and checkpoint.
+
+The C++ builder imports `.nevs`/model directories (`--neural-model`, `--neural-pareto`), verifies the
+domain against the reference grid, validates every descriptor/instruction stack/parameter range/
+dictionary entry/bound/parent-child relation and packs FLDD type 14 (16-word header, 12-word node
+descriptors, 4-word postfix instructions, 8-word primitive-template dictionary entries, 16/32-bit
+parameter pool). Without a model, or with `--builtin-neural`, it builds a deterministic hierarchy from
+the reference grid. `shaders/common/neural_field.glsl` evaluates absolute root expressions plus
+relative corrections along bounded ancestor chains, primitive/dictionary/polynomial leaves, bounded
+shared-memory stacks (16 values, 64 invocations/workgroup) and smooth octant blending with LOD
+activation. The runtime requires no Python/PyTorch/ONNX. Format v1.6 appends backward-compatible neural
+statistics to `META` and optional `CDEC`; malformed NEVS/FLDD payloads are rejected descriptively.
+CLI `train-neural` invokes the trainer; `inspect-neural` reports the NEVS header/metadata; the editor
+adds algorithm #17, neural controls, per-node/dictionary inspection and debug modes 42–48 (family,
+complexity, dictionary reuse, refinement/error heatmap, candidate/Pareto count, storage, cost/bounds).
+
+Measured on the bunny (committed `models/rabbit_evolved`, 5 generations, population 10, 50 candidates,
+7 Pareto solutions, 1,400/800 samples, 45 epochs, target 0.003, 42,000 probes, 218.6 s CPU training,
+neural guidance Δ = 1.835): 2,801 nodes (2,451 leaves, 350 subdivided), depth 5, 6 LODs, 2,803
+instructions (2 root primitives + 2,800 quadratic residuals), zero dictionary entries on this run,
+16-bit parameters, 471.6 KB core (17.37× vs grid), surface RMS 0.001121 / max 0.009030, normal mean
+9.45°, IoU 0.9910, thin recall 0.992, volume SDF RMS 0.002938, measured geometry/normal thresholds
+SATISFIED. LOD surface RMS decreases 0.1038 → 0.0612 → 0.0101 → 0.00435 → 0.00186 → 0.00112.
+Topology components count as 2/1 while IoU > 0.99; conservative leaf bounds are labelled empirical
+(near 0.0508 / far 0.0594 vs 0.004 target, conservative target NOT met); validated LOD4–5 transition
+blending is unsafe and falls back to discrete switching. Fine ray time is 543.71 ms / auto 313.20 ms
+(avg LOD 4.28) because the empirical bounds trigger near-hit fallback; standalone trainer unit tests
+(9 tests) and C++ neural integration/negative tests cover the pipeline.
+
 ## Multi-codec codecs and adaptive region selection (v1.5)
 
-The repository now exposes sixteen `--algorithm` choices through the central `CodecRegistry`
+The repository exposes seventeen `--algorithm` choices through the central `CodecRegistry`
 (`src/compression/Codec.hpp`, `CodecRegistry.cpp`): the ten original algorithms plus
 `predictive`, `block_transform`, `gpu_texture`, `lifting_wavelet`, `tensor_train` and
 `adaptive`. `symbol` remains the existing dictionary implementation, with the
@@ -472,6 +527,7 @@ CLI examples:
 
 Debug modes 36–41 visualize adaptive-selected codec, candidate/Pareto counts, region storage,
 evaluation cost, certified-vs-empirical bounds, and decision/fallback/parent-predicted/blend
-state. `sdfc compare --algorithms all` now covers all sixteen algorithms, including separate
+state; neural modes 42–48 visualize neural family, expression complexity, dictionary reuse,
+refinement/error heatmap, candidate/Pareto count, storage and cost/bound status. `sdfc compare --algorithms all` now covers all seventeen algorithms (including `neural_evolutionary`), including separate
 stored/runtime sizes, codec metadata and adaptive region/dictionary statistics in JSON, and
 the editor exposes per-algorithm controls and adaptive region inspection.

@@ -16,6 +16,7 @@ const byName = computed(() => {
 
 const symbol = computed(() => byName.value.symbol)
 const hybrid = computed(() => byName.value.hybrid)
+const neural = computed(() => byName.value.neural_evolutionary)
 const stats = computed(() => [
   {
     value: String(props.benchmark.algorithms.length),
@@ -33,7 +34,7 @@ const stats = computed(() => [
     detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
-    value: '197',
+    value: '209',
     label: 'automated checks pass',
     detail: '0 failed — format, codecs, LOD runtime, editor and lab',
   },
@@ -55,6 +56,14 @@ const showcase = [
     image: 'media/algorithms/symbol_render.webp',
     alt: 'Stanford bunny ray-marched from the symbol-dictionary compressed SDF asset',
     live: `${ratio(symbol.value?.ratioVsGrid)}× vs grid · ${kb(symbol.value?.coreBytes)} KB`,
+  },
+  {
+    id: 'neural_evolutionary',
+    label: 'Neural evolutionary',
+    chip: 'LOD 5 · evolved analytical hierarchy',
+    image: 'media/algorithms/neural_evolutionary_render.webp',
+    alt: 'Stanford bunny ray-marched from the neural-evolutionary compressed SDF asset',
+    live: `${ratio(neural.value?.ratioVsGrid)}× vs grid · ${kb(neural.value?.coreBytes)} KB`,
   },
   {
     id: 'photosphere',
@@ -102,13 +111,13 @@ onBeforeUnmount(stopTimer)
         <p class="hero-lede" v-reveal="120">
           A GPU-accelerated framework that turns a triangle mesh into a compact,
           <strong>executable signed distance field</strong> — ray-marched directly on the GPU,
-          never reconstructed as a mesh. Sixteen compression codecs, per-region level of detail
+          never reconstructed as a mesh. Seventeen compression codecs, per-region level of detail
           and a live Vulkan editor share one versioned <code class="inline-code">.sdfc</code> format.
         </p>
 
         <div class="hero-ctas" v-reveal="180">
           <a class="btn btn--primary" href="#algorithms">
-            Explore the 16 codecs
+            Explore the 17 codecs
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
           </a>
           <a class="btn" :href="`${REPO_BLOB}/docs/report/technical_report.pdf`" target="_blank" rel="noopener noreferrer">
@@ -124,7 +133,7 @@ onBeforeUnmount(stopTimer)
           <li>Vulkan compute</li>
           <li>ImGui + GLFW editor</li>
           <li>GLSL 450 · SPIR-V</li>
-          <li>Versioned <span class="mono">.sdfc</span> v1.5</li>
+          <li>Versioned <span class="mono">.sdfc</span> v1.6</li>
           <li>Backward-compatible v1.1+</li>
         </ul>
       </div>

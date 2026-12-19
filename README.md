@@ -3,7 +3,7 @@
 A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (default benchmark:
 `rabbit.obj`, the Stanford bunny) into a compact, **executable hierarchical signed distance field**
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
-**sixteen SDF compression algorithms** (including a no-compression baseline), each measured by the same
+**seventeen SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A LaTeX technical report with literature citations, public-domain figures, and measured
 results is provided in [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf)
@@ -12,7 +12,9 @@ report for the recursive representation is in
 [`docs/report/recursive_design_report.pdf`](docs/report/recursive_design_report.pdf), the
 self-optimizing report in [`docs/report/self_optimizing_sdf.pdf`](docs/report/self_optimizing_sdf.pdf),
 the JPEG-inspired symbol-dictionary design report in
-[`docs/report/sdf_symbol_dictionary_design.pdf`](docs/report/sdf_symbol_dictionary_design.pdf), and the
+[`docs/report/sdf_symbol_dictionary_design.pdf`](docs/report/sdf_symbol_dictionary_design.pdf),
+the neural-evolutionary design/implementation report in
+[`docs/neural_evolutionary_sdf.pdf`](docs/neural_evolutionary_sdf.pdf), and the
 Photosphere & Material Lab implementation report in
 [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
 
@@ -37,8 +39,10 @@ LOD is built into the compressed representation:
 
 Requirements: Linux, `g++` (C++20), `make`, `glslc` (shaderc/glslang), Vulkan loader + headers,
 GLFW3, zlib (`zlib1g-dev`), X11/Wayland (for the interactive editor), `stb_image_write.h` (system
-`stb` package), Python 3 + numpy + Pillow for the automated test suite, and (for regenerating the
-report figures) matplotlib + a LaTeX distribution with BibTeX.
+`stb` package), Python 3 + numpy for the standalone neural trainer and test suite, Pillow for
+the automated test suite, and (for regenerating report figures) matplotlib + a LaTeX distribution
+with BibTeX. PyTorch is optional for accelerated neural-proposal training; the runtime never
+requires Python or PyTorch.
 
 ```bash
 make -j6              # compiles SPIR-V shaders and build/sdfc (CLI + editor)
@@ -65,6 +69,19 @@ The build is self-contained; third-party ImGui sources are vendored under `third
     --algorithm symbol --preset balanced --symbol-target 0.004 \
     --symbol-max-symbols 64 --symbol-max-residual-terms 24 \
     --symbol-max-residual-layers 3 --symbol-memory 6 --symbol-entropy zlib
+
+# 1d) Neural-evolutionary hierarchical analytical SDF (standalone trainer -> NEVS -> FLDD type 14)
+#     The committed trained model lives in models/rabbit_evolved/ and is used automatically for
+#     rabbit.obj unless --builtin-neural is supplied.
+PYTHONPATH=tools python3 -m neural_sdf_trainer train --input rabbit.obj \
+    --output-dir models/rabbit_evolved --population 10 --generations 5 --seed 42 \
+    --samples 1400 --validation-samples 800 --epochs 45 --max-depth 5 --max-nodes 3200 \
+    --max-lods 6 --max-primitives 24 --error-target 0.003 --probe-budget 42000
+./build/sdfc inspect-neural --model models/rabbit_evolved/model.nevs
+./build/sdfc compress --input rabbit.obj --output rabbit_neural.sdfc \
+    --algorithm neural_evolutionary --neural-model models/rabbit_evolved/model.nevs
+./build/sdfc train-neural --input rabbit.obj --model models/rabbit_evolved \
+    --population 10 --generations 5 --probe-budget 42000 --max-nodes 3200
 
 # 2) Inspect the asset (no OBJ needed)
 ./build/sdfc info rabbit.sdfc
@@ -133,6 +150,7 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 | `lifting_wavelet` | Multilevel CDF 5/3 / CDF 9/7 / Haar lifting wavelet blocks with sparse coefficients and progressive cache layers | 3 | 584.2 KB stored / 12288.1 KB runtime | 14.02× | 0.000670 | 0.005465 | 6.78° | 9.69 |
 | `tensor_train` | Per-block TT-SVD with adaptive ranks, quantized cores, rank LODs, direct contraction or cache runtime | 2 | 579.7 KB stored / 8192.1 KB runtime | 14.13× | 0.000430 | 0.005133 | 5.44° | 12.66 |
 | `adaptive` | Per-region multi-codec hierarchy (analytical/hybrid/recursive/predictive/block/BC4/lifting/symbol/TT/fallback) with Pareto + global DP, shared dictionary accounting, certified bounds and smooth blending | 5 | 1239.0 KB stored / 1027.9 KB runtime | 6.61× | 0.001116 | 0.005866 | 7.56° | 96.80 |
+| `neural_evolutionary` | Neural-guided evolutionary hierarchy: root analytical expression tree over primitives/CSG/smooth ops plus local quadratic residuals on an octree (standalone NumPy/PyTorch trainer; runtime executes FLDD type 14 only) | 6 | 471.6 KB | 17.37× | 0.001121 | 0.009030 | 9.45° | 543.71 |
 
 Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
 `predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
@@ -144,6 +162,22 @@ separate disk/runtime sizes and codec/adaptive statistics without pre-computed c
 36–41 visualize adaptive regions.
 
 Measurements for the v1.5 rows (`predictive`, `block_transform`, `gpu_texture`, `lifting_wavelet`, `tensor_train`, `adaptive`) were produced by `sdfc compare --algorithms all` in the same run and are recorded in `docs/ALGORITHM_BENCHMARK.md` and `assets/algorithms/comparison.json`; the adaptive result selected hybrid (1,581 regions), recursive (288), predictive (4,351) and BC4 texture (237) models with `bounded_dp` status, 6,457 regions, 0 fallbacks and certified near-surface bounds 0.19529 vs empirical 0.00499, transition safe and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM and BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` directly with no format fallback.
+
+Measurements for the v1.6 `neural_evolutionary` row come from importing the committed
+`models/rabbit_evolved/model.nevs` artifact in the same `sdfc compare --algorithms all` run:
+FLDD evaluator type 14, 2,801 nodes (2,451 leaves, 350 subdivided), depth 5, 6 LODs, 2,803
+instructions (2 root primitives plus one local quadratic residual per non-root node), 16-bit
+parameter pool, 229.9 KB FLDD field + 240.7 KB octree/bounds = 471.6 KB core (17.37× vs grid),
+surface RMS 0.001121 / max 0.009030, normal mean 9.45°, IoU 0.9910, measured thresholds
+SATISFIED (topology component count is 2/1 while IoU stays above 0.99; conservative bounds are
+labelled empirical/loose, and validated transition blending is unsafe so discrete LOD switching
+is used). The standalone trainer ran 5 generations (population 10, 50 candidates, 7 Pareto
+solutions) for 218.6 s CPU with neural guidance ablation Δ = 1.835, and debug modes 42–48
+visualize neural expression family, complexity, dictionary reuse, error heatmap, candidate/Pareto
+count, storage and evaluation-cost/bound status. FLDD type 14 supports 16-bit half and 32-bit
+float parameter pools; `neural_evolutionary` is selectable with `--algorithm neural_evolutionary`
+(or aliases `neural`, `neuroevolution`, `evoneural`) and `--neural-model` / `--neural-pareto` /
+`--builtin-neural`.
 
 Measurements: Stanford bunny, balanced preset, 12,000 validation samples, AMD Radeon (RADV
 Rembrandt), 640×480 primary rays, camera distance 2.2, finest LOD. See
@@ -303,7 +337,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **197 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **209 passed, 0 failed** (including 19 v1.5 multi-codec/adaptive checks and expanded lab coverage); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   and [`docs/report/photosphere_material_lab_design.pdf`](docs/report/photosphere_material_lab_design.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.
@@ -318,11 +352,11 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * Compute shader `lod_activate.comp`: per-node residual activation weights (progressive activation
   for transitions, uniform per node).
 * Compute shader `raymarch.comp`: sphere tracing with expression graph, octree traversal,
-  weighted residual composition, recursive/self-optimizing/symbol FLDD model traversal with smooth
+  weighted residual composition, recursive/self-optimizing/symbol/neural-evolutionary FLDD model traversal with smooth
   blending, evaluation term/precision budget, near-hit full evaluation/finer fallback, geometric
   tetrahedral normals, render-only Photosphere & Material Lab shading (procedural sky, PBR materials,
   bounded reflection/transmission, mixer; binding 14), picking buffer, runtime counters (including
-  reflection/transmission/shadow rays, steps, fallbacks, blended/material-shaded pixels) and 35 debug
+  reflection/transmission/shadow rays, steps, fallbacks, blended/material-shaded pixels) and 48 debug
   visualization modes. Material/environment settings apply only to normal mode 1; debug modes
   preserve their diagnostic colours/backgrounds.
 * `field_query.comp` / `GpuRuntime::evaluateQueries`: arbitrary SDF / inside-outside queries using
@@ -342,7 +376,12 @@ cost · 22 per-region memory usage · 23 symbol index per region · 24 symbol fr
 25 dictionary entry visualization · 26 symbol reconstruction error · 27 original vs reconstructed
 patch indicator · 28 residual magnitude · 29 quantization error · 30 symbol boundaries · 31 dictionary
 reuse · 32 per-region encoded storage · 33 per-region evaluation cost · 34 certified vs empirical
-error · 35 active refinement level.
+error · 35 active refinement level · 36 adaptive codec per region · 37 adaptive candidate/Pareto
+count · 38 adaptive per-region storage · 39 adaptive evaluation cost · 40 adaptive certified vs
+empirical error · 41 adaptive decision/fallback/blend · 42 neural primitive/operator family ·
+43 neural active expression complexity · 44 neural dictionary reuse · 45 neural refinement/error
+heatmap · 46 neural candidate/Pareto count · 47 neural per-region storage · 48 neural evaluation
+cost/bound status.
 
 ## Interactive LOD editor
 
@@ -360,6 +399,7 @@ error · 35 active refinement level.
   memory/evaluation-cost/time/fit-time budgets, symmetry tolerance, Pareto preset, objective weights
   (error/storage/evaluation/memory/boundary), parent-prediction/boundary/sharing/global-optimization
   toggles, candidate-family enables, quantization and blend delta.
+* Neural-evolutionary controls: NEVS model path, Pareto selection preset, error target, max depth/nodes/LODs/dictionary, blend delta, 16/32-bit parameter quantization, search time budget and trainer guidance/dictionary toggles; node inspector shows model kind, flags, instruction/primitive/dictionary counts, empirical/certified bounds, Lip/cost/storage, candidate/Pareto/decision metadata, expression opcodes and dictionary entries.
 * Symbol-dictionary controls: maximum dictionary symbols, training patches, patch min/max depth,
   discovery iterations, shortlist size, coefficients per symbol, residual terms/layers, hierarchy
   max depth/nodes, quantization bits, memory/normal/evaluation-optimization/fit-time budgets, blend

@@ -403,6 +403,15 @@ float symNodeFieldValue(int idx, vec3 p, int terms, bool reduced) {
     return symModelValue(idx, p, terms, reduced, lip);
 }
 
+int neuralDeepestActiveNode(int leaf) {
+    int cur = max(leaf, 0);
+    for (int i = 0; i < 16 && cur >= 0; ++i) {
+        if (gActivation[cur] > 0.002) return cur;
+        cur = gNodes[cur].cp.y;
+    }
+    return max(leaf, 0);
+}
+
 int adaptiveDeepestActiveNode(int leaf) {
     int cur = max(leaf, 0);
     for (int i = 0; i < 12 && cur >= 0; ++i) {
@@ -978,7 +987,88 @@ void main() {
             if (edges < 0.06) c = mix(c, vec3(0.04, 0.04, 0.05), 0.75);
             col = c * (0.55 + 0.45 * shade);
         }
-    } else if (debugMode >= 36 && debugMode <= 41) {
+    } else if (debugMode >= 42 && debugMode <= 48 && gAlg[0] == 14u) {
+        int ai = neuralDeepestActiveNode(hit.leaf);
+        int descBase = int(gAlg[1]);
+        int db = descBase + ai * 12;
+        uint nw0 = gAlg[db];
+        int nkind = int(nw0 & 0xFFu);
+        uint nflags = (nw0 >> 8u) & 0xFFu;
+        int iStart = int(gAlg[db + 1]);
+        int iCount = int(gAlg[db + 2]);
+        float nemp = uintBitsToFloat(gAlg[db + 4]);
+        float ncert = uintBitsToFloat(gAlg[db + 5]);
+        float ncost = uintBitsToFloat(gAlg[db + 6]);
+        int ndictRefs = int(gAlg[db + 8]);
+        float nstorage = uintBitsToFloat(gAlg[db + 10]);
+        uint nmeta = gAlg[db + 9];
+        int ncand = int(nmeta & 0xFFu);
+        int npar = int((nmeta >> 8u) & 0xFFu);
+        int firstOp = (iCount > 0 && iStart >= 0) ? int(gAlg[iStart] & 0xFFu) : -1;
+        int firstType = (firstOp == 0 || firstOp == 1) ? int(gAlg[iStart + 2]) : -1;
+        if (debugMode == 42) {
+            // Primitive / operator / residual family of the active expression tree (first opcode + node kind).
+            vec3 c = vec3(0.55, 0.55, 0.58);
+            if (nkind == 2 || firstOp == 9) c = vec3(0.25, 0.76, 0.86);
+            else if (firstOp == 1 || ndictRefs > 0) c = vec3(0.72, 0.32, 0.92);
+            else if (firstOp >= 2 && firstOp <= 8) c = vec3(0.95, 0.72, 0.15);
+            else if (firstType == 0) c = vec3(0.95, 0.35, 0.25);
+            else if (firstType == 1) c = vec3(0.95, 0.55, 0.15);
+            else if (firstType == 2) c = vec3(0.85, 0.82, 0.20);
+            else if (firstType == 3) c = vec3(0.45, 0.80, 0.25);
+            else if (firstType == 4) c = vec3(0.20, 0.78, 0.45);
+            else if (firstType == 5) c = vec3(0.20, 0.72, 0.70);
+            else if (firstType == 6) c = vec3(0.20, 0.55, 0.92);
+            else if (firstType == 7) c = vec3(0.45, 0.40, 0.95);
+            else if (firstType == 8) c = vec3(0.65, 0.45, 0.90);
+            col = c * (0.55 + 0.45 * shade);
+        } else if (debugMode == 43) {
+            // Active node expression instruction count (per-region tree complexity).
+            float t = clamp(float(iCount) / 16.0, 0.0, 1.0);
+            col = heatColor(t) * (0.55 + 0.45 * shade);
+        } else if (debugMode == 44) {
+            int D = int(gAlg[8]);
+            vec3 c = vec3(0.28, 0.31, 0.38);
+            if (ndictRefs > 0) {
+                int k = firstType >= 0 ? (firstType % 6) : 0;
+                if (k == 0) c = vec3(0.20, 0.55, 0.95);
+                else if (k == 1) c = vec3(0.20, 0.82, 0.42);
+                else if (k == 2) c = vec3(0.96, 0.78, 0.16);
+                else if (k == 3) c = vec3(0.95, 0.46, 0.12);
+                else if (k == 4) c = vec3(0.80, 0.25, 0.86);
+                else c = vec3(0.15, 0.82, 0.82);
+            } else if (D > 0) {
+                c = vec3(0.18, 0.44, 0.66);
+            }
+            if (nkind == 2) c = mix(c, vec3(0.90, 0.55, 0.20), 0.22);
+            col = c * (0.55 + 0.45 * shade);
+        } else if (debugMode == 45) {
+            // Adaptive refinement / empirical or certified error heatmap.
+            bool certValid = (nflags & 16u) != 0u;
+            float ev = certValid ? ncert : nemp;
+            float t = clamp((log(max(ev, 1e-6)) / log(10.0) + 4.5) / 4.5, 0.0, 1.0);
+            vec3 c = heatColor(t);
+            if (certValid) c = mix(c, vec3(0.16, 0.72, 0.40), 0.22);
+            col = c * (0.55 + 0.45 * shade);
+        } else if (debugMode == 46) {
+            // Neural candidate / Pareto count and node decision kind.
+            float t = clamp(float(ncand) / 128.0, 0.0, 1.0);
+            vec3 c = mix(vec3(0.16, 0.32, 0.78), vec3(0.96, 0.55, 0.12), t);
+            float bright = clamp(0.55 + 0.35 * float(npar) / max(float(ncand), 1.0), 0.0, 1.0);
+            if (nkind == 2) c = mix(c, vec3(0.20, 0.78, 0.66), 0.28);
+            col = c * bright * (0.6 + 0.4 * shade);
+        } else if (debugMode == 47) {
+            float t = clamp((log(max(nstorage, 1.0)) / log(10.0) - 1.3) / 2.2, 0.0, 1.0);
+            col = heatColor(t) * (0.55 + 0.45 * shade);
+        } else {
+            float t = clamp(log(max(ncost, 0.1)) / log(64.0), 0.0, 1.0);
+            vec3 c = heatColor(t);
+            bool certValid = (nflags & 16u) != 0u;
+            c = mix(c, certValid ? vec3(0.15, 0.85, 0.45) : vec3(0.95, 0.45, 0.10), 0.35);
+            if (hit.fallbackUsed) c = mix(c, vec3(0.95, 0.22, 0.10), 0.30);
+            col = c * (0.55 + 0.45 * shade);
+        }
+    } else if (debugMode >= 36 && debugMode <= 48) {
         col = vec3(0.35, 0.35, 0.40) * (0.55 + 0.45 * shade);
     } else {
         col = leafCol0 * shade;

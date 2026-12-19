@@ -41,13 +41,13 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of sixteen representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of seventeen representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
 same registry. New codecs separate compact on-disk payloads (`AlgorithmData::diskWords`) from
 deterministically reconstructed GPU runtime caches/direct layouts (`gpuWords`) and write
-optional `CDEC` metadata (format v1.5) while keeping `META` unchanged:
+optional `CDEC` metadata and backward-compatible appended `META` fields (format v1.6) while preserving older reads:
 
 * `hybrid` — analytical CSG expression graph + adaptive octree shared-vertex trilinear residuals
   with progressive LODs (the original pipeline described below).
@@ -105,6 +105,22 @@ optional `CDEC` metadata (format v1.5) while keeping `META` unchanged:
   pruning/usage amortization, Lipschitz+covering bounds and smooth bounded iterative GPU traversal.
   Implemented in `AdaptiveBuilder.*` and `shaders/common/adaptive_field.glsl`; runtime preparation
   stores per-node compact payloads/lattices in the same persistent GPU buffer.
+* `neural_evolutionary` — neural-guided evolutionary hierarchical analytical SDF (`FLDD` type 14):
+  a standalone Python trainer (NumPy MLP with optional Torch backend, exact triangle-BVH
+  signed-distance datasets, coordinate/SDF+normal proposal field, NSGA-II multi-objective
+  evolution of hierarchical postfix expression trees over the nine analytical primitives,
+  CSG/smooth operators, primitive-template shape dictionary and local quadratic residuals,
+  adaptive exact-probe + dense-surface-constrained octree refinement, Pareto/LOD exports) writes
+  `.nevs`/JSON artifacts. The C++ builder validates and imports NEVS (or constructs a built-in
+  hierarchical model from the GPU reference grid), packs 12-word node descriptors, 4-word
+  instructions, 8-word dictionary entries and a 16/32-bit parameter pool into FLDD type 14, and
+  reuses `OCTREE`/`BOUNDS`. The GPU evaluator (`shaders/common/neural_field.glsl`) has bounded
+  non-recursive expression, dictionary and traversal loops with shared-memory stacks, smooth
+  octant blending and LOD activation; the neural network is training-time only. Built-in
+  hierarchy, trainer import, payload validation, metadata statistics, CLI (`train-neural`,
+  `inspect-neural`, `--neural-model`, `--neural-pareto`, `--builtin-neural`), editor controls,
+  node/dictionary inspector and debug modes 42–48 are included. The committed rabbit artifact is
+  `models/rabbit_evolved/` and is auto-selected for the default rabbit benchmark.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -121,7 +137,7 @@ the raymarch, field-query and validation shaders branch on the evaluator type (`
 for grid/brick/wavelet fields; `common/block_field.glsl` for types 8–12 including BC4 and direct
 tensor-train contraction; `common/recursive_field.glsl` for type 5 recursive models;
 `common/self_opt_field.glsl` for type 6; `common/symbol_field.glsl` for type 7 symbol dictionaries;
-`common/adaptive_field.glsl` for type 13 mixed-codec traversal).
+`common/adaptive_field.glsl` for type 13 mixed-codec traversal; `common/neural_field.glsl` for type 14 neural-evolutionary analytical trees).
 Validation, LOD selection, picking, debug modes, serialization CRC/versioning, and reports work
 uniformly across algorithms. `sdfc compare` compresses every algorithm with shared reference data,
 writes per-algorithm assets/JSON/renders/difference maps and a Markdown benchmark; the interactive
@@ -129,6 +145,26 @@ editor loads the generated assets and renders any two side by side in real time 
 Alternative grid/brick/wavelet transforms are currently constructed CPU-side from the downloaded GPU
 reference grid (documented limitation; reference SDF, validation, LOD and rendering are GPU compute).
 See `docs/ALGORITHMS.md` and `docs/report/technical_report.pdf`.
+
+## Standalone neural-evolutionary trainer (`tools/neural_sdf_trainer/`)
+
+The trainer is independent of Vulkan and the C++ runtime. `mesh.py` loads/normalizes/caps OBJ
+meshes, builds an exact triangle BVH with branch-and-bound closest-point queries and 3-ray
+majority parity, and generates deterministic multi-strategy datasets (parallel fork workers for
+large batches, cached `.npz`). `neural.py` implements the pure-NumPy Adam MLP (16 geometric/
+Fourier features, two tanh hidden layers, four outputs: SDF + auxiliary normal head), optional
+Torch training, analytic input-gradient surface projection and a synthetic primitive-family
+classifier scaffold. `model.py` defines primitive/dictionary-reference/polynomial/operator
+expression trees, vectorized and spatial-hierarchy evaluation, FLDD compiler/validator, NEVS
+writer and JSON import/export. `evolution.py` implements neural/random proposals and measurable
+guidance ablation, NSGA-II non-dominated sorting/crowding, structural and continuous parameter
+mutations, subtree crossover, primitive-template dictionary extract/reuse/merge/prune, adaptive
+octree refinement (15-point exact BVH probe design, cached/bounded probe budget, dense exact
+zero-level triangle surface constraints, regularized quadratic local fits with stability
+fallbacks), independent validation, Pareto selections and compact artifact/LOD/checkpoint
+exports. `visualize.py` serves a stdlib-only dashboard with training controls, error heatmap,
+expression/dictionary views, history and Pareto frontier. `__main__.py` exposes the CLI
+subcommands and resume support. `tests/test_trainer.py` covers the trainer modules end to end.
 
 ## Analytical representation (`Expression`)
 
@@ -447,7 +483,10 @@ fallback/ray-safety, candidate/Pareto count, shared/transform reuse, hierarchy o
 evaluation cost and per-region memory; symbol-specific modes 23–35 cover symbol index, frequency,
 dictionary entry visualization, reconstruction error, original-vs-reconstructed patch indicator,
 residual magnitude, quantization error, symbol boundaries, dictionary reuse, encoded storage,
-evaluation cost, certified vs empirical bounds and active refinement level.
+evaluation cost, certified vs empirical bounds and active refinement level; adaptive modes 36–41 cover
+per-region codec, candidate/Pareto count, storage, evaluation cost, bounds and decision/fallback;
+neural modes 42–48 cover primitive/operator family, active expression complexity, dictionary reuse,
+refinement/error heatmap, candidate/Pareto count, storage and evaluation cost/bound status.
 
 ## Interactive editor
 
@@ -482,6 +521,10 @@ transitions + ray-march stability, evaluation LOD independence and file roundtri
   valid but very loose due to covering radii and accumulated derivative bounds. The threshold report
   explicitly flags when the conservative refinement target is not met and never conflates empirical
   and certified bounds.
+* Neural-evolutionary training (exact BVH probes/evolution) is Python/CPU-side and can take minutes;
+  the exported model is pure FLDD type 14 and the runtime never invokes Python. Its certified leaf
+  bounds are loose/empirical-labelled, transition blending on the rabbit hierarchy is marked unsafe
+  (discrete LOD switching), and cold RADV compilation of the unified analytical shader is slow.
 * Recursive, self-optimizing and symbol-dictionary construction run on CPU over the cached GPU
   reference grid; near-midplane smooth blending, conservative Lipschitz stepping and near-hit finest
   fallback make their rendering slower than hybrid/wavelet on the integrated test GPU (traversal/

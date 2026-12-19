@@ -1,0 +1,174 @@
+{
+ "format": "neural_evolutionary_sdf",
+ "version": "1.0",
+ "root_half": 0.62,
+ "root_min": [
+  -0.62,
+  -0.62,
+  -0.62
+ ],
+ "root_max": [
+  0.62,
+  0.62,
+  0.62
+ ],
+ "max_lods": 1,
+ "lod_depth": [
+  0
+ ],
+ "blend_delta": 0.04,
+ "quant_bits": 16,
+ "dictionary": [],
+ "nodes": [
+  {
+   "center": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "half": 0.62,
+   "parent": -1,
+   "first_child": -1,
+   "depth": 0,
+   "flags": 1,
+   "kind": 0,
+   "empirical_error": 0.0,
+   "rms_error": 0.0,
+   "certified_bound": 0.0,
+   "lip": 1.0,
+   "eval_cost": 1.0,
+   "primitive_count": 0,
+   "dict_ref_count": 0,
+   "candidate_count": 0,
+   "pareto_count": 0,
+   "decision_code": 0,
+   "bound_type": 0,
+   "storage_bytes": 0.0,
+   "explanation": 40,
+   "depth_limited": false,
+   "budget_limited": false,
+   "near_surface": true,
+   "max_available_lod": 0,
+   "error_bounds": [
+    0.0001
+   ],
+   "rms_bounds": [
+    0.0001
+   ],
+   "instr_index": 0,
+   "instr_count": 1,
+   "tree": {
+    "root": {
+     "kind": "primitive",
+     "type": 4,
+     "center": [
+      0.2551335698599995,
+      -0.12466349708263738,
+      0.015327637922839076
+     ],
+     "quat": [
+      0.23437276058096163,
+      0.6237817864033538,
+      -0.09129396719029924,
+      0.7400210156500668
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "shape": [
+      0.24029372839850202,
+      0.25559440053795557,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "amp": 1.0,
+     "bias": 0.0,
+     "fold_flags": 0,
+     "fold_params": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  }
+ ],
+ "metadata": {
+  "selection": "minimum_memory",
+  "candidate_count": 50,
+  "pareto_count": 7,
+  "generations_completed": 4,
+  "population_size": 10,
+  "training_time_sec": 218.64700365066528,
+  "neural_guidance_delta": 1.8351831464227342,
+  "error_map_max": 0.0,
+  "metrics": {
+   "sdf_rms": 0.25799912379433065,
+   "sdf_max": 0.5634938367640561,
+   "surface_rms": 0.25884107168296044,
+   "surface_max": 0.5634938367640561,
+   "normal_mean_deg": 0.0,
+   "samples": 1400,
+   "primitives": 1,
+   "dictionary_entries": 0,
+   "dictionary_refs": 0,
+   "instructions": 1,
+   "complexity": 2.4,
+   "active_path_instructions_avg": 1.0,
+   "active_path_instructions_max": 1.0,
+   "serialized_bytes": 176,
+   "memory_bytes": 234,
+   "dictionary_bytes": 0,
+   "gpu_eval_cost": 1.8,
+   "lip": 1.0,
+   "nodes": 1,
+   "leaves": 1,
+   "subdivided": 0,
+   "residual_nodes": 0,
+   "validation_sdf_rms": 0.25731400548348593,
+   "validation_surface_max": 0.5608572034655727,
+   "validation_normal_deg": 47.11153339182186,
+   "candidate_count": 50,
+   "pareto_count": 7,
+   "population_size": 10,
+   "generations_completed": 5,
+   "training_time_sec": 218.64700365066528,
+   "neural_guidance_delta": 1.8351831464227342,
+   "error_map_max": 0.0
+  },
+  "pareto_objectives": [
+   0.25799912379433065,
+   0.5634938367640561,
+   0.0,
+   0.041666666666666664,
+   0.0046875,
+   0.0,
+   0.00041961669921875,
+   0.01875,
+   0.00037193298339843745
+  ],
+  "objective_names": [
+   "sdf_rms",
+   "surface_max",
+   "normal_mean_deg",
+   "primitives",
+   "complexity",
+   "dictionary_bytes",
+   "serialized_bytes",
+   "gpu_eval_cost",
+   "memory_bytes"
+  ],
+  "coordinate_system": "normalized-y-up",
+  "quant_bits": 16,
+  "reference_method": "exact-triangle-closest+3ray-majority-parity",
+  "limitations": "Analytical primitive/operator expression tree with local quadratic refinements; non-distance-preserving operators use empirical/conservative bounds; no runtime neural inference.",
+  "pareto_name": "minimum_memory"
+ }
+}

@@ -7,13 +7,12 @@
 // Runtime never performs neural inference: only compact analytical instructions execute.
 
 const int kNeuralMaxInstr = 96;
-const int kNeuralMaxDictInstr = 32;
 const int kNeuralMaxStack = 16;
+shared float gNeuralEvalStack[64 * kNeuralMaxStack];
 
 float neuralReadParam(int idx) {
-    int quantBits = int(gAlg[5]);
     int poolBase = int(gAlg[11]);
-    if (quantBits == 32) return uintBitsToFloat(gAlg[poolBase + idx]);
+    if (int(gAlg[5]) == 32) return uintBitsToFloat(gAlg[poolBase + idx]);
     uint word = gAlg[poolBase + (idx >> 1)];
     vec2 h = unpackHalf2x16(word);
     return ((idx & 1) != 0) ? h.y : h.x;
@@ -28,49 +27,48 @@ vec3 neuralRotate(vec3 v, vec4 q) {
 }
 
 vec3 neuralApplyFolds(vec3 q, uint flags, vec4 fp) {
-    if ((flags & (FOLD_MIRROR_X | FOLD_MIRROR_Y | FOLD_MIRROR_Z)) != 0u) {
-        if ((flags & FOLD_MIRROR_X) != 0u) q.x = abs(q.x);
-        if ((flags & FOLD_MIRROR_Y) != 0u) q.y = abs(q.y);
-        if ((flags & FOLD_MIRROR_Z) != 0u) q.z = abs(q.z);
-    }
-    if ((flags & (FOLD_REPEAT_X | FOLD_REPEAT_Y | FOLD_REPEAT_Z)) != 0u) {
-        if ((flags & FOLD_REPEAT_X) != 0u && fp.x > 1e-6) q.x -= fp.x * round(q.x / fp.x);
-        if ((flags & FOLD_REPEAT_Y) != 0u && fp.y > 1e-6) q.y -= fp.y * round(q.y / fp.y);
-        if ((flags & FOLD_REPEAT_Z) != 0u && fp.z > 1e-6) q.z -= fp.z * round(q.z / fp.z);
-    }
-    if ((flags & FOLD_RADIAL) != 0u) {
-        float n = fp.w;
-        if (n > 1.5) {
-            float sector = 6.28318530718 / n;
-            float ang = atan(q.z, q.x);
-            float folded = mod(ang + 0.5 * sector, sector) - 0.5 * sector;
-            float r = length(q.xz);
-            q.x = r * cos(folded);
-            q.z = r * sin(folded);
-        }
-    }
-    return q;
+    GpuPrimInstance inst;
+    inst.primDef = 0u;
+    inst.foldFlags = flags;
+    inst.distScale = 1.0;
+    inst.foldParams[0] = fp.x; inst.foldParams[1] = fp.y; inst.foldParams[2] = fp.z; inst.foldParams[3] = fp.w;
+    return applyInstanceFolds(q, inst);
+}
+
+vec3 neuralSafeScale(vec3 s) {
+    return vec3(abs(s.x) < 1e-5 ? (s.x < 0.0 ? -1e-5 : 1e-5) : s.x,
+                abs(s.y) < 1e-5 ? (s.y < 0.0 ? -1e-5 : 1e-5) : s.y,
+                abs(s.z) < 1e-5 ? (s.z < 0.0 ? -1e-5 : 1e-5) : s.z);
+}
+
+float neuralShapeSDF(int primType, int shapeOff, vec3 q) {
+    GpuPrimDef def;
+    def.type = uint(primType);
+    def.reserved = 0u;
+    def.p[0] = neuralReadParam(shapeOff + 0);
+    def.p[1] = neuralReadParam(shapeOff + 1);
+    def.p[2] = neuralReadParam(shapeOff + 2);
+    def.p[3] = neuralReadParam(shapeOff + 3);
+    def.p[4] = neuralReadParam(shapeOff + 4);
+    def.p[5] = neuralReadParam(shapeOff + 5);
+    def.p[6] = neuralReadParam(shapeOff + 6);
+    def.p[7] = neuralReadParam(shapeOff + 7);
+    return primitiveSDF(def, q);
 }
 
 float neuralPrimitiveLeaf(vec3 p, int paramOff, int primType, uint foldFlags) {
     vec3 center = vec3(neuralReadParam(paramOff + 0), neuralReadParam(paramOff + 1), neuralReadParam(paramOff + 2));
     vec4 q = vec4(neuralReadParam(paramOff + 3), neuralReadParam(paramOff + 4),
                   neuralReadParam(paramOff + 5), neuralReadParam(paramOff + 6));
-    vec3 scale = max(vec3(neuralReadParam(paramOff + 7), neuralReadParam(paramOff + 8), neuralReadParam(paramOff + 9)), vec3(1e-5));
+    vec3 scale = neuralSafeScale(vec3(neuralReadParam(paramOff + 7), neuralReadParam(paramOff + 8), neuralReadParam(paramOff + 9)));
     float amp = neuralReadParam(paramOff + 10);
     float bias = neuralReadParam(paramOff + 11);
-    float shape[8];
-    for (int i = 0; i < 8; ++i) shape[i] = neuralReadParam(paramOff + 12 + i);
     vec4 foldParams = vec4(neuralReadParam(paramOff + 20), neuralReadParam(paramOff + 21),
                            neuralReadParam(paramOff + 22), neuralReadParam(paramOff + 23));
     vec3 local = neuralRotate(p - center, q) / scale;
     local = neuralApplyFolds(local, foldFlags, foldParams);
-    GpuPrimDef def;
-    def.type = uint(primType);
-    def.reserved = 0u;
-    for (int i = 0; i < 8; ++i) def.p[i] = shape[i];
-    float d = primitiveSDF(def, local);
-    float sf = min(scale.x, min(scale.y, scale.z));
+    float d = neuralShapeSDF(primType, paramOff + 12, local);
+    float sf = min(abs(scale.x), min(abs(scale.y), abs(scale.z)));
     return amp * (sf * d) + bias;
 }
 
@@ -79,41 +77,39 @@ float neuralPolyValue(int paramOff, int count, vec3 u, int terms) {
     if (terms <= 0) lim = 1;
     else if (terms == 1) lim = min(count, 4);
     lim = clamp(lim, 1, min(count, 10));
-    float c[10];
-    for (int i = 0; i < 10; ++i) c[i] = (i < count) ? neuralReadParam(paramOff + i) : 0.0;
+    float c0 = neuralReadParam(paramOff + 0);
+    float c1 = (lim > 1) ? neuralReadParam(paramOff + 1) : 0.0;
+    float c2 = (lim > 2) ? neuralReadParam(paramOff + 2) : 0.0;
+    float c3 = (lim > 3) ? neuralReadParam(paramOff + 3) : 0.0;
+    float c4 = (lim > 4) ? neuralReadParam(paramOff + 4) : 0.0;
+    float c5 = (lim > 5) ? neuralReadParam(paramOff + 5) : 0.0;
+    float c6 = (lim > 6) ? neuralReadParam(paramOff + 6) : 0.0;
+    float c7 = (lim > 7) ? neuralReadParam(paramOff + 7) : 0.0;
+    float c8 = (lim > 8) ? neuralReadParam(paramOff + 8) : 0.0;
+    float c9 = (lim > 9) ? neuralReadParam(paramOff + 9) : 0.0;
     float x = u.x, y = u.y, z = u.z;
-    float val = 0.0;
-    if (lim > 0) val += c[0];
-    if (lim > 1) val += c[1] * x;
-    if (lim > 2) val += c[2] * y;
-    if (lim > 3) val += c[3] * z;
-    if (lim > 4) val += c[4] * x * x;
-    if (lim > 5) val += c[5] * x * y;
-    if (lim > 6) val += c[6] * x * z;
-    if (lim > 7) val += c[7] * y * y;
-    if (lim > 8) val += c[8] * y * z;
-    if (lim > 9) val += c[9] * z * z;
-    return val;
+    return c0 + c1 * x + c2 * y + c3 * z + c4 * x * x + c5 * x * y
+         + c6 * x * z + c7 * y * y + c8 * y * z + c9 * z * z;
 }
 
 float neuralCombineOp(int op, float a, float b, float k) {
-    if (op == 2) return min(a, b);
-    if (op == 3) return max(a, b);
-    if (op == 4) return max(a, -b);
-    if (op == 5) return sminPoly(a, b, k);
-    if (op == 6) return smaxPoly(a, b, k);
-    if (op == 7) return smaxPoly(a, -b, k);
+    if (op == 2) return combineExprK(OP_UNION, a, b, k);
+    if (op == 3) return combineExprK(OP_INTERSECT, a, b, k);
+    if (op == 4) return combineExprK(OP_SUBTRACT, a, b, k);
+    if (op == 5) return combineExprK(OP_SMOOTH_UNION, a, b, k);
+    if (op == 6) return combineExprK(OP_SMOOTH_INTERSECT, a, b, k);
+    if (op == 7) return combineExprK(OP_SMOOTH_SUBTRACT, a, b, k);
     if (op == 8) return a + b;
-    return min(a, b);
+    return combineExprK(OP_UNION, a, b, k);
 }
 
-// Dictionary entry evaluation: dictionary instructions may reference only primitives, polynomials
-// and operators (validated; no nested dictionary references).
+// Dictionary entry evaluation: entries are reusable primitive templates stored as one primitive
+// instruction; the reference transform maps world points into dictionary-local coordinates.
 float neuralDictRefLeaf(vec3 p, int paramOff, int dictIdx, uint foldFlags) {
     vec3 center = vec3(neuralReadParam(paramOff + 0), neuralReadParam(paramOff + 1), neuralReadParam(paramOff + 2));
     vec4 q = vec4(neuralReadParam(paramOff + 3), neuralReadParam(paramOff + 4),
                   neuralReadParam(paramOff + 5), neuralReadParam(paramOff + 6));
-    vec3 scale = max(vec3(neuralReadParam(paramOff + 7), neuralReadParam(paramOff + 8), neuralReadParam(paramOff + 9)), vec3(1e-5));
+    vec3 scale = neuralSafeScale(vec3(neuralReadParam(paramOff + 7), neuralReadParam(paramOff + 8), neuralReadParam(paramOff + 9)));
     float amp = neuralReadParam(paramOff + 10);
     float bias = neuralReadParam(paramOff + 11);
     vec4 foldParams = vec4(neuralReadParam(paramOff + 12), neuralReadParam(paramOff + 13),
@@ -123,49 +119,24 @@ float neuralDictRefLeaf(vec3 p, int paramOff, int dictIdx, uint foldFlags) {
     int dictCount = int(gAlg[8]);
     if (dictIdx < 0 || dictIdx >= dictCount) return 1e9;
     int entry = int(gAlg[4]) + dictIdx * 8;
-    int start = int(gAlg[entry + 1]);
-    int count = clamp(int(gAlg[entry + 2]), 0, kNeuralMaxDictInstr);
-    float st[kNeuralMaxStack];
-    int sp = 0;
-    for (int i = 0; i < kNeuralMaxDictInstr; ++i) {
-        if (i >= count) break;
-        int ib = start + i * 4;
-        if (ib + 3 >= gAlg.length()) break;
-        uint w0 = gAlg[ib];
-        int op = int(w0 & 0xFFu);
-        if (op == 0) {
-            int type = int(gAlg[ib + 2]);
-            uint folds = gAlg[ib + 3];
-            float v = neuralPrimitiveLeaf(local, int(gAlg[ib + 1]), type, folds);
-            if (sp < kNeuralMaxStack) st[sp++] = v;
-        } else if (op == 9) {
-            int off = int(gAlg[ib + 1]);
-            int cc = int(gAlg[ib + 2]);
-            float v = neuralPolyValue(off, cc, local, 2);
-            if (sp < kNeuralMaxStack) st[sp++] = v;
-        } else if (op >= 2 && op <= 8) {
-            if (sp < 2) break;
-            float b = st[--sp];
-            float a = st[--sp];
-            float k = uintBitsToFloat(gAlg[ib + 1]);
-            st[sp++] = neuralCombineOp(op, a, b, k);
-        }
-    }
-    float d = (sp == 1) ? st[0] : 1e9;
-    float sf = min(scale.x, min(scale.y, scale.z));
+    int istart = int(gAlg[entry + 1]);
+    if ((gAlg[istart] & 0xFFu) != 0u) return 1e9;
+    int primType = int(gAlg[istart + 2]);
+    int shapeOff = int(gAlg[istart + 1]) + 12;
+    float d = neuralShapeSDF(primType, shapeOff, local);
+    float sf = min(abs(scale.x), min(abs(scale.y), abs(scale.z)));
     return amp * (sf * d) + bias;
 }
 
 float neuralEvalInstructions(int start, int count, vec3 p, vec3 nodeCenter, float nodeHalf,
                              int terms, bool reduced) {
     count = clamp(count, 0, kNeuralMaxInstr);
-    float st[kNeuralMaxStack];
+    int sbase = int(gl_LocalInvocationIndex) * kNeuralMaxStack;
     int sp = 0;
     vec3 u = (p - nodeCenter) / max(nodeHalf, 1e-8);
-    for (int i = 0; i < kNeuralMaxInstr; ++i) {
-        if (i >= count) break;
+    int i = 0;
+    while (i < count && i < kNeuralMaxInstr) {
         int ib = start + i * 4;
-        if (ib + 3 >= gAlg.length()) break;
         uint w0 = gAlg[ib];
         int op = int(w0 & 0xFFu);
         float val = 0.0;
@@ -183,48 +154,52 @@ float neuralEvalInstructions(int start, int count, vec3 p, vec3 nodeCenter, floa
             push = true;
         } else if (op >= 2 && op <= 8) {
             if (sp < 2) break;
-            float b = st[--sp];
-            float a = st[--sp];
+            float b = gNeuralEvalStack[sbase + --sp];
+            float a = gNeuralEvalStack[sbase + --sp];
             float k = uintBitsToFloat(gAlg[ib + 1]);
             val = neuralCombineOp(op, a, b, k);
             push = true;
         }
-        if (push && sp < kNeuralMaxStack) st[sp++] = val;
+        if (push && sp < kNeuralMaxStack) gNeuralEvalStack[sbase + sp++] = val;
+        ++i;
     }
-    float d = (sp >= 1) ? st[sp - 1] : 1e9;
+    float d = (sp >= 1) ? gNeuralEvalStack[sbase + sp - 1] : 1e9;
     if (reduced) d = halfQuantize(d);
     return d;
 }
 
 // Evaluate absolute model of node (walking ancestor chain and combining absolute base + relative corrections).
 float neuralModelValue(int nodeIdx, vec3 p, int terms, bool reduced, out float localLip) {
-    int path[16];
-    int n = 0;
-    int cur = nodeIdx;
-    for (int i = 0; i < 16 && cur >= 0; ++i) {
-        path[n++] = cur;
-        cur = gNodes[cur].cp.y;
-    }
     int descBase = int(gAlg[1]);
-    float val = 0.0;
-    bool have = false;
+    float corr = 0.0;
     float lip = 1.0;
-    for (int k = n - 1; k >= 0; --k) {
-        int ni = path[k];
-        int base = descBase + ni * 12;
+    int cur = nodeIdx;
+    float baseVal = 1e9;
+    bool haveBase = false;
+    int rootIdx = int(gAlg[6]);
+    for (int i = 0; i < 16 && cur >= 0; ++i) {
+        int base = descBase + cur * 12;
         uint w0 = gAlg[base];
         int kind = int(w0 & 0xFFu);
         int cnt = int(gAlg[base + 2]);
         lip = max(lip, uintBitsToFloat(gAlg[base + 3]));
-        if (kind == 1 || cnt <= 0) continue;
-        vec3 center = gNodes[ni].centerHalf.xyz;
-        float half_ = max(gNodes[ni].centerHalf.w, 1e-8);
-        float mv = neuralEvalInstructions(int(gAlg[base + 1]), cnt, p, center, half_, terms, reduced);
-        if (kind == 0) { val = mv; have = true; }
-        else if (kind == 2) { val = have ? (val + mv) : mv; have = true; }
+        if (cnt > 0 && kind != 1) {
+            vec3 center = gNodes[cur].centerHalf.xyz;
+            float half_ = max(gNodes[cur].centerHalf.w, 1e-8);
+            float mv = neuralEvalInstructions(int(gAlg[base + 1]), cnt, p, center, half_, terms, reduced);
+            if (kind == 0) {
+                baseVal = mv;
+                haveBase = true;
+                break;
+            } else if (kind == 2) {
+                corr += mv;
+            }
+        }
+        if (cur == rootIdx) break;
+        cur = gNodes[cur].cp.y;
     }
     localLip = max(lip, 1.0);
-    return have ? val : 1e9;
+    return haveBase ? (baseVal + corr) : (corr + 1e9);
 }
 
 float neuralNodeActivation(int idx, int depth, int cutoffDepth) {

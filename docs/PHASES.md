@@ -227,6 +227,25 @@
   Persistent GPU overhead 560 bytes (528 B settings buffer + 32 B stats growth) + one descriptor
   binding. Design/implementation report compiled at `docs/report/photosphere_material_lab_design.pdf`.
 
+### v1.6 neural-evolutionary analytical SDF codec
+
+* Added a standalone Python trainer (`tools/neural_sdf_trainer/`: exact BVH SDF dataset generation,
+  pure-NumPy MLP with optional Torch backend and SDF+normal head, NSGA-II evolver over hierarchical
+  postfix analytical expression trees, primitive-template shape dictionary mutations/crossover,
+  adaptive exact-probe + dense-surface-constrained quadratic refinement, Pareto and independent LOD
+  exports, checkpoints/resume, stdlib HTTP visualization dashboard, 9 unit tests).
+* Added FLDD evaluator type 14 and format v1.6 (backward-compatible optional metadata): C++ NEVS
+  importer/validator and built-in hierarchical builder, 16/32-bit parameter pools, descriptor/instruction/
+  dictionary validation, GPU bounded expression/dictionary/traversal evaluator across raymarch, query
+  and validation shaders, CLI `train-neural`/`inspect-neural`/`--neural-model`/`--neural-pareto`/
+  `--builtin-neural`, algorithm list #17, comparison/report/JSON fields, editor neural controls,
+  node/dictionary inspector and debug modes 42–48.
+* Trained and committed `models/rabbit_evolved/` (2,801 nodes, 6 LODs, 2,803 instructions, 471.6 KB
+  core, 17.37× vs grid, surface RMS 0.001121 / max 0.009030, normal 9.45°, measured thresholds
+  satisfied; loose empirical bounds, unsafe transition blending -> discrete switching, 449.70 ms
+  finest/310.84 ms auto GPU ray time, 218.6 s standalone training). Added the compiled design report
+  `docs/neural_evolutionary_sdf.pdf`, C++ integration/negative tests, docs/web showcase sync.
+
 ### Known gaps / possible future work
 * `maxPrimitiveEval` is plumbed through runtime params but the expression evaluator does not yet
   cull primitives from a plain-union graph.
@@ -249,8 +268,9 @@
   reference grid; porting these packers/transforms to GPU compute is future work.
 * Wavelet cell-thresholding causes visible boundary artifacts and high per-sample runtime cost;
   per-coefficient significance, lifting/B-spline wavelets, or block caches could improve it.
-* Neural implicit compression methods (DeepSDF, NeRF-style, Instant NGP) were surveyed in the
-  report but not implemented.
+* Neural implicit compression methods (DeepSDF, NeRF-style, Instant NGP) remain surveyed but not
+  implemented as runtime neural fields; the `neural_evolutionary` codec uses neural guidance only at
+  training time and executes analytical FLDD type-14 expressions on the GPU.
 * Photosphere & Material Lab limitations: secondary reflection/transmission surface hits use raw
   material parameters without full procedural detail/mixing; transmission is non-recursive across
   multiple refractive interfaces (bounded entry/exit/TIR chain then environment or one opaque surface);

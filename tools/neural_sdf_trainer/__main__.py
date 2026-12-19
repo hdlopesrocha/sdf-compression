@@ -1,0 +1,396 @@
+"""Command-line interface for the standalone Neural Evolutionary SDF trainer."""
+from __future__ import annotations
+import argparse
+import copy
+import json
+import os
+import pickle
+import sys
+import time
+import numpy as np
+
+
+def _parse_points(s: str):
+    pts = []
+    if not s: return np.zeros((0, 3), dtype=np.float64)
+    for item in s.split(";"):
+        item = item.strip()
+        if not item: continue
+        vals = [float(x) for x in item.split(",")]
+        if len(vals) >= 3: pts.append(vals[:3])
+    return np.asarray(pts, dtype=np.float64)
+
+
+def _load_model_for_cli(path: str, pareto: str = ""):
+    from .model import SDFModel, load_model_any
+    if os.path.isdir(path):
+        if pareto:
+            for cand in (os.path.join(path, "pareto", pareto + ".nevs"), os.path.join(path, pareto + ".json"),
+                         os.path.join(path, pareto + ".nevs"), os.path.join(path, pareto + ".json")):
+                if os.path.exists(cand):
+                    return load_model_any(cand), cand
+        for cand in (os.path.join(path, "model.json"), os.path.join(path, "model.nevs")):
+            if os.path.exists(cand):
+                return load_model_any(cand), cand
+        raise FileNotFoundError(f"no model.json/model.nevs in directory {path}")
+    return load_model_any(path), path
+
+
+def cmd_dataset(args):
+    from .mesh import load_obj, TriangleBVH, generate_dataset, save_dataset
+    mesh = load_obj(args.input)
+    bvh = TriangleBVH(mesh)
+    ds = generate_dataset(mesh, bvh, samples=args.samples, seed=args.seed, root_half=args.root_half)
+    out = args.output or os.path.join(args.output_dir or ".", "dataset.npz")
+    meta = {"source": os.path.basename(args.input), "source_path": args.input, "samples": int(args.samples),
+            "seed": int(args.seed), "root_half": float(args.root_half),
+            "method": "exact-triangle-closest+3ray-majority-parity",
+            "normalization": {"center": mesh.original_center.tolist(), "scale": mesh.normalization_scale,
+                              "bounds": [mesh.normalized_bounds[0].tolist(), mesh.normalized_bounds[1].tolist()]},
+            "open_boundary_edges": mesh.boundary_edges, "capped_triangles": mesh.capped_triangles,
+            "strategy_counts": {str(int(k)): int(v) for k, v in zip(*np.unique(ds["strategy"], return_counts=True))}}
+    save_dataset(ds, out, meta)
+    print(f"[neural_sdf_trainer] wrote dataset {out}: {len(ds['pos'])} samples, strategies={meta['strategy_counts']}, "
+          f"boundary edges={mesh.boundary_edges}, capped triangles={mesh.capped_triangles}")
+    if args.json:
+        print(json.dumps(meta, indent=2))
+
+
+def cmd_train(args):
+    from .evolution import TrainConfig, train
+    cfg = TrainConfig(
+        input_path=args.input, output_dir=args.output_dir or args.model or "models/rabbit_evolved",
+        population=args.population, generations=args.generations, seed=args.seed,
+        samples=args.samples, validation_samples=args.validation_samples, epochs=args.epochs,
+        hidden=args.hidden, device=args.device, max_depth=args.max_depth, max_nodes=args.max_nodes,
+        max_lods=args.max_lods, max_tree_depth=args.max_tree_depth, max_primitives=args.max_primitives,
+        max_dictionary=args.max_dictionary, max_instructions=args.max_instructions,
+        mutation_rate=args.mutation_rate, crossover_rate=args.crossover_rate, elitism=args.elitism,
+        param_steps=args.param_steps, error_target=args.error_target, time_limit=args.time_limit,
+        root_half=args.root_half, quant_bits=args.quant_bits, use_neural=not args.no_neural,
+        use_dictionary=not args.no_dictionary, enable_dictionary_mutations=not args.no_dictionary,
+        enable_refinement=not args.no_refinement, adaptive_probe_budget=args.probe_budget,
+        refinement_per_generation=args.refinement_per_generation, pareto_selection=args.pareto_selection,
+        checkpoint_path=args.checkpoint, resume_checkpoint=args.resume, compute_ablation=not args.no_ablation,
+        verbose=not args.quiet,
+    )
+    if args.resume and not cfg.resume_checkpoint:
+        cfg.resume_checkpoint = args.resume
+    if args.resume and args.generations == 6:
+        cfg.generations = 8
+    res = train(cfg)
+    print(f"[neural_sdf_trainer] model exported: {res['files']['model_nevs']} and {res['files']['model_json']}")
+    if args.json:
+        print(json.dumps(res["summary"], indent=2))
+    return 0
+
+
+def cmd_evaluate(args):
+    from .model import SDFModel
+    from .mesh import load_obj, TriangleBVH, generate_dataset
+    model, mpath = _load_model_for_cli(args.model, args.pareto)
+    if args.points:
+        pts = _parse_points(args.points)
+        vals = model.evaluate(pts, lod=args.lod, terms=args.terms)
+        for p, v in zip(pts, vals):
+            print(f"point({p[0]:.5f},{p[1]:.5f},{p[2]:.5f}): sdf={float(v):.6f}")
+        if args.json:
+            print(json.dumps({"model": mpath, "lod": args.lod, "points": pts.tolist(), "sdf": [float(x) for x in vals]}, indent=2))
+        return 0
+    # Generate validation samples and evaluate metrics + CPU runtime.
+    mesh = load_obj(args.input)
+    bvh = TriangleBVH(mesh)
+    ds = generate_dataset(mesh, bvh, samples=args.samples, seed=args.seed, root_half=model.root_half or 0.62)
+    pos = np.asarray(ds["pos"], dtype=np.float64); ref = np.asarray(ds["ref"], dtype=np.float64)
+    t0 = time.perf_counter()
+    pred = model.evaluate(pos, lod=args.lod, terms=args.terms)
+    dt = time.perf_counter() - t0
+    err = pred - ref
+    rms = float(np.sqrt(np.mean(err * err))); mae = float(np.mean(np.abs(err))); mx = float(np.max(np.abs(err)))
+    # Surface displacement metrics on surface/near samples.
+    prox = np.asarray(ds["proximity"], dtype=np.float64)
+    sm = prox <= max(0.03, 0.06 * model.root_half)
+    if np.count_nonzero(sm) < 8: sm = np.ones(len(ref), bool)
+    surf_rms = float(np.sqrt(np.mean(err[sm] ** 2))); surf_max = float(np.max(np.abs(err[sm])))
+    # Finite-difference normal error on subset.
+    normals = np.asarray(ds["normal"], dtype=np.float64)
+    idx = np.where(sm)[0]
+    if len(idx) > 64: idx = idx[np.linspace(0, len(idx) - 1, 64).astype(int)]
+    normal_deg = 0.0
+    if len(idx):
+        pp = pos[idx]; h = 2e-3; g = np.zeros_like(pp)
+        for ax in range(3):
+            dp = np.zeros(3); dp[ax] = h
+            g[:, ax] = (model.evaluate(pp + dp, lod=args.lod, terms=args.terms) - model.evaluate(pp - dp, lod=args.lod, terms=args.terms)) / (2 * h)
+        gn = g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-8)
+        nr = normals[idx] / np.maximum(np.linalg.norm(normals[idx], axis=1, keepdims=True), 1e-8)
+        normal_deg = float(np.mean(np.degrees(np.arccos(np.clip(np.abs(np.sum(gn * nr, axis=1)), 0.0, 1.0)))))
+    stats = model.validate_fldd()[1] if model.validate_fldd()[0] else "invalid"
+    out = {"model": mpath, "lod": args.lod, "terms": args.terms, "samples": int(len(pos)),
+           "sdf_rms": rms, "sdf_mae": mae, "sdf_max": mx, "surface_rms": surf_rms,
+           "surface_max": surf_max, "normal_mean_deg": normal_deg,
+           "cpu_eval_time_ms": dt * 1000.0, "cpu_eval_us_per_point": dt * 1e6 / max(len(pos), 1),
+           "nodes": len(model.nodes), "lods": int(model.max_lods), "fldd_validation": stats}
+    # LOD sweep if requested.
+    if args.all_lods:
+        out["lods"] = []
+        for l in range(model.max_lods):
+            pr = model.evaluate(pos, lod=l, terms=args.terms)
+            e = pr - ref
+            out["lods"].append({"lod": l, "depth_cutoff": int(model.lod_depth[l]) if l < len(model.lod_depth) else 0,
+                                "sdf_rms": float(np.sqrt(np.mean(e * e))), "sdf_max": float(np.max(np.abs(e)))})
+    if args.output:
+        os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+        with open(args.output, "w") as f: json.dump(out, f, indent=2)
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def cmd_inspect(args):
+    from .model import load_model_any, SDFModel
+    path = args.model
+    if os.path.isdir(path): path = os.path.join(path, "model.nevs")
+    base = path[:-5] if path.endswith(".nevs") else path
+    if os.path.exists(base + ".json"):
+        m = SDFModel.load_json(base + ".json")
+        meta = m.metadata or {}
+        from .evolution import model_stats
+        st = model_stats(m)
+        print(f"Neural evolutionary model: {base}.json / {path}")
+        print(f"  nodes={len(m.nodes)} depth={m.max_depth} lods={m.max_lods} lodDepth={m.lod_depth} quantBits={m.quant_bits} blendDelta={m.blend_delta}")
+        print(f"  primitives={st['primitives']} instructions={st['instructions']} dictionary={st['dictionary_entries']} refs={st['dictionary_refs']} estimatedBytes={st['serialized_bytes']}")
+        print(f"  selection={meta.get('selection','?')} generations={meta.get('generations_completed', meta.get('generation','?'))} "
+              f"candidates={meta.get('candidate_count', meta.get('candidates','?'))} pareto={meta.get('pareto_count','?')} "
+              f"guidanceDelta={meta.get('neural_guidance_delta',0)} errorMapMax={meta.get('error_map_max',0)} trainingTime={meta.get('training_time_sec',0)}")
+        print(f"  dictionary entries: {[e.get('kind',0) for e in m.dicts]}")
+        if meta.get("metrics"):
+            print("  exported metrics: " + json.dumps(meta["metrics"]))
+        return 0
+    # Parse summary JSON from NEVS header without full JSON model.
+    import struct
+    with open(path, "rb") as f:
+        hdr = f.read(96)
+        if hdr[:4] != b"NEVS":
+            print("not a NEVS model", file=sys.stderr); return 1
+        version, jl, flddN, nodeN, maxLods = struct.unpack_from("<IIIII", hdr, 4)
+        js = f.read(jl).decode("utf-8", "ignore")
+    try:
+        meta = json.loads(js)
+    except Exception:
+        meta = {}
+    print(f"Neural evolutionary model: {path} (NEVS v{version})")
+    print(f"  nodes={nodeN} maxLods={maxLods} FLDD words={flddN}")
+    print("  metadata: " + json.dumps({k: meta.get(k) for k in ("selection", "generations_completed", "population_size",
+          "candidate_count", "pareto_count", "training_time_sec", "neural_guidance_delta", "error_map_max") if k in meta}))
+    return 0
+
+
+def cmd_export_lod(args):
+    from .model import SDFModel
+    from .evolution import _finalize_lods_and_bounds, model_stats
+    model, _ = _load_model_for_cli(args.model, args.pareto)
+    _finalize_lods_and_bounds(model)
+    out_dir = args.output_dir or os.path.join(os.path.dirname(os.path.abspath(args.model)), "lods_export")
+    os.makedirs(out_dir, exist_ok=True)
+    from .mesh import load_obj, TriangleBVH, generate_dataset
+    ds = None
+    if args.input:
+        mesh = load_obj(args.input); bvh = TriangleBVH(mesh)
+        ds = generate_dataset(mesh, bvh, samples=args.samples, seed=args.seed, root_half=model.root_half)
+    records = []
+    for l in range(model.max_lods):
+        variant = model.copy()
+        cutoff = int(model.lod_depth[l]) if l < len(model.lod_depth) else model.max_depth
+        variant.lod_depth = [cutoff]
+        variant.max_lods = 1
+        variant.metadata = {"lod": l, "depth_cutoff": cutoff, "selection": model.metadata.get("selection", "lod_export")}
+        meta = dict(variant.metadata)
+        if ds is not None:
+            pred = model.evaluate(np.asarray(ds["pos"], dtype=np.float64), lod=l, terms=2)
+            ref = np.asarray(ds["ref"], dtype=np.float64)
+            meta.update({"validation_sdf_rms": float(np.sqrt(np.mean((pred - ref) ** 2))),
+                         "validation_sdf_max": float(np.max(np.abs(pred - ref)))})
+        jsonp = os.path.join(out_dir, f"lod{l}.json")
+        nevs = os.path.join(out_dir, f"lod{l}.nevs")
+        variant.write_json(jsonp, meta)
+        variant.write_nevs(nevs)
+        records.append({"lod": l, "depth_cutoff": cutoff, "json": jsonp, "nevs": nevs, **{k: meta[k] for k in meta if k.startswith("validation")}})
+    with open(os.path.join(out_dir, "lod_manifest.json"), "w") as f:
+        json.dump({"lods": records, "source_model": args.model}, f, indent=2)
+    print(f"[neural_sdf_trainer] exported {len(records)} LOD variants to {out_dir}")
+    if args.json: print(json.dumps(records, indent=2))
+    return 0
+
+
+def cmd_export_pareto(args):
+    from .evolution import TrainConfig, Individual, select_pareto_solutions, save_individual_artifacts
+    ckpt = args.checkpoint
+    if not ckpt and args.model_dir:
+        ckpt = os.path.join(args.model_dir, "checkpoint.pkl")
+    if not ckpt or not os.path.exists(ckpt):
+        print("export-pareto requires --checkpoint or --model-dir containing checkpoint.pkl", file=sys.stderr); return 1
+    with open(ckpt, "rb") as f: ck = pickle.load(f)
+    pop = ck.get("population", [])
+    cfg = TrainConfig(output_dir=args.output_dir or os.path.dirname(os.path.abspath(ckpt)), seed=int(ck.get("seed", 42)))
+    selected = select_pareto_solutions(pop, cfg)
+    out_dir = args.output_dir or os.path.join(os.path.dirname(os.path.abspath(ckpt)), "pareto")
+    os.makedirs(out_dir, exist_ok=True)
+    files = {}
+    for name, ind in selected.items():
+        nevs, jsonp = save_individual_artifacts(ind, out_dir, name, cfg, {"pareto_name": name})
+        files[name] = {"nevs": nevs, "json": jsonp}
+    print(json.dumps({"exported": files}, indent=2))
+    return 0
+
+
+def cmd_benchmark(args):
+    from .model import load_model_any
+    from .mesh import load_obj, TriangleBVH, generate_dataset
+    model, mpath = _load_model_for_cli(args.model, args.pareto)
+    mesh = load_obj(args.input); bvh = TriangleBVH(mesh)
+    ds = generate_dataset(mesh, bvh, samples=args.samples, seed=args.seed, root_half=model.root_half)
+    pos = np.asarray(ds["pos"], dtype=np.float64); ref = np.asarray(ds["ref"], dtype=np.float64)
+    t0 = time.perf_counter()
+    pred = model.evaluate(pos, lod=-1, terms=2)
+    cpu_ms = (time.perf_counter() - t0) * 1000.0
+    err = pred - ref
+    out = {"model": mpath, "samples": int(len(pos)),
+           "sdf_rms": float(np.sqrt(np.mean(err * err))), "sdf_max": float(np.max(np.abs(err))),
+           "cpu_eval_ms": cpu_ms, "cpu_eval_us_per_point": cpu_ms * 1000.0 / len(pos),
+           "source": args.input, "note": "CPU trainer evaluation; GPU timing is measured by sdfc compare/render."}
+    if args.output:
+        os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+        with open(args.output, "w") as f: json.dump(out, f, indent=2)
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def cmd_visualize(args):
+    from .visualize import run_visualizer
+    run_visualizer(model_dir=args.model_dir, model_path=args.model, host=args.host, port=args.port,
+                   no_browser=args.no_browser, initial_config=args)
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="python -m neural_sdf_trainer",
+                                description="Standalone Neural Evolutionary SDF trainer and exporter")
+    p.add_argument("--version", action="version", version="neural_sdf_trainer 1.0")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    d = sub.add_parser("dataset", help="Generate deterministic reference SDF dataset")
+    d.add_argument("--input", required=True); d.add_argument("--output", default="")
+    d.add_argument("--output-dir", default="")
+    d.add_argument("--samples", type=int, default=1200); d.add_argument("--seed", type=int, default=42)
+    d.add_argument("--root-half", type=float, default=0.62); d.add_argument("--json", action="store_true")
+    d.set_defaults(func=cmd_dataset)
+
+    tr = sub.add_parser("train", help="Train neural proposal + evolutionary hierarchical SDF model")
+    tr.add_argument("--input", default="rabbit.obj")
+    tr.add_argument("--output-dir", default=""); tr.add_argument("--model", default="")
+    tr.add_argument("--population", type=int, default=12); tr.add_argument("--generations", type=int, default=6)
+    tr.add_argument("--seed", type=int, default=42); tr.add_argument("--samples", type=int, default=900)
+    tr.add_argument("--validation-samples", type=int, default=160)
+    tr.add_argument("--epochs", type=int, default=45); tr.add_argument("--hidden", type=int, default=32)
+    tr.add_argument("--device", default="auto")
+    tr.add_argument("--max-depth", type=int, default=4); tr.add_argument("--max-nodes", type=int, default=320)
+    tr.add_argument("--max-lods", type=int, default=5); tr.add_argument("--max-tree-depth", type=int, default=8)
+    tr.add_argument("--max-primitives", type=int, default=64); tr.add_argument("--max-dictionary", type=int, default=64)
+    tr.add_argument("--max-instructions", type=int, default=512)
+    tr.add_argument("--mutation-rate", type=float, default=0.75); tr.add_argument("--crossover-rate", type=float, default=0.65)
+    tr.add_argument("--elitism", type=int, default=2); tr.add_argument("--param-steps", type=int, default=8)
+    tr.add_argument("--error-target", type=float, default=0.006); tr.add_argument("--time-limit", type=float, default=45.0)
+    tr.add_argument("--root-half", type=float, default=0.62); tr.add_argument("--quant-bits", type=int, default=16)
+    tr.add_argument("--probe-budget", type=int, default=2000)
+    tr.add_argument("--refinement-per-generation", type=int, default=0)
+    tr.add_argument("--pareto-selection", default="balanced")
+    tr.add_argument("--checkpoint", default=""); tr.add_argument("--resume", nargs="?", const="__auto__", default=None)
+    tr.add_argument("--no-neural", action="store_true"); tr.add_argument("--no-dictionary", action="store_true")
+    tr.add_argument("--no-refinement", action="store_true"); tr.add_argument("--no-ablation", action="store_true")
+    tr.add_argument("--no-pareto", action="store_true"); tr.add_argument("--quiet", action="store_true")
+    tr.add_argument("--json", action="store_true")
+    tr.set_defaults(func=cmd_train)
+
+    rs = sub.add_parser("resume", help="Resume training from a checkpoint")
+    for action in tr._actions:
+        if action.dest in ("help", "func"): continue
+        rs._add_action(copy.copy(action))
+    rs.set_defaults(func=lambda a: _resume_cmd(a, tr))
+
+    ev = sub.add_parser("evaluate", help="Evaluate a model against reference samples or explicit points")
+    ev.add_argument("--model", required=True); ev.add_argument("--pareto", default="")
+    ev.add_argument("--input", default="rabbit.obj"); ev.add_argument("--samples", type=int, default=300)
+    ev.add_argument("--seed", type=int, default=2718); ev.add_argument("--lod", type=int, default=-1)
+    ev.add_argument("--terms", type=int, default=2); ev.add_argument("--all-lods", action="store_true")
+    ev.add_argument("--points", default=""); ev.add_argument("--output", default=""); ev.add_argument("--json", action="store_true")
+    ev.set_defaults(func=cmd_evaluate)
+
+    ins = sub.add_parser("inspect", help="Inspect a neural model JSON/NEVS artifact")
+    ins.add_argument("--model", required=True); ins.add_argument("--pareto", default="")
+    ins.set_defaults(func=cmd_inspect)
+
+    el = sub.add_parser("export-lod", help="Export independently evaluable LOD variants")
+    el.add_argument("--model", required=True); el.add_argument("--pareto", default="")
+    el.add_argument("--input", default=""); el.add_argument("--samples", type=int, default=200)
+    el.add_argument("--seed", type=int, default=31415); el.add_argument("--output-dir", default="")
+    el.add_argument("--json", action="store_true")
+    el.set_defaults(func=cmd_export_lod)
+
+    ep = sub.add_parser("export-pareto", help="Re-export Pareto solutions from a checkpoint")
+    ep.add_argument("--model-dir", default=""); ep.add_argument("--checkpoint", default=""); ep.add_argument("--output-dir", default="")
+    ep.set_defaults(func=cmd_export_pareto)
+
+    bm = sub.add_parser("benchmark", help="Benchmark trainer model CPU evaluation and accuracy")
+    bm.add_argument("--model", required=True); bm.add_argument("--pareto", default="")
+    bm.add_argument("--input", default="rabbit.obj"); bm.add_argument("--samples", type=int, default=400)
+    bm.add_argument("--seed", type=int, default=99); bm.add_argument("--output", default="")
+    bm.set_defaults(func=cmd_benchmark)
+
+    vis = sub.add_parser("visualize", help="Launch the standalone training visualization dashboard")
+    vis.add_argument("--model-dir", default=""); vis.add_argument("--model", default="")
+    vis.add_argument("--host", default="127.0.0.1"); vis.add_argument("--port", type=int, default=8765)
+    vis.add_argument("--no-browser", action="store_true")
+    vis.add_argument("--input", default="rabbit.obj"); vis.add_argument("--population", type=int, default=8)
+    vis.add_argument("--generations", type=int, default=4); vis.add_argument("--samples", type=int, default=500)
+    vis.add_argument("--seed", type=int, default=42); vis.add_argument("--time-limit", type=float, default=30.0)
+    vis.set_defaults(func=cmd_visualize)
+    return p
+
+
+def _resume_cmd(a, train_parser):
+    from .evolution import TrainConfig, train
+    ckpt = getattr(a, "checkpoint", "") or a.resume
+    if not ckpt or ckpt == "__auto__":
+        model_dir = a.output_dir or a.model or "models/rabbit_evolved"
+        ckpt = os.path.join(model_dir, "checkpoint.pkl")
+    cfg = TrainConfig(input_path=a.input, output_dir=a.output_dir or a.model or os.path.dirname(os.path.abspath(ckpt)),
+                      population=a.population, generations=a.generations, seed=a.seed, samples=a.samples,
+                      validation_samples=a.validation_samples, epochs=a.epochs, hidden=a.hidden, device=a.device,
+                      max_depth=a.max_depth, max_nodes=a.max_nodes, max_lods=a.max_lods,
+                      max_tree_depth=a.max_tree_depth, max_primitives=a.max_primitives,
+                      max_dictionary=a.max_dictionary, max_instructions=a.max_instructions,
+                      mutation_rate=a.mutation_rate, crossover_rate=a.crossover_rate, elitism=a.elitism,
+                      param_steps=a.param_steps, error_target=a.error_target, time_limit=a.time_limit,
+                      root_half=a.root_half, quant_bits=a.quant_bits, use_neural=not a.no_neural,
+                      use_dictionary=not a.no_dictionary, enable_dictionary_mutations=not a.no_dictionary,
+                      enable_refinement=not a.no_refinement, adaptive_probe_budget=a.probe_budget,
+                      pareto_selection=a.pareto_selection, resume_checkpoint=ckpt,
+                      compute_ablation=not a.no_ablation, verbose=not a.quiet)
+    res = train(cfg)
+    print(f"[neural_sdf_trainer] resumed/exported: {res['files']['model_nevs']}")
+    return 0
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "resume", None) == "__auto__":
+        if not getattr(args, "output_dir", "") and not getattr(args, "model", ""):
+            args.resume = "models/rabbit_evolved/checkpoint.pkl"
+        else:
+            args.resume = os.path.join(args.output_dir or args.model, "checkpoint.pkl")
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

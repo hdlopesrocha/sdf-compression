@@ -83,7 +83,7 @@ const count = computed(() => props.benchmark.algorithms.length)
         <span class="mono note-icon" aria-hidden="true">!</span>
         <p>
           <strong>Limitations are reported, not hidden.</strong> Conservative bounds for
-          recursive, self-optimizing, symbol-dictionary and adaptive assets are valid but
+          recursive, self-optimizing, symbol-dictionary, adaptive and neural-evolutionary assets are valid but
           intentionally loose; analytical CSG alone fails measured thresholds; symbol compression
           trades ray-march speed for the smallest accurate multi-LOD payload; alternative field
           codecs are built CPU-side from the GPU reference grid, while BVH/SDF construction,
@@ -100,7 +100,7 @@ const count = computed(() => props.benchmark.algorithms.length)
           <p>
             Source, .sdfc assets, benchmark JSON, figures and LaTeX reports are all in the
             repository. <span class="mono">make -j6 &amp;&amp; make test</span> builds the CLI,
-            shaders and editor, then runs all 197 checks.
+            shaders and editor, then runs all 209 checks.
           </p>
         </div>
         <div class="cta-actions">

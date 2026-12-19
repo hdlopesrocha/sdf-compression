@@ -160,6 +160,39 @@ def parse_selfopt_fldd(secs, node_count):
     return {"alg": alg, "etype": etype, "gridDim": gridDim, "gpuWords": gpuWords, "header": hdr,
             "payloadOff": payload_off, "descs": descs, "zlibMode": zlibMode}
 
+def parse_neural_fldd(secs):
+    f = secs["FLDD"]
+    hdr = list(struct.unpack_from("<16I", f, 100))
+    payload = struct.unpack_from("<%dI" % ((len(f) - 164) // 4), f, 164)
+    allw = hdr + list(payload)
+    descBase, instrBase, N, dictBase, quant, root, maxDepth, D, I, maxLods, poolBase, poolWords = hdr[1:13]
+    descs = []
+    for i in range(N):
+        b = descBase + i * 12
+        w = allw[b:b + 12]
+        meta = w[9]
+        descs.append({"kind": w[0] & 255, "flags": (w[0] >> 8) & 255,
+                      "instrStart": w[1], "instrCount": w[2], "lip": u2f(w[3]),
+                      "empErr": u2f(w[4]), "certBound": u2f(w[5]), "evalCost": u2f(w[6]),
+                      "primitives": w[7], "dictRefs": w[8],
+                      "candidateCount": meta & 255, "paretoCount": (meta >> 8) & 255,
+                      "decisionCode": (meta >> 16) & 255, "boundType": (meta >> 24) & 255,
+                      "storageBytes": u2f(w[10])})
+    instrs = []
+    for j in range(I):
+        b = instrBase + j * 4
+        w = allw[b:b + 4]
+        instrs.append({"op": w[0] & 255, "w0": w[0], "w1": w[1], "w2": w[2], "w3": w[3]})
+    dicts = []
+    for d in range(D):
+        b = dictBase + d * 8
+        w = allw[b:b + 8]
+        dicts.append({"kind": w[0] & 255, "flags": (w[0] >> 8) & 255, "version": (w[0] >> 16) & 0xFFFF,
+                      "instrStart": w[1], "instrCount": w[2], "radius": u2f(w[3]),
+                      "error": u2f(w[4]), "lip": u2f(w[5]), "usage": w[6] & 0xFFFF,
+                      "complexity": (w[6] >> 16) & 0xFFFF})
+    return {"hdr": hdr, "allWords": allw, "descs": descs, "instrs": instrs, "dicts": dicts}
+
 def parse_symbol_fldd(secs, node_count):
     f = secs["FLDD"]
     off = 0
@@ -271,8 +304,42 @@ def _strip_symbol_tail(out):
     out = bytearray(out[:pos - 8]) + struct.pack("<Q", newlen) + out[pos:pos + newlen] + out[pos + ln:]
     return out, True
 
+def _strip_neural_tail(out):
+    """Remove the trailing v1.6 neural metadata block when constructing older-version fixtures."""
+    pos, ln = find_section_file_offset(out, "META")
+    meta = bytes(out[pos:pos + ln])
+    fixed = 84  # u64*4 + i32*7 + f64 + f32*2 + i32*2
+    if not meta.endswith(b"normalized-y-up"):
+        return out, False
+    cf_len_pos = len(meta) - 19
+    if cf_len_pos < fixed or struct.unpack_from("<I", meta, cf_len_pos)[0] != 15:
+        return out, False
+    fmt_len_pos = None
+    for fmt in (b"builtin-type14", b"nevs-v1", b"runtime-type14"):
+        fl = len(fmt)
+        P = cf_len_pos - 4 - fl
+        if P >= 0 and struct.unpack_from("<I", meta, P)[0] == fl and meta[P + 4:cf_len_pos] == fmt:
+            fmt_len_pos = P
+            break
+    if fmt_len_pos is None:
+        return out, False
+    sel_len_pos = None
+    for sel in (b"balanced", b"maximum_accuracy", b"maximum_compression", b"minimum_gpu_cost", b"minimum_memory", b"custom_budget"):
+        sl = len(sel)
+        P = fmt_len_pos - 4 - sl
+        if P >= 0 and struct.unpack_from("<I", meta, P)[0] == sl and meta[P + 4:fmt_len_pos] == sel:
+            sel_len_pos = P
+            break
+    if sel_len_pos is None or sel_len_pos - fixed < 0:
+        return out, False
+    newlen = ln - (len(meta) - (sel_len_pos - fixed))
+    out = bytearray(out[:pos - 8]) + struct.pack("<Q", newlen) + out[pos:pos + newlen] + out[pos + ln:]
+    return out, True
+
+
 def strip_meta_tail(raw, strip_selfopt=False, strip_recursive=False, new_minor=None, strip_symbol=True):
     out = bytearray(raw)
+    out, _ = _strip_neural_tail(out)
     if strip_symbol:
         out, _ = _strip_symbol_tail(out)
     if strip_selfopt:
@@ -645,7 +712,7 @@ def main():
                               "--validation-samples", "4000", "--no-spectral", "--adaptive-time", "12"] + shader_arg, timeout=900)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
     alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol",
-                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]
+                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -653,8 +720,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 16 and all(n in jalg for n in alg_names), "compare: JSON summary contains 16 algorithms")
-    if len(jalg) == 16:
+    check(len(jalg) == 17 and all(n in jalg for n in alg_names), "compare: JSON summary contains 17 algorithms")
+    if len(jalg) == 17:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -737,10 +804,19 @@ def main():
               "compare: codec-specific runtime/format metadata recorded (BC4 direct, predictive cache, tensor-train mode)")
         check(all(jalg[n]["runtimeFieldBytes"] > 0 for n in ["predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]),
               "compare: new codec runtime payload byte accounting recorded")
+        nv = jalg["neural_evolutionary"]
+        check(nv["codecName"] == "neural_evolutionary" and nv["evaluatorType"] == 14 and nv["neuralModelSource"] == 1
+              and nv["neuralModelFormat"] == "nevs-v1" and nv["lods"] >= 5 and nv["neuralNodeCount"] > 100
+              and nv["neuralInstructionCount"] > 0 and nv["neuralGenerationCount"] > 0 and nv["neuralPopulationSize"] > 0
+              and nv["neuralCandidateCount"] > 0 and nv["neuralParetoCount"] >= 4 and nv["neuralGuidanceDelta"] > 0.0
+              and nv["thresholdSatisfied"] and nv["surfaceRms"] < 0.01 and nv["surfaceMax"] < 0.025 and nv["normalMeanDeg"] < 35.0,
+              "neural_evolutionary: trainer artifact imported into compare with FLDD type 14, metadata, guidance ablation and satisfied thresholds",
+              f"nodes={nv['neuralNodeCount']}, rms={nv['surfaceRms']:.5f}, max={nv['surfaceMax']:.5f}, normal={nv['normalMeanDeg']:.1f}, guidance={nv['neuralGuidanceDelta']:.3f}")
         check(all(os.path.exists(os.path.join(alg_img, n + "_render.png")) and os.path.exists(os.path.join(alg_img, n + "_diff.png")) for n in alg_names),
               "compare: per-algorithm render and reference-difference images generated")
         check(os.path.exists(os.path.join(alg_img, "wavelet_lodmap.png")) and os.path.exists(os.path.join(alg_img, "hybrid_lodmap.png"))
-              and os.path.exists(os.path.join(alg_img, "recursive_lodmap.png")) and os.path.exists(os.path.join(alg_img, "symbol_lodmap.png")),
+              and os.path.exists(os.path.join(alg_img, "recursive_lodmap.png")) and os.path.exists(os.path.join(alg_img, "symbol_lodmap.png"))
+              and os.path.exists(os.path.join(alg_img, "neural_evolutionary_lodmap.png")),
               "compare: LOD distribution images generated for multi-LOD algorithms")
     # Reload each generated asset with info and verify algorithm name / LOD metadata
     reload_ok = True
@@ -1843,6 +1919,178 @@ def main():
               f"pred rc={r1}, adapt rc={r2}")
     except Exception as e:
         check(False, "multi-codec v1.5 codec and adaptive tests", str(e)[:240])
+
+    # ------------------------------------------------------------------ 11i. Neural evolutionary codec and standalone trainer
+    try:
+        nn_dir = os.path.join(TMP, "neural")
+        os.makedirs(nn_dir, exist_ok=True)
+        # Use the non-trivial symmetric blob for built-in/quantization/trainer smoke coverage so
+        # the deterministic C++ hierarchy actually subdivides; the trainer/GPU numerical agreement
+        # check below uses the committed rabbit artifact.
+        sphere_obj = os.path.join(ROOT, "assets", "symmetric_blob.obj")
+        nn_common = ["--grid", "32", "--max-depth", "2", "--max-lods", "2", "--validation-samples", "800",
+                     "--no-spectral", "--no-discovery"]
+        nb = os.path.join(nn_dir, "neural_builtin.sdfc")
+        nbo, _, _ = run(["compress", "--input", sphere_obj, "--output", nb, "--algorithm", "neural_evolutionary",
+                         "--builtin-neural", "--neural-max-depth", "2", "--neural-max-nodes", "40",
+                         "--neural-max-lods", "2", "--neural-error", "0.002", "--neural-time", "2"] + nn_common + shader_arg, timeout=120)
+        nbi, _, _ = run(["info", nb])
+        ns = parse_neural_fldd(read_sdfc_sections(nb))
+        nh = ns["hdr"]; nds = ns["descs"]; nin = ns["instrs"]; ndi = ns["dicts"]
+        nnodes_info, nrmin, nrmax, nlodinfo, nmaxdepth, nonodes, noleaves = parse_octree_asset(nb)
+        # Validate FLDD type-14 layout, descriptor kinds, operand stack balance and bounds.
+        nlayout = (nh[0] == 14 and nh[1] == 16 and nh[2] == 16 + 12 * len(nds) and nh[3] == len(nonodes)
+                   and nh[4] == nh[2] + 4 * len(nin) and nh[11] == nh[4] + 8 * len(ndi)
+                   and nh[11] + nh[12] == len(ns["allWords"]) and nh[5] in (16, 32) and nh[13] == 1
+                   and nh[6] == 0 and nh[10] == nlodinfo and len(nds) == len(nonodes))
+        stack_ok = True
+        for d in nds:
+            if d["kind"] == 1:
+                if d["instrCount"] != 0: stack_ok = False
+                continue
+            if d["kind"] not in (0, 2) or d["instrCount"] < 1 or d["instrCount"] > 96:
+                stack_ok = False; continue
+            if (d["instrStart"] - nh[2]) % 4 != 0: stack_ok = False
+            si = (d["instrStart"] - nh[2]) // 4
+            if si < 0 or si + d["instrCount"] > len(nin): stack_ok = False; continue
+            sp = 0
+            for j in range(d["instrCount"]):
+                op = nin[si + j]["op"]
+                if op in (0, 1, 9): sp += 1
+                elif 2 <= op <= 8:
+                    if sp < 2: stack_ok = False; break
+                    sp -= 1
+                else: stack_ok = False; break
+                if sp > 16: stack_ok = False; break
+            if sp != 1: stack_ok = False
+            if not all(math.isfinite(x) and x >= 0 for x in (d["lip"], d["empErr"], d["certBound"], d["evalCost"], d["storageBytes"])):
+                stack_ok = False
+        check(nlayout and stack_ok and any(d["kind"] == 0 for d in nds) and any(d["kind"] == 2 for d in nds)
+              and any(x["op"] == 0 for x in nin),
+              "neural: built-in C++ hierarchy emits valid FLDD type-14 header, descriptors, instructions and stack-balanced trees",
+              f"nodes={len(nds)}, instr={len(nin)}, dict={len(ndi)}, quant={nh[5]}, depth={nh[7]}")
+        check("algorithm: neural_evolutionary" in nbi and "Neural evolutionary:" in nbi and "source=builtin" in nbi
+              and "format=builtin-type14" in nbi and "selection=" in nbi,
+              "neural: built-in C++ hierarchical builder compresses and reports FLDD metadata")
+        nqo, _, _ = run(["query", nb, "--points", "0,0,0;0.2,0.1,-0.05", "--manual-lod", "1"] + shader_arg)
+        nself, _, _ = run(["selftest", nb] + shader_arg, timeout=120)
+        check("query(" in nqo and "SELFTEST PASSED" in nself and "[FAIL]" not in nself,
+              "neural: built-in asset answers GPU queries and passes runtime selftest (LOD, overrides, transitions, roundtrip)")
+        # Quantization 16-bit vs 32-bit through the shared GPU evaluator.
+        nq16 = os.path.join(nn_dir, "neural_q16.sdfc"); nq32 = os.path.join(nn_dir, "neural_q32.sdfc")
+        qo16, _, _ = run(["compress", "--input", sphere_obj, "--output", nq16, "--algorithm", "neural_evolutionary",
+                          "--builtin-neural", "--neural-max-depth", "2", "--neural-max-nodes", "40", "--neural-max-lods", "2",
+                          "--neural-error", "0.002", "--neural-time", "2", "--neural-quant-bits", "16"] + nn_common + shader_arg, timeout=120)
+        qo32, _, _ = run(["compress", "--input", sphere_obj, "--output", nq32, "--algorithm", "neural_evolutionary",
+                          "--builtin-neural", "--neural-max-depth", "2", "--neural-max-nodes", "40", "--neural-max-lods", "2",
+                          "--neural-error", "0.002", "--neural-time", "2", "--neural-quant-bits", "32"] + nn_common + shader_arg, timeout=120)
+        qi16, _, _ = run(["info", nq16]); qi32, _, _ = run(["info", nq32])
+        f16 = parse_neural_fldd(read_sdfc_sections(nq16)); f32 = parse_neural_fldd(read_sdfc_sections(nq32))
+        q16, _, _ = run(["query", nq16, "--points", "0.2,0.1,-0.05;-0.15,0.22,0.1", "--manual-lod", "1"] + shader_arg)
+        q32, _, _ = run(["query", nq32, "--points", "0.2,0.1,-0.05;-0.15,0.22,0.1", "--manual-lod", "1"] + shader_arg)
+        v16 = [float(x) for x in re.findall(r"sdf=([-0-9.eE+]+)", q16)]
+        v32 = [float(x) for x in re.findall(r"sdf=([-0-9.eE+]+)", q32)]
+        check("16-bit params" in qi16 and "32-bit params" in qi32 and f16["hdr"][5] == 16 and f32["hdr"][5] == 32
+              and len(v16) == 2 and len(v32) == 2 and max(abs(a - b) for a, b in zip(v16, v32)) < 0.015
+              and f32["hdr"][11] + f32["hdr"][12] and len(f32["allWords"]) > 0,
+              "neural: 16-bit half and 32-bit float parameter pools are selectable, validated and execute on the GPU",
+              f"16->{v16}, 32->{v32}")
+        # Malformed NEVS and FLDD payload corruption rejection.
+        bad_nevs = os.path.join(nn_dir, "bad.nevs")
+        with open(bad_nevs, "wb") as fh:
+            fh.write(b"NOPE" + b"\x00" * 200)
+        bno, brc, _ = run(["compress", "--input", sphere_obj, "--output", os.path.join(nn_dir, "bad_import.sdfc"),
+                           "--algorithm", "neural_evolutionary", "--neural-model", bad_nevs] + nn_common + shader_arg,
+                          expect_ok=False, timeout=60)
+        trunc_nevs = os.path.join(nn_dir, "trunc.nevs")
+        open(trunc_nevs, "wb").write(open(nb, "rb").read()[:64])
+        # build valid tiny NEVS bytes header? use trainer export path later; bad magic/domain checks suffice here.
+        def crc_fix_nn(b):
+            struct.pack_into("<I", b, 12, zlib.crc32(bytes(b[20:])) & 0xFFFFFFFF)
+            return b
+        nraw = bytearray(open(nb, "rb").read())
+        nfoff, _ = find_section_file_offset(nraw, "FLDD")
+        allw_off = nfoff + 100
+        # header validity class (word 13) must equal 1
+        b1 = bytearray(nraw); struct.pack_into("<I", b1, allw_off + 13 * 4, 2)
+        nb1 = os.path.join(nn_dir, "neural_bad_hdr.sdfc"); open(nb1, "wb").write(crc_fix_nn(b1))
+        bo1, br1, _ = run(["info", nb1], expect_ok=False)
+        # invalid node model kind (descriptor first byte)
+        b2 = bytearray(nraw); desc_base_file = allw_off + nh[1] * 4; b2[desc_base_file] = 99
+        nb2 = os.path.join(nn_dir, "neural_bad_desc.sdfc"); open(nb2, "wb").write(crc_fix_nn(b2))
+        bo2, br2, _ = run(["info", nb2], expect_ok=False)
+        # instruction opcode corruption
+        b3 = bytearray(nraw); instr_base_file = allw_off + nh[2] * 4; b3[instr_base_file] = 250
+        nb3 = os.path.join(nn_dir, "neural_bad_op.sdfc"); open(nb3, "wb").write(crc_fix_nn(b3))
+        bo3, br3, _ = run(["info", nb3], expect_ok=False)
+        check(brc != 0 and "invalid .nevs model" in bno and br1 != 0 and "invalid neural evolutionary FLDD payload" in bo1
+              and br2 != 0 and "invalid neural evolutionary FLDD payload" in bo2 and br3 != 0 and "invalid neural evolutionary FLDD payload" in bo3,
+              "neural: malformed NEVS headers and corrupted FLDD type-14 headers/descriptors/opcodes are rejected descriptively",
+              f"nevs rc={brc}, hdr rc={br1}, desc rc={br2}, op rc={br3}")
+        # External trainer artifact: compare asset, inspect-neural CLI and exact GPU/Python agreement across LODs.
+        npth = os.path.join(alg_dir, "neural_evolutionary.sdfc")
+        npi, _, _ = run(["info", npth])
+        nmodel_nevs = os.path.join(ROOT, "models", "rabbit_evolved", "model.nevs")
+        ninspect, _, _ = run(["inspect-neural", "--model", nmodel_nevs])
+        check("source=trainer" in npi and "format=nevs-v1" in npi and "selection=balanced" in npi
+              and "nodes=" in ninspect and "FLDD words=" in ninspect and "selection=balanced" in ninspect,
+              "neural: committed trainer artifact imports through NEVS v1 and inspect-neural reports metadata")
+        try:
+            if os.path.join(ROOT, "tools") not in sys.path:
+                sys.path.insert(0, os.path.join(ROOT, "tools"))
+            from neural_sdf_trainer.model import SDFModel
+            pm = SDFModel.load_json(os.path.join(ROOT, "models", "rabbit_evolved", "model.json"))
+            ppt = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.15, 0.22, 0.1], [0.32, -0.12, 0.08]], dtype=np.float64)
+            pq = ";".join(",".join(f"{float(x):.7f}" for x in p) for p in ppt)
+            agree = True; adetail = []
+            for lod in (0, 3, 5):
+                qo, _, _ = run(["query", npth, "--points", pq, "--manual-lod", str(lod)] + shader_arg)
+                gv = [float(x) for x in re.findall(r"sdf=([-0-9.eE+]+)", qo)]
+                pv = pm.evaluate(ppt, lod=lod)
+                if len(gv) != len(ppt):
+                    agree = False; adetail.append(f"L{lod}:count{len(gv)}"); continue
+                md = max(abs(a - b) for a, b in zip(gv, pv))
+                if md > 3e-3:
+                    agree = False
+                adetail.append(f"L{lod}:{md:.5f}")
+            check(agree, "neural: trainer hierarchy evaluates identically on standalone Python and GPU FLDD type 14 across LODs",
+                  ", ".join(adetail))
+        except Exception as e:
+            check(False, "neural: trainer/GPU numerical agreement", str(e)[:200])
+        # Neural debug modes 42-48 render distinct diagnostic views.
+        ndbg_ok = True; ndbg_imgs = []
+        for mode in range(42, 49):
+            outp = os.path.join(nn_dir, f"nn_dbg_{mode}.png")
+            ro, _, _ = run(["render", "--asset", npth, "--width", "112", "--height", "84", "--debug", str(mode),
+                            "--lod", "manual", "--manual-lod", "5", "--eval-effort", "1", "--out", outp] + shader_arg, timeout=90)
+            if os.path.exists(outp):
+                arr = load_rgb(outp); ndbg_imgs.append(arr); ndbg_ok = ndbg_ok and float(arr.std()) > 0.8
+            else:
+                ndbg_ok = False
+        check(ndbg_ok and len(ndbg_imgs) == 7, "neural: debug modes 42-48 (family, complexity, dictionary, error map, Pareto, storage, cost/bounds) render")
+        # Tiny end-to-end CLI trainer smoke, artifact completeness, import and query.
+        ntrain = os.path.join(nn_dir, "trained")
+        tco, trc, _ = run(["train-neural", "--input", sphere_obj, "--model", ntrain, "--population", "2", "--generations", "1",
+                           "--samples", "64", "--validation-samples", "32", "--epochs", "2", "--max-depth", "1",
+                           "--max-nodes", "9", "--max-lods", "2", "--probe-budget", "240", "--target", "0.02",
+                           "--seed", "7", "--time", "5", "--no-ablation", "--quiet"], timeout=120)
+        trafiles = [os.path.join(ntrain, x) for x in ("model.nevs", "model.json", "training_summary.json", "checkpoint.pkl",
+                                                      "pareto/balanced.nevs", "lods/lod0.nevs", "lods/lod0.json")]
+        ts = json.load(open(os.path.join(ntrain, "training_summary.json"))) if os.path.exists(os.path.join(ntrain, "training_summary.json")) else {}
+        check(trc == 0 and all(os.path.exists(p) for p in trafiles) and ts.get("selected_metrics", {}).get("nodes", 0) >= 1
+              and ts.get("neural_guidance_delta", -1) == 0.0,
+              "neural: sdfc train-neural runs standalone trainer and exports NEVS, JSON, checkpoint, Pareto and LOD artifacts",
+              f"rc={trc}, nodes={ts.get('selected_metrics', {}).get('nodes', '?')}")
+        nimp = os.path.join(nn_dir, "trained_import.sdfc")
+        io2, _, _ = run(["compress", "--input", sphere_obj, "--output", nimp, "--algorithm", "neural_evolutionary",
+                         "--neural-model", os.path.join(ntrain, "model.nevs"), "--grid", "32",
+                         "--validation-samples", "400", "--no-spectral", "--no-discovery"] + shader_arg, timeout=120)
+        ii2, _, _ = run(["info", nimp])
+        check("algorithm: neural_evolutionary" in ii2 and "source=trainer" in ii2 and "format=nevs-v1" in ii2
+              and os.path.exists(nimp),
+              "neural: model exported by train-neural imports cleanly into the C++ codec")
+    except Exception as e:
+        check(False, "neural evolutionary codec and trainer tests", str(e)[:240])
 
     # ------------------------------------------------------------------ 11g. Photosphere & Material Lab
     def lab_stats(out):

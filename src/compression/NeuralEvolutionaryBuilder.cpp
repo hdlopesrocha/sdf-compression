@@ -538,6 +538,7 @@ bool buildBuiltInModel(CodecContext& ctx, CodecBuildOutput& out, std::string* er
         if (parent.empErr <= target) continue;
         int firstChild = (int)nodes.size();
         Vec3 pc = parent.center; float ph = parent.half;
+        int parentDepth = parent.depth; float parentLip = parent.lip;
         parent.firstChild = firstChild;
         parent.flags &= ~NodeLeaf;
         parent.explanation = 44; // ExplainNeuralSubdivided
@@ -547,7 +548,7 @@ bool buildBuiltInModel(CodecContext& ctx, CodecBuildOutput& out, std::string* er
             ch.center = pc + sgn * (ph * 0.5f);
             ch.half = ph * 0.5f;
             ch.parent = pi;
-            ch.depth = parent.depth + 1;
+            ch.depth = parentDepth + 1;
             ch.kind = 2;
             ch.flags = NodeLeaf | NodeHasResidual;
             ch.primCount = 0; ch.dictRefCount = 0;
@@ -563,7 +564,7 @@ bool buildBuiltInModel(CodecContext& ctx, CodecBuildOutput& out, std::string* er
             fitPolynomial(pts, targets, ch.center, ch.half, ch.poly, cm, cr);
             ch.empErr = cm; ch.rmsErr = cr;
             float polyLip = computePolyGradMax(ch.poly, ch.half);
-            ch.lip = std::max(parent.lip + polyLip, 1.0f);
+            ch.lip = std::max(parentLip + polyLip, 1.0f);
             ch.polyInstrIndex = st.emitPoly(ch.poly);
             ch.instrIndex = ch.polyInstrIndex;
             ch.instrCount = 1;
@@ -664,6 +665,17 @@ bool buildBuiltInModel(CodecContext& ctx, CodecBuildOutput& out, std::string* er
         on.explanation = nd.explanation;
         on.fitErrorBefore = nd.empErr; on.fitErrorAfter = nd.empErr;
         on.surfaceProximity = std::max(0.0f, 1.0f - nd.empErr / std::max(target * 4.0f, 1e-4f));
+        // Classify cells as near-surface when any of their 8 octant centres is close to the
+        // reference zero level set; the runtime LOD/transition selftest and validation report
+        // use this flag to distinguish near-surface from far-field leaves.
+        bool nearSurf = false;
+        for (int corner = 0; corner < 8 && !nearSurf; ++corner) {
+            Vec3 sgn{(corner & 1) ? 1.0f : -1.0f, (corner & 2) ? 1.0f : -1.0f, (corner & 4) ? 1.0f : -1.0f};
+            Vec3 q = nd.center + sgn * (nd.half * 0.55f);
+            if (std::fabs(ctx.sampleGrid(q)) <= std::max(nd.half * 1.15f, 0.02f)) nearSurf = true;
+        }
+        if (nd.depth == 0) nearSurf = true;
+        if (nearSurf) on.flags |= NodeNearSurf;
         if (nd.firstChild < 0) tree.leafCount++;
         int localPrims = nd.kind == 2 ? 0 : nd.primCount;
         int localDict = nd.kind == 2 ? 0 : nd.dictRefCount;
@@ -722,7 +734,7 @@ bool buildBuiltInModel(CodecContext& ctx, CodecBuildOutput& out, std::string* er
         w[db + 6] = fbits(instrCost);
         w[db + 7] = (uint32_t)localPrims;
         w[db + 8] = (uint32_t)localDict;
-        w[db + 9] = (uint32_t)(nd.empErr > target ? 5u : 0u); // decision: error/budget limited marker
+        w[db + 9] = (uint32_t)(0u | (1u << 8u) | ((nd.empErr > target ? 5u : 0u) << 16u)); // candidate=0, pareto=1, decision code
         w[db + 10] = fbits(storage);
         w[db + 11] = 0u;
     }
@@ -1063,13 +1075,15 @@ bool validateNeuralEvolutionaryPayload(const CompressedAsset& asset, std::string
         uint32_t w0 = w[b];
         int kind = (int)(w0 & 0xFFu);
         int version = (int)((w0 >> 16u) & 0xFFFFu);
-        if (kind > 1) return fail("invalid dictionary entry kind");
+        if (kind != 0) return fail("invalid dictionary entry kind (primitive template expected)");
         if (version < 1) return fail("invalid dictionary entry version");
         int start = (int)w[b + 1], count = (int)w[b + 2];
         if (start < instrBase || start >= instrBase + 4 * I) return fail("dictionary instruction start out of bounds");
         if ((start - instrBase) % 4 != 0) return fail("dictionary instruction start not word-aligned");
+        if (count != 1) return fail("dictionary entry must contain one primitive instruction");
+        if ((w[(size_t)start] & 0xFFu) != NeuralOpPrimitive) return fail("dictionary entry instruction is not a primitive");
         std::string why;
-        if (!validateInstructionRange(w, start, count, kNeuralMaxDictInstr, D, quantBits, poolBase, paramSlots, nullptr, nullptr, why, false))
+        if (!validateInstructionRange(w, start, count, 1, D, quantBits, poolBase, paramSlots, nullptr, nullptr, why, false))
             return fail("dictionary entry: " + why);
         float radius = bitsf(w[b + 3]), derr = bitsf(w[b + 4]), dlip = bitsf(w[b + 5]);
         if (!std::isfinite(radius) || radius < 0.0f || !std::isfinite(derr) || derr < 0.0f || !std::isfinite(dlip) || dlip < 0.0f)

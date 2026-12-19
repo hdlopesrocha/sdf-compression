@@ -420,8 +420,12 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
             }
             maxNearBound = maxNearCert; maxFarBound = maxFarCert;
             consOk = maxNearCert <= cfg.refinementErrorTarget + 1e-5f;
-            report += fmt("certified leaf bounds (%s, leaves %d near/%d far, classified=%d): near-surface max=%.5f (target %.5f -> %s), far-field max=%.5f | empirical leaf max near=%.5f far=%.5f",
-                          isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSelf ? "Lipschitz+covering / empirical-root classified separately" : "Lipschitz+covering")),
+            const char* boundLabel = isNeural ? "empirical/conservative local polynomial bounds (neural-evolutionary)"
+                                  : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)"
+                                  : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)"
+                                  : (isSelf ? "Lipschitz+covering / empirical-root classified separately" : "Lipschitz+covering")));
+            report += fmt("%s (%s, leaves %d near/%d far, classified=%d): near-surface max=%.5f (target %.5f -> %s), far-field max=%.5f | empirical leaf max near=%.5f far=%.5f",
+                          isNeural ? "leaf bounds" : "certified leaf bounds", boundLabel,
                           nearLeaves, farLeaves, classified, maxNearCert, cfg.refinementErrorTarget, consOk ? "met" : "NOT met",
                           maxFarCert, maxNearEmp, maxFarEmp);
         } else {

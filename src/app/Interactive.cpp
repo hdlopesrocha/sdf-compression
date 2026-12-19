@@ -45,7 +45,7 @@ struct ViewportTexture {
     int width = 0, height = 0;
 };
 
-const char* kDebugNames[41] = {
+const char* kDebugNames[48] = {
     "1 Normal shaded SDF", "2 Analytical primitives (LOD0)", "3 Octree wireframe", "4 Octree depth",
     "5 LOD index", "6 Per-region empirical error", "7 Residual/correction magnitude", "8 Primitive/coefficient count per region",
     "9 Screen-space error", "10 Symmetry / repetition", "11 Reference vs compressed difference", "12 LOD transition",
@@ -58,7 +58,10 @@ const char* kDebugNames[41] = {
     "29 Quantization error", "30 Symbol boundaries", "31 Dictionary reuse", "32 Per-region encoded storage",
     "33 Per-region evaluation cost", "34 Certified vs empirical error", "35 Active refinement level",
     "36 Adaptive codec per region", "37 Adaptive candidate/Pareto count", "38 Adaptive per-region storage",
-    "39 Adaptive evaluation cost", "40 Adaptive certified vs empirical error", "41 Adaptive decision/fallback/blend"
+    "39 Adaptive evaluation cost", "40 Adaptive certified vs empirical error", "41 Adaptive decision/fallback/blend",
+    "42 Neural primitive/operator family", "43 Neural active expression complexity", "44 Neural dictionary reuse",
+    "45 Neural refinement/error heatmap", "46 Neural candidate/Pareto count", "47 Neural per-region storage",
+    "48 Neural evaluation cost / bound status"
 };
 
 const char* kOperationNames[7] = {"Primary", "Secondary", "Reflection", "Refraction", "Shadow", "Collision", "Physics"};
@@ -73,7 +76,7 @@ bool colorEdit3Vec(const char* label, Vec3& v, ImGuiColorEditFlags flags = 0) {
 }
 
 
-const char* kAlgorithmList[16] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol", "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"};
+const char* kAlgorithmList[17] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol", "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary"};
 
 struct CompareEntry {
     int algId = -1;
@@ -125,6 +128,7 @@ public:
     std::string assetPath;
     char inputBuf[512] = {0};
     char adaptiveCodecsBuf[512] = {0};
+    char neuralModelBuf[512] = "models/rabbit_evolved/model.nevs";
     char assetBuf[512] = {0};
     char outputBuf[512] = {0};
     std::string status = "Ready";
@@ -188,6 +192,11 @@ bool InteractiveEditor::init(const std::string& assetPathIn, const std::string& 
     ccfg.outputPath = "rabbit.sdfc";
     ccfg.validationSamples = 12000;
     ccfg.embedReference = true;
+    {
+        std::error_code ec;
+        if (std::filesystem::exists("models/rabbit_evolved/model.nevs", ec))
+            ccfg.neuralModelPath = "models/rabbit_evolved/model.nevs";
+    }
     if (lodModeIn == "manual") rcfg.lodMode = LodMode::Manual;
     else if (lodModeIn == "distance") rcfg.lodMode = LodMode::Distance;
     else if (lodModeIn == "auto") rcfg.lodMode = LodMode::Auto;
@@ -196,6 +205,7 @@ bool InteractiveEditor::init(const std::string& assetPathIn, const std::string& 
     rcfg.render = renderInit;
     std::snprintf(inputBuf, sizeof(inputBuf), "%s", inputPath.c_str());
     std::snprintf(adaptiveCodecsBuf, sizeof(adaptiveCodecsBuf), "%s", ccfg.adaptiveCodecs.c_str());
+    std::snprintf(neuralModelBuf, sizeof(neuralModelBuf), "%s", ccfg.neuralModelPath.c_str());
     std::snprintf(assetBuf, sizeof(assetBuf), "%s", assetPath.c_str());
     std::snprintf(outputBuf, sizeof(outputBuf), "%s", ccfg.outputPath.c_str());
 
@@ -500,6 +510,7 @@ void InteractiveEditor::doCompress() {
     ccfg.inputPath = inputBuf;
     ccfg.outputPath = outputBuf;
     ccfg.preset = ccfg.preset.empty() ? "balanced" : ccfg.preset;
+    if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary) ccfg.neuralModelPath = neuralModelBuf;
     std::snprintf(inputBuf, sizeof(inputBuf), "%s", ccfg.inputPath.c_str());
     status = "Compressing...";
     double t0 = nowSeconds();
@@ -544,7 +555,7 @@ void InteractiveEditor::doSaveAsset() {
 
 void InteractiveEditor::ensureCompareEntries() {
     if (!compareEntries.empty()) return;
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < 17; ++i) {
         CompareEntry e;
         e.algId = i;
         e.name = kAlgorithmList[i];
@@ -1053,9 +1064,10 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::InputText("Input OBJ", inputBuf, sizeof(inputBuf));
         ImGui::InputText("Asset file", assetBuf, sizeof(assetBuf));
         ImGui::InputText("Output asset", outputBuf, sizeof(outputBuf));
-        int algIdx = std::clamp((int)ccfg.algorithm, 0, 15);
-        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0predictive\0block_transform\0gpu_texture (BC4)\0lifting_wavelet\0tensor_train\0adaptive (multi-codec)\0")) {
+        int algIdx = std::clamp((int)ccfg.algorithm, 0, 16);
+        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0predictive\0block_transform\0gpu_texture (BC4)\0lifting_wavelet\0tensor_train\0adaptive (multi-codec)\0neural_evolutionary (neural-guided evolutionary)\0")) {
             ccfg.algorithm = (CompressionAlgorithm)algIdx;
+            if (algIdx == 16) ccfg.neuralModelPath = neuralModelBuf;
             dirty = true;
         }
         ImGui::TextWrapped("%s", algorithmDescription(ccfg.algorithm));
@@ -1298,6 +1310,32 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::SliderFloat("Memory weight##adapt", &ccfg.adaptiveWeightMemory, 0.0f, 5.0f, "%.2f");
             ImGui::SliderFloat("Boundary weight##adapt", &ccfg.adaptiveWeightBoundary, 0.0f, 5.0f, "%.2f");
         }
+        if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary) {
+            ImGui::SeparatorText("Neural evolutionary hierarchical analytical controls");
+            if (ImGui::InputText("NEVS model path", neuralModelBuf, sizeof(neuralModelBuf))) {
+                ccfg.neuralModelPath = neuralModelBuf;
+            }
+            ImGui::TextDisabled("Trainer: sdfc train-neural / python3 -m neural_sdf_trainer | runtime = FLDD type 14 only (no neural inference)");
+            const char* parNames[6] = {"balanced", "maximum_accuracy", "maximum_compression", "minimum_gpu_cost", "minimum_memory", "custom_budget"};
+            int parIdx = 0;
+            for (int k = 0; k < 6; ++k) if (ccfg.neuralParetoSelection == parNames[k]) parIdx = k;
+            if (ImGui::Combo("Pareto selection##neural", &parIdx, "balanced\0maximum_accuracy\0maximum_compression\0minimum_gpu_cost\0minimum_memory\0custom_budget\0"))
+                ccfg.neuralParetoSelection = parNames[parIdx];
+            ImGui::SliderFloat("Neural error target##neural", &ccfg.neuralErrorTarget, 0.0005f, 0.05f, "%.4f", ImGuiSliderFlags_Logarithmic);
+            ImGui::SliderInt("Neural max depth##neural", &ccfg.neuralMaxDepth, 0, 8);
+            ImGui::SliderInt("Neural max nodes##neural", &ccfg.neuralMaxNodes, 16, 6000);
+            ImGui::SliderInt("Neural max LODs##neural", &ccfg.neuralMaxLods, 1, 8);
+            ImGui::SliderInt("Neural dictionary size##neural", &ccfg.neuralMaxDictionary, 0, 128);
+            ImGui::SliderFloat("Neural blend band delta##neural", &ccfg.neuralBlendDelta, 0.005f, 0.25f, "%.3f");
+            int nq = ccfg.neuralQuantBits == 32 ? 1 : 0;
+            if (ImGui::Combo("Parameter quantization##neural", &nq, "16-bit half\0" "32-bit float\0")) ccfg.neuralQuantBits = nq == 1 ? 32 : 16;
+            float ntb = (float)ccfg.neuralTimeBudgetSec;
+            if (ImGui::SliderFloat("Neural search time budget (s)##neural", &ntb, 1.0f, 120.0f, "%.1f"))
+                ccfg.neuralTimeBudgetSec = (double)ntb;
+            ImGui::Checkbox("Trainer neural guidance (metadata toggle)", &ccfg.neuralUseNeural);
+            ImGui::SameLine(); ImGui::Checkbox("Shape dictionary enabled", &ccfg.neuralEnableDictionary);
+            ImGui::TextDisabled("Model directory resolves model.nevs / pareto/<selection>.nevs; missing file uses the built-in C++ hierarchical builder.");
+        }
         float memMB = (float)ccfg.maxResidualMemoryBytes / (1024.0f * 1024.0f);
         if (ImGui::SliderFloat("Max residual memory (MB)", &memMB, 0.1f, 32.0f, "%.2f", ImGuiSliderFlags_Logarithmic))
             ccfg.maxResidualMemoryBytes = (int64_t)(memMB * 1024.0 * 1024.0);
@@ -1472,6 +1510,48 @@ void InteractiveEditor::buildUI(int ctrlW) {
                     if (adInfo.codecId == AdaptiveTensorTrain)
                         ImGui::Text("local tensor-train ranks r1=%d r2=%d", adInfo.rank1, adInfo.rank2);
                 }
+                NeuralNodeInfo nnInfo;
+                if (decodeNeuralNode(asset.alg, selectedNode, nnInfo)) {
+                    ImGui::SeparatorText("Neural evolutionary node inspection");
+                    uint32_t nf = nnInfo.flags;
+                    ImGui::Text("model kind: %s | flags: 0x%x (%s%s%s%s%s) | parent: %d",
+                                neuralNodeKindName(nnInfo.kind), nf,
+                                (nf & 1u) ? "leaf " : "subdivided ", (nf & 4u) ? "depth-limited " : "",
+                                (nf & 8u) ? "budget-limited " : "", (nf & 16u) ? "certified-bound " : "",
+                                ((nf & 32u) || (nf & 64u)) ? "classified" : "", n.parent);
+                    ImGui::Text("instructions: %d starting at word %d | primitives %d | dictionary refs %d",
+                                nnInfo.instrCount, nnInfo.instrStart, nnInfo.primitiveCount, nnInfo.dictRefCount);
+                    ImGui::Text("local Lip %.3f | empirical error %.6f | certified bound %.6f (%s) | eval cost %.2f | storage %.0f B",
+                                nnInfo.localLip, nnInfo.empiricalError, nnInfo.certifiedBound,
+                                nnInfo.boundType == 1 ? "Lipschitz+covering" : "empirical-only", nnInfo.evalCost, nnInfo.storageBytes);
+                    ImGui::Text("candidates %d | Pareto %d | decision code %d",
+                                nnInfo.candidateCount, nnInfo.paretoCount, nnInfo.decisionCode);
+                    if (nnInfo.kind != 1 && nnInfo.instrCount > 0 && nnInfo.instrStart >= 0) {
+                        std::string ops;
+                        int lim = std::min(nnInfo.instrCount, 16);
+                        for (int ii = 0; ii < lim; ++ii) {
+                            int ib = nnInfo.instrStart + ii * 4;
+                            if (ib < 0 || ib + 3 >= (int)asset.alg.gpuWords.size()) break;
+                            uint32_t op = asset.alg.gpuWords[ib] & 0xFFu;
+                            if (!ops.empty()) ops += " ";
+                            ops += neuralOpcodeName((int)op);
+                            if (op == 0u || op == 1u) ops += fmt("(%d)", (int)asset.alg.gpuWords[ib + 2]);
+                        }
+                        if (nnInfo.instrCount > lim) ops += " ...";
+                        ImGui::TextWrapped("expression opcodes: %s", ops.c_str());
+                    }
+                    int D = asset.alg.gpuWords.size() > 8 ? (int)asset.alg.gpuWords[8] : 0;
+                    int shown = 0;
+                    for (int di = 0; di < D && shown < 6; ++di) {
+                        NeuralDictEntryInfo de;
+                        if (decodeNeuralDictEntry(asset.alg, di, de)) {
+                            ImGui::BulletText("dict[%d] kind=%d usage=%d complexity=%d radius=%.4f error=%.5f lip=%.3f version=%d",
+                                              di, de.kind, de.usageCount, de.complexity, de.boundingRadius, de.errorEstimate, de.lipEstimate, de.version);
+                            shown++;
+                        }
+                    }
+                    if (D > shown) ImGui::TextDisabled("... %d more dictionary entries", D - shown);
+                }
                 ImGui::Text("gradient/Lip path mean/max: %.3f / %.3f | empirical curvature mean/max: %.3f / %.3f", n.gradientMagMean, n.gradientMagMax, n.curvatureMean, n.curvatureMax);
                 ImGui::Text("classification flag: %.0f | surface proximity: %.3f | fit err %.5f -> %.5f", n.waveletDetail, n.surfaceProximity, n.fitErrorBefore, n.fitErrorAfter);
                 if (ImGui::BeginTable("LodBounds", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
@@ -1564,8 +1644,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
 
     // ---------------- Debug visualization ----------------
     if (ImGui::CollapsingHeader("Debug Visualization", ImGuiTreeNodeFlags_DefaultOpen)) {
-        int dm = std::clamp(rcfg.debugMode - 1, 0, 40);
-        if (ImGui::Combo("Mode", &dm, kDebugNames, 41)) { rcfg.debugMode = dm + 1; dirty = true; }
+        int dm = std::clamp(rcfg.debugMode - 1, 0, 47);
+        if (ImGui::Combo("Mode", &dm, kDebugNames, 48)) { rcfg.debugMode = dm + 1; dirty = true; }
         ImGui::SliderFloat("Render scale", &renderScale, 0.25f, 1.0f, "%.2f");
         ImGui::Checkbox("Continuous render", &continuous);
         if (ImGui::Button("Render now")) dirty = true;
@@ -1623,6 +1703,34 @@ void InteractiveEditor::buildUI(int ctrlW) {
                             m.symbolBoundCertifiedNodes, m.symbolBoundEmpiricalNodes, m.symbolClassifiedLeaves,
                             m.symbolFitTimeSec, m.symbolOptimizeTimeSec, m.symbolQuantBits, m.symbolBlendDelta);
             }
+            if (m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionary || asset.alg.evaluatorType == 14) {
+                ImGui::Text("Neural evolutionary: %d nodes (%d leaves, %d subdivided), depth %d | %llu instructions, %llu primitives, %llu dict entries / %llu refs | %d expression trees, %d residual nodes",
+                            m.neuralNodeCount, m.neuralLeafNodes, m.neuralSubdividedNodes, m.neuralMaxDepth,
+                            (unsigned long long)m.neuralInstructionCount, (unsigned long long)m.neuralPrimitiveCount,
+                            (unsigned long long)m.neuralDictionaryEntries, (unsigned long long)m.neuralDictionaryRefs,
+                            asset.codec.neuralExpressionTrees, asset.codec.neuralResidualNodes);
+                ImGui::Text("Neural model: source=%s format=%s selection=%s | gen=%d pop=%d candidates=%d Pareto=%d | guidanceDelta=%.5f errorMapMax=%.5f training=%.2fs | %d-bit params",
+                            m.neuralModelSource == 1 ? "trainer" : "builtin", m.neuralModelFormat.c_str(), m.neuralSelection.c_str(),
+                            m.neuralGenerationCount, m.neuralPopulationSize, asset.codec.neuralCandidateCount, m.neuralParetoCount,
+                            m.neuralGuidanceDelta, m.neuralErrorMapMax, m.neuralTrainingTimeSec,
+                            asset.alg.gpuWords.size() > 5 ? (int)asset.alg.gpuWords[5] : m.neuralQuantBits);
+                int D = asset.alg.gpuWords.size() > 8 ? (int)asset.alg.gpuWords[8] : 0;
+                if (D > 0) {
+                    ImGui::TextDisabled("Dictionary entries (decode from FLDD type 14):");
+                    int shown = 0;
+                    for (int di = 0; di < D && shown < 8; ++di) {
+                        NeuralDictEntryInfo de;
+                        if (!decodeNeuralDictEntry(asset.alg, di, de)) continue;
+                        ImGui::Text("  dict[%d] kind=%d usage=%d complexity=%d radius=%.3f error=%.5f lip=%.2f",
+                                    di, de.kind, de.usageCount, de.complexity, de.boundingRadius, de.errorEstimate, de.lipEstimate);
+                        shown++;
+                    }
+                    if (D > shown) ImGui::TextDisabled("  ... %d more entries", D - shown);
+                } else {
+                    ImGui::TextDisabled("Dictionary: empty (all nodes carry analytical expressions or local polynomial residuals).");
+                }
+                ImGui::TextDisabled("Pareto variants are exported by the trainer as pareto/<selection>.nevs and loadable with --neural-pareto; per-node expression and bounds are shown when a node is selected.");
+            }
             {
                 const auto& c = asset.codec;
                 ImGui::Text("Codec metadata: %s (eval %d) | disk %.1f KB runtime %.1f KB | blocks=%llu blockSize=%d quant=%d transform=%s wavelet=%s texture=%s runtimeMode=%s",
@@ -1652,7 +1760,7 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::Text("GPU pass times: select %.2f ms, activate %.2f ms, march %.2f ms (total %.2f ms)", st.lodSelectMs, st.activateMs, st.raymarchMs, st.totalMs);
             const auto& v = asset.validation;
             ImGui::Text("Surface error: rms %.5f, max %.5f | normal err: %.2f deg | grad dev %.3f", v.surfaceRmsDisp, v.surfaceMaxDisp, v.normalMeanDeg, v.gradMagMeanDev);
-            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 40)]);
+            ImGui::Text("Screen-space error target: %.2f px | debug mode: %s", rcfg.targetPixelError, kDebugNames[std::clamp(rcfg.debugMode - 1, 0, 47)]);
             ImGui::Text("Topology: IoU %.4f | comps %d/%d | thin recall %.3f", v.occupancyIoU, v.refComponents, v.compComponents, v.thinFeatureRecall);
             if (asset.meta.targetSatisfiedFinest) ImGui::TextColored(ImVec4(0.4f, 1, 0.4f, 1), "Measured thresholds: SATISFIED");
             else ImGui::TextColored(ImVec4(1, 0.45f, 0.35f, 1), "Measured thresholds: UNSATISFIED");

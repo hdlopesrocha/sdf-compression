@@ -20,7 +20,8 @@ The suite builds/runs the real CLI and checks:
    debug modes 23–35 (symbol index, frequency, dictionary entry visualization, reconstruction error,
    original-vs-reconstructed patch indicator, residual magnitude, quantization error, boundaries,
    dictionary reuse, encoded storage, evaluation cost, certified-vs-empirical error, active refinement
-   level) are exercised, including fallback differences.
+   level), adaptive modes 36–41 and neural-evolutionary modes 42–48 are exercised, including fallback
+   differences.
 5. Runtime LOD selection: manual global LOD (LOD 0 has zero residual accesses; highest LOD uses
    residuals), screen-space target error, camera distance, orthographic camera and distance fallback
    all change selected LOD distribution appropriately.
@@ -39,7 +40,7 @@ The suite builds/runs the real CLI and checks:
     camera distances, all representation rows, evaluation LOD table and operation config table.
 12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
     renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
-13. Multi-algorithm comparison (`sdfc compare`): all sixteen algorithms including the uncompressed
+13. Multi-algorithm comparison (`sdfc compare`): all seventeen algorithms including the uncompressed
     `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
     maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
     wavelet/recursive/self-optimizing/symbol have 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
@@ -49,7 +50,9 @@ The suite builds/runs the real CLI and checks:
     field chunks fail checksum validation. Recursive/self-optimizing comparisons verify certified vs
     empirical bounds, transitions, traversal/evaluation/bandwidth metrics, bounds/resolution/distance
     sections and LOD images; symbol comparisons verify thresholds, dictionary/cosine/block node
-    diversity, residual layers, fallbacks, global optimization status and LOD map generation.
+    diversity, residual layers, fallbacks, global optimization status and LOD map generation;
+    neural-evolutionary comparison verifies FLDD type 14, trainer metadata/guidance ablation and
+    measured threshold satisfaction.
 14. Interactive editor split-screen comparison smoke test loads two algorithm assets, renders 4
     frames with both runtimes, and exits cleanly (`view --compare-dir ... --compare-view split ...`).
 15. Algorithm quality regression checks: narrow-band coarse proxy volume SDF RMS < 0.05 and ray steps
@@ -109,6 +112,32 @@ The optimized raymarch shaders, recursive field evaluator, self-optimizing field
 symbol-dictionary field evaluator are exercised by all render, query, validation, comparison and
 selftest checks above.
 
+## Neural-evolutionary trainer and codec coverage (v1.6)
+
+* **Standalone trainer tests** (`PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests`,
+  9 tests, all passing): OBJ load/normalization/hole capping and exact triangle-BVH signed distance +
+  3-ray parity; deterministic dataset generation and `.npz` caching; primitive/operator evaluation;
+  MLP input-gradient finite-difference correctness, neural training loss improvement, surface
+  projection and synthetic primitive classifier; all structural/continuous mutations, crossover,
+  mirror/repetition folds, dictionary extraction/reuse/merge/prune and reference evaluation;
+  adaptive refinement/error-map/bounded polynomial fitting, Pareto sorting/crowding/selection and
+  independent LOD generation; JSON/NEVS export/import, 16- vs 32-bit FLDD validation, malformed
+  payload rejection, deterministic datasets/training, checkpoint resume, compact Pareto/LOD artifacts,
+  no-neural baseline and visualization state payload. The trainer also ships a stdlib-only HTTP
+  dashboard (`neural_sdf_trainer visualize`) with start/pause/resume/stop/save/load/export/config
+  endpoints.
+* **C++ neural integration** (section 11i of `tests/run_tests.py`): built-in C++ hierarchy emits a
+  valid FLDD type-14 header/descriptors/instructions with stack-balanced trees; info/report metadata;
+  GPU query + runtime selftest; 16-bit half and 32-bit float parameter pools both execute and agree;
+  malformed NEVS magic/length and CRC-fixed FLDD header validity/descriptor kind/opcode corruptions
+  are rejected descriptively; committed trainer artifact imports (`source=trainer`, `format=nevs-v1`,
+  `selection=balanced`), `inspect-neural` reports header/metadata, and GPU queries agree with the
+  standalone Python evaluator across LODs 0/3/5; debug modes 42–48 render; `sdfc train-neural` runs
+  the standalone trainer and produces NEVS/JSON/checkpoint/Pareto/LOD artifacts that import cleanly.
+* **Documentation/format:** FLDD type 14 layout, 16/32-bit parameter pools, `.nevs` v1 header/records,
+  v1.6 optional metadata, CLI aliases (`--neural-model`, `--neural-pareto`, `--builtin-neural`,
+  `train-neural`, `inspect-neural`) and editor neural controls/inspector/debug modes are covered.
+
 ## Feature-region coverage
 
 * **Smooth surfaces**: analytical base fits large smooth ellipsoid regions accurately; smooth
@@ -133,7 +162,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reports **197 passed, 0 failed** checks (shared-machine runtime varies
+`python3 tests/run_tests.py` reports **209 passed, 0 failed** checks (shared-machine runtime varies
 with load), covering: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/
@@ -179,8 +208,8 @@ legacy regression set:
   hierarchy optimization, shared dictionary training/usage pruning/byte amortization, error-target
   and budget-limited/depth-limited/fallback status accounting, mixed-codec dispatch, deterministic
   FLDD/OCTREE output, boundary continuity across cross-depth faces, conservative classification/
-  bounds, and debug visualization modes 36–41 in the editor/CLI.
-* The comparison report/JSON includes all sixteen algorithms and per-codec disk/runtime,
+  bounds, and debug visualization modes 36–41 (and neural 42–48) in the editor/CLI.
+* The comparison report/JSON includes all seventeen algorithms and per-codec disk/runtime,
   descriptor/payload, texture/format, tensor-rank and adaptive region/candidate/codec-family
   statistics. Interactive split/wipe comparison and editor smokes cover assets produced by the
   new codecs.
