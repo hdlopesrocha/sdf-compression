@@ -9,7 +9,7 @@ import {
   REPO_BLOB,
 } from '../data/content.js'
 import { buildExtraFacts, algorithmCaution } from '../data/algorithmDetails.js'
-import { selectViewerAlgorithm, viewerState } from '../state/viewer.js'
+import { selectViewerAlgorithm, setViewerLod, viewerState } from '../state/viewer.js'
 import { kb, ratio, fixed, deg, ms, flops, approxMs, approxFlops } from '../utils/format.js'
 
 const props = defineProps({
@@ -101,20 +101,19 @@ watch(
   (id) => {
     const entries = byName.value[id]?.perLod ?? []
     const maxLod = Math.max(0, entries.length - 1)
-    viewerState.lod = Math.max(0, Math.min(maxLod, viewerState.lod))
-  }
+    const saved = viewerState.lodByAlgorithm[id]
+    const desired = Number.isInteger(saved) ? saved : viewerState.lod
+    setViewerLod(Math.max(0, Math.min(maxLod, desired)))
+  },
+  { immediate: true }
 )
 
 function selectAlg(id, targetLod = null) {
-  selectViewerAlgorithm(id)
-  const entries = byName.value[id]?.perLod ?? []
-  const maxLod = Math.max(0, entries.length - 1)
-  const desired = targetLod === null ? viewerState.lod : targetLod
-  viewerState.lod = Math.max(0, Math.min(maxLod, desired))
+  selectViewerAlgorithm(id, Number.isInteger(targetLod) ? { lod: targetLod } : {})
 }
 
 function selectLod(index) {
-  viewerState.lod = Math.max(0, Math.min(Math.max(0, perLod.value.length - 1), index))
+  setViewerLod(Math.max(0, Math.min(Math.max(0, perLod.value.length - 1), index)))
 }
 
 function variantPath(name, lodIndex, mode, material) {
@@ -196,9 +195,9 @@ const lodNote = computed(() => {
     return 'This representation exports a single LOD (LOD 0); its finest field is evaluated at all distances.'
   }
   if (hybridLevel.value) {
-    return `This LOD activates octree residuals at depth ${hybridLevel.value.depth} of the balanced bunny asset.`
+    return `This LOD activates octree residuals at depth ${hybridLevel.value.depth} of the balanced bunny asset. Each algorithm remembers its own selected LOD when you switch back and forth.`
   }
-  return activeMeta.value.detail
+  return `${activeMeta.value.detail} Each algorithm remembers its own selected LOD when you switch back and forth.`
 })
 
 function barWidth(entry) {

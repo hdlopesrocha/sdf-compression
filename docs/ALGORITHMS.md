@@ -550,7 +550,8 @@ work in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm
 (deflate16) to 2064.60 ms (neural_lod_mimic_normal); Hybrid is 98.09 ms, Neural LOD mimic is
 2049.63 ms and Neural evolutionary is 1636.48 ms. FLDD type-14 neural codecs use extended sphere-tracing budgets (>=1024 primary, up to 256 secondary steps) so conservative Lipschitz/error bounds converge to complete surfaces. The web showcase aggregates every interactive view in one unified viewer panel —
 Render, Difference map, LOD map and Material Lab modes with a Basic material / Glass · 8+8
-bounces switch, LOD controls and no separate image grids. Full per-codec
+bounces switch, LOD controls that remember a separate selected LOD per algorithm, and no separate
+image grids. Full per-codec
 numbers are in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report.
 
 ## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)

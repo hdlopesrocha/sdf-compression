@@ -702,7 +702,8 @@ protocol as the primary-ray benchmark. Figure~\ref{fig:glass_renders} shows ever
 Figure~\ref{fig:glass_performance} and Table~\ref{tab:glass} summarize the measured timings and
 traced secondary-ray work. The web showcase aggregates all interactive inspection into one
 unified viewer panel with Render, Difference map, LOD map and Material Lab modes, a Basic
-material / Glass 8+8 toggle and per-LOD controls; no separate image grids or lists remain.
+material / Glass 8+8 toggle and per-LOD controls that remember each algorithm's selected LOD
+independently when switching codecs; no separate image grids or lists remain.
 Transmission dominates the glass workload (10{,}525--15{,}140 fallbacks and roughly 1.9--6.5
 million transmission steps per frame), so the glass cost ranges from 18.02~ms (Deflate16) to
 2064.60~ms (Neural LOD mimic + normal; 2049.63~ms for Neural LOD mimic and 1636.48~ms for

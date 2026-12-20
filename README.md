@@ -43,7 +43,8 @@ LOD is built into the compressed representation:
   (58 levels from the thirteen multi-LOD codecs plus LOD 0 for the six single-LOD codecs) in
   three views, plus auto-LOD maps for all 19 codecs (`docs/report/figures/lod/` and
   `docs/report/figures/algorithms/`). The web showcase exposes every image interactively in one
-  unified viewer panel with no separate image grids or lists.
+  unified viewer panel with no separate image grids or lists, and remembers each algorithm's
+  selected LOD independently so switching codecs preserves the comparison level.
 
 ## Build
 

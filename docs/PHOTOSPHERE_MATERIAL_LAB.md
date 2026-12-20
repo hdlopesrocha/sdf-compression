@@ -274,8 +274,9 @@ Representative glass times: Deflate16 18.02 ms, Tensor train 22.98 ms, dense/tra
 codecs 18–25 ms, Hybrid 98.09 ms, Adaptive 232.69 ms, Symbol 404.02 ms, Neural evolutionary
 1636.48 ms, Neural LOD mimic 2049.63 ms and Neural LOD mimic + normal 2064.60 ms. The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
 Difference map, LOD map and Material Lab modes, a Basic material / Glass · 8+8 bounces switch,
-per-LOD controls and the 13 material presets plus photosphere/refraction/mixer demos as
-interactive chips — no separate image grids or lists. The full table and montage are in
+per-LOD controls (with each algorithm remembering its own selected LOD when switching codecs) and
+the 13 material presets plus photosphere/refraction/mixer demos as interactive chips — no separate
+image grids or lists. The full table and montage are in
 `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated technical report.
 
 ## Limitations
