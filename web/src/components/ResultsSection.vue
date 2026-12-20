@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { asset } from '../utils/asset.js'
 import {
   ALGORITHM_META,
@@ -29,7 +29,17 @@ const lodImageCount = computed(() =>
   rows.value.reduce((total, a) => total + (a.perLod?.length ?? 0), 0)
 )
 
-const totalGalleryImages = computed(() => 18 + 18 + 12 + lodImageCount.value)
+const renderMaterial = ref('basic')
+const materialModes = [
+  { id: 'basic', label: 'Basic material' },
+  { id: 'glass', label: 'Glass · 8+8 bounces' },
+]
+const totalGalleryImages = computed(() =>
+  rows.value.reduce(
+    (total, a) => total + 3 + (a.lods > 1 ? 1 : 0) + (a.perLod?.length ?? 0),
+    0
+  )
+)
 const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
 </script>
 
@@ -40,8 +50,8 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <p class="eyebrow eyebrow--amber">03 — Results &amp; complete report</p>
         <h2 id="results-title" class="section-title">All algorithms. All LODs. <em>One report.</em></h2>
         <p class="section-lede">
-          The complete comparison for all eighteen codecs, every exported LOD screenshot and every
-          specialist report is now in one place. Open the 159-page consolidated PDF, browse the
+          The complete comparison for all nineteen codecs, every exported LOD screenshot and every
+          specialist report is now in one place. Open the 162-page consolidated PDF, browse the
           results index on GitHub, or jump straight to the complete render and LOD galleries.
         </p>
       </div>
@@ -49,7 +59,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single consolidated report</span>
-          <h3>159 pages · all specialist reports merged · compact 4.4 MB PDF</h3>
+          <h3>162 pages · all specialist reports merged · compact 4.7 MB PDF</h3>
           <p>
             Main technical report + Neural Evolutionary SDF + Advanced Hybrid Optimization + EHSC
             design &amp; benchmark + Recursive + Self-optimizing + Symbol dictionary + Multi-codec
@@ -85,7 +95,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>159</strong>
+            <strong>162</strong>
             <span class="mono">report pages</span>
           </div>
         </div>
@@ -95,7 +105,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <div class="results-block-head">
           <div>
             <span class="tag mono">Comparison table</span>
-            <h3>All 18 algorithms — measured on the same Stanford bunny</h3>
+            <h3>All 19 algorithms — measured on the same Stanford bunny</h3>
           </div>
           <span class="mono hint">12,000 GPU validation surface samples</span>
         </div>
@@ -112,6 +122,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
                 <th class="num">IoU</th>
                 <th class="num">LODs</th>
                 <th class="num">Finest ray</th>
+                <th class="num">Glass 8+8</th>
                 <th class="num">Compress</th>
                 <th class="num">FLOP est.</th>
                 <th>Thresholds</th>
@@ -133,6 +144,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
                 <td class="num">{{ fixed(a.iou, 4) }}</td>
                 <td class="num">{{ a.lods }}</td>
                 <td class="num">{{ ms(a.finestRayMs) }}</td>
+                <td class="num">{{ a.glass ? ms(a.glass.renderMs) : '—' }}</td>
                 <td class="num">{{ fixed(a.compressSec, 2) }} s</td>
                 <td class="num">{{ approxFlops(a.flopsEst) }}</td>
                 <td>
@@ -152,6 +164,19 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="tag mono">Finest-LOD renders</span>
             <h3>Every algorithm at a glance</h3>
           </div>
+          <div class="material-switch" role="group" aria-label="Results render material">
+            <button
+              v-for="m in materialModes"
+              :key="`r-${m.id}`"
+              type="button"
+              class="material-btn mono"
+              :class="{ active: renderMaterial === m.id }"
+              :aria-pressed="renderMaterial === m.id ? 'true' : 'false'"
+              @click="renderMaterial = m.id"
+            >
+              {{ m.label }}
+            </button>
+          </div>
           <span class="mono hint">Measured ray &amp; compression times · estimated FLOPs per 640×480 frame · click to inspect</span>
         </div>
         <div class="results-render-grid">
@@ -162,8 +187,8 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             href="#algorithms"
           >
             <img
-              :src="asset(`media/algorithms/${a.name}_render.webp`)"
-              :alt="`${a.meta.label} finest-LOD render`"
+              :src="asset(`media/algorithms/${a.name}_${renderMaterial === 'glass' ? 'glass' : 'render'}.webp`)"
+              :alt="`${a.meta.label} finest-LOD ${renderMaterial === 'glass' ? 'glass' : 'basic'} render`"
               width="640"
               height="480"
               loading="lazy"
@@ -171,11 +196,11 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             />
             <span class="result-render-meta">
               <strong>{{ a.meta.label }}</strong>
-              <span class="mono">{{ kb(a.coreBytes) }} KB · {{ fixed(a.surfaceRms, 5) }} RMS · {{ a.lods }} LOD{{ a.lods > 1 ? 's' : '' }}</span>
+              <span class="mono">{{ kb(a.coreBytes) }} KB · {{ fixed(a.surfaceRms, 5) }} RMS · {{ a.lods }} LOD{{ a.lods > 1 ? 's' : '' }}{{ renderMaterial === 'glass' ? ' · glass 8+8' : '' }}</span>
               <span class="mono result-render-perf">
-                {{ a.imageMetrics?.render ? approxMs(a.imageMetrics.render.renderMs, a.imageMetrics.render.renderEstimated) : '—' }} ray ·
+                {{ (renderMaterial === 'glass' ? a.imageMetrics?.glass : a.imageMetrics?.render) ? approxMs((renderMaterial === 'glass' ? a.imageMetrics.glass : a.imageMetrics.render).renderMs, renderMaterial === 'glass' ? false : a.imageMetrics.render.renderEstimated) : '—' }} ray ·
                 {{ fixed(a.compressSec, 2) }} s compress ·
-                {{ a.imageMetrics?.render ? approxFlops(a.imageMetrics.render.flops) : '—' }} est.
+                {{ (renderMaterial === 'glass' ? a.imageMetrics?.glass : a.imageMetrics?.render) ? approxFlops((renderMaterial === 'glass' ? a.imageMetrics.glass : a.imageMetrics.render).flops) : '—' }} est.
               </span>
             </span>
           </a>
@@ -185,11 +210,12 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-links panel" v-reveal>
         <div>
           <span class="tag mono">Full visual galleries</span>
-          <h3>All 58 LOD screenshots and all result images are in the report and on this page</h3>
+          <h3>All 64 LOD screenshots and all result images are in the report and on this page</h3>
           <p>
-            Every algorithm has its finest render, signed difference map and auto-LOD map in the
-            Algorithm benchmark gallery. Every exported LOD image (all 58 levels across all 18
-            codecs) is in the LOD gallery and in Appendix C of the consolidated report.
+            Every algorithm has its basic and glass 8+8 finest renders, signed difference map and
+            auto-LOD map in the Algorithm benchmark gallery. Every exported LOD image (all 64
+            images: 58 levels across the thirteen multi-LOD codecs plus LOD 0 for the six
+            single-LOD codecs) is in the LOD gallery and in Appendix C of the consolidated report.
           </p>
         </div>
         <div class="results-links-actions">
@@ -265,6 +291,32 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
   margin-bottom: 14px;
   flex-wrap: wrap;
 }
+.material-switch {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: rgba(5, 9, 18, 0.65);
+}
+.material-btn {
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+.material-btn:hover { color: var(--text); }
+.material-btn.active {
+  color: var(--amber);
+  border-color: rgba(255, 190, 85, 0.35);
+  background: rgba(255, 190, 85, 0.09);
+}
+
 .results-block-head h3 {
   margin-top: 6px;
   font-size: 20px;

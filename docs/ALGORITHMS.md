@@ -30,8 +30,9 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
 | `neural_evolutionary` | Standalone neural-guided hybrid evolutionary trainer (NumPy/PyTorch, exact triangle-BVH dataset with curvature/thin/cavity sampling, neural proposal field + classifier guidance, selectable NSGA-II/NSGA-III/MOEA-D, CMA-ES/DE/Adam/L-BFGS continuous refinement, UCB1/Thompson/contextual mutation, MAP-Elites/novelty/islands/historical Pareto archives, SIREN/hash-MLP/ensemble, active learning/multi-fidelity/LOD/topology-aware quantization-aware fitness, compression-aware simplification, adaptive exact-probe refinement, Pareto/LOD exports) producing a hierarchical analytical expression tree evaluated by FLDD type 14 on the GPU with no runtime neural inference | 6 (cutoffs 0–5 at depth 5) | 471.6 KB core (229.9 KB FLDD type-14 descriptors/instructions/params + 240.7 KB octree/bounds); 2,801 nodes, 2,803 instructions, 2 root primitives + 2,800 local quadratic residuals | Neural-guided evolutionary program synthesis; analytical SDF primitives/CSG; multi-objective/quality-diversity optimization |
 | `neural_lod_mimic` | New neuronal distillation algorithm: trains one compact neural student per octree LOD against the original exact-triangle SDF with LOD-progressive near-surface weighting, uses student disagreement to guide adaptive octree refinement, and distills local quadratic residuals into a progressive analytical FLDD type-14 hierarchy (2,049 nodes, 4 primitives, 6 LODs) with no runtime neural inference | 6 (cutoffs 0, 1, 2, 4, 5, 6) | 345.1 KB core (168.0 KB FLDD type-14 descriptors/instructions/params + 176.1 KB octree/bounds); 1,793 leaves, 256 subdivided, 2,044 instructions; runtime executes analytical FLDD type 14 only | Per-LOD neural SDF distillation; neural-guided adaptive octree refinement; analytical executable SDF compression |
+| `neural_lod_mimic_normal` | Normal-aware per-octree-LOD neural SDF mimic: auxiliary surface-normal head per neural student plus normal-constrained leaf quadratic residual refits against 60,000 exact surface samples and 30,000 near-surface probes (2,049 nodes, 4 primitives, 6 LODs) with no runtime neural inference | 6 (cutoffs 0, 1, 2, 4, 5, 6) | 345.1 KB core (168.0 KB FLDD type-14 + 176.1 KB octree/bounds); improves finest surface RMS 0.001700→0.001477, max 0.007521→0.006808, normal 11.40°→9.63°, IoU 1.0000 | Neural surface-normal distillation; value+gradient leaf refit; analytical executable SDF compression |
 
-All algorithms produce the same versioned `.sdfc` asset format (format v1.6 adds FLDD evaluator type 14 neural-evolutionary and neural-LOD-mimic analytical payloads and optional neural metadata while remaining backward compatible with v1.1–v1.5, preserving optional `CDEC` metadata and evaluator types 8–13 from v1.5) and share one GPU runtime evaluator, validation pipeline and interactive editor. The codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.6 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), 719.5/1027.9 KB (adaptive), 229.9/229.9 KB (neural_evolutionary, plus 240.7 KB octree/bounds) and 168.0/168.0 KB (neural_lod_mimic, plus 176.1 KB octree/bounds); the adaptive run selected hybrid (1,581), recursive (288), predictive (4,351) and BC4 texture (237) regions with `bounded_dp`, 6,457 regions (5,650 leaves, 807 subdivided), 59,481 candidates, 44,751 Pareto entries, 109 depth-limited leaves, 0 fallbacks, dictionary 0 entries after pruning, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
+All algorithms produce the same versioned `.sdfc` asset format (format v1.6 adds FLDD evaluator type 14 neural-evolutionary, neural-LOD-mimic and normal-aware neural-LOD-mimic analytical payloads and optional neural metadata while remaining backward compatible with v1.1–v1.5, preserving optional `CDEC` metadata and evaluator types 8–13 from v1.5) and share one GPU runtime evaluator, validation pipeline and interactive editor. The codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.6 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), 719.5/1027.9 KB (adaptive), 229.9/229.9 KB (neural_evolutionary, plus 240.7 KB octree/bounds) 168.0/168.0 KB (neural_lod_mimic, plus 176.1 KB octree/bounds) and 168.0/168.0 KB (neural_lod_mimic_normal, plus 176.1 KB octree/bounds); the adaptive run selected hybrid (1,581), recursive (288), predictive (4,351) and BC4 texture (237) regions with `bounded_dp`, 6,457 regions (5,650 leaves, 807 subdivided), 59,481 candidates, 44,751 Pareto entries, 109 depth-limited leaves, 0 fallbacks, dictionary 0 entries after pruning, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
 
 ## Key measured results (AMD RADV Rembrandt, 128³ reference grid, 12,000 validation samples)
 
@@ -54,7 +55,8 @@ All algorithms produce the same versioned `.sdfc` asset format (format v1.6 adds
 | `tensor_train` | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44° | 0.9984 | 12.66 |
 | `adaptive` | 1239.0 | 6.61× | 0.001116 | 0.005866 | 7.56° | 0.9898 | 96.80 |
 | `neural_evolutionary` | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45° | 0.9910 | 543.71 |
-| `neural_lod_mimic` | 345.1 | 23.74× | 0.001700 | 0.007521 | 11.40° | 0.9983 | 229.71 |
+| `neural_lod_mimic` | 345.1 | 23.74× | 0.001700 | 0.007521 | 11.40° | 0.9983 | 376.89 |
+| `neural_lod_mimic_normal` | 345.1 | 23.74× | 0.001477 | 0.006808 | 9.63° | 1.0000 | 375.71 |
 
 Honest notes:
 - `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
@@ -85,7 +87,8 @@ Honest notes:
   tighter/looser merge tolerance is configurable); disk payload is zlib-compressed (350.0 KB stored
   vs 435.1 KB runtime words). Synthetic tests cover sphere, box, rounded box, capsule, cylinder,
   torus, thin slab, high-curvature, disconnected, repeated, symmetric and irregular smooth geometry.
-- `neural_lod_mimic` is a distinct per-octree-LOD neural distillation codec (FLDD evaluator type 14, alias `lod_mimic`/`neural_mimic`/`nlm`). On the bunny it has 2,049 nodes (1,793 leaves, 256 subdivided), 4 shared root primitives, 2,044 instructions, 6 LODs at depth cutoffs 0/1/2/4/5/6, core 345.1 KB (23.74× vs grid, 6.82× vs OBJ; 168.0 KB FLDD + 176.1 KB octree/bounds), surface RMS 0.001700, max 0.007521, normal 11.40°, IoU 0.9983, thin recall 0.969, components 2/2, measured thresholds satisfied. Per-LOD validation: surface RMS 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001700. Its per-LOD neural students (6 × 16-feature two-layer tanh MLPs, width 32, 60 epochs) achieve 0.02341 average validation surface RMS; the rabbit artifact warm-starts the hierarchy from the EHSC balanced prior while retraining students and revalidating each LOD. The committed asset's validation and per-LOD metrics come from the deterministic standalone CPU/dense-surface evaluator because the build host could not create the full raymarch compute pipeline; GPU imagery and hardware-timestamp timings (229.71 ms finest, 160.87 ms auto-LOD 480×360, 246.46 ms auto-LOD 640×480, avg selected LOD 3.55) were rendered through the FLDD type-14 evaluator on RADV with a reduced temporary shader. Certified bounds are not available (empirical/local bounds: near 0.02912, far 0.06954), and LOD transition blending is marked unsafe/untested (discrete switching). Full GPU validation can be regenerated on a working Vulkan host via `sdfc compare`.
+- `neural_lod_mimic` is a distinct per-octree-LOD neural distillation codec (FLDD evaluator type 14, alias `lod_mimic`/`neural_mimic`/`nlm`). On the bunny it has 2,049 nodes (1,793 leaves, 256 subdivided), 4 shared root primitives, 2,044 instructions, 6 LODs at depth cutoffs 0/1/2/4/5/6, core 345.1 KB (23.74× vs grid, 6.82× vs OBJ; 168.0 KB FLDD + 176.1 KB octree/bounds), surface RMS 0.001700, max 0.007521, normal 11.40°, IoU 0.9983, thin recall 0.969, components 2/2, measured thresholds satisfied. Per-LOD validation: surface RMS 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001700. Its per-LOD neural students (6 × 16-feature two-layer tanh MLPs, width 32, 60 epochs) achieve 0.02341 average validation surface RMS; the rabbit artifact warm-starts the hierarchy from the EHSC balanced prior while retraining students and revalidating each LOD. The committed asset's validation and per-LOD metrics come from the deterministic standalone CPU/dense-surface evaluator; fresh GPU imagery and hardware-timestamp timings were measured with the full raymarch pipeline on RADV (376.89 ms finest, 258.17 ms auto-LOD 480×360, 376.99 ms auto-LOD 640×480, avg selected LOD 3.55). Certified bounds are not available (empirical/local bounds: near 0.02912, far 0.06954), and LOD transition blending is marked unsafe/untested (discrete switching). Full GPU validation can be regenerated on a working Vulkan host via `sdfc compare`.
+- `neural_lod_mimic_normal` is the normal-aware neural mode (19th codec, FLDD evaluator type 14, aliases `neural_lod_normal`/`lod_mimic_normal`/`nlm_normal`). Each per-LOD student has four outputs (SDF + unit surface normal) trained with weighted SDF MSE plus normal-vector MSE (200 epochs, normal weight 1.0), and after warm-starting from the Neural LOD Mimic hierarchy, 850 leaf quadratic residuals are refit with value+normal-gradient least squares against 60,000 exact surface samples and 30,000 near-surface probes (gradient weight 0.15, ridge 0.005; 66 leaves rejected by guard, 363 skipped). The committed artifact keeps the identical 345.1 KB core / 2,049 nodes / 4 primitives / 6 LODs and improves surface RMS 0.001700→0.001477, max 0.007521→0.006808, normal mean 11.40°→9.63° (LOD4 8.98°), grad deviation 0.095→0.081, IoU 0.9983→1.0000, thin recall 0.969→0.990; training takes 37.80 s CPU and fresh basic ray time is 375.71 ms finest / 257.68 ms auto-LOD. Glass 8+8 render time is 799.17 ms. The all-algorithm glass experiment renders all 19 variants with material glass, 8 reflection steps and 8 refraction steps (full table in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report).
 - `narrowband` stores a 32³ FP16 far-field proxy (64 KB extra) evaluated conservatively (0.95 scale)
   when a brick is absent. Volume SDF RMS is now 0.0201 (max 0.1323; previously 0.1906 / 0.6638
   with constant ±0.10), average ray steps dropped from 6.22 to 3.94, and far-field queries track the
@@ -495,7 +498,7 @@ and per-LOD outputs are separate from `neural_evolutionary`.
   `./build/sdfc import-neural --model ... --output ... [--metrics validation.txt] [--input rabbit.obj]
   --build-time 10.2` builds the committed asset from standalone validation metrics on hosts where the
   full compute pipeline compiler is unavailable. `sdfc info`, compare JSON/Markdown, the editor
-  algorithm list (18 entries) and all per-LOD galleries include it.
+  algorithm list (19 entries) and all per-LOD galleries include it.
 
 Measured on the bunny (committed `models/rabbit_lod_mimic/`): 2,049 nodes (1,793 leaves, 256
 subdivided), depth 6, 6 LODs at cutoffs 0/1/2/4/5/6, 4 shared root primitives, 2,044 instructions,
@@ -505,16 +508,51 @@ average validation surface RMS 0.02341. Finest validation (standalone CPU/dense-
 with 3,000 exact surface samples and 800 validation samples): surface RMS 0.001700, max 0.007521,
 mean 0.001278, normal mean 11.40°, grad deviation 0.095, IoU 0.9983, thin recall 0.969, volume SDF
 RMS 0.003358, max 0.032630, components 2/2, measured thresholds **SATISFIED**. Per-LOD model surface
-RMS decreases 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001700. Measured ray times
-through the FLDD type-14 evaluator: per-LOD 24.34, 38.84, 80.23, 195.03, 229.63 and 229.71 ms;
-auto-LOD 160.87 ms at 480×360 (avg selected LOD 3.55) and 246.46 ms at 640×480; estimated
-~1.00 GFLOP finest-LOD frame. Validation provenance: the committed asset's metrics were computed
-by the deterministic standalone CPU/dense-surface evaluator and exported with `import-neural`
-during a host Vulkan pipeline-compiler limitation; GPU imagery and timings used the FLDD type-14
-evaluator on the RADV device with a reduced temporary shader. A working Vulkan host can regenerate
-the full GPU validation table with `sdfc compare --algorithms all`.
+RMS decreases 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001700. Fresh full-raymarch
+profiling at 640×480: per-LOD 37.69, 62.37, 138.26, 321.32, 376.74 and 376.89 ms; auto-LOD
+258.17 ms at 480×360 (avg selected LOD 3.55) and 376.99 ms at 640×480; estimated
+~0.98 GFLOP finest-LOD frame. Validation provenance: the committed asset's metrics were computed
+by the deterministic standalone CPU/dense-surface evaluator and exported with `import-neural`;
+fresh GPU imagery and timings were measured with the full raymarch pipeline on the RADV device.
+Glass 8+8 ray time is 813.62 ms. A working Vulkan host can regenerate the full GPU validation
+table with `sdfc compare --algorithms all`.
 
-## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)
+## Normal-aware Neural LOD Mimic (neural_lod_mimic_normal)
+
+The normal-aware variant builds directly on `neural_lod_mimic` and targets normal-vector accuracy
+in addition to SDF error. Trainer mode `train-lod-mimic-normal` (or `train-lod-mimic
+--normal-weight > 0`) trains each per-LOD student with an auxiliary surface-normal head while
+keeping the balanced SDF objective, then applies a normal-constrained leaf refit to the distilled
+FLDD type-14 hierarchy. It is wired as the 19th registry codec (`neural_lod_mimic_normal`, enum 18,
+evaluator type 14), accepted offline by `import-neural --algorithm neural_lod_mimic_normal`, and
+reported by `sdfc info`, compare JSON/Markdown, the editor and the 19-algorithm galleries.
+
+Measured on the bunny (`models/rabbit_lod_mimic_normal/`): 2,049 nodes (1,793 leaves, 256
+subdivided), 4 primes, 2,044 instructions, 6 LODs at depth cutoffs 0,1,2,4,5,6, 16-bit parameters,
+345.1 KB core (168.0 KB FLDD + 176.1 KB octree/bounds; same size as the base mode), training 37.80 s
+CPU (normal-aware students 4.60 s, refit 23.75 s), student average surface RMS 0.02170 and
+normal-head error 25.62°. Finest standalone CPU/dense-surface validation: surface RMS 0.001477,
+max 0.006808, mean 0.001085, normal mean 9.63°, grad deviation 0.081, IoU 1.0000, thin recall
+0.990, SDF RMS 0.003955, max 0.034206, thresholds SATISFIED. Per-LOD surface RMS:
+0.025758 → 0.025210 → 0.012021 → 0.002140 → 0.001496 → 0.001477; normal mean:
+33.71° → 32.92° → 29.27° → 15.02° → 8.98° → 9.63°. Fresh basic per-LOD ray times:
+37.79, 63.00, 138.64, 320.32, 375.04 and 375.71 ms; auto-LOD 257.68 ms at 480×360 and 375.63 ms at
+640×480; glass 8+8 799.17 ms. Validation uses the same standalone deterministic evaluator as the
+base Neural LOD Mimic asset; GPU runtime images and timings use the full raymarch pipeline on RADV.
+
+## Glass 8+8 material rendering experiment
+
+`scripts/measure_glass_experiment.py` renders every one of the 19 algorithm variants at its
+finest LOD with `--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`,
+photosphere sky, 640×480, and records measured GPU-timestamp timings and reflection/transmission
+work in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`), plus
+`docs/report/figures/algorithms/<name>_glass.png`. Glass ray time ranges from 10.73 ms
+(Deflate16) to 813.62 ms (Neural LOD mimic); Hybrid is 84.76 ms and Neural LOD mimic + normal is
+799.17 ms. The web showcase exposes a Basic material / Glass · 8+8 bounces switch for the
+algorithm inspector, compression gallery, results renders and Material Lab hero. Full per-codec
+numbers are in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report.
+
+## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)
 
 EHSC is a new independent training strategy (`tools/neural_sdf_trainer/ehsc.py`) that produces
 standard `neural_evolutionary` FLDD type-14 artifacts; it adds no new runtime inference and does
@@ -572,10 +610,10 @@ the consolidated `docs/report/technical_report.pdf` (EHSC design and benchmark s
 
 ## Multi-codec codecs and adaptive region selection (v1.5)
 
-The repository exposes eighteen `--algorithm` choices through the central `CodecRegistry`
+The repository exposes nineteen `--algorithm` choices through the central `CodecRegistry`
 (`src/compression/Codec.hpp`, `CodecRegistry.cpp`): the ten original algorithms plus
 `predictive`, `block_transform`, `gpu_texture`, `lifting_wavelet`, `tensor_train`,
-`adaptive`, `neural_evolutionary` and `neural_lod_mimic`. `symbol` remains the existing dictionary implementation, with the
+`adaptive`, `neural_evolutionary`, `neural_lod_mimic` and `neural_lod_mimic_normal`. `symbol` remains the existing dictionary implementation, with the
 `--dictionary-size` alias added to its configuration.
 
 ### Standalone codecs (FLDD types 8–12)
@@ -656,6 +694,6 @@ CLI examples:
 Debug modes 36–41 visualize adaptive-selected codec, candidate/Pareto counts, region storage,
 evaluation cost, certified-vs-empirical bounds, and decision/fallback/parent-predicted/blend
 state; neural modes 42–48 visualize neural family, expression complexity, dictionary reuse,
-refinement/error heatmap, candidate/Pareto count, storage and cost/bound status. `sdfc compare --algorithms all` now covers all eighteen algorithms (including `neural_evolutionary` and `neural_lod_mimic`), including separate
+refinement/error heatmap, candidate/Pareto count, storage and cost/bound status. `sdfc compare --algorithms all` now covers all nineteen algorithms (including `neural_evolutionary`, `neural_lod_mimic` and `neural_lod_mimic_normal`), including separate
 stored/runtime sizes, codec metadata and adaptive region/dictionary statistics in JSON, and
 the editor exposes per-algorithm controls and adaptive region inspection.

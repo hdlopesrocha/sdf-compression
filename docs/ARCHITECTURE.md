@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of eighteen representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of nineteen representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
@@ -134,6 +134,14 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   The committed rabbit artifact has 2,049 nodes, 4 primitives, 6 LODs and 345.1 KB core
   (23.74x vs grid); its validation was computed with the standalone CPU/dense-surface evaluator
   on the build host and GPU imagery/timings with the FLDD type-14 evaluator on RADV.
+* `neural_lod_mimic_normal` — normal-aware per-octree-LOD neural SDF mimic (`FLDD` type 14): the
+  trainer (`train-lod-mimic-normal` or `train-lod-mimic --normal-weight > 0`) gives every per-LOD
+  student an auxiliary surface-normal head minimizing a normal-vector MSE alongside SDF MSE, then
+  warm-starts the Neural LOD Mimic hierarchy and refits leaf local quadratic residuals with
+  value-plus-gradient constraints against dense exact surface and near-surface probes. The 19th
+  registry codec keeps the same 345.1 KB core, 2,049 nodes and 6 LODs while reducing normal error
+  from 11.40° to 9.63° and surface RMS from 0.001700 to 0.001477; no neural inference runs at
+  runtime. Its committed model is `models/rabbit_lod_mimic_normal/model.nevs`.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -197,7 +205,10 @@ bandit statistics, archives/coverage, multi-fidelity statistics and geometry/top
 diagnostics. `lod_mimic.py` implements the per-octree-LOD neural SDF mimic student ensemble, neural-guided
 distillation and warm-start export. `tests/test_trainer.py`, `tests/test_ehsc.py`,
 `tests/test_advanced.py` and `tests/test_lod_mimic.py` cover legacy, EHSC, advanced and
-Neural LOD Mimic components end to end (45 tests). See `docs/ADVANCED_OPTIMIZATION.md` and
+Neural LOD Mimic components end to end (46 tests), including the normal-aware student head and
+normal-constrained leaf refit mode. `scripts/measure_glass_experiment.py` renders and profiles all
+algorithm variants with glass material and 8 reflection/8 refraction steps; the showcase exposes a
+Basic material / Glass 8+8 toggle. See `docs/ADVANCED_OPTIMIZATION.md` and
 the consolidated `docs/report/technical_report.pdf`.
 
 ## Analytical representation (`Expression`)

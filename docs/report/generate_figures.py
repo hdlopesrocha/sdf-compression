@@ -64,7 +64,7 @@ ORDER = [
     "none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
     "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
     "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
-    "adaptive", "neural_evolutionary", "neural_lod_mimic",
+    "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal",
 ]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
@@ -73,6 +73,7 @@ COLORS = {
     "hybrid": "#d62728", "predictive": "#393b79", "block_transform": "#637939",
     "gpu_texture": "#8c6d31", "lifting_wavelet": "#843c39", "tensor_train": "#7b4173",
     "adaptive": "#3182bd", "neural_evolutionary": "#e6550d", "neural_lod_mimic": "#9e2a8f",
+    "neural_lod_mimic_normal": "#d95f0e",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -84,6 +85,7 @@ PRETTY = {
     "tensor_train": "Tensor train", "adaptive": "Adaptive multi-codec",
     "neural_evolutionary": "Neural evolutionary",
     "neural_lod_mimic": "Neural LOD mimic",
+    "neural_lod_mimic_normal": "Neural LOD mimic + normal",
 }
 SHORT = {
     "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -94,6 +96,7 @@ SHORT = {
     "tensor_train": "Tensor train", "adaptive": "Adaptive",
     "neural_evolutionary": "Neural evol.",
     "neural_lod_mimic": "Neural LOD mimic",
+    "neural_lod_mimic_normal": "NLM + normal",
 }
 LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
 LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
@@ -171,7 +174,7 @@ ax.bar(xs, core, color=[COLORS[n] for n in ORDER], edgecolor="black", linewidth=
 ax.set_yscale("log")
 ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=38, ha="right", fontsize=7)
 ax.set_ylabel("Core payload (KB, log scale)")
-ax.set_title("Compressed representation size (all 18 codecs)")
+ax.set_title("Compressed representation size (all 19 codecs)")
 for i, v in enumerate(core):
     ax.text(i, v * 1.28, f"{v:.1f}" if v < 100 else f"{v:.0f}", ha="center", va="bottom", fontsize=5.6)
 ax.axhline(ALGS["none"]["coreBytes"] / 1024.0, color="#4d4d4d", ls="--", lw=0.8)
@@ -485,7 +488,7 @@ arrow(30, 24, 36, 24); arrow(63, 24, 68, 24)
 
 box(2, 5, 20, 9, "GPU LOD selection\nlod_select: screen-space error\northo / perspective · hysteresis\noverrides · distance fallback", fc="#e8f1fb")
 box(25, 5, 20, 9, "GPU LOD activation\nlod_activate: per-node weights\nprogressive residual blending\nvalidated transition safety", fc="#e8f1fb")
-box(49, 5, 20, 9, "GPU evaluator & ray marcher\n17 codec FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nshared query & validation paths", fc="#e8f1fb")
+box(49, 5, 20, 9, "GPU evaluator & ray marcher\n19 codecs · FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nglass 8+8 render lab & queries", fc="#e8f1fb")
 box(73, 5, 24, 9, "Outputs & queries\n48 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
 arrow(50, 20, 22, 14); arrow(22, 9.5, 25, 9.5); arrow(45, 9.5, 49, 9.5); arrow(69, 9.5, 73, 9.5)
 arrow(84, 20, 84, 14.2, lw=0.8, color="#8a6d1f")
@@ -570,5 +573,75 @@ if os.path.exists(os.path.join(NLM_DIR, "training_summary.json")):
     lines = l1 + l2; ax.legend(lines, [l.get_label() for l in lines], frameon=False, fontsize=7, loc="center right")
     plt.tight_layout()
     save(fig, "neural_lod_mimic_training.png")
+
+# ---------------------------------------------------------------- 9. Normal-aware Neural LOD Mimic comparison
+NLMN_DIR = os.path.join(ROOT, "models", "rabbit_lod_mimic_normal")
+if os.path.exists(os.path.join(NLMN_DIR, "training_summary.json")):
+    nbase = json.load(open(os.path.join(ROOT, "models", "rabbit_lod_mimic", "evaluation_summary.json")))
+    nnorm = json.load(open(os.path.join(NLMN_DIR, "evaluation_summary.json")))
+    nsumm = json.load(open(os.path.join(NLMN_DIR, "training_summary.json")))
+    bmod = nbase["lods"]; nmod = nnorm["lods"]
+    lods_b = [x["lod"] for x in bmod]; lods_n = [x["lod"] for x in nmod]
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.0))
+    ax = axes[0]
+    ax.plot(lods_b, [x["normalMeanDeg"] for x in bmod], marker="o", color="#9e2a8f", label="Neural LOD mimic")
+    ax.plot(lods_n, [x["normalMeanDeg"] for x in nmod], marker="s", color="#d95f0e", label="+ normal-aware")
+    ax.set_xticks(range(0, max(len(bmod), len(nmod)))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("mean normal error (degrees)")
+    ax.set_title("Normal-vector error by LOD")
+    ax.legend(frameon=False, fontsize=7)
+    ax.annotate(f"{bmod[-1]['normalMeanDeg']:.2f}° → {nmod[-1]['normalMeanDeg']:.2f}°", xy=(0.04, 0.92), xycoords="axes fraction", fontsize=8.5, color="#b03a00")
+    ax = axes[1]
+    ax.plot(lods_b, [x["surfaceRms"] for x in bmod], marker="o", color="#9e2a8f", label="Neural LOD mimic")
+    ax.plot(lods_n, [x["surfaceRms"] for x in nmod], marker="s", color="#d95f0e", label="+ normal-aware")
+    ax.set_yscale("log"); ax.set_xticks(range(0, max(len(bmod), len(nmod)))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("surface RMS (log)"); ax.set_title("Surface RMS by LOD")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[2]
+    st = nsumm["student_lod_metrics"]
+    lods_s = [x["lod"] for x in st]
+    ax.plot(lods_s, [x["validation"]["surface_rms"] for x in st], marker="o", color="#9e2a8f", label="student surface RMS")
+    if any("normal_mean_deg" in x.get("validation", {}) for x in st):
+        ax2 = ax.twinx()
+        l1 = ax.plot(lods_s, [x["validation"].get("normal_mean_deg", 0.0) for x in st], marker="s", color="#2ca02c", label="student normal head (deg)")
+        ax2.set_ylabel("student normal head error (deg)")
+    ax.set_xticks(range(0, len(st))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("student surface RMS")
+    ax.set_title("Normal-aware per-LOD neural students")
+    lines = ax.get_lines() + (ax2.get_lines() if 'ax2' in locals() else [])
+    ax.legend(lines, [l.get_label() for l in lines], frameon=False, fontsize=7)
+    plt.tight_layout()
+    save(fig, "neural_lod_mimic_normal_training.png")
+
+# ---------------------------------------------------------------- 10. Glass 8+8 render experiment
+if all("glass" in ALGS[n] for n in ORDER):
+    fig, axes = plt.subplots(1, 2, figsize=(13.6, 4.8))
+    ax = axes[0]
+    xs = np.arange(len(ORDER))
+    basic = [ALGS[n]["finestRayMs"] for n in ORDER]
+    glass = [ALGS[n]["glass"]["renderMs"] for n in ORDER]
+    w = 0.38
+    ax.bar(xs - w / 2, basic, width=w, color="#8c9bb5", edgecolor="black", linewidth=0.35, label="basic neutral (effort 1)")
+    ax.bar(xs + w / 2, glass, width=w, color=[COLORS[n] for n in ORDER], edgecolor="black", linewidth=0.35, label="glass 8+8 (effort 2)")
+    ax.set_yscale("log")
+    ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=42, ha="right", fontsize=6.5)
+    ax.set_ylabel("ray-march time (ms, log, GPU timestamps)")
+    ax.set_title("Basic vs glass 8+8 rendering cost by codec")
+    ax.legend(frameon=False, fontsize=7, loc="upper left")
+    ax = axes[1]
+    refl = [ALGS[n]["glass"]["reflectionSteps"] for n in ORDER]
+    trans = [ALGS[n]["glass"]["transmissionSteps"] for n in ORDER]
+    ax.bar(xs - w / 2, refl, width=w, color="#7b8cff", edgecolor="black", linewidth=0.35, label="reflection steps")
+    ax.bar(xs + w / 2, trans, width=w, color="#31a354", edgecolor="black", linewidth=0.35, label="transmission steps")
+    ax.set_yscale("log")
+    ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=42, ha="right", fontsize=6.5)
+    ax.set_ylabel("total traced steps per 640x480 frame (log)")
+    ax.set_title("Glass 8+8 reflection and transmission work")
+    ax.legend(frameon=False, fontsize=7, loc="upper left")
+    plt.tight_layout()
+    save(fig, "glass_performance.png")
+    montage(ORDER, "glass", "glass_renders.png", ncols=5,
+            title_fn=lambda n: (f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid)\n"
+                                f"glass 8+8: {ALGS[n]['glass']['renderMs']:.1f} ms · basic {ALGS[n]['finestRayMs']:.1f} ms"))
 
 print("all figures generated")

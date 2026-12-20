@@ -76,7 +76,7 @@ bool colorEdit3Vec(const char* label, Vec3& v, ImGuiColorEditFlags flags = 0) {
 }
 
 
-const char* kAlgorithmList[18] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol", "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic"};
+const char* kAlgorithmList[19] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol", "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal"};
 
 struct CompareEntry {
     int algId = -1;
@@ -510,7 +510,7 @@ void InteractiveEditor::doCompress() {
     ccfg.inputPath = inputBuf;
     ccfg.outputPath = outputBuf;
     ccfg.preset = ccfg.preset.empty() ? "balanced" : ccfg.preset;
-    if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic) ccfg.neuralModelPath = neuralModelBuf;
+    if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal) ccfg.neuralModelPath = neuralModelBuf;
     std::snprintf(inputBuf, sizeof(inputBuf), "%s", ccfg.inputPath.c_str());
     status = "Compressing...";
     double t0 = nowSeconds();
@@ -1064,10 +1064,10 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::InputText("Input OBJ", inputBuf, sizeof(inputBuf));
         ImGui::InputText("Asset file", assetBuf, sizeof(assetBuf));
         ImGui::InputText("Output asset", outputBuf, sizeof(outputBuf));
-        int algIdx = std::clamp((int)ccfg.algorithm, 0, 17);
-        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0predictive\0block_transform\0gpu_texture (BC4)\0lifting_wavelet\0tensor_train\0adaptive (multi-codec)\0neural_evolutionary (neural-guided evolutionary)\0neural_lod_mimic (per-LOD neural mimic distillation)\0")) {
+        int algIdx = std::clamp((int)ccfg.algorithm, 0, 18);
+        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0predictive\0block_transform\0gpu_texture (BC4)\0lifting_wavelet\0tensor_train\0adaptive (multi-codec)\0neural_evolutionary (neural-guided evolutionary)\0neural_lod_mimic (per-LOD neural mimic distillation)\0neural_lod_mimic_normal (per-LOD neural mimic + normal)\0")) {
             ccfg.algorithm = (CompressionAlgorithm)algIdx;
-            if (algIdx == 16 || algIdx == 17) ccfg.neuralModelPath = neuralModelBuf;
+            if (algIdx == 16 || algIdx == 17 || algIdx == 18) ccfg.neuralModelPath = neuralModelBuf;
             dirty = true;
         }
         ImGui::TextWrapped("%s", algorithmDescription(ccfg.algorithm));
@@ -1310,8 +1310,8 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::SliderFloat("Memory weight##adapt", &ccfg.adaptiveWeightMemory, 0.0f, 5.0f, "%.2f");
             ImGui::SliderFloat("Boundary weight##adapt", &ccfg.adaptiveWeightBoundary, 0.0f, 5.0f, "%.2f");
         }
-        if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic) {
-            ImGui::SeparatorText(ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic ? "Neural LOD mimic controls" : "Neural evolutionary hierarchical analytical controls");
+        if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal) {
+            ImGui::SeparatorText(ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal ? "Neural LOD mimic + normal controls" : (ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic ? "Neural LOD mimic controls" : "Neural evolutionary hierarchical analytical controls"));
             if (ImGui::InputText("NEVS model path", neuralModelBuf, sizeof(neuralModelBuf))) {
                 ccfg.neuralModelPath = neuralModelBuf;
             }

@@ -29,7 +29,7 @@ const byName = computed(() => {
 })
 
 const filters = [
-  { id: 'all', label: 'All 18' },
+  { id: 'all', label: 'All 19' },
   { id: 'baseline', label: 'Grid baselines' },
   { id: 'transform', label: 'Transforms' },
   { id: 'hierarchical', label: 'Hierarchical' },
@@ -41,6 +41,7 @@ const filters = [
 const activeFilter = ref('all')
 const selectedName = ref('symbol')
 const activeView = ref('render')
+const materialMode = ref('basic')
 const hovered = ref(null)
 const sortKey = ref('order')
 const sortDir = ref('asc')
@@ -51,6 +52,10 @@ const galleryModes = [
   { id: 'diff', label: 'Difference maps' },
   { id: 'lodmap', label: 'LOD maps' },
 ]
+const materialModes = [
+  { id: 'basic', label: 'Basic material' },
+  { id: 'glass', label: 'Glass · 8+8 bounces' },
+]
 const galleryMode = ref('render')
 const galleryAlgorithms = computed(() =>
   galleryMode.value === 'lodmap'
@@ -58,8 +63,13 @@ const galleryAlgorithms = computed(() =>
     : algos.value
 )
 
+function galleryImageKey(a) {
+  if (galleryMode.value === 'render' && materialMode.value === 'glass' && a.imageMetrics?.glass) return 'glass'
+  return galleryMode.value
+}
+
 function galleryMetric(a) {
-  const key = galleryMode.value === 'diff' ? 'diff' : galleryMode.value === 'lodmap' ? 'lodmap' : 'render'
+  const key = galleryImageKey(a)
   return a.imageMetrics?.[key] ?? a.imageMetrics?.render ?? null
 }
 
@@ -88,8 +98,8 @@ const filtered = computed(() => {
     if (key === 'thresholdSatisfied') {
       return (Number(a.thresholdSatisfied) - Number(b.thresholdSatisfied)) * dir || a.order - b.order
     }
-    const av = a[key]
-    const bv = b[key]
+    const av = key === 'glassMs' ? (a.glassMs ?? 0) : a[key]
+    const bv = key === 'glassMs' ? (b.glassMs ?? 0) : b[key]
     return (av - bv) * dir || a.order - b.order
   })
 })
@@ -120,14 +130,23 @@ const viewCaption = computed(() => {
   if (activeView.value === 'lodmap') {
     return 'Per-region selected LOD colour map (debug mode 5) across the compressed asset.'
   }
-  return 'GPU ray-marched render of the compressed .sdfc asset at the finest LOD (640×480, primary rays).'
+  if (materialMode.value === 'glass') {
+    return 'GPU ray-marched glass render at the finest LOD (640×480, photosphere sky, effort 2, 8 reflection steps and 8 refraction steps) — rendered without recompressing the asset.'
+  }
+  return 'GPU ray-marched render of the compressed .sdfc asset at the finest LOD (640×480, basic neutral material, primary rays only).'
 })
 
 const selectedImageMetric = computed(() => {
   const a = selected.value
   if (!a) return null
-  const key = activeView.value === 'lodmap' ? 'lodmap' : activeView.value === 'diff' ? 'diff' : 'render'
+  const key = activeView.value === 'lodmap' ? 'lodmap' : activeView.value === 'diff' ? 'diff'
+    : (materialMode.value === 'glass' && a.imageMetrics?.glass ? 'glass' : 'render')
   return a.imageMetrics?.[key] ?? a.imageMetrics?.render ?? null
+})
+
+const selectedImageSrc = computed(() => {
+  const suffix = activeView.value === 'render' && materialMode.value === 'glass' ? 'glass' : activeView.value
+  return `media/algorithms/${selected.value.name}_${suffix}.webp`
 })
 
 function select(name) {
@@ -176,6 +195,7 @@ const sortableColumns = [
   { key: 'iou', label: 'IoU', type: 'num' },
   { key: 'lods', label: 'LODs', type: 'num' },
   { key: 'finestRayMs', label: 'Ray ms', type: 'num' },
+  { key: 'glassMs', label: 'Glass ms', type: 'num' },
   { key: 'flopsEst', label: 'FLOP est.', type: 'num' },
   { key: 'compressSec', label: 'Compress s', type: 'num' },
   { key: 'thresholdSatisfied', label: 'Status', type: 'text' },
@@ -317,10 +337,12 @@ const extraFacts = computed(() => {
     add('Kept bricks', integer(a.keptBricks))
     add('Band width', a.bandWidth)
     add('Bound kind', a.boundKind)
-  } else if (a.name === 'neural_lod_mimic') {
+  } else if (a.name === 'neural_lod_mimic' || a.name === 'neural_lod_mimic_normal') {
     const m = a.neuralLodMimic || {}
-    add('LOD students', `${m.studentLods?.length ?? 6} neural students · ${m.studentEpochs ?? 60} epochs · hidden ${m.studentHidden ?? 32}`)
+    add('LOD students', `${m.studentLods?.length ?? 6} neural students · ${m.studentEpochs ?? (m.normalAware ? 200 : 60)} epochs · hidden ${m.studentHidden ?? 32}${m.normalAware ? ' · normal head' : ''}`)
     add('Student RMS', `${fixed(m.studentAverageSurfaceRms, 5)} average surface RMS`)
+    if (m.normalAware) add('Student normal', `${fixed(m.studentAverageNormalDeg, 2)}° mean normal head error`)
+    if (m.normalAware) add('Normal refit', `${m.normalRefit?.fitted ?? 0} leaves fitted · ${m.normalRefit?.rejected ?? 0} rejected · w ${fixed(m.normalRefit?.gradient_weight ?? m.normalLossWeight, 2)}`)
     add('Warm start', m.warmStart || '—')
     add('LOD cutoffs', (a.perLod || []).map((p) => p.lod).join(', '))
     add('Runtime', m.runtimeNote || 'analytical FLDD type-14 only')
@@ -342,6 +364,8 @@ const caution = computed(() => {
       return 'The neural network, classifiers, ensembles and adaptive optimizer are training-time only: the exported artifact stores compact analytical expressions and local quadratic residuals (no per-ray neural inference). Current training balances solid interior/exterior volume with surface fitting (35% volume weight, sign-margin loss, weighted sign-guarded refinement and volume/sign metrics) so surface-only shells do not create holes or phantom solids; multi-generation evolution evaluates offspring before selection, preserves accuracy/parsimony/balanced champion elites, adds lower-error and fewer-shape challengers each generation and records monotonic best-so-far history; the committed rabbit artifact predates sampler v3 and meets measured geometry/normal thresholds, while certified leaf bounds stay loose (conservative refinement target NOT met) and topology component counting differs on some LODs while IoU stays above 0.98.'
     case 'neural_lod_mimic':
       return 'The per-LOD neural students are training-time teachers only: the exported 345.1 KB artifact is an analytical FLDD type-14 hierarchy (4 primitives, 2,049 nodes, 6 LODs) with no per-ray neural inference. It reaches 0.00170 surface RMS and 0.00752 max error with 11.40° mean normal error, IoU 0.9983 and thresholds satisfied; standalone CPU validation is used for its committed metrics. The rabbit artifact warm-starts its octree from the EHSC analytical prior while retraining the neural LOD students and revalidating every LOD; certified bounds remain empirical/local.'
+    case 'neural_lod_mimic_normal':
+      return 'Normal-aware Neural LOD Mimic adds an auxiliary surface-normal head to every per-LOD neural student and refits leaf quadratic residuals with value-plus-normal-gradient constraints against 60,000 exact surface samples and 30,000 near-surface probes. The exported 345.1 KB FLDD type-14 hierarchy keeps the same 2,049 nodes and 6 LODs with no per-ray neural inference, improving surface RMS from 0.00170 to 0.001477, max error from 0.00752 to 0.006808, normal error from 11.40° to 9.63° and IoU to 1.0000 while thresholds remain satisfied; standalone CPU validation is used for its committed metrics and certified bounds remain empirical/local.'
     case 'analytical':
       return 'Analytical CSG alone fails the measured geometry and normal thresholds (surface max 0.123 vs 0.025 limit, normal mean 42.6° vs 35°) and is reported as UNSATISFIED. It is kept as the LOD 0 base of hybrid.'
     case 'symbol':
@@ -369,7 +393,7 @@ const caution = computed(() => {
 
 const chartAria = computed(() => {
   const best = algos.value.reduce((m, a) => (a.ratioVsGrid > m.ratioVsGrid ? a : m), algos.value[0])
-  return `Log-log scatter of compression ratio versus surface RMS for 18 algorithms. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
+  return `Log-log scatter of compression ratio versus surface RMS for 19 algorithms. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
 })
 </script>
 
@@ -378,7 +402,7 @@ const chartAria = computed(() => {
     <div class="container">
       <div class="section-head" v-reveal>
         <p class="eyebrow eyebrow--amber">02 — Algorithm benchmark</p>
-        <h2 id="algorithms-title" class="section-title">One format, <em>eighteen strategies</em></h2>
+        <h2 id="algorithms-title" class="section-title">One format, <em>nineteen strategies</em></h2>
         <p class="section-lede">
           Every codec is compressed from the same Stanford bunny and measured by the same GPU
           validation pipeline: 12,000 surface samples, geometry, normals, topology and exact
@@ -497,29 +521,44 @@ const chartAria = computed(() => {
       <!-- Selected algorithm inspector -->
       <div ref="inspectorEl" class="inspector panel" v-reveal>
         <div class="inspector-media">
-          <div class="media-tabs" role="tablist" aria-label="Algorithm visualization">
-            <button
-              v-for="v in views"
-              :key="v.id"
-              type="button"
-              role="tab"
-              class="media-tab mono"
-              :class="{ active: activeView === v.id }"
-              :aria-selected="activeView === v.id ? 'true' : 'false'"
-              @click="activeView = v.id"
-            >
-              {{ v.label }}
-            </button>
+          <div class="media-head">
+            <div class="media-tabs" role="tablist" aria-label="Algorithm visualization">
+              <button
+                v-for="v in views"
+                :key="v.id"
+                type="button"
+                role="tab"
+                class="media-tab mono"
+                :class="{ active: activeView === v.id }"
+                :aria-selected="activeView === v.id ? 'true' : 'false'"
+                @click="activeView = v.id"
+              >
+                {{ v.label }}
+              </button>
+            </div>
+            <div v-if="activeView === 'render'" class="material-switch" role="group" aria-label="Render material">
+              <button
+                v-for="m in materialModes"
+                :key="m.id"
+                type="button"
+                class="material-btn mono"
+                :class="{ active: materialMode === m.id }"
+                :aria-pressed="materialMode === m.id ? 'true' : 'false'"
+                @click="materialMode = m.id"
+              >
+                {{ m.label }}
+              </button>
+            </div>
           </div>
           <div class="media-frame">
             <img
-              :src="asset(`media/algorithms/${selected.name}_${activeView}.webp`)"
-              :alt="`${selected.label} ${activeView} of the compressed SDF`"
+              :src="asset(selectedImageSrc)"
+              :alt="`${selected.label} ${activeView} of the compressed SDF${activeView === 'render' && materialMode === 'glass' ? ' with glass material' : ''}`"
               width="640"
               height="480"
               decoding="async"
             />
-            <span class="media-badge mono">{{ selected.name }}</span>
+            <span class="media-badge mono">{{ selected.name }}{{ activeView === 'render' && materialMode === 'glass' ? ' · glass 8+8' : '' }}</span>
             <span v-if="selectedImageMetric" class="media-cost mono">
               {{ approxMs(selectedImageMetric.renderMs, selectedImageMetric.renderEstimated) }} · compress {{ fixed(selected.compressSec, 2) }} s · {{ approxFlops(selectedImageMetric.flops) }} est.
             </span>
@@ -587,6 +626,10 @@ const chartAria = computed(() => {
               <strong>{{ ms(selected.autoRayMs) }}</strong>
             </div>
             <div class="metric">
+              <span class="mono m-label">Glass ray (8+8)</span>
+              <strong>{{ selected.glass ? ms(selected.glass.renderMs) : '—' }}</strong>
+            </div>
+            <div class="metric">
               <span class="mono m-label">Est. FLOPs / frame</span>
               <strong>{{ approxFlops(selected.flopsEst) }}</strong>
             </div>
@@ -636,19 +679,34 @@ const chartAria = computed(() => {
               to inspect its metrics, storage and caveats above.
             </p>
           </div>
-          <div class="shot-modes mono" role="tablist" aria-label="Compression screenshot type">
-            <button
-              v-for="mode in galleryModes"
-              :key="mode.id"
-              type="button"
-              role="tab"
-              class="shot-mode"
-              :class="{ active: galleryMode === mode.id }"
-              :aria-selected="galleryMode === mode.id ? 'true' : 'false'"
-              @click="galleryMode = mode.id"
-            >
-              {{ mode.label }}
-            </button>
+          <div class="shot-controls">
+            <div v-if="galleryMode === 'render'" class="material-switch" role="group" aria-label="Gallery render material">
+              <button
+                v-for="m in materialModes"
+                :key="`g-${m.id}`"
+                type="button"
+                class="material-btn mono"
+                :class="{ active: materialMode === m.id }"
+                :aria-pressed="materialMode === m.id ? 'true' : 'false'"
+                @click="materialMode = m.id"
+              >
+                {{ m.label }}
+              </button>
+            </div>
+            <div class="shot-modes mono" role="tablist" aria-label="Compression screenshot type">
+              <button
+                v-for="mode in galleryModes"
+                :key="mode.id"
+                type="button"
+                role="tab"
+                class="shot-mode"
+                :class="{ active: galleryMode === mode.id }"
+                :aria-selected="galleryMode === mode.id ? 'true' : 'false'"
+                @click="galleryMode = mode.id"
+              >
+                {{ mode.label }}
+              </button>
+            </div>
           </div>
         </div>
         <div class="shot-grid">
@@ -659,14 +717,14 @@ const chartAria = computed(() => {
             class="algo-shot"
             :class="{ active: selectedName === a.name }"
             :aria-pressed="selectedName === a.name ? 'true' : 'false'"
-            :aria-label="`Inspect ${a.label} ${galleryMode} screenshot`"
+            :aria-label="`Inspect ${a.label} ${galleryImageKey(a)} screenshot`"
             :title="galleryCostTitle(a)"
             @click="inspectFromGallery(a.name)"
           >
             <span class="as-frame">
               <img
-                :src="asset(`media/algorithms/${a.name}_${galleryMode}.webp`)"
-                :alt="`${a.label} ${galleryMode} of the compressed SDF`"
+                :src="asset(`media/algorithms/${a.name}_${galleryImageKey(a)}.webp`)"
+                :alt="`${a.label} ${galleryImageKey(a)} of the compressed SDF`"
                 width="640"
                 height="480"
                 loading="lazy"
@@ -675,7 +733,8 @@ const chartAria = computed(() => {
               <span class="as-family mono" :style="{ '--fam': FAMILIES[a.family].color }">
                 <i></i>{{ FAMILIES[a.family].short }}
               </span>
-              <span v-if="galleryMode === 'render'" class="as-lods mono">{{ a.lods }} LOD{{ a.lods > 1 ? 's' : '' }}</span>
+              <span v-if="galleryMode === 'render' && materialMode === 'glass'" class="as-lods mono">glass 8+8</span>
+              <span v-else-if="galleryMode === 'render'" class="as-lods mono">{{ a.lods }} LOD{{ a.lods > 1 ? 's' : '' }}</span>
             </span>
             <span class="as-meta">
               <strong class="mono">{{ a.name }}</strong>
@@ -738,6 +797,7 @@ const chartAria = computed(() => {
               <td class="num">{{ fixed(a.iou, 4) }}</td>
               <td class="num">{{ a.lods }}</td>
               <td class="num">{{ fixed(a.finestRayMs, 2) }}</td>
+              <td class="num">{{ a.glassMs != null ? fixed(a.glassMs, 2) : '—' }}</td>
               <td class="num">{{ approxFlops(a.flopsEst) }}</td>
               <td class="num">{{ fixed(a.compressSec, 2) }}</td>
               <td>
@@ -900,10 +960,46 @@ const chartAria = computed(() => {
   gap: 12px;
 }
 
+.media-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .media-tabs {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.material-switch {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: rgba(5, 9, 18, 0.65);
+}
+
+.material-btn {
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.material-btn:hover { color: var(--text); }
+.material-btn.active {
+  color: var(--cyan);
+  border-color: rgba(69, 240, 208, 0.35);
+  background: rgba(69, 240, 208, 0.09);
 }
 
 .media-tab {
@@ -1158,6 +1254,14 @@ const chartAria = computed(() => {
   font-size: 13px;
   line-height: 1.55;
   color: var(--muted);
+}
+
+.shot-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .shot-modes {

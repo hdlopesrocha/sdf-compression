@@ -71,27 +71,75 @@ class NumpyMLP:
         return out, grads
 
     def fit(self, X, Y, weights=None, epochs=60, lr=0.01, eikonal_weight=0.0, normal_targets=None,
-            normal_weights=None, l2=1e-5, callback=None, rng=None):
+            normal_weights=None, l2=1e-5, callback=None, rng=None, normal_loss_weight=0.0):
+        """Train the MLP with weighted SDF MSE and optional normal-vector supervision.
+
+        When ``normal_targets`` is supplied the network must have four outputs:
+        output 0 predicts the normalized SDF and outputs 1..3 predict the unit
+        surface normal.  The objective becomes
+
+            weighted SDF MSE + normal_loss_weight * weighted normal MSE
+
+        so the same per-LOD neural students can jointly minimize both the SDF
+        error and the normal-vector error relative to the original reference SDF.
+        With ``normal_targets=None`` the original scalar behavior is preserved.
+        """
         X = np.asarray(X, dtype=np.float64)
         Y = np.asarray(Y, dtype=np.float64)
         if Y.ndim == 1: Y = Y.reshape(-1, 1)
-        if weights is None:
-            weights = np.ones_like(Y)
-        weights = np.asarray(weights, dtype=np.float64)
-        if weights.ndim == 1: weights = weights.reshape(-1, 1)
-        if weights.shape[1] == 1 and Y.shape[1] > 1:
-            weights = np.broadcast_to(weights, Y.shape).copy()
+        O = int(self.dims[-1])
+        use_normal = normal_targets is not None and float(normal_loss_weight) > 0.0
+        if use_normal:
+            if O < 4:
+                raise ValueError("normal_loss_weight requires an MLP with output_dim >= 4")
+            Y_sdf = Y[:, :1]
+            Y_norm = np.asarray(normal_targets, dtype=np.float64).reshape(-1, 3)
+            if len(Y_norm) != len(X):
+                raise ValueError("normal_targets must have one row per input")
+            nrm = np.linalg.norm(Y_norm, axis=1, keepdims=True)
+            Y_norm = Y_norm / np.maximum(nrm, 1e-8)
+            if normal_weights is None:
+                nw = np.ones(len(X), dtype=np.float64)
+            else:
+                nw = np.asarray(normal_weights, dtype=np.float64).reshape(-1)
+                if len(nw) != len(X):
+                    raise ValueError("normal_weights must have one value per input")
+            if weights is None:
+                ws = np.ones((len(X), 1), dtype=np.float64)
+            else:
+                ws = np.asarray(weights, dtype=np.float64)
+                if ws.ndim == 1: ws = ws.reshape(-1, 1)
+                if ws.shape[1] != 1 and ws.shape[1] > Y_sdf.shape[1]:
+                    ws = ws[:, :Y_sdf.shape[1]]
+            ws = np.broadcast_to(ws, (len(X), 1)).astype(np.float64, copy=True)
+        else:
+            if weights is None:
+                weights = np.ones_like(Y)
+            weights = np.asarray(weights, dtype=np.float64)
+            if weights.ndim == 1: weights = weights.reshape(-1, 1)
+            if weights.shape[1] == 1 and Y.shape[1] > 1:
+                weights = np.broadcast_to(weights, Y.shape).copy()
         rng = rng or np.random.default_rng(1234)
         eps = 1e-8
         beta1, beta2 = 0.9, 0.999
         history = []
+        N = max(len(X), 1)
         for ep in range(int(epochs)):
             acts = self._forward(X)
             out = acts[-1]
-            err = out - Y
-            loss = float(np.mean(weights * err * err))
-            dOut = 2.0 * weights * err / max(len(X), 1)
-            O = out.shape[1]
+            if use_normal:
+                err = out[:, :1] - Y_sdf
+                loss_sdf = float(np.mean(ws * err * err))
+                nerr = out[:, 1:4] - Y_norm
+                loss_norm = float(np.mean(nw * np.sum(nerr * nerr, axis=1)))
+                loss = loss_sdf + float(normal_loss_weight) * loss_norm
+                dOut = np.zeros_like(out)
+                dOut[:, :1] = 2.0 * ws * err / N
+                dOut[:, 1:4] = (2.0 * float(normal_loss_weight) / N) * nw[:, None] * nerr
+            else:
+                err = out - Y
+                loss = float(np.mean(weights * err * err))
+                dOut = 2.0 * weights * err / N
             deltas = [None] * len(self.W)
             d = dOut
             for i in range(len(self.W) - 1, -1, -1):

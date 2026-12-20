@@ -526,6 +526,14 @@ def cmd_train_lod_mimic(args):
         student_near_samples=args.student_near_samples,
         quant_bits=args.quant_bits, root_half=args.root_half,
         warm_start_model=getattr(args, "warm_start_model", ""),
+        normal_loss_weight=getattr(args, "normal_weight", 0.0),
+        normal_refit_weight=getattr(args, "normal_refit_weight", 0.15),
+        normal_refit_surface_samples=getattr(args, "normal_surface_samples", 60000),
+        normal_refit_near_samples=getattr(args, "normal_near_samples", 30000),
+        normal_refit_min_points=getattr(args, "normal_min_points", 6),
+        normal_refit_ridge=getattr(args, "normal_ridge", 0.005),
+        normal_refit_guard=getattr(args, "normal_guard", 1.15),
+        normal_refit_seed=getattr(args, "normal_seed", 123),
         dataset_cache=not args.no_cache, verbose=not args.quiet,
     )
     res = train_lod_mimic(cfg)
@@ -536,7 +544,7 @@ def cmd_train_lod_mimic(args):
     return 0
 
 
-def _add_lod_mimic_train_args(p):
+def _add_lod_mimic_train_args(p, normal_variant: bool = False):
     p.add_argument("--input", default="rabbit.obj")
     p.add_argument("--output-dir", default=""); p.add_argument("--model", default="")
     p.add_argument("--seed", type=int, default=42)
@@ -553,13 +561,24 @@ def _add_lod_mimic_train_args(p):
     p.add_argument("--root-clusters", type=int, default=8)
     p.add_argument("--lod-heads", type=int, default=6)
     p.add_argument("--hidden", type=int, default=32)
-    p.add_argument("--epochs", type=int, default=60)
-    p.add_argument("--lr", type=float, default=0.009)
+    p.add_argument("--epochs", type=int, default=200 if normal_variant else 60)
+    p.add_argument("--lr", type=float, default=0.02 if normal_variant else 0.009)
     p.add_argument("--student-surface-samples", type=int, default=768)
     p.add_argument("--student-near-samples", type=int, default=512)
     p.add_argument("--quant-bits", type=int, default=16)
     p.add_argument("--root-half", type=float, default=0.62)
-    p.add_argument("--warm-start", dest="warm_start_model", default="")
+    p.add_argument("--warm-start", dest="warm_start_model",
+                   default="models/rabbit_lod_mimic/model.json" if normal_variant else "")
+    p.add_argument("--normal-weight", type=float, default=1.0 if normal_variant else 0.0,
+                   help="auxiliary normal-vector loss weight (0 = classic Neural LOD Mimic; >0 = normal-aware mode)")
+    p.add_argument("--normal-refit-weight", type=float, default=0.15,
+                   help="normal gradient constraint weight for leaf quadratic refit")
+    p.add_argument("--normal-surface-samples", type=int, default=60000)
+    p.add_argument("--normal-near-samples", type=int, default=30000)
+    p.add_argument("--normal-min-points", type=int, default=6)
+    p.add_argument("--normal-ridge", type=float, default=0.005)
+    p.add_argument("--normal-guard", type=float, default=1.15)
+    p.add_argument("--normal-seed", type=int, default=123)
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--json", action="store_true")
@@ -672,6 +691,11 @@ def build_parser():
     _add_lod_mimic_train_args(nlm)
     nlm2 = sub.add_parser("lod-mimic", help="Alias for train-lod-mimic")
     _add_lod_mimic_train_args(nlm2)
+    nlmn = sub.add_parser("train-lod-mimic-normal",
+                          help="Train Neural LOD Mimic + Normal (joint SDF and normal-vector distillation)")
+    _add_lod_mimic_train_args(nlmn, normal_variant=True)
+    nlmn2 = sub.add_parser("lod-mimic-normal", help="Alias for train-lod-mimic-normal")
+    _add_lod_mimic_train_args(nlmn2, normal_variant=True)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

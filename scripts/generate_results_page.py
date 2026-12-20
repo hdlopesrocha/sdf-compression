@@ -30,11 +30,12 @@ LABELS = {
     "adaptive": "Adaptive multi-codec hierarchy",
     "neural_evolutionary": "Neural-evolutionary analytical hierarchy",
     "neural_lod_mimic": "Neural LOD mimic — per-octree-LOD neural SDF distillation",
+    "neural_lod_mimic_normal": "Neural LOD mimic + normal — normal-aware per-octree-LOD neural SDF distillation",
 }
 ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
          "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
          "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
-         "adaptive", "neural_evolutionary", "neural_lod_mimic"]
+         "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal"]
 
 
 def _lods(alg):
@@ -65,18 +66,18 @@ def main() -> None:
         "# SDF Compression — Complete Results: All Algorithms and All LODs",
         "",
         "This page is the direct visual results index for the benchmark: it contains the comparison "
-        "table for all 18 algorithms, every algorithm's render, signed difference map and auto-LOD "
-        "map, and **all 58 exported LOD screenshots** for all algorithms with their measured metrics. "
+        "table for all 19 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD "
+        "map, and **all 64 exported LOD screenshots** for all algorithms with their measured metrics. "
         "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.",
         "",
-        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (159 pages, compact 4.4 MB; includes all specialist reports and the full 106-image gallery)",
+        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (162 pages, compact 4.7 MB; includes all specialist reports and the full 134-image gallery)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
         "",
-        "## Comparison of all 18 algorithms (finest LOD)",
+        "## Comparison of all 19 algorithms (finest LOD)",
         "",
-        "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Compress s | Est. FLOPs/frame | Thresholds |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Glass 8+8 ray | Compress s | Est. FLOPs/frame | Thresholds |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     total_lods = 0
     for name in ORDER:
@@ -91,7 +92,9 @@ def main() -> None:
             f"{float(a.get('ratioVsGrid',0)):.2f}× | {float(a.get('surfaceRms',0)):.6f} | "
             f"{float(a.get('surfaceMax',0)):.6f} | {float(a.get('normalMeanDeg',0)):.2f} | "
             f"{float(a.get('iou',0)):.4f} | {int(a.get('lods',0))} | "
-            f"{_ms(float(a.get('finestRayMs',0)))} | {float(a.get('compressSec',0)):.2f} s | "
+            f"{_ms(float(a.get('finestRayMs',0)))} | "
+            f"{_ms(float((a.get('glass') or {}).get('renderMs', 0)))} | "
+            f"{float(a.get('compressSec',0)):.2f} s | "
             f"{_flops(int(finest.get('flops',0)))} | {ok} |")
     lines += ["", "## Every algorithm: results and all LOD screenshots", ""]
     for name in ORDER:
@@ -114,12 +117,13 @@ def main() -> None:
             f"compression time **{compress_s:.2f} s** · "
             f"**{len(lods)} exported LOD{'s' if len(lods)!=1 else ''}**.",
             "",
-            "| Finest-LOD render | Signed difference map | Auto-LOD map |",
-            "|---|---|---|",
+            "| Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |",
+            "|---|---|---|---|",
         ]
         render = f"report/figures/algorithms/{name}_render.png"
         diff = f"report/figures/algorithms/{name}_diff.png"
         lodmap = f"report/figures/algorithms/{name}_lodmap.png"
+        glass = f"report/figures/algorithms/{name}_glass.png"
         has_map = (FIG / "algorithms" / f"{name}_lodmap.png").exists()
         def cap(key):
             x = imgs.get(key)
@@ -127,7 +131,8 @@ def main() -> None:
             return f"{_ms(x['renderMs'], x.get('renderEstimated', False))} render · {compress_s:.2f} s compress · {_flops(x['flops'])} est."
         lines.append(
             f"| ![render]({render})<br>{cap('render')} | ![difference]({diff})<br>{cap('diff')} | "
-            + (f"![LOD map]({lodmap})<br>{cap('lodmap')} |" if has_map else "— |"))
+            + (f"![LOD map]({lodmap})<br>{cap('lodmap')} |" if has_map else "— |")
+            + f"![glass]({glass})<br>{cap('glass')} |")
         lines += [
             "",
             "| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |",
@@ -150,13 +155,13 @@ def main() -> None:
     lines += [
         "## Totals",
         "",
-        f"- **18 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
+        f"- **19 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
         f"- **{total_lods} exported LOD screenshots** included above",
-        "- **18 renders + 18 signed difference maps + 12 auto-LOD maps + 58 per-LOD renders = 106 individual images** also embedded in the consolidated report appendix",
+        "- **19 basic renders + 19 glass 8+8 renders + 19 signed difference maps + 13 auto-LOD maps + 64 per-LOD renders = 134 individual images** also embedded in the consolidated report appendix",
         "",
         "## Cost model notes",
         "",
-        "- **Render time:** finest-LOD ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD times are measured for `neural_lod_mimic` (FLDD type-14 evaluator pass) and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
+        "- **Render time:** finest-LOD basic ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Glass 8+8 render times are measured with material=glass, reflectionSteps=8, refractionSteps=8, photosphere sky and effort 2 on the same protocol. Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`, `neural_lod_mimic_normal`) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD times are measured for both Neural LOD Mimic variants and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
         "- **Compression time:** measured wall-clock time to build each compressed `.sdfc` asset (reference preprocessing, compression/fitting and validation) from `assets/algorithms/comparison.json`; shared by all images and LOD levels of that algorithm.",
         "- **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.",
         "",

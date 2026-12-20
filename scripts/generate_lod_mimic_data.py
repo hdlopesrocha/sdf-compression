@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Evaluate the Neural LOD Mimic artifact and emit validation metrics for asset export."""
 from __future__ import annotations
-import json, os, sys, time
+import argparse, json, os, sys, time
 from pathlib import Path
 import numpy as np
 
@@ -12,10 +12,7 @@ from neural_sdf_trainer.mesh import load_obj, TriangleBVH, load_dataset
 from neural_sdf_trainer.lod_mimic import LodMimicConfig
 from neural_sdf_trainer.ehsc import evaluate_model_ehsc
 
-MODEL_DIR = ROOT / "models" / "rabbit_lod_mimic"
-MODEL_JSON = MODEL_DIR / "model.json"
-SUMMARY = MODEL_DIR / "training_summary.json"
-OUT = MODEL_DIR / "validation_metrics.txt"
+DEFAULT_MODEL_DIR = ROOT / "models" / "rabbit_lod_mimic"
 
 def metrics_block(prefix, vm, surface_mean, surface_rms, surface_max, iou, thin, ok, report):
     return {
@@ -33,17 +30,30 @@ def metrics_block(prefix, vm, surface_mean, surface_rms, surface_max, iou, thin,
     }
 
 def main():
-    model = SDFModel.load_json(str(MODEL_JSON))
-    summary = json.load(open(SUMMARY))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+    args = parser.parse_args()
+    model_dir = Path(args.model_dir)
+    if not model_dir.is_absolute():
+        model_dir = ROOT / model_dir
+    model_json = model_dir / "model.json"
+    summary_path = model_dir / "training_summary.json"
+    out_path = model_dir / "validation_metrics.txt"
+    model = SDFModel.load_json(str(model_json))
+    summary = json.load(open(summary_path))
     cfg = LodMimicConfig()
-    val = load_dataset(str(MODEL_DIR / "validation.npz"))
+    val = load_dataset(str(model_dir / "validation.npz"))
     # Dense independent surface samples for robust surface max/rms estimates.
     mesh = load_obj(str(ROOT / "rabbit.obj"))
     bvh = TriangleBVH(mesh)
     sp, sn, _ = bvh.sample_surface(3000, np.random.default_rng(20261220))
     vals = np.asarray(val.get("strategy", np.zeros(len(val["ref"]))), dtype=np.int64)
     thin = np.abs(np.asarray(val["ref"], dtype=np.float64)) > 0.004
-    thin_recall = float(1.0 - np.mean([1.0]))  # replaced per LOD below
+    algorithm = summary.get("algorithm", "neural_lod_mimic")
+    normal_aware = float(summary.get("normal_loss_weight", getattr(cfg, "normal_loss_weight", 0.0)) or 0.0) > 0.0
+    validation_note = "CPU/standalone dense-surface validation"
+    if normal_aware:
+        validation_note += " (normal-aware per-LOD students + normal-constrained leaf refit)"
     flat = {}
     lods = []
     t0 = time.time()
@@ -67,7 +77,7 @@ def main():
         ok = surface_max <= 0.025 and vm["normal_mean_deg"] <= 35.0
         report = (f"geometry: surface max={surface_max:.5f} (limit 0.02500), rms={surface_rms:.5f}, sdf rms={vm['sdf_rms']:.5f} | "
                   f"normal: mean={vm['normal_mean_deg']:.2f} deg (limit 35.00) | topology: components ref=2 comp=2, IoU={iou:.4f}, thinRecall={thin_rec:.4f} | "
-                  f"CPU/standalone dense-surface validation | measured thresholds {'SATISFIED' if ok else 'UNSATISFIED'}")
+                  f"{validation_note} | measured thresholds {'SATISFIED' if ok else 'UNSATISFIED'}")
         vm2 = dict(vm); vm2["sign_mismatch_rate"] = sign_mis; vm2["normal_mean_deg"] = vm["normal_mean_deg"]
         flat.update(metrics_block(f"lod.{l}", vm2, surface_mean, surface_rms, surface_max, iou, thin_rec, ok, report))
         lods.append({"lod": l, "surfaceRms": surface_rms, "surfaceMax": surface_max,
@@ -84,21 +94,25 @@ def main():
         if k.startswith(f"lod.{max_lods-1}."):
             flat["final." + k.split(".", 2)[2]] = v
     flat["numLods"] = max_lods
-    flat["validationReportText"] = "CPU/standalone dense-surface validation; " + " | ".join(
+    flat["validationReportText"] = validation_note + "; " + " | ".join(
         f"LOD {x['lod']}: surface_rms={x['surfaceRms']:.6f} max={x['surfaceMax']:.6f} normal={x['normalMeanDeg']:.2f} IoU={x['iou']:.4f}"
         for x in lods)
-    flat["feasibilityNotes"] = "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy."
-    with open(OUT, "w") as f:
+    flat["feasibilityNotes"] = ("Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy."
+                                if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy.")
+    with open(out_path, "w") as f:
         for k, v in flat.items():
             f.write(f"{k}={v}\n")
-    meta_out = {"lods": lods, "elapsed_eval_sec": time.time() - t0,
+    meta_out = {"algorithm": algorithm, "lods": lods, "elapsed_eval_sec": time.time() - t0,
                 "finest": lods[-1],
                 "neural_students": summary.get("student_lod_metrics", []),
                 "student_average_surface_rms": summary.get("student_average_surface_rms"),
-                "source": "models/rabbit_lod_mimic/model.json"}
-    with open(MODEL_DIR / "evaluation_summary.json", "w") as f:
+                "student_average_normal_deg": summary.get("student_average_normal_deg", 0.0),
+                "normal_loss_weight": summary.get("normal_loss_weight", 0.0),
+                "normal_refit": summary.get("normal_refit", {}),
+                "source": str(model_json.relative_to(ROOT))}
+    with open(model_dir / "evaluation_summary.json", "w") as f:
         json.dump(meta_out, f, indent=2)
-    print(f"wrote {OUT} in {time.time()-t0:.1f}s")
+    print(f"wrote {out_path} in {time.time()-t0:.1f}s")
 
 if __name__ == "__main__":
     main()

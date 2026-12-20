@@ -4,6 +4,7 @@ import { asset } from '../utils/asset.js'
 import { MATERIALS } from '../data/content.js'
 
 const activeMaterial = ref('Glass')
+const heroMaterial = ref('basic')
 const lightboxOpen = ref(false)
 
 const currentMaterial = computed(
@@ -69,8 +70,8 @@ const facts = [
       <div class="lab-hero">
         <figure class="hero-shot panel" v-reveal>
           <img
-            :src="asset('media/lab/default_photosphere.webp')"
-            alt="Hybrid-compressed bunny rendered in front of a procedural photosphere with the material lab"
+            :src="asset(heroMaterial === 'glass' ? 'media/algorithms/hybrid_glass.webp' : 'media/lab/default_photosphere.webp')"
+            :alt="heroMaterial === 'glass' ? 'Hybrid-compressed bunny rendered with glass material, 8 reflection steps and 8 refraction steps' : 'Hybrid-compressed bunny rendered in front of a procedural photosphere with the material lab'"
             width="640"
             height="480"
             loading="lazy"
@@ -78,10 +79,14 @@ const facts = [
           />
           <div class="shot-hud mono">
             <span><i class="status-dot"></i>mode 1 · material lab</span>
-            <span>--sky photosphere</span>
+            <span>{{ heroMaterial === 'glass' ? '--material glass --reflection-steps 8 --refraction-steps 8' : '--sky photosphere' }}</span>
+          </div>
+          <div class="hero-material-row" role="group" aria-label="Material Lab preview material">
+            <button type="button" class="material-btn mono" :class="{ active: heroMaterial === 'basic' }" :aria-pressed="heroMaterial === 'basic' ? 'true' : 'false'" @click="heroMaterial = 'basic'">Basic material</button>
+            <button type="button" class="material-btn mono" :class="{ active: heroMaterial === 'glass' }" :aria-pressed="heroMaterial === 'glass' ? 'true' : 'false'" @click="heroMaterial = 'glass'">Glass · 8+8 bounces</button>
           </div>
           <figcaption class="mono">
-            Default photosphere render — limb darkening, granulation, corona, prominences, stars, nebula and dust lanes in one deterministic sky function.
+            {{ heroMaterial === 'glass' ? 'Glass render with 8 reflection bounces and 8 refraction steps — Fresnel, Snell, total internal reflection and Beer–Lambert absorption, rendered without recompressing the asset.' : 'Default photosphere render — limb darkening, granulation, corona, prominences, stars, nebula and dust lanes in one deterministic sky function.' }}
           </figcaption>
         </figure>
 
@@ -249,6 +254,33 @@ const facts = [
   justify-content: space-between;
   gap: 8px;
   pointer-events: none;
+}
+
+.hero-material-row {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--stroke);
+  background: rgba(4, 8, 16, 0.45);
+}
+
+.hero-material-row .material-btn {
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.hero-material-row .material-btn:hover { color: var(--text); }
+.hero-material-row .material-btn.active {
+  color: var(--cyan);
+  border-color: rgba(69, 240, 208, 0.35);
+  background: rgba(69, 240, 208, 0.09);
 }
 
 .shot-hud span {

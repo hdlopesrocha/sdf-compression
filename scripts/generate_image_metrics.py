@@ -86,6 +86,7 @@ CONFIG = {
     "adaptive": ("hier", 32, 12, 52),
     "neural_evolutionary": ("hier", 18, 12, 68),
     "neural_lod_mimic": ("hier", 18, 12, 68),
+    "neural_lod_mimic_normal": ("hier", 18, 12, 68),
 }
 
 LOD_CUTOFFS = {
@@ -97,6 +98,7 @@ LOD_CUTOFFS = {
     "adaptive": [0, 2, 3, 4, 5],
     "neural_evolutionary": [0, 1, 2, 3, 4, 5],
     "neural_lod_mimic": [0, 1, 2, 4, 5, 6],
+    "neural_lod_mimic_normal": [0, 1, 2, 4, 5, 6],
     "predictive": [0, 1],
     "block_transform": [0, 1, 2],
     "lifting_wavelet": [0, 1, 2],
@@ -110,6 +112,7 @@ MAX_DEPTH = {
     "adaptive": 5,
     "neural_evolutionary": 5,
     "neural_lod_mimic": 6,
+    "neural_lod_mimic_normal": 6,
 }
 # Active hybrid residuals per LOD as reported in docs/BENCHMARK.md and web metadata.
 HYBRID_RESIDUALS = [0, 576, 3400, 15303, 60631]
@@ -242,6 +245,24 @@ def build_algorithm(alg: dict) -> dict:
                       if auto_measured_640 is not None
                       else "auto-LOD map estimated at 640x480 from measured 480x360 pass"),
         }
+    if alg.get("glass"):
+        g = alg["glass"]
+        fe = max(field_evals_per_pixel(alg), 1e-6)
+        base_eval_cost = finest_flops / max(fe * PIXELS, 1.0)
+        secondary_steps = (float(g.get("reflectionSteps", 0.0)) + float(g.get("transmissionSteps", 0.0))
+                           + float(g.get("shadowSteps", 0.0)))
+        secondary_hits = (float(g.get("reflectionRays", 0.0)) + float(g.get("transmissionRays", 0.0))
+                          + float(g.get("materialShaded", 0.0)))
+        extra_evals = secondary_steps + 4.0 * secondary_hits
+        glass_flops = finest_flops + base_eval_cost * extra_evals
+        images["glass"] = {
+            "renderMs": round(float(g["renderMs"]), 4),
+            "renderEstimated": False,
+            "compressSec": compress_sec,
+            "flops": int(round(glass_flops)),
+            "flopsEstimated": True,
+            "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work",
+        }
     return {
         "compressSec": compress_sec,
         "finest": finest,
@@ -272,6 +293,7 @@ def main() -> None:
                 "adaptive": {"baseFlopsPerEval": 32, "traversalFlops": 12, "modelFlops": 52},
                 "neural_evolutionary": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68},
                 "neural_lod_mimic": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68, "cutoffs": LOD_CUTOFFS["neural_lod_mimic"]},
+                "neural_lod_mimic_normal": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68, "cutoffs": LOD_CUTOFFS["neural_lod_mimic_normal"]},
             },
             "notes": (
                 "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel "
@@ -283,7 +305,10 @@ def main() -> None:
                 "to 640x480 by pixel count. Estimates are relative operation counts, not "
                 "hardware performance counters. Compression times are the measured per-asset "
                 "wall-clock build times (compressSec) from comparison.json and apply to every "
-                "result and LOD image of that algorithm."
+                "result and LOD image of that algorithm. Glass render times are measured GPU "
+                "timestamps for every algorithm with material=glass, 8 reflection steps and 8 "
+                "refraction steps at effort 2; glass FLOPs add an estimated secondary-ray workload "
+                "to the primary per-frame estimate."
             ),
         },
         "algorithms": algorithms,

@@ -108,7 +108,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
 
           <article class="callout-card panel" v-reveal="150">
             <span class="tag mono">Verification</span>
-            <h3>211+ checks, 0 failures</h3>
+            <h3>215 checks, 0 failures</h3>
             <p>
               <span class="mono">make test</span> exercises end-to-end compression, asset-only
               validation, CRC corruption, all 48 debug views, LOD selection and transitions,

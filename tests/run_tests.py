@@ -712,7 +712,7 @@ def main():
                               "--validation-samples", "4000", "--no-spectral", "--adaptive-time", "12"] + shader_arg, timeout=900)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
     alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol",
-                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic"]
+                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -720,8 +720,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 18 and all(n in jalg for n in alg_names), "compare: JSON summary contains 18 algorithms")
-    if len(jalg) == 18:
+    check(len(jalg) == 19 and all(n in jalg for n in alg_names), "compare: JSON summary contains 19 algorithms")
+    if len(jalg) == 19:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -820,12 +820,22 @@ def main():
               and nl["surfaceRms"] < 0.01 and nl["surfaceMax"] < 0.025 and nl["normalMeanDeg"] < 35.0,
               "neural_lod_mimic: per-LOD neural-mimic artifact imported into compare with FLDD type 14, metadata and satisfied thresholds",
               f"nodes={nl['neuralNodeCount']}, rms={nl['surfaceRms']:.5f}, max={nl['surfaceMax']:.5f}, normal={nl['normalMeanDeg']:.1f}")
+        lmn = jalg["neural_lod_mimic_normal"]
+        check(lmn["codecName"] == "neural_lod_mimic_normal" and lmn["evaluatorType"] == 14
+              and lmn["neuralModelSource"] == 1 and lmn["neuralModelFormat"] == "nevs-v1"
+              and lmn["lods"] >= 5 and lmn["neuralNodeCount"] > 100 and lmn["neuralInstructionCount"] > 0
+              and lmn["neuralPrimitiveCount"] >= 1 and lmn["thresholdSatisfied"]
+              and lmn["surfaceRms"] < 0.01 and lmn["surfaceMax"] < 0.025 and lmn["normalMeanDeg"] < 35.0
+              and lmn["normalMeanDeg"] < nl["normalMeanDeg"],
+              "neural_lod_mimic_normal: normal-aware neural-mimic artifact imported into compare with FLDD type 14 and lower normal error than Neural LOD Mimic",
+              f"nodes={lmn['neuralNodeCount']}, rms={lmn['surfaceRms']:.5f}, max={lmn['surfaceMax']:.5f}, normal={lmn['normalMeanDeg']:.2f}")
         check(all(os.path.exists(os.path.join(alg_img, n + "_render.png")) and os.path.exists(os.path.join(alg_img, n + "_diff.png")) for n in alg_names),
               "compare: per-algorithm render and reference-difference images generated")
         check(os.path.exists(os.path.join(alg_img, "wavelet_lodmap.png")) and os.path.exists(os.path.join(alg_img, "hybrid_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "recursive_lodmap.png")) and os.path.exists(os.path.join(alg_img, "symbol_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "neural_evolutionary_lodmap.png"))
-              and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lodmap.png")),
+              and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lodmap.png"))
+              and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_normal_lodmap.png")),
               "compare: LOD distribution images generated for multi-LOD algorithms")
     # Reload each generated asset with info and verify algorithm name / LOD metadata
     reload_ok = True
@@ -2049,10 +2059,10 @@ def main():
         nl_info, _, _ = run(["info", nl_path])
         nl_inspect, _, _ = run(["inspect-neural", "--model", os.path.join(ROOT, "models", "rabbit_lod_mimic", "model.nevs")])
         nl_rebuilt = os.path.join(nn_dir, "neural_lod_mimic_rebuilt.sdfc")
-        nl_imp, nl_ipt, _ = run(["import-neural", "--model", os.path.join(ROOT, "models", "rabbit_lod_mimic", "model.nevs"),
-                                 "--output", nl_rebuilt,
-                                 "--metrics", os.path.join(ROOT, "models", "rabbit_lod_mimic", "validation_metrics.txt"),
-                                 "--input", RABBIT, "--build-time", "10.2"], timeout=90)
+        _, nl_imp, _ = run(["import-neural", "--model", os.path.join(ROOT, "models", "rabbit_lod_mimic", "model.nevs"),
+                            "--output", nl_rebuilt,
+                            "--metrics", os.path.join(ROOT, "models", "rabbit_lod_mimic", "validation_metrics.txt"),
+                            "--input", RABBIT, "--build-time", "10.2"], timeout=90)
         nl_info2, _, _ = run(["info", nl_rebuilt]) if os.path.exists(nl_rebuilt) else ("", "", 1)
         check(nl_imp == 0 and "algorithm: neural_lod_mimic" in nl_info and "Neural LOD mimic:" in nl_info
               and "Max LODs: 6" in nl_info and "lod depths: 0 1 2 4 5 6" in nl_info
@@ -2062,6 +2072,21 @@ def main():
               and "algorithm: neural_lod_mimic" in nl_info2 and "Max LODs: 6" in nl_info2,
               "neural_lod_mimic: committed asset and offline import-neural round-trip report FLDD type 14, per-LOD distillation metadata and six LODs",
               f"asset={len(open(nl_path, 'rb').read()) if os.path.exists(nl_path) else 0}B")
+        nl_norm_path = os.path.join(ROOT, "assets", "algorithms", "neural_lod_mimic_normal.sdfc")
+        nl_norm_info, _, _ = run(["info", nl_norm_path])
+        nl_norm_rebuilt = os.path.join(nn_dir, "neural_lod_mimic_normal_rebuilt.sdfc")
+        _, nl_norm_imp, _ = run(["import-neural", "--model", os.path.join(ROOT, "models", "rabbit_lod_mimic_normal", "model.nevs"),
+                                 "--output", nl_norm_rebuilt,
+                                 "--metrics", os.path.join(ROOT, "models", "rabbit_lod_mimic_normal", "validation_metrics.txt"),
+                                 "--input", RABBIT, "--algorithm", "neural_lod_mimic_normal", "--build-time", "37.8"], timeout=90)
+        nl_norm_info2, _, _ = run(["info", nl_norm_rebuilt]) if os.path.exists(nl_norm_rebuilt) else ("", "", 1)
+        check(nl_norm_imp == 0 and "algorithm: neural_lod_mimic_normal" in nl_norm_info
+              and "Neural LOD mimic + normal:" in nl_norm_info and "Max LODs: 6" in nl_norm_info
+              and "lod depths: 0 1 2 4 5 6" in nl_norm_info and "normal-aware" in nl_norm_info
+              and "source=trainer" in nl_norm_info and "format=nevs-v1" in nl_norm_info
+              and "algorithm: neural_lod_mimic_normal" in nl_norm_info2 and "Max LODs: 6" in nl_norm_info2,
+              "neural_lod_mimic_normal: committed normal-aware asset and offline import-neural round-trip report FLDD type 14 and six LODs",
+              f"asset={len(open(nl_norm_path, 'rb').read()) if os.path.exists(nl_norm_path) else 0}B")
         try:
             if os.path.join(ROOT, "tools") not in sys.path:
                 sys.path.insert(0, os.path.join(ROOT, "tools"))

@@ -180,7 +180,7 @@ def poly_eval_np(c: np.ndarray, u: np.ndarray, terms: int = 2) -> np.ndarray:
     c = np.asarray(c, dtype=np.float64)
     lim = len(c)
     if terms <= 0: lim = 1
-    elif terms == 1: lim = min(lim, 4)
+    elif terms <= 1: lim = min(lim, 4)
     lim = max(1, min(10, lim))
     x = u[..., 0]; y = u[..., 1]; z = u[..., 2]
     basis = [np.ones_like(x), x, y, z, x * x, x * y, x * z, y * y, y * z, z * z]
@@ -188,6 +188,38 @@ def poly_eval_np(c: np.ndarray, u: np.ndarray, terms: int = 2) -> np.ndarray:
     for i in range(lim):
         val = val + c[i] * basis[i]
     return val
+
+
+def poly_grad_np(c: np.ndarray, u: np.ndarray, terms: int = 2) -> np.ndarray:
+    """Gradient d(poly_val)/d(u) of the 10-coefficient local quadratic basis.
+
+    The runtime value of a residual polynomial node is ``half * poly(u)`` with
+    ``u = (p - center) / half``; its world-space gradient is therefore exactly
+    ``poly_grad_np(coeffs, u)`` (the ``half`` factors cancel).
+    """
+    c = np.asarray(c, dtype=np.float64)
+    lim = len(c)
+    if terms <= 0: lim = 1
+    elif terms <= 1: lim = min(lim, 4)
+    lim = max(1, min(10, lim))
+    x = u[..., 0]; y = u[..., 1]; z = u[..., 2]
+    gx = np.zeros_like(x); gy = np.zeros_like(x); gz = np.zeros_like(x)
+    if lim > 1: gx = gx + c[1]
+    if lim > 2: gy = gy + c[2]
+    if lim > 3: gz = gz + c[3]
+    if lim > 4: gx = gx + 2.0 * c[4] * x
+    if lim > 5:
+        gx = gx + c[5] * y
+        gy = gy + c[5] * x
+    if lim > 6:
+        gx = gx + c[6] * z
+        gz = gz + c[6] * x
+    if lim > 7: gy = gy + 2.0 * c[7] * y
+    if lim > 8:
+        gy = gy + c[8] * z
+        gz = gz + c[8] * y
+    if lim > 9: gz = gz + 2.0 * c[9] * z
+    return np.stack([gx, gy, gz], axis=-1)
 
 
 @dataclass

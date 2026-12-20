@@ -208,8 +208,8 @@ sky or blend-mode names fail with a descriptive error.
 
 ## Validation
 
-`make test` reports **208 passed, 0 failed** checks (24 rendering/material checks added while
-preserving all 154 prior checks and the v1.5 compressor/adaptive checks). New coverage includes:
+The full suite currently reports **215 passed, 0 failed** checks (24 rendering/material checks were added while
+preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all nineteen codecs including normal-aware Neural LOD Mimic and glass 8+8 rendering). New coverage includes:
 miss-ray sky modes, environment toggle, determinism, photosphere/corona/nebula/radius/exposure
 controls; all 13 material presets rendering distinct finite images; queries and asset bytes unchanged
 by render settings; custom parameter and emission edits; glass reflection/transmission toggles,
@@ -285,6 +285,19 @@ GPU memory: `gpuAssetKB=7108.7`, `gpuTotalKB=9508.8` at 640×480 for the hybrid 
 persistent overhead is one 528-byte `RenderSettingsGpu` buffer plus 32 bytes added to the stats
 buffer (64 vs 32 bytes) = **560 bytes**, plus one extra descriptor binding (14); no new descriptor
 sets, images or per-frame allocations.
+
+## Glass 8+8 material experiment and Basic/Glass toggle
+
+`scripts/measure_glass_experiment.py` renders all 19 algorithm variants at their finest LOD with
+`--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`, photosphere sky,
+640×480, and records the measured GPU-timestamp ray times plus reflection/transmission ray and
+step counters in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`).
+Representative glass times: Deflate16 10.73 ms, Tensor train 12.37 ms, Tensor train/transform
+codecs 12–43 ms, Hybrid 84.76 ms, Adaptive 188.31 ms, Symbol 357.13 ms, Neural LOD mimic
+813.62 ms and Neural LOD mimic + normal 799.17 ms. The Vue showcase (algorithm inspector,
+compression gallery, results renders and Material Lab hero) exposes a Basic material / Glass ·
+8+8 bounces selector; the full table and montage are in `docs/ALGORITHM_BENCHMARK.md` section 3b
+and the consolidated technical report.
 
 ## Limitations
 

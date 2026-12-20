@@ -56,10 +56,10 @@ re-validation confirmed accuracy preservation; otherwise the flag stays FP32.
 
 The `FLDD` chunk header stores the algorithm enum (0 hybrid, 1 analytical, 2 none, 3 uniform16,
 4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol, 10 predictive,
-11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic), evaluator type (0 expression/octree,
+11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic, 18 neural_lod_mimic_normal), evaluator type (0 expression/octree,
 1 dense FP32, 2 dense FP16, 3 narrow-band bricks, 4 wavelet, 5 recursive parent-predicted tree,
 6 self-optimizing model-discovery tree, 7 symbol dictionary tree, 8 predictive, 9 block transform,
-10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic analytical expression/dictionary hierarchy), grid resolution,
+10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic / normal-aware neural-LOD-mimic analytical expression/dictionary hierarchy), grid resolution,
 grid domain bounds, narrow-band width/block size/bricks-per-axis, wavelet levels/threshold, kept
 brick/detail counts, stored/runtime field bytes, a zlib flag, the total GPU word count, and the
 16-word GPU header. In raw mode the remaining words
@@ -497,8 +497,9 @@ both disk validation and load-time reconstruction.
 ## Neural evolutionary / Neural LOD Mimic evaluator payload (format v1.6, `FLDD` type 14)
 
 Neural-evolutionary and per-octree-LOD neural-mimic assets share the same `FLDD` type-14 layout
-(algorithm enum 17 distinguishes `neural_lod_mimic`; its codec metadata uses
-`transform=imported-neural-lod-mimic` or `neural-lod-mimic-hierarchy`). Both reuse the existing
+(algorithm enum 17 distinguishes `neural_lod_mimic` with `transform=imported-neural-lod-mimic` or
+`neural-lod-mimic-hierarchy`; enum 18 distinguishes `neural_lod_mimic_normal` with
+`transform=imported-neural-lod-mimic-normal` or `neural-lod-mimic-normal-hierarchy`). Both reuse the existing
 `OCTREE`/`BOUNDS` sections for the spatial hierarchy
 and store all executable analytical content in `FLDD` evaluator type 14. Format v1.6 keeps the
 20-byte header, section framing, CRC32 and all earlier `META` bytes unchanged; the neural statistics
@@ -603,7 +604,7 @@ kinds, opcodes, stack imbalances, parameter overflows and truncated/trailing pay
 descriptively after CRC validation. `META` appends (v1.6) neural primitive/instruction/dictionary
 counts, node/leaf/subdivided/depth statistics, generation/population/Pareto counts, training time,
 error-map maximum, neural guidance ablation delta, model source (`0` built-in, `1` trainer),
-quantization bits and selection/format/coordinate strings. For `neural_lod_mimic` the same
-fields carry the per-LOD distillation metadata written by `train-lod-mimic`; the per-student
+quantization bits and selection/format/coordinate strings. For `neural_lod_mimic` and `neural_lod_mimic_normal` the same
+fields carry the per-LOD distillation metadata written by `train-lod-mimic`/`train-lod-mimic-normal`; the per-student
 network weights and loss histories stay in `models/rabbit_lod_mimic/training_summary.json` and
 are never serialized into the runtime asset.

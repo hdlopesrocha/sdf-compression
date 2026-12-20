@@ -160,6 +160,44 @@ class LodMimicTests(unittest.TestCase):
         for l in range(3):
             self.assertTrue(os.path.exists(os.path.join(warm_out, "lods", f"lod{l}.nevs")))
 
+    def test_normal_aware_mode_and_normal_constrained_refit(self):
+        out = os.path.join(self.tmp, "tiny_normal")
+        cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=out, seed=11,
+            samples=64, validation_samples=32, max_depth=2, max_nodes=25, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=6, student_lr=0.012,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=600,
+            refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+            normal_loss_weight=0.5, normal_refit_weight=0.15,
+            normal_refit_surface_samples=300, normal_refit_near_samples=120,
+            normal_refit_min_points=2, normal_refit_ridge=0.005,
+            normal_refit_guard=1.15, normal_refit_seed=123,
+        )
+        res = train_lod_mimic(cfg)
+        with open(os.path.join(out, "training_summary.json")) as sf:
+            summary = json.load(sf)
+        self.assertEqual(summary["algorithm"], "neural_lod_mimic_normal")
+        self.assertEqual(summary["strategy"], "NEURAL_LOD_MIMIC_NORMAL")
+        self.assertEqual(summary["project"], "neural_lod_mimic_normal")
+        self.assertEqual(summary["neural"]["output_dim"], 4)
+        self.assertAlmostEqual(summary["normal_loss_weight"], 0.5)
+        self.assertGreater(len(summary["student_lod_metrics"]), 0)
+        for m in summary["student_lod_metrics"]:
+            self.assertIn("normal_mean_deg", m["validation"])
+            self.assertTrue(np.isfinite(m["validation"]["normal_mean_deg"]))
+        self.assertGreater(len(summary["lod_metrics"]), 0)
+        self.assertIn("normal_refit", summary)
+        self.assertGreaterEqual(summary["normal_refit"].get("fitted", 0), 1)
+        self.assertEqual(len(res["students"].heads), 3)
+        self.assertEqual(res["students"].heads[0].dims[-1], 4)
+        model = SDFModel.load_json(os.path.join(out, "model.json"))
+        ok, msg = model.validate_fldd()
+        self.assertTrue(ok, msg)
+        pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.3, 0.22, 0.1]])
+        self.assertTrue(np.all(np.isfinite(model.evaluate(pts, lod=2, terms=2))))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

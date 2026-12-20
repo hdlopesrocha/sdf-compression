@@ -1,54 +1,69 @@
 #!/usr/bin/env python3
-"""Add/update the Neural LOD Mimic algorithm entry in assets/algorithms/comparison.json."""
+"""Add/update a Neural LOD Mimic variant entry in assets/algorithms/comparison.json.
+
+Supports the classic `neural_lod_mimic` and the normal-aware
+`neural_lod_mimic_normal` variants via CLI arguments (defaults preserve the
+original rabbit_lod_mimic behavior).
+"""
 from __future__ import annotations
-import json, os, struct
+import argparse, json
 from pathlib import Path
-import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 COMP = ROOT / "assets" / "algorithms" / "comparison.json"
-MODEL = ROOT / "models" / "rabbit_lod_mimic"
+
 
 def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--algorithm", default="neural_lod_mimic")
+    ap.add_argument("--model-dir", default="models/rabbit_lod_mimic")
+    ap.add_argument("--asset", default="")
+    args = ap.parse_args()
+    alg_name = args.algorithm
+    model_dir = Path(args.model_dir)
+    if not model_dir.is_absolute():
+        model_dir = ROOT / model_dir
+    asset_path = Path(args.asset) if args.asset else ROOT / "assets" / "algorithms" / f"{alg_name}.sdfc"
+    if not asset_path.is_absolute():
+        asset_path = ROOT / asset_path
+
     data = json.loads(COMP.read_text())
     algos = data["algorithms"]
     by = {a["name"]: a for a in algos}
     template = json.loads(json.dumps(by["neural_evolutionary"]))
-    summary = json.loads((MODEL / "training_summary.json").read_text())
-    evaluation = json.loads((MODEL / "evaluation_summary.json").read_text())
-    render = json.loads((MODEL / "render_measurements.json").read_text())
-    model = json.loads((MODEL / "model.json").read_text())
-    logs = (MODEL / "lods").glob("*.json")
-    asset_path = ROOT / "assets" / "algorithms" / "neural_lod_mimic.sdfc"
-    file_bytes = asset_path.stat().st_size if asset_path.exists() else summary["exact_serialized_bytes"]
-    sm = summary["selected_metrics"]
-    fin = evaluation["finest"]
-    lods = evaluation["lods"]
-    sel = summary.get("selected_metrics", {})
-    node_count = len(model["nodes"])
+    summary = json.loads((model_dir / "training_summary.json").read_text())
+    evaluation = json.loads((model_dir / "evaluation_summary.json").read_text())
+    render = json.loads((model_dir / "render_measurements.json").read_text())
+    model = json.loads((model_dir / "model.json").read_text())
+
     leaves = [n for n in model["nodes"] if n.get("first_child", -1) < 0]
     near_leaves = [n for n in leaves if n.get("near_surface")]
     far_leaves = [n for n in leaves if not n.get("near_surface")]
     near_bound = max((float(n.get("empirical_error", 0.0)) for n in near_leaves), default=0.0)
     far_bound = max((float(n.get("empirical_error", 0.0)) for n in far_leaves), default=0.0)
-    n_nodes = node_count
+    n_nodes = len(model["nodes"])
     core = int(summary["exact_serialized_bytes"])
-    stored = int(sm.get("fldd_bytes", 172052))
-    octree = int(sm.get("octree_bytes", core - stored - 1024))
+    stored = int(summary["selected_metrics"].get("fldd_bytes", 172052))
+    octree = int(summary["selected_metrics"].get("octree_bytes", core - stored - 1024))
+    file_bytes = asset_path.stat().st_size if asset_path.exists() else summary.get("exact_serialized_bytes", core)
     finest_ms = float(render["lod5"]["march_ms"])
     auto_ms = float(render["auto480"]["march_ms"])
     auto_ms640 = float(render["auto640"]["march_ms"])
-    hit = float(render["finest"]["hits_pct"]) / 100.0
-    avg_steps = float(render["finest"]["avg_steps"])
-    avg_res = float(render["finest"]["avg_residual_accesses"])
-    avg_trav = round(avg_res * 4.0, 4)
+    finest = render["finest"]
+    hit = float(finest.get("hit_rate", finest.get("hits_pct", 0.0) / 100.0))
+    avg_steps = float(finest.get("avg_steps", 0.0))
+    avg_res = float(finest.get("avg_residual_accesses", 0.0))
+    avg_trav = float(finest.get("avg_traversal_steps", avg_res * 4.0))
+    fallback_frac = float(finest.get("fallback_hit_frac", 0.0))
     bytes_per_model = 32.0 + (stored + octree) / max(1, n_nodes)
     per_pixel_bytes = avg_trav * 48.0 + avg_res * bytes_per_model
     frame_bytes = per_pixel_bytes * 640.0 * 480.0
     est_traffic = frame_bytes / (1024.0 * 1024.0)
-    est_bw = frame_bytes / (finest_ms * 1e-3) / 1e9
+    est_bw = frame_bytes / (max(finest_ms, 1e-6) * 1e-3) / 1e9
+
+    fin = evaluation["finest"]
     per_lod = []
-    for l in lods:
+    for l in evaluation["lods"]:
         lid = int(l["lod"])
         r = render.get(f"lod{lid}", {})
         per_lod.append({
@@ -64,16 +79,17 @@ def main():
             "renderMs": float(r.get("march_ms", finest_ms)),
             "renderEstimated": False,
         })
+    normal_aware = bool(float(summary.get("normal_loss_weight", 0.0) or 0.0) > 0.0) or alg_name.endswith("_normal")
     a = template
     a.update({
-        "name": "neural_lod_mimic",
+        "name": alg_name,
         "coreBytes": core,
         "fileBytes": int(file_bytes),
         "storedFieldBytes": stored,
         "runtimeFieldBytes": stored,
         "ratioVsGrid": round(data["uncompressedGridBytes"] / max(1, core), 4),
         "ratioVsMesh": round(data["originalMeshBytes"] / max(1, core), 4),
-        "compressSec": round(float(summary.get("training_time_sec", 10.16)), 4),
+        "compressSec": round(float(summary.get("training_time_sec", 0.0)), 4),
         "surfaceMean": float(fin["surfaceMean"]),
         "surfaceRms": float(fin["surfaceRms"]),
         "surfaceMax": float(fin["surfaceMax"]),
@@ -85,7 +101,7 @@ def main():
         "componentsRef": 2, "componentsComp": 2,
         "thinRecall": float(fin["thinRecall"]),
         "thresholdSatisfied": bool(fin["thresholdSatisfied"]),
-        "lods": len(lods),
+        "lods": len(evaluation["lods"]),
         "finestRayMs": round(finest_ms, 4),
         "autoRayMs": round(auto_ms, 4),
         "autoRayMs640": round(auto_ms640, 4),
@@ -94,7 +110,7 @@ def main():
         "avgSteps": avg_steps,
         "avgTraversalSteps": avg_trav,
         "avgCorrectionEvals": avg_res,
-        "fallbackHitFrac": 0.04,
+        "fallbackHitFrac": fallback_frac,
         "estTrafficMB": round(est_traffic, 4),
         "estBandwidthGBs": round(est_bw, 4),
         "gpuAssetBuffersBytes": 361984,
@@ -102,13 +118,13 @@ def main():
         "boundFar": round(far_bound, 6),
         "boundNearEmpirical": round(near_bound, 6),
         "boundFarEmpirical": round(far_bound, 6),
-        "boundKind": "neural-LOD-mimic empirical/conservative local bounds",
+        "boundKind": "neural-LOD-mimic-normal empirical/conservative local bounds" if normal_aware else "neural-LOD-mimic empirical/conservative local bounds",
         "boundCertified": False,
         "classifiedLeaves": 0,
         "transitionSafe": False,
         "keptBricks": 0, "keptDetailCells": 0, "bandWidth": 0.0, "waveletThreshold": 0.0,
         "neuralPrimitiveCount": 4,
-        "neuralInstructionCount": int(sm.get("instructions", 2044)),
+        "neuralInstructionCount": int(summary["selected_metrics"].get("instructions", 2044)),
         "neuralDictionaryEntries": 0,
         "neuralDictionaryRefs": 0,
         "neuralNodeCount": n_nodes,
@@ -119,7 +135,7 @@ def main():
         "neuralPopulationSize": int(summary.get("population_size", 6)),
         "neuralCandidateCount": n_nodes,
         "neuralParetoCount": 1,
-        "neuralTrainingTimeSec": float(summary.get("training_time_sec", 10.16)),
+        "neuralTrainingTimeSec": float(summary.get("training_time_sec", 0.0)),
         "neuralErrorMapMax": max((float(n.get("empirical_error", 0.0)) for n in model["nodes"]), default=0.0),
         "neuralGuidanceDelta": float(summary.get("neural_guidance_delta", 0.0)),
         "neuralModelSource": 1,
@@ -127,7 +143,7 @@ def main():
         "neuralSelection": "balanced",
         "neuralModelFormat": "nevs-v1",
         "neuralCoordinateSystem": "normalized-y-up",
-        "codecName": "neural_lod_mimic",
+        "codecName": alg_name,
         "evaluatorType": 14,
         "codecDiskBytes": stored,
         "codecRuntimeBytes": stored,
@@ -140,7 +156,7 @@ def main():
         "codecMaxLods": 6,
         "codecLayerCount": 6,
         "codecMaxRank": 0,
-        "codecTransform": "imported-neural-lod-mimic",
+        "codecTransform": "imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic",
         "codecWavelet": "",
         "codecBoundaryMode": "trainer-exported",
         "codecTextureFormat": "",
@@ -155,27 +171,38 @@ def main():
         "formatFallbackUsed": False,
         "perLod": per_lod,
         "neuralLodMimic": {
-            "method": "per-octree-LOD neural SDF mimic distillation",
-            "warmStart": str(summary.get("warm_start", "models/rabbit_ehsc/model.json")),
+            "method": "normal-aware per-octree-LOD neural SDF mimic distillation" if normal_aware else "per-octree-LOD neural SDF mimic distillation",
+            "warmStart": str(summary.get("warm_start", "")),
             "studentAverageSurfaceRms": float(summary.get("student_average_surface_rms", 0.0)),
+            "studentAverageNormalDeg": float(summary.get("student_average_normal_deg", 0.0)),
+            "normalAware": normal_aware,
+            "normalLossWeight": float(summary.get("normal_loss_weight", 0.0)),
+            "normalRefit": summary.get("normal_refit", {}),
+            "normalRefitTimeSec": float(summary.get("normal_refit_time_sec", 0.0)),
             "studentLods": summary.get("student_lod_metrics", []),
             "lodMetrics": summary.get("lod_metrics", []),
             "studentParameterCount": summary.get("method", {}).get("student_parameter_count", 0),
-            "studentEpochs": 60,
-            "studentHidden": 32,
+            "studentEpochs": int(summary.get("neural", {}).get("epochs", 60)),
+            "studentHidden": int(summary.get("neural", {}).get("hidden", 32)),
             "studentSamples": summary.get("method", {}).get("student_samples", 0),
             "runtimeNote": "training-time neural students; runtime executes analytical FLDD type-14 only",
         },
     })
-    # Update or append.
+    # Preserve separately measured glass experiment fields if already present.
+    old = by.get(alg_name)
+    if old:
+        for k in ("glass", "glassMs"):
+            if k in old:
+                a[k] = old[k]
     replaced = False
     for i, e in enumerate(algos):
-        if e.get("name") == "neural_lod_mimic":
+        if e.get("name") == alg_name:
             algos[i] = a; replaced = True; break
     if not replaced:
         algos.append(a)
     COMP.write_text(json.dumps(data, indent=2) + "\n")
-    print(f"updated {COMP}: {len(algos)} algorithms; neural_lod_mimic core {core/1024:.1f} KB, ratio {a['ratioVsGrid']:.2f}x")
+    print(f"updated {COMP}: {len(algos)} algorithms; {alg_name} core {core/1024:.1f} KB, ratio {a['ratioVsGrid']:.2f}x, normal {a['normalMeanDeg']:.2f} deg")
+
 
 if __name__ == "__main__":
     main()

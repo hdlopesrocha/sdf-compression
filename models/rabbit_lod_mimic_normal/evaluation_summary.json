@@ -1,0 +1,289 @@
+{
+  "algorithm": "neural_lod_mimic_normal",
+  "lods": [
+    {
+      "lod": 0,
+      "surfaceRms": 0.025758289664973295,
+      "surfaceMax": 0.09857951676096095,
+      "normalMeanDeg": 33.714332367196754,
+      "iou": 0.8438538205980066,
+      "sdfRms": 0.031056753989325333,
+      "sdfMax": 0.13447344315502152,
+      "surfaceMean": 0.020074902961821694,
+      "gradDev": 0.10417868198878448,
+      "thinRecall": 0.5104166666666666,
+      "signMismatch": 0.15614617940199335,
+      "thresholdSatisfied": false
+    },
+    {
+      "lod": 1,
+      "surfaceRms": 0.025209698869601484,
+      "surfaceMax": 0.09857951676096095,
+      "normalMeanDeg": 32.92235432113991,
+      "iou": 0.8405315614617941,
+      "sdfRms": 0.029935954899310873,
+      "sdfMax": 0.13447344315502152,
+      "surfaceMean": 0.019221268879241738,
+      "gradDev": 0.1257124365043236,
+      "thinRecall": 0.5,
+      "signMismatch": 0.15946843853820597,
+      "thresholdSatisfied": false
+    },
+    {
+      "lod": 2,
+      "surfaceRms": 0.012020922077491359,
+      "surfaceMax": 0.06366596378181993,
+      "normalMeanDeg": 29.271876667047092,
+      "iou": 0.9119601328903655,
+      "sdfRms": 0.01667653448774507,
+      "sdfMax": 0.1154440070719347,
+      "surfaceMean": 0.00847702529072568,
+      "gradDev": 0.24754582000359449,
+      "thinRecall": 0.6770833333333334,
+      "signMismatch": 0.08803986710963455,
+      "thresholdSatisfied": false
+    },
+    {
+      "lod": 3,
+      "surfaceRms": 0.0021398611501428255,
+      "surfaceMax": 0.01649303650979488,
+      "normalMeanDeg": 15.015263771083589,
+      "iou": 0.9966777408637874,
+      "sdfRms": 0.0044122772926076526,
+      "sdfMax": 0.03420557179256559,
+      "surfaceMean": 0.0015270838168485444,
+      "gradDev": 0.14879426752832978,
+      "thinRecall": 0.9583333333333334,
+      "signMismatch": 0.0033222591362126247,
+      "thresholdSatisfied": true
+    },
+    {
+      "lod": 4,
+      "surfaceRms": 0.0014964908314994702,
+      "surfaceMax": 0.008157363762819662,
+      "normalMeanDeg": 8.979633249036192,
+      "iou": 1.0,
+      "sdfRms": 0.003968470670258314,
+      "sdfMax": 0.03420557179256559,
+      "surfaceMean": 0.0010968545167073709,
+      "gradDev": 0.08002771408733501,
+      "thinRecall": 0.9895833333333334,
+      "signMismatch": 0.0,
+      "thresholdSatisfied": true
+    },
+    {
+      "lod": 5,
+      "surfaceRms": 0.0014767125097143326,
+      "surfaceMax": 0.006807854606888089,
+      "normalMeanDeg": 9.631905961425431,
+      "iou": 1.0,
+      "sdfRms": 0.0039546033159767215,
+      "sdfMax": 0.03420557179256559,
+      "surfaceMean": 0.0010847881949745126,
+      "gradDev": 0.08093524054372657,
+      "thinRecall": 0.9895833333333334,
+      "signMismatch": 0.0,
+      "thresholdSatisfied": true
+    }
+  ],
+  "elapsed_eval_sec": 4.084886789321899,
+  "finest": {
+    "lod": 5,
+    "surfaceRms": 0.0014767125097143326,
+    "surfaceMax": 0.006807854606888089,
+    "normalMeanDeg": 9.631905961425431,
+    "iou": 1.0,
+    "sdfRms": 0.0039546033159767215,
+    "sdfMax": 0.03420557179256559,
+    "surfaceMean": 0.0010847881949745126,
+    "gradDev": 0.08093524054372657,
+    "thinRecall": 0.9895833333333334,
+    "signMismatch": 0.0,
+    "thresholdSatisfied": true
+  },
+  "neural_students": [
+    {
+      "lod": 0,
+      "depth_cutoff": 0,
+      "near_scale": 0.31,
+      "train_loss_initial": 1.31178295136534,
+      "train_loss_final": 0.15469851358259765,
+      "train": {
+        "sdf_rms": 0.031738083244187164,
+        "sdf_max": 0.24189932681050524,
+        "surface_rms": 0.022930445204834428,
+        "surface_max": 0.0841493924587772,
+        "normal_mean_deg": 21.159060128189726,
+        "sign_mismatch_rate": 0.21491658488714427,
+        "samples": 1400,
+        "weighted_mse": 0.001007305928014954
+      },
+      "validation": {
+        "sdf_rms": 0.043434495441224165,
+        "sdf_max": 0.2555361719978025,
+        "surface_rms": 0.023630257834280695,
+        "surface_max": 0.06472778064954428,
+        "normal_mean_deg": 25.59558566553569,
+        "sign_mismatch_rate": 0.17109634551495018,
+        "samples": 800,
+        "weighted_mse": 0.001886555394233723
+      }
+    },
+    {
+      "lod": 1,
+      "depth_cutoff": 1,
+      "near_scale": 0.31,
+      "train_loss_initial": 1.1551954749830853,
+      "train_loss_final": 0.15746625029681038,
+      "train": {
+        "sdf_rms": 0.02763674692414986,
+        "sdf_max": 0.2653983320273397,
+        "surface_rms": 0.018629576331661835,
+        "surface_max": 0.05098082363042199,
+        "normal_mean_deg": 21.378944635649844,
+        "sign_mismatch_rate": 0.19528949950932287,
+        "samples": 1400,
+        "weighted_mse": 0.0007637897805495067
+      },
+      "validation": {
+        "sdf_rms": 0.03664239990333883,
+        "sdf_max": 0.2795928204611227,
+        "surface_rms": 0.020186457417796892,
+        "surface_max": 0.061244296493412405,
+        "normal_mean_deg": 25.798775902162767,
+        "sign_mismatch_rate": 0.1644518272425249,
+        "samples": 800,
+        "weighted_mse": 0.0013426654706762057
+      }
+    },
+    {
+      "lod": 2,
+      "depth_cutoff": 2,
+      "near_scale": 0.155,
+      "train_loss_initial": 1.425681996701048,
+      "train_loss_final": 0.1501621676585418,
+      "train": {
+        "sdf_rms": 0.03207213229207058,
+        "sdf_max": 0.26949553071235377,
+        "surface_rms": 0.018586033540108595,
+        "surface_max": 0.08643050554481126,
+        "normal_mean_deg": 20.74585515042261,
+        "sign_mismatch_rate": 0.19921491658488713,
+        "samples": 1400,
+        "weighted_mse": 0.0010286216697600764
+      },
+      "validation": {
+        "sdf_rms": 0.04575729988331489,
+        "sdf_max": 0.29590761875437965,
+        "surface_rms": 0.019301988427096312,
+        "surface_max": 0.07129580199057889,
+        "normal_mean_deg": 25.088422077843752,
+        "sign_mismatch_rate": 0.16943521594684385,
+        "samples": 800,
+        "weighted_mse": 0.002093730492611609
+      }
+    },
+    {
+      "lod": 3,
+      "depth_cutoff": 4,
+      "near_scale": 0.03875,
+      "train_loss_initial": 1.4277047969623744,
+      "train_loss_final": 0.1433831546069814,
+      "train": {
+        "sdf_rms": 0.038355489800177014,
+        "sdf_max": 0.31937967847125964,
+        "surface_rms": 0.01948591838103536,
+        "surface_max": 0.06497802774575533,
+        "normal_mean_deg": 20.285512986472988,
+        "sign_mismatch_rate": 0.22473012757605496,
+        "samples": 1400,
+        "weighted_mse": 0.001471143597811483
+      },
+      "validation": {
+        "sdf_rms": 0.05366418315886331,
+        "sdf_max": 0.28283365599895016,
+        "surface_rms": 0.020601199272915666,
+        "surface_max": 0.06079984632510169,
+        "normal_mean_deg": 24.25377813624205,
+        "sign_mismatch_rate": 0.22093023255813954,
+        "samples": 800,
+        "weighted_mse": 0.002879844554108028
+      }
+    },
+    {
+      "lod": 4,
+      "depth_cutoff": 5,
+      "near_scale": 0.019375,
+      "train_loss_initial": 2.1990642010766406,
+      "train_loss_final": 0.15482002120795166,
+      "train": {
+        "sdf_rms": 0.04308803298530993,
+        "sdf_max": 0.40363629416128255,
+        "surface_rms": 0.023201928796335643,
+        "surface_max": 0.07753895121925261,
+        "normal_mean_deg": 21.37272001835712,
+        "sign_mismatch_rate": 0.2688910696761531,
+        "samples": 1400,
+        "weighted_mse": 0.0018565785865431567
+      },
+      "validation": {
+        "sdf_rms": 0.06277721381151265,
+        "sdf_max": 0.36589409439286824,
+        "surface_rms": 0.025523854842088623,
+        "surface_max": 0.07805332310968996,
+        "normal_mean_deg": 25.09924263086033,
+        "sign_mismatch_rate": 0.27408637873754155,
+        "samples": 800,
+        "weighted_mse": 0.003940978573936374
+      }
+    },
+    {
+      "lod": 5,
+      "depth_cutoff": 6,
+      "near_scale": 0.015,
+      "train_loss_initial": 1.196266325461231,
+      "train_loss_final": 0.1708366132658972,
+      "train": {
+        "sdf_rms": 0.04439141471345858,
+        "sdf_max": 0.3107087112910857,
+        "surface_rms": 0.019339938786468443,
+        "surface_max": 0.06816636944417637,
+        "normal_mean_deg": 22.871362346363142,
+        "sign_mismatch_rate": 0.2620215897939156,
+        "samples": 1400,
+        "weighted_mse": 0.0019705977002622667
+      },
+      "validation": {
+        "sdf_rms": 0.0656952620532245,
+        "sdf_max": 0.39148731678931337,
+        "surface_rms": 0.0209630674819376,
+        "surface_max": 0.06098406721455614,
+        "normal_mean_deg": 27.88996847479705,
+        "sign_mismatch_rate": 0.2425249169435216,
+        "samples": 800,
+        "weighted_mse": 0.00431586745624184
+      }
+    }
+  ],
+  "student_average_surface_rms": 0.021701137546019295,
+  "student_average_normal_deg": 25.62096214790694,
+  "normal_loss_weight": 1.0,
+  "normal_refit": {
+    "fitted": 850,
+    "rejected": 66,
+    "skipped": 363,
+    "surface_samples": 60000,
+    "near_samples": 30000,
+    "train_samples": 1400,
+    "gradient_weight": 0.15,
+    "ridge": 0.005,
+    "min_points": 6,
+    "guard_scale": 1.15,
+    "seed": 123,
+    "near_query_sec": 23.02392864227295,
+    "root_eval_sec": 0.3819544315338135,
+    "seconds": 23.74651575088501,
+    "method": "normal-constrained leaf quadratic refit (values + reference surface-normal gradients)"
+  },
+  "source": "models/rabbit_lod_mimic_normal/model.json"
+}
