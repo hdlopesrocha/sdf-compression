@@ -2117,6 +2117,20 @@ def main():
                   ", ".join(adetail))
         except Exception as e:
             check(False, "neural: trainer/GPU numerical agreement", str(e)[:200])
+        # All three neural codecs must converge to a complete silhouette (no missing
+        # volume patches) under default primary/secondary budgets.
+        def solid_fg(asset_name):
+            outp = os.path.join(nn_dir, f"solid_{asset_name}.png")
+            run(["render", "--asset", os.path.join(ROOT, "assets", "algorithms", asset_name + ".sdfc"),
+                 "--width", "128", "--height", "96", "--material", "neutral", "--sky", "solid",
+                 "--eval-effort", "2", "--settle", "1", "--out", outp] + shader_arg, timeout=90)
+            arr = load_rgb(outp)
+            return int(np.any(np.abs(arr - arr[0, 0]) > 8.0, axis=2).sum())
+        ref_fg = solid_fg("none")
+        neural_fg = {n: solid_fg(n) for n in ("neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal")}
+        check(all(v >= 0.95 * ref_fg for v in neural_fg.values()),
+              "neural: all neural codecs render a complete solid silhouette without raymarch-gap artifacts",
+              f"ref={ref_fg}, " + ", ".join(f"{k}={v}" for k, v in neural_fg.items()))
         # Neural debug modes 42-48 render distinct diagnostic views.
         ndbg_ok = True; ndbg_imgs = []
         for mode in range(42, 49):

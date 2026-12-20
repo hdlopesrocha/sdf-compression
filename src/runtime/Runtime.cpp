@@ -202,7 +202,9 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
         if (i < 4) { if (i == 0) p.lodDepths0.x = d; else if (i == 1) p.lodDepths0.y = d; else if (i == 2) p.lodDepths0.z = d; else p.lodDepths0.w = d; }
         else { if (i == 4) p.lodDepths1.x = d; else if (i == 5) p.lodDepths1.y = d; else if (i == 6) p.lodDepths1.z = d; else p.lodDepths1.w = d; }
     }
-    auto fillCfg = [&](int idx, const EvalQualityConfig& q) {
+    auto fillCfg = [&](int idx, const EvalQualityConfig& qIn) {
+        EvalQualityConfig q = qIn;
+        if (assetRef.alg.evaluatorType == 14u) q.maxSteps = std::max(q.maxSteps, 1024);
         p.evalA[idx] = Vec4((float)q.residualTerms, (float)q.maxPrimitiveEval, q.reducedPrecision ? 1.0f : 0.0f, (float)q.maxSteps);
         p.evalB[idx] = Vec4(q.stepScale, q.epsilon, (float)q.shadowSteps, (float)q.samplingEffort);
         p.evalFlags[idx] = IVec4(q.conservativeFallback ? 1 : 0, 0, 0, 0);
@@ -236,7 +238,14 @@ void GpuRuntime::renderFrame(int w, int h, const CameraState& cam, const Runtime
     if (!ready || !loaded) { LOGE("GpuRuntime::renderFrame: no asset loaded"); return; }
     if (!ensureRenderTargets(w, h)) return;
     updateLodDescriptors();
-    uploadRenderSettings(rcfg.render);
+    RenderLabConfig effectiveRender = rcfg.render;
+    if (assetRef.alg.evaluatorType == 14u) {
+        // Neural FLDD type-14 hierarchies store conservative analytical Lipschitz/error
+        // bounds; give primary and secondary rays enough iterations to converge near the
+        // surface instead of terminating mid-volume (which showed as gaps in renders).
+        effectiveRender.maxSecondarySteps = std::max(effectiveRender.maxSecondarySteps, 256);
+    }
+    uploadRenderSettings(effectiveRender);
     settleFrames = std::max(settleFrames, 1);
     FrameStats st;
     double wallStart = nowSeconds();

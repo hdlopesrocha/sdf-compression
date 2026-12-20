@@ -243,14 +243,7 @@ def build_algorithm(alg: dict) -> dict:
         },
     }
     var_alg = VARIANT_DATA.get("algorithms", {}).get(name, {})
-    if len(lods) > 1:
-        images["lodmap"] = {
-            **auto,
-            "basis": ("auto-LOD map measured ray-march pass (640x480)"
-                      if auto_measured_640 is not None
-                      else "auto-LOD map estimated at 640x480 from measured 480x360 pass"),
-        }
-    elif var_alg.get("lodmap"):
+    if var_alg.get("lodmap"):
         lm = var_alg["lodmap"]
         images["lodmap"] = {
             "renderMs": round(float(lm["renderMs"]), 4),
@@ -259,6 +252,13 @@ def build_algorithm(alg: dict) -> dict:
             "flops": int(auto_flops),
             "flopsEstimated": True,
             "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)",
+        }
+    elif len(lods) > 1:
+        images["lodmap"] = {
+            **auto,
+            "basis": ("auto-LOD map measured ray-march pass (640x480)"
+                      if auto_measured_640 is not None
+                      else "auto-LOD map estimated at 640x480 from measured 480x360 pass"),
         }
     base_eval_cost = 0.0
     if alg.get("glass"):

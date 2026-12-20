@@ -104,9 +104,11 @@ def main():
     # Reference-grid embedded temporary asset for debug mode 11 difference map.
     ref_asset = Path(tempfile.gettempdir()) / f"{alg}_ref.sdfc"
     metrics = model_dir / "validation_metrics.txt"
-    imp = [str(BIN), "import-neural", "--model", str(model_dir / "model.nevs"), "--output", str(ref_asset),
-           "--metrics", str(metrics), "--input", str(ROOT / "rabbit.obj"), "--algorithm", alg,
-           "--build-time", str(args.build_time), "--embed-reference-from", str(ROOT / "assets" / "algorithms" / "none.sdfc")]
+    imp = [str(BIN), "import-neural", "--model", str(model_dir / "model.nevs"), "--output", str(ref_asset)]
+    if metrics.exists():
+        imp += ["--metrics", str(metrics)]
+    imp += ["--input", str(ROOT / "rabbit.obj"), "--algorithm", alg,
+            "--build-time", str(args.build_time), "--embed-reference-from", str(ROOT / "assets" / "algorithms" / "none.sdfc")]
     p = subprocess.run(imp, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
     if p.returncode != 0:
         raise RuntimeError(f"import-neural --embed-reference failed:\n{p.stdout[-2000:]}")

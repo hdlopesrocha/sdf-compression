@@ -536,7 +536,7 @@ export const DOC_LINKS = [
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Testing (216 C++/GPU + 46 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Testing (217 C++/GPU + 46 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },

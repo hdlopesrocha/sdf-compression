@@ -89,6 +89,7 @@ def write_json_if_changed(path: Path, data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--force", action="store_true", help="re-render existing variant images")
+    ap.add_argument("--algorithms", default="", help="comma-separated algorithm names (default: all)")
     args = ap.parse_args()
 
     FIG_ALG.mkdir(parents=True, exist_ok=True)
@@ -104,9 +105,12 @@ def main():
     ))
     algs = out.setdefault("algorithms", {})
 
+    wanted = {x.strip() for x in args.algorithms.split(",") if x.strip()}
     total = 0
     for i, alg in enumerate(data["algorithms"], start=1):
         name = alg["name"]
+        if wanted and name not in wanted:
+            continue
         asset = ROOT / "assets" / "algorithms" / f"{name}.sdfc"
         if not asset.exists():
             raise SystemExit(f"missing asset: {asset}")

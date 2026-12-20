@@ -101,7 +101,7 @@ const count = computed(() => props.benchmark.algorithms.length)
           <p>
             Source, .sdfc assets, benchmark JSON, figures and the consolidated LaTeX report are all in the
             repository. <span class="mono">make -j6 &amp;&amp; make test</span> builds the CLI,
-            shaders and editor, then runs the C++/GPU suite (216 checks in the current full run, including normal-aware neural-LOD-mimic and glass-render checks); the standalone trainer adds 46
+            shaders and editor, then runs the C++/GPU suite (217 checks in the current full run, including normal-aware neural-LOD-mimic and glass-render checks); the standalone trainer adds 46
             Python tests covering legacy, EHSC, advanced hybrid optimization and Neural LOD Mimic training (including the normal-aware mode), solid-volume/surface fitting, sign regression and multi-generation improvement checks.
           </p>
         </div>

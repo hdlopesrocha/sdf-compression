@@ -152,7 +152,7 @@ selftest checks above.
   are rejected descriptively; committed trainer artifact imports (`source=trainer`, `format=nevs-v1`,
   `selection=balanced`), `inspect-neural` reports header/metadata, and GPU queries agree with the
   standalone Python evaluator across LODs 0/3/5; debug modes 42–48 render; `sdfc train-neural` runs
-  the standalone trainer and produces NEVS/JSON/checkpoint/Pareto/LOD artifacts that import cleanly; the committed `assets/algorithms/neural_lod_mimic.sdfc` is checked for `algorithm: neural_lod_mimic`, `Neural LOD mimic:`, six LODs at cutoffs 0/1/2/4/5/6, student-distillation metadata and `source=trainer`, and `sdfc import-neural` is round-tripped from `models/rabbit_lod_mimic/model.nevs` + `validation_metrics.txt`; the normal-aware `neural_lod_mimic_normal` asset is checked for algorithm metadata, six LODs, normal-aware distillation metadata and an offline `import-neural --algorithm neural_lod_mimic_normal` round-trip.
+  the standalone trainer and produces NEVS/JSON/checkpoint/Pareto/LOD artifacts that import cleanly; the committed `assets/algorithms/neural_lod_mimic.sdfc` is checked for `algorithm: neural_lod_mimic`, `Neural LOD mimic:`, six LODs at cutoffs 0/1/2/4/5/6, student-distillation metadata and `source=trainer`, and `sdfc import-neural` is round-tripped from `models/rabbit_lod_mimic/model.nevs` + `validation_metrics.txt`; the normal-aware `neural_lod_mimic_normal` asset is checked for algorithm metadata, six LODs, normal-aware distillation metadata and an offline `import-neural --algorithm neural_lod_mimic_normal` round-trip; all three neural codecs are also rendered against a solid sky and checked for a complete silhouette (no raymarch step-budget gaps).
 * **Neural LOD Mimic trainer** (`tools/neural_sdf_trainer/tests/test_lod_mimic.py`, 3 tests): per-LOD student dataset augmentation and near-surface weighting, `LodMimicStudentEnsemble` spread/sdf/lod/state APIs, training-loss decrease, tiny end-to-end `train-lod-mimic` output (NEVS/JSON/training summary, independently validated `lods/lodX.*` FLDD models, monotone validation improvement from LOD 0 to finest), the warm-start path (`root_fit.method == warm_start_prior`) with retrained students and revalidated LODs, and the normal-aware mode (4-output students with auxiliary normal head, normal-constrained leaf refit statistics, normal metadata and FLDD validation). Compare JSON/Markdown and the per-LOD gallery also include the 18th and 19th codecs (`neural_lod_mimic`, `neural_lod_mimic_normal` FLDD type 14, evaluator metadata, satisfied thresholds, LOD maps and per-LOD renders).
 * **EHSC training strategy** (`tools/neural_sdf_trainer/tests/test_ehsc.py`, 11 tests):
   canonicalization/structural hashing/simplification; composite dictionary extraction,
@@ -192,7 +192,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **216 passed, 0 failed** checks in the current full run
+`python3 tests/run_tests.py` reported **217 passed, 0 failed** checks in the current full run
 (shared-machine runtime varies with load), including all nineteen algorithms, neural-LOD-mimic and
 normal-aware Neural LOD Mimic compare/asset/import checks, and glass 8+8 rendering. Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol

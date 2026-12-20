@@ -36,9 +36,9 @@ const stats = computed(() => [
     detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
-    value: '216',
+    value: '217',
     label: 'automated checks',
-    detail: 'Current full run: 216 passed, 0 failed — includes normal-aware NLM + glass checks',
+    detail: 'Current full run: 217 passed, 0 failed — includes normal-aware NLM + glass checks',
   },
 ])
 

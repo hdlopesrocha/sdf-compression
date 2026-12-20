@@ -7,7 +7,7 @@ measured per-algorithm timings/counters under `glass` / `glassMs` plus the
 top-level `glassExperiment` block in assets/algorithms/comparison.json.
 """
 from __future__ import annotations
-import json, re, subprocess
+import argparse, json, re, subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,10 +66,16 @@ def profile_render(alg: str, asset: Path, finest: int, out_png: Path):
 
 
 def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--algorithms", default="", help="comma-separated algorithm names (default: all)")
+    args = ap.parse_args()
+    wanted = {x.strip() for x in args.algorithms.split(",") if x.strip()}
     data = json.loads(COMP.read_text())
     algs = data["algorithms"]
     for i, a in enumerate(algs, start=1):
         name = a["name"]
+        if wanted and name not in wanted:
+            continue
         asset = ROOT / "assets" / "algorithms" / f"{name}.sdfc"
         if not asset.exists():
             raise SystemExit(f"missing asset for {name}: {asset}")
@@ -93,7 +99,7 @@ def main():
             "average of three 5-frame batches after warm-up (matches sdfc compare protocol). "
             "Images saved to docs/report/figures/algorithms/<name>_glass.png."
         ),
-        "algorithmsMeasured": len(algs),
+        "algorithmsMeasured": sum(1 for a in algs if a.get("glass")),
     }
     COMP.write_text(json.dumps(data, indent=2) + "\n")
     print(f"wrote {COMP} with glass measurements for {len(algs)} algorithms")
