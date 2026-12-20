@@ -43,10 +43,6 @@ function selectLod(index) {
   lod.value = Math.max(0, Math.min(Math.max(0, perLod.value.length - 1), index))
 }
 
-function perLodFor(id) {
-  return byName.value[id]?.perLod ?? []
-}
-
 function lodCostTitle(p) {
   if (!p) return ''
   return `${p.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(p.renderMs, p.renderEstimated)} at 640×480; measured compression time ${fixed(p.compressSec, 2)} s; estimated ${flops(p.flops)} per frame`
@@ -316,51 +312,6 @@ const features = [
         </p>
       </div>
 
-      <div class="lod-gallery panel" v-reveal>
-        <div class="lod-gallery-head">
-          <div>
-            <span class="tag mono">All algorithms · all LODs</span>
-            <h3>Every LOD image in one contact sheet</h3>
-          </div>
-          <span class="mono gallery-count">58 images · each shows ray time, compression time + estimated FLOPs · click to inspect</span>
-        </div>
-        <div class="lod-gallery-grid">
-          <div
-            v-for="a in LOD_ALGORITHMS"
-            :key="`gallery-${a.id}`"
-            class="lod-gallery-row"
-            :class="{ active: activeAlgId === a.id }"
-          >
-            <button type="button" class="gallery-label" @click="selectAlg(a.id)">
-              <strong>{{ a.short || a.label }}</strong>
-              <span class="mono">{{ perLodFor(a.id).length }} LOD{{ perLodFor(a.id).length === 1 ? '' : 's' }}</span>
-            </button>
-            <div class="gallery-strip">
-              <button
-                v-for="(p, i) in perLodFor(a.id)"
-                :key="`${a.id}-${i}`"
-                type="button"
-                class="gallery-tile"
-                :class="{ current: activeAlgId === a.id && displayLod === i }"
-                :title="`${a.label} — LOD ${i}: RMS ${fixed(p.surfaceRms, 5)} · ${lodCostTitle(p)}`"
-                @click="selectAlg(a.id, i)"
-              >
-                <img
-                  :src="asset(`media/lod/${a.id}_lod${i}.webp`)"
-                  :alt="`${a.label} rendered at LOD ${i}`"
-                  width="640"
-                  height="480"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span class="mono">L{{ i }} · {{ fixed(p.surfaceRms, 4) }}</span>
-                <span class="mono tile-cost">{{ lodShortCost(p) }}</span>
-                <span class="mono tile-compress">compress {{ fixed(p.compressSec, 2) }} s</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   </section>
 </template>
@@ -724,137 +675,6 @@ const features = [
   color: var(--cyan);
 }
 
-.lod-gallery {
-  margin-top: 18px;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.lod-gallery-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.lod-gallery-head h3 {
-  margin: 6px 0 0;
-  font-size: 19px;
-  letter-spacing: -0.02em;
-}
-
-.gallery-count {
-  font-size: 10.5px;
-  color: var(--faint);
-}
-
-.lod-gallery-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.lod-gallery-row {
-  display: grid;
-  grid-template-columns: 136px minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  padding: 7px 8px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: rgba(5, 9, 18, 0.4);
-}
-
-.lod-gallery-row.active {
-  border-color: rgba(69, 240, 208, 0.26);
-  background: rgba(69, 240, 208, 0.045);
-}
-
-.gallery-label {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  padding: 4px 5px;
-}
-
-.gallery-label strong {
-  font-size: 11.5px;
-  line-height: 1.25;
-}
-
-.gallery-label span {
-  font-size: 9.5px;
-  color: var(--faint);
-}
-
-.gallery-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.gallery-tile {
-  width: 132px;
-  padding: 0;
-  border-radius: 7px;
-  overflow: hidden;
-  border: 1px solid var(--stroke);
-  background: #03060d;
-  cursor: pointer;
-  color: var(--muted);
-  transition: border-color 0.15s ease, transform 0.15s ease;
-}
-
-.gallery-tile:hover {
-  border-color: var(--cyan);
-  transform: translateY(-1px);
-}
-
-.gallery-tile.current {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 1px rgba(69, 240, 208, 0.35);
-  color: var(--cyan);
-}
-
-.gallery-tile img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-}
-
-.gallery-tile span {
-  display: block;
-  padding: 3px 5px;
-  font-size: 8.5px;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gallery-tile .tile-cost {
-  padding-top: 0;
-  font-size: 7.5px;
-  color: rgba(69, 240, 208, 0.72);
-}
-
-.gallery-tile .tile-compress {
-  padding-top: 0;
-  padding-bottom: 4px;
-  font-size: 7.5px;
-  color: var(--faint);
-}
-
 @media (max-width: 1020px) {
   .lod-layout {
     grid-template-columns: 1fr;
@@ -874,12 +694,6 @@ const features = [
   }
   .lod-side {
     grid-template-columns: 1fr;
-  }
-  .lod-gallery-row {
-    grid-template-columns: 1fr;
-  }
-  .gallery-tile {
-    width: 102px;
   }
 }
 </style>
