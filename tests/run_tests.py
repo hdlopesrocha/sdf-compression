@@ -579,6 +579,14 @@ def main():
         check(diff11 > 1.0, "reference-vs-compressed difference mode uses embedded reference", f"mean diff={diff11:.2f}")
     if 5 in mode_imgs and 4 in mode_imgs:
         check(float(np.abs(mode_imgs[4] - mode_imgs[5]).mean()) > 1.0, "octree depth and LOD index visualizations differ")
+    refdiff = os.path.join(TMP, "refdiff.png")
+    rdo, _, _ = run(["render", "--asset", os.path.join(ROOT, "assets", "algorithms", "hybrid.sdfc"),
+                     "--reference-asset", os.path.join(ROOT, "assets", "algorithms", "none.sdfc"),
+                     "--out", refdiff, "--width", "160", "--height", "120", "--debug", "11",
+                     "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1"] + shader_arg)
+    rd_ok = os.path.exists(refdiff) and load_rgb(refdiff).std() > 2.0 and "debug=11" in rdo
+    check(rd_ok and 1 in mode_imgs and float(np.abs(mode_imgs[1] - load_rgb(refdiff)).mean()) > 1.0,
+          "render --reference-asset supplies the FP32 reference grid for prior-LOD difference maps")
 
     # ------------------------------------------------------------------ 5. LOD selection, manual override, ortho & distance modes
     def render_stats(extra):

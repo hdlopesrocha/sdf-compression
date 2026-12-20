@@ -1,0 +1,137 @@
+import { kb, fixed, integer } from '../utils/format.js'
+
+export function buildExtraFacts(a) {
+  if (!a) return []
+  const facts = []
+  const add = (label, value) => {
+    if (value !== undefined && value !== null && value !== '') facts.push({ label, value })
+  }
+  if (a.name === 'symbol') {
+    add('Dictionary', `${a.symbolBlockSymbols + a.symbolCosineSymbols} symbols (${a.symbolBlockSymbols} block + ${a.symbolCosineSymbols} cosine)`)
+    add('Dictionary refs', `${integer(a.symbolBlockNodes + a.symbolCosineNodes)} nodes`)
+    add('Residual layers', `${integer(a.symbolResidualNodes)} nodes`)
+    add('Local fallbacks', `${integer(a.symbolFallbackBlockNodes + a.symbolFallbackPolyNodes)}`)
+    add('Entropy', `${fixed(a.symbolEntropyBits, 2)} bits/node`)
+    add('Global pass', `${a.symbolOptimizationStatus} · pruned ${a.symbolPrunedSymbols}`)
+  } else if (a.name === 'recursive') {
+    add('Quantization', `${a.recursiveQuantBits}-bit`)
+    add('Coefficients', integer(a.recursiveCoeffCount))
+    add('Model mix', `${integer(a.recursiveConstantNodes)} const · ${integer(a.recursiveLinearNodes)} linear · ${integer(a.recursiveQuadraticNodes)} quad · ${integer(a.recursiveSpectralNodes)} spectral`)
+    add('Nodes', integer(a.codecBlockCount))
+  } else if (a.name === 'self_optimizing') {
+    add('Coefficients', integer(a.selfOptCoeffCount))
+    add('Candidates', `${integer(a.selfOptCandidateEvaluations)} evals · ${integer(a.selfOptParetoFrontierTotal)} Pareto`)
+    add('Selected mix', `${integer(a.selfOptQuadraticNodes)} quad · ${integer(a.selfOptWaveletNodes)} wavelet · ${integer(a.selfOptSpectralNodes)} spectral`)
+    add('Global pass', `${a.selfOptGlobalStatus}`)
+    add('Certified nodes', integer(a.selfOptBoundCertifiedNodes))
+  } else if (a.name === 'hybrid') {
+    add('Octree nodes', integer(a.octreeNodeCount))
+    add('Leaves', integer(a.octreeLeafCount))
+    add('Expression bytes', `${kb(a.expressionBytes)} KB`)
+    add('Residual bytes', `${kb(a.residualBytes)} KB`)
+    add('Octree + bounds', `${kb(a.octreeBytes)} KB`)
+  } else if (a.name === 'predictive') {
+    add('Blocks', `${integer(a.codecBlockCount)} × ${a.codecBlockSize}³`)
+    add('Quantization', `${a.codecQuantBits}-bit`)
+    add('Layers', a.codecLayerCount)
+    add('RLE blocks', integer(a.rleBlocks))
+    add('Runtime', a.codecRuntimeMode)
+  } else if (a.name === 'block_transform') {
+    add('Blocks', `${integer(a.codecBlockCount)} × ${a.codecBlockSize}³`)
+    add('Transform', a.codecTransform?.toUpperCase())
+    add('Quantization', `${a.codecQuantBits}-bit`)
+    add('Layers', a.codecLayerCount)
+    add('Runtime', a.codecRuntimeMode)
+  } else if (a.name === 'gpu_texture') {
+    add('Format', a.codecTextureFormat?.toUpperCase())
+    add('Blocks', `${integer(a.codecBlockCount)} × ${a.codecBlockSize}×${a.codecBlockSize}`)
+    add('BC4 UNORM / SNORM', `${a.bc4UnormSupported ? 'supported' : 'no'} / ${a.bc4SnormSupported ? 'supported' : 'no'}`)
+    add('Runtime', a.codecRuntimeMode)
+  } else if (a.name === 'lifting_wavelet') {
+    add('Blocks', `${integer(a.codecBlockCount)} × ${a.codecBlockSize}³`)
+    add('Wavelet', a.codecWavelet?.toUpperCase())
+    add('Boundary', a.codecBoundaryMode)
+    add('Quantization', `${a.codecQuantBits}-bit`)
+    add('Layers', a.codecLayerCount)
+  } else if (a.name === 'tensor_train') {
+    add('Blocks', `${integer(a.codecBlockCount)} × ${a.codecBlockSize}³`)
+    add('Max rank', a.codecMaxRank)
+    add('Quantization', `${a.codecQuantBits}-bit`)
+    add('Layers', a.codecLayerCount)
+    add('Runtime', a.codecRuntimeMode)
+  } else if (a.name === 'neural_evolutionary') {
+    add('Model', `${a.neuralModelSource === 1 ? 'trainer NEVS' : 'built-in C++'} · ${a.neuralModelFormat}`)
+    add('Nodes', `${integer(a.neuralNodeCount)} (${integer(a.neuralLeafNodes)} leaves · depth ${a.neuralMaxDepth})`)
+    add('Instructions', `${integer(a.neuralInstructionCount)} · ${integer(a.neuralPrimitiveCount)} primitives`)
+    add('Dictionary', `${integer(a.neuralDictionaryEntries)} entries · ${integer(a.neuralDictionaryRefs)} refs`)
+    add('Evolution', `${a.neuralGenerationCount} gens · pop ${a.neuralPopulationSize} · ${integer(a.neuralCandidateCount)} candidates`)
+    add('Pareto', `${a.neuralParetoCount} solutions · selected ${a.neuralSelection}`)
+    add('Guidance ablation', `Δ ${fixed(a.neuralGuidanceDelta, 3)}`)
+    add('Trainer time', `${fixed(a.neuralTrainingTimeSec, 1)} s`)
+    add('Params', `${a.neuralQuantBits}-bit`)
+  } else if (a.name === 'adaptive') {
+    add('Regions', `${integer(a.adaptiveRegions)} (${integer(a.adaptiveLeaves)} leaves)`)
+    add('Selected codecs', `${a.adaptiveCodecUsage.hybrid} hybrid · ${a.adaptiveCodecUsage.recursive} recursive · ${a.adaptiveCodecUsage.predictive} predictive · ${a.adaptiveCodecUsage.gpu_texture} BC4`)
+    add('Candidates', `${integer(a.adaptiveCandidateCount)} · ${integer(a.adaptiveParetoTotal)} Pareto`)
+    add('Fallbacks', `${a.adaptiveFallbackRegions} · ${a.adaptiveStatus}`)
+    add('Certified near', `${fixed(a.boundNear, 5)} vs empirical ${fixed(a.boundNearEmpirical, 5)}`)
+  } else if (a.name === 'wavelet') {
+    add('Detail cells', integer(a.keptDetailCells))
+    add('Threshold', a.waveletThreshold)
+    add('Bound kind', a.boundKind)
+  } else if (a.name === 'narrowband') {
+    add('Kept bricks', integer(a.keptBricks))
+    add('Band width', a.bandWidth)
+    add('Bound kind', a.boundKind)
+  } else if (a.name === 'neural_lod_mimic' || a.name === 'neural_lod_mimic_normal') {
+    const m = a.neuralLodMimic || {}
+    add('LOD students', `${m.studentLods?.length ?? 6} neural students · ${m.studentEpochs ?? (m.normalAware ? 200 : 60)} epochs · hidden ${m.studentHidden ?? 32}${m.normalAware ? ' · normal head' : ''}`)
+    add('Student RMS', `${fixed(m.studentAverageSurfaceRms, 5)} average surface RMS`)
+    if (m.normalAware) add('Student normal', `${fixed(m.studentAverageNormalDeg, 2)}° mean normal head error`)
+    if (m.normalAware) add('Normal refit', `${m.normalRefit?.fitted ?? 0} leaves fitted · ${m.normalRefit?.rejected ?? 0} rejected · w ${fixed(m.normalRefit?.gradient_weight ?? m.normalLossWeight, 2)}`)
+    add('Warm start', m.warmStart || '—')
+    add('LOD cutoffs', (a.perLod || []).map((p) => p.lod).join(', '))
+    add('Runtime', m.runtimeNote || 'analytical FLDD type-14 only')
+  }
+  if (!facts.length && a.storedFieldBytes !== a.runtimeFieldBytes) {
+    add('Stored field', `${kb(a.storedFieldBytes)} KB`)
+    add('Runtime field', `${kb(a.runtimeFieldBytes)} KB`)
+  } else if (facts.length && a.storedFieldBytes !== a.runtimeFieldBytes) {
+    add('Stored / runtime field', `${kb(a.storedFieldBytes)} / ${kb(a.runtimeFieldBytes)} KB`)
+  }
+  return facts
+}
+
+export function algorithmCaution(a) {
+  if (!a) return ''
+  switch (a.name) {
+    case 'neural_evolutionary':
+      return 'The neural network, classifiers, ensembles and adaptive optimizer are training-time only: the exported artifact stores compact analytical expressions and local quadratic residuals (no per-ray neural inference). Current training balances solid interior/exterior volume with surface fitting (35% volume weight, sign-margin loss, weighted sign-guarded refinement and volume/sign metrics) so surface-only shells do not create holes or phantom solids; multi-generation evolution evaluates offspring before selection, preserves accuracy/parsimony/balanced champion elites, adds lower-error and fewer-shape challengers each generation and records monotonic best-so-far history; the committed rabbit artifact predates sampler v3 and meets measured geometry/normal thresholds, while certified leaf bounds stay loose (conservative refinement target NOT met) and topology component counting differs on some LODs while IoU stays above 0.98.'
+    case 'neural_lod_mimic':
+      return 'The per-LOD neural students are training-time teachers only: the exported 345.1 KB artifact is an analytical FLDD type-14 hierarchy (4 primitives, 2,049 nodes, 6 LODs) with no per-ray neural inference. It reaches 0.00170 surface RMS and 0.00752 max error with 11.40° mean normal error, IoU 0.9983 and thresholds satisfied; standalone CPU validation is used for its committed metrics. The rabbit artifact warm-starts its octree from the EHSC analytical prior while retraining the neural LOD students and revalidating every LOD; certified bounds remain empirical/local.'
+    case 'neural_lod_mimic_normal':
+      return 'Normal-aware Neural LOD Mimic adds an auxiliary surface-normal head to every per-LOD neural student and refits leaf quadratic residuals with value-plus-normal-gradient constraints against 60,000 exact surface samples and 30,000 near-surface probes. The exported 345.1 KB FLDD type-14 hierarchy keeps the same 2,049 nodes and 6 LODs with no per-ray neural inference, improving surface RMS from 0.00170 to 0.001477, max error from 0.00752 to 0.006808, normal error from 11.40° to 9.63° and IoU to 1.0000 while thresholds remain satisfied; standalone CPU validation is used for its committed metrics and certified bounds remain empirical/local.'
+    case 'analytical':
+      return 'Analytical CSG alone fails the measured geometry and normal thresholds (surface max 0.123 vs 0.025 limit, normal mean 42.6° vs 35°) and is reported as UNSATISFIED. It is kept as the LOD 0 base of hybrid.'
+    case 'symbol':
+      return 'Smallest accurate multi-LOD core, but the slowest ray march measured: multi-family dispatch, conservative Lipschitz-aware stepping and near-hit fallback raise traversal cost. Certified bounds are valid but very loose (0.256 vs ≈0.004 empirical).'
+    case 'recursive':
+      return 'Certified Lipschitz+covering bounds are valid but intentionally loose (near-surface 0.091 vs ≈0.005 empirical), so the conservative refinement target is reported NOT met while measured thresholds pass.'
+    case 'self_optimizing':
+      return 'Certified bounds are valid but very conservative (0.090 vs ≈0.010 empirical); candidate fitting and multi-family evaluation make it one of the slower codecs on the shared test GPU.'
+    case 'adaptive':
+      return 'Per-region codec selection pays off in storage (1,239 KB, 6.61×) with no fallback regions, but certified bounds are loose (0.195 vs 0.005 empirical) and mixed traversal costs more than single-codec transforms.'
+    case 'hybrid':
+      return 'Satisfies measured thresholds, while the conservative leaf-bound target is explicitly reported NOT met (0.0233 sampled bound vs 0.004 target). Most of the payload is octree metadata and bounds, not residuals.'
+    case 'narrowband':
+      return 'Near-surface bricks are clamped to ±0.10; far-field queries rely on the conservative 32³ proxy, which dominates volume SDF error (0.020 RMS) while surface accuracy stays identical to the dense grid.'
+    case 'wavelet':
+      return 'Sparse multi-level traversal is slower than dense trilinear lookup; 26-neighbour detail-cell dilation removes most boundary artifacts at the cost of extra detail cells.'
+    case 'none':
+    case 'uniform16':
+    case 'deflate16':
+      return 'Ratios are measured against the 8,192,000-byte 128³ FP32 grid. The raw OBJ is 2,352 KB, so dense representations can be larger than the source mesh (ratio vs OBJ below 1×).'
+    default:
+      return ''
+  }
+}

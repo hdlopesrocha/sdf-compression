@@ -49,6 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 COMP = ROOT / "assets" / "algorithms" / "comparison.json"
 OUT = ROOT / "assets" / "algorithms" / "image_metrics.json"
+LOD_VARIANTS = ROOT / "assets" / "algorithms" / "lod_variant_metrics.json"
 
 WIDTH, HEIGHT = 640, 480
 PIXELS = WIDTH * HEIGHT
@@ -170,6 +171,9 @@ def interpolate(values: list[float], x: float) -> float:
     return values[lo] * (1.0 - t) + values[hi] * t
 
 
+VARIANT_DATA = json.loads(LOD_VARIANTS.read_text()) if LOD_VARIANTS.exists() else {"algorithms": {}}
+
+
 def build_algorithm(alg: dict) -> dict:
     name = alg["name"]
     lods = [int(p["lod"]) for p in alg.get("perLod", [])] or [0]
@@ -238,6 +242,7 @@ def build_algorithm(alg: dict) -> dict:
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)",
         },
     }
+    var_alg = VARIANT_DATA.get("algorithms", {}).get(name, {})
     if len(lods) > 1:
         images["lodmap"] = {
             **auto,
@@ -245,6 +250,17 @@ def build_algorithm(alg: dict) -> dict:
                       if auto_measured_640 is not None
                       else "auto-LOD map estimated at 640x480 from measured 480x360 pass"),
         }
+    elif var_alg.get("lodmap"):
+        lm = var_alg["lodmap"]
+        images["lodmap"] = {
+            "renderMs": round(float(lm["renderMs"]), 4),
+            "renderEstimated": False,
+            "compressSec": compress_sec,
+            "flops": int(auto_flops),
+            "flopsEstimated": True,
+            "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)",
+        }
+    base_eval_cost = 0.0
     if alg.get("glass"):
         g = alg["glass"]
         fe = max(field_evals_per_pixel(alg), 1e-6)
@@ -263,6 +279,42 @@ def build_algorithm(alg: dict) -> dict:
             "flopsEstimated": True,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work",
         }
+    # Per-LOD difference maps and glass 8+8 renders: non-finest passes are
+    # measured in lod_variant_metrics.json; finest passes reuse the result image
+    # metrics above so the viewer and result gallery agree.
+    for i, entry in enumerate(lod_entries):
+        lod = entry["lod"]
+        var_lod = var_alg.get("lods", {}).get(str(lod), {})
+        if "diff" in var_lod:
+            dm = var_lod["diff"]
+            entry["diff"] = {
+                "renderMs": round(float(dm["renderMs"]), 4),
+                "renderEstimated": False,
+                "compressSec": compress_sec,
+                "flops": int(flops_lods[i]),
+                "flopsEstimated": True,
+                "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)",
+            }
+        elif i == len(lods) - 1 and "diff" in images:
+            d = images["diff"]
+            entry["diff"] = {k: d[k] for k in ("renderMs", "renderEstimated", "compressSec", "flops", "flopsEstimated", "basis")}
+        if "glass" in var_lod:
+            gm = var_lod["glass"]
+            extra = (float(gm.get("reflectionSteps", 0.0)) + float(gm.get("transmissionSteps", 0.0))
+                     + float(gm.get("shadowSteps", 0.0))
+                     + 4.0 * (float(gm.get("reflectionRays", 0.0)) + float(gm.get("transmissionRays", 0.0))
+                              + float(gm.get("materialShaded", 0.0))))
+            entry["glass"] = {
+                "renderMs": round(float(gm["renderMs"]), 4),
+                "renderEstimated": False,
+                "compressSec": compress_sec,
+                "flops": int(round(flops_lods[i] + base_eval_cost * extra)),
+                "flopsEstimated": True,
+                "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work",
+            }
+        elif i == len(lods) - 1 and "glass" in images:
+            g = images["glass"]
+            entry["glass"] = {k: g[k] for k in ("renderMs", "renderEstimated", "compressSec", "flops", "flopsEstimated", "basis")}
     return {
         "compressSec": compress_sec,
         "finest": finest,
@@ -305,10 +357,13 @@ def main() -> None:
                 "to 640x480 by pixel count. Estimates are relative operation counts, not "
                 "hardware performance counters. Compression times are the measured per-asset "
                 "wall-clock build times (compressSec) from comparison.json and apply to every "
-                "result and LOD image of that algorithm. Glass render times are measured GPU "
+                "result and LOD image of that algorithm. Finest glass render times are measured GPU "
                 "timestamps for every algorithm with material=glass, 8 reflection steps and 8 "
-                "refraction steps at effort 2; glass FLOPs add an estimated secondary-ray workload "
-                "to the primary per-frame estimate."
+                "refraction steps at effort 2; non-finest per-LOD glass and difference-map passes are "
+                "measured in lod_variant_metrics.json on the same GPU-timestamp protocol. Glass FLOPs "
+                "add an estimated secondary-ray workload to the primary per-frame estimate. Auto-LOD "
+                "maps are available for all nineteen algorithms (single-LOD maps use the measured "
+                "640x480 auto pass where available)."
             ),
         },
         "algorithms": algorithms,

@@ -67,10 +67,10 @@ def main() -> None:
         "",
         "This page is the direct visual results index for the benchmark: it contains the comparison "
         "table for all 19 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD "
-        "map, and **all 64 exported LOD screenshots** for all algorithms with their measured metrics. "
+        "map, and **all 64 exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. "
         "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.",
         "",
-        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (162 pages, compact 4.7 MB; includes all specialist reports and the full 134-image gallery)",
+        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (173 pages, compact 5.3 MB; includes all specialist reports and the full 268-image gallery)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
         "",
@@ -125,8 +125,8 @@ def main() -> None:
         lodmap = f"report/figures/algorithms/{name}_lodmap.png"
         glass = f"report/figures/algorithms/{name}_glass.png"
         has_map = (FIG / "algorithms" / f"{name}_lodmap.png").exists()
-        def cap(key):
-            x = imgs.get(key)
+        def cap(key, x=None):
+            x = x if x is not None else imgs.get(key)
             if not x: return ""
             return f"{_ms(x['renderMs'], x.get('renderEstimated', False))} render · {compress_s:.2f} s compress · {_flops(x['flops'])} est."
         lines.append(
@@ -135,18 +135,26 @@ def main() -> None:
             + f"![glass]({glass})<br>{cap('glass')} |")
         lines += [
             "",
-            "| LOD | Render | Render time | Compression time | Est. FLOPs | Surface RMS | Surface max | Normal° | IoU |",
-            "|---:|---|---:|---:|---:|---:|---:|---:|---:|",
+            "| LOD | Basic render | Difference map | Glass 8+8 | Surface RMS | Surface max | Normal° | IoU |",
+            "|---:|---|---|---|---:|---:|---:|---:|",
         ]
+        finest_lod = max((lod for lod, _ in lods), default=0)
         for lod, path in lods:
             m = per_lod.get(lod, {})
             lm = lod_metrics.get(lod, {})
             rel = path.relative_to(ROOT / "docs").as_posix()
+            if lod == finest_lod:
+                diff_rel = f"report/figures/algorithms/{name}_diff.png"
+                glass_rel = f"report/figures/algorithms/{name}_glass.png"
+            else:
+                diff_rel = f"report/figures/lod/{name}_lod{lod}_diff.png"
+                glass_rel = f"report/figures/lod/{name}_lod{lod}_glass.png"
+            dm = lm.get("diff") or (imgs.get("diff") if lod == finest_lod else None)
+            gm = lm.get("glass") or (imgs.get("glass") if lod == finest_lod else None)
             lines.append(
-                f"| {lod} | ![LOD {lod}]({rel}) | "
-                f"{_ms(lm.get('renderMs', 0), lm.get('renderEstimated', False))} | "
-                f"{float(lm.get('compressSec', compress_s)):.2f} s | "
-                f"{_flops(lm.get('flops', 0))} | "
+                f"| {lod} | ![LOD {lod} basic]({rel})<br>{cap('render', lm)} | "
+                f"![LOD {lod} difference]({diff_rel})<br>{cap('diff', dm)} | "
+                f"![LOD {lod} glass]({glass_rel})<br>{cap('glass', gm)} | "
                 f"{float(m.get('surfaceRms', a.get('surfaceRms', 0))):.6f} | "
                 f"{float(m.get('surfaceMax', a.get('surfaceMax', 0))):.6f} | "
                 f"{float(m.get('normalMeanDeg', a.get('normalMeanDeg', 0))):.2f} | "
@@ -156,18 +164,18 @@ def main() -> None:
         "## Totals",
         "",
         f"- **19 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
-        f"- **{total_lods} exported LOD screenshots** included above",
-        "- **19 basic renders + 19 glass 8+8 renders + 19 signed difference maps + 13 auto-LOD maps + 64 per-LOD renders = 134 individual images** also embedded in the consolidated report appendix",
+        f"- **{total_lods} exported LOD levels** included above",
+        "- **76 result images** (19 basic renders + 19 glass 8+8 renders + 19 signed difference maps + 19 auto-LOD maps) + **192 per-LOD variant images** (64 basic renders + 64 difference maps + 64 glass 8+8 renders) = **268 individual gallery images** also embedded in the consolidated report appendix",
         "",
         "## Cost model notes",
         "",
-        "- **Render time:** finest-LOD basic ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Glass 8+8 render times are measured with material=glass, reflectionSteps=8, refractionSteps=8, photosphere sky and effort 2 on the same protocol. Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`, `neural_lod_mimic_normal`) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD times are measured for both Neural LOD Mimic variants and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
+        "- **Render time:** finest-LOD basic ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Glass 8+8 render times are measured with material=glass, reflectionSteps=8, refractionSteps=8, photosphere sky and effort 2 on the same protocol. Finest-LOD difference maps reuse the finest ray-march pass; non-finest per-LOD difference maps and glass 8+8 passes are measured in `assets/algorithms/lod_variant_metrics.json` on the same GPU-timestamp protocol. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`, `neural_lod_mimic_normal`, and the six single-LOD maps) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD basic times are measured for both Neural LOD Mimic variants and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
         "- **Compression time:** measured wall-clock time to build each compressed `.sdfc` asset (reference preprocessing, compression/fitting and validation) from `assets/algorithms/comparison.json`; shared by all images and LOD levels of that algorithm.",
         "- **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.",
         "",
     ]
     OUT.write_text("\n".join(lines))
-    print(f"wrote {OUT}: {total_lods} per-LOD images, {len(by_name)} algorithms")
+    print(f"wrote {OUT}: {total_lods} LOD levels x 3 views = {total_lods * 3} per-LOD images, {len(by_name)} algorithms")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ that is ray-marched directly on the GPU without reconstructing the mesh. It impl
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A single consolidated LaTeX report with literature citations, public-domain figures, measured
 results, complete individual picture galleries for every algorithm result and every exported LOD
-(134 gallery images across all 19 codecs), and all specialist design and benchmark reports merged
+(268 gallery images across all 19 codecs, including per-LOD difference maps and glass 8+8 renders), and all specialist design and benchmark reports merged
 into one document is provided in
 [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf) (source
 [`docs/report/technical_report.tex`](docs/report/technical_report.tex) and
@@ -17,8 +17,9 @@ includes the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparat
 EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
 Multi-codec v1.5 and Photosphere \& Material Lab reports. Specialist report LaTeX sources remain in `docs/` and build into the consolidated report via
 `scripts/build_consolidated_report.sh`. For an immediately browsable visual comparison of all
-algorithms and all LOD screenshots, see [`docs/RESULTS.md`](docs/RESULTS.md) (19 algorithms and
-all 64 exported LOD images with metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
+algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (19 algorithms and
+all 64 exported LODs in basic, difference-map and glass 8+8 views, plus 19 auto-LOD maps, with
+metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
 and the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
@@ -37,9 +38,12 @@ LOD is built into the compressed representation:
   budget, reduced precision, step/epsilon/max-step settings, adaptive sampling effort and
   conservative near-hit fallback) are configured separately for primary, secondary, reflection,
   refraction, shadow, collision and physics queries.
-* **Every algorithm and LOD is rendered**. The web showcase and technical report include manual
-  per-LOD renders for all 19 benchmark assets — 64 images covering all 58 levels exported by the
-  thirteen multi-LOD codecs plus LOD 0 for the six single-LOD codecs (`docs/report/figures/lod/`).
+* **Every algorithm and LOD is rendered**. The report includes manual per-LOD basic renders,
+  reference difference maps and glass 8+8 renders for all 19 benchmark assets — 64 LOD levels
+  (58 levels from the thirteen multi-LOD codecs plus LOD 0 for the six single-LOD codecs) in
+  three views, plus auto-LOD maps for all 19 codecs (`docs/report/figures/lod/` and
+  `docs/report/figures/algorithms/`). The web showcase exposes every image interactively in one
+  unified viewer panel with no separate image grids or lists.
 
 ## Build
 
@@ -140,6 +144,8 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-lod-mimic-normal --input ra
     --algorithm neural_lod_mimic_normal --neural-model models/rabbit_lod_mimic_normal/model.nevs
 # Glass-material profiling of every algorithm variant (8 reflection + 8 refraction steps):
 python3 scripts/measure_glass_experiment.py
+# Per-LOD difference maps, glass 8+8 renders and missing single-LOD auto-LOD maps:
+python3 scripts/render_lod_variants.py
 
 # 2) Inspect the asset (no OBJ needed)
 ./build/sdfc info rabbit.sdfc
@@ -152,6 +158,10 @@ python3 scripts/measure_glass_experiment.py
     --width 800 --height 600 --debug 1 --lod auto --target-px 1.0 --eval-effort 2
 ./build/sdfc render --asset rabbit.sdfc --out lod4.png \
     --debug 5 --lod manual --manual-lod 4 --eval-effort 1   # LOD colour map
+# Difference map for any asset using the dense FP32 reference grid from none.sdfc:
+./build/sdfc render --asset assets/algorithms/hybrid.sdfc \
+    --reference-asset assets/algorithms/none.sdfc --out hybrid_diff_lod0.png \
+    --debug 11 --lod manual --manual-lod 0 --eval-effort 1
 
 # 4b) Photosphere & Material Lab (render-only; no asset rebuild/recompression)
 ./build/sdfc render --asset rabbit.sdfc --out rabbit_glass.png \
@@ -461,7 +471,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **215 passed, 0 failed** (including all nineteen codecs, normal-aware Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **46 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 3 Neural LOD Mimic tests); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **216 passed, 0 failed** (including all nineteen codecs, normal-aware Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **46 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 3 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   all included in the single consolidated [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.

@@ -70,6 +70,8 @@ if (fs.existsSync(imageMetricsSrc)) {
       p.compressSec = lm.compressSec
       p.flops = lm.flops
       p.flopsEstimated = lm.flopsEstimated
+      if (lm.diff) p.diff = lm.diff
+      if (lm.glass) p.glass = lm.glass
     }
   }
 } else {

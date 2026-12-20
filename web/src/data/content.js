@@ -201,13 +201,19 @@ export const ALGORITHM_ORDER = [
 
 // Codecs with a rendered LOD colour map in docs/report/figures/algorithms.
 export const LOD_MAP_ALGORITHMS = new Set([
+  'none',
+  'uniform16',
+  'deflate16',
+  'narrowband',
   'wavelet',
   'recursive',
   'self_optimizing',
   'symbol',
+  'analytical',
   'hybrid',
   'predictive',
   'block_transform',
+  'gpu_texture',
   'lifting_wavelet',
   'tensor_train',
   'adaptive',
@@ -515,8 +521,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · consolidated technical, design & benchmark report · 162 pages',
-    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (renders, signed difference maps, auto-LOD maps) and every exported LOD for all 19 codecs (134 individual images, including glass 8+8 renders), plus the Neural LOD Mimic and normal-aware Neural LOD Mimic sections and glass 8+8 experiment and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
+    kind: 'PDF · consolidated technical, design & benchmark report · 173 pages',
+    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 19 codecs in basic, difference-map and glass views (268 individual gallery images), plus the Neural LOD Mimic and normal-aware Neural LOD Mimic sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
 
@@ -530,7 +536,7 @@ export const DOC_LINKS = [
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Testing (215 C++/GPU + 46 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Testing (216 C++/GPU + 46 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },

@@ -53,6 +53,37 @@ def _lod_caption(alg_id, lod, base_caption):
         f"{_fmt_compress(metrics)}, {_fmt_flops(item['flops'])} est.)"
     )
 
+def _lod_variant_path(alg_id, lod, lods, key):
+    finest = lods[-1][0] if lods else lod
+    if key == "diff":
+        if int(lod) == int(finest):
+            return FIG / "algorithms" / f"{alg_id}_diff.png"
+        return FIG / "lod" / f"{alg_id}_lod{lod}_diff.png"
+    if key == "glass":
+        if int(lod) == int(finest):
+            return FIG / "algorithms" / f"{alg_id}_glass.png"
+        return FIG / "lod" / f"{alg_id}_lod{lod}_glass.png"
+    return FIG / "lod" / f"{alg_id}_lod{lod}.png"
+
+
+def _lod_variant_caption(alg_id, lod, key, base_caption):
+    metrics = METRICS.get("algorithms", {}).get(alg_id, {})
+    item = next((x for x in metrics.get("lods", []) if int(x["lod"]) == int(lod)), None)
+    variant = item.get(key) if item else None
+    if not variant and item is not None:
+        variant = metrics.get("images", {}).get(key) if int(lod) == max(
+            (int(x["lod"]) for x in metrics.get("lods", [])), default=-1
+        ) else None
+    if not variant:
+        return base_caption
+    estimated = bool(variant.get("renderEstimated"))
+    tag = "est." if estimated else "measured"
+    return (
+        f"{base_caption} ({_fmt_ms(variant['renderMs'], estimated)} {tag}, "
+        f"{_fmt_compress(metrics)}, {_fmt_flops(variant['flops'])} est.)"
+    )
+
+
 ALGORITHMS = [
     ("none", "None", "dense $128^3$ FP32 grid"),
     ("uniform16", "Uniform16", "dense $128^3$ FP16 grid"),
@@ -117,8 +148,8 @@ def _results_figure(alg_id: str, title: str, summary: str) -> str:
             r"\end{subfigure}%s" % (r"\hfill" if i < len(items) - 1 else ""),
         ]
     lines += [
-        r"\caption{%s --- %s. Individual runtime results: finest-LOD basic and glass renders, signed difference map%s.}" % (
-            title, summary, " and automatic LOD map" if lodmap.exists() else ""),
+        r"\caption{%s --- %s. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}" % (
+            title, summary),
         r"\label{fig:gallery_%s_results}" % alg_id,
         r"\end{figure}",
         "",
@@ -129,26 +160,36 @@ def _results_figure(alg_id: str, title: str, summary: str) -> str:
 def _lods_figure(alg_id: str, title: str, lods) -> str:
     if not lods:
         return ""
-    n = len(lods)
-    width = 0.47 if n <= 2 else 0.31
     lines = [
         r"\begin{figure}[H]",
         r"\centering",
     ]
-    for i, (lod, path) in enumerate(lods):
-        rel = path.relative_to(ROOT / "docs" / "report").as_posix()
-        lines += [
-            r"\begin{subfigure}[t]{%0.2f\textwidth}" % width,
-            r"\centering",
-            r"\includegraphics[width=\linewidth]{%s}" % rel,
-            r"\caption{%s}" % _lod_caption(alg_id, lod, f"LOD {lod}"),
-            r"\end{subfigure}%s" % (r"\hfill" if ((i + 1) % 3 != 0 and i < n - 1) else ""),
+    for li, (lod, _path) in enumerate(lods):
+        variants = [
+            ("render", _lod_variant_path(alg_id, lod, lods, "render"), f"LOD {lod} · basic render"),
+            ("diff", _lod_variant_path(alg_id, lod, lods, "diff"), f"LOD {lod} · difference map"),
+            ("glass", _lod_variant_path(alg_id, lod, lods, "glass"), f"LOD {lod} · glass 8+8"),
         ]
-        if (i + 1) % 3 == 0 and i < n - 1:
+        for vi, (key, path, base) in enumerate(variants):
+            if not path.exists():
+                continue
+            rel = path.relative_to(ROOT / "docs" / "report").as_posix()
+            caption = (
+                _lod_caption(alg_id, lod, base) if key == "render"
+                else _lod_variant_caption(alg_id, lod, key, base)
+            )
+            lines += [
+                r"\begin{subfigure}[t]{0.32\textwidth}",
+                r"\centering",
+                r"\includegraphics[width=\linewidth]{%s}" % rel,
+                r"\caption{%s}" % caption,
+                r"\end{subfigure}%s" % (r"\hfill" if vi < len(variants) - 1 else ""),
+            ]
+        if li < len(lods) - 1:
             lines.append(r"\par\vspace{4pt}")
     lines += [
-        r"\caption{%s --- manual per-LOD renders for all %d exported level%s.}" % (
-            title, n, "" if n == 1 else "s"),
+        r"\caption{%s --- manual per-LOD renders for all %d exported level%s: basic neutral render, reference difference map and glass 8+8 render at each level.}" % (
+            title, len(lods), "" if len(lods) == 1 else "s"),
         r"\label{fig:gallery_%s_lods}" % alg_id,
         r"\end{figure}",
         "",
@@ -165,23 +206,25 @@ def main() -> None:
         r"\label{sec:complete_gallery}",
         r"This appendix reproduces every individual rendered result for all nineteen benchmark "
         r"algorithms and every exported level of detail. It contains the finest-LOD basic-material "
-        r"render, the glass 8+8-bounce render and the signed difference map for each algorithm, the automatic LOD-selection map for each "
-        r"codec with geometric LODs, and the complete manual per-LOD gallery (all exported levels "
-        r"of every multi-LOD codec and the single LOD~0 image of the single-LOD codecs). The "
-        r"higher-level montages appear in the main results section; this appendix provides the "
-        r"individual labeled images for inspection. Every caption also reports the GPU ray-march "
-        r"render time, measured compression time and estimated FLOPs per 640$\times$480 frame. "
-        r"Finest-LOD and single-LOD times are measured GPU hardware timestamps from "
-        r"\texttt{comparison.json}; compression time is the measured per-asset build time shared "
-        r"by all images of that algorithm; per-LOD times are measured hardware timestamps where recorded in "
-        r"\texttt{image\_metrics.json} (neural-LOD-mimic) and otherwise scaled estimates from the "
-        r"modelled LOD workload, and FLOPs are operation-count estimates from per-codec shader "
-        r"weights (\texttt{scripts/generate\_image\_metrics.py}).",
+        r"render, the glass 8+8-bounce render, the signed difference map and the automatic LOD-selection "
+        r"map for every codec, followed by the complete manual per-LOD gallery (all exported levels "
+        r"of every multi-LOD codec and the single LOD~0 of the single-LOD codecs) in basic, reference "
+        r"difference and glass 8+8 views. The higher-level montages appear in the main results "
+        r"section; this appendix provides the individual labeled images for inspection. Every caption "
+        r"also reports the GPU ray-march render time, measured compression time and estimated FLOPs "
+        r"per 640$\times$480 frame. Finest-LOD and single-LOD times are measured GPU hardware "
+        r"timestamps from \texttt{comparison.json}; compression time is the measured per-asset build "
+        r"time shared by all images of that algorithm; per-LOD basic, difference and glass times are "
+        r"measured hardware timestamps where recorded in \texttt{image\_metrics.json} / "
+        r"\texttt{lod\_variant\_metrics.json} and otherwise modelled estimates, and FLOPs are "
+        r"operation-count estimates from per-codec shader weights "
+        r"(\texttt{scripts/generate\_image\_metrics.py}).",
         r"\begin{itemize}[leftmargin=1.3em]",
         r"  \item Complete algorithm results: 19 basic renders, 19 glass 8+8 renders, 19 signed difference maps and "
-        r"13 automatic LOD maps (70 images).",
-        r"  \item Complete per-LOD results: all exported levels for all 19 algorithms "
-        r"(64 manual-LOD images).",
+        r"19 automatic LOD maps (76 images).",
+        r"  \item Complete per-LOD results: all 64 exported levels for all 19 algorithms in basic render, "
+        r"difference-map and glass 8+8 views (192 images).",
+        r"  \item Total individual gallery images: 268.",
         r"\end{itemize}",
         "",
     ]
@@ -199,15 +242,15 @@ def main() -> None:
             n_results += 1
         if lodmap.exists():
             n_results += 1
-        n_lods += len(lods)
+        n_lods += len(lods) * 3
         chunks.append(r"\subsection*{%d.\quad %s --- %s}" % (idx, title, summary))
         chunks.append(_results_figure(alg_id, title, summary))
         chunks.append(_lods_figure(alg_id, title, lods))
     text = "\n".join(chunks)
     OUT.write_text(text)
-    print(f"wrote {OUT}: {n_results} result images, {n_lods} per-LOD images")
-    if n_results + n_lods != 134:
-        raise SystemExit(f"expected 134 individual gallery images, found {n_results + n_lods}")
+    print(f"wrote {OUT}: {n_results} result images, {n_lods} per-LOD variant images")
+    if n_results + n_lods != 268:
+        raise SystemExit(f"expected 268 individual gallery images, found {n_results + n_lods}")
 
 
 if __name__ == "__main__":

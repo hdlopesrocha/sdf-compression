@@ -208,7 +208,7 @@ sky or blend-mode names fail with a descriptive error.
 
 ## Validation
 
-The full suite currently reports **215 passed, 0 failed** checks (24 rendering/material checks were added while
+The full suite currently reports **216 passed, 0 failed** checks (24 rendering/material checks were added while
 preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all nineteen codecs including normal-aware Neural LOD Mimic and glass 8+8 rendering). New coverage includes:
 miss-ray sky modes, environment toggle, determinism, photosphere/corona/nebula/radius/exposure
 controls; all 13 material presets rendering distinct finite images; queries and asset bytes unchanged
@@ -294,10 +294,11 @@ sets, images or per-frame allocations.
 step counters in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`).
 Representative glass times: Deflate16 10.73 ms, Tensor train 12.37 ms, Tensor train/transform
 codecs 12–43 ms, Hybrid 84.76 ms, Adaptive 188.31 ms, Symbol 357.13 ms, Neural LOD mimic
-813.62 ms and Neural LOD mimic + normal 799.17 ms. The Vue showcase (algorithm inspector,
-compression gallery, results renders and Material Lab hero) exposes a Basic material / Glass ·
-8+8 bounces selector; the full table and montage are in `docs/ALGORITHM_BENCHMARK.md` section 3b
-and the consolidated technical report.
+813.62 ms and Neural LOD mimic + normal 799.17 ms. The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
+Difference map, LOD map and Material Lab modes, a Basic material / Glass · 8+8 bounces switch,
+per-LOD controls and the 13 material presets plus photosphere/refraction/mixer demos as
+interactive chips — no separate image grids or lists. The full table and montage are in
+`docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated technical report.
 
 ## Limitations
 

@@ -548,11 +548,12 @@ photosphere sky, 640×480, and records measured GPU-timestamp timings and reflec
 work in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`), plus
 `docs/report/figures/algorithms/<name>_glass.png`. Glass ray time ranges from 10.73 ms
 (Deflate16) to 813.62 ms (Neural LOD mimic); Hybrid is 84.76 ms and Neural LOD mimic + normal is
-799.17 ms. The web showcase exposes a Basic material / Glass · 8+8 bounces switch for the
-algorithm inspector, compression gallery, results renders and Material Lab hero. Full per-codec
+799.17 ms. The web showcase aggregates every interactive view in one unified viewer panel —
+Render, Difference map, LOD map and Material Lab modes with a Basic material / Glass · 8+8
+bounces switch, LOD controls and no separate image grids. Full per-codec
 numbers are in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report.
 
-## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)
+## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)
 
 EHSC is a new independent training strategy (`tools/neural_sdf_trainer/ehsc.py`) that produces
 standard `neural_evolutionary` FLDD type-14 artifacts; it adds no new runtime inference and does

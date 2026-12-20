@@ -1,15 +1,20 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, watch } from 'vue'
 import { asset } from '../utils/asset.js'
-import { LOD_ALGORITHMS } from '../data/content.js'
-import { fixed, deg, flops, approxMs, approxFlops } from '../utils/format.js'
+import {
+  ALGORITHM_META,
+  FAMILIES,
+  LOD_ALGORITHMS,
+  MATERIALS,
+  REPO_BLOB,
+} from '../data/content.js'
+import { buildExtraFacts, algorithmCaution } from '../data/algorithmDetails.js'
+import { selectViewerAlgorithm, viewerState } from '../state/viewer.js'
+import { kb, ratio, fixed, deg, ms, flops, approxMs, approxFlops } from '../utils/format.js'
 
 const props = defineProps({
   benchmark: { type: Object, required: true },
 })
-
-const activeAlgId = ref('hybrid')
-const lod = ref(4)
 
 const byName = computed(() => {
   const map = {}
@@ -17,13 +22,18 @@ const byName = computed(() => {
   return map
 })
 
+const activeAlgId = computed(() => viewerState.algorithm)
 const activeMeta = computed(
   () => LOD_ALGORITHMS.find((a) => a.id === activeAlgId.value) ?? LOD_ALGORITHMS[0]
 )
 const activeAlg = computed(() => byName.value[activeAlgId.value])
-
+const selected = computed(() => {
+  const data = byName.value[activeAlgId.value] ?? {}
+  const meta = ALGORITHM_META[activeAlgId.value] ?? {}
+  return { ...data, ...meta, name: activeAlgId.value }
+})
 const perLod = computed(() => byName.value[activeAlgId.value]?.perLod ?? [])
-const displayLod = computed(() => Math.min(lod.value, Math.max(0, perLod.value.length - 1)))
+const displayLod = computed(() => Math.min(viewerState.lod, Math.max(0, perLod.value.length - 1)))
 const current = computed(() => perLod.value[displayLod.value] ?? perLod.value[perLod.value.length - 1])
 const lod0Rms = computed(() => perLod.value[0]?.surfaceRms || 1)
 const singleLod = computed(() => perLod.value.length <= 1)
@@ -31,29 +41,165 @@ const hybridLevel = computed(() =>
   activeAlgId.value === 'hybrid' ? activeMeta.value.levels?.[displayLod.value] : null
 )
 
+const viewModes = [
+  { id: 'render', label: 'Render' },
+  { id: 'diff', label: 'Difference map' },
+  { id: 'lodmap', label: 'LOD map' },
+  { id: 'lab', label: 'Material Lab' },
+]
+const materialModes = [
+  { id: 'basic', label: 'Basic material' },
+  { id: 'glass', label: 'Glass · 8+8 bounces' },
+]
+const showLodControls = computed(() => viewerState.mode !== 'lodmap' && viewerState.mode !== 'lab')
+const labItems = [
+  {
+    id: 'photosphere',
+    label: 'Photosphere default',
+    image: 'media/lab/default_photosphere.webp',
+    note: 'Default photosphere render — limb darkening, granulation, corona, prominences, stars, nebula and dust lanes in one deterministic sky function.',
+    swatch: '#ffd18a',
+  },
+  ...MATERIALS.map((m) => ({
+    id: m.slug,
+    label: m.name,
+    image: `media/lab/materials/${m.slug}.webp`,
+    note: `${m.note} — world-space procedural detail, no UVs or textures.`,
+    swatch: m.swatch,
+  })),
+  {
+    id: 'transmission',
+    label: 'Refraction · 0–8 steps',
+    image: 'media/lab/transmission_demo.webp',
+    note: 'Fresnel, Snell & total internal reflection — bounded interior traversal to the exit surface with oriented normals, Beer–Lambert coloured absorption and a graceful thin-surface fallback.',
+    swatch: '#8fd8ff',
+    wide: true,
+  },
+  {
+    id: 'mixer',
+    label: 'Material mixer',
+    image: 'media/lab/mixer_demo.webp',
+    note: 'Two independent layers, five mask types — blend raw optical parameters and detailed albedo/roughness/bump results by uniform weight or height, slope, curvature and 3D fBm noise masks.',
+    swatch: '#d7a86e',
+    wide: true,
+  },
+]
+const labItem = computed(() => labItems.find((m) => m.id === viewerState.lab) ?? labItems[0])
+const labFacts = [
+  { value: '13', label: 'PBR material presets', detail: 'GGX · Smith · Schlick · clearcoat · anisotropy · subsurface' },
+  { value: '0–8', label: 'refraction interfaces', detail: 'Fresnel, Snell, TIR, Beer–Lambert absorption' },
+  { value: '0–32', label: 'reflection bounces', detail: 'Smooth and transmissive surfaces reflect themselves' },
+  { value: '5', label: 'mixer mask modes', detail: 'Uniform, height, slope, curvature and procedural noise' },
+  { value: '528 B', label: 'GPU settings buffer', detail: 'Binding 14 · layout verified by static_assert' },
+  { value: '0', label: 'asset recompressions', detail: 'Pure render-time state — .sdfc stays untouched' },
+]
+const extraFacts = computed(() => buildExtraFacts(selected.value))
+const caution = computed(() => algorithmCaution(selected.value))
+
+watch(
+  () => viewerState.algorithm,
+  (id) => {
+    const entries = byName.value[id]?.perLod ?? []
+    const maxLod = Math.max(0, entries.length - 1)
+    viewerState.lod = Math.max(0, Math.min(maxLod, viewerState.lod))
+  }
+)
+
 function selectAlg(id, targetLod = null) {
-  activeAlgId.value = id
+  selectViewerAlgorithm(id)
   const entries = byName.value[id]?.perLod ?? []
   const maxLod = Math.max(0, entries.length - 1)
-  const desired = targetLod === null ? lod.value : targetLod
-  lod.value = Math.max(0, Math.min(maxLod, desired))
+  const desired = targetLod === null ? viewerState.lod : targetLod
+  viewerState.lod = Math.max(0, Math.min(maxLod, desired))
 }
 
 function selectLod(index) {
-  lod.value = Math.max(0, Math.min(Math.max(0, perLod.value.length - 1), index))
+  viewerState.lod = Math.max(0, Math.min(Math.max(0, perLod.value.length - 1), index))
 }
 
-function lodCostTitle(p) {
-  if (!p) return ''
-  return `${p.renderEstimated ? 'Estimated' : 'Measured'} ray time ${approxMs(p.renderMs, p.renderEstimated)} at 640×480; measured compression time ${fixed(p.compressSec, 2)} s; estimated ${flops(p.flops)} per frame`
+function variantPath(name, lodIndex, mode, material) {
+  const alg = byName.value[name]
+  const finest = Math.max(0, (alg?.perLod?.length ?? 1) - 1)
+  if (mode === 'lodmap') return `media/algorithms/${name}_lodmap.webp`
+  if (mode === 'diff') {
+    return lodIndex === finest
+      ? `media/algorithms/${name}_diff.webp`
+      : `media/lod/${name}_lod${lodIndex}_diff.webp`
+  }
+  if (material === 'glass') {
+    return lodIndex === finest
+      ? `media/algorithms/${name}_glass.webp`
+      : `media/lod/${name}_lod${lodIndex}_glass.webp`
+  }
+  return `media/lod/${name}_lod${lodIndex}.webp`
 }
 
-function lodShortCost(p) {
-  if (!p) return ''
-  const time = `${p.renderEstimated ? '~' : ''}${Number(p.renderMs).toFixed(1)} ms`
-  const rate = p.flops >= 1e9 ? `${(p.flops / 1e9).toFixed(2)} GFLOP` : `${Math.round(p.flops / 1e6)} MFLOP`
-  return `${time} · ~${rate}`
+function metricForLod(index) {
+  const a = selected.value
+  const p = perLod.value[index]
+  if (!a || !p) return null
+  if (viewerState.mode === 'diff') return p.diff ?? a.imageMetrics?.diff ?? null
+  if (viewerState.mode === 'render' && viewerState.material === 'glass') {
+    return p.glass ?? a.imageMetrics?.glass ?? null
+  }
+  return p
 }
+
+const viewerImageSrc = computed(() =>
+  viewerState.mode === 'lab'
+    ? labItem.value.image
+    : variantPath(activeAlgId.value, displayLod.value, viewerState.mode, viewerState.material)
+)
+
+const selectedImageMetric = computed(() => {
+  const a = selected.value
+  if (!a || viewerState.mode === 'lab') return null
+  if (viewerState.mode === 'lodmap') return a.imageMetrics?.lodmap ?? null
+  return metricForLod(displayLod.value) ?? a.imageMetrics?.render ?? null
+})
+
+const viewerImageTag = computed(() => {
+  if (viewerState.mode === 'lab') return `Material Lab · ${labItem.value.label}`
+  if (viewerState.mode === 'lodmap') return `${activeAlgId.value} · auto-LOD map`
+  if (viewerState.mode === 'diff') return `${activeAlgId.value} · LOD ${displayLod.value} · diff`
+  if (viewerState.material === 'glass') return `${activeAlgId.value} · LOD ${displayLod.value} · glass 8+8`
+  return `${activeAlgId.value} · LOD ${displayLod.value}`
+})
+
+const lodBadge = computed(() => {
+  if (viewerState.mode === 'lab') return 'Render-only · 13 materials + demos'
+  if (viewerState.mode === 'lodmap') return 'Auto-LOD · 1.0 px'
+  return singleLod.value
+    ? `LOD 0 / 0 · single LOD`
+    : `LOD ${displayLod.value} / ${perLod.value.length - 1}`
+})
+
+const viewCaption = computed(() => {
+  if (viewerState.mode === 'lab') return labItem.value.note
+  if (viewerState.mode === 'diff') {
+    return `Reference-grid vs compressed difference map (debug mode 11) at LOD ${displayLod.value}: bright pixels show where the compressed field deviates from the embedded $128^3$ reference grid.`
+  }
+  if (viewerState.mode === 'lodmap') {
+    return 'Automatic screen-space LOD-selection colour map (debug mode 5, 1.0 px target) across the compressed asset. The auto-LOD map is independent of the manual LOD slider used by the Render and Difference map tabs.'
+  }
+  if (viewerState.material === 'glass') {
+    return `GPU ray-marched glass render at LOD ${displayLod.value} (640×480, photosphere sky, effort 2, 8 reflection steps and 8 refraction steps) — rendered without recompressing the asset.`
+  }
+  return `GPU ray-marched basic neutral render at LOD ${displayLod.value} (640×480, photosphere sky, primary rays, effort 1).`
+})
+
+const lodNote = computed(() => {
+  if (viewerState.mode === 'lodmap') {
+    return 'The auto-LOD map shows how the runtime selects geometric LOD per region at the 640×480 benchmark camera and 1.0 px target. Select Render or Difference map to step through manual LOD levels.'
+  }
+  if (singleLod.value) {
+    return 'This representation exports a single LOD (LOD 0); its finest field is evaluated at all distances.'
+  }
+  if (hybridLevel.value) {
+    return `This LOD activates octree residuals at depth ${hybridLevel.value.depth} of the balanced bunny asset.`
+  }
+  return activeMeta.value.detail
+})
 
 function barWidth(entry) {
   const fraction = Math.sqrt(Math.max(entry.surfaceRms, 1e-8) / lod0Rms.value)
@@ -89,226 +235,373 @@ const features = [
   <section id="lod" class="section" aria-labelledby="lod-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow">01 — Hierarchical representation</p>
-        <h2 id="lod-title" class="section-title">LOD is built into the <em>compressed field</em></h2>
+        <p class="eyebrow">01 — Unified viewer &amp; hierarchical representation</p>
+        <h2 id="lod-title" class="section-title">One viewer for <em>every algorithm and LOD</em></h2>
         <p class="section-lede">
-          The asset is not a decimated mesh or a mip chain of voxels. It is an executable
-          hierarchy: an analytical base plus progressive sparse residual models that are selected
-          independently per octree region and evaluated directly during sphere tracing.
+          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the nineteen
+          codecs across every exported LOD and every view mode: basic or glass material renders,
+          reference-grid difference maps and auto-LOD maps. Every metric, fact and caveat from the
+          algorithm inspector now lives in this single viewer panel.
         </p>
       </div>
 
-      <div class="lod-layout">
-        <div class="viewer panel" v-reveal>
-          <div class="viewer-top">
-            <div class="alg-switch" role="group" aria-label="LOD showcase algorithm">
+      <div id="viewer-panel" class="viewer panel" v-reveal>
+        <div class="viewer-top">
+          <div v-if="viewerState.mode !== 'lab'" class="alg-switch" role="group" aria-label="Unified viewer algorithm">
+            <button
+              v-for="a in LOD_ALGORITHMS"
+              :key="a.id"
+              type="button"
+              class="chip"
+              :class="{ 'is-active': activeAlgId === a.id }"
+              :aria-pressed="activeAlgId === a.id ? 'true' : 'false'"
+              :title="a.label"
+              @click="selectAlg(a.id)"
+            >
+              {{ a.short || a.label }}
+            </button>
+          </div>
+          <span class="mono lod-badge">{{ lodBadge }}</span>
+        </div>
+
+        <div class="viewer-body">
+          <div class="viewer-stage">
+            <div class="media-head">
+              <div class="media-tabs" role="tablist" aria-label="Viewer image mode">
+                <button
+                  v-for="v in viewModes"
+                  :key="v.id"
+                  type="button"
+                  role="tab"
+                  class="media-tab mono"
+                  :class="{ active: viewerState.mode === v.id }"
+                  :aria-selected="viewerState.mode === v.id ? 'true' : 'false'"
+                  @click="viewerState.mode = v.id"
+                >
+                  {{ v.label }}
+                </button>
+              </div>
+              <div v-if="viewerState.mode === 'render'" class="material-switch" role="group" aria-label="Render material">
+                <button
+                  v-for="m in materialModes"
+                  :key="m.id"
+                  type="button"
+                  class="material-btn mono"
+                  :class="{ active: viewerState.material === m.id }"
+                  :aria-pressed="viewerState.material === m.id ? 'true' : 'false'"
+                  @click="viewerState.material = m.id"
+                >
+                  {{ m.label }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="viewerState.mode === 'lab'" class="lab-switch" role="group" aria-label="Material Lab item">
               <button
-                v-for="a in LOD_ALGORITHMS"
-                :key="a.id"
+                v-for="item in labItems"
+                :key="item.id"
                 type="button"
                 class="chip"
-                :class="{ 'is-active': activeAlgId === a.id }"
-                :aria-pressed="activeAlgId === a.id ? 'true' : 'false'"
-                :title="a.label"
-                @click="selectAlg(a.id)"
+                :class="{ 'is-active': viewerState.lab === item.id }"
+                :aria-pressed="viewerState.lab === item.id ? 'true' : 'false'"
+                :title="item.note"
+                @click="viewerState.lab = item.id"
               >
-                {{ a.short || a.label }}
+                <i class="lab-dot" :style="{ background: item.swatch }"></i>{{ item.label }}
               </button>
             </div>
-            <span class="mono lod-badge">LOD {{ displayLod }} / {{ perLod.length - 1 }}</span>
-          </div>
 
-          <div class="lod-image-wrap">
-            <img
-              :src="asset(`media/lod/${activeAlgId}_lod${displayLod}.webp`)"
-              :alt="`${activeMeta.label} SDF rendered at LOD ${displayLod}`"
-              width="640"
-              height="480"
-              class="lod-image"
-              loading="lazy"
-              decoding="async"
-            />
-            <span class="mono image-tag">{{ activeAlgId }} · LOD {{ displayLod }}</span>
-            <span v-if="current" class="mono image-cost">{{ approxMs(current.renderMs, current.renderEstimated) }} · compress {{ fixed(current.compressSec ?? activeAlg?.compressSec, 2) }} s · {{ approxFlops(current.flops) }} est.</span>
-          </div>
-
-          <div class="lod-controls">
-            <button
-              class="step-btn mono"
-              type="button"
-              :disabled="displayLod === 0"
-              aria-label="Previous LOD"
-              @click="selectLod(displayLod - 1)"
-            >−</button>
-            <div class="lod-slider-wrap">
-              <input
-                :value="displayLod"
-                class="lod-slider"
-                type="range"
-                min="0"
-                :max="perLod.length - 1"
-                step="1"
-                aria-label="Select LOD level"
-                @input="selectLod(Number($event.target.value))"
+            <div class="lod-image-wrap" :class="{ 'is-wide': viewerState.mode === 'lab' && labItem.wide }">
+              <img
+                :src="asset(viewerImageSrc)"
+                :alt="`${selected.label} ${viewerState.mode === 'render' && viewerState.material === 'glass' ? 'glass 8+8' : viewerState.mode} view at ${viewerState.mode === 'lodmap' ? 'auto LOD' : `LOD ${displayLod}`}`"
+                width="640"
+                height="480"
+                class="lod-image"
+                loading="lazy"
+                decoding="async"
               />
-              <div class="lod-ticks mono">
+              <span class="mono image-tag">{{ viewerImageTag }}</span>
+              <span v-if="selectedImageMetric" class="mono image-cost">
+                {{ approxMs(selectedImageMetric.renderMs, selectedImageMetric.renderEstimated) }} · compress {{ fixed(current?.compressSec ?? selected.compressSec, 2) }} s · {{ approxFlops(selectedImageMetric.flops) }} est.
+              </span>
+            </div>
+            <p class="media-caption">{{ viewCaption }}</p>
+
+            <template v-if="showLodControls">
+              <div class="lod-controls">
+                <button
+                  class="step-btn mono"
+                  type="button"
+                  :disabled="displayLod === 0"
+                  aria-label="Previous LOD"
+                  @click="selectLod(displayLod - 1)"
+                >−</button>
+                <div class="lod-slider-wrap">
+                  <input
+                    :value="displayLod"
+                    class="lod-slider"
+                    type="range"
+                    min="0"
+                    :max="perLod.length - 1"
+                    step="1"
+                    aria-label="Select LOD level"
+                    @input="selectLod(Number($event.target.value))"
+                  />
+                  <div class="lod-ticks mono">
+                    <button
+                      v-for="(p, i) in perLod"
+                      :key="p.lod"
+                      type="button"
+                      :class="{ active: displayLod === i }"
+                      @click="selectLod(i)"
+                    >
+                      L{{ i }}
+                    </button>
+                  </div>
+                </div>
+                <button
+                  class="step-btn mono"
+                  type="button"
+                  :disabled="displayLod === perLod.length - 1"
+                  aria-label="Next LOD"
+                  @click="selectLod(displayLod + 1)"
+                >+</button>
+              </div>
+
+              <div class="lod-bars" aria-label="Surface RMS by LOD">
                 <button
                   v-for="(p, i) in perLod"
                   :key="p.lod"
                   type="button"
+                  class="lod-bar-row"
                   :class="{ active: displayLod === i }"
                   @click="selectLod(i)"
                 >
-                  L{{ i }}
+                  <span class="mono bar-label">L{{ i }}</span>
+                  <span class="bar-track"><span class="bar-fill" :style="{ width: barWidth(p) }"></span></span>
+                  <span class="mono bar-value">{{ fixed(p.surfaceRms, 4) }}</span>
                 </button>
               </div>
-            </div>
-            <button
-              class="step-btn mono"
-              type="button"
-              :disabled="displayLod === perLod.length - 1"
-              aria-label="Next LOD"
-              @click="selectLod(displayLod + 1)"
-            >+</button>
-          </div>
 
-          <div class="lod-thumbs" aria-label="All exported LOD images for the active algorithm">
-            <button
-              v-for="(p, i) in perLod"
-              :key="`thumb-${p.lod}`"
-              type="button"
-              class="lod-thumb"
-              :class="{ active: displayLod === i }"
-              :title="`${activeMeta.label} — LOD ${i}: ${lodCostTitle(p)}`"
-              @click="selectLod(i)"
-            >
-              <img
-                :src="asset(`media/lod/${activeAlgId}_lod${i}.webp`)"
-                :alt="`${activeMeta.label} LOD ${i} thumbnail`"
-                width="160"
-                height="120"
-                loading="lazy"
-                decoding="async"
-              />
-              <span class="mono">L{{ i }}</span>
-              <span class="mono thumb-cost">{{ lodShortCost(p) }}</span>
-              <span class="mono thumb-compress">comp {{ fixed(p.compressSec, 2) }} s</span>
-            </button>
-          </div>
-
-          <div class="lod-bars" aria-label="Surface RMS by LOD">
-            <button
-              v-for="(p, i) in perLod"
-              :key="p.lod"
-              type="button"
-              class="lod-bar-row"
-              :class="{ active: displayLod === i }"
-              @click="selectLod(i)"
-            >
-              <span class="mono bar-label">L{{ i }}</span>
-              <span class="bar-track"><span class="bar-fill" :style="{ width: barWidth(p) }"></span></span>
-              <span class="mono bar-value">{{ fixed(p.surfaceRms, 4) }}</span>
-            </button>
-          </div>
-
-          <div class="metric-row">
-            <div class="mini-metric">
-              <span class="mono mm-label">Surface RMS</span>
-              <strong>{{ fixed(current?.surfaceRms, 4) }}</strong>
-            </div>
-            <div class="mini-metric">
-              <span class="mono mm-label">Surface max</span>
-              <strong>{{ fixed(current?.surfaceMax, 4) }}</strong>
-            </div>
-            <div class="mini-metric">
-              <span class="mono mm-label">Normal mean</span>
-              <strong>{{ deg(current?.normalMeanDeg) }}</strong>
-            </div>
-            <div class="mini-metric">
-              <span class="mono mm-label">Topology IoU</span>
-              <strong>{{ fixed(current?.iou, 4) }}</strong>
-            </div>
-            <div class="mini-metric">
-              <span class="mono mm-label">{{ current?.renderEstimated ? 'Est. render' : 'Render (ray)' }}</span>
-              <strong>{{ approxMs(current?.renderMs, current?.renderEstimated) }}</strong>
-            </div>
-            <div class="mini-metric">
-              <span class="mono mm-label">Est. FLOPs / frame</span>
-              <strong>{{ approxFlops(current?.flops) }}</strong>
-            </div>
-            <div class="mini-metric">
-              <span class="mono mm-label">Compress time</span>
-              <strong>{{ fixed(current?.compressSec ?? activeAlg?.compressSec, 2) }} s</strong>
-            </div>
-            <template v-if="hybridLevel">
-              <div class="mini-metric">
-                <span class="mono mm-label">Octree residuals</span>
-                <strong>{{ hybridLevel.residuals.toLocaleString('en-US') }}</strong>
-              </div>
-              <div class="mini-metric">
-                <span class="mono mm-label">Residual memory</span>
-                <strong>{{ hybridLevel.memoryKB }} KB</strong>
+              <div class="metric-row">
+                <div class="mini-metric">
+                  <span class="mono mm-label">Surface RMS</span>
+                  <strong>{{ fixed(current?.surfaceRms, 4) }}</strong>
+                </div>
+                <div class="mini-metric">
+                  <span class="mono mm-label">Surface max</span>
+                  <strong>{{ fixed(current?.surfaceMax, 4) }}</strong>
+                </div>
+                <div class="mini-metric">
+                  <span class="mono mm-label">Normal mean</span>
+                  <strong>{{ deg(current?.normalMeanDeg) }}</strong>
+                </div>
+                <div class="mini-metric">
+                  <span class="mono mm-label">Topology IoU</span>
+                  <strong>{{ fixed(current?.iou, 4) }}</strong>
+                </div>
+                <div class="mini-metric">
+                  <span class="mono mm-label">{{ selectedImageMetric?.renderEstimated ? 'Est. render' : 'Render (ray)' }}</span>
+                  <strong>{{ approxMs(selectedImageMetric?.renderMs, selectedImageMetric?.renderEstimated) }}</strong>
+                </div>
+                <div class="mini-metric">
+                  <span class="mono mm-label">Est. FLOPs / frame</span>
+                  <strong>{{ approxFlops(selectedImageMetric?.flops) }}</strong>
+                </div>
+                <div class="mini-metric">
+                  <span class="mono mm-label">Compress time</span>
+                  <strong>{{ fixed(current?.compressSec ?? selected.compressSec, 2) }} s</strong>
+                </div>
+                <template v-if="hybridLevel && viewerState.mode === 'render' && viewerState.material === 'basic'">
+                  <div class="mini-metric">
+                    <span class="mono mm-label">Octree residuals</span>
+                    <strong>{{ hybridLevel.residuals.toLocaleString('en-US') }}</strong>
+                  </div>
+                  <div class="mini-metric">
+                    <span class="mono mm-label">Residual memory</span>
+                    <strong>{{ hybridLevel.memoryKB }} KB</strong>
+                  </div>
+                </template>
               </div>
             </template>
+
+            <p v-if="viewerState.mode !== 'lab'" class="viewer-note">
+              <strong>{{ activeMeta.subtitle }}.</strong> {{ lodNote }}
+            </p>
           </div>
 
-          <p class="viewer-note">
-            <strong>{{ activeMeta.subtitle }}.</strong> {{ activeMeta.detail }}
-            <template v-if="hybridLevel">
-              This LOD activates octree residuals at depth {{ hybridLevel.depth }} of the balanced
-              bunny asset.
+          <aside class="viewer-info" :aria-label="viewerState.mode === 'lab' ? 'Material Lab details' : 'Selected algorithm details'">
+            <template v-if="viewerState.mode === 'lab'">
+              <div class="inspector-head">
+                <span class="family-pill mono" style="--fam: #c58cff"><i></i>Material Lab</span>
+                <span class="threshold-pill ok mono"><i class="status-dot"></i>Render-only</span>
+              </div>
+              <h3 class="algo-title">{{ labItem.label }}</h3>
+              <p class="algo-tagline mono">Procedural PBR · Photosphere sky · 640×480 · no asset recompression</p>
+              <p class="algo-desc">{{ labItem.note }}</p>
+              <div class="metrics-grid lab-metrics">
+                <div v-for="f in labFacts" :key="f.label" class="metric">
+                  <span class="mono m-label">{{ f.label }}</span>
+                  <strong>{{ f.value }}</strong>
+                  <small>{{ f.detail }}</small>
+                </div>
+              </div>
+              <div class="note-box">
+                <span class="mono note-icon" aria-hidden="true">i</span>
+                <p><strong>Render-only by design.</strong> Every edit is render-time GPU state in a persistent 528-byte <span class="mono">RenderSettingsGpu</span> buffer at binding 14; the geometry, octree and <span class="mono">.sdfc</span> asset never change. Switch back to Render, Difference map or LOD map for algorithm metrics.</p>
+              </div>
             </template>
-            <template v-if="singleLod">
-              This representation exports a single LOD (LOD 0); its finest field is evaluated at all
-              distances.
+            <template v-else>
+            <div class="inspector-head">
+              <span class="family-pill mono" :style="{ '--fam': FAMILIES[selected.family].color }">
+                <i></i>{{ FAMILIES[selected.family].short }}
+              </span>
+              <span
+                class="threshold-pill mono"
+                :class="selected.thresholdSatisfied ? 'ok' : 'bad'"
+              >
+                <i class="status-dot"></i>
+                {{ selected.thresholdSatisfied ? 'Thresholds satisfied' : 'Thresholds unsatisfied' }}
+              </span>
+            </div>
+
+            <h3 class="algo-title">{{ selected.label }}</h3>
+            <p class="algo-tagline mono">{{ selected.tagline }}</p>
+            <p class="algo-desc">{{ selected.description }}</p>
+
+            <div class="metrics-grid">
+              <div class="metric">
+                <span class="mono m-label">Core payload</span>
+                <strong>{{ kb(selected.coreBytes) }} <small>KB</small></strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">vs 128³ grid</span>
+                <strong>{{ ratio(selected.ratioVsGrid) }}<small>×</small></strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">vs OBJ mesh</span>
+                <strong>{{ ratio(selected.ratioVsMesh) }}<small>×</small></strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Surface RMS</span>
+                <strong>{{ fixed(selected.surfaceRms, 6) }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Surface max</span>
+                <strong>{{ fixed(selected.surfaceMax, 6) }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Normal mean</span>
+                <strong>{{ deg(selected.normalMeanDeg) }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Topology IoU</span>
+                <strong>{{ fixed(selected.iou, 4) }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">LOD levels</span>
+                <strong>{{ selected.lods }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Finest ray</span>
+                <strong>{{ ms(selected.finestRayMs) }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Auto-LOD ray</span>
+                <strong>{{ ms(selected.autoRayMs) }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Glass ray (8+8)</span>
+                <strong>{{ selected.glass ? ms(selected.glass.renderMs) : '—' }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Est. FLOPs / frame</span>
+                <strong>{{ approxFlops(selected.flopsEst) }}</strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">Compress time</span>
+                <strong>{{ fixed(selected.compressSec, 2) }} <small>s</small></strong>
+              </div>
+              <div class="metric">
+                <span class="mono m-label">On-disk file</span>
+                <strong>{{ kb(selected.fileBytes) }} <small>KB</small></strong>
+              </div>
+            </div>
+
+            <dl v-if="extraFacts.length" class="extra-facts">
+              <div v-for="f in extraFacts" :key="f.label" class="extra-fact">
+                <dt class="mono">{{ f.label }}</dt>
+                <dd>{{ f.value }}</dd>
+              </div>
+            </dl>
+
+            <div v-if="caution" class="note-box">
+              <span class="mono note-icon" aria-hidden="true">!</span>
+              <p><strong>Honest note.</strong> {{ caution }}</p>
+            </div>
+
+            <a
+              class="doc-link mono"
+              :href="`${REPO_BLOB}/docs/ALGORITHM_BENCHMARK.md`"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Full benchmark report →
+            </a>
             </template>
-          </p>
-          <p class="viewer-note cost-note">
-            <strong>Per-image cost.</strong> Finest-LOD ray times are measured GPU hardware
-            timestamps at 640×480; earlier manual-LOD times are scaled estimates, and FLOPs are
-            estimated from per-codec shader operation counts (not hardware counters). Compression
-            time is the measured per-asset build time from <span class="mono">sdfc compare</span>
-            and is shared by all images of that algorithm.
-          </p>
+          </aside>
         </div>
 
-        <div class="lod-side">
-          <article
-            v-for="(f, i) in features"
-            :key="f.tag"
-            class="feature-card panel"
-            :class="`tone-${f.tone}`"
-            v-reveal="i * 80"
-          >
-            <span class="tag mono">{{ f.tag }}</span>
-            <h3>{{ f.title }}</h3>
-            <p>{{ f.text }}</p>
-          </article>
+        <p class="viewer-note cost-note">
+          <strong>Per-image cost.</strong> Finest-LOD ray times are measured GPU hardware
+          timestamps at 640×480; per-LOD basic, difference-map and glass times are measured where
+          recorded in <span class="mono">image_metrics.json</span> and otherwise estimated from the
+          modelled workload. Glass 8+8 uses material glass, 8 reflection steps, 8 refraction steps,
+          photosphere sky and effort 2. Compression time is the measured per-asset build time from
+          <span class="mono">sdfc compare</span> and is shared by all images of that algorithm.
+        </p>
+      </div>
 
-          <figure class="side-figure panel" v-reveal="160">
-            <img
-              :src="asset('media/figures/octree_residual.webp')"
-              alt="Diagram of the adaptive octree and progressive shared-vertex residual field"
-              width="1297"
-              height="761"
-              loading="lazy"
-              decoding="async"
-            />
-            <figcaption class="mono">
-              Octree cells + continuous piecewise-trilinear residual lattice
-            </figcaption>
-          </figure>
-        </div>
+      <div class="lod-side">
+        <article
+          v-for="(f, i) in features"
+          :key="f.tag"
+          class="feature-card panel"
+          :class="`tone-${f.tone}`"
+          v-reveal="i * 80"
+        >
+          <span class="tag mono">{{ f.tag }}</span>
+          <h3>{{ f.title }}</h3>
+          <p>{{ f.text }}</p>
+        </article>
+
+        <figure class="side-figure panel" v-reveal="160">
+          <img
+            :src="asset('media/figures/octree_residual.webp')"
+            alt="Diagram of the adaptive octree and progressive shared-vertex residual field"
+            width="1297"
+            height="761"
+            loading="lazy"
+            decoding="async"
+          />
+          <figcaption class="mono">
+            Octree cells + continuous piecewise-trilinear residual lattice
+          </figcaption>
+        </figure>
       </div>
 
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>19 assets · 64 exported LOD images.</strong> Every representation in the benchmark
-          is rendered at every LOD it exports: six single-LOD codecs show LOD 0, while the other
-          thirteen expose 2–6 independently validated levels (for hybrid, surface RMS drops from
-          <span class="mono">0.0287</span> at LOD 0 to <span class="mono">0.0015</span> at LOD 4
-          across 60,631 residuals, with safe LOD 3↔4 transition blending).
+          <strong>19 assets · 64 exported LOD levels · 268 gallery images.</strong> Every
+          representation is rendered at every exported LOD in basic neutral, difference-map and
+          glass 8+8 modes, alongside automatic LOD maps for all nineteen codecs: six single-LOD
+          codecs show LOD 0, while the other thirteen expose 2–6 independently validated levels
+          (for hybrid, surface RMS drops from <span class="mono">0.0287</span> at LOD 0 to
+          <span class="mono">0.0015</span> at LOD 4 across 60,631 residuals, with safe LOD 3↔4
+          transition blending). The older standalone algorithm inspector has been merged into this
+          viewer panel.
         </p>
       </div>
 
@@ -317,18 +610,11 @@ const features = [
 </template>
 
 <style scoped>
-.lod-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
-  gap: 20px;
-  align-items: start;
-}
-
 .viewer {
-  padding: 16px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .viewer-top {
@@ -352,6 +638,111 @@ const features = [
   border-radius: 999px;
   border: 1px solid rgba(69, 240, 208, 0.3);
   background: rgba(69, 240, 208, 0.07);
+}
+
+.viewer-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.viewer-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.media-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.media-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.media-tab {
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--stroke);
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.media-tab:hover { color: var(--text); border-color: var(--stroke-strong); }
+.media-tab.active {
+  color: var(--cyan);
+  border-color: rgba(69, 240, 208, 0.4);
+  background: rgba(69, 240, 208, 0.08);
+}
+
+.material-switch {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: rgba(5, 9, 18, 0.65);
+}
+
+.material-btn {
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.material-btn:hover { color: var(--text); }
+.material-btn.active {
+  color: var(--cyan);
+  border-color: rgba(69, 240, 208, 0.35);
+  background: rgba(69, 240, 208, 0.09);
+}
+
+.lab-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lab-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.lod-image-wrap.is-wide {
+  aspect-ratio: 4 / 1;
+}
+
+.lod-image-wrap.is-wide .lod-image {
+  object-fit: contain;
+  background: #03060d;
+}
+
+.lab-metrics small {
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--muted);
 }
 
 .lod-image-wrap {
@@ -382,10 +773,6 @@ const features = [
   backdrop-filter: blur(6px);
 }
 
-.cost-note {
-  margin-top: -4px;
-}
-
 .image-tag {
   position: absolute;
   left: 12px;
@@ -396,6 +783,12 @@ const features = [
   border: 1px solid rgba(140, 190, 245, 0.22);
   font-size: 10px;
   color: #d6e4f6;
+}
+
+.media-caption {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--faint);
 }
 
 .lod-controls {
@@ -535,6 +928,175 @@ const features = [
   font-variant-numeric: tabular-nums;
 }
 
+.viewer-info {
+  padding: 18px;
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  background: rgba(5, 9, 18, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.inspector-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.family-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fam) 40%, transparent);
+  background: color-mix(in srgb, var(--fam) 10%, transparent);
+  color: var(--fam);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.family-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.threshold-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  border: 1px solid var(--stroke);
+}
+
+.threshold-pill.ok { color: var(--ok); border-color: rgba(101, 245, 156, 0.28); background: rgba(101, 245, 156, 0.06); }
+.threshold-pill.bad { color: var(--bad); border-color: rgba(255, 122, 138, 0.3); background: rgba(255, 122, 138, 0.07); }
+
+.algo-title {
+  font-size: clamp(24px, 2.4vw, 32px);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+.algo-tagline {
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+.algo-desc {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: rgba(5, 9, 18, 0.5);
+}
+
+.m-label {
+  font-size: 8.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.metric strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #e9f4ff;
+}
+
+.metric small {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.extra-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 14px;
+  margin: 6px 0 2px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  background: rgba(6, 10, 20, 0.5);
+}
+
+.extra-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.extra-fact dt {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--faint);
+}
+
+.extra-fact dd {
+  margin: 0;
+  font-size: 12px;
+  color: #cfdcee;
+  line-height: 1.45;
+}
+
+.note-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  margin-top: 1px;
+}
+
+.note-box p {
+  margin: 0;
+}
+
+.doc-link {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--cyan);
+  align-self: flex-start;
+}
+
+.doc-link:hover {
+  text-decoration: underline;
+}
+
+.cost-note {
+  margin-top: -4px;
+}
+
 .viewer-note {
   font-size: 13px;
   line-height: 1.6;
@@ -547,9 +1109,10 @@ const features = [
 }
 
 .lod-side {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+  margin-top: 18px;
 }
 
 .feature-card {
@@ -575,6 +1138,7 @@ const features = [
 .feature-card.tone-amber .tag { color: var(--amber); border-color: rgba(255, 190, 85, 0.3); }
 
 .side-figure {
+  grid-column: 1 / -1;
   overflow: hidden;
   background: #08101d;
 }
@@ -601,18 +1165,6 @@ const features = [
   align-items: flex-start;
 }
 
-.note-icon {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  flex: none;
-  border-radius: 50%;
-  border: 1px solid currentColor;
-  font-size: 11px;
-  margin-top: 1px;
-}
-
 .lod-note p {
   margin: 0;
 }
@@ -622,65 +1174,11 @@ const features = [
   font-size: 0.92em;
 }
 
-.lod-thumbs {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-
-.lod-thumb {
-  position: relative;
-  width: 108px;
-  padding: 0;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--stroke);
-  background: #03060d;
-  cursor: pointer;
-  color: var(--muted);
-}
-
-.lod-thumb img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-}
-
-.lod-thumb span {
-  display: block;
-  padding: 3px 5px 2px;
-  font-size: 9.5px;
-  text-align: center;
-}
-
-.lod-thumb .thumb-cost,
-.lod-thumb .thumb-compress {
-  padding-top: 0;
-  font-size: 7.5px;
-  color: var(--faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lod-thumb .thumb-compress {
-  padding-bottom: 4px;
-  color: rgba(69, 240, 208, 0.72);
-}
-
-.lod-thumb.active {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 1px rgba(69, 240, 208, 0.3);
-  color: var(--cyan);
-}
-
-@media (max-width: 1020px) {
-  .lod-layout {
+@media (max-width: 1100px) {
+  .viewer-body {
     grid-template-columns: 1fr;
   }
   .lod-side {
-    display: grid;
     grid-template-columns: 1fr 1fr;
   }
   .side-figure {
@@ -692,8 +1190,17 @@ const features = [
   .metric-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .extra-facts {
+    grid-template-columns: 1fr;
+  }
   .lod-side {
     grid-template-columns: 1fr;
+  }
+  .viewer {
+    padding: 14px;
   }
 }
 </style>

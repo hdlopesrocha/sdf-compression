@@ -11,13 +11,13 @@ branch.
 ## What's on the site
 
 - **Hero** — interactive viewport switching between hybrid, symbol-dictionary, neural-evolutionary, neural-LOD-mimic, neural-LOD-mimic+normal and Photosphere lab renders, live metric strip from the benchmark JSON, and links to source / report.
-- **LOD hierarchy** — interactive per-LOD viewer for all 19 algorithms (64 manual-LOD renders: every exported level of the thirteen multi-LOD codecs plus LOD 0 for the six single-LOD codecs), with thumbnails, measured per-LOD surface RMS / max / normal / IoU, GPU ray-march render time, compression time and estimated FLOPs on every image, hybrid residual counts and memory, and cards explaining geometric LOD, evaluation LOD and progressive residuals.
-- **Algorithm benchmark** — log–log compression frontier scatter across all 19 codecs, family filters, selected-codec inspector with Render / Difference map / LOD map tabs plus a **Basic material / Glass · 8+8 bounces** switch, codec-specific metadata, honest caveats, an **all-19 compression screenshot gallery** (renders, glass 8+8 renders, difference maps and LOD maps, each labeled with GPU ray-march time, compression time and estimated FLOPs, click to inspect) and a sortable comparison table.
-- **Results & complete report** — all-algorithm comparison table with render time, compression time and estimated FLOPs, 19 algorithm renders with Basic/Glass 8+8 switching and per-image cost labels, all 64 exported LOD screenshots, and direct links to the single 162-page consolidated PDF report and GitHub results index.
+- **Unified viewer & LOD hierarchy** — one interactive viewer panel aggregates everything that used to live in the separate algorithm inspector, gallery grids and Material Lab hero: all 19 algorithm chips, per-LOD slider/bars, Render / Difference map / LOD map / Material Lab mode tabs, a Basic material / Glass · 8+8 bounces switch, measured per-LOD metrics and costs, selected-algorithm facts/caveats, and 13 PBR material presets plus photosphere/refraction/mixer demos as interactive chips. No separate image grids or lists.
+- **Algorithm benchmark** — log–log compression frontier scatter across all 19 codecs, family filters, sortable comparison table and measured storage/accuracy cards; selecting any point, row or filter updates the unified viewer panel directly.
+- **Results & complete report** — consolidated report hero with page/gallery stats and direct links to the single PDF report, GitHub results index and unified viewer (no duplicate results tables or render grids).
 - **Pipeline & tooling** — eight-stage compression pipeline, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
-- **Photosphere & Material Lab** — render-only PBR material library with **13 individual material screenshots** in a click-to-enlarge lightbox (keyboard arrows / Escape), multi-step refraction, multi-bounce reflection, material mixer and procedural photosphere captures.
+- **Photosphere & Material Lab** — text/facts overview of the render-only PBR library, multi-step refraction, multi-bounce reflection, mixer and procedural photosphere; all visuals and presets open in the unified viewer's Material Lab tab.
 - **Runtime & editor** — GPU compute shader roles, screen-space LOD equation, independent per-operation evaluation configs, 48 debug visualisation modes and comparison workflow.
-- **Reports & resources** — a single consolidated report link (all specialist PDF reports merged with complete algorithm and all-LOD picture galleries), Markdown engineering docs, methodology and an honest limitations note.
+- **Reports & resources** — a single consolidated report link (all specialist PDF reports merged with the complete 268-image algorithm/LOD gallery), Markdown engineering docs, methodology and an honest limitations note.
 - **Responsive glass UI** — sticky scroll-spy header, mobile drawer, self-hosted Space Grotesk & JetBrains Mono, dark technical theme, `prefers-reduced-motion` support.
 
 ## Quick start
@@ -47,13 +47,13 @@ python3 scripts/optimize_web_images.py   # Pillow required; writes docs/web/medi
 
 | Source | Destination | Notes |
 |---|---|---|
-| `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | renders, glass 8+8 renders, difference maps and LOD maps for all 19 codecs |
-| `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD renders for all 19 algorithms (64 images: every exported level) |
+| `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | finest basic/glass 8+8 renders, difference maps and auto-LOD maps for all 19 codecs |
+| `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD basic renders (64 levels) and non-finest difference-map/glass 8+8 variants (90 images) |
 | `docs/web/media/lab/*.webp` | `public/media/lab/` | Photosphere & Material Lab captures |
 | `docs/web/media/lab/materials/*.webp` | `public/media/lab/materials/` | 13 individual material screenshots sliced from `materials_montage.png` |
 | `docs/web/media/figures/*.webp` | `public/media/figures/` | architecture, editor, octree and progression figures |
 | `assets/algorithms/comparison.json` | `src/data/benchmark.generated.json` | full measured metrics imported at build time |
-| `assets/algorithms/image_metrics.json` | merged into `src/data/benchmark.generated.json` | per-image render time, compression time and estimated FLOPs derived by `scripts/generate_image_metrics.py` |
+| `assets/algorithms/image_metrics.json` + `lod_variant_metrics.json` | merged into `src/data/benchmark.generated.json` | per-image and per-LOD render time, compression time and estimated FLOPs derived by `scripts/generate_image_metrics.py` |
 
 Both generated destinations are git-ignored; the build works from a fresh checkout because
 `docs/web/media/` and `assets/algorithms/comparison.json` are committed.

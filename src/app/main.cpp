@@ -663,6 +663,23 @@ int cmdRender(const Args& a) {
     GpuRuntime rt;
     rt.init(ctx);
     if (!rt.loadAsset(asset)) { LOGE("runtime load failed"); return 1; }
+    if (a.has("reference-asset")) {
+        if (asset.hasReferenceGrid) {
+            LOGW("render: --reference-asset ignored because the asset embeds a reference grid");
+        } else {
+            CompressedAsset refAsset;
+            std::string refErr, refInfo;
+            if (!loadAsset(a.get("reference-asset"), refAsset, &refErr, &refInfo)) {
+                LOGE("render: reference asset failed: %s", refErr.c_str()); return 1;
+            }
+            std::vector<float> refGrid;
+            int refDim = 0;
+            if (!extractGridFromAsset(refAsset, refGrid, refDim)) {
+                LOGE("render: cannot extract FP32 reference grid from %s", a.get("reference-asset").c_str()); return 1;
+            }
+            rt.setReferenceGrid(refGrid, refDim, refAsset.alg.gridMin, refAsset.alg.gridMax);
+        }
+    }
     int W = a.geti("width", 640), H = a.geti("height", 480);
     CameraState cam = parseCamera(a);
     int settle = a.geti("settle", 1);
@@ -2257,6 +2274,7 @@ void printUsage() {
     printf("              [--reflection-quality 0..2] [--transmission-quality 0..2] [--detail-quality 0..2]\n");
     printf("              [--refraction-steps 0..8] [--reflection-steps 0..32] [--max-secondary-steps N]\n");
     printf("              [--no-material-detail] [--no-transmission] [--no-reflection]\n");
+    printf("              [--reference-asset none.sdfc] [--profile-batches N --profile-frames F]\n");
     printf("  sdfc info <asset.sdfc>\n");
     printf("  sdfc validate <asset.sdfc> [--topology] [--mesh file.obj]\n");
     printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L]\n");
