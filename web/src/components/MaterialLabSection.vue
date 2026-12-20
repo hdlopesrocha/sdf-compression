@@ -25,7 +25,7 @@ const notes = [
   {
     tag: 'Refraction · 0–8 steps',
     title: 'Fresnel, Snell & total internal reflection',
-    text: 'Bounded interior traversal to the exit surface with oriented normals, Beer–Lambert coloured absorption and a graceful thin-surface fallback.',
+    text: 'True clear glass: Fresnel reflection, Snell refraction and bounded interior traversal to the exit surface with oriented normals, TIR and Beer–Lambert absorption. The basic neutral material stays strictly opaque with no sky show-through.',
   },
   {
     tag: 'Material mixer',

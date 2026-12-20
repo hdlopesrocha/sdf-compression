@@ -302,7 +302,7 @@ vec3 evaluateEnvironmentSpecular(vec3 p, vec3 nGeom, vec3 nShade, vec3 vDir, con
                     (primaryEffort >= 2.5 || sp.metallic > 0.55 || sp.transmission > 0.08 || rough < 0.26);
     vec3 envCol;
     if (traceRay) {
-        envCol = traceReflectionPath(p + nGeom * 0.006, R, v, stats, reflSteps);
+        envCol = traceReflectionPath(p + nGeom * 0.03, R, v, stats, reflSteps);
     } else {
         vec3 blurDir = normalize(mix(R, nShade, clamp(rough * 0.92, 0.0, 0.86)));
         envCol = evaluateSky(blurDir);
@@ -429,7 +429,7 @@ vec3 computeTransmission(vec3 entryP, vec3 entryN, vec3 rd, const SurfaceParams 
         if (inside) {
             if (remMarch <= 0) {
                 stats.transmissionFallbacks++;
-                accum += through * evaluateSky(curDir, sky) * 0.92;
+                accum += through * exp(-curAbs * 0.30) * evaluateSky(curDir, sky);
                 finished = true;
                 break;
             }
@@ -438,14 +438,14 @@ vec3 computeTransmission(vec3 entryP, vec3 entryN, vec3 rd, const SurfaceParams 
             remMarch = max(remMarch - ih.steps, 0);
             if (!ih.hit) {
                 stats.transmissionFallbacks++;
-                accum += through * evaluateSky(curDir, sky) * 0.92;
+                accum += through * exp(-curAbs * 0.30) * evaluateSky(curDir, sky);
                 finished = true;
                 break;
             }
             through *= exp(-curAbs * min(ih.distance, 8.0));
             if (refrUsed >= maxRefr) {
                 stats.transmissionFallbacks++;
-                accum += through * evaluateSky(curDir, sky) * 0.92;
+                accum += through * exp(-curAbs * 0.30) * evaluateSky(curDir, sky);
                 finished = true;
                 break;
             }
@@ -458,6 +458,7 @@ vec3 computeTransmission(vec3 entryP, vec3 entryN, vec3 rd, const SurfaceParams 
             if (k < 0.0) {
                 // Total internal reflection: stay inside and continue bounded traversal.
                 stats.transmissionBounces++;
+                refrUsed--;
                 curDir = normalize(reflect(curDir, nExit));
                 curPos = ih.position - nExit * (eps * 1.5) + curDir * (eps * 2.0);
                 continue;
@@ -551,7 +552,7 @@ vec3 computeTransmission(vec3 entryP, vec3 entryN, vec3 rd, const SurfaceParams 
     if (!finished) {
         if (inside) {
             stats.transmissionFallbacks++;
-            accum += through * evaluateSky(curDir, sky) * 0.92;
+            accum += through * exp(-curAbs * 0.30) * evaluateSky(curDir, sky);
         } else {
             accum += through * evaluateSky(curDir, sky);
         }
@@ -576,7 +577,7 @@ vec3 shadePrimaryMaterialLab(vec3 ro, vec3 rd, MarchResult hit, vec3 nGeom, Expr
     float NdotL = max(dot(sp.normal, l), 0.0);
     if (gRS.info2.x != 0 && gP.evalB[0].w >= 1.5 && strength > 0.001 && NdotL > 0.001) {
         int maxSec = clamp(int(gRS.quality.w), 4, 256);
-        MarchResult sr = marchRay(p + nGeom * 0.005, l, v, 4, true, 2.5, false, maxSec);
+        MarchResult sr = marchRay(p + nGeom * 0.035, l, v, 4, true, 2.5, false, maxSec);
         stats.shadowRays++;
         stats.shadowSteps += sr.steps;
         if (sr.hit) shadowFactor = 1.0 - 0.90 * strength;

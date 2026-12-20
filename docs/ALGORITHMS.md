@@ -88,7 +88,7 @@ Honest notes:
   vs 435.1 KB runtime words). Synthetic tests cover sphere, box, rounded box, capsule, cylinder,
   torus, thin slab, high-curvature, disconnected, repeated, symmetric and irregular smooth geometry.
 - `neural_lod_mimic` is a distinct per-octree-LOD neural distillation codec (FLDD evaluator type 14, alias `lod_mimic`/`neural_mimic`/`nlm`). On the bunny it has 2,049 nodes (1,793 leaves, 256 subdivided), 4 shared root primitives, 2,044 instructions, 6 LODs at depth cutoffs 0/1/2/4/5/6, core 345.1 KB (23.74× vs grid, 6.82× vs OBJ; 168.0 KB FLDD + 176.1 KB octree/bounds), surface RMS 0.001700, max 0.007521, normal 11.40°, IoU 0.9983, thin recall 0.969, components 2/2, measured thresholds satisfied. Per-LOD validation: surface RMS 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001700. Its per-LOD neural students (6 × 16-feature two-layer tanh MLPs, width 32, 60 epochs) achieve 0.02341 average validation surface RMS; the rabbit artifact warm-starts the hierarchy from the EHSC balanced prior while retraining students and revalidating each LOD. The committed asset's validation and per-LOD metrics come from the deterministic standalone CPU/dense-surface evaluator; fresh GPU imagery and hardware-timestamp timings were measured with the full raymarch pipeline on RADV using the extended type-14 convergence budget (1024 primary / up to 256 secondary iterations): 644.73 ms finest, 433.91 ms auto-LOD 480×360, 644.52 ms auto-LOD 640×480, avg selected LOD 3.55. Certified bounds are not available (empirical/local bounds: near 0.02912, far 0.06954), and LOD transition blending is marked unsafe/untested (discrete switching). Full GPU validation can be regenerated on a working Vulkan host via `sdfc compare`.
-- `neural_lod_mimic_normal` is the normal-aware neural mode (19th codec, FLDD evaluator type 14, aliases `neural_lod_normal`/`lod_mimic_normal`/`nlm_normal`). Each per-LOD student has four outputs (SDF + unit surface normal) trained with weighted SDF MSE plus normal-vector MSE (200 epochs, normal weight 1.0), and after warm-starting from the Neural LOD Mimic hierarchy, 850 leaf quadratic residuals are refit with value+normal-gradient least squares against 60,000 exact surface samples and 30,000 near-surface probes (gradient weight 0.15, ridge 0.005; 66 leaves rejected by guard, 363 skipped). The committed artifact keeps the identical 345.1 KB core / 2,049 nodes / 4 primitives / 6 LODs and improves surface RMS 0.001700→0.001477, max 0.007521→0.006808, normal mean 11.40°→9.63° (LOD4 8.98°), grad deviation 0.095→0.081, IoU 0.9983→1.0000, thin recall 0.969→0.990; training takes 37.80 s CPU and fresh basic ray time is 655.23 ms finest / 444.90 ms auto-LOD. Glass 8+8 render time is 2412.52 ms. The all-algorithm glass experiment renders all 19 variants with material glass, 8 reflection steps and 8 refraction steps (full table in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report).
+- `neural_lod_mimic_normal` is the normal-aware neural mode (19th codec, FLDD evaluator type 14, aliases `neural_lod_normal`/`lod_mimic_normal`/`nlm_normal`). Each per-LOD student has four outputs (SDF + unit surface normal) trained with weighted SDF MSE plus normal-vector MSE (200 epochs, normal weight 1.0), and after warm-starting from the Neural LOD Mimic hierarchy, 850 leaf quadratic residuals are refit with value+normal-gradient least squares against 60,000 exact surface samples and 30,000 near-surface probes (gradient weight 0.15, ridge 0.005; 66 leaves rejected by guard, 363 skipped). The committed artifact keeps the identical 345.1 KB core / 2,049 nodes / 4 primitives / 6 LODs and improves surface RMS 0.001700→0.001477, max 0.007521→0.006808, normal mean 11.40°→9.63° (LOD4 8.98°), grad deviation 0.095→0.081, IoU 0.9983→1.0000, thin recall 0.969→0.990; training takes 37.80 s CPU and fresh basic ray time is 655.23 ms finest / 444.90 ms auto-LOD. Glass 8+8 render time is 2064.60 ms. The all-algorithm glass experiment renders all 19 variants with material glass, 8 reflection steps and 8 refraction steps (full table in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report).
 - `narrowband` stores a 32³ FP16 far-field proxy (64 KB extra) evaluated conservatively (0.95 scale)
   when a brick is absent. Volume SDF RMS is now 0.0201 (max 0.1323; previously 0.1906 / 0.6638
   with constant ±0.10), average ray steps dropped from 6.22 to 3.94, and far-field queries track the
@@ -514,7 +514,7 @@ profiling at 640×480: per-LOD 47.73, 85.54, 213.00, 567.72, 641.80 and 644.64 m
 ~1.27 GFLOP finest-LOD frame. Validation provenance: the committed asset's metrics were computed
 by the deterministic standalone CPU/dense-surface evaluator and exported with `import-neural`;
 fresh GPU imagery and timings were measured with the full raymarch pipeline on the RADV device.
-Glass 8+8 ray time is 2452.30 ms. A working Vulkan host can regenerate the full GPU validation
+Glass 8+8 ray time is 2049.63 ms. A working Vulkan host can regenerate the full GPU validation
 table with `sdfc compare --algorithms all`.
 
 ## Normal-aware Neural LOD Mimic (neural_lod_mimic_normal)
@@ -537,7 +537,7 @@ max 0.006808, mean 0.001085, normal mean 9.63°, grad deviation 0.081, IoU 1.000
 0.025758 → 0.025210 → 0.012021 → 0.002140 → 0.001496 → 0.001477; normal mean:
 33.71° → 32.92° → 29.27° → 15.02° → 8.98° → 9.63°. Fresh basic per-LOD ray times:
 47.62, 85.19, 212.46, 577.55, 654.48 and 655.94 ms; auto-LOD 444.90 ms at 480×360 and 656.20 ms at
-640×480; glass 8+8 2412.52 ms. Validation uses the same standalone deterministic evaluator as the
+640×480; glass 8+8 2064.60 ms. Validation uses the same standalone deterministic evaluator as the
 base Neural LOD Mimic asset; GPU runtime images and timings use the full raymarch pipeline on RADV.
 
 ## Glass 8+8 material rendering experiment
@@ -546,9 +546,9 @@ base Neural LOD Mimic asset; GPU runtime images and timings use the full raymarc
 finest LOD with `--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`,
 photosphere sky, 640×480, and records measured GPU-timestamp timings and reflection/transmission
 work in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`), plus
-`docs/report/figures/algorithms/<name>_glass.png`. Glass ray time ranges from 10.73 ms
-(Deflate16) to 2452.30 ms (Neural LOD mimic); Hybrid is 84.76 ms, Neural LOD mimic + normal is
-2412.52 ms and Neural evolutionary is 1926.21 ms. FLDD type-14 neural codecs use extended sphere-tracing budgets (>=1024 primary, up to 256 secondary steps) so conservative Lipschitz/error bounds converge to complete surfaces. The web showcase aggregates every interactive view in one unified viewer panel —
+`docs/report/figures/algorithms/<name>_glass.png`. Glass ray time ranges from 18.02 ms
+(deflate16) to 2064.60 ms (neural_lod_mimic_normal); Hybrid is 98.09 ms, Neural LOD mimic is
+2049.63 ms and Neural evolutionary is 1636.48 ms. FLDD type-14 neural codecs use extended sphere-tracing budgets (>=1024 primary, up to 256 secondary steps) so conservative Lipschitz/error bounds converge to complete surfaces. The web showcase aggregates every interactive view in one unified viewer panel —
 Render, Difference map, LOD map and Material Lab modes with a Basic material / Glass · 8+8
 bounces switch, LOD controls and no separate image grids. Full per-codec
 numbers are in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report.

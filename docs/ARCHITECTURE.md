@@ -467,7 +467,10 @@ for measured A/B speed-ups.
   materials; effort 3 traces reflections for all materials. Transmission/refraction follows its
   quality and step settings independently of the reflection effort gate. Reflection and refraction
   are iterative bounded loops: 0–32 reflection bounces via `--reflection-steps` and 0–8 refraction
-  interfaces via `--refraction-steps`, sharing the `maxSecondarySteps` field-step cap.
+  interfaces via `--refraction-steps`; TIR stays inside the medium within the fixed loop and
+  `maxSecondarySteps` (default 96) field-step cap. Neutral/basic is strictly opaque (transmission 0,
+  no artificial background blend); glass uses transmission 1.0 with smooth normal estimation and
+  normal-biased secondary-ray origins.
   Collision/physics queries use `field_query.comp` through the same parameter buffer and never bind
   render settings.
 * Outputs: packed RGBA8 image SSBO, 32-bit picking buffer (node id + selected LOD), 64-byte runtime
@@ -509,7 +512,7 @@ thin-surface preview; quality 2 uses the configured refraction step count (0 dis
 step, 2–8 interfaces), performing bounded interior marching with
 the refraction evaluation config and `maxSecondarySteps` cap, oriented exit refraction/TIR,
 Beer–Lambert absorption, optional outside re-entry through additional transmissive surfaces and
-thin-fallback on failed exits. Reflection quality 2 uses the configured 0–32 bounce count for an
+an absorbed environment approximation on failed exits (incrementing the fallback counter). Reflection quality 2 uses the configured 0–32 bounce count for an
 iterative reflection path that evaluates secondary material surfaces, adds local shading and thin
 transmission for transmissive hits, and keeps reflecting until the budget or throughput cutoff;
 step 0 keeps the environment-only approximation. Rough or opaque materials use procedural sky

@@ -403,7 +403,7 @@ The standalone discovery suite now contains \textbf{46 tests} (9 legacy, 11 EHSC
 \toprule
 \# & Criterion & Evidence / status \\
 \midrule
-1 & Existing workflows work & Legacy trainer tests 9/9, EHSC 11/11, C++ suite 217/217, existing rabbit artifact validates. \\
+1 & Existing workflows work & Legacy trainer tests 9/9, EHSC 11/11, C++ suite 218/218, existing rabbit artifact validates. \\
 2 & NEVS/FLDD compatibility & Binary layout unchanged; committed rabbit model loads/validates; advanced tiny models import via \texttt{sdfc inspect-neural} (132/132) and compress/render manually. \\
 3 & NSGA-II reference baseline & Default strategy remains NSGA-II; benchmark row and deterministic tests. \\
 4 & Continuous optimizers on real trees & \texttt{TreeParameterCodec} preserves structure; unit test fits a translated sphere and verifies all optimizers. \\
@@ -417,7 +417,7 @@ The standalone discovery suite now contains \textbf{46 tests} (9 legacy, 11 EHSC
 12 & Quantized serialized validation & Quantized evaluation + exact compiled FLDD/NEVS size tests; C++ runtime validates exported quantization. \\
 13 & Checkpoint continuation & v2 fields and deterministic continue-vs-resume test; incompatible config rejected. \\
 14 & Automated tests for new algorithms & 23 advanced tests in \texttt{test\_advanced.py}, including solid-volume weight/sign metrics, neural sign fidelity, refinement regression and monotonic multi-generation learning. \\
-15 & Existing tests pass & 46/46 trainer tests and 217/217 C++/GPU checks (current full run; including normal-aware Neural LOD Mimic and glass rendering checks). \\
+15 & Existing tests pass & 46/46 trainer tests and 218/218 C++/GPU checks (current full run; including normal-aware Neural LOD Mimic and glass rendering checks). \\
 16 & Comparative benchmarks & \texttt{docs/neural\_evolution\_advanced\_benchmark.md/.json}, 132 runs, medians/std. \\
 17 & No unsupported claims & Mixed small-budget results and limitations reported explicitly; GPU timing not conflated with structural cost. \\
 18 & Runtime remains neural-free & Exported artifacts are analytical FLDD type-14; runtime import/render succeeds without Python/neural inference. \\

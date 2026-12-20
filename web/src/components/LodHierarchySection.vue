@@ -71,7 +71,7 @@ const labItems = [
     id: 'transmission',
     label: 'Refraction · 0–8 steps',
     image: 'media/lab/transmission_demo.webp',
-    note: 'Fresnel, Snell & total internal reflection — bounded interior traversal to the exit surface with oriented normals, Beer–Lambert coloured absorption and a graceful thin-surface fallback.',
+    note: 'True dielectric glass — Fresnel reflection, Snell refraction, bounded interior traversal to the exit surface with oriented normals, TIR and Beer–Lambert coloured absorption. Basic/neutral is strictly opaque (transmission 0, no sky show-through).',
     swatch: '#8fd8ff',
     wide: true,
   },
@@ -183,9 +183,9 @@ const viewCaption = computed(() => {
     return 'Automatic screen-space LOD-selection colour map (debug mode 5, 1.0 px target) across the compressed asset. The auto-LOD map is independent of the manual LOD slider used by the Render and Difference map tabs.'
   }
   if (viewerState.material === 'glass') {
-    return `GPU ray-marched glass render at LOD ${displayLod.value} (640×480, photosphere sky, effort 2, 8 reflection steps and 8 refraction steps) — rendered without recompressing the asset.`
+    return `GPU ray-marched dielectric glass render at LOD ${displayLod.value} (640×480, photosphere sky, effort 2, 8 reflection steps and 8 refraction steps): smooth entry/exit refraction, Fresnel reflection and Beer–Lambert tint — rendered without recompressing the asset.`
   }
-  return `GPU ray-marched basic neutral render at LOD ${displayLod.value} (640×480, photosphere sky, primary rays, effort 1).`
+  return `GPU ray-marched opaque neutral render at LOD ${displayLod.value} (640×480, photosphere sky, primary rays, effort 1); transmission is 0 and no sky is blended into the surface.`
 })
 
 const lodNote = computed(() => {

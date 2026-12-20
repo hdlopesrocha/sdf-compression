@@ -351,7 +351,7 @@ export const DEBUG_MODES = [
 
 export const MATERIALS = [
   { name: 'Neutral', slug: 'neutral', swatch: '#b8b0a4', note: 'Warm grey reference surface' },
-  { name: 'Glass', slug: 'glass', swatch: '#eaf7fa', note: 'Pale cyan, clearcoat, transmission 0.94' },
+  { name: 'Glass', slug: 'glass', swatch: '#eaf7fa', note: 'Clear dielectric, IOR 1.50, transmission 1.0' },
   { name: 'Water', slug: 'water', swatch: '#a8d6eb', note: 'Analytic ripples, IOR 1.333, absorption' },
   { name: 'Stone', slug: 'stone', swatch: '#756e63', note: 'Mineral layers, pores, fracture veins' },
   { name: 'Earth / Soil', slug: 'earth', swatch: '#4d3320', note: 'Clumpy layers, grains, cavities' },
@@ -521,7 +521,7 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · consolidated technical, design & benchmark report · 173 pages',
+    kind: 'PDF · consolidated technical, design & benchmark report · 174 pages',
     desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 19 codecs in basic, difference-map and glass views (268 individual gallery images), plus the Neural LOD Mimic and normal-aware Neural LOD Mimic sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
@@ -536,7 +536,7 @@ export const DOC_LINKS = [
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Testing (217 C++/GPU + 46 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Testing (218 C++/GPU + 46 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },

@@ -24,12 +24,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/none_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (11.27~ms measured, 1.23~s compress, $\sim$493~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (23.63~ms measured, 1.23~s compress, $\sim$506~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/none_lodmap.png}
-\caption{Auto-LOD selection map (1.30~ms measured, 1.23~s compress, $\sim$128~MFLOP est.)}
+\caption{Auto-LOD selection map (1.86~ms measured, 1.23~s compress, $\sim$128~MFLOP est.)}
 \end{subfigure}
 \caption{None --- dense $128^3$ FP32 grid. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_none_results}
@@ -50,7 +50,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/none_glass.png}
-\caption{LOD 0 · glass 8+8 (11.27~ms measured, 1.23~s compress, $\sim$493~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (23.63~ms measured, 1.23~s compress, $\sim$506~MFLOP est.)}
 \end{subfigure}
 \caption{None --- manual per-LOD renders for all 1 exported level: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_none_lods}
@@ -72,12 +72,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/uniform16_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (10.79~ms measured, 1.13~s compress, $\sim$493~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (18.28~ms measured, 1.13~s compress, $\sim$506~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/uniform16_lodmap.png}
-\caption{Auto-LOD selection map (1.70~ms measured, 1.13~s compress, $\sim$128~MFLOP est.)}
+\caption{Auto-LOD selection map (1.88~ms measured, 1.13~s compress, $\sim$128~MFLOP est.)}
 \end{subfigure}
 \caption{Uniform16 --- dense $128^3$ FP16 grid. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_uniform16_results}
@@ -98,7 +98,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/uniform16_glass.png}
-\caption{LOD 0 · glass 8+8 (10.79~ms measured, 1.13~s compress, $\sim$493~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (18.28~ms measured, 1.13~s compress, $\sim$506~MFLOP est.)}
 \end{subfigure}
 \caption{Uniform16 --- manual per-LOD renders for all 1 exported level: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_uniform16_lods}
@@ -120,12 +120,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/deflate16_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (10.73~ms measured, 1.31~s compress, $\sim$493~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (18.02~ms measured, 1.31~s compress, $\sim$506~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/deflate16_lodmap.png}
-\caption{Auto-LOD selection map (1.51~ms measured, 1.31~s compress, $\sim$128~MFLOP est.)}
+\caption{Auto-LOD selection map (1.76~ms measured, 1.31~s compress, $\sim$128~MFLOP est.)}
 \end{subfigure}
 \caption{Deflate16 --- zlib/DEFLATE-compressed FP16 grid. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_deflate16_results}
@@ -146,7 +146,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/deflate16_glass.png}
-\caption{LOD 0 · glass 8+8 (10.73~ms measured, 1.31~s compress, $\sim$493~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (18.02~ms measured, 1.31~s compress, $\sim$506~MFLOP est.)}
 \end{subfigure}
 \caption{Deflate16 --- manual per-LOD renders for all 1 exported level: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_deflate16_lods}
@@ -168,12 +168,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/narrowband_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (11.72~ms measured, 1.17~s compress, $\sim$712~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (24.79~ms measured, 1.17~s compress, $\sim$730~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/narrowband_lodmap.png}
-\caption{Auto-LOD selection map (2.04~ms measured, 1.17~s compress, $\sim$189~MFLOP est.)}
+\caption{Auto-LOD selection map (2.25~ms measured, 1.17~s compress, $\sim$189~MFLOP est.)}
 \end{subfigure}
 \caption{Narrow-band --- sparse FP16 bricks plus $32^3$ far-field proxy. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_narrowband_results}
@@ -194,7 +194,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/narrowband_glass.png}
-\caption{LOD 0 · glass 8+8 (11.72~ms measured, 1.17~s compress, $\sim$712~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (24.79~ms measured, 1.17~s compress, $\sim$730~MFLOP est.)}
 \end{subfigure}
 \caption{Narrow-band --- manual per-LOD renders for all 1 exported level: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_narrowband_lods}
@@ -216,12 +216,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/wavelet_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (96.21~ms measured, 1.33~s compress, $\sim$3.80~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (130.64~ms measured, 1.33~s compress, $\sim$3.89~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/wavelet_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$45.80~ms est., 1.33~s compress, $\sim$984~MFLOP est.)}
+\caption{Auto-LOD selection map (26.41~ms measured, 1.33~s compress, $\sim$984~MFLOP est.)}
 \end{subfigure}
 \caption{Wavelet --- sparse Haar/WHT wavelet hierarchy. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_wavelet_results}
@@ -237,12 +237,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod0_diff.png}
-\caption{LOD 0 · difference map (5.40~ms measured, 1.33~s compress, $\sim$470~MFLOP est.)}
+\caption{LOD 0 · difference map (12.75~ms measured, 1.33~s compress, $\sim$470~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (53.81~ms measured, 1.33~s compress, $\sim$2.88~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (89.75~ms measured, 1.33~s compress, $\sim$3.19~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -253,12 +253,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod1_diff.png}
-\caption{LOD 1 · difference map (8.13~ms measured, 1.33~s compress, $\sim$599~MFLOP est.)}
+\caption{LOD 1 · difference map (14.03~ms measured, 1.33~s compress, $\sim$599~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (96.91~ms measured, 1.33~s compress, $\sim$3.25~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (127.41~ms measured, 1.33~s compress, $\sim$3.18~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -269,12 +269,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod2_diff.png}
-\caption{LOD 2 · difference map (13.22~ms measured, 1.33~s compress, $\sim$727~MFLOP est.)}
+\caption{LOD 2 · difference map (20.71~ms measured, 1.33~s compress, $\sim$727~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (145.74~ms measured, 1.33~s compress, $\sim$3.84~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (172.06~ms measured, 1.33~s compress, $\sim$3.39~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -285,12 +285,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod3_diff.png}
-\caption{LOD 3 · difference map (17.71~ms measured, 1.33~s compress, $\sim$855~MFLOP est.)}
+\caption{LOD 3 · difference map (23.33~ms measured, 1.33~s compress, $\sim$855~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (158.26~ms measured, 1.33~s compress, $\sim$3.92~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (171.51~ms measured, 1.33~s compress, $\sim$3.61~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -306,7 +306,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/wavelet_glass.png}
-\caption{LOD 4 · glass 8+8 (96.21~ms measured, 1.33~s compress, $\sim$3.80~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (130.64~ms measured, 1.33~s compress, $\sim$3.89~GFLOP est.)}
 \end{subfigure}
 \caption{Wavelet --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_wavelet_lods}
@@ -328,12 +328,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/recursive_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (419.33~ms measured, 5.67~s compress, $\sim$1.82~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (391.27~ms measured, 5.67~s compress, $\sim$1.87~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/recursive_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$109.30~ms est., 5.67~s compress, $\sim$566~MFLOP est.)}
+\caption{Auto-LOD selection map (63.23~ms measured, 5.67~s compress, $\sim$566~MFLOP est.)}
 \end{subfigure}
 \caption{Recursive --- parent-predicted recursive octree hierarchy. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_recursive_results}
@@ -349,12 +349,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod0_diff.png}
-\caption{LOD 0 · difference map (9.43~ms measured, 5.67~s compress, $\sim$407~MFLOP est.)}
+\caption{LOD 0 · difference map (13.09~ms measured, 5.67~s compress, $\sim$407~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (36.62~ms measured, 5.67~s compress, $\sim$1.98~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (62.09~ms measured, 5.67~s compress, $\sim$2.08~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -365,12 +365,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod1_diff.png}
-\caption{LOD 1 · difference map (22.52~ms measured, 5.67~s compress, $\sim$468~MFLOP est.)}
+\caption{LOD 1 · difference map (28.04~ms measured, 5.67~s compress, $\sim$468~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (116.47~ms measured, 5.67~s compress, $\sim$1.80~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (146.95~ms measured, 5.67~s compress, $\sim$2.01~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -381,12 +381,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod2_diff.png}
-\caption{LOD 2 · difference map (32.07~ms measured, 5.67~s compress, $\sim$498~MFLOP est.)}
+\caption{LOD 2 · difference map (32.19~ms measured, 5.67~s compress, $\sim$498~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (181.08~ms measured, 5.67~s compress, $\sim$1.76~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (199.42~ms measured, 5.67~s compress, $\sim$1.87~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -397,12 +397,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod3_diff.png}
-\caption{LOD 3 · difference map (57.09~ms measured, 5.67~s compress, $\sim$559~MFLOP est.)}
+\caption{LOD 3 · difference map (59.41~ms measured, 5.67~s compress, $\sim$559~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (387.87~ms measured, 5.67~s compress, $\sim$1.81~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (369.93~ms measured, 5.67~s compress, $\sim$1.88~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -418,7 +418,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/recursive_glass.png}
-\caption{LOD 4 · glass 8+8 (419.33~ms measured, 5.67~s compress, $\sim$1.82~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (391.27~ms measured, 5.67~s compress, $\sim$1.87~GFLOP est.)}
 \end{subfigure}
 \caption{Recursive --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_recursive_lods}
@@ -440,12 +440,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/self_optimizing_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (542.00~ms measured, 12.73~s compress, $\sim$2.37~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (595.82~ms measured, 12.73~s compress, $\sim$2.58~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/self_optimizing_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$238.74~ms est., 12.73~s compress, $\sim$912~MFLOP est.)}
+\caption{Auto-LOD selection map (134.56~ms measured, 12.73~s compress, $\sim$912~MFLOP est.)}
 \end{subfigure}
 \caption{Self-optimizing --- globally optimized local model-discovery octree. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_self_optimizing_results}
@@ -461,12 +461,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod0_diff.png}
-\caption{LOD 0 · difference map (19.32~ms measured, 12.73~s compress, $\sim$391~MFLOP est.)}
+\caption{LOD 0 · difference map (23.88~ms measured, 12.73~s compress, $\sim$391~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (51.67~ms measured, 12.73~s compress, $\sim$2.49~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (78.13~ms measured, 12.73~s compress, $\sim$2.64~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -477,12 +477,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod1_diff.png}
-\caption{LOD 1 · difference map (58.00~ms measured, 12.73~s compress, $\sim$589~MFLOP est.)}
+\caption{LOD 1 · difference map (67.94~ms measured, 12.73~s compress, $\sim$589~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (163.39~ms measured, 12.73~s compress, $\sim$2.22~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (249.70~ms measured, 12.73~s compress, $\sim$2.84~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -493,12 +493,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod2_diff.png}
-\caption{LOD 2 · difference map (85.87~ms measured, 12.73~s compress, $\sim$689~MFLOP est.)}
+\caption{LOD 2 · difference map (101.35~ms measured, 12.73~s compress, $\sim$689~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (259.37~ms measured, 12.73~s compress, $\sim$2.21~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (349.11~ms measured, 12.73~s compress, $\sim$2.59~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -509,12 +509,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod3_diff.png}
-\caption{LOD 3 · difference map (142.30~ms measured, 12.73~s compress, $\sim$887~MFLOP est.)}
+\caption{LOD 3 · difference map (151.03~ms measured, 12.73~s compress, $\sim$887~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (523.72~ms measured, 12.73~s compress, $\sim$2.31~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (707.40~ms measured, 12.73~s compress, $\sim$2.56~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -530,7 +530,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/self_optimizing_glass.png}
-\caption{LOD 4 · glass 8+8 (542.00~ms measured, 12.73~s compress, $\sim$2.37~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (595.82~ms measured, 12.73~s compress, $\sim$2.58~GFLOP est.)}
 \end{subfigure}
 \caption{Self-optimizing --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_self_optimizing_lods}
@@ -552,12 +552,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/symbol_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (357.13~ms measured, 4.59~s compress, $\sim$1.36~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (404.02~ms measured, 4.59~s compress, $\sim$1.41~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/symbol_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$295.65~ms est., 4.59~s compress, $\sim$519~MFLOP est.)}
+\caption{Auto-LOD selection map (201.87~ms measured, 4.59~s compress, $\sim$519~MFLOP est.)}
 \end{subfigure}
 \caption{Symbol dictionary --- learned shared SDF symbol dictionary with residual layers. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_symbol_results}
@@ -573,12 +573,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod0_diff.png}
-\caption{LOD 0 · difference map (8.90~ms measured, 4.59~s compress, $\sim$66~MFLOP est.)}
+\caption{LOD 0 · difference map (19.10~ms measured, 4.59~s compress, $\sim$66~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (24.44~ms measured, 4.59~s compress, $\sim$753~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (34.42~ms measured, 4.59~s compress, $\sim$784~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -589,12 +589,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod1_diff.png}
-\caption{LOD 1 · difference map (122.68~ms measured, 4.59~s compress, $\sim$421~MFLOP est.)}
+\caption{LOD 1 · difference map (134.78~ms measured, 4.59~s compress, $\sim$421~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (239.16~ms measured, 4.59~s compress, $\sim$1.06~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (289.43~ms measured, 4.59~s compress, $\sim$1.18~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -605,12 +605,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod2_diff.png}
-\caption{LOD 2 · difference map (156.24~ms measured, 4.59~s compress, $\sim$540~MFLOP est.)}
+\caption{LOD 2 · difference map (238.76~ms measured, 4.59~s compress, $\sim$540~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (356.67~ms measured, 4.59~s compress, $\sim$1.24~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (571.43~ms measured, 4.59~s compress, $\sim$1.29~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -621,12 +621,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod3_diff.png}
-\caption{LOD 3 · difference map (148.33~ms measured, 4.59~s compress, $\sim$658~MFLOP est.)}
+\caption{LOD 3 · difference map (208.36~ms measured, 4.59~s compress, $\sim$658~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (357.86~ms measured, 4.59~s compress, $\sim$1.36~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (401.52~ms measured, 4.59~s compress, $\sim$1.41~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -642,7 +642,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/symbol_glass.png}
-\caption{LOD 4 · glass 8+8 (357.13~ms measured, 4.59~s compress, $\sim$1.36~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (404.02~ms measured, 4.59~s compress, $\sim$1.41~GFLOP est.)}
 \end{subfigure}
 \caption{Symbol dictionary --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_symbol_lods}
@@ -664,12 +664,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/analytical_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (32.89~ms measured, 1.12~s compress, $\sim$1.41~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (53.66~ms measured, 1.12~s compress, $\sim$1.48~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/analytical_lodmap.png}
-\caption{Auto-LOD selection map (7.63~ms measured, 1.12~s compress, $\sim$376~MFLOP est.)}
+\caption{Auto-LOD selection map (7.25~ms measured, 1.12~s compress, $\sim$376~MFLOP est.)}
 \end{subfigure}
 \caption{Analytical --- shared primitive dictionary and CSG expression graph. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_analytical_results}
@@ -690,7 +690,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/analytical_glass.png}
-\caption{LOD 0 · glass 8+8 (32.89~ms measured, 1.12~s compress, $\sim$1.41~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (53.66~ms measured, 1.12~s compress, $\sim$1.48~GFLOP est.)}
 \end{subfigure}
 \caption{Analytical --- manual per-LOD renders for all 1 exported level: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_analytical_lods}
@@ -712,12 +712,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/hybrid_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (84.76~ms measured, 1.61~s compress, $\sim$1.65~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (98.09~ms measured, 1.61~s compress, $\sim$1.70~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/hybrid_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$24.76~ms est., 1.61~s compress, $\sim$403~MFLOP est.)}
+\caption{Auto-LOD selection map (8.81~ms measured, 1.61~s compress, $\sim$403~MFLOP est.)}
 \end{subfigure}
 \caption{Hybrid --- analytical LOD~0 plus adaptive trilinear residual octree. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_hybrid_results}
@@ -733,12 +733,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod0_diff.png}
-\caption{LOD 0 · difference map (9.62~ms measured, 1.61~s compress, $\sim$350~MFLOP est.)}
+\caption{LOD 0 · difference map (9.75~ms measured, 1.61~s compress, $\sim$350~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (40.91~ms measured, 1.61~s compress, $\sim$1.68~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (65.38~ms measured, 1.61~s compress, $\sim$1.78~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -749,12 +749,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod1_diff.png}
-\caption{LOD 1 · difference map (9.16~ms measured, 1.61~s compress, $\sim$370~MFLOP est.)}
+\caption{LOD 1 · difference map (9.10~ms measured, 1.61~s compress, $\sim$370~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (60.67~ms measured, 1.61~s compress, $\sim$1.55~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (79.74~ms measured, 1.61~s compress, $\sim$1.65~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -765,12 +765,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod2_diff.png}
-\caption{LOD 2 · difference map (8.56~ms measured, 1.61~s compress, $\sim$379~MFLOP est.)}
+\caption{LOD 2 · difference map (8.54~ms measured, 1.61~s compress, $\sim$379~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (66.73~ms measured, 1.61~s compress, $\sim$1.54~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (83.46~ms measured, 1.61~s compress, $\sim$1.63~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -781,12 +781,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod3_diff.png}
-\caption{LOD 3 · difference map (9.08~ms measured, 1.61~s compress, $\sim$398~MFLOP est.)}
+\caption{LOD 3 · difference map (8.79~ms measured, 1.61~s compress, $\sim$398~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (78.09~ms measured, 1.61~s compress, $\sim$1.58~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (89.17~ms measured, 1.61~s compress, $\sim$1.64~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -802,7 +802,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/hybrid_glass.png}
-\caption{LOD 4 · glass 8+8 (84.76~ms measured, 1.61~s compress, $\sim$1.65~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (98.09~ms measured, 1.61~s compress, $\sim$1.70~GFLOP est.)}
 \end{subfigure}
 \caption{Hybrid --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_hybrid_lods}
@@ -824,12 +824,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/predictive_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (21.02~ms measured, 2.76~s compress, $\sim$576~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (19.96~ms measured, 2.76~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/predictive_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$12.22~ms est., 2.76~s compress, $\sim$150~MFLOP est.)}
+\caption{Auto-LOD selection map (1.62~ms measured, 2.76~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}
 \caption{Predictive --- adaptive block vector prediction with residual layers. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_predictive_results}
@@ -845,12 +845,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/predictive_lod0_diff.png}
-\caption{LOD 0 · difference map (1.84~ms measured, 2.76~s compress, $\sim$150~MFLOP est.)}
+\caption{LOD 0 · difference map (1.40~ms measured, 2.76~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/predictive_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (12.56~ms measured, 2.76~s compress, $\sim$577~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (15.35~ms measured, 2.76~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -866,7 +866,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/predictive_glass.png}
-\caption{LOD 1 · glass 8+8 (21.02~ms measured, 2.76~s compress, $\sim$576~MFLOP est.)}
+\caption{LOD 1 · glass 8+8 (19.96~ms measured, 2.76~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}
 \caption{Predictive --- manual per-LOD renders for all 2 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_predictive_lods}
@@ -888,12 +888,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/block_transform_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (22.28~ms measured, 3.78~s compress, $\sim$575~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (19.44~ms measured, 3.78~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/block_transform_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$12.35~ms est., 3.78~s compress, $\sim$150~MFLOP est.)}
+\caption{Auto-LOD selection map (1.43~ms measured, 3.78~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}
 \caption{Block transform --- sparse 3D DCT/Haar/lifting block tree. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_block_transform_results}
@@ -909,12 +909,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/block_transform_lod0_diff.png}
-\caption{LOD 0 · difference map (1.60~ms measured, 3.78~s compress, $\sim$150~MFLOP est.)}
+\caption{LOD 0 · difference map (1.62~ms measured, 3.78~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/block_transform_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (13.45~ms measured, 3.78~s compress, $\sim$579~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (15.97~ms measured, 3.78~s compress, $\sim$589~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -925,12 +925,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/block_transform_lod1_diff.png}
-\caption{LOD 1 · difference map (1.79~ms measured, 3.78~s compress, $\sim$150~MFLOP est.)}
+\caption{LOD 1 · difference map (1.69~ms measured, 3.78~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/block_transform_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (12.41~ms measured, 3.78~s compress, $\sim$575~MFLOP est.)}
+\caption{LOD 1 · glass 8+8 (15.40~ms measured, 3.78~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -946,7 +946,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/block_transform_glass.png}
-\caption{LOD 2 · glass 8+8 (22.28~ms measured, 3.78~s compress, $\sim$575~MFLOP est.)}
+\caption{LOD 2 · glass 8+8 (19.44~ms measured, 3.78~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}
 \caption{Block transform --- manual per-LOD renders for all 3 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_block_transform_lods}
@@ -968,12 +968,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/gpu_texture_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (42.83~ms measured, 1.61~s compress, $\sim$1.65~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (34.54~ms measured, 1.61~s compress, $\sim$1.68~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/gpu_texture_lodmap.png}
-\caption{Auto-LOD selection map (3.41~ms measured, 1.61~s compress, $\sim$425~MFLOP est.)}
+\caption{Auto-LOD selection map (3.06~ms measured, 1.61~s compress, $\sim$425~MFLOP est.)}
 \end{subfigure}
 \caption{BC4 texture --- direct GPU BC4 SNORM texture compression. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_gpu_texture_results}
@@ -994,7 +994,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/gpu_texture_glass.png}
-\caption{LOD 0 · glass 8+8 (42.83~ms measured, 1.61~s compress, $\sim$1.65~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (34.54~ms measured, 1.61~s compress, $\sim$1.68~GFLOP est.)}
 \end{subfigure}
 \caption{BC4 texture --- manual per-LOD renders for all 1 exported level: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_gpu_texture_lods}
@@ -1016,12 +1016,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/lifting_wavelet_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (22.94~ms measured, 6.95~s compress, $\sim$577~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (23.56~ms measured, 6.95~s compress, $\sim$589~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/lifting_wavelet_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$17.23~ms est., 6.95~s compress, $\sim$150~MFLOP est.)}
+\caption{Auto-LOD selection map (1.52~ms measured, 6.95~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}
 \caption{Lifting wavelet --- CDF lifting wavelet blocks with progressive layers. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_lifting_wavelet_results}
@@ -1037,12 +1037,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/lifting_wavelet_lod0_diff.png}
-\caption{LOD 0 · difference map (1.75~ms measured, 6.95~s compress, $\sim$150~MFLOP est.)}
+\caption{LOD 0 · difference map (1.65~ms measured, 6.95~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/lifting_wavelet_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (14.78~ms measured, 6.95~s compress, $\sim$589~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (17.99~ms measured, 6.95~s compress, $\sim$593~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1053,12 +1053,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/lifting_wavelet_lod1_diff.png}
-\caption{LOD 1 · difference map (1.74~ms measured, 6.95~s compress, $\sim$150~MFLOP est.)}
+\caption{LOD 1 · difference map (1.61~ms measured, 6.95~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/lifting_wavelet_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (12.86~ms measured, 6.95~s compress, $\sim$577~MFLOP est.)}
+\caption{LOD 1 · glass 8+8 (15.34~ms measured, 6.95~s compress, $\sim$589~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1074,7 +1074,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/lifting_wavelet_glass.png}
-\caption{LOD 2 · glass 8+8 (22.94~ms measured, 6.95~s compress, $\sim$577~MFLOP est.)}
+\caption{LOD 2 · glass 8+8 (23.56~ms measured, 6.95~s compress, $\sim$589~MFLOP est.)}
 \end{subfigure}
 \caption{Lifting wavelet --- manual per-LOD renders for all 3 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_lifting_wavelet_lods}
@@ -1096,12 +1096,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/tensor_train_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (12.37~ms measured, 1.85~s compress, $\sim$575~MFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (22.98~ms measured, 1.85~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/tensor_train_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$12.68~ms est., 1.85~s compress, $\sim$150~MFLOP est.)}
+\caption{Auto-LOD selection map (1.57~ms measured, 1.85~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}
 \caption{Tensor train --- low-rank tensor-train blocks with rank-refinement LODs. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_tensor_train_results}
@@ -1117,12 +1117,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/tensor_train_lod0_diff.png}
-\caption{LOD 0 · difference map (1.56~ms measured, 1.85~s compress, $\sim$150~MFLOP est.)}
+\caption{LOD 0 · difference map (1.41~ms measured, 1.85~s compress, $\sim$150~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/tensor_train_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (16.59~ms measured, 1.85~s compress, $\sim$596~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (19.48~ms measured, 1.85~s compress, $\sim$588~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1138,7 +1138,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/tensor_train_glass.png}
-\caption{LOD 1 · glass 8+8 (12.37~ms measured, 1.85~s compress, $\sim$575~MFLOP est.)}
+\caption{LOD 1 · glass 8+8 (22.98~ms measured, 1.85~s compress, $\sim$590~MFLOP est.)}
 \end{subfigure}
 \caption{Tensor train --- manual per-LOD renders for all 2 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_tensor_train_lods}
@@ -1160,12 +1160,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/adaptive_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (188.31~ms measured, 20.37~s compress, $\sim$1.29~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (232.69~ms measured, 20.37~s compress, $\sim$1.36~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/adaptive_lodmap.png}
-\caption{Auto-LOD selection map ($\sim$147.99~ms est., 20.37~s compress, $\sim$570~MFLOP est.)}
+\caption{Auto-LOD selection map (81.46~ms measured, 20.37~s compress, $\sim$570~MFLOP est.)}
 \end{subfigure}
 \caption{Adaptive multi-codec --- per-region mixed-codec hierarchy selected by Pareto DP. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_adaptive_results}
@@ -1181,12 +1181,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod0_diff.png}
-\caption{LOD 0 · difference map (27.52~ms measured, 20.37~s compress, $\sim$192~MFLOP est.)}
+\caption{LOD 0 · difference map (27.72~ms measured, 20.37~s compress, $\sim$192~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (68.51~ms measured, 20.37~s compress, $\sim$835~MFLOP est.)}
+\caption{LOD 0 · glass 8+8 (94.94~ms measured, 20.37~s compress, $\sim$927~MFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1197,12 +1197,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod1_diff.png}
-\caption{LOD 1 · difference map (26.26~ms measured, 20.37~s compress, $\sim$373~MFLOP est.)}
+\caption{LOD 1 · difference map (26.35~ms measured, 20.37~s compress, $\sim$373~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (55.25~ms measured, 20.37~s compress, $\sim$967~MFLOP est.)}
+\caption{LOD 1 · glass 8+8 (62.67~ms measured, 20.37~s compress, $\sim$1.04~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1213,12 +1213,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod2_diff.png}
-\caption{LOD 2 · difference map (46.21~ms measured, 20.37~s compress, $\sim$464~MFLOP est.)}
+\caption{LOD 2 · difference map (46.44~ms measured, 20.37~s compress, $\sim$464~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (100.21~ms measured, 20.37~s compress, $\sim$1.12~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (115.82~ms measured, 20.37~s compress, $\sim$1.18~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1229,12 +1229,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod3_diff.png}
-\caption{LOD 3 · difference map (71.46~ms measured, 20.37~s compress, $\sim$554~MFLOP est.)}
+\caption{LOD 3 · difference map (71.38~ms measured, 20.37~s compress, $\sim$554~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (158.33~ms measured, 20.37~s compress, $\sim$1.21~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (185.06~ms measured, 20.37~s compress, $\sim$1.27~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1250,7 +1250,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/adaptive_glass.png}
-\caption{LOD 4 · glass 8+8 (188.31~ms measured, 20.37~s compress, $\sim$1.29~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (232.69~ms measured, 20.37~s compress, $\sim$1.36~GFLOP est.)}
 \end{subfigure}
 \caption{Adaptive multi-codec --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_adaptive_lods}
@@ -1272,12 +1272,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (1926.21~ms measured, 15.87~s compress, $\sim$2.89~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (1636.48~ms measured, 15.87~s compress, $\sim$2.94~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lodmap.png}
-\caption{Auto-LOD selection map (616.52~ms measured, 15.87~s compress, $\sim$1.33~GFLOP est.)}
+\caption{Auto-LOD selection map (618.59~ms measured, 15.87~s compress, $\sim$1.33~GFLOP est.)}
 \end{subfigure}
 \caption{Neural evolutionary --- standalone neural-guided evolutionary analytical hierarchy. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_neural_evolutionary_results}
@@ -1293,12 +1293,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod0_diff.png}
-\caption{LOD 0 · difference map (28.26~ms measured, 15.87~s compress, $\sim$204~MFLOP est.)}
+\caption{LOD 0 · difference map (28.23~ms measured, 15.87~s compress, $\sim$204~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (93.14~ms measured, 15.87~s compress, $\sim$1.50~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (85.26~ms measured, 15.87~s compress, $\sim$1.24~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1309,12 +1309,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod1_diff.png}
-\caption{LOD 1 · difference map (103.32~ms measured, 15.87~s compress, $\sim$467~MFLOP est.)}
+\caption{LOD 1 · difference map (103.40~ms measured, 15.87~s compress, $\sim$467~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (367.63~ms measured, 15.87~s compress, $\sim$2.65~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (334.61~ms measured, 15.87~s compress, $\sim$2.35~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1325,12 +1325,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod2_diff.png}
-\caption{LOD 2 · difference map (229.08~ms measured, 15.87~s compress, $\sim$730~MFLOP est.)}
+\caption{LOD 2 · difference map (229.57~ms measured, 15.87~s compress, $\sim$730~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (721.41~ms measured, 15.87~s compress, $\sim$2.57~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (672.45~ms measured, 15.87~s compress, $\sim$2.59~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1341,12 +1341,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod3_diff.png}
-\caption{LOD 3 · difference map (362.68~ms measured, 15.87~s compress, $\sim$993~MFLOP est.)}
+\caption{LOD 3 · difference map (364.36~ms measured, 15.87~s compress, $\sim$993~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (1170.99~ms measured, 15.87~s compress, $\sim$2.63~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (1049.11~ms measured, 15.87~s compress, $\sim$2.66~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1357,12 +1357,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod4_diff.png}
-\caption{LOD 4 · difference map (543.99~ms measured, 15.87~s compress, $\sim$1.26~GFLOP est.)}
+\caption{LOD 4 · difference map (545.83~ms measured, 15.87~s compress, $\sim$1.26~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod4_glass.png}
-\caption{LOD 4 · glass 8+8 (1689.09~ms measured, 15.87~s compress, $\sim$2.66~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (1439.37~ms measured, 15.87~s compress, $\sim$2.72~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1378,7 +1378,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_glass.png}
-\caption{LOD 5 · glass 8+8 (1926.21~ms measured, 15.87~s compress, $\sim$2.89~GFLOP est.)}
+\caption{LOD 5 · glass 8+8 (1636.48~ms measured, 15.87~s compress, $\sim$2.94~GFLOP est.)}
 \end{subfigure}
 \caption{Neural evolutionary --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_neural_evolutionary_lods}
@@ -1400,12 +1400,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (2452.30~ms measured, 10.16~s compress, $\sim$2.80~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (2049.63~ms measured, 10.16~s compress, $\sim$2.76~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lodmap.png}
-\caption{Auto-LOD selection map (641.47~ms measured, 10.16~s compress, $\sim$1.01~GFLOP est.)}
+\caption{Auto-LOD selection map (643.47~ms measured, 10.16~s compress, $\sim$1.01~GFLOP est.)}
 \end{subfigure}
 \caption{Neural LOD mimic --- per-octree-LOD neural SDF mimic distillation into analytical FLDD type 14. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_neural_lod_mimic_results}
@@ -1421,12 +1421,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod0_diff.png}
-\caption{LOD 0 · difference map (45.46~ms measured, 10.16~s compress, $\sim$177~MFLOP est.)}
+\caption{LOD 0 · difference map (45.16~ms measured, 10.16~s compress, $\sim$177~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (151.16~ms measured, 10.16~s compress, $\sim$1.31~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (137.89~ms measured, 10.16~s compress, $\sim$1.08~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1437,12 +1437,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod1_diff.png}
-\caption{LOD 1 · difference map (83.34~ms measured, 10.16~s compress, $\sim$359~MFLOP est.)}
+\caption{LOD 1 · difference map (83.41~ms measured, 10.16~s compress, $\sim$359~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (267.38~ms measured, 10.16~s compress, $\sim$1.47~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (254.32~ms measured, 10.16~s compress, $\sim$1.33~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1453,12 +1453,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod2_diff.png}
-\caption{LOD 2 · difference map (210.32~ms measured, 10.16~s compress, $\sim$541~MFLOP est.)}
+\caption{LOD 2 · difference map (210.66~ms measured, 10.16~s compress, $\sim$541~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (807.77~ms measured, 10.16~s compress, $\sim$2.01~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (727.07~ms measured, 10.16~s compress, $\sim$1.99~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1469,12 +1469,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod3_diff.png}
-\caption{LOD 3 · difference map (566.34~ms measured, 10.16~s compress, $\sim$905~MFLOP est.)}
+\caption{LOD 3 · difference map (567.41~ms measured, 10.16~s compress, $\sim$905~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (2093.15~ms measured, 10.16~s compress, $\sim$2.45~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (1757.36~ms measured, 10.16~s compress, $\sim$2.41~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1485,12 +1485,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod4_diff.png}
-\caption{LOD 4 · difference map (640.46~ms measured, 10.16~s compress, $\sim$1.09~GFLOP est.)}
+\caption{LOD 4 · difference map (642.09~ms measured, 10.16~s compress, $\sim$1.09~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod4_glass.png}
-\caption{LOD 4 · glass 8+8 (2439.42~ms measured, 10.16~s compress, $\sim$2.61~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (2017.04~ms measured, 10.16~s compress, $\sim$2.58~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1506,7 +1506,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_glass.png}
-\caption{LOD 5 · glass 8+8 (2452.30~ms measured, 10.16~s compress, $\sim$2.80~GFLOP est.)}
+\caption{LOD 5 · glass 8+8 (2049.63~ms measured, 10.16~s compress, $\sim$2.76~GFLOP est.)}
 \end{subfigure}
 \caption{Neural LOD mimic --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_neural_lod_mimic_lods}
@@ -1528,12 +1528,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_normal_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (2412.52~ms measured, 37.80~s compress, $\sim$2.81~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (2064.60~ms measured, 37.80~s compress, $\sim$2.77~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_normal_lodmap.png}
-\caption{Auto-LOD selection map (653.73~ms measured, 37.80~s compress, $\sim$1.01~GFLOP est.)}
+\caption{Auto-LOD selection map (656.24~ms measured, 37.80~s compress, $\sim$1.01~GFLOP est.)}
 \end{subfigure}
 \caption{Neural LOD mimic + normal --- normal-aware per-octree-LOD neural SDF mimic distillation into analytical FLDD type 14. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_neural_lod_mimic_normal_results}
@@ -1549,12 +1549,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod0_diff.png}
-\caption{LOD 0 · difference map (45.46~ms measured, 37.80~s compress, $\sim$177~MFLOP est.)}
+\caption{LOD 0 · difference map (45.23~ms measured, 37.80~s compress, $\sim$177~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (150.94~ms measured, 37.80~s compress, $\sim$1.31~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (138.03~ms measured, 37.80~s compress, $\sim$1.08~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1565,12 +1565,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod1_diff.png}
-\caption{LOD 1 · difference map (83.06~ms measured, 37.80~s compress, $\sim$360~MFLOP est.)}
+\caption{LOD 1 · difference map (83.54~ms measured, 37.80~s compress, $\sim$360~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (267.47~ms measured, 37.80~s compress, $\sim$1.48~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (254.72~ms measured, 37.80~s compress, $\sim$1.33~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1581,12 +1581,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod2_diff.png}
-\caption{LOD 2 · difference map (210.47~ms measured, 37.80~s compress, $\sim$542~MFLOP est.)}
+\caption{LOD 2 · difference map (211.66~ms measured, 37.80~s compress, $\sim$542~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (808.30~ms measured, 37.80~s compress, $\sim$2.01~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (726.71~ms measured, 37.80~s compress, $\sim$2.00~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1597,12 +1597,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod3_diff.png}
-\caption{LOD 3 · difference map (576.16~ms measured, 37.80~s compress, $\sim$907~MFLOP est.)}
+\caption{LOD 3 · difference map (578.74~ms measured, 37.80~s compress, $\sim$907~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (2072.32~ms measured, 37.80~s compress, $\sim$2.46~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (1777.94~ms measured, 37.80~s compress, $\sim$2.42~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1613,12 +1613,12 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod4_diff.png}
-\caption{LOD 4 · difference map (652.17~ms measured, 37.80~s compress, $\sim$1.09~GFLOP est.)}
+\caption{LOD 4 · difference map (654.44~ms measured, 37.80~s compress, $\sim$1.09~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod4_glass.png}
-\caption{LOD 4 · glass 8+8 (2404.60~ms measured, 37.80~s compress, $\sim$2.63~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (2031.41~ms measured, 37.80~s compress, $\sim$2.59~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
@@ -1634,7 +1634,7 @@ This appendix reproduces every individual rendered result for all nineteen bench
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_normal_glass.png}
-\caption{LOD 5 · glass 8+8 (2412.52~ms measured, 37.80~s compress, $\sim$2.81~GFLOP est.)}
+\caption{LOD 5 · glass 8+8 (2064.60~ms measured, 37.80~s compress, $\sim$2.77~GFLOP est.)}
 \end{subfigure}
 \caption{Neural LOD mimic + normal --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_neural_lod_mimic_normal_lods}

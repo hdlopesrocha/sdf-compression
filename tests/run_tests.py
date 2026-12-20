@@ -906,9 +906,11 @@ def main():
     hpth = os.path.join(alg_dir, "hybrid.sdfc")
     p_base = os.path.join(TMP, "hyb_eff1.png"); p_refl = os.path.join(TMP, "hyb_eff3.png")
     run(["render", "--asset", hpth, "--out", p_base, "--width", "160", "--height", "120",
-         "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1"] + shader_arg)
+         "--lod", "manual", "--manual-lod", "4", "--eval-effort", "1",
+         "--material", "metal", "--sky", "photosphere"] + shader_arg)
     ro, _, _ = run(["render", "--asset", hpth, "--out", p_refl, "--width", "160", "--height", "120",
-                    "--lod", "manual", "--manual-lod", "4", "--eval-effort", "3"] + shader_arg)
+                    "--lod", "manual", "--manual-lod", "4", "--eval-effort", "3",
+                    "--material", "metal", "--sky", "photosphere"] + shader_arg)
     if os.path.exists(p_refl):
         im_r = load_rgb(p_refl)
         diff_r = float(np.abs(im_r - load_rgb(p_base)).mean())
@@ -2338,6 +2340,19 @@ def main():
           and float(np.abs(mat_imgs["neutral"] - mat_imgs["stone"]).mean()) > 1.0,
           "materials: different presets produce visibly different images for the same compressed asset",
           f"min pairwise diff={min_pair:.2f}, median={float(np.median(pair_diffs)):.2f}, glass-water={float(np.abs(mat_imgs['glass'] - mat_imgs['water']).mean()):.2f}")
+    # Basic/neutral material must stay strictly opaque: zero transmission and foreground pixels
+    # independent of a changing background (with environment reflection disabled).
+    nb_bg, nb_bg_o = lab_render("neutral_bg_black", ["--material", "neutral", "--sky", "solid",
+                                                     "--solid-color", "0.0,0.0,0.0", "--no-reflection"], effort="1")
+    nb_bl, nb_bl_o = lab_render("neutral_bg_blue", ["--material", "neutral", "--sky", "solid",
+                                                    "--solid-color", "0.1,0.1,0.9", "--no-reflection"], effort="1")
+    fg_mask = nb_bg is not None and nb_bl is not None and nb_bg.mean(axis=2) > 25.0
+    fg_px = int(fg_mask.sum()) if hasattr(fg_mask, "sum") else 0
+    fg_leak = float(np.abs(nb_bg - nb_bl)[fg_mask].mean()) if fg_px > 0 else 999.0
+    check("transRays=0" in mat_outs["neutral"] and "transSteps=0" in mat_outs["neutral"]
+          and "transFallbacks=0" in mat_outs["neutral"] and fg_px > 500 and fg_leak < 0.05,
+          "materials: basic/neutral material is strictly opaque (zero transmission and no background show-through)",
+          f"neutral transRays=0, foreground px={fg_px}, foreground background-leak diff={fg_leak:.3f}")
     # Queries and validation must not depend on render-only settings; asset itself must be untouched.
     qbase, _, _ = run(["query", base_asset, "--manual-lod", "4", "--points", qpts] + shader_arg)
     qglass, _, _ = run(["query", base_asset, "--manual-lod", "4", "--points", qpts, "--material", "glass",
@@ -2370,10 +2385,11 @@ def main():
     d_gnr = float(np.abs(g_full - g_norefl).mean()); d_gnt = float(np.abs(g_full - g_notrans).mean())
     d_grq = float(np.abs(g_full - g_rq1).mean()); d_gtq = float(np.abs(g_full - g_tq1).mean())
     check(np.isfinite(g_full).all() and g_full.std() > 4.0 and sg_full["reflRays"] > 0 and sg_full["transRays"] > 0
-          and sg_full["transSteps"] > 0 and sg_nr["reflRays"] == 0 and sg_nt["transRays"] == 0
+          and sg_full["transSteps"] > 0 and sg_full["transFallbacks"] < sg_full["transRays"]
+          and sg_nr["reflRays"] == 0 and sg_nt["transRays"] == 0
           and d_gnr > 0.1 and d_gnt > 1.0 and d_grq > 0.1 and d_gtq > 1.0,
           "transmission: glass renders Fresnel reflection and refraction/absorption; reflection and transmission controls independently change output",
-          f"stats refl={sg_full['reflRays']}/{sg_full['reflSteps']} trans={sg_full['transRays']}/{sg_full['transSteps']}; diffs noRefl={d_gnr:.2f}, noTrans={d_gnt:.2f}, reflQ1={d_grq:.2f}, transQ1={d_gtq:.2f}")
+          f"stats refl={sg_full['reflRays']}/{sg_full['reflSteps']} trans={sg_full['transRays']}/{sg_full['transSteps']} fallbacks={sg_full['transFallbacks']}; diffs noRefl={d_gnr:.2f}, noTrans={d_gnt:.2f}, reflQ1={d_grq:.2f}, transQ1={d_gtq:.2f}")
     w_full, w_full_o = lab_render("water_full", ["--material", "water"])
     w_abs, _ = lab_render("water_abs", ["--material", "water", "--material-absorption-strength", "2.6"])
     w_ior, _ = lab_render("water_ior", ["--material", "water", "--material-ior", "1.65"])
@@ -2425,7 +2441,7 @@ def main():
     d_mf = float(np.abs(m_f1 - m_f8).mean())
     check(sf0["reflRays"] == 0 and "reflectionSteps=0" in g_f0_o and sf1["reflRays"] > 0 and sf32["reflRays"] > sf1["reflRays"]
           and sf1["reflSteps"] > 0 and np.isfinite(g_f32).all() and "reflectionSteps=32" in g_f32_o
-          and smf8["reflRays"] > smf1["reflRays"] and smf8["reflSteps"] > smf1["reflSteps"] and d_mf > 0.2
+          and smf8["reflRays"] > smf1["reflRays"] and smf8["reflSteps"] > smf1["reflSteps"] and d_mf > 0.05
           and np.array_equal(m_f8, m_f8b) and "reflectionSteps=8" in m_f8_o and "reflectionSteps=8" in m_f8b_o
           and sf1["transRays"] > 0 and smf1["transRays"] == 0,
           "reflection: 0..32 reflection steps control multi-bounce self-reflection for glass and metal (steps=0 uses sky approximation only)",

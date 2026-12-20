@@ -113,25 +113,25 @@ All 19 algorithm variants were rendered at their finest LOD with material `glass
 
 | Algorithm | Basic ms | Glass 8+8 ms | Ratio | Refl rays | Refl steps | Trans rays | Trans steps | Trans fallbacks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `none` | 5.32 | 11.27 | 2.12x | 48531 | 634975 | 44663 | 1881639 | 16011 |
-| `uniform16` | 6.00 | 10.79 | 1.80x | 48532 | 634959 | 44663 | 1881634 | 16015 |
-| `deflate16` | 5.35 | 10.73 | 2.01x | 48532 | 634959 | 44663 | 1881634 | 16015 |
-| `narrowband` | 6.28 | 11.72 | 1.87x | 48530 | 647681 | 44663 | 1896373 | 16047 |
-| `wavelet` | 39.76 | 96.21 | 2.42x | 48753 | 639899 | 44744 | 1891977 | 16636 |
-| `recursive` | 93.24 | 419.33 | 4.50x | 90536 | 472711 | 44686 | 1595271 | 17382 |
-| `self_optimizing` | 202.19 | 542.00 | 2.68x | 90198 | 692397 | 44574 | 1843559 | 17167 |
-| `symbol` | 239.18 | 357.13 | 1.49x | 44364 | 1494466 | 43516 | 2085115 | 14384 |
-| `analytical` | 25.02 | 32.89 | 1.31x | 50307 | 581485 | 46061 | 2056316 | 22020 |
-| `hybrid` | 28.78 | 84.76 | 2.95x | 68095 | 529814 | 44542 | 1825521 | 17001 |
-| `predictive` | 10.89 | 21.02 | 1.93x | 48527 | 634772 | 44664 | 1881693 | 16009 |
-| `block_transform` | 14.16 | 22.28 | 1.57x | 48471 | 630011 | 44635 | 1880742 | 15812 |
-| `gpu_texture` | 17.40 | 42.83 | 2.46x | 48895 | 642719 | 44780 | 1899051 | 17337 |
-| `lifting_wavelet` | 14.44 | 22.94 | 1.59x | 48667 | 637839 | 44710 | 1888106 | 16569 |
-| `tensor_train` | 13.68 | 12.37 | 0.90x | 48565 | 632504 | 44645 | 1880555 | 15932 |
-| `adaptive` | 134.37 | 188.31 | 1.40x | 44034 | 1519176 | 43953 | 2109651 | 14237 |
-| `neural_evolutionary` | 618.76 | 1926.21 | 3.11x | 111824 | 1973804 | 44762 | 5749302 | 17657 |
-| `neural_lod_mimic` | 644.73 | 2452.30 | 3.80x | 103844 | 2450843 | 44684 | 6483243 | 11823 |
-| `neural_lod_mimic_normal` | 655.23 | 2412.52 | 3.68x | 103971 | 2426425 | 44670 | 6531150 | 11777 |
+| `none` | 5.32 | 23.63 | 4.44x | 47407 | 389563 | 44663 | 2565889 | 11879 |
+| `uniform16` | 6.00 | 18.28 | 3.04x | 47404 | 389561 | 44663 | 2565761 | 11878 |
+| `deflate16` | 5.35 | 18.02 | 3.37x | 47404 | 389561 | 44663 | 2565761 | 11878 |
+| `narrowband` | 6.28 | 24.79 | 3.95x | 47415 | 401600 | 44663 | 2584464 | 11911 |
+| `wavelet` | 39.76 | 130.64 | 3.29x | 47701 | 392671 | 44744 | 2574828 | 11945 |
+| `recursive` | 93.24 | 391.27 | 4.20x | 58417 | 412031 | 44686 | 1924306 | 11488 |
+| `self_optimizing` | 202.19 | 595.82 | 2.95x | 59609 | 673736 | 44574 | 2502985 | 12347 |
+| `symbol` | 239.18 | 404.02 | 1.69x | 44680 | 1089491 | 43516 | 3571785 | 10525 |
+| `analytical` | 25.02 | 53.66 | 2.14x | 51821 | 416630 | 46061 | 2833185 | 13877 |
+| `hybrid` | 28.78 | 98.09 | 3.41x | 48502 | 378139 | 44542 | 2346498 | 11891 |
+| `predictive` | 10.89 | 19.96 | 1.83x | 47418 | 389600 | 44664 | 2565978 | 11881 |
+| `block_transform` | 14.16 | 19.44 | 1.37x | 47445 | 389078 | 44635 | 2561392 | 11878 |
+| `gpu_texture` | 17.40 | 34.54 | 1.99x | 47629 | 390571 | 44780 | 2561925 | 12055 |
+| `lifting_wavelet` | 14.44 | 23.56 | 1.63x | 47376 | 389709 | 44710 | 2558387 | 11916 |
+| `tensor_train` | 13.68 | 22.98 | 1.68x | 47453 | 388659 | 44645 | 2563979 | 11895 |
+| `adaptive` | 134.37 | 232.69 | 1.73x | 45455 | 1229388 | 43953 | 3600389 | 11274 |
+| `neural_evolutionary` | 618.76 | 1636.48 | 2.64x | 80453 | 1964624 | 44762 | 5882981 | 15140 |
+| `neural_lod_mimic` | 644.73 | 2049.63 | 3.18x | 70059 | 2270759 | 44684 | 6527486 | 10806 |
+| `neural_lod_mimic_normal` | 655.23 | 2064.60 | 3.15x | 71522 | 2319333 | 44670 | 6503053 | 11417 |
 
 *Glass profiling used the full raymarch pipeline with traced Fresnel reflection/refraction, multi-step interior traversal, absorption, shadows and procedural material detail; see `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`).*
 
@@ -320,8 +320,8 @@ All 19 algorithm variants were rendered at their finest LOD with material `glass
 - `recursive` stores per-region compact models selected among constant/linear/quadratic/windowed-spectral/analytical-root candidates in a parent-predicted octree: 156757 coefficients (324.2 KB coefficient words), 29161 node descriptors, classified leaves=18928, budget-limited=0, 16-bit quantized, smooth blend delta 0.040; memory is dominated by octree metadata (2391202 bytes) and descriptors/coefficients (1265216 bytes). Its certified Lipschitz+covering bounds are conservative and reported separately from empirical errors.
 - `neural_evolutionary` uses a hierarchical analytical expression-tree representation with shape-dictionary references and local polynomial residuals (no runtime neural inference): 2 primitives, 2803 instructions, 0 dictionary entries / 0 references, 2801 nodes (2451 leaves, 350 subdivided), depth 5, 6 LODs, 16-bit params, source=trainer, format=nevs-v1, selection=balanced, generations=5, population=10, candidates=50, Pareto=7, error-map max 0.36226, neural guidance delta 1.83518, training 218.647s.
 - `neural_lod_mimic` trains one compact neural student per octree LOD (depth cutoffs 0, 1, 2, 4, 5, 6) against the original exact-triangle SDF with LOD-progressive near-surface weighting, uses student-ensemble disagreement to prioritize adaptive octree refinement, and distills local quadratic residuals into an executable FLDD type-14 analytical hierarchy (1,793 leaves, 256 subdivided, 4 primitives, 2,044 instructions, 16-bit parameters): core 345.1 KB (23.74x vs grid, 6.82x vs OBJ), on-disk 349.7 KB, 6 LODs, student average validation surface RMS 0.02341, finest surface RMS 0.001700 / max 0.007521 / normal 11.40 deg / IoU 0.9983, thresholds satisfied, training 10.16 s CPU, finest/auto ray time 644.73/433.91 ms (fresh full-raymarch profiling with extended type-14 convergence budget); runtime performs no neural inference. The committed rabbit artifact warm-starts its hierarchy from the EHSC balanced prior while retraining all neural students and revalidating every LOD.
-- `neural_lod_mimic_normal` builds on `neural_lod_mimic` by adding an auxiliary surface-normal head to every per-LOD neural student (200 epochs, normal loss weight 1.0) and normal-constrained leaf residual refits (60,000 exact surface samples + 30,000 exact near-surface probes; 850 leaves fitted, 66 rejected, 363 skipped). It keeps the same 345.1 KB core (2,049 nodes, 4 primitives, 6 LODs) and improves finest surface RMS 0.001700 → 0.001477, max 0.007521 → 0.006808, mean normal error 11.40° → 9.63° (8.98° at LOD 4), gradient deviation 0.095 → 0.081, IoU 0.9983 → 1.0000 and thin recall 0.969 → 0.990; training 37.80 s CPU, fresh basic ray time 655.23/444.90 ms finest/auto, glass 8+8 2412.52 ms. Runtime performs no neural inference.
-- Glass 8+8 experiment: every algorithm variant was rendered with `--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`; glass ray times range from 10.73 ms (deflate16) to 2452.30 ms (neural_lod_mimic), with neural_lod_mimic_normal at 2412.52 ms, neural_evolutionary at 1926.21 ms and Hybrid at 84.76 ms. Full table in section 3b and per-image WebP/PNG in `docs/report/figures/algorithms/*_glass.png`.
+- `neural_lod_mimic_normal` builds on `neural_lod_mimic` by adding an auxiliary surface-normal head to every per-LOD neural student (200 epochs, normal loss weight 1.0) and normal-constrained leaf residual refits (60,000 exact surface samples + 30,000 exact near-surface probes; 850 leaves fitted, 66 rejected, 363 skipped). It keeps the same 345.1 KB core (2,049 nodes, 4 primitives, 6 LODs) and improves finest surface RMS 0.001700 → 0.001477, max 0.007521 → 0.006808, mean normal error 11.40° → 9.63° (8.98° at LOD 4), gradient deviation 0.095 → 0.081, IoU 0.9983 → 1.0000 and thin recall 0.969 → 0.990; training 37.80 s CPU, fresh basic ray time 655.23/444.90 ms finest/auto, glass 8+8 2064.60 ms. Runtime performs no neural inference.
+- Glass 8+8 experiment: every algorithm variant was rendered with `--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`; glass ray times range from 18.02 ms (deflate16) to 2064.60 ms (neural_lod_mimic_normal), with neural_lod_mimic at 2049.63 ms, neural_evolutionary at 1636.48 ms and Hybrid at 98.09 ms. Full table in section 3b and per-image WebP/PNG in `docs/report/figures/algorithms/*_glass.png`.
 - `predictive` (predictive, evaluator 8): disk 3255.5 KB vs runtime 8192.1 KB, 4096 blocks of size 8, 8-bit quant, 2 LODs, transform= wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=153, sparse blocks=4096.
 - `block_transform` (block_transform, evaluator 9): disk 504.3 KB vs runtime 12288.1 KB, 4096 blocks of size 8, 12-bit quant, 3 LODs, transform=dct wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=0, sparse blocks=4096.
 - `gpu_texture` (gpu_texture, evaluator 10): disk 1024.1 KB vs runtime 1024.1 KB, 131072 blocks of size 4, 0-bit quant, 1 LODs, transform= wavelet= texture=bc4_snorm runtimeMode=direct-buffer-bc4, formatFallback=0, RLE blocks=0, sparse blocks=0.

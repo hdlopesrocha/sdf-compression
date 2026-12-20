@@ -47,7 +47,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <p class="section-lede">
           The complete comparison for all nineteen codecs, every exported LOD in basic,
           difference-map and glass views, and every specialist report is now in one place. Open
-          the 173-page consolidated PDF, browse the results index on GitHub, or jump straight to
+          the 174-page consolidated PDF, browse the results index on GitHub, or jump straight to
           the complete render and LOD galleries.
         </p>
       </div>
@@ -55,7 +55,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single consolidated report</span>
-          <h3>173 pages · all specialist reports merged · compact 5.3 MB PDF</h3>
+          <h3>174 pages · all specialist reports merged · compact 5.4 MB PDF</h3>
           <p>
             Main technical report + Neural Evolutionary SDF + Advanced Hybrid Optimization + EHSC
             design &amp; benchmark + Recursive + Self-optimizing + Symbol dictionary + Multi-codec
@@ -91,7 +91,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>173</strong>
+            <strong>174</strong>
             <span class="mono">report pages</span>
           </div>
         </div>

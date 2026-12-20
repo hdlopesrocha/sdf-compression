@@ -100,11 +100,12 @@ inline MaterialParams materialPreset(int id) {
     switch ((MaterialPreset)id) {
         case MaterialPreset::Neutral:
             m.albedo = {0.72f, 0.69f, 0.64f}; m.roughness = 0.55f; m.specular = 0.5f; m.ior = 1.5f;
+            m.transmission = 0.0f; // Basic/neutral material is strictly opaque.
             m.detailScale = 4.0f; m.detailIntensity = 0.0f; m.normalDetailStrength = 0.0f;
             break;
         case MaterialPreset::Glass:
             m.albedo = {0.92f, 0.97f, 0.98f}; m.roughness = 0.035f; m.specular = 0.5f; m.ior = 1.50f;
-            m.transmission = 0.94f; m.absorptionColor = {0.72f, 0.90f, 0.86f}; m.absorptionStrength = 0.35f;
+            m.transmission = 1.0f; m.absorptionColor = {0.72f, 0.90f, 0.86f}; m.absorptionStrength = 0.35f;
             m.normalDetailStrength = 0.10f; m.detailScale = 7.0f; m.detailIntensity = 0.25f;
             m.clearcoat = 0.85f; m.clearcoatRoughness = 0.02f; m.subsurface = 0.05f;
             break;

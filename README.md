@@ -280,8 +280,8 @@ normal mean error from 11.40° to 9.63°, thin recall to 0.990 and IoU to 1.0000
 with `--algorithm neural_lod_mimic_normal` (aliases `neural_lod_normal`, `lod_mimic_normal`,
 `nlm_normal`) and `train-lod-mimic-normal`. The glass material experiment renders all 19
 algorithm variants with 8 reflection steps and 8 refraction steps (basic vs glass toggle in the
-web showcase); glass ray times range from 10.73 ms (Deflate16) to 2452.30 ms (Neural LOD mimic),
-with Hybrid at 84.76 ms, Neural LOD mimic + normal at 2412.52 ms and Neural evolutionary at 1926.21 ms.
+web showcase); glass ray times range from 18.02 ms (deflate16) to 2064.60 ms (neural_lod_mimic_normal),
+with Hybrid at 98.09 ms, Neural LOD mimic at 2049.63 ms and Neural evolutionary at 1636.48 ms.
 
 **Advanced hybrid evolutionary trainer.** The standalone trainer was redesigned as a modular
 training-time optimization framework under `tools/neural_sdf_trainer/advanced/`: NSGA-II,
@@ -455,13 +455,17 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
   Smith + Schlick, clearcoat, anisotropy, subsurface, emission) with its own 3D world-space
   procedural pattern (no UVs, tangents, textures or extra SDF evaluations). All parameters remain
   editable; the geometric SDF normal is kept separate from the perturbed shading normal.
-* **Refraction and reflection:** Glass, Water and Ice use Fresnel reflection/transmission, Snell
-  refraction, bounded interior traversal to the exit surface, oriented exit normals,
-  total-internal-reflection handling, Beer–Lambert coloured absorption and thin-surface fallback for
-  failed exits/step limits. Refraction steps are configurable 0–8 (0 disabled, 1 single step, 2–8
-  multi-step interfaces), and reflections trace a configurable 0–32 bounce path so smooth/glass
-  surfaces can reflect themselves. Reflection/transmission quality and maximum secondary-ray steps
-  remain independently configurable.
+* **Refraction and reflection:** The neutral/basic material is strictly opaque (transmission 0,
+  no object-to-background distance blend); Glass uses transmission 1.0, IOR 1.50 and clearcoat.
+  Glass, Water and Ice use Fresnel reflection/transmission, Snell refraction, bounded interior
+  traversal to the exit surface, oriented exit normals, total-internal-reflection handling,
+  Beer–Lambert coloured absorption and an absorbed environment fallback for failed exits/step
+  limits. Refraction steps are configurable 0–8 (0 disabled, 1 single step, 2–8 multi-step
+  interfaces; TIR stays inside the medium within loop/step caps), and reflections trace a
+  configurable 0–32 bounce path so smooth/glass surfaces can reflect themselves. A wide tetrahedral
+  normal stencil and normal-biased secondary-ray origins keep approximate LOD fields smooth for
+  refraction/reflection and free of dark self-shadow patches. Reflection/transmission quality and
+  maximum secondary-ray steps (default 96) remain independently configurable.
 * **Material Mixer:** primary + secondary layers with Uniform, Height, Slope, Curvature and
   Procedural-noise masks, smooth transition width, blend weight, mask scale/contrast/threshold,
   world-height threshold, slope threshold and noise seed.
@@ -471,7 +475,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **217 passed, 0 failed** (including all nineteen codecs, normal-aware Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **46 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 3 Neural LOD Mimic tests); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **218 passed, 0 failed** (including all nineteen codecs, normal-aware Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **46 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 3 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   all included in the single consolidated [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.
@@ -609,9 +613,11 @@ cost/bound status.
   materials, and effort 3 adds full reflection tracing for all materials. Opaque materials avoid
   transmission; glass/water use bounded multi-step refraction (0–8) and multi-bounce self-reflection
   (0–32) loops, continuing outside to opaque hits or additional transmissive interfaces while
-  refraction steps remain. Transmission quality 2 assumes a reasonably closed field; open/failed exits fall
-  back to the bounded thin approximation, and secondary reflection/transmission hits evaluate raw
-  mixed materials at detail quality 0 without procedural noise or secondary shadows. See
+  refraction steps remain, while TIR stays inside the medium within loop/step caps. Basic/neutral
+  renders are strictly opaque with no sky show-through or distance fade. Transmission quality 2
+  assumes a reasonably closed field; open/failed exits use the absorbed environment approximation,
+  and secondary reflection/transmission hits evaluate raw mixed materials at detail quality 0
+  without procedural noise or secondary shadows. See
   `docs/PHOTOSPHERE_MATERIAL_LAB.md` for measured performance and limitations.
 * Symmetry folding is applied automatically for axis-aligned mirror planes through the domain
   centre when the reference field correlation error is below `symmetryThreshold`. Rotational and

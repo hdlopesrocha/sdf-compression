@@ -46,8 +46,9 @@ comparison runtimes receive the same packed render settings every frame.
 * **Corona/prominences:** multi-scale inner/outer bounded glow, angular and radial irregularity,
   plus limb prominences/flares. No single-Gaussian approximation.
 * **Reusable sampling:** `evaluateSky(rayDirection, SkySettings)` drives primary misses,
-  reflection-ray misses, transmission-ray misses and environment specular lookups; a subtle
-  distance-atmosphere blend uses the ray's environment sample.
+  reflection-ray misses, transmission-ray misses and environment specular lookups. Opaque
+  surfaces are composited strictly over the sky with no distance fade or sky blending; only
+  transmissive materials carry Fresnel/refraction-weighted transmitted radiance.
 * **Background modes:** Photosphere, Deep Space, Simple Gradient, Solid Background; an environment
   enable toggle falls back to the safe legacy gradient. Deterministic; no time or frame dependence.
 
@@ -60,7 +61,7 @@ either the primary or secondary layer with the same parameter set.
 | Preset | Albedo / identity | Roughness | Metallic | IOR | Transmission | Characteristic procedural detail |
 |---|---|---:|---:|---:|---:|---|
 | Neutral | warm light grey `0.72,0.69,0.64` | 0.55 | 0 | 1.50 | 0 | reference surface, optional subtle micro-detail |
-| Glass | pale cyan-white `0.92,0.97,0.98` | 0.035 | 0 | 1.50 | 0.94 | micro-imperfections, sparse scratches, clearcoat |
+| Glass | pale cyan-white `0.92,0.97,0.98` | 0.035 | 0 | 1.50 | 1.00 | clear dielectric, micro-imperfections, clearcoat |
 | Water | cool blue `0.66,0.84,0.92` | 0.04 | 0 | 1.333 | 0.92 | multi-scale analytic wave/ripple field, absorption |
 | Stone | brown-grey `0.46,0.43,0.39` | 0.82 | 0 | 1.48 | 0 | layered mineral noise, pores, fracture veins |
 | Earth / Soil | brown `0.30,0.20,0.12` | 0.88 | 0 | 1.45 | 0 | clumpy layers, grains, small cavities |
@@ -109,9 +110,16 @@ marching, ray offsets, classification, collision/physics and transmission entry/
   exit crossing (bisection-refined), orients the exit normal, handles TIR, applies per-segment
   Beer–Lambert absorption using `-ln(absorptionColor) * strength * distance`, and after exiting
   traces the outside ray to the next surface (shading opaque hits or re-entering glass while steps
-  remain). Failed exits/step exhaustion fall back gracefully to the thin approximation and increment
-  `transFallbacks`; all rays are bounded and finite-checked. Total field steps per transmitted path
-  are capped by `maxSecondarySteps`.
+  remain). Total internal reflection reflects inside the medium without consuming the refractive
+  interface budget and is bounded by the fixed shader loop and `maxSecondarySteps`; failed exits
+  or step exhaustion accumulate an absorbed environment approximation (never a flat 0.92-opacity
+  see-through patch) and increment `transFallbacks`. All rays are bounded and finite-checked.
+  The neutral/basic material has `transmission = 0.0` and the primary shader applies no
+  object-to-background distance blend, so Basic renders are strictly opaque. The clear glass
+  preset uses `transmission = 1.0`, IOR 1.50, clearcoat and subtle Beer–Lambert tint; entry/exit
+  refraction uses the smooth tetrahedral normal stencil and normal-biased secondary-ray origins
+  so approximate LOD residuals do not self-shadow or self-hit. Total field steps per transmitted
+  path are capped by `maxSecondarySteps` (default 96).
 * **Quality mapping:** environment specular, shadows and traced reflection require sampling effort
   >= 1.5; traced reflection is enabled for smooth/metallic/transmissive materials at effort 2 and
   for all materials at effort 3. Refraction follows the configured refraction quality/steps
@@ -119,7 +127,8 @@ marching, ray offsets, classification, collision/physics and transmission entry/
   one-step preview, quality 2 uses the multi-step count). `--max-secondary-steps` caps reflection,
   shadow, interior refraction and outside/below-surface traversal steps. Default editor/CLI effort
   is 2. Reflection quality 1 always uses the sky approximation; transmission quality 1 always uses
-  the one-step preview.
+  the one-step preview. The default maximum secondary-ray step cap is 96 (editor slider 4–128,
+  CLI accepts up to 256).
 
 ## Material mixer
 
@@ -208,8 +217,8 @@ sky or blend-mode names fail with a descriptive error.
 
 ## Validation
 
-The full suite currently reports **217 passed, 0 failed** checks (24 rendering/material checks were added while
-preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all nineteen codecs including normal-aware Neural LOD Mimic and glass 8+8 rendering). New coverage includes:
+The full suite currently reports **218 passed, 0 failed** checks (24 rendering/material checks were added while
+preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all nineteen codecs including normal-aware Neural LOD Mimic and glass 8+8 rendering, plus a regression check that neutral/basic is strictly opaque with zero background show-through). New coverage includes:
 miss-ray sky modes, environment toggle, determinism, photosphere/corona/nebula/radius/exposure
 controls; all 13 material presets rendering distinct finite images; queries and asset bytes unchanged
 by render settings; custom parameter and emission edits; glass reflection/transmission toggles,
@@ -224,67 +233,36 @@ figures were rendered with the final implementation into `docs/report/figures/ma
 ## Measured performance
 
 Environment: AMD Radeon Graphics (RADV REMBRANDT), 640×480, manual finest LOD 4, `hybrid.sdfc`,
-camera yaw 35°/pitch 18°/distance 2.2, `--settle 5`, GPU hardware timestamps, best of three runs
-per configuration (shared machine; run-to-run variation remains possible). "Ray-march" is the
+camera yaw 35°/pitch 18°/distance 2.2, GPU hardware timestamps, best of three 5-frame batches after
+warm-up via `scripts/measure_material_lab.py` (shared machine; run-to-run variation remains possible). "Ray-march" is the
 raymarch compute pass (contains surface material/secondary work); total includes LOD select,
 activation and raymarch. Average primary steps are 3.80 across every row; average reflection/
 transmission steps are total traced steps divided by traced rays (all hit pixels tracing them).
 
 | Configuration | Total GPU (ms) | Ray-march (ms) | Avg primary steps | Avg refl steps/ray | Avg trans steps/ray | Refl rays | Trans rays | Trans fallbacks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Neutral + simple gradient (detail/reflection/transmission off), effort 1 | 8.09 | 7.88 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
-| Neutral + simple gradient, effort 2 | 11.14 | 10.92 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
-| Neutral + photosphere, effort 1 | 9.98 | 9.77 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
-| **Neutral + photosphere, effort 2 (default)** | **13.41** | **13.19** | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
-| Neutral + photosphere, effort 3 | 21.03 | 20.82 | 3.80 | 8.11 | 0.00 | 64,705 | 0 | 0 |
-| Stone + photosphere, effort 2 | 13.47 | 13.26 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
-| Metal + photosphere, effort 2 | 23.02 | 22.80 | 3.80 | 5.53 | 0.00 | 102,788 | 0 | 0 |
-| Mixer 60% stone / 40% sand (noise) + photosphere, effort 2 | 13.57 | 13.36 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
-| Glass + photosphere, effort 2 (default: refraction 4, reflection 8) | 58.42 | 58.21 | 3.80 | 7.78 | 35.98 | 68,095 | 44,542 | 16,436 |
-| Water + photosphere, effort 2 | 55.96 | 55.74 | 3.80 | 8.79 | 35.66 | 61,001 | 44,542 | 14,439 |
-| Glass, reflection disabled, effort 2 | 48.54 | 48.32 | 3.80 | 0.00 | 35.98 | 0 | 44,542 | 16,436 |
-| Glass, transmission disabled, effort 2 | 21.39 | 21.18 | 3.80 | 7.78 | 0.00 | 68,095 | 0 | 0 |
-| Glass, reflection Q1 + transmission Q1, effort 2 | 13.86 | 13.65 | 3.80 | 0.00 | 1.00 | 0 | 44,542 | 0 |
-| Glass, max secondary steps 8, effort 2 | 23.17 | 22.95 | 3.80 | 5.05 | 7.99 | 63,520 | 44,542 | 39,801 |
-| Glass, refraction steps 0, effort 2 | 21.41 | 21.19 | 3.80 | 7.78 | 0.00 | 68,095 | 0 | 0 |
-| Glass, refraction steps 1, effort 2 | 22.88 | 22.67 | 3.80 | 7.78 | 1.00 | 68,095 | 44,542 | 0 |
-| Glass, refraction steps 8, effort 2 | 69.13 | 68.92 | 3.80 | 7.78 | 40.98 | 68,095 | 44,542 | 17,001 |
-| Glass, reflection steps 1, effort 2 | 53.70 | 53.48 | 3.80 | 10.36 | 35.98 | 44,542 | 44,542 | 16,436 |
-| Glass, reflection steps 32, effort 2 | 61.81 | 61.59 | 3.80 | 7.48 | 35.98 | 71,520 | 44,542 | 16,436 |
-| Metal, reflection steps 1, effort 2 | 17.66 | 17.45 | 3.80 | 10.36 | 0.00 | 44,542 | 0 | 0 |
+| Neutral + simple gradient (detail/reflection/transmission off), effort 1 | 14.28 | 13.91 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
+| Neutral + simple gradient, effort 2 | 11.70 | 11.37 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
+| Neutral + photosphere, effort 1 | 12.42 | 12.08 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
+| **Neutral + photosphere, effort 2 (default)** | **15.59** | **15.25** | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
+| Neutral + photosphere, effort 3 | 20.37 | 20.02 | 3.80 | 7.81 | 0.00 | 48,251 | 0 | 0 |
+| Stone + photosphere, effort 2 | 17.50 | 17.15 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
+| Metal + photosphere, effort 2 | 26.49 | 26.12 | 3.80 | 7.47 | 0.00 | 50,895 | 0 | 0 |
+| Mixer 60% stone / 40% sand (noise) + photosphere, effort 2 | 21.15 | 20.78 | 3.80 | 0.00 | 0.00 | 0 | 0 | 0 |
+| Glass + photosphere, effort 2 (default: refraction 4, reflection 8) | 94.67 | 94.32 | 3.80 | 7.80 | 45.96 | 48,502 | 44,542 | 11,269 |
+| Water + photosphere, effort 2 | 104.94 | 104.58 | 3.80 | 7.56 | 44.63 | 47,874 | 44,542 | 9,788 |
+| Glass, reflection disabled, effort 2 | 97.12 | 96.76 | 3.80 | 0.00 | 45.96 | 0 | 44,542 | 11,269 |
+| Glass, transmission disabled, effort 2 | 26.88 | 26.50 | 3.80 | 7.80 | 0.00 | 48,502 | 0 | 0 |
+| Glass, reflection Q1 + transmission Q1, effort 2 | 17.94 | 17.59 | 3.80 | 0.00 | 1.00 | 0 | 44,542 | 0 |
+| Glass, max secondary steps 8, effort 2 | 40.48 | 40.05 | 3.80 | 6.51 | 7.99 | 45,062 | 44,542 | 40,090 |
+| Glass, refraction steps 0, effort 2 | 29.06 | 28.62 | 3.80 | 7.80 | 0.00 | 48,502 | 0 | 0 |
+| Glass, refraction steps 1, effort 2 | 32.00 | 31.61 | 3.80 | 7.80 | 1.00 | 48,502 | 44,542 | 0 |
+| Glass, refraction steps 8, effort 2 | 108.19 | 107.72 | 3.80 | 7.80 | 52.68 | 48,502 | 44,542 | 11,891 |
+| Glass, reflection steps 1, effort 2 | 94.28 | 93.90 | 3.80 | 7.86 | 45.96 | 44,542 | 44,542 | 11,269 |
+| Glass, reflection steps 32, effort 2 | 97.89 | 97.46 | 3.80 | 7.53 | 45.96 | 50,552 | 44,542 | 11,269 |
+| Metal, reflection steps 1, effort 2 | 29.65 | 29.16 | 3.80 | 7.86 | 0.00 | 44,542 | 0 | 0 |
 
-Derived costs (fresh multi-step measurement): opaque neutral avoids all secondary rays and costs
-13.41 ms; default glass/water cost 58.42/55.96 ms (4.2–4.4× neutral), with transmission accounting
-for 37.03 ms (58.42 vs. 21.39 ms with transmission disabled) and traced multi-bounce reflection for
-9.88 ms (58.42 vs. 48.54 ms with reflection disabled). Glass preview quality 1 costs 13.86 ms;
-refraction steps 0/1/8 cost 21.41/22.88/69.13 ms, and reflection steps 1/32 cost 53.70/61.81 ms.
-Glass at default steps traces 16,436 fallbacks and 20,160 TIR bounces; max secondary steps 8 bounds
-every path to 8 field steps and raises fallbacks to 39,801. In this run stone procedural detail and
-two-layer mixing add little over neutral (13.47 and 13.57 ms), while the procedural photosphere
-adds ~1.89 ms over the simple gradient at effort 1 and ~2.27 ms at effort 2; multi-bounce effort-3
-reflection raises neutral from 13.41 to 21.03 ms. Shared-machine loads can shift these values.
-
-Side-by-side baseline against the pre-implementation parent commit (`9f741d7`, rebuilt and measured
-under the same conditions):
-
-| Renderer | Effort | Total GPU (ms) | Ray-march (ms) | Avg primary steps |
-|---|---:|---:|---:|---:|
-| Parent commit (legacy flat shading/background) | 1 | 8.44 | 8.21 | 3.80 |
-| Parent commit (legacy shadow + reflection path) | 3 | 17.55 | 17.32 | 3.80 |
-| New lab, neutral + simple gradient | 1 | 8.09 | 7.88 | 3.80 |
-| New lab, neutral + photosphere | 1 | 9.98 | 9.77 | 3.80 |
-| New lab, neutral + photosphere (default) | 2 | 13.41 | 13.19 | 3.80 |
-| New lab, neutral + photosphere | 3 | 21.03 | 20.82 | 3.80 |
-
-The neutral simple-background path matches the parent commit within run-to-run noise (8.09 vs.
-8.44 ms), while the default lab adds ~5.0 ms over the primary-only parent baseline; at effort 3 the
-multi-bounce lab adds ~3.5 ms over the parent commit's effort-3 path (parent baseline rows come from
-the earlier measurement series). No speed-up is claimed beyond these measured configurations.
-
-GPU memory: `gpuAssetKB=7108.7`, `gpuTotalKB=9508.8` at 640×480 for the hybrid asset. Render-lab
-persistent overhead is one 528-byte `RenderSettingsGpu` buffer plus 32 bytes added to the stats
-buffer (64 vs 32 bytes) = **560 bytes**, plus one extra descriptor binding (14); no new descriptor
-sets, images or per-frame allocations.
+Derived costs from this fresh run (best-of-three 5-frame GPU-timestamp batches after warm-up; shared-machine clock/load variance makes differences below ~10 ms noisy): opaque neutral avoids all secondary rays and costs 15.59 ms; default glass/water cost 94.67/104.94 ms (6.07–6.73× neutral), with transmission disabled at 26.88 ms and reflection disabled at 97.12 ms. Glass preview quality 1 costs 17.94 ms; refraction steps 0/1/8 cost 29.06/32.00/108.19 ms, max secondary steps 8 costs 40.48 ms and raises fallbacks to 40,090, and reflection steps 1/32 cost 94.28/97.89 ms. Default glass traces 11,269 fallbacks and averages 7.80 reflection and 45.96 transmission steps per traced ray; Basic/neutral has zero transmission rays and is strictly opaque. Per-run absolute timings are not comparable across sessions; the fresh table replaces the earlier parent-commit side-by-side series.
 
 ## Glass 8+8 material experiment and Basic/Glass toggle
 
@@ -292,9 +270,9 @@ sets, images or per-frame allocations.
 `--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`, photosphere sky,
 640×480, and records the measured GPU-timestamp ray times plus reflection/transmission ray and
 step counters in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`).
-Representative glass times: Deflate16 10.73 ms, Tensor train 12.37 ms, Tensor train/transform
-codecs 12–43 ms, Hybrid 84.76 ms, Adaptive 188.31 ms, Symbol 357.13 ms, Neural evolutionary
-1926.21 ms, Neural LOD mimic 2452.30 ms and Neural LOD mimic + normal 2412.52 ms. The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
+Representative glass times: Deflate16 18.02 ms, Tensor train 22.98 ms, dense/transform
+codecs 18–25 ms, Hybrid 98.09 ms, Adaptive 232.69 ms, Symbol 404.02 ms, Neural evolutionary
+1636.48 ms, Neural LOD mimic 2049.63 ms and Neural LOD mimic + normal 2064.60 ms. The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
 Difference map, LOD map and Material Lab modes, a Basic material / Glass · 8+8 bounces switch,
 per-LOD controls and the 13 material presets plus photosphere/refraction/mixer demos as
 interactive chips — no separate image grids or lists. The full table and montage are in
@@ -307,10 +285,10 @@ interactive chips — no separate image grids or lists. The full table and monta
   mixer and procedural detail. Thin transmission from reflection-path hits samples the refracted
   environment rather than launching another full interior march.
 * Transmission quality 2 assumes a reasonably closed signed field; open/inexact fields and failed
-  exits use the bounded thin-surface fallback and count `transFallbacks`. Multi-interface refraction
-  is iterative (not recursive) and bounded by `--refraction-steps` (0–8), `--max-secondary-steps`
-  and the fixed shader loop limits; reflection is likewise iterative and bounded by
-  `--reflection-steps` (0–32).
+  exits use the absorbed environment approximation and count `transFallbacks`. TIR stays inside
+  the same medium and is bounded by the fixed shader loop and `--max-secondary-steps`, while
+  refractive interface crossings are limited by `--refraction-steps` (0–8); reflection is also
+  iterative and bounded by `--reflection-steps` (0–32).
 * Emission/clearcoat/anisotropy/subsurface are practical real-time approximations, not spectral or
   path-traced transport; ambient/environment light is not full global illumination.
 * Curvature blend mode adds six bounded SDF field evaluations only when selected; procedural detail

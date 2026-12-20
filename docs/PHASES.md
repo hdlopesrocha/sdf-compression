@@ -205,7 +205,7 @@
 * Added render-only procedural environment (`sky.glsl`, `proc_noise.glsl`): deterministic deep-space
   gradients/stars/nebula/dust, photosphere with limb darkening/granulation/convection/corona/
   prominences, four background modes, environment sampling reused by primary/reflection/transmission
-  paths and distance atmosphere blending.
+  paths (opaque materials are composited directly over the sky with no distance fade).
 * Added 13 editable PBR procedural material presets (`Materials.hpp`, `materials.glsl`): Neutral,
   Glass, Water, Stone, Earth/Soil, Sand, Mud, Metal, Wood, Ceramic, Ice, Snow, Grass/Vegetation; GGX/
   Smith/Schlick, clearcoat, anisotropy, subsurface approximation, emission, analytic 3D noise

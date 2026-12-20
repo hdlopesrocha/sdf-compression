@@ -192,9 +192,9 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **217 passed, 0 failed** checks in the current full run
+`python3 tests/run_tests.py` reported **218 passed, 0 failed** checks in the current full run
 (shared-machine runtime varies with load), including all nineteen algorithms, neural-LOD-mimic and
-normal-aware Neural LOD Mimic compare/asset/import checks, and glass 8+8 rendering. Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
+normal-aware Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/
 self-optimizing/symbol (override, evaluation LOD, hysteresis, temporal transitions with ray-march

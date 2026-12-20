@@ -8,7 +8,7 @@
 
 namespace sdfc {
 
-static constexpr int kMaxSecondaryStepsDefault = 48;
+static constexpr int kMaxSecondaryStepsDefault = 96;
 static constexpr int kMaxRefractionSteps = 8;
 static constexpr int kMaxReflectionSteps = 32;
 
