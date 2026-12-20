@@ -45,9 +45,9 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <p class="eyebrow eyebrow--amber">03 — Results &amp; complete report</p>
         <h2 id="results-title" class="section-title">All algorithms. All LODs. <em>One report.</em></h2>
         <p class="section-lede">
-          The complete comparison for all nineteen codecs, every exported LOD in basic,
+          The complete comparison for all twenty codecs, every exported LOD in basic,
           difference-map and glass views, and every specialist report is now in one place. Open
-          the 174-page consolidated PDF, browse the results index on GitHub, or jump straight to
+          the consolidated PDF, browse the results index on GitHub, or jump straight to
           the complete render and LOD galleries.
         </p>
       </div>
@@ -55,7 +55,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single consolidated report</span>
-          <h3>174 pages · all specialist reports merged · compact 5.4 MB PDF</h3>
+          <h3>178 pages · all specialist reports merged · compact 5.9 MB PDF</h3>
           <p>
             Main technical report + Neural Evolutionary SDF + Advanced Hybrid Optimization + EHSC
             design &amp; benchmark + Recursive + Self-optimizing + Symbol dictionary + Multi-codec
@@ -91,7 +91,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>174</strong>
+            <strong>178</strong>
             <span class="mono">report pages</span>
           </div>
         </div>
@@ -100,11 +100,11 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-links panel" v-reveal>
         <div>
           <span class="tag mono">Full visual galleries</span>
-          <h3>All 64 exported LOD levels across basic, difference and glass views are in the report and unified viewer</h3>
+          <h3>All 70 exported LOD levels across basic, difference and glass views are in the report and unified viewer</h3>
           <p>
             The unified viewer panel above is the interactive home for every algorithm, LOD,
             difference map, auto-LOD map, Basic/Glass switch and Material Lab preset — with no
-            separate image grids. All 64 exported levels (58 levels across the thirteen multi-LOD
+            separate image grids. All 70 exported levels (64 levels across the fourteen multi-LOD
             codecs plus LOD 0 for the six single-LOD codecs) and every basic, difference-map and
             glass 8+8 variant are also included in the consolidated report appendix.
           </p>

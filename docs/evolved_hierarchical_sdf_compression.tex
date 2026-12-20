@@ -38,7 +38,7 @@ methodology and measurable acceptance criteria used by the implementation.
 The repository converts a triangle mesh into a normalized cubic signed distance field (SDF)
 over $[-0.62,0.62]^3$, using a GPU compute BVH, a $128^3$ GPU reference grid, spectral/symmetry
 analysis, primitive discovery and a versioned CRC32-protected \texttt{.sdfc} container. The
-nineteen registered codecs share one GPU evaluator dispatch, validation pipeline, LOD selection
+twenty registered codecs share one GPU evaluator dispatch, validation pipeline, LOD selection
 and activation system, editor and comparison benchmark. The relevant baseline for EHSC is the
 v1.6 \texttt{neural\_evolutionary} codec and its standalone trainer in
 \texttt{tools/neural\_sdf\_trainer/}.

@@ -13,7 +13,8 @@ if os.path.join(ROOT, "tools") not in sys.path:
     sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from neural_sdf_trainer.mesh import load_obj, TriangleBVH, generate_dataset
-from neural_sdf_trainer.model import SDFModel
+from neural_sdf_trainer.model import SDFModel, PrimitiveNode, OperatorNode, PolyNode, FOLD_LIPSCHITZ_ELLIPSOID
+from neural_sdf_trainer.neural import NumpyMLP, featurize
 from neural_sdf_trainer.lod_mimic import (
     LodMimicConfig, LodMimicStudentEnsemble,
     _student_dataset, train_lod_students, train_lod_mimic,
@@ -195,6 +196,90 @@ class LodMimicTests(unittest.TestCase):
         model = SDFModel.load_json(os.path.join(out, "model.json"))
         ok, msg = model.validate_fldd()
         self.assertTrue(ok, msg)
+        pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.3, 0.22, 0.1]])
+        self.assertTrue(np.all(np.isfinite(model.evaluate(pts, lod=2, terms=2))))
+
+    def test_lipschitz_penalty_numeric_gradients(self):
+        rng = np.random.default_rng(3)
+        pts = rng.uniform(-0.55, 0.55, size=(9, 3))
+        mlp = NumpyMLP(16, 6, 4, seed=7, depth=2)
+        lw = rng.uniform(0.2, 1.5, size=len(pts))
+        ew = rng.uniform(0.1, 1.0, size=len(pts))
+        kw = dict(root_half=0.62, lip_weights=lw, eik_weights=ew, cap=0.85, lip_weight=0.8, eik_weight=0.4)
+        X = featurize(pts, 0.62)
+        loss, grads = mlp.lipschitz_penalty(X, pts, **kw)
+        self.assertTrue(np.isfinite(loss))
+        eps = 1e-6
+        max_err = 0.0
+        for li in range(3):
+            for arr, grad in ((mlp.W[li], grads[li][0]), (mlp.b[li], grads[li][1])):
+                for idx in np.ndindex(arr.shape):
+                    orig = arr[idx]
+                    arr[idx] = orig + eps
+                    lp, _ = mlp.lipschitz_penalty(X, pts, **kw)
+                    arr[idx] = orig - eps
+                    lm, _ = mlp.lipschitz_penalty(X, pts, **kw)
+                    arr[idx] = orig
+                    max_err = max(max_err, abs((lp - lm) / (2.0 * eps) - grad[idx]))
+        self.assertLess(max_err, 1e-5)
+
+    def test_lipschitz_mode_windowed_root_and_refit(self):
+        out = os.path.join(self.tmp, "tiny_lipschitz")
+        cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=out, seed=11,
+            samples=72, validation_samples=40, max_depth=2, max_nodes=30, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=4, student_lr=0.012,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=500,
+            refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+            normal_loss_weight=0.5, normal_refit_weight=0.15,
+            normal_refit_surface_samples=200, normal_refit_near_samples=80,
+            normal_refit_min_points=2, normal_refit_ridge=0.005,
+            normal_refit_guard=1.15, normal_refit_seed=123,
+            lipschitz_mode=True, lipschitz_loss_weight=1.0, lipschitz_eikonal_weight=0.25,
+            lipschitz_cap=1.0, normal_unit_weight=0.1, lipschitz_refit_weight=10.0,
+            lipschitz_refit_iters=3, lipschitz_domain_samples=60,
+            lipschitz_root_ellipsoid=True, lipschitz_residual_window=True,
+            lipschitz_lattice_samples=True,
+        )
+        res = train_lod_mimic(cfg)
+        with open(os.path.join(out, "training_summary.json")) as sf:
+            summary = json.load(sf)
+        self.assertEqual(summary["algorithm"], "neural_lod_mimic_lipschitz")
+        self.assertEqual(summary["strategy"], "NEURAL_LOD_MIMIC_LIPSCHITZ")
+        self.assertEqual(summary["project"], "neural_lod_mimic_lipschitz")
+        self.assertTrue(summary["lipschitz_mode"])
+        self.assertIn("lipschitz", summary)
+        self.assertTrue(summary["lipschitz_root_projection"].get("applied", False))
+        self.assertGreater(summary["lipschitz_root_projection"].get("flagged", 0), 0)
+        self.assertIn("gradient_before", summary["normal_refit"])
+        self.assertIn("gradient_after_samples", summary["normal_refit"])
+        self.assertGreaterEqual(summary["normal_refit"].get("fitted", 0), 1)
+        self.assertEqual(len(res["students"].heads), 3)
+        self.assertEqual(res["students"].heads[0].dims[-1], 4)
+        model = SDFModel.load_json(os.path.join(out, "model.json"))
+        ok, msg = model.validate_fldd()
+        self.assertTrue(ok, msg)
+        # Root ellipsoids are conservative 1-Lipschitz primitives.
+        def walk(n):
+            if isinstance(n, PrimitiveNode):
+                if n.type == 1:
+                    self.assertTrue(int(n.fold_flags) & FOLD_LIPSCHITZ_ELLIPSOID)
+                    self.assertLessEqual(abs(float(n.amp)), 1.0 + 1e-9)
+            elif isinstance(n, OperatorNode):
+                walk(n.left); walk(n.right)
+        walk(model.nodes[0].tree.root)
+        # Every quadratic residual node is windowed and carries descriptor flag 128 in FLDD.
+        poly_nodes = [nd for nd in model.nodes if nd.kind == 2 and nd.tree is not None and isinstance(nd.tree.root, PolyNode)]
+        self.assertTrue(poly_nodes)
+        self.assertTrue(all(nd.residual_window for nd in poly_nodes))
+        words = model.compile_fldd()
+        desc_base = int(words[1])
+        for i, nd in enumerate(model.nodes):
+            if nd.kind == 2 and nd.residual_window:
+                flags = (int(words[desc_base + 12 * i]) >> 8) & 0xFF
+                self.assertTrue(flags & 128, i)
         pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.3, 0.22, 0.1]])
         self.assertTrue(np.all(np.isfinite(model.evaluate(pts, lod=2, terms=2))))
 

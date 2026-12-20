@@ -29,7 +29,7 @@ geometry and normal thresholds. Remaining trade-offs and unmeasured timing notes
 
 \section{Scope and Methodology}
 EHSC is an independent training strategy in \texttt{tools/neural\_sdf\_trainer/ehsc.py} that does not add or replace
-any of the nineteen runtime codecs. It exports standard NEVS v1 / FLDD evaluator type-14 models and extends the
+any of the twenty runtime codecs. It exports standard NEVS v1 / FLDD evaluator type-14 models and extends the
 format backward-compatibly with composite dictionary entries (kind 1), residual polynomial templates (kind 2) and
 compact local polynomial-template opcode 10. The C++ validator accepts these entries in the stored payload and the
 runtime deterministically lowers them into standard instructions for the bounded non-recursive GPU evaluator.

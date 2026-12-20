@@ -56,10 +56,10 @@ re-validation confirmed accuracy preservation; otherwise the flag stays FP32.
 
 The `FLDD` chunk header stores the algorithm enum (0 hybrid, 1 analytical, 2 none, 3 uniform16,
 4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol, 10 predictive,
-11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic, 18 neural_lod_mimic_normal), evaluator type (0 expression/octree,
+11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic, 18 neural_lod_mimic_normal, 19 neural_lod_mimic_lipschitz), evaluator type (0 expression/octree,
 1 dense FP32, 2 dense FP16, 3 narrow-band bricks, 4 wavelet, 5 recursive parent-predicted tree,
 6 self-optimizing model-discovery tree, 7 symbol dictionary tree, 8 predictive, 9 block transform,
-10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic / normal-aware neural-LOD-mimic analytical expression/dictionary hierarchy), grid resolution,
+10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic / normal-aware or Lipschitz-constrained neural-LOD-mimic analytical expression/dictionary hierarchy), grid resolution,
 grid domain bounds, narrow-band width/block size/bricks-per-axis, wavelet levels/threshold, kept
 brick/detail counts, stored/runtime field bytes, a zlib flag, the total GPU word count, and the
 16-word GPU header. In raw mode the remaining words
@@ -499,7 +499,9 @@ both disk validation and load-time reconstruction.
 Neural-evolutionary and per-octree-LOD neural-mimic assets share the same `FLDD` type-14 layout
 (algorithm enum 17 distinguishes `neural_lod_mimic` with `transform=imported-neural-lod-mimic` or
 `neural-lod-mimic-hierarchy`; enum 18 distinguishes `neural_lod_mimic_normal` with
-`transform=imported-neural-lod-mimic-normal` or `neural-lod-mimic-normal-hierarchy`). Both reuse the existing
+`transform=imported-neural-lod-mimic-normal` or `neural-lod-mimic-normal-hierarchy`; enum 19
+distinguishes `neural_lod_mimic_lipschitz` with `transform=imported-neural-lod-mimic-lipschitz`
+or `neural-lod-mimic-lipschitz-hierarchy`). Both reuse the existing
 `OCTREE`/`BOUNDS` sections for the spatial hierarchy
 and store all executable analytical content in `FLDD` evaluator type 14. Format v1.6 keeps the
 20-byte header, section framing, CRC32 and all earlier `META` bytes unchanged; the neural statistics
@@ -510,7 +512,11 @@ bounds, eight LOD depth cutoffs, flags, reserved32), followed by the JSON metada
 and one record per octree node (`center vec3`, `half`, `parent`, `firstChild`, `depth`, `flags`,
 `maxAvailableLod`, `primitiveCount`, `explanation`, `empiricalError`, `certifiedBound`, `evalCost`
 and per-LOD `errorBounds[]`/`rmsErrors[]`). JSON `model.json` stores the same trees for
-inspection and independent Python evaluation.
+inspection and independent Python evaluation. The Lipschitz-constrained variant additionally
+stores the conservative ellipsoid fold bit, linear-blend header flag, residual safety scale and
+blended-field gradient audit (`grad max/p99/mean|grad-1|/violation fraction`) plus the exported
+conservative descriptor `lip` in its JSON training metadata; `NEVS` header v1 and FLDD layout
+stay unchanged and backward compatible.
 
 ### FLDD header (16 words)
 
@@ -531,13 +537,13 @@ inspection and independent Python evaluation.
 | 12 | parameter pool word count (`poolBase + poolWords == total FLDD words`) |
 | 13 | validity class (`1`) |
 | 14 | smooth octree blend delta (float bits; default 0.04) |
-| 15 | flags: bit0 dictionary present, bit1 32-bit parameter pool |
+| 15 | flags: bit0 dictionary present, bit1 32-bit parameter pool, bit2 linear octree blending (Lipschitz mode) |
 
 ### Node descriptors (12 words each, at word `16 + 12 * i`)
 
 | Word | Meaning |
 |---:|---|
-| 0 | bits 0–7 model kind (`0` absolute expression, `1` inherit parent, `2` relative additive correction); bits 8–15 flags (`bit0` leaf, `bit1` subdivided, `bit2` depth-limited, `bit3` budget-limited, `bit4` certified bound, `bit5`/`bit6` conservative class inside/outside) |
+| 0 | bits 0–7 model kind (`0` absolute expression, `1` inherit parent, `2` relative additive correction); bits 8–15 flags (`bit0` leaf, `bit1` subdivided, `bit2` depth-limited, `bit3` budget-limited, `bit4` certified bound, `bit5`/`bit6` conservative class inside/outside, `bit7` C1 compact-support residual window applied to the node correction — used by Lipschitz-mode ablation exports) |
 | 1 | instruction start word index (absolute word index in the FLDD word array) |
 | 2 | instruction count (0 for kind 1; 1..96 for expression nodes) |
 | 3 | local/path Lipschitz estimate (float bits) |
@@ -559,6 +565,13 @@ backward compatible). Word 1 is either the parameter-pool offset (leaves), the f
 smoothness radius `k` (operators), or for opcode 10 the float-bit scale. Word 2 is the primitive
 type (`0..8`), dictionary index (`1` and `10`), or polynomial coefficient count (`1..10`). Word 3
 is fold flags (leaves), reserved (operators), or for opcode 10 the float-bit normalized bias.
+For type-14 primitive fold flags, bit 6 is radial folding and bit 7 (`128`) selects the
+conservative 1-Lipschitz ellipsoid SDF `(||q/r|| - 1) * min(r)` (same zero surface, gradient
+norm `<= 1` everywhere) used by `neural_lod_mimic_lipschitz`; bits 0–5 retain mirror/repeat
+semantics. Type-14 node descriptor flag bit 7, when set, multiplies a residual correction by the
+compact-support window that is exactly zero with zero gradient in the `1 - 2*blendDelta` outer
+blending band, so octree blending introduces no gradient spikes; non-constrained assets leave
+the bit clear and retain smoothstep blending.
 Per-node instruction trees are validated to reduce from an empty stack to exactly one value with
 stack depth at most 16. Primitive leaves consume 24 parameter slots in the order center3, quat4,
 scale3, amplitude, bias, shape8, foldParams4; dictionary references consume 16 slots (center3,
@@ -604,7 +617,8 @@ kinds, opcodes, stack imbalances, parameter overflows and truncated/trailing pay
 descriptively after CRC validation. `META` appends (v1.6) neural primitive/instruction/dictionary
 counts, node/leaf/subdivided/depth statistics, generation/population/Pareto counts, training time,
 error-map maximum, neural guidance ablation delta, model source (`0` built-in, `1` trainer),
-quantization bits and selection/format/coordinate strings. For `neural_lod_mimic` and `neural_lod_mimic_normal` the same
-fields carry the per-LOD distillation metadata written by `train-lod-mimic`/`train-lod-mimic-normal`; the per-student
+quantization bits and selection/format/coordinate strings. For `neural_lod_mimic`, `neural_lod_mimic_normal` and `neural_lod_mimic_lipschitz` the same
+fields carry the per-LOD distillation metadata written by
+`train-lod-mimic`/`train-lod-mimic-normal`/`train-lod-mimic-lipschitz`; the per-student
 network weights and loss histories stay in `models/rabbit_lod_mimic/training_summary.json` and
 are never serialized into the runtime asset.

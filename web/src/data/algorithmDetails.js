@@ -83,12 +83,20 @@ export function buildExtraFacts(a) {
     add('Kept bricks', integer(a.keptBricks))
     add('Band width', a.bandWidth)
     add('Bound kind', a.boundKind)
-  } else if (a.name === 'neural_lod_mimic' || a.name === 'neural_lod_mimic_normal') {
+  } else if (a.name === 'neural_lod_mimic' || a.name === 'neural_lod_mimic_normal' || a.name === 'neural_lod_mimic_lipschitz') {
     const m = a.neuralLodMimic || {}
     add('LOD students', `${m.studentLods?.length ?? 6} neural students · ${m.studentEpochs ?? (m.normalAware ? 200 : 60)} epochs · hidden ${m.studentHidden ?? 32}${m.normalAware ? ' · normal head' : ''}`)
     add('Student RMS', `${fixed(m.studentAverageSurfaceRms, 5)} average surface RMS`)
     if (m.normalAware) add('Student normal', `${fixed(m.studentAverageNormalDeg, 2)}° mean normal head error`)
     if (m.normalAware) add('Normal refit', `${m.normalRefit?.fitted ?? 0} leaves fitted · ${m.normalRefit?.rejected ?? 0} rejected · w ${fixed(m.normalRefit?.gradient_weight ?? m.normalLossWeight, 2)}`)
+    if (m.lipschitzMode) {
+      add('Lipschitz objective', `student hinge weight ${fixed(m.lipschitz?.lossWeight, 2)} · eikonal ${fixed(m.lipschitz?.eikonalWeight, 2)} · normal-unit ${fixed(m.lipschitz?.normalUnitWeight, 2)}`)
+      add('Root projection', `${m.lipschitzRootProjection?.flagged ?? 0} conservative 1-Lipschitz ellipsoids · grad max ${fixed(m.lipschitzRootProjection?.root_gradient?.grad_norm_max, 4)}`)
+      add('Lipschitz refit', `${m.lipschitzRefit?.fitted ?? 0} internal/leaf nodes · cap ${fixed(m.lipschitzRefit?.lipschitz_cap ?? 1.0, 2)} · residual scale ${fixed(m.lipschitzResidualScale ?? 1.0, 2)}`)
+      add('Blending', `${m.lipschitzLinearBlend ? 'linear' : 'smoothstep'} octree blend · δ ${fixed(m.lipschitzBlendDelta, 2)}`)
+      add('Gradient audit', `max ${fixed(m.lipschitzFinestGradMax, 3)} · p99 ${fixed(m.lipschitzFinestGradP99, 3)} · >1.05 ${(100 * (m.lipschitzViolationFraction ?? 0)).toFixed(2)}%`)
+      add('Exported lip bound', `${fixed(m.lipschitzDescriptorLip ?? 1.0, 3)} (descriptor step divisor)`)
+    }
     add('Warm start', m.warmStart || '—')
     add('LOD cutoffs', (a.perLod || []).map((p) => p.lod).join(', '))
     add('Runtime', m.runtimeNote || 'analytical FLDD type-14 only')
@@ -111,6 +119,8 @@ export function algorithmCaution(a) {
       return 'The per-LOD neural students are training-time teachers only: the exported 345.1 KB artifact is an analytical FLDD type-14 hierarchy (4 primitives, 2,049 nodes, 6 LODs) with no per-ray neural inference. It reaches 0.00170 surface RMS and 0.00752 max error with 11.40° mean normal error, IoU 0.9983 and thresholds satisfied; standalone CPU validation is used for its committed metrics. The rabbit artifact warm-starts its octree from the EHSC analytical prior while retraining the neural LOD students and revalidating every LOD; certified bounds remain empirical/local.'
     case 'neural_lod_mimic_normal':
       return 'Normal-aware Neural LOD Mimic adds an auxiliary surface-normal head to every per-LOD neural student and refits leaf quadratic residuals with value-plus-normal-gradient constraints against 60,000 exact surface samples and 30,000 near-surface probes. The exported 345.1 KB FLDD type-14 hierarchy keeps the same 2,049 nodes and 6 LODs with no per-ray neural inference, improving surface RMS from 0.00170 to 0.001477, max error from 0.00752 to 0.006808, normal error from 11.40° to 9.63° and IoU to 1.0000 while thresholds remain satisfied; standalone CPU validation is used for its committed metrics and certified bounds remain empirical/local.'
+    case 'neural_lod_mimic_lipschitz':
+      return 'Lipschitz-constrained Neural LOD Mimic adds analytic 1-Lipschitz/eikonal input-gradient penalties to the normal-aware per-LOD students, projects the LOD-0 primitive root to conservative 1-Lipschitz ellipsoid bounds, and refits every internal/leaf quadratic residual with value + normal-gradient + 1-Lipschitz hinge constraints on dense surface, near-surface and per-node lattice probes. Residuals are safety-scaled, octree blending uses linear weights, and the exported FLDD type-14 descriptor carries an audited conservative Lipschitz bound so sphere tracing never overshoots. The block gradient cap and eikonal/normal objectives are enforced at every training/refit sample; the reported empirical blended gradient audit (max, p99, violation fraction) and descriptor bound are stored in the asset metadata with standalone CPU validation; runtime performs no neural inference.'
     case 'analytical':
       return 'Analytical CSG alone fails the measured geometry and normal thresholds (surface max 0.123 vs 0.025 limit, normal mean 42.6° vs 35°) and is reported as UNSATISFIED. It is kept as the LOD 0 base of hybrid.'
     case 'symbol':

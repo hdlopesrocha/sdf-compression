@@ -124,7 +124,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         bool isSymbol = cfg.algorithm == CompressionAlgorithm::Symbol;
         bool isNew = isNewCodecAlgorithm(cfg.algorithm);
         bool isAdaptive = cfg.algorithm == CompressionAlgorithm::Adaptive;
-        bool isNeural = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || cfg.algorithm == CompressionAlgorithm::NeuralLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal;
+        bool isNeural = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || cfg.algorithm == CompressionAlgorithm::NeuralLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz;
         bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt && !isSymbol && !isNew;
 
         SpectralInfo spectralInfo;

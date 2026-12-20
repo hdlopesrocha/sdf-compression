@@ -11,13 +11,13 @@ branch.
 ## What's on the site
 
 - **Hero** — interactive viewport switching between hybrid, symbol-dictionary, neural-evolutionary, neural-LOD-mimic, neural-LOD-mimic+normal and Photosphere lab renders, live metric strip from the benchmark JSON, and links to source / report.
-- **Unified viewer & LOD hierarchy** — one interactive viewer panel aggregates everything that used to live in the separate algorithm inspector, gallery grids and Material Lab hero: all 19 algorithm chips, per-LOD slider/bars, Render / Difference map / LOD map / Material Lab mode tabs, a Basic material / Glass · 8+8 bounces switch, measured per-LOD metrics and costs, selected-algorithm facts/caveats, and 13 PBR material presets plus photosphere/refraction/mixer demos as interactive chips. Each algorithm remembers its own selected LOD independently, so switching codecs back and forth preserves the chosen comparison level. No separate image grids or lists.
-- **Algorithm benchmark** — log–log compression frontier scatter across all 19 codecs, family filters, sortable comparison table and measured storage/accuracy cards; selecting any point, row or filter updates the unified viewer panel directly.
+- **Unified viewer & LOD hierarchy** — one interactive viewer panel aggregates everything that used to live in the separate algorithm inspector, gallery grids and Material Lab hero: all 20 algorithm chips, per-LOD slider/bars, Render / Difference map / LOD map / Material Lab mode tabs, a Basic material / Glass · 8+8 bounces switch, measured per-LOD metrics and costs, selected-algorithm facts/caveats, and 13 PBR material presets plus photosphere/refraction/mixer demos as interactive chips. Each algorithm remembers its own selected LOD independently, so switching codecs back and forth preserves the chosen comparison level. No separate image grids or lists.
+- **Algorithm benchmark** — log–log compression frontier scatter across all 20 codecs, family filters, sortable comparison table and measured storage/accuracy cards; selecting any point, row or filter updates the unified viewer panel directly.
 - **Results & complete report** — consolidated report hero with page/gallery stats and direct links to the single PDF report, GitHub results index and unified viewer (no duplicate results tables or render grids).
 - **Pipeline & tooling** — eight-stage compression pipeline, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
 - **Photosphere & Material Lab** — text/facts overview of the render-only PBR library, multi-step refraction, multi-bounce reflection, mixer and procedural photosphere; all visuals and presets open in the unified viewer's Material Lab tab.
 - **Runtime & editor** — GPU compute shader roles, screen-space LOD equation, independent per-operation evaluation configs, 48 debug visualisation modes and comparison workflow.
-- **Reports & resources** — a single consolidated report link (all specialist PDF reports merged with the complete 268-image algorithm/LOD gallery), Markdown engineering docs, methodology and an honest limitations note.
+- **Reports & resources** — a single consolidated report link (all specialist PDF reports merged with the complete 290-image algorithm/LOD gallery), Markdown engineering docs, methodology and an honest limitations note.
 - **Responsive glass UI** — sticky scroll-spy header, mobile drawer, self-hosted Space Grotesk & JetBrains Mono, dark technical theme, `prefers-reduced-motion` support.
 
 ## Quick start
@@ -47,7 +47,7 @@ python3 scripts/optimize_web_images.py   # Pillow required; writes docs/web/medi
 
 | Source | Destination | Notes |
 |---|---|---|
-| `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | finest basic/glass 8+8 renders, difference maps and auto-LOD maps for all 19 codecs |
+| `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | finest basic/glass 8+8 renders, difference maps and auto-LOD maps for all 20 codecs |
 | `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD basic renders (64 levels) and non-finest difference-map/glass 8+8 variants (90 images) |
 | `docs/web/media/lab/*.webp` | `public/media/lab/` | Photosphere & Material Lab captures |
 | `docs/web/media/lab/materials/*.webp` | `public/media/lab/materials/` | 13 individual material screenshots sliced from `materials_montage.png` |

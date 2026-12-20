@@ -41,7 +41,13 @@ vec3 neuralSafeScale(vec3 s) {
                 abs(s.z) < 1e-5 ? (s.z < 0.0 ? -1e-5 : 1e-5) : s.z);
 }
 
-float neuralShapeSDF(int primType, int shapeOff, vec3 q) {
+float neuralShapeSDF(int primType, int shapeOff, vec3 q, bool conservative) {
+    if (primType == 1 && conservative) {
+        // 1-Lipschitz conservative ellipsoid SDF: exact same zero surface, gradient norm <= 1.
+        vec3 r = max(vec3(neuralReadParam(shapeOff + 0), neuralReadParam(shapeOff + 1),
+                          neuralReadParam(shapeOff + 2)), vec3(1e-5));
+        return (length(q / r) - 1.0) * min(r.x, min(r.y, r.z));
+    }
     GpuPrimDef def;
     def.type = uint(primType);
     def.reserved = 0u;
@@ -67,7 +73,7 @@ float neuralPrimitiveLeaf(vec3 p, int paramOff, int primType, uint foldFlags) {
                            neuralReadParam(paramOff + 22), neuralReadParam(paramOff + 23));
     vec3 local = neuralRotate(p - center, q) / scale;
     local = neuralApplyFolds(local, foldFlags, foldParams);
-    float d = neuralShapeSDF(primType, paramOff + 12, local);
+    float d = neuralShapeSDF(primType, paramOff + 12, local, (foldFlags & 128u) != 0u);
     float sf = min(abs(scale.x), min(abs(scale.y), abs(scale.z)));
     return amp * (sf * d) + bias;
 }
@@ -123,9 +129,31 @@ float neuralDictRefLeaf(vec3 p, int paramOff, int dictIdx, uint foldFlags) {
     if ((gAlg[istart] & 0xFFu) != 0u) return 1e9;
     int primType = int(gAlg[istart + 2]);
     int shapeOff = int(gAlg[istart + 1]) + 12;
-    float d = neuralShapeSDF(primType, shapeOff, local);
+    float d = neuralShapeSDF(primType, shapeOff, local, false);
     float sf = min(abs(scale.x), min(abs(scale.y), abs(scale.z)));
     return amp * (sf * d) + bias;
+}
+
+// C1 compact-support window for residual corrections in the Lipschitz-constrained hierarchy
+// (descriptor flag bit 7). It is identically zero with zero gradient in the octree blending
+// band |u| >= 1 - 2*blendDelta, so blending sibling/parent nodes introduces no gradient spikes.
+float neuralWindowAxis(float u, float edge, float inv) {
+    float s = clamp((edge - abs(u)) * inv, 0.0, 1.0);
+    return s * s * (3.0 - 2.0 * s);
+}
+
+float neuralAxisWeightPlus(float u, float delta) {
+    float t = clamp((u + delta) / (2.0 * delta), 0.0, 1.0);
+    if ((gAlg[15] & 4u) != 0u) return t;
+    return t * t * (3.0 - 2.0 * t);
+}
+
+float neuralResidualWindow(vec3 u) {
+    float delta = max(abs(uintBitsToFloat(gAlg[14])), 1e-4);
+    float edge = max(0.55, 1.0 - 2.0 * delta);
+    float inner = max(edge - 0.30, 0.0);
+    float inv = 1.0 / max(edge - inner, 1e-3);
+    return neuralWindowAxis(u.x, edge, inv) * neuralWindowAxis(u.y, edge, inv) * neuralWindowAxis(u.z, edge, inv);
 }
 
 float neuralEvalInstructions(int start, int count, vec3 p, vec3 nodeCenter, float nodeHalf,
@@ -192,6 +220,11 @@ float neuralModelValue(int nodeIdx, vec3 p, int terms, bool reduced, out float l
                 haveBase = true;
                 break;
             } else if (kind == 2) {
+                uint flags = (w0 >> 8u) & 0xFFu;
+                if ((flags & 128u) != 0u) {
+                    vec3 u = (p - center) / half_;
+                    mv *= neuralResidualWindow(u);
+                }
                 corr += mv;
             }
         }
@@ -288,9 +321,9 @@ float evalNeuralField(ExprView v, vec3 p, int cutoffDepth, int terms, bool reduc
                     nodeW = w;
                 }
             } else {
-                float wpx = recAxisWeightPlus(u.x, delta);
-                float wpy = recAxisWeightPlus(u.y, delta);
-                float wpz = recAxisWeightPlus(u.z, delta);
+                float wpx = neuralAxisWeightPlus(u.x, delta);
+                float wpy = neuralAxisWeightPlus(u.y, delta);
+                float wpz = neuralAxisWeightPlus(u.z, delta);
                 float wx0 = bx ? (1.0 - wpx) : (u.x < 0.0 ? 1.0 : 0.0);
                 float wx1 = bx ? wpx : (u.x >= 0.0 ? 1.0 : 0.0);
                 float wy0 = by ? (1.0 - wpy) : (u.y < 0.0 ? 1.0 : 0.0);

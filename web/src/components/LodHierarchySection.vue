@@ -237,7 +237,7 @@ const features = [
         <p class="eyebrow">01 — Unified viewer &amp; hierarchical representation</p>
         <h2 id="lod-title" class="section-title">One viewer for <em>every algorithm and LOD</em></h2>
         <p class="section-lede">
-          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the nineteen
+          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the twenty
           codecs across every exported LOD and every view mode: basic or glass material renders,
           reference-grid difference maps and auto-LOD maps. Every metric, fact and caveat from the
           algorithm inspector now lives in this single viewer panel.
@@ -593,10 +593,10 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>19 assets · 64 exported LOD levels · 268 gallery images.</strong> Every
+          <strong>20 assets · 70 exported LOD levels · 290 gallery images.</strong> Every
           representation is rendered at every exported LOD in basic neutral, difference-map and
-          glass 8+8 modes, alongside automatic LOD maps for all nineteen codecs: six single-LOD
-          codecs show LOD 0, while the other thirteen expose 2–6 independently validated levels
+          glass 8+8 modes, alongside automatic LOD maps for all twenty codecs: six single-LOD
+          codecs show LOD 0, while the other fourteen expose 2–6 independently validated levels
           (for hybrid, surface RMS drops from <span class="mono">0.0287</span> at LOD 0 to
           <span class="mono">0.0015</span> at LOD 4 across 60,631 residuals, with safe LOD 3↔4
           transition blending). The older standalone algorithm inspector has been merged into this

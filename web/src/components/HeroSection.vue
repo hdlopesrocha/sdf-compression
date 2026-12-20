@@ -19,6 +19,7 @@ const hybrid = computed(() => byName.value.hybrid)
 const neural = computed(() => byName.value.neural_evolutionary)
 const lodMimic = computed(() => byName.value.neural_lod_mimic)
 const lodNormal = computed(() => byName.value.neural_lod_mimic_normal)
+const lodLipschitz = computed(() => byName.value.neural_lod_mimic_lipschitz)
 const stats = computed(() => [
   {
     value: String(props.benchmark.algorithms.length),
@@ -36,9 +37,9 @@ const stats = computed(() => [
     detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
-    value: '218',
+    value: '220',
     label: 'automated checks',
-    detail: 'Current full run: 218 passed, 0 failed — includes normal-aware NLM + glass checks',
+    detail: 'Current full run: 220 passed, 0 failed — includes normal-aware and Lipschitz NLM + glass checks',
   },
 ])
 
@@ -82,6 +83,14 @@ const showcase = [
     image: 'media/algorithms/neural_lod_mimic_normal_render.webp',
     alt: 'Stanford bunny ray-marched from the normal-aware neural LOD mimic compressed SDF asset',
     live: `${fixed(lodNormal.value?.surfaceRms, 5)} RMS · ${fixed(lodNormal.value?.normalMeanDeg, 2)}° normal · ${kb(lodNormal.value?.coreBytes)} KB`,
+  },
+  {
+    id: 'neural_lod_mimic_lipschitz',
+    label: 'Neural LOD mimic + Lipschitz',
+    chip: 'LOD 5 · 1-Lipschitz/eikonal constrained',
+    image: 'media/algorithms/neural_lod_mimic_lipschitz_render.webp',
+    alt: 'Stanford bunny ray-marched from the Lipschitz-constrained neural LOD mimic compressed SDF asset',
+    live: `${fixed(lodLipschitz.value?.surfaceRms, 5)} RMS · ${fixed(lodLipschitz.value?.normalMeanDeg, 2)}° normal · ${kb(lodLipschitz.value?.coreBytes)} KB`,
   },
   {
     id: 'photosphere',
@@ -129,18 +138,18 @@ onBeforeUnmount(stopTimer)
         <p class="hero-lede" v-reveal="120">
           A GPU-accelerated framework that turns a triangle mesh into a compact,
           <strong>executable signed distance field</strong> — ray-marched directly on the GPU,
-          never reconstructed as a mesh. Nineteen compression codecs, per-region level of detail
+          never reconstructed as a mesh. Twenty compression codecs, per-region level of detail
           and a live Vulkan editor share one versioned <code class="inline-code">.sdfc</code> format.
         </p>
 
         <div class="hero-ctas" v-reveal="180">
           <a class="btn btn--primary" href="#algorithms">
-            Explore the 19 codecs
+            Explore the 20 codecs
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
           </a>
           <a class="btn" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
-            Complete report · 174 pages
+            Complete report · 178 pages
           </a>
           <a class="btn btn--ghost" :href="REPO_URL" target="_blank" rel="noopener noreferrer">
             Source on GitHub

@@ -217,8 +217,8 @@ sky or blend-mode names fail with a descriptive error.
 
 ## Validation
 
-The full suite currently reports **218 passed, 0 failed** checks (24 rendering/material checks were added while
-preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all nineteen codecs including normal-aware Neural LOD Mimic and glass 8+8 rendering, plus a regression check that neutral/basic is strictly opaque with zero background show-through). New coverage includes:
+The full suite currently reports **220 passed, 0 failed** checks (24 rendering/material checks were added while
+preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all twenty codecs including normal-aware and Lipschitz-constrained Neural LOD Mimic and glass 8+8 rendering, plus a regression check that neutral/basic is strictly opaque with zero background show-through). New coverage includes:
 miss-ray sky modes, environment toggle, determinism, photosphere/corona/nebula/radius/exposure
 controls; all 13 material presets rendering distinct finite images; queries and asset bytes unchanged
 by render settings; custom parameter and emission edits; glass reflection/transmission toggles,
@@ -266,7 +266,7 @@ Derived costs from this fresh run (best-of-three 5-frame GPU-timestamp batches a
 
 ## Glass 8+8 material experiment and Basic/Glass toggle
 
-`scripts/measure_glass_experiment.py` renders all 19 algorithm variants at their finest LOD with
+`scripts/measure_glass_experiment.py` renders all 20 algorithm variants at their finest LOD with
 `--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`, photosphere sky,
 640×480, and records the measured GPU-timestamp ray times plus reflection/transmission ray and
 step counters in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`).

@@ -534,6 +534,26 @@ def cmd_train_lod_mimic(args):
         normal_refit_ridge=getattr(args, "normal_ridge", 0.005),
         normal_refit_guard=getattr(args, "normal_guard", 1.15),
         normal_refit_seed=getattr(args, "normal_seed", 123),
+        lipschitz_mode=bool(getattr(args, "lipschitz_mode", False) or getattr(args, "lipschitz_weight", 0.0) > 0.0
+                             or getattr(args, "lipschitz_refit_weight", 0.0) > 0.0
+                             or getattr(args, "lipschitz_eikonal_weight", 0.0) > 0.0),
+        lipschitz_loss_weight=float(getattr(args, "lipschitz_weight", 0.0)),
+        lipschitz_eikonal_weight=float(getattr(args, "lipschitz_eikonal_weight", 0.0)),
+        lipschitz_cap=float(getattr(args, "lipschitz_cap", 1.0)),
+        normal_unit_weight=float(getattr(args, "normal_unit_weight", 0.0)),
+        lipschitz_refit_weight=float(getattr(args, "lipschitz_refit_weight", 0.0)),
+        lipschitz_refit_iters=int(getattr(args, "lipschitz_refit_iters", 6)),
+        lipschitz_domain_samples=int(getattr(args, "lipschitz_domain_samples", 0)),
+        lipschitz_leaf_corners=True,
+        lipschitz_root_ellipsoid=not bool(getattr(args, "no_lipschitz_root_ellipsoid", False)),
+        lipschitz_residual_window=bool(getattr(args, "lipschitz_window", False)) and not bool(getattr(args, "no_lipschitz_window", False)),
+        lipschitz_residual_scale=float(getattr(args, "lipschitz_residual_scale", 1.0)),
+        lipschitz_linear_blend=bool(getattr(args, "lipschitz_linear_blend", False)),
+        lipschitz_lattice_samples=not bool(getattr(args, "no_lipschitz_lattice", False)),
+        lipschitz_lattice_radius=float(getattr(args, "lipschitz_lattice_radius", 0.95)),
+        lipschitz_domain_weight=float(getattr(args, "lipschitz_domain_weight", 3.0)),
+        lipschitz_audit_volume_samples=1200,
+        blend_delta=(float(args.lipschitz_blend_delta) if float(getattr(args, "lipschitz_blend_delta", 0.0)) > 0.0 else None),
         dataset_cache=not args.no_cache, verbose=not args.quiet,
     )
     res = train_lod_mimic(cfg)
@@ -544,7 +564,7 @@ def cmd_train_lod_mimic(args):
     return 0
 
 
-def _add_lod_mimic_train_args(p, normal_variant: bool = False):
+def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant: bool = False):
     p.add_argument("--input", default="rabbit.obj")
     p.add_argument("--output-dir", default=""); p.add_argument("--model", default="")
     p.add_argument("--seed", type=int, default=42)
@@ -561,15 +581,16 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False):
     p.add_argument("--root-clusters", type=int, default=8)
     p.add_argument("--lod-heads", type=int, default=6)
     p.add_argument("--hidden", type=int, default=32)
-    p.add_argument("--epochs", type=int, default=200 if normal_variant else 60)
-    p.add_argument("--lr", type=float, default=0.02 if normal_variant else 0.009)
+    p.add_argument("--epochs", type=int, default=200 if (normal_variant or lipschitz_variant) else 60)
+    p.add_argument("--lr", type=float, default=0.02 if (normal_variant or lipschitz_variant) else 0.009)
     p.add_argument("--student-surface-samples", type=int, default=768)
     p.add_argument("--student-near-samples", type=int, default=512)
     p.add_argument("--quant-bits", type=int, default=16)
     p.add_argument("--root-half", type=float, default=0.62)
     p.add_argument("--warm-start", dest="warm_start_model",
-                   default="models/rabbit_lod_mimic/model.json" if normal_variant else "")
-    p.add_argument("--normal-weight", type=float, default=1.0 if normal_variant else 0.0,
+                   default=("models/rabbit_lod_mimic_normal/model.json" if lipschitz_variant
+                            else ("models/rabbit_lod_mimic/model.json" if normal_variant else "")))
+    p.add_argument("--normal-weight", type=float, default=1.0 if (normal_variant or lipschitz_variant) else 0.0,
                    help="auxiliary normal-vector loss weight (0 = classic Neural LOD Mimic; >0 = normal-aware mode)")
     p.add_argument("--normal-refit-weight", type=float, default=0.15,
                    help="normal gradient constraint weight for leaf quadratic refit")
@@ -579,6 +600,39 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False):
     p.add_argument("--normal-ridge", type=float, default=0.005)
     p.add_argument("--normal-guard", type=float, default=1.15)
     p.add_argument("--normal-seed", type=int, default=123)
+    p.add_argument("--lipschitz-mode", action="store_true",
+                   help="enable Lipschitz-constrained mode (conservative root, windowed residual hierarchy, gradient hinge)")
+    p.add_argument("--lipschitz-weight", type=float, default=2.0 if lipschitz_variant else 0.0,
+                   help="student analytic 1-Lipschitz gradient hinge weight")
+    p.add_argument("--lipschitz-eikonal-weight", type=float, default=0.35 if lipschitz_variant else 0.0,
+                   help="student analytic eikonal gradient-target weight")
+    p.add_argument("--lipschitz-cap", type=float, default=1.0)
+    p.add_argument("--lipschitz-refit-weight", type=float, default=20.0 if lipschitz_variant else 0.0,
+                   help="leaf/internal refit 1-Lipschitz hinge weight")
+    p.add_argument("--lipschitz-refit-iters", type=int, default=6)
+    p.add_argument("--normal-unit-weight", type=float, default=0.1 if lipschitz_variant else 0.0,
+                   help="student normal-head unit-norm penalty weight")
+    p.add_argument("--lipschitz-domain-samples", type=int, default=0,
+                   help="extra random volume probes for Lipschitz refit/audit")
+    p.add_argument("--lipschitz-residual-scale", type=float, default=0.8 if lipschitz_variant else 1.0,
+                   help="post-refit safety scale applied to residual polynomials")
+    p.add_argument("--lipschitz-window", action="store_true",
+                   help="enable compact-support residual windowing (ablation)")
+    p.add_argument("--no-lipschitz-window", action="store_true",
+                   help="keep residual polynomials unwindowed (default)")
+    p.add_argument("--lipschitz-linear-blend", action="store_true", default=lipschitz_variant,
+                   help="use linear octree blend weights (reduces blend gradient spikes)")
+    p.add_argument("--no-lipschitz-linear-blend", dest="lipschitz_linear_blend", action="store_false")
+    p.add_argument("--no-lipschitz-lattice", action="store_true",
+                   help="disable deterministic per-node 15-point lattice probes")
+    p.add_argument("--no-lipschitz-root-ellipsoid", action="store_true",
+                   help="disable conservative 1-Lipschitz ellipsoid root projection")
+    p.add_argument("--lipschitz-blend-delta", type=float, default=0.15 if lipschitz_variant else 0.0,
+                   help="blend band width for the Lipschitz hierarchy (0 keeps model default)")
+    p.add_argument("--lipschitz-lattice-radius", type=float, default=0.95,
+                   help="normalized radius of per-node value/gradient lattice probes")
+    p.add_argument("--lipschitz-domain-weight", type=float, default=3.0,
+                   help="value-fit weight for per-node lattice/domain probes")
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--json", action="store_true")
@@ -696,6 +750,11 @@ def build_parser():
     _add_lod_mimic_train_args(nlmn, normal_variant=True)
     nlmn2 = sub.add_parser("lod-mimic-normal", help="Alias for train-lod-mimic-normal")
     _add_lod_mimic_train_args(nlmn2, normal_variant=True)
+    nlml = sub.add_parser("train-lod-mimic-lipschitz",
+                          help="Train Lipschitz-constrained Neural LOD Mimic + Normal (1-Lipschitz/eikonal SDF distillation)")
+    _add_lod_mimic_train_args(nlml, lipschitz_variant=True)
+    nlml2 = sub.add_parser("lod-mimic-lipschitz", help="Alias for train-lod-mimic-lipschitz")
+    _add_lod_mimic_train_args(nlml2, lipschitz_variant=True)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

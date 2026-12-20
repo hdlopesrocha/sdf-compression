@@ -40,7 +40,7 @@ The suite builds/runs the real CLI and checks:
     camera distances, all representation rows, evaluation LOD table and operation config table.
 12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
     renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
-13. Multi-algorithm comparison (`sdfc compare`): all nineteen algorithms including the uncompressed
+13. Multi-algorithm comparison (`sdfc compare`): all twenty algorithms including the uncompressed
     `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
     maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
     wavelet/recursive/self-optimizing/symbol have 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
@@ -115,7 +115,7 @@ selftest checks above.
 ## Neural-evolutionary trainer and codec coverage (v1.6)
 
 * **Standalone trainer tests** (`PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests`,
-  **46 tests**, all passing: 9 legacy tests, 11 EHSC tests, **23 advanced optimization tests** and **3 Neural LOD Mimic tests**):
+  **48 tests**, all passing: 9 legacy tests, 11 EHSC tests, **23 advanced optimization tests** and **5 Neural LOD Mimic tests**):
   the 9 legacy trainer tests cover OBJ load/normalization/hole capping and exact triangle-BVH
   signed distance + 3-ray parity; deterministic dataset generation and `.npz` caching;
   primitive/operator evaluation; MLP input-gradient finite-difference correctness, neural
@@ -152,8 +152,8 @@ selftest checks above.
   are rejected descriptively; committed trainer artifact imports (`source=trainer`, `format=nevs-v1`,
   `selection=balanced`), `inspect-neural` reports header/metadata, and GPU queries agree with the
   standalone Python evaluator across LODs 0/3/5; debug modes 42–48 render; `sdfc train-neural` runs
-  the standalone trainer and produces NEVS/JSON/checkpoint/Pareto/LOD artifacts that import cleanly; the committed `assets/algorithms/neural_lod_mimic.sdfc` is checked for `algorithm: neural_lod_mimic`, `Neural LOD mimic:`, six LODs at cutoffs 0/1/2/4/5/6, student-distillation metadata and `source=trainer`, and `sdfc import-neural` is round-tripped from `models/rabbit_lod_mimic/model.nevs` + `validation_metrics.txt`; the normal-aware `neural_lod_mimic_normal` asset is checked for algorithm metadata, six LODs, normal-aware distillation metadata and an offline `import-neural --algorithm neural_lod_mimic_normal` round-trip; all three neural codecs are also rendered against a solid sky and checked for a complete silhouette (no raymarch step-budget gaps).
-* **Neural LOD Mimic trainer** (`tools/neural_sdf_trainer/tests/test_lod_mimic.py`, 3 tests): per-LOD student dataset augmentation and near-surface weighting, `LodMimicStudentEnsemble` spread/sdf/lod/state APIs, training-loss decrease, tiny end-to-end `train-lod-mimic` output (NEVS/JSON/training summary, independently validated `lods/lodX.*` FLDD models, monotone validation improvement from LOD 0 to finest), the warm-start path (`root_fit.method == warm_start_prior`) with retrained students and revalidated LODs, and the normal-aware mode (4-output students with auxiliary normal head, normal-constrained leaf refit statistics, normal metadata and FLDD validation). Compare JSON/Markdown and the per-LOD gallery also include the 18th and 19th codecs (`neural_lod_mimic`, `neural_lod_mimic_normal` FLDD type 14, evaluator metadata, satisfied thresholds, LOD maps and per-LOD renders).
+  the standalone trainer and produces NEVS/JSON/checkpoint/Pareto/LOD artifacts that import cleanly; the committed `assets/algorithms/neural_lod_mimic.sdfc` is checked for `algorithm: neural_lod_mimic`, `Neural LOD mimic:`, six LODs at cutoffs 0/1/2/4/5/6, student-distillation metadata and `source=trainer`, and `sdfc import-neural` is round-tripped from `models/rabbit_lod_mimic/model.nevs` + `validation_metrics.txt`; the normal-aware `neural_lod_mimic_normal` asset is checked for algorithm metadata, six LODs, normal-aware distillation metadata and an offline `import-neural --algorithm neural_lod_mimic_normal` round-trip; the Lipschitz-constrained `neural_lod_mimic_lipschitz` asset is checked for `algorithm: neural_lod_mimic_lipschitz`, `Neural LOD mimic + normal + Lipschitz:`, six LODs, `1-Lipschitz` metadata, an offline `import-neural --algorithm neural_lod_mimic_lipschitz` round-trip and compare JSON geometry/normal thresholds; all four neural codecs are also rendered against a solid sky and checked for a complete silhouette (no raymarch step-budget gaps).
+* **Neural LOD Mimic trainer** (`tools/neural_sdf_trainer/tests/test_lod_mimic.py`, 5 tests): per-LOD student dataset augmentation and near-surface weighting, `LodMimicStudentEnsemble` spread/sdf/lod/state APIs, training-loss decrease, tiny end-to-end `train-lod-mimic` output (NEVS/JSON/training summary, independently validated `lods/lodX.*` FLDD models, monotone validation improvement from LOD 0 to finest), the warm-start path (`root_fit.method == warm_start_prior`) with retrained students and revalidated LODs, the normal-aware mode (4-output students with auxiliary normal head, normal-constrained leaf refit statistics, normal metadata and FLDD validation), and the Lipschitz-constrained mode (numeric finite-difference verification of the analytic MLP 1-Lipschitz/eikonal gradient penalty, conservative 1-Lipschitz ellipsoid root projection, windowed residual flag/FLDD validation, Lipschitz refit statistics and model metadata). Compare JSON/Markdown and the per-LOD gallery also include the 18th, 19th and 20th codecs (`neural_lod_mimic`, `neural_lod_mimic_normal`, `neural_lod_mimic_lipschitz` FLDD type 14, evaluator metadata, satisfied thresholds, LOD maps and per-LOD renders).
 * **EHSC training strategy** (`tools/neural_sdf_trainer/tests/test_ehsc.py`, 11 tests):
   canonicalization/structural hashing/simplification; composite dictionary extraction,
   serialization round-trip and cost-aware pruning; structural mutations and primitive fitting;
@@ -192,9 +192,9 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **218 passed, 0 failed** checks in the current full run
-(shared-machine runtime varies with load), including all nineteen algorithms, neural-LOD-mimic and
-normal-aware Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
+`python3 tests/run_tests.py` reported **220 passed, 0 failed** checks in the current full run
+(shared-machine runtime varies with load), including all twenty algorithms, neural-LOD-mimic, normal-aware and
+Lipschitz-constrained Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/
 self-optimizing/symbol (override, evaluation LOD, hysteresis, temporal transitions with ray-march
@@ -240,22 +240,22 @@ legacy regression set:
   and budget-limited/depth-limited/fallback status accounting, mixed-codec dispatch, deterministic
   FLDD/OCTREE output, boundary continuity across cross-depth faces, conservative classification/
   bounds, and debug visualization modes 36–41 (and neural 42–48) in the editor/CLI.
-* The comparison report/JSON includes all nineteen algorithms and per-codec disk/runtime,
+* The comparison report/JSON includes all twenty algorithms and per-codec disk/runtime,
   descriptor/payload, texture/format, tensor-rank and adaptive region/candidate/codec-family
   statistics. Interactive split/wipe comparison and editor smokes cover assets produced by the
   new codecs.
 * Visual results index: `docs/RESULTS.md` (generated by `scripts/generate_results_page.py`)
   embeds the full all-algorithm comparison table, every basic/glass render, difference map,
-  auto-LOD map and all 64 per-LOD levels in basic, difference-map and glass 8+8 views (268 images)
+  auto-LOD map and all 70 per-LOD levels in basic, difference-map and glass 8+8 views (290 images)
   with metrics, render times, compression times and estimated FLOPs directly on GitHub.
 * Per-image cost metrics: `scripts/generate_image_metrics.py` derives render-time/FLOPs estimates
   from `assets/algorithms/comparison.json` into `assets/algorithms/image_metrics.json`; the web
   asset sync, report gallery and results index all consume that file.
 * Consolidated report: `docs/report/technical_report.tex` with the generated
   `docs/report/algorithm_lod_gallery.tex` (from `scripts/generate_report_gallery.py`) builds the
-  single `docs/report/technical_report.pdf`, merging the main technical report, all 268 individual
-  gallery images (all results for all 19 algorithms and all 64 exported LODs in basic,
-  difference-map and glass 8+8 views, plus 19 auto-LOD maps) and all nine specialist
+  single `docs/report/technical_report.pdf`, merging the main technical report, all 290 individual
+  gallery images (all results for all 20 algorithms and all 70 exported LODs in basic,
+  difference-map and glass 8+8 views, plus 20 auto-LOD maps) and all nine specialist
   design/benchmark reports into one document.
 * Advanced optimization reports/artifacts (merged into `docs/report/technical_report.pdf`):
   source `docs/neural_evolution_advanced_optimization.tex`, `docs/neural_evolution_advanced_benchmark.md/.json`, `docs/ADVANCED_OPTIMIZATION.md` and

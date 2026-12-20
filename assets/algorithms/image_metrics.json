@@ -96,9 +96,22 @@
           5,
           6
         ]
+      },
+      "neural_lod_mimic_lipschitz": {
+        "baseFlopsPerEval": 18,
+        "traversalFlops": 12,
+        "modelFlops": 68,
+        "cutoffs": [
+          0,
+          1,
+          2,
+          4,
+          5,
+          6
+        ]
       }
     },
-    "notes": "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel (march/normal field evaluations plus measured traversal, active-model and residual counters weighted by per-evaluator shader op estimates). Finest-LOD ray-march times are measured GPU hardware timestamps; earlier manual-LOD times are estimated by scaling the finest time by modelled LOD workload, and auto-LOD map time scales the measured 480x360 auto-LOD time to 640x480 by pixel count. Estimates are relative operation counts, not hardware performance counters. Compression times are the measured per-asset wall-clock build times (compressSec) from comparison.json and apply to every result and LOD image of that algorithm. Finest glass render times are measured GPU timestamps for every algorithm with material=glass, 8 reflection steps and 8 refraction steps at effort 2; non-finest per-LOD glass and difference-map passes are measured in lod_variant_metrics.json on the same GPU-timestamp protocol. Glass FLOPs add an estimated secondary-ray workload to the primary per-frame estimate. Auto-LOD maps are available for all nineteen algorithms (single-LOD maps use the measured 640x480 auto pass where available)."
+    "notes": "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel (march/normal field evaluations plus measured traversal, active-model and residual counters weighted by per-evaluator shader op estimates). Finest-LOD ray-march times are measured GPU hardware timestamps; earlier manual-LOD times are estimated by scaling the finest time by modelled LOD workload, and auto-LOD map time scales the measured 480x360 auto-LOD time to 640x480 by pixel count. Estimates are relative operation counts, not hardware performance counters. Compression times are the measured per-asset wall-clock build times (compressSec) from comparison.json and apply to every result and LOD image of that algorithm. Finest glass render times are measured GPU timestamps for every algorithm with material=glass, 8 reflection steps and 8 refraction steps at effort 2; non-finest per-LOD glass and difference-map passes are measured in lod_variant_metrics.json on the same GPU-timestamp protocol. Glass FLOPs add an estimated secondary-ray workload to the primary per-frame estimate. Auto-LOD maps are available for all twenty algorithms (single-LOD maps use the measured 640x480 auto pass where available)."
   },
   "algorithms": {
     "none": {
@@ -2676,6 +2689,207 @@
             "renderEstimated": false,
             "compressSec": 37.8045,
             "flops": 2768650599,
+            "flopsEstimated": true,
+            "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
+          }
+        }
+      ]
+    },
+    "neural_lod_mimic_lipschitz": {
+      "compressSec": 107.7206,
+      "finest": {
+        "renderMs": 693.7737,
+        "renderEstimated": false,
+        "compressSec": 107.7206,
+        "flops": 1348301402,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 3.5521,
+        "renderMs": 694.1846,
+        "renderEstimated": false,
+        "measuredRayMs480": 459.273,
+        "compressSec": 107.7206,
+        "flops": 1043388611,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 693.7737,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 1348301402,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 693.7737,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 1348301402,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 3.5521,
+          "renderMs": 694.1846,
+          "renderEstimated": false,
+          "measuredRayMs480": 459.273,
+          "compressSec": 107.7206,
+          "flops": 1043388611,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map measured ray-march pass (640x480)"
+        },
+        "glass": {
+          "renderMs": 3122.5853,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 3708574961,
+          "flopsEstimated": true,
+          "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 88.2279,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 84763349,
+          "flopsEstimated": true,
+          "diff": {
+            "renderMs": 85.1163,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 84763349,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
+          },
+          "glass": {
+            "renderMs": 207.0933,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 3743597705,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
+          }
+        },
+        {
+          "lod": 1,
+          "renderMs": 161.114,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 295353025,
+          "flopsEstimated": true,
+          "diff": {
+            "renderMs": 158.5275,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 295353025,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
+          },
+          "glass": {
+            "renderMs": 395.1495,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 3777897416,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
+          }
+        },
+        {
+          "lod": 2,
+          "renderMs": 276.0665,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 505942700,
+          "flopsEstimated": true,
+          "diff": {
+            "renderMs": 273.9922,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 505942700,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
+          },
+          "glass": {
+            "renderMs": 775.3859,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 3407046591,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
+          }
+        },
+        {
+          "lod": 3,
+          "renderMs": 598.7132,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 927122051,
+          "flopsEstimated": true,
+          "diff": {
+            "renderMs": 596.2572,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 927122051,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
+          },
+          "glass": {
+            "renderMs": 2558.083,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 3322773285,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
+          }
+        },
+        {
+          "lod": 4,
+          "renderMs": 693.1824,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 1137711727,
+          "flopsEstimated": true,
+          "diff": {
+            "renderMs": 691.0486,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 1137711727,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
+          },
+          "glass": {
+            "renderMs": 3097.9607,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 3500348570,
+            "flopsEstimated": true,
+            "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
+          }
+        },
+        {
+          "lod": 5,
+          "renderMs": 693.7737,
+          "renderEstimated": false,
+          "compressSec": 107.7206,
+          "flops": 1348301402,
+          "flopsEstimated": true,
+          "diff": {
+            "renderMs": 693.7737,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 1348301402,
+            "flopsEstimated": true,
+            "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+          },
+          "glass": {
+            "renderMs": 3122.5853,
+            "renderEstimated": false,
+            "compressSec": 107.7206,
+            "flops": 3708574961,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
           }

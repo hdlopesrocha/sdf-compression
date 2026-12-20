@@ -82,6 +82,7 @@ def main() -> None:
         "advanced_benchmark_summary.png": ("advanced_benchmark_summary.webp", 1500, 84),
         "neural_lod_mimic_training.png": ("neural_lod_mimic_training.webp", 1500, 84),
         "neural_lod_mimic_normal_training.png": ("neural_lod_mimic_normal_training.webp", 1500, 84),
+        "neural_lod_mimic_lipschitz_training.png": ("neural_lod_mimic_lipschitz_training.webp", 1500, 84),
         "glass_performance.png": ("glass_performance.webp", 1500, 84),
         "glass_renders.png": ("glass_renders.webp", 1500, 84),
     }

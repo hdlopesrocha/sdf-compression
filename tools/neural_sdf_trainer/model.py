@@ -35,6 +35,10 @@ NODE_FLAG_NEAR_SURF = 4
 FOLD_MIRROR_X, FOLD_MIRROR_Y, FOLD_MIRROR_Z = 1, 2, 4
 FOLD_REPEAT_X, FOLD_REPEAT_Y, FOLD_REPEAT_Z = 8, 16, 32
 FOLD_RADIAL = 64
+# High flag bit (ignored by folding) selects the conservative 1-Lipschitz ellipsoid SDF:
+# (||q/r|| - 1) * min(r), which has the same exact ellipsoid zero set and gradient norm <= 1
+# everywhere (the classic approximate ellipsoid SDF has unbounded gradients near its center).
+FOLD_LIPSCHITZ_ELLIPSOID = 128
 
 
 def _v3(x):
@@ -114,6 +118,46 @@ def apply_folds(q: np.ndarray, flags: int, fp: np.ndarray) -> np.ndarray:
         q[..., 0] = r * np.cos(folded)
         q[..., 2] = r * np.sin(folded)
     return q
+
+
+def conservative_ellipsoid_sdf(q: np.ndarray, radii) -> np.ndarray:
+    """1-Lipschitz conservative ellipsoid bound with exact zero surface.
+
+    gradient norm <= 1 everywhere and the value is non-positive inside, so it is safe for
+    conservative sphere tracing; the classic ``k0*(k0-1)/k1`` approximation has gradient
+    spikes near the centre for anisotropic ellipsoids.
+    """
+    r = np.maximum(np.asarray(radii, dtype=np.float64)[:3], 1e-5)
+    k0 = np.linalg.norm(np.asarray(q, dtype=np.float64) / r, axis=-1)
+    return (k0 - 1.0) * float(np.min(r))
+
+
+def residual_window_np(u: np.ndarray, delta: float):
+    """C1 residual correction window used by the Lipschitz-constrained type-14 hierarchy.
+
+    Node-local correction polynomials are multiplied by this smooth compact-support window
+    (per axis), which is exactly zero with zero gradient throughout the octree neighbour
+    blending band ``|u| >= 1 - 2*delta``.  Consequently sibling/parent node values agree
+    exactly in the blending band and the runtime's smooth octree blending introduces no
+    spurious gradient spikes.  Returns ``(window, dwindow/du)`` with shapes (N,) and (N,3).
+    """
+    u = np.asarray(u, dtype=np.float64)
+    delta = max(abs(float(delta)), 1e-4)
+    edge = max(0.55, 1.0 - 2.0 * delta)
+    inner = max(edge - 0.30, 0.0)
+    inv = 1.0 / max(edge - inner, 1e-3)
+    au = np.abs(u)
+    s = np.clip((edge - au) * inv, 0.0, 1.0)
+    w = s * s * (3.0 - 2.0 * s)
+    ds = (-np.sign(u) * inv) * ((s > 0.0) & (s < 1.0))
+    dw = 6.0 * s * (1.0 - s) * ds
+    win = w[..., 0] * w[..., 1] * w[..., 2]
+    dW = np.stack([
+        dw[..., 0] * w[..., 1] * w[..., 2],
+        w[..., 0] * dw[..., 1] * w[..., 2],
+        w[..., 0] * w[..., 1] * dw[..., 2],
+    ], axis=-1)
+    return win, dW
 
 
 def primitive_sdf_local(prim_type: int, shape: np.ndarray, q: np.ndarray) -> np.ndarray:
@@ -243,7 +287,10 @@ class PrimitiveNode:
         safe = np.where(np.abs(sc) < 1e-5, np.where(sc < 0, -1e-5, 1e-5), sc)
         local = rotate_points(p - self.center, self.quat) / safe
         local = apply_folds(local, self.fold_flags, self.fold_params)
-        d = primitive_sdf_local(self.type, self.shape, local)
+        if self.type == 1 and (int(self.fold_flags) & FOLD_LIPSCHITZ_ELLIPSOID):
+            d = conservative_ellipsoid_sdf(local, self.shape)
+        else:
+            d = primitive_sdf_local(self.type, self.shape, local)
         sf = float(min(abs(safe[0]), min(abs(safe[1]), abs(safe[2]))))
         return self.amp * sf * d + self.bias
 
@@ -475,6 +522,7 @@ class NodeRecord:
     flags: int = NODE_FLAG_LEAF
     kind: int = 0                 # 0 absolute, 1 inherit, 2 relative
     tree: Optional[ExprTree] = None
+    residual_window: bool = False
     empirical_error: float = 0.0
     rms_error: float = 0.0
     certified_bound: float = 0.0
@@ -522,6 +570,7 @@ class SDFModel:
     max_lods: int = 1
     lod_depth: List[int] = field(default_factory=list)
     blend_delta: float = 0.04
+    linear_blend: bool = False
     quant_bits: int = 16
     root_half: float = 0.62
     root_min: np.ndarray = field(default_factory=lambda: np.array([-0.62, -0.62, -0.62]))
@@ -551,6 +600,7 @@ class SDFModel:
             de["tree"] = e["tree"].copy() if "tree" in e and e["tree"] is not None else None
             m.dicts.append(de)
         m.max_lods = self.max_lods; m.lod_depth = list(self.lod_depth); m.blend_delta = self.blend_delta
+        m.linear_blend = bool(self.linear_blend)
         m.quant_bits = self.quant_bits; m.root_half = self.root_half
         m.root_min = self.root_min.copy(); m.root_max = self.root_max.copy()
         m.metadata = copy.deepcopy(self.metadata)
@@ -573,6 +623,7 @@ class SDFModel:
         if nd.bound_type == 1: f |= 16
         if nd.explanation == 48: f |= 32
         if nd.explanation == 49: f |= 64
+        if bool(getattr(nd, "residual_window", False)) and nd.kind == 2: f |= 128
         return f
 
     def eval_node_absolute(self, node_idx: int, pts: np.ndarray, terms: int = 2, reduced: bool = False):
@@ -587,6 +638,10 @@ class SDFModel:
             if nd.kind == 0:
                 val = v.copy(); have[:] = True
             elif nd.kind == 2:
+                if bool(getattr(nd, "residual_window", False)):
+                    u = (pts - np.asarray(nd.center, dtype=np.float64)) / max(float(nd.half), 1e-8)
+                    win, _ = residual_window_np(u, self.blend_delta)
+                    v = v * win
                 val = np.where(have, val + v, v); have[:] = True
         val = np.where(have, val, 1e9)
         return val
@@ -617,7 +672,7 @@ class SDFModel:
                 return
             u = (pts[idx] - nd.center) / max(nd.half, 1e-8)
             p = np.clip((u + delta) / (2.0 * delta), 0.0, 1.0)
-            wp = p * p * (3.0 - 2.0 * p)
+            wp = p if bool(getattr(self, "linear_blend", False)) else p * p * (3.0 - 2.0 * p)
             bx = np.abs(u[:, 0]) < delta; by = np.abs(u[:, 1]) < delta; bz = np.abs(u[:, 2]) < delta
             wx0 = np.where(bx, 1.0 - wp[:, 0], np.where(u[:, 0] < 0, 1.0, 0.0))
             wx1 = np.where(bx, wp[:, 0], np.where(u[:, 0] >= 0, 1.0, 0.0))
@@ -757,7 +812,7 @@ class SDFModel:
         w[0] = 14; w[1] = desc_base; w[2] = instr_base; w[3] = N; w[4] = dict_base; w[5] = quant_bits
         w[6] = 0; w[7] = self.max_depth; w[8] = D; w[9] = I; w[10] = int(self.max_lods)
         w[11] = pool_base; w[12] = len(pool_words); w[13] = 1; w[14] = fbits(self.blend_delta)
-        w[15] = (1 if D > 0 else 0) | (2 if quant_bits == 32 else 0)
+        w[15] = (1 if D > 0 else 0) | (2 if quant_bits == 32 else 0) | (4 if bool(getattr(self, "linear_blend", False)) else 0)
         # Dictionary entries.
         for di, ent in enumerate(self.dicts):
             st, cnt = dict_blocks[di]
@@ -939,7 +994,8 @@ class SDFModel:
             "format": "neural_evolutionary_sdf", "version": "1.0",
             "root_half": float(self.root_half), "root_min": self.root_min.tolist(), "root_max": self.root_max.tolist(),
             "max_lods": int(self.max_lods), "lod_depth": [int(x) for x in self.lod_depth],
-            "blend_delta": float(self.blend_delta), "quant_bits": int(self.quant_bits),
+            "blend_delta": float(self.blend_delta), "linear_blend": bool(getattr(self, "linear_blend", False)),
+            "quant_bits": int(self.quant_bits),
             "dictionary": [],
             "nodes": [n.to_dict() for n in self.nodes],
         }
@@ -956,7 +1012,9 @@ class SDFModel:
         m.root_min = np.asarray(d.get("root_min", [-m.root_half] * 3), dtype=np.float64)
         m.root_max = np.asarray(d.get("root_max", [m.root_half] * 3), dtype=np.float64)
         m.max_lods = int(d.get("max_lods", 1)); m.lod_depth = [int(x) for x in d.get("lod_depth", [0])]
-        m.blend_delta = float(d.get("blend_delta", 0.04)); m.quant_bits = int(d.get("quant_bits", 16))
+        m.blend_delta = float(d.get("blend_delta", 0.04))
+        m.linear_blend = bool(d.get("linear_blend", False))
+        m.quant_bits = int(d.get("quant_bits", 16))
         for ent in d.get("dictionary", []):
             e = dict(ent); e["tree"] = ExprTree.from_dict(ent["tree"]) if ent.get("tree") else None
             m.dicts.append(e)

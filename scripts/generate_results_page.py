@@ -31,11 +31,12 @@ LABELS = {
     "neural_evolutionary": "Neural-evolutionary analytical hierarchy",
     "neural_lod_mimic": "Neural LOD mimic — per-octree-LOD neural SDF distillation",
     "neural_lod_mimic_normal": "Neural LOD mimic + normal — normal-aware per-octree-LOD neural SDF distillation",
+    "neural_lod_mimic_lipschitz": "Neural LOD mimic + normal + Lipschitz — 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF distillation",
 }
 ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
          "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
          "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
-         "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal"]
+         "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz"]
 
 
 def _lods(alg):
@@ -62,19 +63,24 @@ def main() -> None:
     metrics = json.load(open(METRICS)) if METRICS.exists() else {"algorithms": {}}
     by_name = {a["name"]: a for a in data.get("algorithms", [])}
     metric_by_name = metrics.get("algorithms", {})
+    n_alg = len([n for n in ORDER if n in by_name])
+    total_lods_all = sum(len(_lods(n)) for n in ORDER if n in by_name)
+    n_result_images = 4 * n_alg
+    n_lod_images = 3 * total_lods_all
+    n_gallery = n_result_images + n_lod_images
     lines = [
         "# SDF Compression — Complete Results: All Algorithms and All LODs",
         "",
         "This page is the direct visual results index for the benchmark: it contains the comparison "
-        "table for all 19 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD "
-        "map, and **all 64 exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. "
+        f"table for all {n_alg} algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD "
+        f"map, and **all {total_lods_all} exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. "
         "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.",
         "",
-        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (174 pages, compact 5.4 MB; includes all specialist reports and the full 268-image gallery)",
+        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (includes all specialist reports and the full {n_gallery}-image gallery)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
         "",
-        "## Comparison of all 19 algorithms (finest LOD)",
+        f"## Comparison of all {n_alg} algorithms (finest LOD)",
         "",
         "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Glass 8+8 ray | Compress s | Est. FLOPs/frame | Thresholds |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -163,13 +169,13 @@ def main() -> None:
     lines += [
         "## Totals",
         "",
-        f"- **19 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
+        f"- **{n_alg} algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
         f"- **{total_lods} exported LOD levels** included above",
-        "- **76 result images** (19 basic renders + 19 glass 8+8 renders + 19 signed difference maps + 19 auto-LOD maps) + **192 per-LOD variant images** (64 basic renders + 64 difference maps + 64 glass 8+8 renders) = **268 individual gallery images** also embedded in the consolidated report appendix",
+        f"- **{n_result_images} result images** ({n_alg} basic renders + {n_alg} glass 8+8 renders + {n_alg} signed difference maps + {n_alg} auto-LOD maps) + **{n_lod_images} per-LOD variant images** ({total_lods} basic renders + {total_lods} difference maps + {total_lods} glass 8+8 renders) = **{n_gallery} individual gallery images** also embedded in the consolidated report appendix",
         "",
         "## Cost model notes",
         "",
-        "- **Render time:** finest-LOD basic ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Glass 8+8 render times are measured with material=glass, reflectionSteps=8, refractionSteps=8, photosphere sky and effort 2 on the same protocol. Finest-LOD difference maps reuse the finest ray-march pass; non-finest per-LOD difference maps and glass 8+8 passes are measured in `assets/algorithms/lod_variant_metrics.json` on the same GPU-timestamp protocol. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`, `neural_lod_mimic_normal`, and the six single-LOD maps) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD basic times are measured for both Neural LOD Mimic variants and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values. Neural FLDD type-14 renders enforce extended primary/secondary convergence budgets (1024 primary steps, up to 256 secondary steps) so conservative analytical bounds reach complete surfaces. Basic/neutral renders are strictly opaque (transmission 0, no sky show-through or distance fade); glass 8+8 uses dielectric transmission 1.0, Fresnel/Snell entry-exit refraction, Beer–Lambert absorption and TIR within the loop and secondary-step caps.",
+        "- **Render time:** finest-LOD basic ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Glass 8+8 render times are measured with material=glass, reflectionSteps=8, refractionSteps=8, photosphere sky and effort 2 on the same protocol. Finest-LOD difference maps reuse the finest ray-march pass; non-finest per-LOD difference maps and glass 8+8 passes are measured in `assets/algorithms/lod_variant_metrics.json` on the same GPU-timestamp protocol. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`, `neural_lod_mimic_normal`, `neural_lod_mimic_lipschitz`, and the six single-LOD maps) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD basic times are measured for all three Neural LOD Mimic variants and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values. Neural FLDD type-14 renders enforce extended primary/secondary convergence budgets (1024 primary steps, up to 256 secondary steps) so conservative analytical bounds reach complete surfaces. Basic/neutral renders are strictly opaque (transmission 0, no sky show-through or distance fade); glass 8+8 uses dielectric transmission 1.0, Fresnel/Snell entry-exit refraction, Beer–Lambert absorption and TIR within the loop and secondary-step caps.",
         "- **Compression time:** measured wall-clock time to build each compressed `.sdfc` asset (reference preprocessing, compression/fitting and validation) from `assets/algorithms/comparison.json`; shared by all images and LOD levels of that algorithm.",
         "- **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.",
         "",

@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of nineteen representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of twenty representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
@@ -142,6 +142,18 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   registry codec keeps the same 345.1 KB core, 2,049 nodes and 6 LODs while reducing normal error
   from 11.40° to 9.63° and surface RMS from 0.001700 to 0.001477; no neural inference runs at
   runtime. Its committed model is `models/rabbit_lod_mimic_normal/model.nevs`.
+* `neural_lod_mimic_lipschitz` — Lipschitz-constrained normal-aware per-octree-LOD neural SDF
+  mimic (`FLDD` type 14, 20th registry codec, enum 19): every four-output student adds an
+  analytic 1-Lipschitz/eikonal input-gradient penalty and unit-normal-head penalty; the LOD-0
+  root smooth-union is projected onto conservative 1-Lipschitz ellipsoid primitives (fold bit
+  128); all 2,037 internal/leaf quadratic residuals are refit with value + normal-gradient +
+  1-Lipschitz hinge constraints on 60,000 surface, 30,000 near-surface and 30,555 lattice/domain
+  probes; linear octree blending (header flag bit 2) and residual damping are paired with an
+  audited conservative descriptor Lipschitz bound so sphere tracing never overshoots. Trainer
+  `train-lod-mimic-lipschitz` (alias `lod-mimic-lipschitz`) produces the committed
+  `models/rabbit_lod_mimic_lipschitz/` artifact (345.1 KB core, 2,049 nodes, 6 LODs, 0.004779
+  surface RMS, 0.017240 max, 12.70° normal, thresholds satisfied); no neural inference runs at
+  runtime.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -205,7 +217,7 @@ bandit statistics, archives/coverage, multi-fidelity statistics and geometry/top
 diagnostics. `lod_mimic.py` implements the per-octree-LOD neural SDF mimic student ensemble, neural-guided
 distillation and warm-start export. `tests/test_trainer.py`, `tests/test_ehsc.py`,
 `tests/test_advanced.py` and `tests/test_lod_mimic.py` cover legacy, EHSC, advanced and
-Neural LOD Mimic components end to end (46 tests), including the normal-aware student head and
+Neural LOD Mimic components end to end (48 tests), including the normal-aware student head and
 normal-constrained leaf refit mode. `scripts/measure_glass_experiment.py` renders and profiles all
 algorithm variants with glass material and 8 reflection/8 refraction steps; the showcase exposes a
 Basic material / Glass 8+8 toggle. See `docs/ADVANCED_OPTIMIZATION.md` and

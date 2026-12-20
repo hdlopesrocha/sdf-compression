@@ -70,9 +70,69 @@ class NumpyMLP:
                     delta = contrib
         return out, grads
 
+    def lipschitz_penalty(self, X, points, root_half=0.62, lip_weights=None, eik_weights=None,
+                          cap=1.0, lip_weight=1.0, eik_weight=0.0):
+        """Return (loss, parameter gradients) for the analytic SDF input-gradient penalty.
+
+        Penalizes ||grad_p SDF|| above ``cap`` (1-Lipschitz condition) and, on
+        eikonal-weighted samples, ||grad_p SDF|| away from 1. Requires a
+        two-hidden-layer tanh MLP. This mirrors the optimization block in fit().
+        """
+        if len(self.W) != 3:
+            raise ValueError("lipschitz penalty supports two hidden layers")
+        X = np.asarray(X, dtype=np.float64)
+        P = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+        N = len(X); rh = max(float(root_half), 1e-6)
+        Jfeat = _feature_jacobian_unscaled(P / rh)
+        lw = np.ones(N, dtype=np.float64) if lip_weights is None else np.maximum(np.asarray(lip_weights, dtype=np.float64).reshape(-1), 0.0)
+        ew = lw if eik_weights is None else np.maximum(np.asarray(eik_weights, dtype=np.float64).reshape(-1), 0.0)
+        W0, b0, W1, b1, W2, b2 = self.W[0], self.b[0], self.W[1], self.b[1], self.W[2], self.b[2]
+        a1 = np.tanh(X @ W0 + b0)
+        a2 = np.tanh(a1 @ W1 + b1)
+        t1 = 1.0 - a1 * a1; t2 = 1.0 - a2 * a2
+        v = W2[:, 0]
+        d2 = t2 * v[None, :]
+        s1 = d2 @ W1.T
+        d1 = s1 * t1
+        gX = d1 @ W0.T
+        G = np.einsum('nf,nfd->nd', gX, Jfeat) / rh
+        gn = np.sqrt(np.sum(G * G, axis=1) + 1e-12)
+        loss = 0.0; dL_dnorm = np.zeros(N, dtype=np.float64)
+        if float(lip_weight) > 0.0:
+            excess = np.maximum(gn - float(cap), 0.0)
+            loss += float(lip_weight) * float(np.mean(lw * excess * excess))
+            dL_dnorm += (2.0 * float(lip_weight) / N) * lw * excess
+        if float(eik_weight) > 0.0:
+            ed = gn - 1.0
+            loss += float(eik_weight) * float(np.mean(ew * ed * ed))
+            dL_dnorm += (2.0 * float(eik_weight) / N) * ew * ed
+        gW0 = np.zeros_like(W0); gb0 = np.zeros_like(b0)
+        gW1 = np.zeros_like(W1); gb1 = np.zeros_like(b1)
+        gW2 = np.zeros_like(W2); gb2 = np.zeros_like(b2)
+        if np.any(dL_dnorm != 0.0):
+            dG = dL_dnorm[:, None] * G / gn[:, None]
+            Gx = np.einsum('nd,nfd->nf', dG, Jfeat) / rh
+            g_d1 = Gx @ W0
+            g_s1 = g_d1 * t1
+            g_t1 = g_d1 * s1
+            g_z1 = (g_t1 * (-2.0 * a1)) * t1
+            g_d2 = g_s1 @ W1
+            g_t2 = g_d2 * v[None, :]
+            g_z2 = (g_t2 * (-2.0 * a2)) * t2
+            g_z1 += (g_z2 @ W1.T) * t1
+            gW0 = Gx.T @ d1 + X.T @ g_z1
+            gb0 = np.sum(g_z1, axis=0)
+            gW1 = g_s1.T @ d2 + a1.T @ g_z2
+            gb1 = np.sum(g_z2, axis=0)
+            gW2 = np.zeros_like(W2); gW2[:, 0] = np.sum(g_d2 * t2, axis=0)
+            gb2 = np.zeros_like(b2)
+        return float(loss), [(gW0, gb0), (gW1, gb1), (gW2, gb2)]
+
     def fit(self, X, Y, weights=None, epochs=60, lr=0.01, eikonal_weight=0.0, normal_targets=None,
-            normal_weights=None, l2=1e-5, callback=None, rng=None, normal_loss_weight=0.0):
-        """Train the MLP with weighted SDF MSE and optional normal-vector supervision.
+            normal_weights=None, l2=1e-5, callback=None, rng=None, normal_loss_weight=0.0,
+            points=None, root_half=0.62, lipschitz_weight=0.0, lipschitz_eikonal_weight=0.0,
+            lipschitz_cap=1.0, normal_unit_weight=0.0):
+        """Train the MLP with weighted SDF MSE and optional normal / Lipschitz supervision.
 
         When ``normal_targets`` is supplied the network must have four outputs:
         output 0 predicts the normalized SDF and outputs 1..3 predict the unit
@@ -83,6 +143,15 @@ class NumpyMLP:
         so the same per-LOD neural students can jointly minimize both the SDF
         error and the normal-vector error relative to the original reference SDF.
         With ``normal_targets=None`` the original scalar behavior is preserved.
+
+        When ``lipschitz_weight > 0`` or ``lipschitz_eikonal_weight > 0`` (and
+        ``points`` is supplied) an analytic input-gradient penalty is added:
+        the world-space SDF gradient norm is regularized with a hinge above
+        ``lipschitz_cap`` (1-Lipschitz / SDF correctness) and toward 1 on the
+        normal-valid surface/near-surface band (eikonal condition).  Gradients
+        of this penalty are back-propagated exactly through the two-hidden-layer
+        tanh MLP; the gradient is verified against finite differences in the
+        trainer tests.
         """
         X = np.asarray(X, dtype=np.float64)
         Y = np.asarray(Y, dtype=np.float64)
@@ -112,6 +181,7 @@ class NumpyMLP:
                 if ws.shape[1] != 1 and ws.shape[1] > Y_sdf.shape[1]:
                     ws = ws[:, :Y_sdf.shape[1]]
             ws = np.broadcast_to(ws, (len(X), 1)).astype(np.float64, copy=True)
+            lip_weights = ws[:, 0].copy()
         else:
             if weights is None:
                 weights = np.ones_like(Y)
@@ -119,11 +189,31 @@ class NumpyMLP:
             if weights.ndim == 1: weights = weights.reshape(-1, 1)
             if weights.shape[1] == 1 and Y.shape[1] > 1:
                 weights = np.broadcast_to(weights, Y.shape).copy()
+            ws = None; nw = None; Y_sdf = None; Y_norm = None
+            lip_weights = weights[:, 0].astype(np.float64, copy=True)
         rng = rng or np.random.default_rng(1234)
         eps = 1e-8
         beta1, beta2 = 0.9, 0.999
         history = []
         N = max(len(X), 1)
+        use_lip = (float(lipschitz_weight) > 0.0 or float(lipschitz_eikonal_weight) > 0.0)
+        if use_lip:
+            if points is None:
+                raise ValueError("lipschitz regularization requires training points")
+            if len(self.W) != 3:
+                raise ValueError("lipschitz regularization currently supports two hidden layers")
+            P = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+            if len(P) != len(X):
+                raise ValueError("points must have one row per input")
+            rh = max(float(root_half), 1e-6)
+            Jfeat = _feature_jacobian_unscaled(P / rh)
+            lip_w = np.maximum(np.asarray(lip_weights, dtype=np.float64).reshape(-1), 0.0)
+            if normal_weights is not None:
+                eik_w = np.maximum(np.asarray(normal_weights, dtype=np.float64).reshape(-1), 0.0)
+            else:
+                eik_w = lip_w.copy()
+        else:
+            P = None; Jfeat = None; lip_w = None; eik_w = None; rh = max(float(root_half), 1e-6)
         for ep in range(int(epochs)):
             acts = self._forward(X)
             out = acts[-1]
@@ -136,6 +226,13 @@ class NumpyMLP:
                 dOut = np.zeros_like(out)
                 dOut[:, :1] = 2.0 * ws * err / N
                 dOut[:, 1:4] = (2.0 * float(normal_loss_weight) / N) * nw[:, None] * nerr
+                if float(normal_unit_weight) > 0.0:
+                    pn = out[:, 1:4]
+                    pnrm = np.sqrt(np.sum(pn * pn, axis=1) + 1e-12)
+                    udiff = pnrm - 1.0
+                    loss_unit = float(np.mean(nw * udiff * udiff))
+                    loss += float(normal_unit_weight) * loss_unit
+                    dOut[:, 1:4] += (2.0 * float(normal_unit_weight) / N) * nw[:, None] * udiff[:, None] * pn / pnrm[:, None]
             else:
                 err = out - Y
                 loss = float(np.mean(weights * err * err))
@@ -147,9 +244,18 @@ class NumpyMLP:
                     d = d * (1.0 - acts[i + 1] ** 2)
                 gradsW = acts[i].T @ d + l2 * self.W[i]
                 gradsb = np.sum(d, axis=0)
-                deltas[i] = (gradsW, gradsb)
+                deltas[i] = [gradsW, gradsb]
                 if i > 0:
                     d = d @ self.W[i].T
+            if use_lip:
+                loss_lip, pgrads = self.lipschitz_penalty(
+                    X, P, root_half=rh, lip_weights=lip_w, eik_weights=eik_w,
+                    cap=float(lipschitz_cap), lip_weight=float(lipschitz_weight),
+                    eik_weight=float(lipschitz_eikonal_weight))
+                loss += loss_lip
+                for li in range(3):
+                    deltas[li][0] = deltas[li][0] + pgrads[li][0]
+                    deltas[li][1] = deltas[li][1] + pgrads[li][1]
             # Adam update.
             self.t += 1
             bc1 = 1.0 - beta1 ** self.t; bc2 = 1.0 - beta2 ** self.t

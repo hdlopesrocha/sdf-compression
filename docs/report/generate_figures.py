@@ -65,6 +65,7 @@ ORDER = [
     "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
     "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
     "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal",
+    "neural_lod_mimic_lipschitz",
 ]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
@@ -74,6 +75,7 @@ COLORS = {
     "gpu_texture": "#8c6d31", "lifting_wavelet": "#843c39", "tensor_train": "#7b4173",
     "adaptive": "#3182bd", "neural_evolutionary": "#e6550d", "neural_lod_mimic": "#9e2a8f",
     "neural_lod_mimic_normal": "#d95f0e",
+    "neural_lod_mimic_lipschitz": "#7b3294",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -86,6 +88,7 @@ PRETTY = {
     "neural_evolutionary": "Neural evolutionary",
     "neural_lod_mimic": "Neural LOD mimic",
     "neural_lod_mimic_normal": "Neural LOD mimic + normal",
+    "neural_lod_mimic_lipschitz": "Neural LOD mimic + Lipschitz",
 }
 SHORT = {
     "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -97,6 +100,7 @@ SHORT = {
     "neural_evolutionary": "Neural evol.",
     "neural_lod_mimic": "Neural LOD mimic",
     "neural_lod_mimic_normal": "NLM + normal",
+    "neural_lod_mimic_lipschitz": "NLM + Lipschitz",
 }
 LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
 LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
@@ -174,7 +178,7 @@ ax.bar(xs, core, color=[COLORS[n] for n in ORDER], edgecolor="black", linewidth=
 ax.set_yscale("log")
 ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=38, ha="right", fontsize=7)
 ax.set_ylabel("Core payload (KB, log scale)")
-ax.set_title("Compressed representation size (all 19 codecs)")
+ax.set_title("Compressed representation size (all 20 codecs)")
 for i, v in enumerate(core):
     ax.text(i, v * 1.28, f"{v:.1f}" if v < 100 else f"{v:.0f}", ha="center", va="bottom", fontsize=5.6)
 ax.axhline(ALGS["none"]["coreBytes"] / 1024.0, color="#4d4d4d", ls="--", lw=0.8)
@@ -488,7 +492,7 @@ arrow(30, 24, 36, 24); arrow(63, 24, 68, 24)
 
 box(2, 5, 20, 9, "GPU LOD selection\nlod_select: screen-space error\northo / perspective · hysteresis\noverrides · distance fallback", fc="#e8f1fb")
 box(25, 5, 20, 9, "GPU LOD activation\nlod_activate: per-node weights\nprogressive residual blending\nvalidated transition safety", fc="#e8f1fb")
-box(49, 5, 20, 9, "GPU evaluator & ray marcher\n19 codecs · FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nglass 8+8 render lab & queries", fc="#e8f1fb")
+box(49, 5, 20, 9, "GPU evaluator & ray marcher\n20 codecs · FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nglass 8+8 render lab & queries", fc="#e8f1fb")
 box(73, 5, 24, 9, "Outputs & queries\n48 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
 arrow(50, 20, 22, 14); arrow(22, 9.5, 25, 9.5); arrow(45, 9.5, 49, 9.5); arrow(69, 9.5, 73, 9.5)
 arrow(84, 20, 84, 14.2, lw=0.8, color="#8a6d1f")
@@ -612,6 +616,42 @@ if os.path.exists(os.path.join(NLMN_DIR, "training_summary.json")):
     ax.legend(lines, [l.get_label() for l in lines], frameon=False, fontsize=7)
     plt.tight_layout()
     save(fig, "neural_lod_mimic_normal_training.png")
+
+# ---------------------------------------------------------------- 9b. Lipschitz-constrained Neural LOD Mimic
+NLML_DIR = os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz")
+if os.path.exists(os.path.join(NLML_DIR, "training_summary.json")):
+    lbase = json.load(open(os.path.join(ROOT, "models", "rabbit_lod_mimic_normal", "evaluation_summary.json")))
+    llip = json.load(open(os.path.join(NLML_DIR, "evaluation_summary.json")))
+    lsumm = json.load(open(os.path.join(NLML_DIR, "training_summary.json")))
+    bmod = lbase["lods"]; lmod = llip["lods"]
+    lods_b = [x["lod"] for x in bmod]; lods_l = [x["lod"] for x in lmod]
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.0))
+    ax = axes[0]
+    ax.plot(lods_b, [x["surfaceRms"] for x in bmod], marker="o", color="#d95f0e", label="NLM + normal")
+    ax.plot(lods_l, [x["surfaceRms"] for x in lmod], marker="s", color="#7b3294", label="+ Lipschitz constraints")
+    ax.set_yscale("log"); ax.set_xticks(range(0, max(len(bmod), len(lmod)))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("surface RMS (log)"); ax.set_title("Surface RMS by LOD")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[1]
+    ax.plot(lods_b, [x["normalMeanDeg"] for x in bmod], marker="o", color="#d95f0e", label="NLM + normal")
+    ax.plot(lods_l, [x["normalMeanDeg"] for x in lmod], marker="s", color="#7b3294", label="+ Lipschitz constraints")
+    ax.set_xticks(range(0, max(len(bmod), len(lmod)))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("mean normal error (degrees)"); ax.set_title("Normal-vector error by LOD")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[2]
+    lm = lsumm.get("lod_metrics", [])
+    ls = [x["lod"] for x in lm]
+    gmax = [x.get("lipschitz", {}).get("grad_norm_max", 0.0) for x in lm]
+    gp99 = [x.get("lipschitz", {}).get("grad_norm_p99", 0.0) for x in lm]
+    ax.plot(ls, gmax, marker="o", color="#7b3294", label="empirical grad max")
+    ax.plot(ls, gp99, marker="^", color="#2ca02c", label="empirical grad p99")
+    ax.axhline(1.0, color="#888", lw=0.8, ls="--", label="unit-gradient target")
+    ax.axhline(float(lsumm.get("lipschitz_descriptor_lip", 1.0)), color="#b03a00", lw=0.9, ls=":", label="exported lip bound")
+    ax.set_xticks(ls); ax.set_xlabel("LOD index"); ax.set_ylabel("gradient norm")
+    ax.set_title("SDF gradient audit by LOD (blended field)")
+    ax.legend(frameon=False, fontsize=6.5, loc="upper right")
+    plt.tight_layout()
+    save(fig, "neural_lod_mimic_lipschitz_training.png")
 
 # ---------------------------------------------------------------- 10. Glass 8+8 render experiment
 if all("glass" in ALGS[n] for n in ORDER):

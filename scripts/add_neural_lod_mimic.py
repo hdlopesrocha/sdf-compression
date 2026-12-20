@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Add/update a Neural LOD Mimic variant entry in assets/algorithms/comparison.json.
 
-Supports the classic `neural_lod_mimic` and the normal-aware
-`neural_lod_mimic_normal` variants via CLI arguments (defaults preserve the
-original rabbit_lod_mimic behavior).
+Supports the classic `neural_lod_mimic`, normal-aware `neural_lod_mimic_normal`
+and Lipschitz-constrained `neural_lod_mimic_lipschitz` variants via CLI
+arguments (defaults preserve the original rabbit_lod_mimic behavior).
 """
 from __future__ import annotations
 import argparse, json
@@ -79,7 +79,9 @@ def main():
             "renderMs": float(r.get("march_ms", finest_ms)),
             "renderEstimated": False,
         })
-    normal_aware = bool(float(summary.get("normal_loss_weight", 0.0) or 0.0) > 0.0) or alg_name.endswith("_normal")
+    lipschitz_mode = bool(summary.get("lipschitz_mode", False)) or alg_name.endswith("_lipschitz")
+    normal_aware = (bool(float(summary.get("normal_loss_weight", 0.0) or 0.0) > 0.0)
+                    or alg_name.endswith("_normal") or lipschitz_mode)
     a = template
     a.update({
         "name": alg_name,
@@ -118,7 +120,9 @@ def main():
         "boundFar": round(far_bound, 6),
         "boundNearEmpirical": round(near_bound, 6),
         "boundFarEmpirical": round(far_bound, 6),
-        "boundKind": "neural-LOD-mimic-normal empirical/conservative local bounds" if normal_aware else "neural-LOD-mimic empirical/conservative local bounds",
+        "boundKind": ("neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" if lipschitz_mode
+                      else ("neural-LOD-mimic-normal empirical/conservative local bounds" if normal_aware
+                            else "neural-LOD-mimic empirical/conservative local bounds")),
         "boundCertified": False,
         "classifiedLeaves": 0,
         "transitionSafe": False,
@@ -156,7 +160,8 @@ def main():
         "codecMaxLods": 6,
         "codecLayerCount": 6,
         "codecMaxRank": 0,
-        "codecTransform": "imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic",
+        "codecTransform": ("imported-neural-lod-mimic-lipschitz" if lipschitz_mode
+                           else ("imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic")),
         "codecWavelet": "",
         "codecBoundaryMode": "trainer-exported",
         "codecTextureFormat": "",
@@ -171,14 +176,53 @@ def main():
         "formatFallbackUsed": False,
         "perLod": per_lod,
         "neuralLodMimic": {
-            "method": "normal-aware per-octree-LOD neural SDF mimic distillation" if normal_aware else "per-octree-LOD neural SDF mimic distillation",
+            "method": ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
+                       if lipschitz_mode else ("normal-aware per-octree-LOD neural SDF mimic distillation"
+                                               if normal_aware else "per-octree-LOD neural SDF mimic distillation")),
             "warmStart": str(summary.get("warm_start", "")),
             "studentAverageSurfaceRms": float(summary.get("student_average_surface_rms", 0.0)),
             "studentAverageNormalDeg": float(summary.get("student_average_normal_deg", 0.0)),
             "normalAware": normal_aware,
+            "lipschitzMode": lipschitz_mode,
             "normalLossWeight": float(summary.get("normal_loss_weight", 0.0)),
             "normalRefit": summary.get("normal_refit", {}),
             "normalRefitTimeSec": float(summary.get("normal_refit_time_sec", 0.0)),
+            "lipschitz": {
+                "mode": bool(summary.get("lipschitz_mode", False)),
+                "lossWeight": float(summary.get("lipschitz_loss_weight", 0.0)),
+                "eikonalWeight": float(summary.get("lipschitz_eikonal_weight", 0.0)),
+                "normalUnitWeight": float(summary.get("normal_unit_weight", 0.0)),
+                "cap": float(summary.get("lipschitz_cap", 1.0)),
+                "refitWeight": float(summary.get("lipschitz_refit_weight", 0.0)),
+                "residualScale": float(summary.get("lipschitz_residual_scale", 1.0)),
+                "blendDelta": float(summary.get("lipschitz_blend_delta", 0.04)),
+                "linearBlend": bool(summary.get("lipschitz_linear_blend", False)),
+                "descriptorLip": float(summary.get("lipschitz_descriptor_lip", 1.0)),
+                "descriptorCoversEmpirical": bool(summary.get("lipschitz_descriptor_covers_empirical", True)),
+                "rootProjection": summary.get("lipschitz_root_projection", {}),
+                "finestGradMax": float(summary.get("lipschitz_finest_grad_max", 0.0)),
+                "finestGradP99": float(summary.get("lipschitz_finest_grad_p99", 0.0)),
+                "finestMeanAbsDev": float(summary.get("lipschitz_finest_mean_abs_dev", 0.0)),
+                "violationFraction": float(summary.get("lipschitz_violation_fraction", 0.0)),
+                "conditionSatisfied": bool(summary.get("lipschitz_condition_satisfied", False)),
+            },
+            "lipschitzRefit": {
+                k: (summary.get("normal_refit") or {}).get(k) for k in (
+                    "fitted", "rejected", "skipped", "domain_samples", "lattice_samples",
+                    "lipschitz_refit_weight", "lipschitz_cap", "lipschitz_refit_iters",
+                    "blend_delta", "residual_window", "gradient_before", "gradient_after_samples")
+            } if lipschitz_mode else {},
+            "lipschitzDescriptorLip": float(summary.get("lipschitz_descriptor_lip", 1.0)),
+            "lipschitzDescriptorCoversEmpirical": bool(summary.get("lipschitz_descriptor_covers_empirical", True)),
+            "lipschitzResidualScale": float(summary.get("lipschitz_residual_scale", 1.0)),
+            "lipschitzBlendDelta": float(summary.get("lipschitz_blend_delta", 0.04)),
+            "lipschitzLinearBlend": bool(summary.get("lipschitz_linear_blend", False)),
+            "lipschitzFinestGradMax": float(summary.get("lipschitz_finest_grad_max", 0.0)),
+            "lipschitzFinestGradP99": float(summary.get("lipschitz_finest_grad_p99", 0.0)),
+            "lipschitzFinestMeanAbsDev": float(summary.get("lipschitz_finest_mean_abs_dev", 0.0)),
+            "lipschitzViolationFraction": float(summary.get("lipschitz_violation_fraction", 0.0)),
+            "lipschitzConditionSatisfied": bool(summary.get("lipschitz_condition_satisfied", False)),
+            "lipschitzRootProjection": summary.get("lipschitz_root_projection", {}),
             "studentLods": summary.get("student_lod_metrics", []),
             "lodMetrics": summary.get("lod_metrics", []),
             "studentParameterCount": summary.get("method", {}).get("student_parameter_count", 0),
@@ -201,7 +245,9 @@ def main():
     if not replaced:
         algos.append(a)
     COMP.write_text(json.dumps(data, indent=2) + "\n")
-    print(f"updated {COMP}: {len(algos)} algorithms; {alg_name} core {core/1024:.1f} KB, ratio {a['ratioVsGrid']:.2f}x, normal {a['normalMeanDeg']:.2f} deg")
+    extra = (f", Lipschitz grad max {float(summary.get('lipschitz_finest_grad_max', 0.0)):.4f}, "
+             f"violation {float(summary.get('lipschitz_violation_fraction', 0.0)):.5f}") if lipschitz_mode else ""
+    print(f"updated {COMP}: {len(algos)} algorithms; {alg_name} core {core/1024:.1f} KB, ratio {a['ratioVsGrid']:.2f}x, normal {a['normalMeanDeg']:.2f} deg{extra}")
 
 
 if __name__ == "__main__":

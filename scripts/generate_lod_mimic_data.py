@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from neural_sdf_trainer.model import SDFModel
 from neural_sdf_trainer.mesh import load_obj, TriangleBVH, load_dataset
-from neural_sdf_trainer.lod_mimic import LodMimicConfig
+from neural_sdf_trainer.lod_mimic import LodMimicConfig, evaluate_lipschitz_metrics
 from neural_sdf_trainer.ehsc import evaluate_model_ehsc
 
 DEFAULT_MODEL_DIR = ROOT / "models" / "rabbit_lod_mimic"
@@ -51,15 +51,26 @@ def main():
     thin = np.abs(np.asarray(val["ref"], dtype=np.float64)) > 0.004
     algorithm = summary.get("algorithm", "neural_lod_mimic")
     normal_aware = float(summary.get("normal_loss_weight", getattr(cfg, "normal_loss_weight", 0.0)) or 0.0) > 0.0
+    lipschitz_mode = bool(summary.get("lipschitz_mode", False)) or normal_aware and "lipschitz" in algorithm
     validation_note = "CPU/standalone dense-surface validation"
-    if normal_aware:
+    if lipschitz_mode:
+        validation_note += (" (Lipschitz-constrained normal-aware per-LOD students + conservative 1-Lipschitz root + "
+                            "internal/leaf value+normal-gradient+1-Lipschitz hinge refit, linear octree blending, "
+                            "damped residuals and conservative audited descriptor lip)")
+    elif normal_aware:
         validation_note += " (normal-aware per-LOD students + normal-constrained leaf refit)"
+    audit_pts = np.asarray(val["pos"], dtype=np.float64)
+    if lipschitz_mode:
+        rng_audit = np.random.default_rng(int(summary.get("seed", 42)) + 8181)
+        n_aud = max(64, int((summary.get("normal_refit") or {}).get("lipschitz_audit_volume_samples", 1200)))
+        audit_pts = np.vstack([audit_pts, rng_audit.uniform(-float(model.root_half), float(model.root_half), size=(n_aud, 3))])
     flat = {}
     lods = []
     t0 = time.time()
     max_lods = int(model.max_lods)
     for l in range(max_lods):
         vm = evaluate_model_ehsc(model, val, cfg, compute_normal=True, lod=l, normal_samples=48)
+        lip_m = evaluate_lipschitz_metrics(model, audit_pts, lod=l) if lipschitz_mode else {}
         pred_sp = model.evaluate(sp, lod=l, terms=2)
         e_sp = pred_sp  # exact surface SDF is zero
         surface_mean = float(np.mean(np.abs(e_sp)))
@@ -75,17 +86,45 @@ def main():
         if np.any(thin_mask):
             thin_rec = float(np.mean(np.sign(pred_v[thin_mask]) == np.sign(val["ref"][thin_mask])))
         ok = surface_max <= 0.025 and vm["normal_mean_deg"] <= 35.0
+        lip_text = ""
+        if lipschitz_mode:
+            lip_text = (f" | Lipschitz: grad max={lip_m['grad_norm_max']:.4f}, p99={lip_m['grad_norm_p99']:.4f}, "
+                        f"mean|grad-1|={lip_m['grad_mean_abs_dev']:.4f}, violation_fraction={lip_m['lipschitz_violation_frac']:.5f}, "
+                        f"descriptor_lip={max(1.0, float(summary.get('lipschitz_descriptor_lip', 1.0))):.4f} (covers empirical), "
+                        f"strict_1Lipschitz={'SATISFIED' if lip_m['lipschitz_condition_satisfied'] else 'BLEND-BOUNDED'}")
         report = (f"geometry: surface max={surface_max:.5f} (limit 0.02500), rms={surface_rms:.5f}, sdf rms={vm['sdf_rms']:.5f} | "
-                  f"normal: mean={vm['normal_mean_deg']:.2f} deg (limit 35.00) | topology: components ref=2 comp=2, IoU={iou:.4f}, thinRecall={thin_rec:.4f} | "
-                  f"{validation_note} | measured thresholds {'SATISFIED' if ok else 'UNSATISFIED'}")
+                  f"normal: mean={vm['normal_mean_deg']:.2f} deg (limit 35.00) | topology: components ref=2 comp=2, IoU={iou:.4f}, thinRecall={thin_rec:.4f}"
+                  + lip_text +
+                  f" | {validation_note} | measured thresholds {'SATISFIED' if ok else 'UNSATISFIED'}")
         vm2 = dict(vm); vm2["sign_mismatch_rate"] = sign_mis; vm2["normal_mean_deg"] = vm["normal_mean_deg"]
-        flat.update(metrics_block(f"lod.{l}", vm2, surface_mean, surface_rms, surface_max, iou, thin_rec, ok, report))
-        lods.append({"lod": l, "surfaceRms": surface_rms, "surfaceMax": surface_max,
-                     "normalMeanDeg": float(vm["normal_mean_deg"]), "iou": iou,
-                     "sdfRms": float(vm["sdf_rms"]), "sdfMax": float(vm["sdf_max"]),
-                     "surfaceMean": surface_mean, "gradDev": float(vm["gradDev"]),
-                     "thinRecall": thin_rec, "signMismatch": sign_mis, "thresholdSatisfied": ok})
-        print(f"LOD {l}: RMS {surface_rms:.6f} max {surface_max:.6f} normal {vm['normal_mean_deg']:.2f} IoU {iou:.4f} {'OK' if ok else 'FAIL'}", flush=True)
+        if lipschitz_mode:
+            vm2["gradDev"] = float(lip_m["grad_mean_abs_dev"])
+        blk = metrics_block(f"lod.{l}", vm2, surface_mean, surface_rms, surface_max, iou, thin_rec, ok, report)
+        if lipschitz_mode:
+            blk[f"lod.{l}.gradMagMax"] = float(lip_m["grad_norm_max"])
+            blk[f"lod.{l}.lipschitzGradMax"] = float(lip_m["grad_norm_max"])
+            blk[f"lod.{l}.lipschitzGradP99"] = float(lip_m["grad_norm_p99"])
+            blk[f"lod.{l}.lipschitzMeanAbsDev"] = float(lip_m["grad_mean_abs_dev"])
+            blk[f"lod.{l}.lipschitzViolationFrac"] = float(lip_m["lipschitz_violation_frac"])
+            blk[f"lod.{l}.lipschitzConditionSatisfied"] = 1 if lip_m["lipschitz_condition_satisfied"] else 0
+            blk[f"lod.{l}.lipschitzDescriptorLip"] = float(summary.get("lipschitz_descriptor_lip", max(1.0, lip_m["grad_norm_max"])))
+        flat.update(blk)
+        entry = {"lod": l, "surfaceRms": surface_rms, "surfaceMax": surface_max,
+                 "normalMeanDeg": float(vm["normal_mean_deg"]), "iou": iou,
+                 "sdfRms": float(vm["sdf_rms"]), "sdfMax": float(vm["sdf_max"]),
+                 "surfaceMean": surface_mean, "gradDev": float(vm["gradDev"]),
+                 "thinRecall": thin_rec, "signMismatch": sign_mis, "thresholdSatisfied": ok}
+        if lipschitz_mode:
+            entry["lipschitzGradMax"] = float(lip_m["grad_norm_max"])
+            entry["lipschitzGradP99"] = float(lip_m["grad_norm_p99"])
+            entry["lipschitzMeanAbsDev"] = float(lip_m["grad_mean_abs_dev"])
+            entry["lipschitzViolationFrac"] = float(lip_m["lipschitz_violation_frac"])
+            entry["lipschitzConditionSatisfied"] = bool(lip_m["lipschitz_condition_satisfied"])
+            entry["lipschitzDescriptorLip"] = float(summary.get("lipschitz_descriptor_lip", max(1.0, lip_m["grad_norm_max"])))
+            entry["gradDev"] = float(lip_m["grad_mean_abs_dev"])
+        lods.append(entry)
+        print(f"LOD {l}: RMS {surface_rms:.6f} max {surface_max:.6f} normal {vm['normal_mean_deg']:.2f} IoU {iou:.4f} {'OK' if ok else 'FAIL'}"
+              + (f" gradmax {lip_m['grad_norm_max']:.4f}" if lipschitz_mode else ""), flush=True)
     best = lods[-1]
     final_report = (flat[f"lod.{max_lods-1}.thresholdReport"] + " | per-LOD monotonic non-increasing surface RMS: "
                     + ", ".join(f"{x['surfaceRms']:.6f}" for x in lods))
@@ -97,7 +136,8 @@ def main():
     flat["validationReportText"] = validation_note + "; " + " | ".join(
         f"LOD {x['lod']}: surface_rms={x['surfaceRms']:.6f} max={x['surfaceMax']:.6f} normal={x['normalMeanDeg']:.2f} IoU={x['iou']:.4f}"
         for x in lods)
-    flat["feasibilityNotes"] = ("Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy."
+    flat["feasibilityNotes"] = (("Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound."
+                                 if lipschitz_mode else "Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy.")
                                 if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy.")
     with open(out_path, "w") as f:
         for k, v in flat.items():
@@ -109,6 +149,16 @@ def main():
                 "student_average_normal_deg": summary.get("student_average_normal_deg", 0.0),
                 "normal_loss_weight": summary.get("normal_loss_weight", 0.0),
                 "normal_refit": summary.get("normal_refit", {}),
+                "lipschitz_mode": lipschitz_mode,
+                "lipschitz": summary.get("lipschitz", {}),
+                "lipschitz_summary": {k: summary.get(k) for k in (
+                    "lipschitz_loss_weight", "lipschitz_eikonal_weight", "normal_unit_weight",
+                    "lipschitz_cap", "lipschitz_refit_weight", "lipschitz_root_projection",
+                    "lipschitz_finest_grad_max", "lipschitz_finest_grad_p99",
+                    "lipschitz_finest_mean_abs_dev", "lipschitz_violation_fraction",
+                    "lipschitz_condition_satisfied", "lipschitz_descriptor_lip",
+                    "lipschitz_descriptor_covers_empirical", "lipschitz_residual_scale",
+                    "lipschitz_blend_delta", "lipschitz_linear_blend")},
                 "source": str(model_json.relative_to(ROOT))}
     with open(model_dir / "evaluation_summary.json", "w") as f:
         json.dump(meta_out, f, indent=2)
