@@ -85,6 +85,7 @@ CONFIG = {
     "hybrid": ("hybrid", 260, 12, 24),
     "adaptive": ("hier", 32, 12, 52),
     "neural_evolutionary": ("hier", 18, 12, 68),
+    "neural_lod_mimic": ("hier", 18, 12, 68),
 }
 
 LOD_CUTOFFS = {
@@ -95,6 +96,7 @@ LOD_CUTOFFS = {
     "hybrid": [0, 3, 4, 5, 6],
     "adaptive": [0, 2, 3, 4, 5],
     "neural_evolutionary": [0, 1, 2, 3, 4, 5],
+    "neural_lod_mimic": [0, 1, 2, 4, 5, 6],
     "predictive": [0, 1],
     "block_transform": [0, 1, 2],
     "lifting_wavelet": [0, 1, 2],
@@ -107,6 +109,7 @@ MAX_DEPTH = {
     "hybrid": 6,
     "adaptive": 5,
     "neural_evolutionary": 5,
+    "neural_lod_mimic": 6,
 }
 # Active hybrid residuals per LOD as reported in docs/BENCHMARK.md and web metadata.
 HYBRID_RESIDUALS = [0, 576, 3400, 15303, 60631]
@@ -173,10 +176,15 @@ def build_algorithm(alg: dict) -> dict:
     finest_ms = float(alg["finestRayMs"])
     finest_flops = flops_lods[-1]
 
+    per_lod_src = alg.get("perLod", [])
     lod_entries = []
     for i, lod in enumerate(lods):
         is_finest = i == len(lods) - 1
-        if is_finest:
+        measured = per_lod_src[i].get("renderMs") if i < len(per_lod_src) else None
+        if measured is not None:
+            render_ms = float(measured)
+            estimated = bool(per_lod_src[i].get("renderEstimated", False))
+        elif is_finest:
             render_ms = finest_ms
             estimated = False
         elif len(lods) == 1:
@@ -196,15 +204,18 @@ def build_algorithm(alg: dict) -> dict:
                 "flopsEstimated": True,
             }
         )
+    if lod_entries:
+        finest_ms = float(lod_entries[-1]["renderMs"])
 
     auto_lod = float(alg.get("autoAvgLod", 0.0) or 0.0)
     auto_flops = float(round(interpolate(flops_lods, auto_lod)))
-    auto_ms = float(alg["autoRayMs"]) * (PIXELS / AUTO_PIXELS)
+    auto_measured_640 = alg.get("autoRayMs640")
+    auto_ms = float(auto_measured_640) if auto_measured_640 is not None else float(alg["autoRayMs"]) * (PIXELS / AUTO_PIXELS)
     compress_sec = round(float(alg.get("compressSec", 0.0) or 0.0), 4)
     auto = {
         "lod": round(auto_lod, 4),
         "renderMs": round(auto_ms, 4),
-        "renderEstimated": True,
+        "renderEstimated": auto_measured_640 is None,
         "measuredRayMs480": round(float(alg["autoRayMs"]), 4),
         "compressSec": compress_sec,
         "flops": int(auto_flops),
@@ -227,7 +238,9 @@ def build_algorithm(alg: dict) -> dict:
     if len(lods) > 1:
         images["lodmap"] = {
             **auto,
-            "basis": "auto-LOD map estimated at 640x480 from measured 480x360 pass",
+            "basis": ("auto-LOD map measured ray-march pass (640x480)"
+                      if auto_measured_640 is not None
+                      else "auto-LOD map estimated at 640x480 from measured 480x360 pass"),
         }
     return {
         "compressSec": compress_sec,
@@ -258,6 +271,7 @@ def main() -> None:
                 "hybrid": {"baseFlopsPerEval": 260, "traversalFlops": 12, "residualFlops": 24, "residualCounts": HYBRID_RESIDUALS},
                 "adaptive": {"baseFlopsPerEval": 32, "traversalFlops": 12, "modelFlops": 52},
                 "neural_evolutionary": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68},
+                "neural_lod_mimic": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68, "cutoffs": LOD_CUTOFFS["neural_lod_mimic"]},
             },
             "notes": (
                 "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel "

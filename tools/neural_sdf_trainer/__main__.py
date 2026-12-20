@@ -509,6 +509,63 @@ def cmd_benchmark_advanced(args):
     return 0
 
 
+def cmd_train_lod_mimic(args):
+    from .lod_mimic import LodMimicConfig, train_lod_mimic
+    out_dir = args.output_dir or args.model or "models/rabbit_lod_mimic"
+    cfg = LodMimicConfig(
+        input_path=args.input, output_dir=out_dir, seed=args.seed,
+        samples=args.samples, validation_samples=args.validation_samples,
+        max_depth=args.max_depth, max_nodes=args.max_nodes, max_lods=args.max_lods,
+        error_target=args.error_target, adaptive_probe_budget=args.probe_budget,
+        refinement_probes_per_child=args.probes_per_child,
+        adaptive_near_probe_fraction=args.near_probe_fraction,
+        root_opt_iters=args.root_opt_iters, root_clusters=args.root_clusters,
+        lod_heads=args.lod_heads, student_hidden=args.hidden,
+        student_epochs=args.epochs, student_lr=args.lr,
+        student_surface_samples=args.student_surface_samples,
+        student_near_samples=args.student_near_samples,
+        quant_bits=args.quant_bits, root_half=args.root_half,
+        warm_start_model=getattr(args, "warm_start_model", ""),
+        dataset_cache=not args.no_cache, verbose=not args.quiet,
+    )
+    res = train_lod_mimic(cfg)
+    if args.json:
+        print(json.dumps(res["summary"], indent=2, default=str))
+    else:
+        print(f"[neural_sdf_trainer] Neural LOD Mimic model exported: {res['files']['model_nevs']} and {res['files']['model_json']}")
+    return 0
+
+
+def _add_lod_mimic_train_args(p):
+    p.add_argument("--input", default="rabbit.obj")
+    p.add_argument("--output-dir", default=""); p.add_argument("--model", default="")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--samples", type=int, default=1400)
+    p.add_argument("--validation-samples", type=int, default=800)
+    p.add_argument("--max-depth", type=int, default=5)
+    p.add_argument("--max-nodes", type=int, default=3600)
+    p.add_argument("--max-lods", type=int, default=6)
+    p.add_argument("--error-target", type=float, default=0.0012)
+    p.add_argument("--probe-budget", type=int, default=60000)
+    p.add_argument("--probes-per-child", type=int, default=15)
+    p.add_argument("--near-probe-fraction", type=float, default=0.30)
+    p.add_argument("--root-opt-iters", type=int, default=700)
+    p.add_argument("--root-clusters", type=int, default=8)
+    p.add_argument("--lod-heads", type=int, default=6)
+    p.add_argument("--hidden", type=int, default=32)
+    p.add_argument("--epochs", type=int, default=60)
+    p.add_argument("--lr", type=float, default=0.009)
+    p.add_argument("--student-surface-samples", type=int, default=768)
+    p.add_argument("--student-near-samples", type=int, default=512)
+    p.add_argument("--quant-bits", type=int, default=16)
+    p.add_argument("--root-half", type=float, default=0.62)
+    p.add_argument("--warm-start", dest="warm_start_model", default="")
+    p.add_argument("--no-cache", action="store_true")
+    p.add_argument("--quiet", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_train_lod_mimic)
+
+
 def _add_ehsc_train_args(p):
     p.add_argument("--input", default="rabbit.obj")
     p.add_argument("--output-dir", default=""); p.add_argument("--model", default="")
@@ -611,6 +668,10 @@ def build_parser():
     _add_ehsc_train_args(eh)
     eh2 = sub.add_parser("ehsc", help="Alias for train-ehsc (Evolved Hierarchical SDF Compression)")
     _add_ehsc_train_args(eh2)
+    nlm = sub.add_parser("train-lod-mimic", help="Train Neural LOD Mimic (per-octree-LOD neural SDF distillation)")
+    _add_lod_mimic_train_args(nlm)
+    nlm2 = sub.add_parser("lod-mimic", help="Alias for train-lod-mimic")
+    _add_lod_mimic_train_args(nlm2)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

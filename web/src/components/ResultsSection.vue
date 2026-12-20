@@ -29,7 +29,7 @@ const lodImageCount = computed(() =>
   rows.value.reduce((total, a) => total + (a.perLod?.length ?? 0), 0)
 )
 
-const totalGalleryImages = computed(() => 17 + 17 + 11 + lodImageCount.value)
+const totalGalleryImages = computed(() => 18 + 18 + 12 + lodImageCount.value)
 const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
 </script>
 
@@ -40,8 +40,8 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <p class="eyebrow eyebrow--amber">03 — Results &amp; complete report</p>
         <h2 id="results-title" class="section-title">All algorithms. All LODs. <em>One report.</em></h2>
         <p class="section-lede">
-          The complete comparison for all seventeen codecs, every exported LOD screenshot and every
-          specialist report is now in one place. Open the 156-page consolidated PDF, browse the
+          The complete comparison for all eighteen codecs, every exported LOD screenshot and every
+          specialist report is now in one place. Open the 159-page consolidated PDF, browse the
           results index on GitHub, or jump straight to the complete render and LOD galleries.
         </p>
       </div>
@@ -49,7 +49,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single consolidated report</span>
-          <h3>156 pages · all specialist reports merged · compact 4.2 MB PDF</h3>
+          <h3>159 pages · all specialist reports merged · compact 4.4 MB PDF</h3>
           <p>
             Main technical report + Neural Evolutionary SDF + Advanced Hybrid Optimization + EHSC
             design &amp; benchmark + Recursive + Self-optimizing + Symbol dictionary + Multi-codec
@@ -85,7 +85,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>156</strong>
+            <strong>159</strong>
             <span class="mono">report pages</span>
           </div>
         </div>
@@ -95,7 +95,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <div class="results-block-head">
           <div>
             <span class="tag mono">Comparison table</span>
-            <h3>All 17 algorithms — measured on the same Stanford bunny</h3>
+            <h3>All 18 algorithms — measured on the same Stanford bunny</h3>
           </div>
           <span class="mono hint">12,000 GPU validation surface samples</span>
         </div>
@@ -185,10 +185,10 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-links panel" v-reveal>
         <div>
           <span class="tag mono">Full visual galleries</span>
-          <h3>All 52 LOD screenshots and all result images are in the report and on this page</h3>
+          <h3>All 58 LOD screenshots and all result images are in the report and on this page</h3>
           <p>
             Every algorithm has its finest render, signed difference map and auto-LOD map in the
-            Algorithm benchmark gallery. Every exported LOD image (all 52 levels across all 17
+            Algorithm benchmark gallery. Every exported LOD image (all 58 levels across all 18
             codecs) is in the LOD gallery and in Appendix C of the consolidated report.
           </p>
         </div>

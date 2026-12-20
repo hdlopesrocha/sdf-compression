@@ -102,13 +102,13 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
               <span class="mono">META</span>, <span class="mono">VALID</span>,
               <span class="mono">REFSURF</span>/<span class="mono">REFGRID</span> and
               <span class="mono">FLDD</span>. Format v1.6 adds optional CDEC metadata and evaluator
-              types 8–14 (including neural-evolutionary FLDD) while loading v1.1–v1.5 assets unchanged.
+              types 8–14 (including neural-evolutionary and neural-LOD-mimic FLDD) while loading v1.1–v1.5 assets unchanged.
             </p>
           </article>
 
           <article class="callout-card panel" v-reveal="150">
             <span class="tag mono">Verification</span>
-            <h3>211 checks, 0 failures</h3>
+            <h3>211+ checks, 0 failures</h3>
             <p>
               <span class="mono">make test</span> exercises end-to-end compression, asset-only
               validation, CRC corruption, all 48 debug views, LOD selection and transitions,

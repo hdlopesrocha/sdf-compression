@@ -70,6 +70,19 @@
         "baseFlopsPerEval": 18,
         "traversalFlops": 12,
         "modelFlops": 68
+      },
+      "neural_lod_mimic": {
+        "baseFlopsPerEval": 18,
+        "traversalFlops": 12,
+        "modelFlops": 68,
+        "cutoffs": [
+          0,
+          1,
+          2,
+          4,
+          5,
+          6
+        ]
       }
     },
     "notes": "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel (march/normal field evaluations plus measured traversal, active-model and residual counters weighted by per-evaluator shader op estimates). Finest-LOD ray-march times are measured GPU hardware timestamps; earlier manual-LOD times are estimated by scaling the finest time by modelled LOD workload, and auto-LOD map time scales the measured 480x360 auto-LOD time to 640x480 by pixel count. Estimates are relative operation counts, not hardware performance counters. Compression times are the measured per-asset wall-clock build times (compressSec) from comparison.json and apply to every result and LOD image of that algorithm."
@@ -1260,6 +1273,103 @@
           "renderEstimated": false,
           "compressSec": 15.8674,
           "flops": 1127108905,
+          "flopsEstimated": true
+        }
+      ]
+    },
+    "neural_lod_mimic": {
+      "compressSec": 10.1614,
+      "finest": {
+        "renderMs": 229.71,
+        "renderEstimated": false,
+        "compressSec": 10.1614,
+        "flops": 1000650646,
+        "flopsEstimated": true
+      },
+      "auto": {
+        "lod": 3.55,
+        "renderMs": 246.46,
+        "renderEstimated": false,
+        "measuredRayMs480": 160.87,
+        "compressSec": 10.1614,
+        "flops": 796550038,
+        "flopsEstimated": true
+      },
+      "images": {
+        "render": {
+          "renderMs": 229.71,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 1000650646,
+          "flopsEstimated": true,
+          "basis": "measured finest-LOD ray-march pass (640x480)"
+        },
+        "diff": {
+          "renderMs": 229.71,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 1000650646,
+          "flopsEstimated": true,
+          "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
+        },
+        "lodmap": {
+          "lod": 3.55,
+          "renderMs": 246.46,
+          "renderEstimated": false,
+          "measuredRayMs480": 160.87,
+          "compressSec": 10.1614,
+          "flops": 796550038,
+          "flopsEstimated": true,
+          "basis": "auto-LOD map measured ray-march pass (640x480)"
+        }
+      },
+      "lods": [
+        {
+          "lod": 0,
+          "renderMs": 24.34,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 156096406,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 1,
+          "renderMs": 38.84,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 296855446,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 2,
+          "renderMs": 80.23,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 437614486,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 3,
+          "renderMs": 195.03,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 719132566,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 4,
+          "renderMs": 229.63,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 859891606,
+          "flopsEstimated": true
+        },
+        {
+          "lod": 5,
+          "renderMs": 229.71,
+          "renderEstimated": false,
+          "compressSec": 10.1614,
+          "flops": 1000650646,
           "flopsEstimated": true
         }
       ]

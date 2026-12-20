@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of seventeen representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of eighteen representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
@@ -121,6 +121,19 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   `inspect-neural`, `--neural-model`, `--neural-pareto`, `--builtin-neural`), editor controls,
   node/dictionary inspector and debug modes 42–48 are included. The committed rabbit artifact is
   `models/rabbit_evolved/` and is auto-selected for the default rabbit benchmark.
+* `neural_lod_mimic` — per-octree-LOD neural SDF mimic distillation (`FLDD` type 14): the
+  standalone trainer (`tools/neural_sdf_trainer/lod_mimic.py`, CLI `train-lod-mimic`/`lod-mimic`)
+  trains one compact coordinate MLP student per octree LOD against the original exact-triangle
+  SDF using LOD-progressive near-surface weighting and balanced solid-volume MSE, uses
+  per-LOD student disagreement to raise adaptive octree split priority, and distills local
+  quadratic residuals into a standard NEVS v1 / FLDD type-14 analytical hierarchy with per-LOD
+  NEVS/JSON variants (no runtime neural inference). The C++ codec is the distinct 18th registry
+  algorithm (enum `NeuralLodMimic = 17`, aliases `neural_lod`, `lod_mimic`, `neural_mimic`, `nlm`),
+  imports the trainer artifact via `--neural-model` or the offline `import-neural` command, and
+  is auto-selected from `models/rabbit_lod_mimic/model.nevs` for the default rabbit benchmark.
+  The committed rabbit artifact has 2,049 nodes, 4 primitives, 6 LODs and 345.1 KB core
+  (23.74x vs grid); its validation was computed with the standalone CPU/dense-surface evaluator
+  on the build host and GPU imagery/timings with the FLDD type-14 evaluator on RADV.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -137,7 +150,7 @@ the raymarch, field-query and validation shaders branch on the evaluator type (`
 for grid/brick/wavelet fields; `common/block_field.glsl` for types 8–12 including BC4 and direct
 tensor-train contraction; `common/recursive_field.glsl` for type 5 recursive models;
 `common/self_opt_field.glsl` for type 6; `common/symbol_field.glsl` for type 7 symbol dictionaries;
-`common/adaptive_field.glsl` for type 13 mixed-codec traversal; `common/neural_field.glsl` for type 14 neural-evolutionary analytical trees).
+`common/adaptive_field.glsl` for type 13 mixed-codec traversal; `common/neural_field.glsl` for type 14 neural-evolutionary and neural-LOD-mimic analytical trees).
 Validation, LOD selection, picking, debug modes, serialization CRC/versioning, and reports work
 uniformly across algorithms. `sdfc compare` compresses every algorithm with shared reference data,
 writes per-algorithm assets/JSON/renders/difference maps and a Markdown benchmark; the interactive
@@ -181,8 +194,10 @@ promotion/early rejection/cache with solid sign/volume guards), `lod.py`, `topol
 checks), `synthetic.py`, `benchmark.py`, and `driver.py`. `visualize.py` serves the existing
 stdlib-only dashboard with extended controls and panels for optimizer progress, mutation
 bandit statistics, archives/coverage, multi-fidelity statistics and geometry/topology/LOD
-diagnostics. `tests/test_trainer.py`, `tests/test_ehsc.py` and `tests/test_advanced.py` cover
-legacy, EHSC and advanced components end to end. See `docs/ADVANCED_OPTIMIZATION.md` and
+diagnostics. `lod_mimic.py` implements the per-octree-LOD neural SDF mimic student ensemble, neural-guided
+distillation and warm-start export. `tests/test_trainer.py`, `tests/test_ehsc.py`,
+`tests/test_advanced.py` and `tests/test_lod_mimic.py` cover legacy, EHSC, advanced and
+Neural LOD Mimic components end to end (45 tests). See `docs/ADVANCED_OPTIMIZATION.md` and
 the consolidated `docs/report/technical_report.pdf`.
 
 ## Analytical representation (`Expression`)

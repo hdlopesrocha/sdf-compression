@@ -308,9 +308,9 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>17 assets · 52 exported LOD images.</strong> Every representation in the benchmark
+          <strong>18 assets · 58 exported LOD images.</strong> Every representation in the benchmark
           is rendered at every LOD it exports: six single-LOD codecs show LOD 0, while the other
-          eleven expose 2–6 independently validated levels (for hybrid, surface RMS drops from
+          twelve expose 2–6 independently validated levels (for hybrid, surface RMS drops from
           <span class="mono">0.0287</span> at LOD 0 to <span class="mono">0.0015</span> at LOD 4
           across 60,631 residuals, with safe LOD 3↔4 transition blending).
         </p>
@@ -322,7 +322,7 @@ const features = [
             <span class="tag mono">All algorithms · all LODs</span>
             <h3>Every LOD image in one contact sheet</h3>
           </div>
-          <span class="mono gallery-count">52 images · each shows ray time, compression time + estimated FLOPs · click to inspect</span>
+          <span class="mono gallery-count">58 images · each shows ray time, compression time + estimated FLOPs · click to inspect</span>
         </div>
         <div class="lod-gallery-grid">
           <div

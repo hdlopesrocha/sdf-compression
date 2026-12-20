@@ -3,11 +3,11 @@
 A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (default benchmark:
 `rabbit.obj`, the Stanford bunny) into a compact, **executable hierarchical signed distance field**
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
-**seventeen SDF compression algorithms** (including a no-compression baseline), each measured by the same
+**eighteen SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A single consolidated LaTeX report with literature citations, public-domain figures, measured
 results, complete individual picture galleries for every algorithm result and every exported LOD
-(97 gallery images across all 17 codecs), and all specialist design and benchmark reports merged
+(106 gallery images across all 18 codecs), and all specialist design and benchmark reports merged
 into one document is provided in
 [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf) (source
 [`docs/report/technical_report.tex`](docs/report/technical_report.tex) and
@@ -17,8 +17,8 @@ includes the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparat
 EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
 Multi-codec v1.5 and Photosphere \& Material Lab reports. Specialist report LaTeX sources remain in `docs/` and build into the consolidated report via
 `scripts/build_consolidated_report.sh`. For an immediately browsable visual comparison of all
-algorithms and all LOD screenshots, see [`docs/RESULTS.md`](docs/RESULTS.md) (17 algorithms and
-all 52 exported LOD images with metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
+algorithms and all LOD screenshots, see [`docs/RESULTS.md`](docs/RESULTS.md) (18 algorithms and
+all 58 exported LOD images with metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
 and the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
@@ -38,8 +38,8 @@ LOD is built into the compressed representation:
   conservative near-hit fallback) are configured separately for primary, secondary, reflection,
   refraction, shadow, collision and physics queries.
 * **Every algorithm and LOD is rendered**. The web showcase and technical report include manual
-  per-LOD renders for all 17 benchmark assets — 52 images covering all 46 levels exported by the
-  eleven multi-LOD codecs plus LOD 0 for the six single-LOD codecs (`docs/report/figures/lod/`).
+  per-LOD renders for all 18 benchmark assets — 58 images covering all 52 levels exported by the
+  twelve multi-LOD codecs plus LOD 0 for the six single-LOD codecs (`docs/report/figures/lod/`).
 
 ## Build
 
@@ -118,6 +118,20 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc --input rabbit.obj \
 # The repository ships a measured rabbit EHSC artifact (model.nevs/json, per-profile
 # pareto/*.nevs, progressive lods/*.nevs and training_summary.json) under models/rabbit_ehsc.
 
+# 1f) Neural LOD Mimic — per-octree-LOD neural SDF mimic distillation (new 18th codec;
+#     commits a model under models/rabbit_lod_mimic/; runtime executes analytical FLDD type 14 only)
+PYTHONPATH=tools python3 -m neural_sdf_trainer train-lod-mimic --input rabbit.obj \
+    --output-dir models/rabbit_lod_mimic --warm-start models/rabbit_ehsc/model.json \
+    --max-depth 6 --max-lods 6 --lod-heads 6 --epochs 60
+./build/sdfc compress --input rabbit.obj --output rabbit_lod_mimic.sdfc \
+    --algorithm neural_lod_mimic --neural-model models/rabbit_lod_mimic/model.nevs
+# On hosts without a working full Vulkan pipeline compiler, assemble the asset from the
+# deterministic standalone validation metrics (used for the committed rabbit artifact):
+./build/sdfc import-neural --model models/rabbit_lod_mimic/model.nevs \
+    --output assets/algorithms/neural_lod_mimic.sdfc \
+    --metrics models/rabbit_lod_mimic/validation_metrics.txt \
+    --input rabbit.obj --build-time 10.2
+
 # 2) Inspect the asset (no OBJ needed)
 ./build/sdfc info rabbit.sdfc
 
@@ -186,6 +200,7 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 | `tensor_train` | Per-block TT-SVD with adaptive ranks, quantized cores, rank LODs, direct contraction or cache runtime | 2 | 579.7 KB stored / 8192.1 KB runtime | 14.13× | 0.000430 | 0.005133 | 5.44° | 12.66 |
 | `adaptive` | Per-region multi-codec hierarchy (analytical/hybrid/recursive/predictive/block/BC4/lifting/symbol/TT/fallback) with Pareto + global DP, shared dictionary accounting, certified bounds and smooth blending | 5 | 1239.0 KB stored / 1027.9 KB runtime | 6.61× | 0.001116 | 0.005866 | 7.56° | 96.80 |
 | `neural_evolutionary` | Neural-guided evolutionary hierarchy: root analytical expression tree over primitives/CSG/smooth ops plus local quadratic residuals on an octree (standalone NumPy/PyTorch trainer; runtime executes FLDD type 14 only) | 6 | 471.6 KB | 17.37× | 0.001121 | 0.009030 | 9.45° | 543.71 |
+| `neural_lod_mimic` | Per-octree-LOD neural SDF mimic distillation: one neural student per LOD against the original SDF, student-disagreement guided octree refinement + local quadratic residuals (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001700 | 0.007521 | 11.40° | 229.71 |
 
 Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
 `predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
@@ -213,6 +228,29 @@ count, storage and evaluation-cost/bound status. FLDD type 14 supports 16-bit ha
 float parameter pools; `neural_evolutionary` is selectable with `--algorithm neural_evolutionary`
 (or aliases `neural`, `neuroevolution`, `evoneural`) and `--neural-model` / `--neural-pareto` /
 `--builtin-neural`.
+
+Measurements for the v1.6 per-LOD `neural_lod_mimic` row come from the committed
+`models/rabbit_lod_mimic/` artifact (warm-started hierarchy from the EHSC balanced prior while
+retraining one neural student per octree LOD against the original exact-triangle SDF and
+revalidating every LOD): FLDD evaluator type 14, 16-feature two-tanh-hidden-layer MLPs (width 32,
+60 epochs, 6 LOD depth cutoffs 0/1/2/4/5/6; average student validation surface RMS 0.02341),
+2,049 nodes (1,793 leaves, 256 subdivided), 4 shared root primitives, 2,044 instructions, 16-bit
+parameters, 168.0 KB FLDD field + 176.1 KB octree/bounds = 345.1 KB core (23.74× vs grid, 6.82×
+vs OBJ; 349.7 KB on disk), training 10.16 s CPU. Standalone deterministic CPU/dense-surface
+validation (3,000 exact surface samples, 800 validation samples) gives surface RMS 0.001700, max
+0.007521, mean 0.001278, normal mean 11.40°, grad deviation 0.095, IoU 0.9983, thin recall 0.969,
+components 2/2, SDF RMS 0.003358 / max 0.032630, measured thresholds SATISFIED; per-LOD surface RMS
+decreases 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001700. Measured ray times
+through the FLDD type-14 evaluator are 24.34/38.84/80.23/195.03/229.63/229.71 ms per LOD, with
+auto-LOD 160.87 ms at 480×360 (avg LOD 3.55) and 246.46 ms at 640×480 (est. ~1.00 GFLOP finest frame).
+The committed artifact's validation metrics were produced on a host where the full Vulkan compute
+pipeline compiler was unavailable; GPU runtime imagery and hardware timestamp timings were generated
+with the FLDD type-14 evaluator on the RADV device. Full GPU validation can be regenerated with
+`sdfc compare --algorithms all` on a working Vulkan host. `neural_lod_mimic` is selectable with
+`--algorithm neural_lod_mimic` (aliases `neural_lod`, `lod_mimic`, `neural_mimic`, `nlm`) and
+`--neural-model` / `--neural-pareto`; `train-lod-mimic`/`lod-mimic` train models, and
+`import-neural` builds assets offline from validated NEVS artifacts. The standalone trainer now has
+45 tests (9 legacy, 11 EHSC, 23 advanced and 2 Neural LOD Mimic tests).
 
 **Advanced hybrid evolutionary trainer.** The standalone trainer was redesigned as a modular
 training-time optimization framework under `tools/neural_sdf_trainer/advanced/`: NSGA-II,

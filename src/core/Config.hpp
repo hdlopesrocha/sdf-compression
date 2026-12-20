@@ -151,7 +151,8 @@ enum class CompressionAlgorithm : int {
     TensorTrain = 14,   // per-block tensor-train / low-rank decomposition
     Adaptive = 15,      // adaptive multi-codec hierarchical SDF
     NeuralEvolutionary = 16, // neural-guided evolutionary hierarchical analytical SDF
-    Count = 17
+    NeuralLodMimic = 17, // per-octree-LOD neural SDF mimic distillation into analytical FLDD
+    Count = 18
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };

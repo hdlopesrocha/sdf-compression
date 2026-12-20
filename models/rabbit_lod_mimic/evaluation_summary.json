@@ -1,0 +1,257 @@
+{
+  "lods": [
+    {
+      "lod": 0,
+      "surfaceRms": 0.025758289664973295,
+      "surfaceMax": 0.09857951676096095,
+      "normalMeanDeg": 33.714332367196754,
+      "iou": 0.8438538205980066,
+      "sdfRms": 0.031056753989325333,
+      "sdfMax": 0.13447344315502152,
+      "surfaceMean": 0.020074902961821694,
+      "gradDev": 0.10417868198878448,
+      "thinRecall": 0.5104166666666666,
+      "signMismatch": 0.15614617940199335,
+      "thresholdSatisfied": false
+    },
+    {
+      "lod": 1,
+      "surfaceRms": 0.025209698869601484,
+      "surfaceMax": 0.09857951676096095,
+      "normalMeanDeg": 32.92235432113991,
+      "iou": 0.8405315614617941,
+      "sdfRms": 0.029935954899310873,
+      "sdfMax": 0.13447344315502152,
+      "surfaceMean": 0.019221268879241738,
+      "gradDev": 0.1257124365043236,
+      "thinRecall": 0.5,
+      "signMismatch": 0.15946843853820597,
+      "thresholdSatisfied": false
+    },
+    {
+      "lod": 2,
+      "surfaceRms": 0.012020922077491359,
+      "surfaceMax": 0.06366596378181993,
+      "normalMeanDeg": 29.271876667047092,
+      "iou": 0.9119601328903655,
+      "sdfRms": 0.016637699029063372,
+      "sdfMax": 0.1154440070719347,
+      "surfaceMean": 0.00847702529072568,
+      "gradDev": 0.24754582000359449,
+      "thinRecall": 0.6770833333333334,
+      "signMismatch": 0.08803986710963455,
+      "thresholdSatisfied": false
+    },
+    {
+      "lod": 3,
+      "surfaceRms": 0.002272924901825191,
+      "surfaceMax": 0.016493319364533826,
+      "normalMeanDeg": 15.974745099323036,
+      "iou": 0.9950166112956811,
+      "sdfRms": 0.00386999197743197,
+      "sdfMax": 0.032629769144797094,
+      "surfaceMean": 0.001668296366946132,
+      "gradDev": 0.1550026340672016,
+      "thinRecall": 0.9375,
+      "signMismatch": 0.0049833887043189366,
+      "thresholdSatisfied": true
+    },
+    {
+      "lod": 4,
+      "surfaceRms": 0.0017165815567516357,
+      "surfaceMax": 0.008157363762819662,
+      "normalMeanDeg": 11.17066794337316,
+      "iou": 0.9983388704318937,
+      "sdfRms": 0.0033741588784624403,
+      "sdfMax": 0.032629769144797094,
+      "surfaceMean": 0.0012901380686584515,
+      "gradDev": 0.09469285492182765,
+      "thinRecall": 0.96875,
+      "signMismatch": 0.0016611295681063123,
+      "thresholdSatisfied": true
+    },
+    {
+      "lod": 5,
+      "surfaceRms": 0.0016998356395826956,
+      "surfaceMax": 0.007520805212470145,
+      "normalMeanDeg": 11.4023436704056,
+      "iou": 0.9983388704318937,
+      "sdfRms": 0.0033582810393777856,
+      "sdfMax": 0.032629769144797094,
+      "surfaceMean": 0.0012783161905044443,
+      "gradDev": 0.0950275100600213,
+      "thinRecall": 0.96875,
+      "signMismatch": 0.0016611295681063123,
+      "thresholdSatisfied": true
+    }
+  ],
+  "elapsed_eval_sec": 5.502279281616211,
+  "finest": {
+    "lod": 5,
+    "surfaceRms": 0.0016998356395826956,
+    "surfaceMax": 0.007520805212470145,
+    "normalMeanDeg": 11.4023436704056,
+    "iou": 0.9983388704318937,
+    "sdfRms": 0.0033582810393777856,
+    "sdfMax": 0.032629769144797094,
+    "surfaceMean": 0.0012783161905044443,
+    "gradDev": 0.0950275100600213,
+    "thinRecall": 0.96875,
+    "signMismatch": 0.0016611295681063123,
+    "thresholdSatisfied": true
+  },
+  "neural_students": [
+    {
+      "lod": 0,
+      "depth_cutoff": 0,
+      "near_scale": 0.31,
+      "train_loss_initial": 0.21403163083271243,
+      "train_loss_final": 0.0028629792791675596,
+      "train": {
+        "sdf_rms": 0.0359569217854347,
+        "sdf_max": 0.28073963045510425,
+        "surface_rms": 0.027960953163455354,
+        "surface_max": 0.11460100814959398,
+        "sign_mismatch_rate": 0.2492639842983317,
+        "samples": 1400,
+        "weighted_mse": 0.0012929002242838684
+      },
+      "validation": {
+        "sdf_rms": 0.04864436864229175,
+        "sdf_max": 0.31098733033375214,
+        "surface_rms": 0.029417106094598515,
+        "surface_max": 0.0991838762966826,
+        "sign_mismatch_rate": 0.19933554817275748,
+        "samples": 800,
+        "weighted_mse": 0.0023662746006071766
+      }
+    },
+    {
+      "lod": 1,
+      "depth_cutoff": 1,
+      "near_scale": 0.31,
+      "train_loss_initial": 0.16514056569719984,
+      "train_loss_final": 0.0026773159928076048,
+      "train": {
+        "sdf_rms": 0.03976086417412854,
+        "sdf_max": 0.35451905831666886,
+        "surface_rms": 0.02378836986085054,
+        "surface_max": 0.08522501548737851,
+        "sign_mismatch_rate": 0.25809617271835134,
+        "samples": 1400,
+        "weighted_mse": 0.0015809263198734982
+      },
+      "validation": {
+        "sdf_rms": 0.053717223219371765,
+        "sdf_max": 0.26233752696219836,
+        "surface_rms": 0.024796541519828973,
+        "surface_max": 0.0722219008581538,
+        "sign_mismatch_rate": 0.24086378737541528,
+        "samples": 800,
+        "weighted_mse": 0.002885540070399813
+      }
+    },
+    {
+      "lod": 2,
+      "depth_cutoff": 2,
+      "near_scale": 0.155,
+      "train_loss_initial": 0.29189704684103107,
+      "train_loss_final": 0.002488978864435531,
+      "train": {
+        "sdf_rms": 0.04627535955742221,
+        "sdf_max": 0.3464025584696729,
+        "surface_rms": 0.02169440538578857,
+        "surface_max": 0.0796774514894662,
+        "sign_mismatch_rate": 0.2688910696761531,
+        "samples": 1400,
+        "weighted_mse": 0.002141408902168707
+      },
+      "validation": {
+        "sdf_rms": 0.06743016954536628,
+        "sdf_max": 0.3645111107621101,
+        "surface_rms": 0.023244416659891548,
+        "surface_max": 0.07193871190315965,
+        "sign_mismatch_rate": 0.2425249169435216,
+        "samples": 800,
+        "weighted_mse": 0.004546827764916842
+      }
+    },
+    {
+      "lod": 3,
+      "depth_cutoff": 4,
+      "near_scale": 0.03875,
+      "train_loss_initial": 0.06265890056423896,
+      "train_loss_final": 0.0018769393451458561,
+      "train": {
+        "sdf_rms": 0.04700852033989972,
+        "sdf_max": 0.3714300384790128,
+        "surface_rms": 0.019224137009875988,
+        "surface_max": 0.06293789640483016,
+        "sign_mismatch_rate": 0.2698724239450442,
+        "samples": 1400,
+        "weighted_mse": 0.0022098009845467653
+      },
+      "validation": {
+        "sdf_rms": 0.07055999028433328,
+        "sdf_max": 0.42307262487479597,
+        "surface_rms": 0.019942209381935607,
+        "surface_max": 0.06078079867269237,
+        "sign_mismatch_rate": 0.21428571428571427,
+        "samples": 800,
+        "weighted_mse": 0.0049787122289252075
+      }
+    },
+    {
+      "lod": 4,
+      "depth_cutoff": 5,
+      "near_scale": 0.019375,
+      "train_loss_initial": 0.21664024867879686,
+      "train_loss_final": 0.0022144927871790244,
+      "train": {
+        "sdf_rms": 0.052004190915397014,
+        "sdf_max": 0.4345096188786669,
+        "surface_rms": 0.021725581249368228,
+        "surface_max": 0.06658797448458609,
+        "sign_mismatch_rate": 0.30520117762512267,
+        "samples": 1400,
+        "weighted_mse": 0.002704435872765061
+      },
+      "validation": {
+        "sdf_rms": 0.07767877035141844,
+        "sdf_max": 0.38769766043616033,
+        "surface_rms": 0.02319366506572603,
+        "surface_max": 0.06698446670360048,
+        "sign_mismatch_rate": 0.3089700996677741,
+        "samples": 800,
+        "weighted_mse": 0.006033991363308406
+      }
+    },
+    {
+      "lod": 5,
+      "depth_cutoff": 6,
+      "near_scale": 0.015,
+      "train_loss_initial": 0.3041663479967646,
+      "train_loss_final": 0.0019768124167140644,
+      "train": {
+        "sdf_rms": 0.05178100904828247,
+        "sdf_max": 0.4183768858283586,
+        "surface_rms": 0.01957022174933292,
+        "surface_max": 0.06083635699854403,
+        "sign_mismatch_rate": 0.2875368007850834,
+        "samples": 1400,
+        "weighted_mse": 0.002681272898058311
+      },
+      "validation": {
+        "sdf_rms": 0.07943827103721754,
+        "sdf_max": 0.49433821089122215,
+        "surface_rms": 0.019857483016249587,
+        "surface_max": 0.06552707224073465,
+        "sign_mismatch_rate": 0.23754152823920266,
+        "samples": 800,
+        "weighted_mse": 0.0063104389053824355
+      }
+    }
+  ],
+  "student_average_surface_rms": 0.023408570289705045,
+  "source": "models/rabbit_lod_mimic/model.json"
+}

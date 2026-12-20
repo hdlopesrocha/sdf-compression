@@ -160,6 +160,13 @@ export const ALGORITHM_META = {
     description:
       'A standalone Python/NumPy trainer with advanced hybrid learning: multi-generation evolution that evaluates offspring before selection, preserves error/accuracy/parsimony champion elites, adds fewer-shape and lower-error challengers each generation with monotonic best-so-far history and mutation-outcome learning, balanced solid-volume and surface dataset/neural/refinement fitting with explicit interior/exterior sign-margin and volume-RMS safeguards, NSGA-II/NSGA-III/MOEA-D structural evolution, CMA-ES/differential-evolution/L-BFGS/Adam continuous parameter refinement, UCB1/Thompson/contextual adaptive mutation, MAP-Elites/novelty/island diversity and historical Pareto archives, MLP/SIREN/hash-MLP/ensemble neural proposal models with classifier-guided proposals, active learning, multi-fidelity and quantization-aware exact-size evaluation, LOD/topology-aware selection, compression-aware simplification and versioned deterministic checkpoints. The GPU runtime executes only the exported analytical FLDD type-14 hierarchy — no neural inference at runtime.',
   },
+  neural_lod_mimic: {
+    label: 'Neural LOD mimic',
+    family: 'neural',
+    tagline: 'Per-octree-LOD neural SDF mimic · 6 LODs',
+    description:
+      'A new neuronal distillation algorithm that trains one compact MLP student per octree LOD (depth cutoffs 0, 1, 2, 4, 5, 6) against the original exact-triangle SDF, minimizing weighted SDF error with progressively tighter surface/near-surface emphasis and preserving balanced solid-volume mass. Student disagreement prioritizes adaptive octree refinement; the resulting local quadratic corrections are distilled into a 2,049-node, 4-primitive analytical FLDD type-14 hierarchy (345.1 KB core, 23.74× vs grid). Runtime executes only the analytical FLDD instructions — no neural inference per ray.',
+  },
 }
 
 // Algorithm display order follows the benchmark report.
@@ -181,6 +188,7 @@ export const ALGORITHM_ORDER = [
   'tensor_train',
   'adaptive',
   'neural_evolutionary',
+  'neural_lod_mimic',
 ]
 
 // Codecs with a rendered LOD colour map in docs/report/figures/algorithms.
@@ -196,6 +204,7 @@ export const LOD_MAP_ALGORITHMS = new Set([
   'tensor_train',
   'adaptive',
   'neural_evolutionary',
+  'neural_lod_mimic',
 ])
 
 const LOD_SHORT = {
@@ -216,6 +225,7 @@ const LOD_SHORT = {
   tensor_train: 'Tensor train',
   adaptive: 'Adaptive',
   neural_evolutionary: 'Neural evol.',
+  neural_lod_mimic: 'Neural LOD mimic',
 }
 
 const LOD_DETAILS = {
@@ -230,6 +240,7 @@ const LOD_DETAILS = {
   tensor_train: 'Two rank-refinement levels: LOD 0 uses lower-rank TT cores (surface RMS 0.004590) and LOD 1 raises rank to reach 0.000430.',
   adaptive: 'Mixed-codec octree with backward-filled depth cutoffs {0, 3, 4, 5, 6}; deeper regions replace coarse ancestors and switch among analytical, hybrid, recursive, predictive and BC4 models.',
   neural_evolutionary: 'Six progressive depth cutoffs build from the evolved root expression (LOD 0, surface RMS 0.104) through deeper local quadratic residual models to LOD 5 (surface RMS 0.001121).',
+  neural_lod_mimic: 'Six octree LODs at depth cutoffs 0, 1, 2, 4, 5 and 6. Per-LOD neural students mimic the original SDF (student validation surface RMS 0.0199–0.0294, average 0.0234); the distilled analytical FLDD hierarchy reaches 0.00170 surface RMS and 0.00752 max error at LOD 5.',
 }
 
 export const LOD_ALGORITHMS = ALGORITHM_ORDER.map((id) => {
@@ -356,7 +367,7 @@ export const PIPELINE_STAGES = [
   {
     step: '04',
     title: 'Hierarchical compression',
-    text: 'One CodecRegistry routes to all seventeen strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection or neural-evolved analytical FLDD.',
+    text: 'One CodecRegistry routes to all eighteen strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection, neural-evolved or per-LOD neural-mimic analytical FLDD.',
   },
   {
     step: '05',
@@ -412,6 +423,18 @@ export const COMMANDS = [
     ],
   },
   {
+    id: 'lodmimic',
+    label: 'LOD mimic trainer',
+    prompt: '$',
+    lines: [
+      'PYTHONPATH=tools python3 -m neural_sdf_trainer train-lod-mimic --input rabbit.obj \\',
+      '    --output-dir models/rabbit_lod_mimic --warm-start models/rabbit_ehsc/model.json \\',
+      '    --max-depth 6 --max-lods 6 --lod-heads 6 --epochs 60',
+      './build/sdfc compress --input rabbit.obj --output rabbit_lod_mimic.sdfc \\',
+      '    --algorithm neural_lod_mimic --neural-model models/rabbit_lod_mimic/model.nevs',
+    ],
+  },
+  {
     id: 'render',
     label: 'Render lab',
     prompt: '$',
@@ -460,7 +483,7 @@ export const COMMANDS = [
     label: 'Tests',
     prompt: '$',
     lines: ['make test   # builds app + shaders, then runs python3 tests/run_tests.py',
-            '# trainer suites (43 tests):', 'PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests -v'],
+            '# trainer suites (45 tests):', 'PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests -v'],
   },
 ]
 
@@ -469,8 +492,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · consolidated technical, design & benchmark report · 156 pages',
-    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (renders, signed difference maps, auto-LOD maps) and every exported LOD for all 17 codecs (97 individual images), plus the full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
+    kind: 'PDF · consolidated technical, design & benchmark report · 159 pages',
+    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (renders, signed difference maps, auto-LOD maps) and every exported LOD for all 18 codecs (106 individual images), plus the Neural LOD Mimic per-LOD distillation section and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
 
@@ -484,7 +507,7 @@ export const DOC_LINKS = [
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Testing (211 C++/GPU + 43 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Testing (211+ C++/GPU + 45 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },

@@ -1,0 +1,165 @@
+"""Automated tests for the Neural LOD Mimic (per-octree-LOD neural distillation) trainer."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+if os.path.join(ROOT, "tools") not in sys.path:
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+from neural_sdf_trainer.mesh import load_obj, TriangleBVH, generate_dataset
+from neural_sdf_trainer.model import SDFModel
+from neural_sdf_trainer.lod_mimic import (
+    LodMimicConfig, LodMimicStudentEnsemble,
+    _student_dataset, train_lod_students, train_lod_mimic,
+)
+
+
+def _write_cube_obj(path):
+    verts = [(-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (0.5, 0.5, -0.5), (-0.5, 0.5, -0.5),
+             (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5), (0.5, 0.5, 0.5), (-0.5, 0.5, 0.5)]
+    faces = [(1, 2, 3, 4), (5, 8, 7, 6), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 8, 4), (4, 8, 5, 1)]
+    with open(path, "w") as f:
+        for v in verts:
+            f.write("v %f %f %f\n" % v)
+        for a, b, c, d in faces:
+            f.write(f"f {a} {b} {c}\n")
+            f.write(f"f {a} {c} {d}\n")
+
+
+class LodMimicTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="nlm_unit_")
+        cls.obj = os.path.join(cls.tmp, "cube.obj")
+        _write_cube_obj(cls.obj)
+        cls.mesh = load_obj(cls.obj)
+        cls.bvh = TriangleBVH(cls.mesh)
+        cls.train_ds = generate_dataset(cls.mesh, cls.bvh, samples=80, seed=17, root_half=0.62)
+        cls.val_ds = generate_dataset(cls.mesh, cls.bvh, samples=48, seed=29, root_half=0.62)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_student_dataset_ensemble_and_lod_weighting(self):
+        cfg = LodMimicConfig(input_path=self.obj, output_dir=os.path.join(self.tmp, "students"),
+                             root_half=0.62, seed=17, samples=80, validation_samples=48,
+                             max_depth=2, max_lods=3, lod_heads=3, student_hidden=8,
+                             student_epochs=5, student_lr=0.01, student_surface_samples=20,
+                             student_near_samples=12, verbose=False)
+        ds = _student_dataset(self.train_ds, self.bvh, cfg)
+        self.assertGreaterEqual(len(ds["pos"]), 80)
+        self.assertTrue(np.all(np.isfinite(ds["pos"])))
+        self.assertTrue(np.all(np.isfinite(ds["ref"])))
+        self.assertTrue(np.all(ds["weight"] > 0))
+        self.assertEqual(ds["pos"].shape[1], 3)
+
+        students, info = train_lod_students(self.train_ds, self.val_ds, self.bvh, cfg)
+        self.assertIsInstance(students, LodMimicStudentEnsemble)
+        self.assertEqual(len(students.heads), 3)
+        self.assertEqual(info["lod_heads"], 3)
+        self.assertEqual(info["lod_depths"], [0, 1, 2])
+        self.assertEqual(len(info["lod_metrics"]), 3)
+        scales = [m["near_scale"] for m in info["lod_metrics"]]
+        self.assertGreater(scales[0], scales[-1])
+        for m in info["lod_metrics"]:
+            self.assertIn("train", m)
+            self.assertIn("validation", m)
+            for k in ("sdf_rms", "sdf_max", "surface_rms", "surface_max", "weighted_mse"):
+                self.assertTrue(np.isfinite(m["validation"][k]), (m["lod"], k))
+            self.assertGreater(m["train_loss_final"], 0.0)
+        self.assertLess(info["lod_metrics"][0]["train_loss_final"],
+                        info["lod_metrics"][0]["train_loss_initial"])
+
+        pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.3, 0.22, 0.1]], dtype=np.float64)
+        pred = students.predict(pts)
+        for key in ("subdivision_prob", "expected_error", "sdf_heads"):
+            self.assertIn(key, pred)
+        self.assertEqual(pred["sdf_heads"].shape, (3, len(pts)))
+        self.assertTrue(np.all(np.isfinite(pred["sdf_heads"])))
+        self.assertTrue(np.all((0.0 <= pred["subdivision_prob"]) & (pred["subdivision_prob"] <= 1.0)))
+        self.assertTrue(np.all(np.isfinite(pred["expected_error"])))
+        self.assertTrue(np.allclose(students.sdf(pts, lod=0), pred["sdf_heads"][0], atol=1e-12))
+        self.assertTrue(np.allclose(students.sdf(pts), pred["sdf_heads"].mean(axis=0), atol=1e-12))
+        sd = students.state_dict()
+        self.assertEqual(len(sd["heads"]), 3)
+        self.assertEqual(sd["lod_depths"], [0, 1, 2])
+
+    def test_tiny_training_lods_and_warm_start(self):
+        out = os.path.join(self.tmp, "tiny")
+        cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=out, seed=11,
+            samples=64, validation_samples=32, max_depth=2, max_nodes=25, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=4, student_lr=0.009,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=600,
+            refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+        )
+        res = train_lod_mimic(cfg)
+        with open(os.path.join(out, "training_summary.json")) as sf:
+            summary = json.load(sf)
+        self.assertEqual(summary["project"], "neural_lod_mimic")
+        self.assertEqual(summary["algorithm"], "neural_lod_mimic")
+        self.assertEqual(summary["strategy"], "NEURAL_LOD_MIMIC")
+        self.assertEqual(summary["method"]["runtime"],
+                         "analytical FLDD type 14 (no neural inference at runtime)")
+        self.assertEqual(summary["warm_start"], "")
+        self.assertGreater(summary["refinement"]["nodes"], 1)
+        self.assertEqual(len(summary["lod_metrics"]), 3)
+        self.assertEqual(len(summary["student_lod_metrics"]), 3)
+        self.assertEqual(summary["exact_serialized_bytes"], summary["selected_metrics"]["core_bytes"])
+        self.assertLess(summary["lod_metrics"][-1]["surface_rms"],
+                        summary["lod_metrics"][0]["surface_rms"])
+        self.assertLess(summary["student_lod_metrics"][-1]["validation"]["surface_rms"],
+                        summary["student_lod_metrics"][0]["validation"]["surface_rms"])
+        self.assertTrue(np.isfinite(summary["student_average_surface_rms"]))
+        self.assertTrue(np.isfinite(summary["neural_guidance_delta"]))
+        for pth in ("model.nevs", "model.json", "training_summary.json",
+                    "lod_mimic_dataset.npz", "validation.npz"):
+            self.assertTrue(os.path.exists(os.path.join(out, pth)), pth)
+        self.assertEqual(len(res["students"].heads), 3)
+        model = SDFModel.load_json(os.path.join(out, "model.json"))
+        ok, msg = model.validate_fldd()
+        self.assertTrue(ok, msg)
+        pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [0.4, 0.25, 0.2]])
+        self.assertTrue(np.all(np.isfinite(model.evaluate(pts, lod=2, terms=2))))
+        for rec in summary["lod_metrics"]:
+            lp = os.path.join(out, "lods", f"lod{rec['lod']}.nevs")
+            lj = os.path.join(out, "lods", f"lod{rec['lod']}.json")
+            self.assertTrue(os.path.exists(lp) and os.path.exists(lj))
+            lm = SDFModel.load_json(lj)
+            self.assertTrue(lm.validate_fldd()[0])
+            self.assertTrue(np.all(np.isfinite(lm.evaluate(pts, terms=2))))
+
+        # Warm-start path: reuses the prior hierarchy while retraining students and revalidating LODs.
+        warm_out = os.path.join(self.tmp, "tiny_warm")
+        wcfg = LodMimicConfig(
+            input_path=self.obj, output_dir=warm_out, seed=11,
+            samples=64, validation_samples=32, max_depth=2, max_nodes=25, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=2, student_lr=0.009,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=100,
+            refinement_probes_per_child=9, error_target=1e-4,
+            warm_start_model=os.path.join(out, "model.json"),
+            quant_bits=16, dataset_cache=False, verbose=False,
+        )
+        train_lod_mimic(wcfg)
+        with open(os.path.join(warm_out, "training_summary.json")) as sf:
+            wsummary = json.load(sf)
+        self.assertEqual(wsummary["warm_start"], os.path.join(out, "model.json"))
+        self.assertEqual(wsummary["root_fit"]["method"], "warm_start_prior")
+        self.assertEqual(len(wsummary["lod_metrics"]), 3)
+        self.assertTrue(os.path.exists(os.path.join(warm_out, "model.nevs")))
+        for l in range(3):
+            self.assertTrue(os.path.exists(os.path.join(warm_out, "lods", f"lod{l}.nevs")))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

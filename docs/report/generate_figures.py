@@ -64,7 +64,7 @@ ORDER = [
     "none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
     "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
     "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
-    "adaptive", "neural_evolutionary",
+    "adaptive", "neural_evolutionary", "neural_lod_mimic",
 ]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
@@ -72,7 +72,7 @@ COLORS = {
     "self_optimizing": "#8c564b", "symbol": "#bcbd22", "analytical": "#9467bd",
     "hybrid": "#d62728", "predictive": "#393b79", "block_transform": "#637939",
     "gpu_texture": "#8c6d31", "lifting_wavelet": "#843c39", "tensor_train": "#7b4173",
-    "adaptive": "#3182bd", "neural_evolutionary": "#e6550d",
+    "adaptive": "#3182bd", "neural_evolutionary": "#e6550d", "neural_lod_mimic": "#9e2a8f",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -83,6 +83,7 @@ PRETTY = {
     "gpu_texture": "BC4 texture", "lifting_wavelet": "Lifting wavelet",
     "tensor_train": "Tensor train", "adaptive": "Adaptive multi-codec",
     "neural_evolutionary": "Neural evolutionary",
+    "neural_lod_mimic": "Neural LOD mimic",
 }
 SHORT = {
     "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -92,6 +93,7 @@ SHORT = {
     "gpu_texture": "BC4 texture", "lifting_wavelet": "Lifting wavelet",
     "tensor_train": "Tensor train", "adaptive": "Adaptive",
     "neural_evolutionary": "Neural evol.",
+    "neural_lod_mimic": "Neural LOD mimic",
 }
 LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
 LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
@@ -169,7 +171,7 @@ ax.bar(xs, core, color=[COLORS[n] for n in ORDER], edgecolor="black", linewidth=
 ax.set_yscale("log")
 ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=38, ha="right", fontsize=7)
 ax.set_ylabel("Core payload (KB, log scale)")
-ax.set_title("Compressed representation size (all 17 codecs)")
+ax.set_title("Compressed representation size (all 18 codecs)")
 for i, v in enumerate(core):
     ax.text(i, v * 1.28, f"{v:.1f}" if v < 100 else f"{v:.0f}", ha="center", va="bottom", fontsize=5.6)
 ax.axhline(ALGS["none"]["coreBytes"] / 1024.0, color="#4d4d4d", ls="--", lw=0.8)
@@ -532,5 +534,41 @@ ax.text(0.5, -0.06, "shared lattice-vertex residual values c₀ … c₇", ha="c
 ax.text(0.5, 1.37, "C(p) = Σ cᵢ · φᵢ(u),  u ∈ [−1,1]³\n(trilinear, C⁰ continuous across cells)", ha="center", fontsize=9)
 ax.set_title("Progressive trilinear residual cell", fontsize=9.5)
 save(fig, "octree_residual.png")
+
+# ---------------------------------------------------------------- 8. Neural LOD Mimic training/evaluation
+NLM_DIR = os.path.join(ROOT, "models", "rabbit_lod_mimic")
+if os.path.exists(os.path.join(NLM_DIR, "training_summary.json")):
+    nlm = json.load(open(os.path.join(NLM_DIR, "training_summary.json")))
+    nlm_eval = json.load(open(os.path.join(NLM_DIR, "evaluation_summary.json")))
+    stu = nlm["student_lod_metrics"]
+    mod = nlm_eval["lods"]
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.0))
+    lods_s = [x["lod"] for x in stu]
+    lods_m = [x["lod"] for x in mod]
+    ax = axes[0]
+    ax.plot(lods_s, [x["validation"]["surface_rms"] for x in stu], marker="o", color="#9e2a8f",
+            label="neural student surface RMS")
+    ax.plot(lods_m, [x["surfaceRms"] for x in mod], marker="s", color="#1f77b4",
+            label="distilled FLDD surface RMS")
+    ax.plot(lods_m, [x["surfaceMax"] for x in mod], marker="^", color="#2ca02c",
+            label="distilled surface max")
+    ax.set_yscale("log"); ax.set_xticks(range(0, len(mod))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("surface error (log)"); ax.set_title("Per-LOD neural student vs distilled model")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[1]
+    ax.plot(lods_m, [x["sdfRms"] for x in mod], marker="o", color="#e6550d", label="distilled SDF RMS")
+    ax.plot(lods_m, [x["sdfMax"] for x in mod], marker="^", color="#31a354", label="distilled SDF max")
+    ax.set_yscale("log"); ax.set_xticks(range(0, len(mod))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("SDF error (log)"); ax.set_title("Distilled FLDD SDF error by LOD")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[2]
+    ax2 = ax.twinx()
+    l1 = ax.plot(lods_m, [x["normalMeanDeg"] for x in mod], marker="o", color="#3182bd", label="Normal mean (deg)")
+    l2 = ax2.plot(lods_m, [x["iou"] for x in mod], marker="s", color="#756bb1", label="IoU")
+    ax.set_xticks(range(0, len(mod))); ax.set_xlabel("LOD index"); ax.set_ylabel("normal mean error (deg)")
+    ax2.set_ylabel("occupancy IoU"); ax2.set_ylim(0, 1.05); ax.set_title("Normal error and topology IoU")
+    lines = l1 + l2; ax.legend(lines, [l.get_label() for l in lines], frameon=False, fontsize=7, loc="center right")
+    plt.tight_layout()
+    save(fig, "neural_lod_mimic_training.png")
 
 print("all figures generated")

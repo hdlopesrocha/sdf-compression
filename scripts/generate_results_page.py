@@ -29,11 +29,12 @@ LABELS = {
     "tensor_train": "Tensor-train low-rank blocks",
     "adaptive": "Adaptive multi-codec hierarchy",
     "neural_evolutionary": "Neural-evolutionary analytical hierarchy",
+    "neural_lod_mimic": "Neural LOD mimic — per-octree-LOD neural SDF distillation",
 }
 ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
          "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
          "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
-         "adaptive", "neural_evolutionary"]
+         "adaptive", "neural_evolutionary", "neural_lod_mimic"]
 
 
 def _lods(alg):
@@ -64,15 +65,15 @@ def main() -> None:
         "# SDF Compression — Complete Results: All Algorithms and All LODs",
         "",
         "This page is the direct visual results index for the benchmark: it contains the comparison "
-        "table for all 17 algorithms, every algorithm's render, signed difference map and auto-LOD "
-        "map, and **all 52 exported LOD screenshots** for all algorithms with their measured metrics. "
+        "table for all 18 algorithms, every algorithm's render, signed difference map and auto-LOD "
+        "map, and **all 58 exported LOD screenshots** for all algorithms with their measured metrics. "
         "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.",
         "",
-        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (156 pages, compact 4.2 MB; includes all specialist reports and the full 97-image gallery)",
+        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (159 pages, compact 4.4 MB; includes all specialist reports and the full 106-image gallery)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
         "",
-        "## Comparison of all 17 algorithms (finest LOD)",
+        "## Comparison of all 18 algorithms (finest LOD)",
         "",
         "| Algorithm | Description | Core KB | × vs grid | Surface RMS | Surface max | Normal° | IoU | LODs | Finest ray | Compress s | Est. FLOPs/frame | Thresholds |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -149,13 +150,13 @@ def main() -> None:
     lines += [
         "## Totals",
         "",
-        f"- **17 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
+        f"- **18 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
         f"- **{total_lods} exported LOD screenshots** included above",
-        "- **17 renders + 17 signed difference maps + 11 auto-LOD maps + 52 per-LOD renders = 97 individual images** also embedded in the consolidated report appendix",
+        "- **18 renders + 18 signed difference maps + 12 auto-LOD maps + 58 per-LOD renders = 106 individual images** also embedded in the consolidated report appendix",
         "",
         "## Cost model notes",
         "",
-        "- **Render time:** finest-LOD ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Earlier manual-LOD times are estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
+        "- **Render time:** finest-LOD ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Difference maps reuse the same finest-LOD ray-march pass. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD times are measured for `neural_lod_mimic` (FLDD type-14 evaluator pass) and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values.",
         "- **Compression time:** measured wall-clock time to build each compressed `.sdfc` asset (reference preprocessing, compression/fitting and validation) from `assets/algorithms/comparison.json`; shared by all images and LOD levels of that algorithm.",
         "- **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.",
         "",

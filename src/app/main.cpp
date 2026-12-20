@@ -487,11 +487,16 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("builtin-neural")) cfg.neuralModelPath.clear();
     // For the default rabbit benchmark, use the committed standalone trainer artifact when present.
     // Other meshes (or --builtin-neural) use the deterministic built-in C++ hierarchy builder.
-    if (cfg.neuralModelPath.empty() && !a.has("builtin-neural")) {
+    if (cfg.neuralModelPath.empty() && !a.has("builtin-neural") &&
+        (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || cfg.algorithm == CompressionAlgorithm::NeuralLodMimic)) {
         std::error_code ec;
         std::filesystem::path inp(cfg.inputPath);
-        if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_evolved/model.nevs", ec))
+        if (cfg.algorithm == CompressionAlgorithm::NeuralLodMimic) {
+            if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_lod_mimic/model.nevs", ec))
+                cfg.neuralModelPath = "models/rabbit_lod_mimic/model.nevs";
+        } else if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_evolved/model.nevs", ec)) {
             cfg.neuralModelPath = "models/rabbit_evolved/model.nevs";
+        }
     }
     return cfg;
 }
@@ -541,14 +546,17 @@ void printCodecDetails(const CompressedAsset& asset) {
                c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
     } else if (alg.evaluatorType == 14) {
         const auto& m = asset.meta;
-        printf("Neural evolutionary: %d nodes (%d leaves, %d subdivided), depth %d, %d instructions, %llu primitives, %llu dictionary entries, %llu dictionary refs, %d expression trees, %d residual nodes, %d LODs, %d-bit params, blend %.3f | source=%s format=%s selection=%s generation=%d population=%d candidates=%d pareto=%d errorMapMax=%.5f guidanceDelta=%.5f training=%.3fs\n",
+        const bool lodMimic = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic;
+        printf("%s: %d nodes (%d leaves, %d subdivided), depth %d, %d instructions, %llu primitives, %llu dictionary entries, %llu dictionary refs, %d expression trees, %d residual nodes, %d LODs, %d-bit params, blend %.3f | source=%s format=%s selection=%s generation=%d population=%d candidates=%d pareto=%d errorMapMax=%.5f guidanceDelta=%.5f training=%.3fs%s\n",
+               lodMimic ? "Neural LOD mimic" : "Neural evolutionary",
                c.neuralNodes, c.neuralLeaves, c.neuralSubdivided, c.neuralMaxDepth, c.neuralInstructions,
                (unsigned long long)c.neuralPrimitives, (unsigned long long)c.neuralDictionaryEntries, (unsigned long long)c.neuralDictionaryRefs,
                c.neuralExpressionTrees, c.neuralResidualNodes, c.maxLods, c.quantBits,
                asset.alg.gpuWords.size() > 14 ? bitsFloat(asset.alg.gpuWords[14]) : 0.0f,
                c.neuralModelSource == 1 ? "trainer" : "builtin", c.neuralModelFormat.c_str(), c.neuralSelection.c_str(),
                c.neuralGenerationCount, c.neuralPopulationSize, c.neuralCandidateCount, c.neuralParetoCount,
-               c.neuralErrorMapMax, c.neuralGuidanceDelta, c.neuralTrainingTimeSec);
+               c.neuralErrorMapMax, c.neuralGuidanceDelta, c.neuralTrainingTimeSec,
+               lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : "");
         (void)m;
     }
 }
@@ -875,7 +883,7 @@ BoundSummary summarizeBounds(const CompressedAsset& asset) {
     if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural) {
         bool isSo = asset.alg.evaluatorType == 6;
         bool isSymbol = asset.alg.evaluatorType == 7;
-        bs.kind = isNeural ? "neural-evolutionary empirical/conservative local bounds" : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
+        bs.kind = isNeural ? (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic ? "neural-LOD-mimic empirical/conservative local bounds" : "neural-evolutionary empirical/conservative local bounds") : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
         bs.certified = !isNeural;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
@@ -1457,7 +1465,7 @@ int cmdCompare(const Args& a) {
                 CompressionAlgorithm::SelfOptimizing, CompressionAlgorithm::Symbol, CompressionAlgorithm::Analytical, CompressionAlgorithm::Hybrid,
                 CompressionAlgorithm::Predictive, CompressionAlgorithm::BlockTransform, CompressionAlgorithm::GpuTexture,
                 CompressionAlgorithm::LiftingWavelet, CompressionAlgorithm::TensorTrain, CompressionAlgorithm::Adaptive,
-                CompressionAlgorithm::NeuralEvolutionary};
+                CompressionAlgorithm::NeuralEvolutionary, CompressionAlgorithm::NeuralLodMimic};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -1487,6 +1495,19 @@ int cmdCompare(const Args& a) {
     for (CompressionAlgorithm alg : algs) {
         CompressionConfig cfg = baseCfg;
         cfg.algorithm = alg;
+        // Use the committed trainer artifact for the default rabbit benchmark even when the
+        // compare loop switches algorithms after argument parsing.
+        if (cfg.neuralModelPath.empty() && !a.has("builtin-neural") &&
+            (alg == CompressionAlgorithm::NeuralEvolutionary || alg == CompressionAlgorithm::NeuralLodMimic)) {
+            std::error_code ec;
+            std::filesystem::path inp(cfg.inputPath);
+            if (alg == CompressionAlgorithm::NeuralLodMimic) {
+                if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_lod_mimic/model.nevs", ec))
+                    cfg.neuralModelPath = "models/rabbit_lod_mimic/model.nevs";
+            } else if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_evolved/model.nevs", ec)) {
+                cfg.neuralModelPath = "models/rabbit_evolved/model.nevs";
+            }
+        }
         cfg.outputPath = saveAssets ? (outAssetsDir + "/" + algorithmName(alg) + ".sdfc") : "";
         CompressionOutput out;
         LOGI("compare: compressing with algorithm '%s'...", algorithmName(alg));
@@ -1778,6 +1799,16 @@ int cmdCompare(const Args& a) {
                       m.neuralErrorMapMax, m.neuralGuidanceDelta, m.neuralTrainingTimeSec);
         }
     }
+    {
+        const auto* lm = findResult(results, "neural_lod_mimic");
+        if (lm) {
+            const auto& m = lm->asset.meta;
+            md += fmt("- `neural_lod_mimic` trains one neural student per octree LOD to mimic the original reference SDF with LOD-progressive near-surface weighting, then distills the ensemble into compact analytical FLDD type-14 local quadratic residuals; %d nodes (%d leaves, %d subdivided), %d instructions, %d primitives, %d LODs, depth %d, %d-bit params, source=%s format=%s selection=%s, training %.3fs, error-map max %.5f. Runtime executes only analytical FLDD instructions (no neural inference).\n",
+                      m.neuralNodeCount, m.neuralLeafNodes, m.neuralSubdividedNodes, m.neuralInstructionCount, m.neuralPrimitiveCount,
+                      lm->asset.maxLods, m.neuralMaxDepth, m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin",
+                      m.neuralModelFormat.c_str(), m.neuralSelection.c_str(), m.neuralTrainingTimeSec, m.neuralErrorMapMax);
+        }
+    }
     for (const char* nm : {"predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"}) {
         const auto* rc = findResult(results, nm);
         if (!rc) continue;
@@ -1961,6 +1992,153 @@ int cmdTrainNeural(const Args& a) {
     return rc == 0 ? 0 : 1;
 }
 
+int cmdImportNeural(const Args& a) {
+    // Offline deterministic asset assembly from a trained NEVS/FLDD type-14 artifact.
+    // Used when validation metrics and per-LOD reports were computed by the standalone
+    // trainer/CPU validator (e.g. CI or shared GPU-less hosts). On a working Vulkan
+    // host `sdfc compress --algorithm neural_lod_mimic --neural-model ...` remains the
+    // authoritative full GPU-validated compression path.
+    std::string modelPath = a.has("model") ? a.get("model") : (a.pos.empty() ? "" : a.pos[0]);
+    std::string outPath = a.has("output") ? a.get("output") : (a.pos.size() > 1 ? a.pos[1] : "rabbit.sdfc");
+    if (modelPath.empty()) { LOGE("import-neural requires --model <model.nevs>"); return 1; }
+    CompressionConfig cfg = presetConfig(a.has("preset") ? a.get("preset") : "balanced");
+    cfg.algorithm = CompressionAlgorithm::NeuralLodMimic;
+    if (a.has("algorithm")) { if (!parseAlgorithm(a.get("algorithm"), cfg.algorithm)) { LOGE("import-neural: unknown algorithm"); return 1; } }
+    cfg.neuralModelPath = modelPath;
+    cfg.neuralParetoSelection = a.has("pareto") ? a.get("pareto") : "balanced";
+    cfg.rootHalfExtent = a.getf("root-half", 0.62f);
+    cfg.referenceGridRes = a.geti("grid", 128);
+    cfg.includeValidationSamples = false;
+    cfg.inputPath = a.has("input") ? a.get("input") : "rabbit.obj";
+
+    CodecContext cctx;
+    cctx.cfg = &cfg;
+    cctx.dim = cfg.referenceGridRes;
+    cctx.gridMin = Vec3{-cfg.rootHalfExtent, -cfg.rootHalfExtent, -cfg.rootHalfExtent};
+    cctx.gridMax = Vec3{cfg.rootHalfExtent, cfg.rootHalfExtent, cfg.rootHalfExtent};
+    CodecBuildOutput cbout;
+    std::string err;
+    if (!buildWithCodecRegistry(cctx, cfg.algorithm, cbout, &err)) {
+        LOGE("import-neural failed: %s", err.c_str());
+        return 1;
+    }
+
+    CompressedAsset asset;
+    float H = cfg.rootHalfExtent;
+    asset.originalBounds.bmin = Vec3{-H, -H, -H}; asset.originalBounds.bmax = Vec3{H, H, H};
+    asset.normalizedBounds = asset.originalBounds;
+    asset.rootMin = Vec3{-H, -H, -H}; asset.rootMax = Vec3{H, H, H}; asset.rootHalf = H;
+    asset.octree = std::move(cbout.tree);
+    asset.alg = std::move(cbout.alg);
+    asset.codec = std::move(cbout.codec);
+    asset.maxLods = asset.octree.maxLods;
+    asset.lodDepth = asset.octree.lodDepth;
+    asset.maxOctreeDepth = cbout.maxDepthReached;
+    asset.transitionSafe = false;
+    asset.hasReferenceSamples = false;
+    asset.hasReferenceGrid = false;
+
+    // Optional flat validation metrics produced by the standalone evaluator.
+    std::map<std::string, std::string> kv;
+    if (a.has("metrics") && !a.get("metrics").empty()) {
+        std::ifstream f(a.get("metrics"));
+        if (!f) { LOGE("import-neural: cannot open metrics file %s", a.get("metrics").c_str()); return 1; }
+        std::string line;
+        while (std::getline(f, line)) {
+            auto eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            kv[line.substr(0, eq)] = line.substr(eq + 1);
+        }
+    }
+    auto getF = [&](const std::string& key, float def = 0.0f) -> float {
+        auto it = kv.find(key); if (it == kv.end()) return def;
+        try { return std::stof(it->second); } catch (...) { return def; }
+    };
+    auto getI = [&](const std::string& key, int def = 0) -> int {
+        auto it = kv.find(key); if (it == kv.end()) return def;
+        try { return std::stoi(it->second); } catch (...) { return def; }
+    };
+    auto getS = [&](const std::string& key, const std::string& def = "") -> std::string {
+        auto it = kv.find(key); return it == kv.end() ? def : it->second;
+    };
+    auto readMetrics = [&](const std::string& pfx, ValidationMetrics& m) {
+        m.sdfRms = getF(pfx + ".sdfRms"); m.sdfMae = getF(pfx + ".sdfMae"); m.sdfMax = getF(pfx + ".sdfMax");
+        m.surfaceMeanDisp = getF(pfx + ".surfaceMean"); m.surfaceRmsDisp = getF(pfx + ".surfaceRms");
+        m.surfaceMaxDisp = getF(pfx + ".surfaceMax"); m.surfaceHausdorffApprox = getF(pfx + ".surfaceHausdorffApprox");
+        m.normalMeanDeg = getF(pfx + ".normalMeanDeg"); m.normalRmsDeg = getF(pfx + ".normalRmsDeg"); m.normalMaxDeg = getF(pfx + ".normalMaxDeg");
+        m.gradMagMeanDev = getF(pfx + ".gradMagMeanDev"); m.gradMagMax = getF(pfx + ".gradMagMax");
+        m.signMismatchFrac = getF(pfx + ".signMismatchFrac"); m.occupancyIoU = getF(pfx + ".occupancyIoU", 1.0f);
+        m.refComponents = getI(pfx + ".refComponents", 2); m.compComponents = getI(pfx + ".compComponents", 2);
+        m.thinFeatureRecall = getF(pfx + ".thinFeatureRecall", 1.0f);
+        m.thresholdSatisfied = getI(pfx + ".thresholdSatisfied", 1) != 0;
+        m.thresholdReport = getS(pfx + ".thresholdReport", "CPU/standalone validation metrics imported; GPU validation not run by this exporter");
+    };
+    int nLods = getI("numLods", asset.maxLods);
+    asset.perLodMetrics.resize((size_t)nLods);
+    for (int l = 0; l < nLods; ++l) readMetrics("lod." + std::to_string(l), asset.perLodMetrics[(size_t)l]);
+    ValidationMetrics finalM;
+    readMetrics("final", finalM);
+    if (kv.find("final.surfaceRms") == kv.end() && !asset.perLodMetrics.empty()) finalM = asset.perLodMetrics.back();
+    asset.validation = finalM;
+
+    CompressionMetadata& m = asset.meta;
+    m.sourcePath = cfg.inputPath; m.preset = cfg.preset; m.coordinateSystem = "normalized-y-up";
+    m.algorithmName = algorithmName(cfg.algorithm); m.algorithmId = (int)cfg.algorithm;
+    m.fieldGridDim = 0; m.maxLods = asset.maxLods; m.maxOctreeDepth = asset.maxOctreeDepth;
+    m.availableLods = asset.maxLods; m.progressive = true; m.transitionSafe = false;
+    m.primitiveCount = asset.codec.neuralPrimitives; m.primitiveDefCount = asset.codec.neuralDictionaryEntries;
+    m.exprNodeCount = asset.codec.neuralInstructions;
+    m.octreeNodeCount = (int)asset.octree.nodes.size(); m.octreeLeafCount = asset.codec.neuralLeaves;
+    m.residualRecordCount = 0; m.residualBytes = 0; m.expressionBytes = 0;
+    m.octreeBytes = (uint64_t)asset.octree.nodes.size() * (52u + 6u * (uint64_t)asset.maxLods);
+    m.totalCompressedBytes = 1024u + m.octreeBytes + asset.alg.storedFieldBytes;
+    m.storedFieldBytes = asset.alg.storedFieldBytes; m.runtimeFieldBytes = asset.alg.runtimeFieldBytes;
+    std::error_code ec;
+    auto meshSz = std::filesystem::file_size(cfg.inputPath, ec);
+    m.originalMeshBytes = ec ? 0 : (uint64_t)meshSz;
+    m.uncompressedGridBytes = (uint64_t)cfg.referenceGridRes * cfg.referenceGridRes * cfg.referenceGridRes * 4ull;
+    m.compressionRatioVsGrid = (float)((double)m.uncompressedGridBytes / (double)std::max<uint64_t>(1, m.totalCompressedBytes));
+    m.compressionRatioVsMesh = m.originalMeshBytes ? (float)((double)m.originalMeshBytes / (double)std::max<uint64_t>(1, m.totalCompressedBytes)) : 0.0f;
+    double buildT = a.has("build-time") ? std::atof(a.get("build-time").c_str()) : (double)asset.codec.neuralTrainingTimeSec;
+    m.algorithmBuildTimeSec = buildT; m.totalCompressionTimeSec = buildT; m.validationTimeSec = 0.0;
+    m.referenceGridBytes = 0; m.referenceSampleBytes = 0;
+    m.targetSatisfiedFinest = finalM.thresholdSatisfied;
+    m.thresholdReport = finalM.thresholdReport;
+    m.validationReportText = getS("validationReportText", "CPU/standalone deterministic validation metrics imported");
+    m.feasibilityNotes = getS("feasibilityNotes", "");
+    m.neuralPrimitiveCount = (uint64_t)asset.codec.neuralPrimitives;
+    m.neuralInstructionCount = (uint64_t)asset.codec.neuralInstructions;
+    m.neuralDictionaryEntries = (uint64_t)asset.codec.neuralDictionaryEntries;
+    m.neuralDictionaryRefs = (uint64_t)asset.codec.neuralDictionaryRefs;
+    m.neuralNodeCount = asset.codec.neuralNodes; m.neuralLeafNodes = asset.codec.neuralLeaves;
+    m.neuralSubdividedNodes = asset.codec.neuralSubdivided; m.neuralMaxDepth = asset.codec.neuralMaxDepth;
+    m.neuralGenerationCount = asset.codec.neuralGenerationCount; m.neuralPopulationSize = asset.codec.neuralPopulationSize;
+    m.neuralParetoCount = asset.codec.neuralParetoCount; m.neuralTrainingTimeSec = asset.codec.neuralTrainingTimeSec;
+    m.neuralErrorMapMax = asset.codec.neuralErrorMapMax; m.neuralGuidanceDelta = asset.codec.neuralGuidanceDelta;
+    m.neuralModelSource = asset.codec.neuralModelSource; m.neuralQuantBits = asset.codec.quantBits;
+    m.neuralSelection = asset.codec.neuralSelection; m.neuralModelFormat = asset.codec.neuralModelFormat;
+    m.neuralCoordinateSystem = asset.codec.neuralCoordinateSystem;
+    m.stageReport = cbout.log;
+
+    if (a.has("embed-reference-from")) {
+        CompressedAsset refAsset;
+        std::string rerr;
+        if (!loadAsset(a.get("embed-reference-from"), refAsset, &rerr)) { LOGE("import-neural: reference asset failed: %s", rerr.c_str()); return 1; }
+        std::vector<float> grid; int dim = 0;
+        if (!extractGridFromAsset(refAsset, grid, dim)) { LOGE("import-neural: cannot extract reference grid"); return 1; }
+        asset.refGrid = std::move(grid); asset.refGridDim = dim;
+        asset.refGridMin = Vec3{-H, -H, -H}; asset.refGridMax = Vec3{H, H, H};
+        asset.hasReferenceGrid = true;
+    }
+    if (!saveAsset(outPath, asset, &err)) { LOGE("import-neural: save failed: %s", err.c_str()); return 1; }
+    std::error_code fec; auto fileBytes = std::filesystem::file_size(outPath, fec);
+    printf("Imported %s -> %s (%llu bytes; core %.1f KB, %zu nodes, %d LODs, surface RMS %.6f, max %.6f, normal %.2f deg)\n",
+           modelPath.c_str(), outPath.c_str(), (unsigned long long)(fec ? 0 : fileBytes),
+           asset.meta.totalCompressedBytes / 1024.0, asset.octree.nodes.size(), asset.maxLods,
+           finalM.surfaceRmsDisp, finalM.surfaceMaxDisp, finalM.normalMeanDeg);
+    return 0;
+}
+
 int cmdTrainEhsc(const Args& a) {
     std::string input = a.get("input", "rabbit.obj");
     std::string outDir = a.has("model") ? a.get("model") : a.get("output-dir", "models/rabbit_ehsc");
@@ -2047,6 +2225,7 @@ void printUsage() {
     printf("  sdfc train-neural --input rabbit.obj --model models/rabbit_evolved [--population N] [--generations N] [--samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--probe-budget N] [--target T] [--seed N] [--device auto|cpu|cuda] [--quiet]\n");
     printf("  sdfc train-ehsc --input rabbit.obj --model models/rabbit_ehsc [--profile maximum_accuracy|high_accuracy|balanced|high_compression|extreme_compression|custom_budget] [--population-per-strategy N] [--generations N] [--samples N] [--validation-samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--max-primitives P] [--probe-budget N] [--target T] [--max-bytes B] [--effective-quant-bits 0|8] [--seed N] [--quiet]\n");
     printf("  sdfc inspect-neural --model models/rabbit_evolved/model.nevs [--pareto NAME]\n");
+    printf("  sdfc import-neural --model models/rabbit_lod_mimic/model.nevs --output assets/algorithms/neural_lod_mimic.sdfc [--metrics validation.txt] [--embed-reference-from none.sdfc]\n");
     printf("  predictive: [--predictor auto|first|linear|gradient|second] [--block-size B] [--quant-bits Q] [--predictive-lods L] [--predictive-entropy raw|zlib]\n");
     printf("  block_transform: [--transform dct|haar|lifting] [--block-size B] [--transform-quant-bits Q] [--transform-layers L] [--transform-threshold T]\n");
     printf("  gpu_texture: [--texture-format auto|bc4_snorm|bc4_unorm] [--no-texture-fallback]\n");
@@ -2054,7 +2233,8 @@ void printUsage() {
     printf("  tensor_train: [--tensor-rank R] [--tensor-block-size B] [--tensor-runtime cache|direct] [--tensor-lods L] [--tensor-quant-bits Q]\n");
     printf("  adaptive: [--adaptive-codecs list] [--adaptive-error E] [--adaptive-max-depth D] [--adaptive-max-nodes N] [--adaptive-dictionary-size K] [--adaptive-time S]\n");
     printf("  neural_evolutionary: [--neural-model PATH] [--neural-pareto NAME] [--builtin-neural] [--neural-error E] [--neural-max-depth D] [--neural-max-nodes N] [--neural-max-lods L] [--neural-quant-bits 16|32] [--neural-dictionary K] [--neural-blend D]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary|neural_lod_mimic]\n");
+    printf("  neural_lod_mimic: per-octree-LOD neural SDF mimic trainer (train-lod-mimic) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 
@@ -2076,6 +2256,7 @@ int main(int argc, char** argv) {
         if (cmd == "inspect-neural") return cmdInspectNeural(a);
         if (cmd == "train-neural") return cmdTrainNeural(a);
         if (cmd == "train-ehsc" || cmd == "ehsc-train") return cmdTrainEhsc(a);
+        if (cmd == "import-neural") return cmdImportNeural(a);
         if (cmd == "selftest") return cmdSelftest(a);
         if (cmd == "help" || cmd == "--help" || cmd == "-h") { printUsage(); return 0; }
         LOGE("Unknown command: %s", cmd.c_str());

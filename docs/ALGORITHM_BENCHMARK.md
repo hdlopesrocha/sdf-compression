@@ -7,7 +7,7 @@ Generated automatically on `rabbit.obj` (preset `balanced`, validation samples 1
 - GPU: `AMD Radeon Graphics (RADV REMBRANDT)`
 - Source mesh: `rabbit.obj` (35952 vertices, 69674 triangles, 2352.0 KB OBJ file)
 - No-compression SDF reference: dense 128^3 FP32 grid = 8192.0 KB (stored trilinearly as algorithm `none`)
-- Algorithms compared: 17 (including the uncompressed `none` baseline)
+- Algorithms compared: 18 (including the uncompressed `none` baseline)
 - Rendering benchmark: 640x480, camera distance 2.2, primary rays only (sampling effort 1), finest LOD; auto-LOD column uses 480x360, target 1.0 px.
 
 ## 1. Compression and storage comparison
@@ -31,6 +31,7 @@ Generated automatically on `rabbit.obj` (preset `balanced`, validation samples 1
 | `tensor_train` | Low-rank tensor-train SDF codec: per-block TT-SVD with adaptive ranks, quantized tensor cores, rank-refinement progressive LODs and selectable direct GPU tensor contraction or per-LOD cache runtime | 579.7 | 14.13x | 4.06x | 958.4 | 578.6 | 8192.1 | 8.00 | 1.85 | 2 |
 | `adaptive` | Adaptive multi-codec hierarchical SDF: octree regions independently select analytical, hybrid residual, parent-predicted recursive, predictive, block-transform, BC4 texture, lifting-wavelet, shared symbol-dictionary, tensor-train or fallback models by complete rate-distortion objective, with Pareto frontiers, shared dictionary cost accounting, bounded global hierarchy optimization and smooth mixed-codec blending | 1239.0 | 6.61x | 1.90x | 1620.4 | 719.5 | 1027.9 | 1.55 | 20.37 | 5 |
 | `neural_evolutionary` | Neural-guided evolutionary hierarchical analytical SDF: evolved spatial octree regions store bounded postfix expression trees over analytical primitives, CSG/smooth operators, reusable shape-dictionary references and local polynomial residuals; intersection of neural proposal training, NSGA-II structural evolution, adaptive error-driven refinement and progressive LOD, exported as compact executable FLDD without runtime neural inference | 471.6 | 17.37x | 4.99x | 853.0 | 229.9 | 229.9 | 0.47 | 15.87 | 6 |
+| `neural_lod_mimic` | Per-octree-LOD neural SDF mimic distillation: one neural student per LOD trained against the original exact-triangle SDF with LOD-progressive near-surface weighting, student disagreement guiding adaptive octree refinement, and local quadratic residuals distilled into a compact analytical FLDD type-14 hierarchy with progressive LODs and no runtime neural inference | 345.1 | 23.74x | 6.82x | 349.7 | 168.0 | 168.0 | 0.35 | 10.16 | 6 |
 
 Notes: *core payload* is the compressed representation proper (field payload, expression/octree/residuals plus a 1 KB header allowance; optional validation samples/reference grid excluded). *Stored field* is the algorithm payload on disk/in the `.sdfc` field chunk; for `deflate16` it is the zlib-compressed size while *runtime field* is the inflated FP16 grid uploaded to the GPU. On-disk file size additionally includes validation samples (375.0 KB for 12000 samples) and metadata.
 
@@ -55,6 +56,7 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `tensor_train` | 0.001250 | 0.015627 | 0.000300 | 0.000430 | 0.005133 | 5.44 | 0.027 | 0.9984 | 2/2 | 0.999 | SATISFIED |
 | `adaptive` | 0.001011 | 0.010511 | 0.000823 | 0.001116 | 0.005866 | 7.56 | 0.052 | 0.9898 | 2/2 | 0.983 | SATISFIED |
 | `neural_evolutionary` | 0.002938 | 0.046529 | 0.000792 | 0.001121 | 0.009030 | 9.45 | 0.088 | 0.9910 | 2/1 | 0.992 | SATISFIED |
+| `neural_lod_mimic` | 0.003358 | 0.032630 | 0.001278 | 0.001700 | 0.007521 | 11.40 | 0.095 | 0.9983 | 2/2 | 0.969 | SATISFIED |
 
 - `none` threshold report: geometry: surface max=0.00459 (limit 0.02500), rms=0.00030, sdf rms=0.00000 | normal: mean=4.47 deg (limit 35.00), max=173.15 deg | topology: components ref=2 comp=2, IoU=1.0000, thinRecall=1.0000 | conservative bound: surface max x1.15=0.00528 (target 0.00400 -> met), volume max=0.00000 | measured thresholds SATISFIED
 - `uniform16` threshold report: geometry: surface max=0.00459 (limit 0.02500), rms=0.00030, sdf rms=0.00006 | normal: mean=4.47 deg (limit 35.00), max=173.15 deg | topology: components ref=2 comp=2, IoU=1.0000, thinRecall=1.0000 | conservative bound: surface max x1.15=0.00528 (target 0.00400 -> met), volume max=0.00024 | measured thresholds SATISFIED
@@ -73,6 +75,7 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 - `tensor_train` threshold report: geometry: surface max=0.00513 (limit 0.02500), rms=0.00043, sdf rms=0.00125 | normal: mean=5.44 deg (limit 35.00), max=170.85 deg | topology: components ref=2 comp=2, IoU=0.9984, thinRecall=0.9986 | conservative bound: surface max x1.15=0.00590 (target 0.00400 -> met), volume max=0.01563 | measured thresholds SATISFIED
 - `adaptive` threshold report: geometry: surface max=0.00587 (limit 0.02500), rms=0.00112, sdf rms=0.00101 | normal: mean=7.56 deg (limit 35.00), max=174.86 deg | topology: components ref=2 comp=2, IoU=0.9898, thinRecall=0.9834 | certified leaf bounds (Lipschitz+covering certified / mixed codecs (adaptive), leaves 1039 near/4611 far, classified=3069): near-surface max=0.19529 (target 0.00400 -> NOT met), far-field max=0.20213 | empirical leaf max near=0.00499 far=0.00606 | measured thresholds SATISFIED | conservative refinement target NOT MET
 - `neural_evolutionary` threshold report: geometry: surface max=0.00903 (limit 0.02500), rms=0.00112, sdf rms=0.00294 | normal: mean=9.45 deg (limit 35.00), max=174.85 deg | topology: components ref=2 comp=1, IoU=0.9910, thinRecall=0.9918 | topology component count differs (ref=2 comp=1); leaf bounds (empirical/conservative local polynomial bounds (neural-evolutionary), leaves 1180 near/1271 far, classified=0): near-surface max=0.05076 (target 0.00400 -> NOT met), far-field max=0.05936 | empirical leaf max near=0.05076 far=0.05936conservative leaf bounds: near-surface max=0.05076 (1180 leaves, target 0.00400 -> NOT met), far-field max=0.05936 (1271 leaves) | measured thresholds SATISFIED | conservative refinement target NOT MET
+- `neural_lod_mimic` threshold report: geometry: surface max=0.00752 (limit 0.02500), rms=0.00170, sdf rms=0.00336 | normal: mean=11.40 deg (limit 35.00) | topology: components ref=2 comp=2, IoU=0.9983, thinRecall=0.9688 | CPU/standalone dense-surface validation | measured thresholds SATISFIED
 
 ## 3. Rendering performance (640x480, camera distance 2.2, primary rays only)
 
@@ -95,8 +98,9 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `tensor_train` | 14.5% | 3.77 | 0.00 | 1.58 | 0.000 | 22.24 | 1.71 | 13.68 | 13.69 | 1.00 | 7.13 |
 | `adaptive` | 14.3% | 18.79 | 14.63 | 59.50 | 1.000 | 973.96 | 7.60 | 134.37 | 134.42 | 3.18 | 83.24 |
 | `neural_evolutionary` | 12.6% | 32.06 | 26.46 | 106.75 | 1.000 | 3083.23 | 5.95 | 543.71 | 543.75 | 4.28 | 313.20 |
+| `neural_lod_mimic` | 13.1% | 27.70 | 23.70 | 94.80 | 0.040 | 2749.35 | 12.55 | 229.71 | 229.72 | 3.55 | 160.87 |
 
-*GPU times are hardware timestamp measurements averaged over 5-frame batches after warm-up, taking the best of three batches to suppress transient shared-machine load; run-to-run variation remains possible under sustained external load. Correction/model evaluations count active residual cells (hybrid) or active non-root recursive models; traversal steps count visited tree nodes per pixel. Traffic/bandwidth are estimates from decisions × runtime node/record sizes (caches ignored) and are reported to compare relative access volume, not as a hardware-counter measurement.*
+*GPU times are hardware timestamp measurements averaged over 5-frame batches after warm-up, taking the best of three batches to suppress transient shared-machine load; run-to-run variation remains possible under sustained external load. Correction/model evaluations count active residual cells (hybrid) or active non-root recursive models; traversal steps count visited tree nodes per pixel. Traffic/bandwidth are estimates from decisions × runtime node/record sizes (caches ignored) and are reported to compare relative access volume, not as a hardware-counter measurement. The `neural_lod_mimic` timing and runtime-pixel rows were measured on the RADV device through the FLDD type-14 evaluator with a reduced temporary shader while the full raymarch pipeline compiler was unavailable on the build host; its validation rows use the deterministic standalone CPU/dense-surface evaluator in `models/rabbit_lod_mimic/validation_metrics.txt`.*
 
 ## 4. Progressive LOD accuracy
 
@@ -154,6 +158,12 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `neural_evolutionary` | 3 | 0.004349 | 0.071458 | 18.24 | 0.255 | 0.9546 | 0.949 |
 | `neural_evolutionary` | 4 | 0.001863 | 0.035653 | 11.40 | 0.131 | 0.9892 | 0.990 |
 | `neural_evolutionary` | 5 | 0.001121 | 0.009030 | 9.45 | 0.088 | 0.9910 | 0.992 |
+| `neural_lod_mimic` | 0 | 0.025758 | 0.098580 | 33.71 | 0.104 | 0.8439 | 0.510 |
+| `neural_lod_mimic` | 1 | 0.025210 | 0.098580 | 32.92 | 0.126 | 0.8405 | 0.500 |
+| `neural_lod_mimic` | 2 | 0.012021 | 0.063666 | 29.27 | 0.248 | 0.9120 | 0.677 |
+| `neural_lod_mimic` | 3 | 0.002273 | 0.016493 | 15.97 | 0.155 | 0.9950 | 0.938 |
+| `neural_lod_mimic` | 4 | 0.001717 | 0.008157 | 11.17 | 0.095 | 0.9983 | 0.969 |
+| `neural_lod_mimic` | 5 | 0.001700 | 0.007521 | 11.40 | 0.095 | 0.9983 | 0.969 |
 
 ## 4b. Error bounds and transition stability
 
@@ -176,6 +186,7 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `tensor_train` | 1.15x measured surface max / volume max | 0.00590 | 0.01563 | 1/0 | 0 | yes | empirical leaf max 0.00513 near / 0.01563 far |
 | `adaptive` | Lipschitz+covering certified / mixed codecs (adaptive) | 0.19529 | 0.20213 | 1039/4611 | 3069 | yes | empirical leaf max 0.00499 near / 0.00606 far |
 | `neural_evolutionary` | neural-evolutionary empirical/conservative local bounds | 0.05076 | 0.05936 | 1180/1271 | 0 | no/untested | empirical leaf max 0.05076 near / 0.05936 far |
+| `neural_lod_mimic` | neural-LOD-mimic empirical/conservative local bounds | 0.02912 | 0.06954 | 1376/417 | 0 | no/untested | empirical leaf max 0.02912 near / 0.06954 far |
 
 ## 4c. Auto-LOD sensitivity across resolution, distance and target error
 
@@ -249,6 +260,10 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 | `neural_evolutionary` | 480x360 | 3.2 | 2.5 | 3.53 | 5.5% | 15.5 | 148.20 |
 | `neural_evolutionary` | 800x600 | 1.8 | 1.0 | 4.28 | 18.9% | 49.0 | 741.40 |
 | `neural_evolutionary` | 800x600 | 3.2 | 2.5 | 3.96 | 5.8% | 15.1 | 331.28 |
+| `neural_lod_mimic` | 480x360 | 1.8 | 1.0 | 3.55 | 13.1% | 27.7 | 160.87 |
+| `neural_lod_mimic` | 640x480 | 1.8 | 1.0 | 3.55 | 13.1% | 27.7 | 246.46 |
+
+*The `neural_lod_mimic` sensitivity rows report measured 480x360 and 640x480 auto-LOD renders at the default camera distance and 1.0 px target; the remaining resolution/distance combinations were not re-measured under the host pipeline-compiler limitation.*
 
 ## 5. Observations
 
@@ -262,11 +277,12 @@ Notes: *core payload* is the compressed representation proper (field payload, ex
 - `symbol` learns a shared dictionary of normalized local SDF patterns from the reference field (reconstructed 4^3 blocks and sparse 3D cosine symbols) and encodes regions via dictionary references, signed-axis-permutation rotations/reflections, local offsets/amplitude, optional progressive cosine residuals and local block/polynomial fallbacks: 52 entries (block=30 cosine=22, 6.1 KB headers+coeffs), 3745 node descriptors, 600 patches, 41647 candidate matches, nodes block=1255 cosine=136 residual=1391 fallbackBlock=1200 fallbackPoly=1154, residual layers L1/L2/L3=4/187/1200, decisions leaf=3277 subdiv=468 depthLim=0 budgetLim=0, certified=3745 empirical=0 classified=2167, pruned=12 merged=0 split=16 reassigned=15, entropy 2.22 bits/node, status=bounded_greedy, fit 14.009s optimize 0.025s; 16-bit quantized, blend 0.040, stored field 350.0 KB vs runtime 435.1 KB (zlib-compressed disk payload inflated once at load).
 - `recursive` stores per-region compact models selected among constant/linear/quadratic/windowed-spectral/analytical-root candidates in a parent-predicted octree: 156757 coefficients (324.2 KB coefficient words), 29161 node descriptors, classified leaves=18928, budget-limited=0, 16-bit quantized, smooth blend delta 0.040; memory is dominated by octree metadata (2391202 bytes) and descriptors/coefficients (1265216 bytes). Its certified Lipschitz+covering bounds are conservative and reported separately from empirical errors.
 - `neural_evolutionary` uses a hierarchical analytical expression-tree representation with shape-dictionary references and local polynomial residuals (no runtime neural inference): 2 primitives, 2803 instructions, 0 dictionary entries / 0 references, 2801 nodes (2451 leaves, 350 subdivided), depth 5, 6 LODs, 16-bit params, source=trainer, format=nevs-v1, selection=balanced, generations=5, population=10, candidates=50, Pareto=7, error-map max 0.36226, neural guidance delta 1.83518, training 218.647s.
+- `neural_lod_mimic` trains one compact neural student per octree LOD (depth cutoffs 0, 1, 2, 4, 5, 6) against the original exact-triangle SDF with LOD-progressive near-surface weighting, uses student-ensemble disagreement to prioritize adaptive octree refinement, and distills local quadratic residuals into an executable FLDD type-14 analytical hierarchy (1,793 leaves, 256 subdivided, 4 primitives, 2,044 instructions, 16-bit parameters): core 345.1 KB (23.74x vs grid, 6.82x vs OBJ), on-disk 349.7 KB, 6 LODs, student average validation surface RMS 0.02341, finest surface RMS 0.001700 / max 0.007521 / normal 11.40 deg / IoU 0.9983, thresholds satisfied, training 10.16 s CPU, finest/auto ray time 229.71/160.87 ms (measured through the FLDD type-14 evaluator); runtime performs no neural inference. The committed rabbit artifact warm-starts its hierarchy from the EHSC balanced prior while retraining all neural students and revalidating every LOD.
 - `predictive` (predictive, evaluator 8): disk 3255.5 KB vs runtime 8192.1 KB, 4096 blocks of size 8, 8-bit quant, 2 LODs, transform= wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=153, sparse blocks=4096.
 - `block_transform` (block_transform, evaluator 9): disk 504.3 KB vs runtime 12288.1 KB, 4096 blocks of size 8, 12-bit quant, 3 LODs, transform=dct wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=0, sparse blocks=4096.
 - `gpu_texture` (gpu_texture, evaluator 10): disk 1024.1 KB vs runtime 1024.1 KB, 131072 blocks of size 4, 0-bit quant, 1 LODs, transform= wavelet= texture=bc4_snorm runtimeMode=direct-buffer-bc4, formatFallback=0, RLE blocks=0, sparse blocks=0.
 - `lifting_wavelet` (lifting_wavelet, evaluator 11): disk 583.1 KB vs runtime 12288.1 KB, 4096 blocks of size 8, 12-bit quant, 3 LODs, transform=cdf53 wavelet=cdf53 texture= runtimeMode=cache, formatFallback=0, RLE blocks=0, sparse blocks=4096.
 - `tensor_train` (tensor_train, evaluator 12): disk 578.6 KB vs runtime 8192.1 KB, 4096 blocks of size 8, 16-bit quant, 2 LODs, transform= wavelet= texture= runtimeMode=cache, formatFallback=0, RLE blocks=0, sparse blocks=0.
 - `adaptive` mixes per-region codecs (analytical=0, hybrid=1581, recursive=288, predictive=4351, block_transform=0, gpu_texture=237, lifting_wavelet=0, symbol=0, tensor_train=0, direct_fallback=0): 6457 regions (5650 leaves, 807 subdivided), 59481 candidate evaluations, 44751 Pareto sum, dictionary 0 entries (0 B), fallback regions 0, status=bounded_dp, search 6.334s, optimize 0.009s, disk 719.5 KB vs runtime 1027.9 KB.
-- Visual renders and reference-vs-compressed difference maps for each algorithm are in `docs/report/figures/algorithms` (`<name>_render.png`, `<name>_diff.png`, and `<name>_lodmap.png` for multi-LOD representations). Manual per-LOD renders for every exported level of every algorithm (52 images across all 17 assets) are in `docs/report/figures/lod` (`<name>_lod<level>.png`).
+- Visual renders and reference-vs-compressed difference maps for each algorithm are in `docs/report/figures/algorithms` (`<name>_render.png`, `<name>_diff.png`, and `<name>_lodmap.png` for multi-LOD representations). Manual per-LOD renders for every exported level of every algorithm (58 images across all 18 assets) are in `docs/report/figures/lod` (`<name>_lod<level>.png`).
 
