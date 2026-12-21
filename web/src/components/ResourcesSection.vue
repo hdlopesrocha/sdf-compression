@@ -75,7 +75,7 @@ const count = computed(() => props.benchmark.algorithms.length)
             <div><dt class="mono">Reference grid</dt><dd>128³ FP32 · {{ gridKB }} KB uncompressed</dd></div>
             <div><dt class="mono">Validation</dt><dd>12,000 area-weighted surface samples</dd></div>
             <div><dt class="mono">Render bench</dt><dd>640×480, camera distance 2.2, primary rays, finest LOD</dd></div>
-            <div><dt class="mono">LOD animation</dt><dd>480×360 · 24 fps · H.264 MP4 · 1 s linear field blend per transition</dd></div>
+            <div><dt class="mono">LOD animation</dt><dd>480×360 · 24 fps · H.264 ping-pong MP4 · Basic + Glass 8+8 · 1 s linear field blend per transition</dd></div>
             <div><dt class="mono">Codecs compared</dt><dd>{{ count }} including the uncompressed baseline</dd></div>
           </dl>
         </div>

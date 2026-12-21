@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Render continuous LOD interpolation MP4 animations for every benchmark algorithm.
 
+Each algorithm is exported for two materials:
+  * basic  — opaque neutral material, primary rays, photosphere sky, effort 1
+  * glass  — realistic dielectric glass 8+8 bounces (8 reflection + 8 refraction steps),
+             photosphere sky, effort 2
+
 The runtime timeline is exact: with N exported LODs, time t in seconds maps to a
 linear blend of adjacent LOD SDFs, one second per transition:
     t in [0,1)  -> LOD 0 -> LOD 1  (alpha = t)
@@ -9,11 +14,14 @@ linear blend of adjacent LOD SDFs, one second per transition:
     t in [N-2,N-1] -> LOD N-2 -> LOD N-1
 Single-LOD assets render a static 1 s clip at LOD 0.
 
-Each video is produced by the real Vulkan runtime through ``sdfc animate``,
-which evaluates both adjacent LOD fields with explicit cutoff depths and
-linearly blends the scalar field values (ray marching, normals and shading all
-see the interpolated SDF, not an image cross-fade).  Videos are written to
-docs/web/media/animations/ and metrics to assets/algorithms/lod_animation_metrics.json.
+Multi-LOD videos are exported as seamless ping-pong loops: forward LOD 0 -> LOD N-1,
+then reverse LOD N-1 -> LOD 0, repeating.  ``sdfc animate`` renders the forward frames
+once and pipes forward + reverse frames to ffmpeg (H.264 yuv420p + faststart), so the
+field interpolation, lighting and glass refraction all play backwards in sync.
+
+Videos are written to docs/web/media/animations/ and metrics to
+assets/algorithms/lod_animation_metrics.json.  Storyboards (basic and glass) are
+regenerated in docs/report/figures/.
 """
 from __future__ import annotations
 
@@ -41,6 +49,27 @@ ALG_ORDER = [
     "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz",
 ]
 
+MATERIAL_SPECS = {
+    "basic": {
+        "label": "Basic material",
+        "material": "neutral",
+        "effort": 1,
+        "sky": "photosphere",
+        "reflection_steps": 0,
+        "refraction_steps": 0,
+        "file_suffix": "_lod",
+    },
+    "glass": {
+        "label": "Glass 8+8",
+        "material": "glass",
+        "effort": 2,
+        "sky": "photosphere",
+        "reflection_steps": 8,
+        "refraction_steps": 8,
+        "file_suffix": "_lod_glass",
+    },
+}
+
 STORYBOARD_ALGS = [
     "recursive",
     "adaptive",
@@ -62,21 +91,27 @@ def parse_animate_line(stdout: str):
 
 
 def run_animate(asset: Path, out: Path, *, width: int, height: int, fps: int,
-                crf: int, lod_seconds: float, hold: float, effort: int,
-                material: str, sky: str) -> dict:
+                crf: int, lod_seconds: float, hold: float, pingpong: bool,
+                spec: dict) -> dict:
     cmd = [
         str(BIN), "animate", "--asset", str(asset), "--out", str(out),
         "--width", str(width), "--height", str(height), "--fps", str(fps),
         "--crf", str(crf), "--lod-seconds", str(lod_seconds), "--hold", str(hold),
-        "--debug", "1", "--material", material, "--sky", sky,
-        "--eval-effort", str(effort),
+        "--debug", "1", "--material", spec["material"], "--sky", spec["sky"],
+        "--eval-effort", str(spec["effort"]),
     ]
+    if spec.get("reflection_steps"):
+        cmd += ["--reflection-steps", str(spec["reflection_steps"])]
+    if spec.get("refraction_steps"):
+        cmd += ["--refraction-steps", str(spec["refraction_steps"])]
+    if pingpong:
+        cmd.append("--pingpong")
     t0 = time.time()
     p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       text=True, timeout=7200)
+                       text=True, timeout=72000)
     wall = time.time() - t0
     if p.returncode != 0:
-        raise RuntimeError(f"animate failed for {asset.name}:\n{p.stdout[-5000:]}")
+        raise RuntimeError(f"animate failed for {asset.name} ({spec['material']}):\n{p.stdout[-5000:]}")
     info = parse_animate_line(p.stdout) or {}
     return {"info": info, "stdout": p.stdout, "wall": wall}
 
@@ -107,13 +142,32 @@ def extract_frame(video: Path, t: float, out: Path, width: int, height: int):
     return p.returncode == 0 and out.exists()
 
 
-def build_storyboard(metrics: dict, force: bool = False) -> Path | None:
+def poster_rel(name: str, lods: int, material: str) -> str:
+    if material == "glass":
+        return (f"media/algorithms/{name}_glass.webp" if lods <= 1
+                else f"media/lod/{name}_lod0_glass.webp")
+    return f"media/lod/{name}_lod0.webp"
+
+
+def storyboard_endpoint_paths(name: str, lods: int, material: str):
+    if material == "glass":
+        first = (FIG / "algorithms" / f"{name}_glass.png" if lods <= 1
+                 else FIG / "lod" / f"{name}_lod0_glass.png")
+        last = FIG / "algorithms" / f"{name}_glass.png"
+    else:
+        first = FIG / "lod" / f"{name}_lod0.png"
+        last = FIG / "algorithms" / f"{name}_render.png"
+    return first, last
+
+
+def build_storyboard(metrics: dict, material: str = "basic", force: bool = False) -> Path | None:
     try:
         from PIL import Image, ImageDraw, ImageFont
     except Exception as exc:  # pragma: no cover
         print(f"storyboard skipped: Pillow unavailable ({exc})")
         return None
-    out_path = FIG / "lod_animation_storyboard.png"
+    out_name = "lod_animation_storyboard.png" if material == "basic" else "lod_animation_storyboard_glass.png"
+    out_path = FIG / out_name
     if out_path.exists() and not force:
         print(f"storyboard exists: {out_path.relative_to(ROOT)} (use --force to rebuild)")
         return out_path
@@ -122,9 +176,12 @@ def build_storyboard(metrics: dict, force: bool = False) -> Path | None:
     rows = []
     for name in STORYBOARD_ALGS:
         entry = algs.get(name)
-        if not entry or not entry.get("video"):
+        if not entry:
             continue
-        video = ROOT / "docs" / "web" / entry["video"]
+        mat = entry.get("materials", {}).get(material)
+        if not mat or not mat.get("video"):
+            continue
+        video = ROOT / "docs" / "web" / mat["video"]
         if not video.exists():
             continue
         rows.append((name, entry, video))
@@ -156,12 +213,11 @@ def build_storyboard(metrics: dict, force: bool = False) -> Path | None:
         return load_font(size)
 
     f_title = load_font_bold(24)
-    f_row = load_font_bold(16)
+    f_row = load_font_bold(15)
     f_small = load_font(13)
-    f_sub = load_font(15)
     tile_w, tile_h = 286, 214
     label_h = 38
-    row_header_w = 214
+    row_header_w = 250
     pad = 14
     max_cols = max(int(e["lods"]) + 1 for _, e, _ in rows)
     header_h = 86
@@ -170,7 +226,9 @@ def build_storyboard(metrics: dict, force: bool = False) -> Path | None:
     H = header_h + len(rows) * row_h + pad
     sheet = Image.new("RGB", (W, H), (8, 12, 22))
     draw = ImageDraw.Draw(sheet)
-    draw.text((pad, 18), "Continuous SDF LOD interpolation  ·  L0 → L1 → ... → Ln  ·  1 s per transition",
+    mat_label = MATERIAL_SPECS[material]["label"]
+    draw.text((pad, 18),
+              f"Continuous SDF LOD interpolation · {mat_label} · L0 → L1 → ... → Ln → ... → L0 (ping-pong)",
               font=f_title, fill=(235, 240, 248))
     draw.text((pad, 52),
               "Field-level linear blend evaluated by the Vulkan runtime (same ray marching, normals and shading); sampled from the exported MP4s.",
@@ -181,41 +239,32 @@ def build_storyboard(metrics: dict, force: bool = False) -> Path | None:
         for ri, (name, entry, video) in enumerate(rows):
             lods = int(entry.get("lods", 1))
             transition = float(entry.get("transitionSec", 1.0))
-            duration = float(entry.get("durationSec", max(1.0, (lods - 1) * transition)))
-            base_duration = max(0.0, (lods - 1) * transition) if lods > 1 else 0.0
+            timeline = float(entry.get("timelineDurationSec", max(0.0, (lods - 1) * transition) if lods > 1 else 0.0))
+            clip = float(entry.get("durationSec", timeline if lods > 1 else 1.0))
             y0 = header_h + ri * row_h
             draw.text((pad, y0 + 8), name, font=f_row, fill=(69, 240, 208))
-            draw.text((pad, y0 + 32), f"{lods} LOD{'s' if lods != 1 else ''}", font=f_small, fill=(160, 178, 204))
-            draw.text((pad, y0 + 50), f"{duration:.1f} s · {entry.get('fps', 24)} fps", font=f_small, fill=(160, 178, 204))
+            draw.text((pad, y0 + 32), f"{lods} LOD{'s' if lods != 1 else ''} · {mat_label}", font=f_small, fill=(160, 178, 204))
+            draw.text((pad, y0 + 50), f"{timeline:.1f} s timeline · {clip:.1f} s clip · {entry.get('fps', 24)} fps", font=f_small, fill=(160, 178, 204))
             draw.text((pad, y0 + 68), f"{entry.get('width', 480)}×{entry.get('height', 360)}", font=f_small, fill=(160, 178, 204))
             if lods <= 1:
                 times = [0.0]
             else:
-                times = [0.0] + [k * transition + 0.5 * transition for k in range(lods - 1)] + [base_duration]
+                times = [0.0] + [k * transition + 0.5 * transition for k in range(lods - 1)] + [timeline]
             x = pad + row_header_w
+            first_png, last_png = storyboard_endpoint_paths(name, lods, material)
             for ci, t in enumerate(times):
                 frame_path = tmp / f"{name}_{ci}.png"
                 ok = False
-                if ci == 0:
-                    src = FIG / "lod" / f"{name}_lod0.png"
-                    if src.exists():
-                        try:
-                            im = Image.open(src).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
-                            im.save(frame_path)
-                            ok = True
-                        except Exception:
-                            ok = False
-                elif ci == len(times) - 1:
-                    src = FIG / "algorithms" / f"{name}_render.png"
-                    if src.exists():
-                        try:
-                            im = Image.open(src).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
-                            im.save(frame_path)
-                            ok = True
-                        except Exception:
-                            ok = False
+                src = first_png if ci == 0 else (last_png if ci == len(times) - 1 else None)
+                if src is not None and src.exists():
+                    try:
+                        im = Image.open(src).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+                        im.save(frame_path)
+                        ok = True
+                    except Exception:
+                        ok = False
                 if not ok:
-                    ok = extract_frame(video, min(t, max(duration - 0.04, 0.0)), frame_path, tile_w, tile_h)
+                    ok = extract_frame(video, min(t, max(timeline - 0.04, 0.0)), frame_path, tile_w, tile_h)
                 if ok:
                     im = Image.open(frame_path).convert("RGB")
                     sheet.paste(im, (x, y0))
@@ -235,18 +284,36 @@ def build_storyboard(metrics: dict, force: bool = False) -> Path | None:
     return out_path
 
 
+def material_params_match(entry: dict | None, spec: dict, *, width: int, height: int,
+                          fps: int, crf: int, lod_seconds: float, hold: float,
+                          pingpong: bool) -> bool:
+    if not entry:
+        return False
+    return (
+        entry.get("material") == spec["material"] and
+        entry.get("evalEffort") == spec["effort"] and
+        entry.get("sky") == spec["sky"] and
+        int(entry.get("reflectionSteps", 0)) == int(spec["reflection_steps"]) and
+        int(entry.get("refractionSteps", 0)) == int(spec["refraction_steps"]) and
+        int(entry.get("width", 0)) == width and int(entry.get("height", 0)) == height and
+        int(entry.get("fps", 0)) == fps and int(entry.get("crf", 0)) == crf and
+        abs(float(entry.get("transitionSec", 0)) - lod_seconds) < 1e-6 and
+        abs(float(entry.get("holdSec", 0)) - hold) < 1e-6 and
+        bool(entry.get("pingPong", False)) == bool(pingpong)
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--algorithms", default="", help="comma-separated algorithm names (default: all 20)")
+    ap.add_argument("--materials", default="basic,glass", help="comma-separated materials: basic,glass (default: both)")
     ap.add_argument("--width", type=int, default=480)
     ap.add_argument("--height", type=int, default=360)
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--crf", type=int, default=23)
     ap.add_argument("--lod-seconds", type=float, default=1.0)
     ap.add_argument("--hold", type=float, default=0.0)
-    ap.add_argument("--effort", type=int, default=1)
-    ap.add_argument("--material", default="neutral")
-    ap.add_argument("--sky", default="photosphere")
+    ap.add_argument("--no-pingpong", action="store_true", help="export forward-only clips instead of seamless ping-pong loops")
     ap.add_argument("--force", action="store_true", help="re-render existing videos")
     ap.add_argument("--no-storyboard", action="store_true")
     args = ap.parse_args()
@@ -255,6 +322,11 @@ def main() -> None:
         raise SystemExit(f"missing {BIN}; build with make -j6 app shaders")
     if not shutil.which("ffmpeg"):
         raise SystemExit("ffmpeg is required to export MP4 animations")
+    materials = [x.strip() for x in args.materials.split(",") if x.strip()]
+    for m in materials:
+        if m not in MATERIAL_SPECS:
+            raise SystemExit(f"unknown material '{m}' (expected basic,glass)")
+    pingpong = not args.no_pingpong
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     FIG.mkdir(parents=True, exist_ok=True)
 
@@ -268,104 +340,178 @@ def main() -> None:
     metrics.setdefault("algorithms", {})
     metrics["protocol"] = (
         "Vulkan ray march pipeline via `sdfc animate`; continuous field-level linear blend "
-        "between adjacent LOD SDFs, one second per transition (t in [0,1) L0->L1, [1,2) L1->L2, "
-        "...); single-LOD assets render a static 1 s LOD 0 clip. Neutral opaque material, "
-        "photosphere sky, primary rays, debug mode 1, H.264 yuv420p MP4 with faststart. "
-        "Frames rendered at the exact linear timeline; normals and raymarch steps evaluate the blended field."
+        "between adjacent LOD SDFs, one second per transition (t in [0,1) L0->L1, [1,2) L1->L2, ..., "
+        "L0->Ln then reversed Ln->L0 for a seamless ping-pong loop in the web viewer); single-LOD "
+        "assets render a static 1 s LOD 0 clip. Two materials per codec: basic (opaque neutral, "
+        "primary rays, effort 1) and glass 8+8 (material glass, 8 reflection + 8 refraction steps, "
+        "photosphere sky, effort 2). H.264 yuv420p MP4 with faststart. Frames rendered at the exact "
+        "linear timeline; normals and raymarch steps evaluate the blended field."
     )
     metrics["defaults"] = {
         "width": args.width, "height": args.height, "fps": args.fps, "crf": args.crf,
-        "lodSeconds": args.lod_seconds, "holdSec": args.hold, "evalEffort": args.effort,
-        "material": args.material, "sky": args.sky,
+        "lodSeconds": args.lod_seconds, "holdSec": args.hold, "pingPong": pingpong,
+        "materials": {k: dict(MATERIAL_SPECS[k]) for k in ("basic", "glass")},
         "interpolation": "linear scalar field blend of adjacent LOD values (explicit cutoff depths)",
+        "playback": "seamless ping-pong loop L0->Ln->L0 for multi-LOD clips; static 1 s clip for single-LOD",
         "videoFormat": "mp4 (H.264 yuv420p, +faststart)",
-        "posterPattern": "media/lod/<name>_lod0.webp",
+        "posterPattern": "basic: media/lod/<name>_lod0.webp; glass: media/lod/<name>_lod0_glass.webp (single-LOD glass: media/algorithms/<name>_glass.webp)",
     }
 
     total_new = 0
-    for i, name in enumerate(order, 1):
+    for idx, name in enumerate(order, 1):
         alg = by_name[name]
         lods = int(alg.get("lods") or 1)
         asset = ROOT / "assets" / "algorithms" / f"{name}.sdfc"
         if not asset.exists():
             raise SystemExit(f"missing asset: {asset}")
-        out = OUT_DIR / f"{name}_lod.mp4"
-        prev = metrics["algorithms"].get(name)
-        needs = args.force or not out.exists() or not prev
-        if not needs:
-            d = metrics.get("defaults", {})
+        prev = metrics["algorithms"].get(name, {})
+        mats = dict(prev.get("materials", {})) if isinstance(prev.get("materials"), dict) else {}
+        # Backward compatibility: seed basic from an older top-level entry if needed.
+        if "basic" not in mats and prev.get("video"):
+            mats["basic"] = {
+                "video": prev.get("video"), "poster": prev.get("poster"),
+                "videoBytes": prev.get("videoBytes", 0), "videoKB": prev.get("videoKB", 0),
+                "renderWallSec": prev.get("renderWallSec", 0),
+            }
+        any_changed = args.force or not prev
+        expected_pingpong = bool(pingpong and lods > 1)
+        for material in materials:
+            spec = MATERIAL_SPECS[material]
+            rel = f"media/animations/{name}{spec['file_suffix']}.mp4"
+            out = ROOT / "docs" / "web" / rel
+            pstat = mats.get(material)
             needs = (
-                prev.get("width") != d.get("width") or prev.get("height") != d.get("height") or
-                prev.get("fps") != d.get("fps") or prev.get("crf") != d.get("crf") or
-                abs(float(prev.get("transitionSec", 0)) - args.lod_seconds) > 1e-6 or
-                abs(float(prev.get("holdSec", 0)) - args.hold) > 1e-6 or
-                int(prev.get("lods", -1)) != lods
+                args.force or
+                not out.exists() or
+                not material_params_match(
+                    pstat, spec, width=args.width, height=args.height, fps=args.fps, crf=args.crf,
+                    lod_seconds=args.lod_seconds, hold=args.hold, pingpong=expected_pingpong,
+                ) or int((pstat or {}).get("lods", -1)) != lods
             )
-        if needs:
+            if not needs:
+                print(f"[{idx}/{len(order)}] {name} ({material}): up to date ({rel})", flush=True)
+                continue
+            any_changed = True
             total_new += 1
-            print(f"[{i}/{len(order)}] {name}: rendering {lods} LOD animation ...", flush=True)
+            print(f"[{idx}/{len(order)}] {name} ({material}): rendering {lods} LOD animation"
+                  + (" (ping-pong)" if pingpong and lods > 1 else "") + " ...", flush=True)
             res = run_animate(asset, out, width=args.width, height=args.height, fps=args.fps,
                               crf=args.crf, lod_seconds=args.lod_seconds, hold=args.hold,
-                              effort=args.effort, material=args.material, sky=args.sky)
+                              pingpong=pingpong, spec=spec)
             info = res["info"]
             frames = int(info.get("frames", 0) or 0)
-            if frames == 0:
+            clip_duration = float(str(info.get("duration", "0")).replace("s", "")) if info.get("duration") else 0.0
+            timeline = float(str(info.get("timeline", "0")).replace("s", "")) if info.get("timeline") else 0.0
+            forward_frames = int(info.get("forwardFrames", frames) or frames)
+            ping = int(info.get("pingpong", 0) or 0)
+            if frames == 0 or clip_duration <= 0:
                 base = max(1.0, (lods - 1) * args.lod_seconds) if lods <= 1 else (lods - 1) * args.lod_seconds
-                frames = max(1, round((base + args.hold) * args.fps))
-            duration = float(frames) / float(args.fps)
+                F = max(1, round((base + args.hold) * args.fps))
+                if pingpong and lods > 1:
+                    frames, forward_frames, ping = 2 * F, F + 1, 1
+                    clip_duration = frames / args.fps
+                    timeline = base
+                else:
+                    frames, forward_frames, ping = F, F, 0
+                    clip_duration = frames / args.fps
+                    timeline = base if lods > 1 else 0.0
             size = out.stat().st_size
-            wall = float(info.get("wall", f"{res['wall']:.2f}").replace("s", "")) if "wall" in info else res["wall"]
+            wall = float(str(info.get("wall", res["wall"])).replace("s", ""))
+            mats[material] = {
+                "video": rel,
+                "poster": poster_rel(name, lods, material),
+                "videoBytes": size,
+                "videoKB": round(size / 1024.0, 2),
+                "renderWallSec": round(wall, 2),
+                "lods": lods,
+                "width": args.width,
+                "height": args.height,
+                "fps": args.fps,
+                "crf": args.crf,
+                "frames": frames,
+                "forwardFrames": forward_frames,
+                "durationSec": round(clip_duration, 4),
+                "timelineDurationSec": round(timeline, 4),
+                "transitionSec": args.lod_seconds,
+                "holdSec": args.hold,
+                "pingPong": bool(ping and lods > 1),
+                "material": spec["material"],
+                "evalEffort": spec["effort"],
+                "sky": spec["sky"],
+                "reflectionSteps": spec["reflection_steps"],
+                "refractionSteps": spec["refraction_steps"],
+            }
+            print(f"    -> {rel}: {size / 1024:.1f} KB, {frames} frames, {clip_duration:.2f} s, "
+                  f"wall {wall:.1f} s", flush=True)
+
+        if any_changed:
+            primary = mats.get("basic") or mats.get("glass") or {}
             entry = {
-                "video": f"media/animations/{name}_lod.mp4",
-                "asset": f"assets/algorithms/{name}.sdfc",
-                "poster": f"media/lod/{name}_lod0.webp",
                 "lods": lods,
                 "singleLod": lods <= 1,
                 "transitionSec": args.lod_seconds,
                 "transitionSegments": max(lods - 1, 0),
                 "holdSec": args.hold,
-                "durationSec": round(duration, 4),
-                "timelineDurationSec": round(max(0.0, (lods - 1) * args.lod_seconds), 4) if lods > 1 else 0.0,
+                "timelineDurationSec": round(primary.get("timelineDurationSec", max(0.0, (lods - 1) * args.lod_seconds) if lods > 1 else 0.0), 4),
+                "pingPong": bool(primary.get("pingPong", False)),
                 "fps": args.fps,
-                "frames": frames,
                 "width": args.width,
                 "height": args.height,
                 "crf": args.crf,
-                "videoBytes": size,
-                "videoKB": round(size / 1024.0, 2),
-                "renderWallSec": round(wall, 2),
+                "frames": int(primary.get("frames", 0)),
+                "forwardFrames": int(primary.get("forwardFrames", 0)),
+                "durationSec": round(float(primary.get("durationSec", 0.0)), 4),
                 "interpolation": "linear-field-blend",
                 "formula": (
                     "static LOD 0" if lods <= 1 else
-                    "t in [0,1) (1-a)L0+a L1; ...; t in [k,k+1) (1-a)Lk+a L(k+1); t>=N-1 L(N-1)"
+                    "forward: t in [k,k+1) (1-a)Lk+a L(k+1); L0->Ln; then reverse Ln->L0 (seamless ping-pong)"
                 ),
+                "video": primary.get("video"),
+                "poster": primary.get("poster"),
+                "videoBytes": int(primary.get("videoBytes", 0)),
+                "videoKB": float(primary.get("videoKB", 0.0)),
+                "renderWallSec": float(primary.get("renderWallSec", 0.0)),
+                "totalRenderWallSec": round(sum(float(m.get("renderWallSec", 0.0)) for m in mats.values()), 2),
+                "materials": {k: mats[k] for k in ("basic", "glass") if k in mats},
             }
             metrics["algorithms"][name] = entry
             METRICS.write_text(json.dumps(metrics, indent=2) + "\n")
-            print(f"    -> {out.relative_to(ROOT)}: {size / 1024:.1f} KB, {frames} frames, {duration:.2f} s, wall {wall:.1f} s", flush=True)
-        else:
-            print(f"[{i}/{len(order)}] {name}: up to date ({out.relative_to(ROOT)})", flush=True)
-            metrics["algorithms"][name] = prev
 
     # Preserve entries for non-selected algorithms and keep deterministic order.
     ordered = {n: metrics["algorithms"][n] for n in all_order if n in metrics["algorithms"]}
     for n, v in metrics["algorithms"].items():
         ordered.setdefault(n, v)
     metrics["algorithms"] = ordered
+    total_bytes = 0
+    total_frames = 0
+    total_duration = 0.0
+    material_counts = {"basic": 0, "glass": 0}
+    for n, e in ordered.items():
+        for mk in ("basic", "glass"):
+            if mk in e.get("materials", {}):
+                material_counts[mk] += 1
+                total_bytes += int(e["materials"][mk].get("videoBytes", 0))
+                total_frames += int(e["materials"][mk].get("frames", 0))
+                total_duration += float(e["materials"][mk].get("durationSec", 0.0))
     metrics["summary"] = {
-        "videos": len(ordered),
-        "totalVideoBytes": sum(int(x.get("videoBytes", 0)) for x in ordered.values()),
-        "totalVideoKB": round(sum(int(x.get("videoBytes", 0)) for x in ordered.values()) / 1024.0, 2),
-        "multiLodVideos": sum(1 for x in ordered.values() if int(x.get("lods", 1)) > 1),
-        "singleLodVideos": sum(1 for x in ordered.values() if int(x.get("lods", 1)) <= 1),
-        "totalFrames": sum(int(x.get("frames", 0)) for x in ordered.values()),
-        "totalDurationSec": round(sum(float(x.get("durationSec", 0.0)) for x in ordered.values()), 2),
+        "videos": material_counts["basic"] + material_counts["glass"],
+        "basicVideos": material_counts["basic"],
+        "glassVideos": material_counts["glass"],
+        "totalVideoBytes": total_bytes,
+        "totalVideoKB": round(total_bytes / 1024.0, 2),
+        "multiLodAlgorithms": sum(1 for e in ordered.values() if int(e.get("lods", 1)) > 1),
+        "singleLodAlgorithms": sum(1 for e in ordered.values() if int(e.get("lods", 1)) <= 1),
+        "totalFrames": total_frames,
+        "totalDurationSec": round(total_duration, 2),
+        "pingPong": bool(metrics.get("defaults", {}).get("pingPong", False)),
     }
     METRICS.write_text(json.dumps(metrics, indent=2) + "\n")
-    print(f"wrote {METRICS.relative_to(ROOT)} ({len(ordered)} videos, {metrics['summary']['totalVideoKB']:.1f} KB total)")
+    print(f"wrote {METRICS.relative_to(ROOT)} ({metrics['summary']['videos']} videos, "
+          f"{metrics['summary']['totalVideoKB']:.1f} KB total)")
 
     if not args.no_storyboard and not wanted:
-        build_storyboard(metrics, force=args.force)
+        build_storyboard(metrics, material="basic", force=args.force)
+        build_storyboard(metrics, material="glass", force=args.force)
     print(f"done: {total_new} new animation(s)")
 
 

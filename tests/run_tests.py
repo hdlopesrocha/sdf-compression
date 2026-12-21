@@ -697,23 +697,23 @@ def main():
         aout, _, _ = run(["animate", "--asset", wpth, "--out", anim_mp4,
                           "--width", "96", "--height", "72", "--fps", "4", "--lod-seconds", "0.25",
                           "--hold", "0", "--eval-effort", "0", "--material", "neutral", "--sky", "photosphere",
-                          "--debug", "1"] + shader_arg, timeout=120)
+                          "--debug", "1", "--pingpong"] + shader_arg, timeout=120)
         head = open(anim_mp4, "rb").read(12) if os.path.exists(anim_mp4) else b""
         am = re.search(r"lods=(\d+) duration=([0-9.]+)s.*?fps=(\d+) frames=(\d+)", aout)
         check(os.path.exists(anim_mp4) and os.path.getsize(anim_mp4) > 500 and b"ftyp" in head
-              and am is not None and int(am.group(1)) == 5 and int(am.group(3)) == 4 and int(am.group(4)) == 4
-              and abs(float(am.group(2)) - 1.0) < 1e-6 and "linear-field-blend" in aout,
-              "animate: continuous LOD timeline exports a valid MP4 (5 LODs, 0.25 s/test transition, 4 frames)",
+              and am is not None and int(am.group(1)) == 5 and int(am.group(3)) == 4 and int(am.group(4)) == 8
+              and abs(float(am.group(2)) - 2.0) < 1e-6 and "linear-field-blend" in aout and "pingpong=1" in aout,
+              "animate: continuous LOD timeline exports a valid ping-pong MP4 (5 LODs, 2x4 frames, L0->Ln->L0)",
               am.group(0) if am else "no Animate summary")
         single_mp4 = os.path.join(TMP, "single_lod_anim.mp4")
         s_anim, _, _ = run(["animate", "--asset", os.path.join(ROOT, "assets", "algorithms", "none.sdfc"),
                             "--out", single_mp4, "--width", "96", "--height", "72", "--fps", "4",
-                            "--hold", "0", "--eval-effort", "0"] + shader_arg, timeout=120)
+                            "--hold", "0", "--eval-effort", "0", "--pingpong"] + shader_arg, timeout=120)
         sm = re.search(r"lods=(\d+) duration=([0-9.]+)s.*?frames=(\d+)", s_anim)
         check(os.path.exists(single_mp4) and os.path.getsize(single_mp4) > 500
               and sm is not None and int(sm.group(1)) == 1 and int(sm.group(3)) == 4
-              and abs(float(sm.group(2)) - 1.0) < 1e-6,
-              "animate: single-LOD assets export a static 1 s LOD 0 clip",
+              and abs(float(sm.group(2)) - 1.0) < 1e-6 and "pingpong=0" in s_anim,
+              "animate: single-LOD assets export a static 1 s LOD 0 clip (no ping-pong)",
               sm.group(0) if sm else "no Animate summary")
     else:
         print("[SKIP] animate MP4 export test (ffmpeg not installed)")

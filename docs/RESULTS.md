@@ -1,9 +1,9 @@
 # SDF Compression — Complete Results: All Algorithms and All LODs
 
-This page is the direct visual results index for the benchmark: it contains the comparison table for all 20 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD map, and **all 70 exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame. It also links all 20 continuous linear LOD interpolation MP4 animations (L0→L1→…→Ln, one second per transition).
+This page is the direct visual results index for the benchmark: it contains the comparison table for all 20 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD map, and **all 70 exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame. It also links all 40 continuous linear LOD interpolation MP4 animations (20 Basic material + 20 Glass 8+8; seamless ping-pong loop L0→L1→…→Ln→L0, one second per transition).
 
 - **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (includes all specialist reports and the full 290-image gallery)
-- **Continuous LOD interpolation animations:** 20 MP4 videos (linear field blend L0→L1→…→Ln, 1 s per transition; 0.9 MB total) under [`web/media/animations/`](web/media/animations/) with the storyboard [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png)
+- **Continuous LOD interpolation animations:** 40 ping-pong MP4 videos (20 Basic material + 20 Glass 8+8; field blend L0→L1→…→Ln→L0, 1 s per transition; 7.3 MB total) under [`web/media/animations/`](web/media/animations/) with storyboards [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png) and [`report/figures/lod_animation_storyboard_glass.png`](report/figures/lod_animation_storyboard_glass.png)
 - **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)
 - **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>
 
@@ -32,36 +32,38 @@ This page is the direct visual results index for the benchmark: it contains the 
 | `neural_lod_mimic_normal` | Neural LOD mimic + normal — normal-aware per-octree-LOD neural SDF distillation | 345.1 | 23.74× | 0.001477 | 0.006808 | 9.63 | 1.0000 | 6 | 655.23 ms | 2064.60 ms | 37.80 s | ~1.27 GFLOP | SATISFIED |
 | `neural_lod_mimic_lipschitz` | Neural LOD mimic + normal + Lipschitz — 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF distillation | 345.1 | 23.74× | 0.004779 | 0.017240 | 12.70 | 0.9884 | 6 | 693.77 ms | 3122.59 ms | 107.72 s | ~1.35 GFLOP | SATISFIED |
 
-## Continuous LOD interpolation animations (MP4)
+## Continuous LOD interpolation animations (MP4, Basic + Glass 8+8)
 
-Every algorithm is exported as an H.264 MP4 by `sdfc animate`: time in seconds blends adjacent LOD SDFs linearly — `L0 -> L1` in the first second, `L1 -> L2` in the second, ..., `Ln-1 -> Ln` — with one second per transition. The interpolated field itself is ray-marched (normals and shading evaluate the blended SDF, not a cross-fade of images); single-LOD codecs export a static 1 s LOD 0 clip.
+Every algorithm is exported as H.264 MP4 loops in two materials by `sdfc animate`: **Basic material** (opaque neutral, primary rays, effort 1) and **Glass 8+8** (dielectric glass, 8 reflection + 8 refraction steps, photosphere sky, effort 2). Time in seconds blends adjacent LOD SDFs linearly — `L0 -> L1` in the first second, `L1 -> L2` in the second, ..., `Ln-1 -> Ln` — with one second per transition; multi-LOD clips are seamless ping-pong loops (`L0 -> Ln -> L0`) and single-LOD codecs export a static 1 s LOD 0 clip. The interpolated field itself is ray-marched (normals and shading evaluate the blended SDF, not a cross-fade of images). In the web viewer the video is the default view for each material, and clicking a LOD pauses at that LOD frame.
 
-| Algorithm | LODs | Timeline | Clip | Resolution / fps | Frames | Video | Storyboard |
+| Algorithm | LODs | Timeline | Clip | Resolution / fps | Frames | Basic material MP4 | Glass 8+8 MP4 |
 |---|---:|---|---:|---|---:|---|---|
-| `none` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/none_lod.mp4) · 22.9 KB | [poster](web/media/lod/none_lod0.webp) |
-| `uniform16` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/uniform16_lod.mp4) · 22.9 KB | [poster](web/media/lod/uniform16_lod0.webp) |
-| `deflate16` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/deflate16_lod.mp4) · 22.9 KB | [poster](web/media/lod/deflate16_lod0.webp) |
-| `narrowband` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/narrowband_lod.mp4) · 23.0 KB | [poster](web/media/lod/narrowband_lod0.webp) |
-| `wavelet` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/wavelet_lod.mp4) · 94.3 KB | [poster](web/media/lod/wavelet_lod0.webp) |
-| `recursive` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/recursive_lod.mp4) · 66.1 KB | [poster](web/media/lod/recursive_lod0.webp) |
-| `self_optimizing` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/self_optimizing_lod.mp4) · 71.5 KB | [poster](web/media/lod/self_optimizing_lod0.webp) |
-| `symbol` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/symbol_lod.mp4) · 49.6 KB | [poster](web/media/lod/symbol_lod0.webp) |
-| `analytical` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/analytical_lod.mp4) · 22.8 KB | [poster](web/media/lod/analytical_lod0.webp) |
-| `hybrid` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/hybrid_lod.mp4) · 62.7 KB | [poster](web/media/lod/hybrid_lod0.webp) |
-| `predictive` | 2 | 1 × 1.00 s LOD blends | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/predictive_lod.mp4) · 23.4 KB | [poster](web/media/lod/predictive_lod0.webp) |
-| `block_transform` | 3 | 2 × 1.00 s LOD blends | 2.00 s | 480×360 @ 24 fps | 48 | [MP4](web/media/animations/block_transform_lod.mp4) · 30.4 KB | [poster](web/media/lod/block_transform_lod0.webp) |
-| `gpu_texture` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/gpu_texture_lod.mp4) · 23.0 KB | [poster](web/media/lod/gpu_texture_lod0.webp) |
-| `lifting_wavelet` | 3 | 2 × 1.00 s LOD blends | 2.00 s | 480×360 @ 24 fps | 48 | [MP4](web/media/animations/lifting_wavelet_lod.mp4) · 33.1 KB | [poster](web/media/lod/lifting_wavelet_lod0.webp) |
-| `tensor_train` | 2 | 1 × 1.00 s LOD blends | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/tensor_train_lod.mp4) · 27.6 KB | [poster](web/media/lod/tensor_train_lod0.webp) |
-| `adaptive` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/adaptive_lod.mp4) · 61.5 KB | [poster](web/media/lod/adaptive_lod0.webp) |
-| `neural_evolutionary` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_evolutionary_lod.mp4) · 81.0 KB | [poster](web/media/lod/neural_evolutionary_lod0.webp) |
-| `neural_lod_mimic` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_lod_mimic_lod.mp4) · 53.7 KB | [poster](web/media/lod/neural_lod_mimic_lod0.webp) |
-| `neural_lod_mimic_normal` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_lod_mimic_normal_lod.mp4) · 53.4 KB | [poster](web/media/lod/neural_lod_mimic_normal_lod0.webp) |
-| `neural_lod_mimic_lipschitz` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_lod_mimic_lipschitz_lod.mp4) · 48.8 KB | [poster](web/media/lod/neural_lod_mimic_lipschitz_lod0.webp) |
+| `none` | 1 | static LOD 0 | static 1 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/none_lod.mp4) · 22.9 KB · [poster](web/media/lod/none_lod0.webp) | [MP4](web/media/animations/none_lod_glass.mp4) · 30.3 KB · [poster](web/media/algorithms/none_glass.webp) |
+| `uniform16` | 1 | static LOD 0 | static 1 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/uniform16_lod.mp4) · 22.9 KB · [poster](web/media/lod/uniform16_lod0.webp) | [MP4](web/media/animations/uniform16_lod_glass.mp4) · 30.4 KB · [poster](web/media/algorithms/uniform16_glass.webp) |
+| `deflate16` | 1 | static LOD 0 | static 1 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/deflate16_lod.mp4) · 22.9 KB · [poster](web/media/lod/deflate16_lod0.webp) | [MP4](web/media/animations/deflate16_lod_glass.mp4) · 30.4 KB · [poster](web/media/algorithms/deflate16_glass.webp) |
+| `narrowband` | 1 | static LOD 0 | static 1 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/narrowband_lod.mp4) · 23.0 KB · [poster](web/media/lod/narrowband_lod0.webp) | [MP4](web/media/animations/narrowband_lod_glass.mp4) · 30.3 KB · [poster](web/media/algorithms/narrowband_glass.webp) |
+| `wavelet` | 5 | 4 × 1.00 s LOD blends | 8.00 s ping-pong | 480×360 @ 24 fps | 192 | [MP4](web/media/animations/wavelet_lod.mp4) · 161.7 KB · [poster](web/media/lod/wavelet_lod0.webp) | [MP4](web/media/animations/wavelet_lod_glass.mp4) · 928.0 KB · [poster](web/media/lod/wavelet_lod0_glass.webp) |
+| `recursive` | 5 | 4 × 1.00 s LOD blends | 8.00 s ping-pong | 480×360 @ 24 fps | 192 | [MP4](web/media/animations/recursive_lod.mp4) · 105.7 KB · [poster](web/media/lod/recursive_lod0.webp) | [MP4](web/media/animations/recursive_lod_glass.mp4) · 537.6 KB · [poster](web/media/lod/recursive_lod0_glass.webp) |
+| `self_optimizing` | 5 | 4 × 1.00 s LOD blends | 8.00 s ping-pong | 480×360 @ 24 fps | 192 | [MP4](web/media/animations/self_optimizing_lod.mp4) · 116.9 KB · [poster](web/media/lod/self_optimizing_lod0.webp) | [MP4](web/media/animations/self_optimizing_lod_glass.mp4) · 581.1 KB · [poster](web/media/lod/self_optimizing_lod0_glass.webp) |
+| `symbol` | 5 | 4 × 1.00 s LOD blends | 8.00 s ping-pong | 480×360 @ 24 fps | 192 | [MP4](web/media/animations/symbol_lod.mp4) · 70.2 KB · [poster](web/media/lod/symbol_lod0.webp) | [MP4](web/media/animations/symbol_lod_glass.mp4) · 297.3 KB · [poster](web/media/lod/symbol_lod0_glass.webp) |
+| `analytical` | 1 | static LOD 0 | static 1 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/analytical_lod.mp4) · 22.8 KB · [poster](web/media/lod/analytical_lod0.webp) | [MP4](web/media/animations/analytical_lod_glass.mp4) · 30.5 KB · [poster](web/media/algorithms/analytical_glass.webp) |
+| `hybrid` | 5 | 4 × 1.00 s LOD blends | 8.00 s ping-pong | 480×360 @ 24 fps | 192 | [MP4](web/media/animations/hybrid_lod.mp4) · 101.7 KB · [poster](web/media/lod/hybrid_lod0.webp) | [MP4](web/media/animations/hybrid_lod_glass.mp4) · 583.7 KB · [poster](web/media/lod/hybrid_lod0_glass.webp) |
+| `predictive` | 2 | 1 × 1.00 s LOD blends | 2.00 s ping-pong | 480×360 @ 24 fps | 48 | [MP4](web/media/animations/predictive_lod.mp4) · 27.7 KB · [poster](web/media/lod/predictive_lod0.webp) | [MP4](web/media/animations/predictive_lod_glass.mp4) · 88.1 KB · [poster](web/media/lod/predictive_lod0_glass.webp) |
+| `block_transform` | 3 | 2 × 1.00 s LOD blends | 4.00 s ping-pong | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/block_transform_lod.mp4) · 35.5 KB · [poster](web/media/lod/block_transform_lod0.webp) | [MP4](web/media/animations/block_transform_lod_glass.mp4) · 185.5 KB · [poster](web/media/lod/block_transform_lod0_glass.webp) |
+| `gpu_texture` | 1 | static LOD 0 | static 1 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/gpu_texture_lod.mp4) · 23.0 KB · [poster](web/media/lod/gpu_texture_lod0.webp) | [MP4](web/media/animations/gpu_texture_lod_glass.mp4) · 30.9 KB · [poster](web/media/algorithms/gpu_texture_glass.webp) |
+| `lifting_wavelet` | 3 | 2 × 1.00 s LOD blends | 4.00 s ping-pong | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/lifting_wavelet_lod.mp4) · 40.9 KB · [poster](web/media/lod/lifting_wavelet_lod0.webp) | [MP4](web/media/animations/lifting_wavelet_lod_glass.mp4) · 214.9 KB · [poster](web/media/lod/lifting_wavelet_lod0_glass.webp) |
+| `tensor_train` | 2 | 1 × 1.00 s LOD blends | 2.00 s ping-pong | 480×360 @ 24 fps | 48 | [MP4](web/media/animations/tensor_train_lod.mp4) · 37.0 KB · [poster](web/media/lod/tensor_train_lod0.webp) | [MP4](web/media/animations/tensor_train_lod_glass.mp4) · 141.5 KB · [poster](web/media/lod/tensor_train_lod0_glass.webp) |
+| `adaptive` | 5 | 4 × 1.00 s LOD blends | 8.00 s ping-pong | 480×360 @ 24 fps | 192 | [MP4](web/media/animations/adaptive_lod.mp4) · 96.8 KB · [poster](web/media/lod/adaptive_lod0.webp) | [MP4](web/media/animations/adaptive_lod_glass.mp4) · 417.4 KB · [poster](web/media/lod/adaptive_lod0_glass.webp) |
+| `neural_evolutionary` | 6 | 5 × 1.00 s LOD blends | 10.00 s ping-pong | 480×360 @ 24 fps | 240 | [MP4](web/media/animations/neural_evolutionary_lod.mp4) · 135.5 KB · [poster](web/media/lod/neural_evolutionary_lod0.webp) | [MP4](web/media/animations/neural_evolutionary_lod_glass.mp4) · 785.1 KB · [poster](web/media/lod/neural_evolutionary_lod0_glass.webp) |
+| `neural_lod_mimic` | 6 | 5 × 1.00 s LOD blends | 10.00 s ping-pong | 480×360 @ 24 fps | 240 | [MP4](web/media/animations/neural_lod_mimic_lod.mp4) · 80.8 KB · [poster](web/media/lod/neural_lod_mimic_lod0.webp) | [MP4](web/media/animations/neural_lod_mimic_lod_glass.mp4) · 445.1 KB · [poster](web/media/lod/neural_lod_mimic_lod0_glass.webp) |
+| `neural_lod_mimic_normal` | 6 | 5 × 1.00 s LOD blends | 10.00 s ping-pong | 480×360 @ 24 fps | 240 | [MP4](web/media/animations/neural_lod_mimic_normal_lod.mp4) · 80.8 KB · [poster](web/media/lod/neural_lod_mimic_normal_lod0.webp) | [MP4](web/media/animations/neural_lod_mimic_normal_lod_glass.mp4) · 445.6 KB · [poster](web/media/lod/neural_lod_mimic_normal_lod0_glass.webp) |
+| `neural_lod_mimic_lipschitz` | 6 | 5 × 1.00 s LOD blends | 10.00 s ping-pong | 480×360 @ 24 fps | 240 | [MP4](web/media/animations/neural_lod_mimic_lipschitz_lod.mp4) · 72.8 KB · [poster](web/media/lod/neural_lod_mimic_lipschitz_lod0.webp) | [MP4](web/media/animations/neural_lod_mimic_lipschitz_lod_glass.mp4) · 389.6 KB · [poster](web/media/lod/neural_lod_mimic_lipschitz_lod0_glass.webp) |
 
-Total: 20 MP4 animations, 894.8 KB; rendered by `scripts/render_lod_animations.py` and measured in `lod_animation_metrics.json`.
+Total: 40 MP4 animations (20 Basic + 20 Glass 8+8), 7524.6 KB; rendered by `scripts/render_lod_animations.py` and measured in `lod_animation_metrics.json`.
 
-![LOD interpolation storyboard](report/figures/lod_animation_storyboard.png)
+![LOD interpolation storyboard (Basic material)](report/figures/lod_animation_storyboard.png)
+
+![LOD interpolation storyboard (Glass 8+8 material)](report/figures/lod_animation_storyboard_glass.png)
 
 
 ## Every algorithm: results and all LOD screenshots
@@ -70,7 +72,7 @@ Total: 20 MP4 animations, 894.8 KB; rendered by `scripts/render_lod_animations.p
 
 Core payload **8193.1 KB** (1.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.23 s** · **1 exported LOD**.
 
-**LOD animation:** [MP4](web/media/animations/none_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.9 KB · single LOD · static 1 s clip
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/none_lod.mp4) · 22.9 KB · [Glass 8+8 MP4](web/media/animations/none_lod_glass.mp4) · 30.3 KB · 1 LOD · 24 frames · 480×360 @ 24 fps · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -84,7 +86,7 @@ Core payload **8193.1 KB** (1.00× vs grid) · surface RMS **0.000300** · surfa
 
 Core payload **4097.1 KB** (2.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.13 s** · **1 exported LOD**.
 
-**LOD animation:** [MP4](web/media/animations/uniform16_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.9 KB · single LOD · static 1 s clip
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/uniform16_lod.mp4) · 22.9 KB · [Glass 8+8 MP4](web/media/animations/uniform16_lod_glass.mp4) · 30.4 KB · 1 LOD · 24 frames · 480×360 @ 24 fps · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -98,7 +100,7 @@ Core payload **4097.1 KB** (2.00× vs grid) · surface RMS **0.000300** · surfa
 
 Core payload **3182.5 KB** (2.57× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.31 s** · **1 exported LOD**.
 
-**LOD animation:** [MP4](web/media/animations/deflate16_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.9 KB · single LOD · static 1 s clip
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/deflate16_lod.mp4) · 22.9 KB · [Glass 8+8 MP4](web/media/animations/deflate16_lod_glass.mp4) · 30.4 KB · 1 LOD · 24 frames · 480×360 @ 24 fps · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -112,7 +114,7 @@ Core payload **3182.5 KB** (2.57× vs grid) · surface RMS **0.000300** · surfa
 
 Core payload **2337.1 KB** (3.51× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.17 s** · **1 exported LOD**.
 
-**LOD animation:** [MP4](web/media/animations/narrowband_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 23.0 KB · single LOD · static 1 s clip
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/narrowband_lod.mp4) · 23.0 KB · [Glass 8+8 MP4](web/media/animations/narrowband_lod_glass.mp4) · 30.3 KB · 1 LOD · 24 frames · 480×360 @ 24 fps · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -126,7 +128,7 @@ Core payload **2337.1 KB** (3.51× vs grid) · surface RMS **0.000300** · surfa
 
 Core payload **1911.1 KB** (4.29× vs grid) · surface RMS **0.001057** · surface max **0.006452** · normal mean **5.35°** · IoU **0.9907** · compression time **1.33 s** · **5 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/wavelet_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 94.3 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/wavelet_lod.mp4) · 161.7 KB · [Glass 8+8 MP4](web/media/animations/wavelet_lod_glass.mp4) · 928.0 KB · 5 LODs · 192 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 8.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -144,7 +146,7 @@ Core payload **1911.1 KB** (4.29× vs grid) · surface RMS **0.001057** · surfa
 
 Core payload **3573.2 KB** (2.29× vs grid) · surface RMS **0.001164** · surface max **0.006015** · normal mean **10.75°** · IoU **0.9887** · compression time **5.67 s** · **5 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/recursive_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 66.1 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/recursive_lod.mp4) · 105.7 KB · [Glass 8+8 MP4](web/media/animations/recursive_lod_glass.mp4) · 537.6 KB · 5 LODs · 192 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 8.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -162,7 +164,7 @@ Core payload **3573.2 KB** (2.29× vs grid) · surface RMS **0.001164** · surfa
 
 Core payload **4070.8 KB** (2.01× vs grid) · surface RMS **0.000922** · surface max **0.006015** · normal mean **8.69°** · IoU **0.9930** · compression time **12.73 s** · **5 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/self_optimizing_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 71.5 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/self_optimizing_lod.mp4) · 116.9 KB · [Glass 8+8 MP4](web/media/animations/self_optimizing_lod_glass.mp4) · 581.1 KB · 5 LODs · 192 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 8.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -180,7 +182,7 @@ Core payload **4070.8 KB** (2.01× vs grid) · surface RMS **0.000922** · surfa
 
 Core payload **650.9 KB** (12.58× vs grid) · surface RMS **0.001540** · surface max **0.008353** · normal mean **9.87°** · IoU **0.9870** · compression time **4.59 s** · **5 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/symbol_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 49.6 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/symbol_lod.mp4) · 70.2 KB · [Glass 8+8 MP4](web/media/animations/symbol_lod_glass.mp4) · 297.3 KB · 5 LODs · 192 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 8.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -198,7 +200,7 @@ Core payload **650.9 KB** (12.58× vs grid) · surface RMS **0.001540** · surfa
 
 Core payload **2.5 KB** (3294.82× vs grid) · surface RMS **0.028705** · surface max **0.123166** · normal mean **42.60°** · IoU **0.6900** · compression time **1.12 s** · **1 exported LOD**.
 
-**LOD animation:** [MP4](web/media/animations/analytical_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.8 KB · single LOD · static 1 s clip
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/analytical_lod.mp4) · 22.8 KB · [Glass 8+8 MP4](web/media/animations/analytical_lod_glass.mp4) · 30.5 KB · 1 LOD · 24 frames · 480×360 @ 24 fps · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -212,7 +214,7 @@ Core payload **2.5 KB** (3294.82× vs grid) · surface RMS **0.028705** · surfa
 
 Core payload **6753.2 KB** (1.21× vs grid) · surface RMS **0.001511** · surface max **0.013071** · normal mean **9.13°** · IoU **0.9898** · compression time **1.61 s** · **5 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/hybrid_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 62.7 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/hybrid_lod.mp4) · 101.7 KB · [Glass 8+8 MP4](web/media/animations/hybrid_lod_glass.mp4) · 583.7 KB · 5 LODs · 192 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 8.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -230,7 +232,7 @@ Core payload **6753.2 KB** (1.21× vs grid) · surface RMS **0.001511** · surfa
 
 Core payload **3256.6 KB** (2.52× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **0.9999** · compression time **2.76 s** · **2 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/predictive_lod.mp4) · 2 LODs · 1.00 s · 24 frames · 480×360 @ 24 fps · 23.4 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/predictive_lod.mp4) · 27.7 KB · [Glass 8+8 MP4](web/media/animations/predictive_lod_glass.mp4) · 88.1 KB · 2 LODs · 48 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 2.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -245,7 +247,7 @@ Core payload **3256.6 KB** (2.52× vs grid) · surface RMS **0.000300** · surfa
 
 Core payload **505.4 KB** (16.21× vs grid) · surface RMS **0.000526** · surface max **0.005066** · normal mean **6.08°** · IoU **0.9964** · compression time **3.78 s** · **3 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/block_transform_lod.mp4) · 3 LODs · 2.00 s · 48 frames · 480×360 @ 24 fps · 30.4 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/block_transform_lod.mp4) · 35.5 KB · [Glass 8+8 MP4](web/media/animations/block_transform_lod_glass.mp4) · 185.5 KB · 3 LODs · 96 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 4.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -261,7 +263,7 @@ Core payload **505.4 KB** (16.21× vs grid) · surface RMS **0.000526** · surfa
 
 Core payload **1025.1 KB** (7.99× vs grid) · surface RMS **0.000740** · surface max **0.004749** · normal mean **9.27°** · IoU **0.9942** · compression time **1.61 s** · **1 exported LOD**.
 
-**LOD animation:** [MP4](web/media/animations/gpu_texture_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 23.0 KB · single LOD · static 1 s clip
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/gpu_texture_lod.mp4) · 23.0 KB · [Glass 8+8 MP4](web/media/animations/gpu_texture_lod_glass.mp4) · 30.9 KB · 1 LOD · 24 frames · 480×360 @ 24 fps · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -275,7 +277,7 @@ Core payload **1025.1 KB** (7.99× vs grid) · surface RMS **0.000740** · surfa
 
 Core payload **584.2 KB** (14.02× vs grid) · surface RMS **0.000670** · surface max **0.005465** · normal mean **6.78°** · IoU **0.9955** · compression time **6.95 s** · **3 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/lifting_wavelet_lod.mp4) · 3 LODs · 2.00 s · 48 frames · 480×360 @ 24 fps · 33.1 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/lifting_wavelet_lod.mp4) · 40.9 KB · [Glass 8+8 MP4](web/media/animations/lifting_wavelet_lod_glass.mp4) · 214.9 KB · 3 LODs · 96 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 4.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -291,7 +293,7 @@ Core payload **584.2 KB** (14.02× vs grid) · surface RMS **0.000670** · surfa
 
 Core payload **579.7 KB** (14.13× vs grid) · surface RMS **0.000430** · surface max **0.005133** · normal mean **5.44°** · IoU **0.9984** · compression time **1.85 s** · **2 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/tensor_train_lod.mp4) · 2 LODs · 1.00 s · 24 frames · 480×360 @ 24 fps · 27.6 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/tensor_train_lod.mp4) · 37.0 KB · [Glass 8+8 MP4](web/media/animations/tensor_train_lod_glass.mp4) · 141.5 KB · 2 LODs · 48 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 2.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -306,7 +308,7 @@ Core payload **579.7 KB** (14.13× vs grid) · surface RMS **0.000430** · surfa
 
 Core payload **1239.0 KB** (6.61× vs grid) · surface RMS **0.001116** · surface max **0.005866** · normal mean **7.56°** · IoU **0.9898** · compression time **20.37 s** · **5 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/adaptive_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 61.5 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/adaptive_lod.mp4) · 96.8 KB · [Glass 8+8 MP4](web/media/animations/adaptive_lod_glass.mp4) · 417.4 KB · 5 LODs · 192 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 8.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -324,7 +326,7 @@ Core payload **1239.0 KB** (6.61× vs grid) · surface RMS **0.001116** · surfa
 
 Core payload **471.6 KB** (17.37× vs grid) · surface RMS **0.001121** · surface max **0.009030** · normal mean **9.45°** · IoU **0.9910** · compression time **15.87 s** · **6 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/neural_evolutionary_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 81.0 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/neural_evolutionary_lod.mp4) · 135.5 KB · [Glass 8+8 MP4](web/media/animations/neural_evolutionary_lod_glass.mp4) · 785.1 KB · 6 LODs · 240 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 10.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -343,7 +345,7 @@ Core payload **471.6 KB** (17.37× vs grid) · surface RMS **0.001121** · surfa
 
 Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001700** · surface max **0.007521** · normal mean **11.40°** · IoU **0.9983** · compression time **10.16 s** · **6 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/neural_lod_mimic_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 53.7 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/neural_lod_mimic_lod.mp4) · 80.8 KB · [Glass 8+8 MP4](web/media/animations/neural_lod_mimic_lod_glass.mp4) · 445.1 KB · 6 LODs · 240 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 10.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -362,7 +364,7 @@ Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001700** · surfa
 
 Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001477** · surface max **0.006808** · normal mean **9.63°** · IoU **1.0000** · compression time **37.80 s** · **6 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/neural_lod_mimic_normal_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 53.4 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/neural_lod_mimic_normal_lod.mp4) · 80.8 KB · [Glass 8+8 MP4](web/media/animations/neural_lod_mimic_normal_lod_glass.mp4) · 445.6 KB · 6 LODs · 240 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 10.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -381,7 +383,7 @@ Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001477** · surfa
 
 Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.004779** · surface max **0.017240** · normal mean **12.70°** · IoU **0.9884** · compression time **107.72 s** · **6 exported LODs**.
 
-**LOD animation:** [MP4](web/media/animations/neural_lod_mimic_lipschitz_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 48.8 KB · linear field interpolation (1.00 s per transition)
+**LOD animations (default per material):** [Basic material MP4](web/media/animations/neural_lod_mimic_lipschitz_lod.mp4) · 72.8 KB · [Glass 8+8 MP4](web/media/animations/neural_lod_mimic_lipschitz_lod_glass.mp4) · 389.6 KB · 6 LODs · 240 frames · 480×360 @ 24 fps · ping-pong loop (1.00 s per transition · 10.00 s clip)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -401,7 +403,7 @@ Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.004779** · surfa
 - **20 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline
 - **70 exported LOD levels** included above
 - **80 result images** (20 basic renders + 20 glass 8+8 renders + 20 signed difference maps + 20 auto-LOD maps) + **210 per-LOD variant images** (70 basic renders + 70 difference maps + 70 glass 8+8 renders) = **290 individual gallery images** also embedded in the consolidated report appendix
-- **20 continuous LOD interpolation MP4 animations** (894.8 KB total) under `web/media/animations/`; 14 multi-LOD clips with 1 s field-blend transitions + 6 static single-LOD clips
+- **40 continuous LOD interpolation MP4 animations** (20 Basic material + 20 Glass 8+8; 7524.6 KB total) under `web/media/animations/`; multi-LOD clips are seamless ping-pong loops (L0→Ln→L0, 1 s field-blend transitions), single-LOD clips are static 1 s loops
 
 ## Cost model notes
 

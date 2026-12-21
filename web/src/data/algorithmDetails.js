@@ -103,9 +103,14 @@ export function buildExtraFacts(a) {
   }
   if (a.animation) {
     const anim = a.animation
+    const basic = anim.materials?.basic ?? { videoKB: anim.videoKB }
+    const glass = anim.materials?.glass
+    const clip = Number(anim.durationSec).toFixed(1)
+    const glassPart = glass ? ` · Glass ${Number(glass.videoKB).toFixed(1)} KB` : ''
     add('LOD animation', anim.singleLod
-      ? `static 1 s MP4 · ${anim.videoKB} KB · 480×360 @ ${anim.fps} fps`
-      : `${anim.lods} LODs · ${anim.transitionSegments} × ${Number(anim.transitionSec).toFixed(2)} s linear field blends · ${Number(anim.durationSec).toFixed(1)} s MP4 · ${anim.videoKB} KB`)
+      ? `static 1 s MP4 · Basic ${Number(basic.videoKB ?? 0).toFixed(1)} KB${glassPart} · 480×360 @ ${anim.fps} fps`
+      : `${anim.lods} LODs · ${anim.transitionSegments} × ${Number(anim.transitionSec).toFixed(2)} s linear field blends · ping-pong ${clip} s MP4 · Basic ${Number(basic.videoKB ?? 0).toFixed(1)} KB${glassPart}`)
+    add('Video default', 'Basic / Glass 8+8 per material · click a LOD to pause frame · click Play loop to resume')
   }
   if (!facts.length && a.storedFieldBytes !== a.runtimeFieldBytes) {
     add('Stored field', `${kb(a.storedFieldBytes)} KB`)

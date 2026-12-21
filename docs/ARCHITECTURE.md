@@ -461,9 +461,16 @@ Per leaf, each frame:
   reflections therefore see the interpolated field, not an image cross-fade. Single-LOD assets hold
   LOD 0. The editor adds a linear-interpolation timeline with Play/Pause/Reset/Ln and LOD-time
   scrub controls; `sdfc render --lod-time T` renders one interpolated frame and
-  `sdfc animate --out file.mp4` pipes the RAW RGBA frames to ffmpeg (H.264/yuv420p/faststart).
-  `scripts/render_lod_animations.py` exports all twenty codec MP4s, writes
-  `assets/algorithms/lod_animation_metrics.json`, and generates the storyboard figure.
+  `sdfc animate --out file.mp4 [--pingpong]` pipes RAW RGBA frames to ffmpeg
+  (H.264/yuv420p/faststart). With `--pingpong` on a multi-LOD asset it renders the forward frames
+  once (including both endpoints) and pipes forward + reversed frames (2F frames) for a seamless
+  L0→Ln→L0 loop in which geometry, shading and glass reflections/refractions reverse in sync.
+  `scripts/render_lod_animations.py` exports all twenty codecs in both **Basic material** (neutral,
+  effort 1) and **Glass 8+8** (material glass, 8 reflection + 8 refraction steps, effort 2) =
+  40 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
+  generates Basic and Glass storyboard figures. The web viewer defaults to the LOD animation tab:
+  the looping video is the default view for each material, and clickable LOD ticks pause at each
+  LOD frame with a Play loop button to resume.
 
 ### Runtime evaluator optimizations
 
@@ -590,7 +597,7 @@ flips). Runtime selftest validates manual LOD, per-region overrides, hysteresis,
 transitions + ray-march stability, continuous LOD interpolation exactness and endpoint clamping,
 evaluation LOD independence and file roundtrip. The automated suite adds cross-codec query-blend
 checks (hybrid/recursive/self-optimizing/symbol/adaptive/neural/wavelet/block-transform), rendered
-midpoint checks and MP4 export checks for multi-LOD and single-LOD assets.
+midpoint checks and ping-pong MP4 export checks for multi-LOD and single-LOD assets.
 
 ## Limitations / honest notes
 

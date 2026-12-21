@@ -415,7 +415,7 @@ export const PIPELINE_STAGES = [
   {
     step: '08',
     title: 'Interactive editor + MP4 export',
-    text: 'GLFW + Vulkan + ImGui viewer with live recompression, per-region inspection, split/wipe A/B comparison, L0→Ln playback, MP4 export via sdfc animate and the Photosphere & Material Lab.',
+    text: 'GLFW + Vulkan + ImGui viewer with live recompression, per-region inspection, split/wipe A/B comparison, L0→Ln→L0 playback, Basic/Glass MP4 export via sdfc animate and the Photosphere & Material Lab.',
   },
 ]
 
@@ -502,9 +502,10 @@ export const COMMANDS = [
     lines: [
       '# linear field interpolation: t in [0,1) L0->L1, [1,2) L1->L2, ... (1 s per transition)',
       './build/sdfc render --asset rabbit.sdfc --out rabbit_lod_f1p5.png --lod-time 1.5',
+      '# ping-pong MP4 loop (Basic material); add --material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2 for Glass 8+8:',
       './build/sdfc animate --asset rabbit.sdfc --out rabbit_lod.mp4 \\',
-      '    --width 480 --height 360 --fps 24 --material neutral --sky photosphere --eval-effort 1',
-      'python3 scripts/render_lod_animations.py   # all 20 codecs -> docs/web/media/animations/',
+      '    --width 480 --height 360 --fps 24 --material neutral --sky photosphere --eval-effort 1 --pingpong',
+      'python3 scripts/render_lod_animations.py   # all 20 codecs x Basic + Glass 8+8 -> docs/web/media/animations/',
     ],
   },
   {
@@ -556,8 +557,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · consolidated technical, design & benchmark report · 179 pages',
-    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 20 codecs in basic, difference-map and glass views (290 individual gallery images, compact PDF), plus continuous L0→Ln linear field-interpolation MP4 animations for all twenty codecs (1 s per transition), the Neural LOD Mimic, normal-aware Neural LOD Mimic and Lipschitz-constrained Neural LOD Mimic sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
+    kind: 'PDF · consolidated technical, design & benchmark report · 180 pages',
+    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 20 codecs in basic, difference-map and glass views (290 individual gallery images, compact PDF), plus continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty codecs in both Basic material and Glass 8+8 (40 clips, 1 s per transition), the Neural LOD Mimic, normal-aware Neural LOD Mimic and Lipschitz-constrained Neural LOD Mimic sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
 

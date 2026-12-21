@@ -75,7 +75,7 @@ function scrollToViewer() {
 }
 
 function select(name, { scroll = true } = {}) {
-  selectViewerAlgorithm(name, { mode: 'render' })
+  selectViewerAlgorithm(name, { mode: 'anim' })
   if (scroll) scrollToViewer()
 }
 

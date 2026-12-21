@@ -33,20 +33,52 @@ const selected = computed(() => {
   return { ...data, ...meta, name: activeAlgId.value }
 })
 const perLod = computed(() => byName.value[activeAlgId.value]?.perLod ?? [])
+const materialKey = computed(() => viewerState.material === 'glass' ? 'glass' : 'basic')
+const materialLabel = computed(() => viewerState.material === 'glass' ? 'Glass 8+8' : 'Basic material')
 const activeAnimation = computed(() => activeAlg.value?.animation ?? props.benchmark.lodAnimation?.algorithms?.[activeAlgId.value] ?? null)
+const activeMaterialAnimation = computed(() => {
+  const mats = activeAnimation.value?.materials
+  if (mats && mats[materialKey.value]) return mats[materialKey.value]
+  // Backward-compatible fallback for older single-material metrics.
+  if (materialKey.value === 'glass') return null
+  return activeAnimation.value
+})
 const transitionSec = computed(() => Number(activeAnimation.value?.transitionSec) > 0 ? Number(activeAnimation.value.transitionSec) : 1)
-const animationDuration = computed(() =>
-  Number(activeAnimation.value?.durationSec) > 0
-    ? Number(activeAnimation.value.durationSec)
-    : (perLod.value.length > 1 ? (perLod.value.length - 1) * transitionSec.value : 1)
-)
+const timelineDuration = computed(() => {
+  const lods = perLod.value.length
+  if (lods <= 1) return 0
+  if (Number(activeAnimation.value?.timelineDurationSec) > 0) return Number(activeAnimation.value.timelineDurationSec)
+  return (lods - 1) * transitionSec.value
+})
+const animationDuration = computed(() => {
+  const mat = activeMaterialAnimation.value
+  if (mat && Number(mat.durationSec) > 0) return Number(mat.durationSec)
+  if (Number(activeAnimation.value?.durationSec) > 0) return Number(activeAnimation.value.durationSec)
+  const lods = perLod.value.length
+  return lods > 1 ? timelineDuration.value * (activeAnimation.value?.pingPong === false ? 1 : 2) : 1
+})
 const animTime = ref(0)
+const animPaused = ref(false)
 const animVideoEl = ref(null)
 const lodAnimState = computed(() => {
   const lods = perLod.value.length
-  if (lods <= 1) return { single: true, t: 0, lodA: 0, lodB: 0, alpha: 0, text: 'LOD 0 · single LOD (static)' }
-  const base = (lods - 1) * transitionSec.value
-  const t = Math.max(0, Math.min(animTime.value, base))
+  if (lods <= 1) {
+    return { single: true, t: 0, lodA: 0, lodB: 0, alpha: 0, dir: 'static', text: 'LOD 0 · single LOD (static)' }
+  }
+  const base = Math.max(0.001, timelineDuration.value)
+  const pingPong = activeAnimation.value?.pingPong !== false
+  const vt = Math.max(0, animTime.value)
+  let t
+  let dir = 'forward'
+  if (pingPong) {
+    const period = Math.max(0.001, animationDuration.value || (2 * base))
+    const phase = vt % period
+    if (phase <= base) { t = phase; dir = 'forward' }
+    else { t = Math.max(0, base - Math.min(phase - base, base)); dir = 'reverse' }
+  } else {
+    t = vt % base
+  }
+  t = Math.max(0, Math.min(t, base))
   const pos = t / transitionSec.value
   let lodA = Math.min(Math.floor(pos + 1e-9), lods - 1)
   let lodB = Math.min(lodA + 1, lods - 1)
@@ -55,7 +87,7 @@ const lodAnimState = computed(() => {
   const text = lodA >= lods - 1
     ? `LOD ${lodA} · finest`
     : (alpha <= 0.005 ? `LOD ${lodA}` : `L${lodA} → L${lodB} · α ${alpha.toFixed(2)}`)
-  return { single: false, t, lodA, lodB, alpha, text }
+  return { single: false, t, lodA, lodB, alpha, dir, text }
 })
 const animatedLod = computed(() => lodAnimState.value.lodA)
 const displayLod = computed(() =>
@@ -69,35 +101,82 @@ const singleLod = computed(() => perLod.value.length <= 1)
 const hybridLevel = computed(() =>
   activeAlgId.value === 'hybrid' && viewerState.mode !== 'anim' ? activeMeta.value.levels?.[displayLod.value] : null
 )
-const animationSrc = computed(() => activeAnimation.value?.video || `media/animations/${activeAlgId.value}_lod.mp4`)
-const animationPoster = computed(() => activeAnimation.value?.poster || variantPath(activeAlgId.value, 0, 'render', 'basic'))
-const animationWidth = computed(() => Number(activeAnimation.value?.width) || 480)
-const animationHeight = computed(() => Number(activeAnimation.value?.height) || 360)
-const animationFps = computed(() => Number(activeAnimation.value?.fps) || 24)
-const animationOverlay = computed(() => `t = ${lodAnimState.value.t.toFixed(2)} s · ${lodAnimState.value.text}`)
+const animationSrc = computed(() => {
+  const mat = activeMaterialAnimation.value
+  if (mat?.video) return mat.video
+  const suffix = materialKey.value === 'glass' ? '_lod_glass' : '_lod'
+  return `media/animations/${activeAlgId.value}${suffix}.mp4`
+})
+const animationPoster = computed(() => {
+  const mat = activeMaterialAnimation.value
+  if (mat?.poster) return mat.poster
+  if (materialKey.value === 'glass') {
+    return singleLod.value
+      ? `media/algorithms/${activeAlgId.value}_glass.webp`
+      : `media/lod/${activeAlgId.value}_lod0_glass.webp`
+  }
+  return variantPath(activeAlgId.value, 0, 'render', 'basic')
+})
+const animationWidth = computed(() => Number(activeMaterialAnimation.value?.width ?? activeAnimation.value?.width) || 480)
+const animationHeight = computed(() => Number(activeMaterialAnimation.value?.height ?? activeAnimation.value?.height) || 360)
+const animationFps = computed(() => Number(activeMaterialAnimation.value?.fps ?? activeAnimation.value?.fps) || 24)
+const animationFrames = computed(() => Number(activeMaterialAnimation.value?.frames ?? activeAnimation.value?.frames) || 0)
+const animationVideoKB = computed(() => Number(activeMaterialAnimation.value?.videoKB ?? activeAnimation.value?.videoKB) || 0)
+const animationOverlay = computed(() => {
+  const st = lodAnimState.value
+  const arrow = st.single ? '' : (st.dir === 'reverse' ? ' ◀ reverse' : ' ▶ forward')
+  return `t = ${st.t.toFixed(2)} s${arrow} · ${st.text}${animPaused.value ? ' · paused' : ''}`
+})
 const animProgress = computed(() => {
   const lods = perLod.value.length
   if (lods <= 1) return 0
-  const base = Math.max(0.001, (lods - 1) * transitionSec.value)
+  const base = Math.max(0.001, timelineDuration.value)
   return Math.max(0, Math.min(1, lodAnimState.value.t / base))
 })
 
 function onAnimTime(event) {
   animTime.value = Number(event?.target?.currentTime) || 0
+  animPaused.value = Boolean(event?.target?.paused)
 }
+function onAnimPlay() { animPaused.value = false }
+function onAnimPause() { animPaused.value = true }
 
 function seekAnimation(index) {
-  const targetTime = Math.max(0, Math.min(index * transitionSec.value, Math.max(0, animationDuration.value - 0.001)))
+  const lods = perLod.value.length
+  const clampedIndex = Math.max(0, Math.min(index, Math.max(0, lods - 1)))
+  const targetTime = Math.max(0, Math.min(clampedIndex * transitionSec.value, Math.max(0, timelineDuration.value)))
   const video = animVideoEl.value
-  if (video && Number.isFinite(video.duration) && video.duration > 0) {
-    video.currentTime = Math.max(0, Math.min(targetTime, video.duration - 0.001))
+  if (video) {
+    video.pause()
+    const maxT = Number.isFinite(video.duration) && video.duration > 0 ? video.duration - 0.001 : targetTime
+    try { video.currentTime = Math.max(0, Math.min(targetTime, maxT)) } catch { /* non-fatal */ }
   }
   animTime.value = targetTime
+  animPaused.value = true
+  setViewerLod(clampedIndex)
+}
+
+async function toggleAnimPlayback() {
+  const video = animVideoEl.value
+  if (!video) return
+  if (video.paused) {
+    try { await video.play(); animPaused.value = false } catch { /* autoplay policy */ }
+  } else {
+    video.pause()
+    animPaused.value = true
+  }
 }
 
 watch(
-  () => [activeAlgId.value, viewerState.mode],
-  () => { animTime.value = 0 }
+  () => [activeAlgId.value, viewerState.mode, viewerState.material],
+  () => {
+    animTime.value = 0
+    animPaused.value = false
+    if (viewerState.mode === 'anim') {
+      // Re-created <video> autoplays; keep the UI state in sync when it does.
+      animPaused.value = false
+    }
+  }
 )
 
 const viewModes = [
@@ -219,7 +298,7 @@ const selectedImageMetric = computed(() => {
 
 const viewerImageTag = computed(() => {
   if (viewerState.mode === 'lab') return `Material Lab · ${labItem.value.label}`
-  if (viewerState.mode === 'anim') return `${activeAlgId.value} · LOD animation · MP4`
+  if (viewerState.mode === 'anim') return `${activeAlgId.value} · LOD animation · ${materialLabel.value}`
   if (viewerState.mode === 'lodmap') return `${activeAlgId.value} · auto-LOD map`
   if (viewerState.mode === 'diff') return `${activeAlgId.value} · LOD ${displayLod.value} · diff`
   if (viewerState.material === 'glass') return `${activeAlgId.value} · LOD ${displayLod.value} · glass 8+8`
@@ -231,8 +310,8 @@ const lodBadge = computed(() => {
   if (viewerState.mode === 'lodmap') return 'Auto-LOD · 1.0 px'
   if (viewerState.mode === 'anim') {
     return singleLod.value
-      ? 'LOD 0 · static single-LOD clip'
-      : `Field blend · ${transitionSec.value.toFixed(2)} s / LOD transition · ${animationDuration.value.toFixed(1)} s clip`
+      ? `LOD 0 · static single-LOD clip · ${materialLabel.value}`
+      : `${materialLabel.value} · ping-pong loop · ${transitionSec.value.toFixed(2)} s / LOD transition`
   }
   return singleLod.value
     ? `LOD 0 / 0 · single LOD`
@@ -243,9 +322,12 @@ const viewCaption = computed(() => {
   if (viewerState.mode === 'lab') return labItem.value.note
   if (viewerState.mode === 'anim') {
     if (singleLod.value) {
-      return `Static MP4 LOD animation for a single-LOD representation (LOD 0 only, ${animationWidth.value}×${animationHeight.value} @ ${animationFps.value} fps): there is no adjacent LOD field to blend, so the clip holds LOD 0.`
+      return `Static MP4 LOD animation for a single-LOD representation in ${materialLabel.value} (LOD 0 only, ${animationWidth.value}×${animationHeight.value} @ ${animationFps.value} fps): there is no adjacent LOD field to blend, so the clip holds LOD 0.`
     }
-    return `Continuous SDF interpolation rendered on the GPU: time t in seconds linearly blends the SDF values of adjacent LODs (LOD 0→1 during the first second, LOD 1→2 during the second, …, LOD ${perLod.value.length - 2}→${perLod.value.length - 1}). Ray marching, normals and shading evaluate the blended field itself — not a cross-fade of two images.`
+    const loop = activeAnimation.value?.pingPong !== false
+      ? 'Each clip is a seamless ping-pong loop: LOD 0→LOD N-1, then reversed LOD N-1→LOD 0, repeating.'
+      : 'The clip loops through the continuous LOD interpolation timeline.'
+    return `Continuous SDF interpolation rendered on the GPU in ${materialLabel.value}: time t in seconds linearly blends the SDF values of adjacent LODs (LOD 0→1 during the first second, LOD 1→2 during the second, …, LOD ${perLod.value.length - 2}→${perLod.value.length - 1}). Ray marching, normals and shading evaluate the blended field itself — not a cross-fade of two images. ${loop}`
   }
   if (viewerState.mode === 'diff') {
     return `Reference-grid vs compressed difference map (debug mode 11) at LOD ${displayLod.value}: bright pixels show where the compressed field deviates from the embedded $128^3$ reference grid.`
@@ -265,9 +347,9 @@ const lodNote = computed(() => {
   }
   if (viewerState.mode === 'anim') {
     if (singleLod.value) {
-      return 'This representation exports a single LOD (LOD 0); the exported MP4 is a static 1 s clip and no field interpolation is possible.'
+      return 'This representation exports a single LOD (LOD 0); the exported MP4 is a static 1 s clip in both Basic and Glass materials, and no field interpolation is possible.'
     }
-    return `Continuous interpolation traverses all ${perLod.value.length} LODs in ${animationDuration.value.toFixed(1)} s (${transitionSec.value.toFixed(2)} s per adjacent LOD transition) and is also available in the editor and via \`sdfc render --lod-time T\` / \`sdfc animate --out file.mp4\`.`
+    return `The video is the default view for each material (Basic material or Glass 8+8) and plays in a ping-pong loop: ${timelineDuration.value.toFixed(1)} s forward L0→L${perLod.value.length - 1}, then reverse back to L0 (${animationDuration.value.toFixed(1)} s full clip, ${transitionSec.value.toFixed(2)} s per transition). Click any LOD below to pause at that LOD; press Play loop to resume, or switch to Render for the 640×480 static per-LOD frame.`
   }
   if (singleLod.value) {
     return 'This representation exports a single LOD (LOD 0); its finest field is evaluated at all distances.'
@@ -288,7 +370,7 @@ const features = [
     tag: 'Geometric LOD + interpolation',
     title: 'Per region, and continuously over time',
     text:
-      'lod_select.comp projects each leaf’s error to screen space — err × H / (2·d·tan(fov/2)) — and picks the lowest satisfying LOD, with min/max clamps, hysteresis, distance fallback, per-node overrides along ancestor paths and temporal transitions. The continuous LOD mode linearly interpolates adjacent SDF fields: one second per transition from L0 to Ln, in the editor and headless animation export.',
+      'lod_select.comp projects each leaf’s error to screen space — err × H / (2·d·tan(fov/2)) — and picks the lowest satisfying LOD, with min/max clamps, hysteresis, distance fallback, per-node overrides along ancestor paths and temporal transitions. The continuous LOD mode linearly interpolates adjacent SDF fields: one second per transition from L0 to Ln, exported as ping-pong MP4 loop videos in both Basic and Glass 8+8 materials.',
     tone: 'cyan',
   },
   {
@@ -316,10 +398,11 @@ const features = [
         <h2 id="lod-title" class="section-title">One viewer for <em>every algorithm and LOD</em></h2>
         <p class="section-lede">
           The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the twenty
-          codecs across every exported LOD and every view mode: basic or glass material renders,
-          continuous L0→Ln field-interpolation MP4 animations, reference-grid difference maps and
-          auto-LOD maps. Every metric, fact and caveat from the algorithm inspector now lives in
-          this single viewer panel.
+          codecs across every exported LOD and every view mode: Basic material and Glass 8+8
+          continuous L0→Ln→L0 ping-pong MP4 loops (the default per-material view, with clickable
+          LOD frames), static per-LOD renders, reference-grid difference maps and auto-LOD maps.
+          Every metric, fact and caveat from the algorithm inspector now lives in this single
+          viewer panel.
         </p>
       </div>
 
@@ -359,7 +442,7 @@ const features = [
                   {{ v.label }}
                 </button>
               </div>
-              <div v-if="viewerState.mode === 'render'" class="material-switch" role="group" aria-label="Render material">
+              <div v-if="viewerState.mode === 'render' || viewerState.mode === 'anim'" class="material-switch" role="group" aria-label="Viewer material">
                 <button
                   v-for="m in materialModes"
                   :key="m.id"
@@ -391,7 +474,7 @@ const features = [
 
             <div v-if="viewerState.mode === 'anim'" class="lod-image-wrap lod-video-wrap">
               <video
-                :key="`anim-${activeAlgId}`"
+                :key="`anim-${activeAlgId}-${materialKey}`"
                 ref="animVideoEl"
                 class="lod-image lod-video"
                 :src="asset(animationSrc)"
@@ -404,10 +487,12 @@ const features = [
                 playsinline
                 autoplay
                 preload="metadata"
-                :aria-label="`${selected.label} continuous LOD interpolation MP4 animation`"
+                :aria-label="`${selected.label} continuous LOD interpolation MP4 animation in ${materialLabel}`"
                 @timeupdate="onAnimTime"
                 @loadedmetadata="onAnimTime"
                 @seeked="onAnimTime"
+                @play="onAnimPlay"
+                @pause="onAnimPause"
               ></video>
               <span class="mono image-tag">{{ viewerImageTag }}</span>
               <span class="mono image-cost anim-overlay">{{ animationOverlay }}</span>
@@ -432,13 +517,24 @@ const features = [
             <template v-if="viewerState.mode === 'anim'">
               <div class="lod-anim-info">
                 <div class="anim-meta">
+                  <button
+                    type="button"
+                    class="anim-play-btn mono"
+                    :aria-pressed="animPaused ? 'false' : 'true'"
+                    @click="toggleAnimPlayback"
+                  >{{ animPaused ? '▶ Play loop' : '⏸ Pause loop' }}</button>
+                  <span class="mono chip">{{ materialLabel }}</span>
                   <span class="mono chip">MP4 · H.264 · {{ animationWidth }}×{{ animationHeight }} · {{ animationFps }} fps</span>
                   <span class="mono chip">{{ transitionSec.toFixed(2) }} s / LOD transition</span>
                   <span class="mono chip">{{ animationDuration.toFixed(2) }} s clip</span>
-                  <span v-if="activeAnimation" class="mono chip">{{ activeAnimation.frames }} frames · {{ activeAnimation.videoKB }} KB</span>
-                  <span class="mono chip">{{ singleLod ? 'single LOD · static' : 'linear field interpolation' }}</span>
+                  <span v-if="animationFrames" class="mono chip">{{ animationFrames }} frames · {{ animationVideoKB }} KB</span>
+                  <span class="mono chip">{{ singleLod ? 'single LOD · static' : (activeAnimation?.pingPong !== false ? 'ping-pong L0 → Ln → L0' : 'linear field interpolation') }}</span>
                 </div>
                 <div class="anim-timeline" aria-label="LOD animation timeline">
+                  <div class="anim-timeline-head mono">
+                    <span>Choose a LOD to pause at that LOD (forward frame)</span>
+                    <span>{{ lodAnimState.single ? 'static' : lodAnimState.dir === 'reverse' ? 'reverse ◀' : 'forward ▶' }}</span>
+                  </div>
                   <div class="anim-track"><span class="anim-progress" :style="{ width: `${animProgress * 100}%` }"></span></div>
                   <div class="anim-ticks mono">
                     <button
@@ -446,6 +542,7 @@ const features = [
                       :key="`anim-l${i}`"
                       type="button"
                       :class="{ active: lodAnimState.lodA === i }"
+                      :title="`Pause the loop at LOD ${i}`"
                       @click="seekAnimation(i)"
                     >L{{ i }}</button>
                   </div>
@@ -460,12 +557,12 @@ const features = [
                     <strong>{{ lodAnimState.single ? 'LOD 0' : `L${lodAnimState.lodA} → L${lodAnimState.lodB} · α ${lodAnimState.alpha.toFixed(2)}` }}</strong>
                   </div>
                   <div class="mini-metric">
-                    <span class="mono mm-label">LOD transitions</span>
-                    <strong>{{ Math.max(0, perLod.length - 1) }} × {{ transitionSec.toFixed(2) }} s</strong>
+                    <span class="mono mm-label">Playback</span>
+                    <strong>{{ animPaused ? 'Paused' : (lodAnimState.single ? 'Static' : (lodAnimState.dir === 'reverse' ? 'Reverse ◀' : 'Forward ▶')) }}</strong>
                   </div>
                   <div class="mini-metric">
                     <span class="mono mm-label">Video</span>
-                    <strong>{{ activeAnimation ? `${activeAnimation.videoKB} KB` : 'MP4' }}</strong>
+                    <strong>{{ animationVideoKB ? `${animationVideoKB} KB` : 'MP4' }}</strong>
                   </div>
                 </div>
               </div>
@@ -668,7 +765,7 @@ const features = [
               </div>
               <div class="metric">
                 <span class="mono m-label">LOD animation</span>
-                <strong>{{ activeAnimation ? activeAnimation.durationSec.toFixed(1) : Math.max(1, perLod.length - 1) }} <small>s MP4</small></strong>
+                <strong>{{ animationDuration.toFixed(1) }} <small>s {{ materialKey === 'glass' ? 'Glass' : 'Basic' }} MP4</small></strong>
               </div>
               <div class="metric">
                 <span class="mono m-label">On-disk file</span>
@@ -708,8 +805,10 @@ const features = [
           photosphere sky and effort 2. Compression time is the measured per-asset build time from
           <span class="mono">sdfc compare</span> and is shared by all images of that algorithm.
           <strong>LOD animation</strong> clips are exported by <span class="mono">sdfc animate</span>
-          (480×360, 24 fps, H.264 MP4) with continuous field-level linear interpolation, one second per
-          adjacent LOD transition; video sizes and render times are recorded in
+          (480×360, 24 fps, H.264 MP4) for both Basic material and Glass 8+8: continuous field-level
+          linear interpolation with one second per adjacent LOD transition, exported as a seamless
+          ping-pong loop (L0→Ln→L0) with the video as the default per-material view and clickable LOD
+          frames; video sizes and render times are recorded in
           <span class="mono">lod_animation_metrics.json</span>.
         </p>
       </div>
@@ -744,14 +843,28 @@ const features = [
         <figure class="side-figure side-figure--storyboard panel" v-reveal="200">
           <img
             :src="asset('media/figures/lod_animation_storyboard.webp')"
-            alt="Storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary and Lipschitz neural LOD mimic codecs"
-            width="2342"
+            alt="Basic material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary and Lipschitz neural LOD mimic codecs"
+            width="2378"
             height="1196"
             loading="lazy"
             decoding="async"
           />
           <figcaption class="mono">
-            Continuous L0→Ln linear field interpolation sampled from the exported MP4s · 1 s per transition
+            Basic material · continuous L0→Ln→L0 linear field interpolation sampled from the exported ping-pong MP4s · 1 s per transition
+          </figcaption>
+        </figure>
+
+        <figure class="side-figure side-figure--storyboard panel" v-reveal="240">
+          <img
+            :src="asset('media/figures/lod_animation_storyboard_glass.webp')"
+            alt="Glass 8+8 material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary and Lipschitz neural LOD mimic codecs"
+            width="2378"
+            height="1196"
+            loading="lazy"
+            decoding="async"
+          />
+          <figcaption class="mono">
+            Glass 8+8 material · continuous L0→Ln→L0 linear field interpolation sampled from the exported ping-pong MP4s · 1 s per transition
           </figcaption>
         </figure>
       </div>
@@ -759,15 +872,17 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>20 assets · 70 exported LOD levels · 20 LOD animation MP4s · 290 gallery images.</strong>
+          <strong>20 assets · 70 exported LOD levels · 40 LOD animation MP4s · 290 gallery images.</strong>
           Every representation is rendered at every exported LOD in basic neutral, difference-map and
           glass 8+8 modes, alongside automatic LOD maps for all twenty codecs and continuous
-          L0→Ln field-interpolation MP4 videos: six single-LOD codecs show a static LOD 0 clip,
-          while the other fourteen expose 2–6 independently validated levels with one second per
-          linear LOD transition (for hybrid, surface RMS drops from <span class="mono">0.0287</span>
-          at LOD 0 to <span class="mono">0.0015</span> at LOD 4 across 60,631 residuals, with safe
-          LOD 3↔4 transition blending). The older standalone algorithm inspector has been merged
-          into this viewer panel.
+          L0→Ln→L0 ping-pong MP4 loops for both <strong>Basic material</strong> and
+          <strong>Glass 8+8</strong> (20 basic + 20 glass clips). The video is the default view for
+          each material; six single-LOD codecs show a static LOD 0 clip, while the other fourteen
+          expose 2–6 independently validated levels with one second per linear LOD transition and
+          clickable LOD frames that pause the loop at each LOD. (For hybrid, surface RMS drops from
+          <span class="mono">0.0287</span> at LOD 0 to <span class="mono">0.0015</span> at LOD 4
+          across 60,631 residuals, with safe LOD 3↔4 transition blending.) The older standalone
+          algorithm inspector has been merged into this viewer panel.
         </p>
       </div>
 
@@ -964,10 +1079,13 @@ const features = [
 }
 
 .anim-overlay {
-  max-width: calc(100% - 24px);
+  top: 12px;
+  bottom: auto;
+  max-width: calc(100% - 230px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .lod-anim-info {
@@ -989,6 +1107,30 @@ const features = [
   background: rgba(5, 9, 18, 0.55);
   color: var(--muted);
   font-size: 10px;
+}
+
+.anim-play-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(69, 240, 208, 0.38);
+  background: rgba(69, 240, 208, 0.1);
+  color: var(--cyan);
+  font-size: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.anim-play-btn:hover {
+  background: rgba(69, 240, 208, 0.18);
+  border-color: var(--cyan);
+}
+
+.anim-timeline-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--faint);
 }
 
 .anim-timeline {
@@ -1404,7 +1546,7 @@ const features = [
 }
 
 .side-figure--storyboard img {
-  aspect-ratio: 2342 / 1196;
+  aspect-ratio: 2378 / 1196;
   object-fit: contain;
   padding: 0;
   background: #08101d;

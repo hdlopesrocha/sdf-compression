@@ -770,6 +770,7 @@ int cmdAnimate(const Args& a) {
     if (lodSeconds <= 0.0f) { LOGE("animate: --lod-seconds must be > 0"); return 1; }
     float holdSec = std::max(0.0f, a.getf("hold", 0.0f));
     int crf = std::clamp(a.geti("crf", 22), 0, 51);
+    bool pingPong = a.has("pingpong") && !a.has("no-pingpong");
 
     CompressedAsset asset;
     std::string err, info;
@@ -787,7 +788,9 @@ int cmdAnimate(const Args& a) {
     int lods = rt.availableLodCount();
     float baseDuration = lods > 1 ? (float)(lods - 1) * lodSeconds : 1.0f;
     float totalDuration = baseDuration + holdSec;
-    int totalFrames = std::max(1, (int)std::llround(totalDuration * (float)fps));
+    bool pingPongActive = pingPong && lods > 1;
+    int forwardFrameCount = std::max(1, (int)std::llround(totalDuration * (float)fps));
+    int totalFrames = pingPongActive ? (2 * forwardFrameCount) : forwardFrameCount;
     CameraState cam = parseCamera(a);
     rc.useLodInterpolation = true;
 
@@ -803,18 +806,44 @@ int cmdAnimate(const Args& a) {
     double wallStart = nowSeconds();
     bool writeOk = true;
     int lastReport = -1;
-    for (int i = 0; i < totalFrames && writeOk; ++i) {
-        float rawT = (float)i / (float)fps;
-        float t = (lods > 1) ? std::min(rawT, baseDuration) : 0.0f;
+    auto renderFrameAt = [&](float t) {
         RuntimeConfig frameRc = rc;
         frameRc.useLodInterpolation = true;
         frameRc.lodTime = t;
         rt.renderFrame(W, H, cam, frameRc, 1.0f / (float)fps, 1);
-        const auto& px = rt.pixels();
-        if ((int)px.size() != W * H * 4 || std::fwrite(px.data(), 1, px.size(), pipe) != px.size()) writeOk = false;
-        int pct = (int)(100.0f * (float)(i + 1) / (float)totalFrames);
-        int step = (int)(pct / 10);
-        if (step != lastReport) { lastReport = step; LOGI("animate %s: %d/%d frames (%.1f s / %.2f s)", asset.meta.algorithmName.c_str(), i + 1, totalFrames, t, baseDuration); }
+    };
+    auto writePixels = [&](const std::vector<uint8_t>& px) -> bool {
+        return (int)px.size() == W * H * 4 && std::fwrite(px.data(), 1, px.size(), pipe) == px.size();
+    };
+    if (pingPongActive) {
+        // Ping-pong clip: forward L0 -> Ln (F+1 frames including both endpoints), then
+        // reverse Ln -> L0 (F-1 frames, skipping duplicate endpoints) = 2F frames. The
+        // forward images are rendered once and replayed in reverse so the shape and its
+        // material both loop seamlessly back to LOD 0.
+        std::vector<std::vector<uint8_t>> frames;
+        frames.reserve((size_t)forwardFrameCount + 1);
+        for (int i = 0; i <= forwardFrameCount; ++i) {
+            float rawT = (float)i / (float)fps;
+            float t = std::min(rawT, baseDuration);
+            renderFrameAt(t);
+            frames.emplace_back(rt.pixels().begin(), rt.pixels().end());
+            int pct = (int)(100.0f * (float)(i + 1) / (float)(forwardFrameCount + 1));
+            int step = (int)(pct / 10);
+            if (step != lastReport) { lastReport = step; LOGI("animate %s: render %d/%d (%.1f s / %.2f s, ping-pong)", asset.meta.algorithmName.c_str(), i + 1, forwardFrameCount + 1, t, baseDuration); }
+        }
+        for (int i = 0; i <= forwardFrameCount && writeOk; ++i) writeOk = writePixels(frames[(size_t)i]);
+        for (int i = forwardFrameCount - 1; i >= 1 && writeOk; --i) writeOk = writePixels(frames[(size_t)i]);
+    } else {
+        for (int i = 0; i < totalFrames && writeOk; ++i) {
+            float rawT = (float)i / (float)fps;
+            float t = (lods > 1) ? std::min(rawT, baseDuration) : 0.0f;
+            renderFrameAt(t);
+            const auto& px = rt.pixels();
+            writeOk = writePixels(px);
+            int pct = (int)(100.0f * (float)(i + 1) / (float)totalFrames);
+            int step = (int)(pct / 10);
+            if (step != lastReport) { lastReport = step; LOGI("animate %s: %d/%d frames (%.1f s / %.2f s)", asset.meta.algorithmName.c_str(), i + 1, totalFrames, t, baseDuration); }
+        }
     }
     int pcloseStatus = pclose(pipe);
     double wall = nowSeconds() - wallStart;
@@ -824,9 +853,11 @@ int cmdAnimate(const Args& a) {
     if (pcloseStatus != 0) { LOGE("animate: ffmpeg failed (status %d)", pcloseStatus); return 1; }
     std::error_code fec;
     auto outBytes = std::filesystem::file_size(outPath, fec);
-    printf("Animate %s -> %s | lods=%d duration=%.3fs transition=%.2fs/lod fps=%d frames=%d %dx%d crf=%d | interpolation=linear-field-blend | wall=%.2fs size=%.1f KB\n",
-           assetPath.c_str(), outPath.c_str(), lods, baseDuration + holdSec, lodSeconds, fps, totalFrames, W, H, crf,
-           wall, fec ? 0.0 : (double)outBytes / 1024.0);
+    double clipDuration = (double)totalFrames / (double)fps;
+    printf("Animate %s -> %s | lods=%d duration=%.3fs transition=%.2fs/lod fps=%d frames=%d forwardFrames=%d timeline=%.3fs %dx%d crf=%d pingpong=%d | interpolation=linear-field-blend | wall=%.2fs size=%.1f KB\n",
+           assetPath.c_str(), outPath.c_str(), lods, clipDuration, lodSeconds, fps, totalFrames,
+           pingPongActive ? (forwardFrameCount + 1) : totalFrames, lods > 1 ? baseDuration : 0.0f, W, H, crf,
+           pingPongActive ? 1 : 0, wall, fec ? 0.0 : (double)outBytes / 1024.0);
     return 0;
 }
 
@@ -2421,8 +2452,9 @@ void printUsage() {
     printf("              [--no-material-detail] [--no-transmission] [--no-reflection]\n");
     printf("              [--reference-asset none.sdfc] [--profile-batches N --profile-frames F]\n");
     printf("  sdfc animate --asset rabbit.sdfc --out lod.mp4 [--width W] [--height H] [--fps F]\n");
-    printf("               [--lod-seconds S] [--hold S] [--crf Q] [--material ...] [--sky ...] [--eval-effort 0..3]\n");
-    printf("               Renders the continuous LOD interpolation L0->L1->...->LN (1 s per transition by default) to MP4 via ffmpeg.\n");
+    printf("               [--lod-seconds S] [--hold S] [--crf Q] [--pingpong] [--material ...] [--sky ...] [--eval-effort 0..3]\n");
+    printf("               Renders the continuous LOD interpolation L0->L1->...->LN (1 s per transition by default) to MP4 via ffmpeg;\n");
+    printf("               --pingpong appends the reverse Ln->L0 loop for multi-LOD assets.\n");
     printf("  sdfc info <asset.sdfc>\n");
     printf("  sdfc validate <asset.sdfc> [--topology] [--mesh file.obj]\n");
     printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L] [--lod-time SECONDS]\n");

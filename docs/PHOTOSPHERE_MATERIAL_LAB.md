@@ -296,3 +296,14 @@ image grids or lists. The full table and montage are in
   quality 0–2 controls octave count.
 * Shared-machine GPU timings vary under external load; performance tables report measured values
   for the stated configuration and are not absolute guarantees.
+
+
+## Glass 8+8 LOD animations
+
+The Glass 8+8 material settings (material glass, photosphere sky, 8 reflection steps, 8 refraction steps,
+effort 2) are also used to export the 20 glass continuous-LOD ping-pong MP4 loops
+(`docs/web/media/animations/<name>_lod_glass.mp4`, 480×360, 24 fps, H.264) alongside the 20 Basic-material
+loops. In the unified web viewer's default **LOD animation** tab the material switch (Basic material /
+Glass · 8+8 bounces) selects the corresponding looping video for the chosen algorithm; clicking an L0…Ln
+tick pauses at that LOD frame and the Play loop button resumes the seamless L0→Ln→L0 loop. See
+`docs/LOD_ANIMATION.md`.

@@ -71,8 +71,19 @@ def main() -> None:
     n_result_images = 4 * n_alg
     n_lod_images = 3 * total_lods_all
     n_gallery = n_result_images + n_lod_images
-    n_videos = sum(1 for n in ORDER if n in anim_by_name)
-    total_video_kb = sum(float(anim_by_name[n].get("videoKB", 0.0)) for n in ORDER if n in anim_by_name)
+    def anim_materials(entry):
+        mats = entry.get("materials") if isinstance(entry.get("materials"), dict) else None
+        if mats:
+            return mats
+        return {"basic": entry}
+    n_videos = sum(len(anim_materials(anim_by_name[n])) for n in ORDER if n in anim_by_name)
+    n_basic_videos = sum(1 for n in ORDER if n in anim_by_name and "basic" in anim_materials(anim_by_name[n]))
+    n_glass_videos = sum(1 for n in ORDER if n in anim_by_name and "glass" in anim_materials(anim_by_name[n]))
+    total_video_kb = sum(
+        float(mat.get("videoKB", 0.0))
+        for n in ORDER if n in anim_by_name
+        for mat in anim_materials(anim_by_name[n]).values()
+    )
     lines = [
         "# SDF Compression — Complete Results: All Algorithms and All LODs",
         "",
@@ -80,10 +91,10 @@ def main() -> None:
         f"table for all {n_alg} algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD "
         f"map, and **all {total_lods_all} exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. "
         "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame. "
-        f"It also links all {n_videos} continuous linear LOD interpolation MP4 animations (L0→L1→…→Ln, one second per transition).",
+        f"It also links all {n_videos} continuous linear LOD interpolation MP4 animations ({n_basic_videos} Basic material + {n_glass_videos} Glass 8+8; seamless ping-pong loop L0→L1→…→Ln→L0, one second per transition).",
         "",
         f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (includes all specialist reports and the full {n_gallery}-image gallery)",
-        f"- **Continuous LOD interpolation animations:** {n_videos} MP4 videos (linear field blend L0→L1→…→Ln, 1 s per transition; {total_video_kb/1024:.1f} MB total) under [`web/media/animations/`](web/media/animations/) with the storyboard [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png)",
+        f"- **Continuous LOD interpolation animations:** {n_videos} ping-pong MP4 videos ({n_basic_videos} Basic material + {n_glass_videos} Glass 8+8; field blend L0→L1→…→Ln→L0, 1 s per transition; {total_video_kb/1024:.1f} MB total) under [`web/media/animations/`](web/media/animations/) with storyboards [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png) and [`report/figures/lod_animation_storyboard_glass.png`](report/figures/lod_animation_storyboard_glass.png)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
         "",
@@ -111,38 +122,48 @@ def main() -> None:
             f"{_flops(int(finest.get('flops',0)))} | {ok} |")
     lines += [
         "",
-        "## Continuous LOD interpolation animations (MP4)",
+        "## Continuous LOD interpolation animations (MP4, Basic + Glass 8+8)",
         "",
-        "Every algorithm is exported as an H.264 MP4 by `sdfc animate`: time in seconds blends adjacent LOD SDFs linearly — `L0 -> L1` in the first second, `L1 -> L2` in the second, ..., `Ln-1 -> Ln` — with one second per transition. The interpolated field itself is ray-marched (normals and shading evaluate the blended SDF, not a cross-fade of images); single-LOD codecs export a static 1 s LOD 0 clip.",
+        "Every algorithm is exported as H.264 MP4 loops in two materials by `sdfc animate`: **Basic material** (opaque neutral, primary rays, effort 1) and **Glass 8+8** (dielectric glass, 8 reflection + 8 refraction steps, photosphere sky, effort 2). Time in seconds blends adjacent LOD SDFs linearly — `L0 -> L1` in the first second, `L1 -> L2` in the second, ..., `Ln-1 -> Ln` — with one second per transition; multi-LOD clips are seamless ping-pong loops (`L0 -> Ln -> L0`) and single-LOD codecs export a static 1 s LOD 0 clip. The interpolated field itself is ray-marched (normals and shading evaluate the blended SDF, not a cross-fade of images). In the web viewer the video is the default view for each material, and clicking a LOD pauses at that LOD frame.",
         "",
     ]
     if anim_by_name:
         lines += [
-            "| Algorithm | LODs | Timeline | Clip | Resolution / fps | Frames | Video | Storyboard |",
+            "| Algorithm | LODs | Timeline | Clip | Resolution / fps | Frames | Basic material MP4 | Glass 8+8 MP4 |",
             "|---|---:|---|---:|---|---:|---|---|",
         ]
         for name in ORDER:
             a = anim_by_name.get(name)
             if not a:
                 continue
-            vid = a.get("video", f"media/animations/{name}_lod.mp4")
-            rel_vid = "web/" + vid if vid.startswith("media/") else vid
+            mats = anim_materials(a)
+            basic = mats.get("basic", a)
+            glass = mats.get("glass")
             timeline = "static LOD 0" if a.get("singleLod") else f"{(int(a.get('lods', 1)) - 1)} × {float(a.get('transitionSec', 1.0)):.2f} s LOD blends"
+            clip = "static 1 s" if a.get("singleLod") else f"{float(a.get('durationSec', 0)):.2f} s ping-pong"
+
+            def mp4_cell(mat):
+                if not mat:
+                    return "—"
+                vid = mat.get("video", f"media/animations/{name}_lod.mp4")
+                rel_vid = "web/" + vid if vid.startswith("media/") else vid
+                poster = mat.get("poster", f"media/lod/{name}_lod0.webp")
+                return f"[MP4]({rel_vid}) · {float(mat.get('videoKB', 0)):.1f} KB · [poster](web/{poster})"
+
             lines.append(
-                f"| `{name}` | {a.get('lods', 1)} | {timeline} | {float(a.get('durationSec', 0)):.2f} s | "
+                f"| `{name}` | {a.get('lods', 1)} | {timeline} | {clip} | "
                 f"{a.get('width', 480)}×{a.get('height', 360)} @ {a.get('fps', 24)} fps | {a.get('frames', 0)} | "
-                f"[MP4]({rel_vid}) · {float(a.get('videoKB', 0)):.1f} KB | [poster](web/{a.get('poster', f'media/lod/{name}_lod0.webp')}) |"
+                f"{mp4_cell(basic)} | {mp4_cell(glass)} |"
             )
         lines += [
             "",
-            f"Total: {n_videos} MP4 animations, {total_video_kb:.1f} KB; rendered by `scripts/render_lod_animations.py` and measured in `lod_animation_metrics.json`.",
+            f"Total: {n_videos} MP4 animations ({n_basic_videos} Basic + {n_glass_videos} Glass 8+8), {total_video_kb:.1f} KB; rendered by `scripts/render_lod_animations.py` and measured in `lod_animation_metrics.json`.",
             "",
         ]
-        if (FIG / "lod_animation_storyboard.png").exists():
-            lines += [
-                "![LOD interpolation storyboard](report/figures/lod_animation_storyboard.png)",
-                "",
-            ]
+        for sb in ("lod_animation_storyboard.png", "lod_animation_storyboard_glass.png"):
+            if (FIG / sb).exists():
+                alt = "LOD interpolation storyboard (Basic material)" if "glass" not in sb else "LOD interpolation storyboard (Glass 8+8 material)"
+                lines += [f"![{alt}](report/figures/{sb})", ""]
     lines += ["", "## Every algorithm: results and all LOD screenshots", ""]
     for name in ORDER:
         a = by_name.get(name)
@@ -167,18 +188,23 @@ def main() -> None:
         ]
         aa = anim_by_name.get(name)
         if aa:
-            vid = aa.get("video", f"media/animations/{name}_lod.mp4")
-            rel_vid = "web/" + vid if vid.startswith("media/") else vid
+            mats = anim_materials(aa)
+            parts = []
+            for mk, label in (("basic", "Basic material"), ("glass", "Glass 8+8")):
+                mat = mats.get(mk)
+                if not mat:
+                    continue
+                vid = mat.get("video", f"media/animations/{name}_lod{'_glass' if mk == 'glass' else ''}.mp4")
+                rel_vid = "web/" + vid if vid.startswith("media/") else vid
+                parts.append(f"[{label} MP4]({rel_vid}) · {float(mat.get('videoKB', 0)):.1f} KB")
             suffix = (
                 "single LOD · static 1 s clip"
                 if aa.get("singleLod")
-                else f"linear field interpolation ({float(aa.get('transitionSec', 1.0)):.2f} s per transition)"
+                else f"ping-pong loop ({float(aa.get('transitionSec', 1.0)):.2f} s per transition · {float(aa.get('durationSec', 0)):.2f} s clip)"
             )
             lines += [
-                f"**LOD animation:** [MP4]({rel_vid}) · {int(aa.get('lods', 1))} LOD{'s' if int(aa.get('lods', 1)) != 1 else ''} · "
-                f"{float(aa.get('durationSec', 0)):.2f} s · {aa.get('frames', 0)} frames · "
-                f"{aa.get('width', 480)}×{aa.get('height', 360)} @ {aa.get('fps', 24)} fps · "
-                f"{float(aa.get('videoKB', 0)):.1f} KB · {suffix}",
+                f"**LOD animations (default per material):** " + " · ".join(parts) + f" · {int(aa.get('lods', 1))} LOD{'s' if int(aa.get('lods', 1)) != 1 else ''} · "
+                f"{aa.get('frames', 0)} frames · {aa.get('width', 480)}×{aa.get('height', 360)} @ {aa.get('fps', 24)} fps · {suffix}",
                 "",
             ]
         lines += [
@@ -231,7 +257,7 @@ def main() -> None:
         f"- **{n_alg} algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
         f"- **{total_lods} exported LOD levels** included above",
         f"- **{n_result_images} result images** ({n_alg} basic renders + {n_alg} glass 8+8 renders + {n_alg} signed difference maps + {n_alg} auto-LOD maps) + **{n_lod_images} per-LOD variant images** ({total_lods} basic renders + {total_lods} difference maps + {total_lods} glass 8+8 renders) = **{n_gallery} individual gallery images** also embedded in the consolidated report appendix",
-        f"- **{n_videos} continuous LOD interpolation MP4 animations** ({total_video_kb:.1f} KB total) under `web/media/animations/`; {sum(1 for n in ORDER if n in anim_by_name and not anim_by_name[n].get('singleLod'))} multi-LOD clips with 1 s field-blend transitions + {sum(1 for n in ORDER if n in anim_by_name and anim_by_name[n].get('singleLod'))} static single-LOD clips",
+        f"- **{n_videos} continuous LOD interpolation MP4 animations** ({n_basic_videos} Basic material + {n_glass_videos} Glass 8+8; {total_video_kb:.1f} KB total) under `web/media/animations/`; multi-LOD clips are seamless ping-pong loops (L0→Ln→L0, 1 s field-blend transitions), single-LOD clips are static 1 s loops",
         "",
         "## Cost model notes",
         "",

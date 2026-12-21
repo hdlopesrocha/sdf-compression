@@ -86,6 +86,7 @@ def main() -> None:
         "glass_performance.png": ("glass_performance.webp", 1500, 84),
         "glass_renders.png": ("glass_renders.webp", 1500, 84),
         "lod_animation_storyboard.png": ("lod_animation_storyboard.webp", 1800, 85),
+        "lod_animation_storyboard_glass.png": ("lod_animation_storyboard_glass.webp", 1800, 85),
     }
     for src_name, (dst_name, max_width, quality) in figure_specs.items():
         save_webp(FIGURES / src_name, OUT / "figures" / dst_name, max_width=max_width, quality=quality)
