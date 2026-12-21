@@ -31,7 +31,7 @@ from .model import (
     poly_eval_np, poly_grad_np, NODE_FLAG_LEAF, NODE_FLAG_HAS_RESIDUAL,
     FOLD_LIPSCHITZ_ELLIPSOID, residual_window_np,
 )
-from .neural import NumpyMLP, featurize
+from .neural import NumpyMLP, featurize, fit_coupled_interp_heads
 from .mesh import load_obj, TriangleBVH, generate_dataset, save_dataset, load_dataset
 from .evolution import (
     Individual, ReferenceEvaluator, lod_depth_vector, _finalize_lods_and_bounds,
@@ -96,6 +96,18 @@ class LodMimicConfig(EHSCConfig):
     lipschitz_residual_window: bool = False
     lipschitz_residual_scale: float = 1.0
     lipschitz_linear_blend: bool = False
+    # Interpolation-aware Lipschitz mode (new neural codec): besides per-LOD endpoint
+    # fitting, jointly minimize adjacent-LOD linear blend errors across the continuous
+    # LOD interpolation timeline in student training and in multi-pass residual refits.
+    interp_mode: bool = False
+    interp_weight: float = 0.0
+    interp_epochs: int = 0
+    interp_lr: float = 0.01
+    interp_alphas: int = 5
+    interp_refit_weight: float = 0.0
+    interp_endpoint_weight: float = 0.0
+    interp_refit_passes: int = 1
+    interp_eval_alphas: int = 9
     lipschitz_lattice_samples: bool = True
     lipschitz_lattice_radius: float = 0.95
     lipschitz_domain_weight: float = 3.0
@@ -276,6 +288,53 @@ def _eval_student(mlp: NumpyMLP, ds: dict, cfg: LodMimicConfig) -> Dict[str, flo
     }
 
 
+
+def _interp_alpha_grid(n: int, include_endpoints: bool = False) -> List[float]:
+    """Deterministic fractional LOD interpolation samples in [0, 1]."""
+    n = max(1, int(n))
+    if include_endpoints:
+        return [float(x) for x in np.linspace(0.0, 1.0, max(2, n))]
+    return [float(x) for x in (np.arange(n, dtype=np.float64) + 1.0) / float(n + 1)]
+
+
+def _student_interp_metrics(students: LodMimicStudentEnsemble, ds: dict,
+                            cfg: LodMimicConfig, eval_alphas: int = 9) -> Dict[str, Any]:
+    """Adjacent-LOD linear blend error of the per-LOD neural students on a dataset."""
+    pos = np.asarray(ds["pos"], dtype=np.float64)
+    ref = np.asarray(ds["ref"], dtype=np.float64)
+    weight = np.asarray(ds.get("weight", np.ones(len(ref))), dtype=np.float64)
+    prox = np.asarray(ds.get("proximity", np.abs(ref)), dtype=np.float64)
+    vals = students._predict_all(pos)
+    sm = prox <= max(0.03, 0.06 * float(cfg.root_half))
+    if np.count_nonzero(sm) < 8:
+        sm = np.ones(len(ref), dtype=bool)
+    alphas = _interp_alpha_grid(eval_alphas, include_endpoints=True)
+    L = len(students.heads)
+    pairs = []
+    if L > 1:
+        for l in range(L - 1):
+            for a in alphas:
+                pred = (1.0 - a) * vals[l] + a * vals[l + 1]
+                err = pred - ref
+                wsum = max(float(np.sum(weight)), 1e-9)
+                pairs.append({
+                    "lodA": int(l), "lodB": int(l + 1), "alpha": float(a),
+                    "sdf_rms": float(np.sqrt(np.mean(err * err))) if len(err) else 0.0,
+                    "weighted_sdf_rms": float(np.sqrt(np.sum(weight * err * err) / wsum)),
+                    "surface_rms": float(np.sqrt(np.mean(err[sm] ** 2))),
+                    "surface_max": float(np.max(np.abs(err[sm]))),
+                })
+    if not pairs:
+        return {"lods": L, "alphas": alphas, "pairs": [], "mean_sdf_rms": 0.0,
+                "mean_surface_rms": 0.0, "max_surface_max": 0.0}
+    return {
+        "lods": int(L), "alphas": alphas, "pairs": _safe_json_metadata(pairs),
+        "mean_sdf_rms": float(np.mean([p["sdf_rms"] for p in pairs])),
+        "mean_weighted_sdf_rms": float(np.mean([p["weighted_sdf_rms"] for p in pairs])),
+        "mean_surface_rms": float(np.mean([p["surface_rms"] for p in pairs])),
+        "max_surface_max": float(max(p["surface_max"] for p in pairs)),
+    }
+
 def train_lod_students(train_ds: dict, val_ds: dict, bvh: TriangleBVH,
                        cfg: LodMimicConfig) -> Tuple[LodMimicStudentEnsemble, Dict[str, Any]]:
     t0 = time.time()
@@ -287,9 +346,19 @@ def train_lod_students(train_ds: dict, val_ds: dict, bvh: TriangleBVH,
     X = featurize(pos, cfg.root_half)
     Y = (ref / max(cfg.root_half, 1e-6)).reshape(-1, 1)
     lod_depths = lod_depth_vector(int(cfg.lod_heads), int(cfg.max_depth))
+    lipschitz_mode_l = bool(getattr(cfg, "lipschitz_mode", False))
+    interp_mode_l = bool(getattr(cfg, "interp_mode", False))
+    normal_mode = float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0 or lipschitz_mode_l
+    ntargets = None; nvalid = None; nweights = None
+    if normal_mode:
+        ntargets = np.asarray(ds["normal"], dtype=np.float64)
+        ntargets = ntargets / np.maximum(np.linalg.norm(ntargets, axis=1, keepdims=True), 1e-8)
+        nvalid = np.asarray(ds["normal_valid"], dtype=bool)
+        nweights = np.where(nvalid, np.maximum(base_w, 0.25), 0.0)
     heads: List[NumpyMLP] = []
     metrics: List[Dict[str, Any]] = []
     histories: List[List[float]] = []
+    head_weights: List[np.ndarray] = []
     for l, depth in enumerate(lod_depths):
         # Finer LODs emphasize progressively tighter near-surface bands; every head
         # is supervised by the original SDF and preserves the balanced solid mass.
@@ -300,15 +369,10 @@ def train_lod_students(train_ds: dict, val_ds: dict, bvh: TriangleBVH,
             near_boost = 1.0 + (1.2 + 0.5 * l) * np.exp(-(prox / scale) ** 2)
         w = (base_w * near_boost)
         w = w / max(float(np.mean(w)), 1e-9)
-        lipschitz_mode_l = bool(getattr(cfg, "lipschitz_mode", False))
-        normal_mode = float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0 or lipschitz_mode_l
+        head_weights.append(w.reshape(-1, 1).copy())
         mlp = NumpyMLP(16, int(cfg.student_hidden), 4 if normal_mode else 1,
                        seed=int(cfg.seed) + 300 + 17 * l, depth=2)
         if normal_mode:
-            ntargets = np.asarray(ds["normal"], dtype=np.float64)
-            ntargets = ntargets / np.maximum(np.linalg.norm(ntargets, axis=1, keepdims=True), 1e-8)
-            nvalid = np.asarray(ds["normal_valid"], dtype=bool)
-            nweights = np.where(nvalid, np.maximum(base_w, 0.25), 0.0)
             lip_kwargs = {}
             if lipschitz_mode_l:
                 lip_kwargs = dict(points=pos, root_half=float(cfg.root_half),
@@ -335,6 +399,45 @@ def train_lod_students(train_ds: dict, val_ds: dict, bvh: TriangleBVH,
         histories.append([float(x) for x in hist])
         heads.append(mlp)
     ens = LodMimicStudentEnsemble(heads, cfg.root_half, lod_depths, metrics)
+
+    # Adjacent-LOD interpolation-aware coupled fine-tuning: every per-LOD student
+    # keeps its own SDF/normal/Lipschitz objective, and every adjacent pair is also
+    # evaluated at fractional alpha samples against the original SDF.
+    interp_student_metrics: Dict[str, Any] = {}
+    interp_history: List[float] = []
+    interp_alpha_values = _interp_alpha_grid(int(getattr(cfg, "interp_alphas", 5)))
+    if interp_mode_l:
+        interp_before = _student_interp_metrics(ens, val_ds, cfg,
+                                                eval_alphas=max(3, int(getattr(cfg, "interp_eval_alphas", 9))))
+        interp_weight = float(getattr(cfg, "interp_weight", 0.0))
+        interp_epochs = max(0, int(getattr(cfg, "interp_epochs", 0)))
+        if interp_weight > 0.0 and interp_epochs > 0 and len(heads) > 1:
+            interp_history = fit_coupled_interp_heads(
+                heads, X, Y, head_weights, pos, float(cfg.root_half),
+                normal_targets=ntargets, normal_weights=nweights,
+                normal_loss_weight=float(cfg.normal_loss_weight) if normal_mode else 0.0,
+                normal_unit_weight=float(getattr(cfg, "normal_unit_weight", 0.0)),
+                lipschitz_weight=float(getattr(cfg, "lipschitz_loss_weight", 0.0)),
+                lipschitz_eikonal_weight=float(getattr(cfg, "lipschitz_eikonal_weight", 0.0)),
+                lipschitz_cap=float(getattr(cfg, "lipschitz_cap", 1.0)),
+                interp_weight=interp_weight, interp_alphas=interp_alpha_values,
+                epochs=interp_epochs, lr=float(getattr(cfg, "interp_lr", cfg.student_lr)), l2=1e-5)
+            for l, mlp in enumerate(heads):
+                vm = _eval_student(mlp, val_ds, cfg)
+                tm = _eval_student(mlp, train_ds, cfg)
+                metrics[l]["pre_interp_validation"] = metrics[l]["validation"]
+                metrics[l]["validation"] = _safe_json_metadata(vm)
+                metrics[l]["train"] = _safe_json_metadata(tm)
+                metrics[l]["interp_finetune_loss_initial"] = float(interp_history[0]) if interp_history else 0.0
+                metrics[l]["interp_finetune_loss_final"] = float(interp_history[-1]) if interp_history else 0.0
+            ens.metrics = metrics
+        interp_after = _student_interp_metrics(ens, val_ds, cfg,
+                                               eval_alphas=max(3, int(getattr(cfg, "interp_eval_alphas", 9))))
+        interp_student_metrics = {
+            "before": interp_before, "after": interp_after,
+            "surface_rms_improvement": float(interp_before.get("mean_surface_rms", 0.0) - interp_after.get("mean_surface_rms", 0.0)),
+            "sdf_rms_improvement": float(interp_before.get("mean_sdf_rms", 0.0) - interp_after.get("mean_sdf_rms", 0.0)),
+        }
     info = {
         "backend": "numpy-cpu", "device": "cpu", "input_dim": 16,
         "hidden": int(cfg.student_hidden), "layers": 2, "epochs": int(cfg.student_epochs),
@@ -350,11 +453,20 @@ def train_lod_students(train_ds: dict, val_ds: dict, bvh: TriangleBVH,
         "lipschitz_eikonal_weight": float(getattr(cfg, "lipschitz_eikonal_weight", 0.0)),
         "lipschitz_cap": float(getattr(cfg, "lipschitz_cap", 1.0)),
         "normal_unit_weight": float(getattr(cfg, "normal_unit_weight", 0.0)),
-        "loss_objective": ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient penalty; LOD-specific near-surface/solid weighting"
-                           if bool(getattr(cfg, "lipschitz_mode", False))
-                           else ("weighted original-SDF MSE + auxiliary normal-vector MSE; LOD-specific near-surface/solid weighting"
-                                 if float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0
-                                 else "weighted original-SDF MSE; LOD-specific near-surface/solid weighting")),
+        "interp_mode": bool(interp_mode_l),
+        "interp_weight": float(getattr(cfg, "interp_weight", 0.0)),
+        "interp_epochs": int(getattr(cfg, "interp_epochs", 0)),
+        "interp_lr": float(getattr(cfg, "interp_lr", 0.0)),
+        "interp_alphas": interp_alpha_values,
+        "interp_history": [float(x) for x in interp_history],
+        "interp_metrics": _safe_json_metadata(interp_student_metrics) if interp_mode_l else {},
+        "loss_objective": ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient penalty + adjacent-LOD linear interpolation blend MSE; LOD-specific near-surface/solid weighting"
+                           if interp_mode_l else
+                           ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient penalty; LOD-specific near-surface/solid weighting"
+                            if lipschitz_mode_l
+                            else ("weighted original-SDF MSE + auxiliary normal-vector MSE; LOD-specific near-surface/solid weighting"
+                                  if float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0
+                                  else "weighted original-SDF MSE; LOD-specific near-surface/solid weighting"))),
     }
     return ens, info
 
@@ -386,7 +498,9 @@ def _fit_lipschitz_windowed_poly(pts: np.ndarray, y: np.ndarray, w: np.ndarray,
                                  hinge_pts: Optional[np.ndarray] = None,
                                  hinge_ag: Optional[np.ndarray] = None,
                                  hinge_w: Optional[np.ndarray] = None,
-                                 windowed: bool = True) -> np.ndarray:
+                                 windowed: bool = True,
+                                 extra_g2: Optional[np.ndarray] = None,
+                                 extra_gt: Optional[np.ndarray] = None) -> np.ndarray:
     """Fit a compact-support, 1-Lipschitz-windowed quadratic residual.
 
     Value/reference-gradient rows use exact global samples.  Additional dense local
@@ -435,8 +549,19 @@ def _fit_lipschitz_windowed_poly(pts: np.ndarray, y: np.ndarray, w: np.ndarray,
     else:
         Gmat_all = Gp_all.copy()
     Gmat = Gmat_all[:n]
-    A0 = Bv0.T @ (Bv0 * sw[:, None]) if n > 0 else np.zeros((10, 10))
-    rhs0 = Bv0.T @ (sw * yv) if n > 0 else np.zeros(10)
+    # Optional per-point extra linear value rows (used by the interpolation-aware refit):
+    # each point accumulates G2 = sum_g w_g a_g^2 and GT = sum_g w_g a_g * target_g over
+    # adjacent-LOD endpoint/interpolation constraints whose residual coefficient is a_g.
+    if n > 0 and extra_g2 is not None and extra_gt is not None:
+        g2 = np.asarray(extra_g2, dtype=np.float64).reshape(-1)
+        gt_extra = np.asarray(extra_gt, dtype=np.float64).reshape(-1)
+        eff_w = sw * (1.0 + g2)
+        eff_rhs = sw * (yv + gt_extra / h)
+        A0 = Bv0.T @ (Bv0 * eff_w[:, None])
+        rhs0 = Bv0.T @ eff_rhs
+    else:
+        A0 = Bv0.T @ (Bv0 * sw[:, None]) if n > 0 else np.zeros((10, 10))
+        rhs0 = Bv0.T @ (sw * yv) if n > 0 else np.zeros(10)
     gv = np.asarray(g_valid, dtype=bool).reshape(-1)
     if float(gradient_weight) > 0.0 and n > 0 and np.any(gv):
         Gv = Gmat[gv].reshape(-1, 10)
@@ -707,6 +832,71 @@ def evaluate_lipschitz_metrics(model: SDFModel, points: np.ndarray, lod: int = -
     }
 
 
+
+def evaluate_interpolation_lipschitz_metrics(model: SDFModel, points: np.ndarray,
+                                             alphas: Optional[Sequence[float]] = None,
+                                             h: float = 1e-3, threshold: float = 1.05) -> Dict[str, Any]:
+    """Empirical Lipschitz audit of interpolated fields across every adjacent LOD pair.
+
+    The runtime temporal blend is linear in the field, so its gradient is the same
+    linear blend of the endpoint field gradients.  Endpoint gradients are sampled
+    once via central differences; blended gradients are then evaluated exactly
+    (up to the same finite-difference error) for every adjacent pair and alpha.
+    """
+    pts = np.asarray(points, dtype=np.float64)
+    L = max(1, int(model.max_lods))
+    if alphas is None:
+        alphas = _interp_alpha_grid(3, include_endpoints=False)
+    alphas = [float(a) for a in alphas]
+    grads = []
+    for l in range(L):
+        g = np.zeros_like(pts)
+        for ax in range(3):
+            d = np.zeros(3); d[ax] = h
+            g[:, ax] = (model.evaluate(pts + d, lod=l, terms=2) - model.evaluate(pts - d, lod=l, terms=2)) / (2.0 * h)
+        grads.append(g)
+    pair_entries = []
+    all_gn = []
+    for l in range(L - 1):
+        alpha_entries = []
+        for a in alphas:
+            gb = (1.0 - a) * grads[l] + a * grads[l + 1]
+            gn = np.linalg.norm(gb, axis=1)
+            all_gn.append(gn)
+            alpha_entries.append({
+                "alpha": float(a),
+                "grad_norm_max": float(np.max(gn)) if len(gn) else 0.0,
+                "grad_norm_p99": float(np.percentile(gn, 99)) if len(gn) else 0.0,
+                "grad_norm_mean": float(np.mean(gn)) if len(gn) else 0.0,
+                "grad_mean_abs_dev": float(np.mean(np.abs(gn - 1.0))) if len(gn) else 0.0,
+                "lipschitz_violation_frac": float(np.mean(gn > threshold)) if len(gn) else 0.0,
+            })
+        if alpha_entries:
+            pair_entries.append({
+                "lodA": int(l), "lodB": int(l + 1),
+                "grad_norm_max": float(max(x["grad_norm_max"] for x in alpha_entries)),
+                "grad_norm_p99": float(max(x["grad_norm_p99"] for x in alpha_entries)),
+                "grad_mean_abs_dev": float(np.mean([x["grad_mean_abs_dev"] for x in alpha_entries])),
+                "lipschitz_violation_frac": float(max(x["lipschitz_violation_frac"] for x in alpha_entries)),
+                "alphas": _safe_json_metadata(alpha_entries),
+            })
+    if all_gn:
+        gn_all = np.concatenate(all_gn, axis=0)
+        return {
+            "samples": int(len(pts)), "lods": int(L), "alphas": alphas,
+            "pairs": _safe_json_metadata(pair_entries),
+            "grad_norm_max": float(np.max(gn_all)),
+            "grad_norm_p99": float(np.percentile(gn_all, 99)),
+            "grad_norm_mean": float(np.mean(gn_all)),
+            "grad_mean_abs_dev": float(np.mean(np.abs(gn_all - 1.0))),
+            "lipschitz_violation_frac": float(np.mean(gn_all > threshold)),
+            "lipschitz_condition_satisfied": bool(float(np.max(gn_all)) <= float(threshold)),
+        }
+    return {"samples": int(len(pts)), "lods": int(L), "alphas": alphas, "pairs": [],
+            "grad_norm_max": 1.0, "grad_norm_p99": 1.0, "grad_norm_mean": 1.0,
+            "grad_mean_abs_dev": 0.0, "lipschitz_violation_frac": 0.0,
+            "lipschitz_condition_satisfied": True}
+
 def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfig,
                             verbose: bool = False) -> Dict[str, Any]:
     """Lipschitz-constrained, windowed normal-aware leaf/internal refit.
@@ -857,7 +1047,17 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
     lip_weight = float(getattr(cfg, "lipschitz_refit_weight", 20.0))
     lip_cap = float(getattr(cfg, "lipschitz_cap", 1.0))
     lip_iters = int(getattr(cfg, "lipschitz_refit_iters", 6))
+    interp_mode = bool(getattr(cfg, "interp_mode", False))
+    interp_alphas = _interp_alpha_grid(int(getattr(cfg, "interp_alphas", 5)))
+    interp_refit_weight = float(getattr(cfg, "interp_refit_weight", 0.0))
+    interp_endpoint_weight = float(getattr(cfg, "interp_endpoint_weight", 0.0))
+    interp_passes = max(1, int(getattr(cfg, "interp_refit_passes", 1))) if interp_mode else 1
+    L_lods = max(1, int(model.max_lods))
+    lod_cutoffs = [int(model.lod_depth[l]) if l < len(model.lod_depth) else int(model.max_depth)
+                   for l in range(L_lods)]
+    F_cur: Optional[np.ndarray] = None
     stats = {"fitted": 0, "rejected": 0, "skipped": 0}
+    pass_stats_list: List[Dict[str, Any]] = []
     final_grad = np.zeros_like(P)
     leaf_points = np.zeros(len(P), dtype=bool)
 
@@ -906,6 +1106,40 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
             if len(inds) >= min_pts:
                 y = R[inds] - av
                 gt = np.where(GV[inds, None], G[inds] - ag, 0.0)
+                extra_g2 = None
+                extra_gt = None
+                c_l = None
+                if interp_mode and F_cur is not None:
+                    d = int(nd.depth)
+                    c_l = np.asarray([1.0 if lod_cutoffs[l] >= d else 0.0 for l in range(L_lods)], dtype=np.float64)
+                    F_sub = F_cur[:, inds]
+                    F_no = F_sub.copy()
+                    for l in range(L_lods):
+                        if c_l[l] > 0.5:
+                            F_no[l] = F_no[l] - oldv
+                    if interp_endpoint_weight > 0.0 or interp_refit_weight > 0.0:
+                        extra_g2 = np.zeros(len(inds), dtype=np.float64)
+                        extra_gt = np.zeros(len(inds), dtype=np.float64)
+                        if interp_endpoint_weight > 0.0:
+                            fe = float(interp_endpoint_weight)
+                            for l in range(L_lods):
+                                if c_l[l] > 0.5:
+                                    extra_g2 += fe
+                                    extra_gt += fe * (R[inds] - F_no[l])
+                        if interp_refit_weight > 0.0:
+                            fi = float(interp_refit_weight)
+                            for l in range(L_lods - 1):
+                                c0 = c_l[l]; c1 = c_l[l + 1]
+                                if c0 <= 0.5 and c1 <= 0.5:
+                                    continue
+                                F0 = F_no[l]; F1 = F_no[l + 1]
+                                for a in interp_alphas:
+                                    bc = (1.0 - a) * c0 + a * c1
+                                    if bc <= 1e-9:
+                                        continue
+                                    target = R[inds] - ((1.0 - a) * F0 + a * F1)
+                                    extra_g2 += fi * bc * bc
+                                    extra_gt += fi * bc * target
                 if lip_weight > 0.0:
                     HL = HINGE_WIN if nd.residual_window else HINGE_NOWIN
                     hp = np.asarray(nd.center, dtype=np.float64)[None, :] + HL * float(nd.half)
@@ -922,7 +1156,8 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
                     P[inds], y, W[inds], gt, GV[inds], ag, nd.center, nd.half, delta,
                     gradient_weight=grad_weight, ridge=ridge, lip_weight=lip_weight,
                     lip_cap=float(lip_cap), lip_iters=lip_iters,
-                    hinge_pts=hp, hinge_ag=ag_h, windowed=bool(nd.residual_window))
+                    hinge_pts=hp, hinge_ag=ag_h, windowed=bool(nd.residual_window),
+                    extra_g2=extra_g2, extra_gt=extra_gt)
                 if nd.residual_window:
                     newv, newg = _eval_windowed_poly(cnew, P[inds], nd.center, nd.half, delta)
                 else:
@@ -945,6 +1180,11 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
                     nd.tree = ExprTree(PolyNode(cnew))
                     use_old = False
                     stats["fitted"] += 1
+                    if interp_mode and F_cur is not None and c_l is not None:
+                        dv = newv - oldv
+                        for l in range(L_lods):
+                            if c_l[l] > 0.5:
+                                F_cur[l, inds] += dv
             else:
                 stats["skipped"] += 1
             if use_old:
@@ -957,24 +1197,6 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
                 ag = ag + newg
             ancestors.append((accepted_c, nd.center.copy(), float(nd.half), bool(nd.residual_window)))
             pushed = True
-        elif nd.kind == 2 and nd.tree is not None:
-            # Generic fallback for non-quadratic residual trees: evaluate with window.
-            def eval_win(pts):
-                v = nd.tree.eval(pts, model.dicts, nd.center, nd.half, 2)
-                if nd.residual_window:
-                    u = (pts - np.asarray(nd.center, dtype=np.float64)) / max(float(nd.half), 1e-8)
-                    wv, _ = residual_window_np(u, delta)
-                    v = v * wv
-                return v
-            vv = eval_win(P[inds])
-            hh = 1.5e-3
-            gg = np.stack([
-                (eval_win(P[inds] + np.array([hh, 0, 0])) - eval_win(P[inds] - np.array([hh, 0, 0]))) / (2 * hh),
-                (eval_win(P[inds] + np.array([0, hh, 0])) - eval_win(P[inds] - np.array([0, hh, 0]))) / (2 * hh),
-                (eval_win(P[inds] + np.array([0, 0, hh])) - eval_win(P[inds] - np.array([0, 0, hh]))) / (2 * hh),
-            ], axis=1)
-            av = av + vv
-            ag = ag + gg
         elif nd.kind == 2 and nd.tree is not None:
             # Generic fallback for non-quadratic residual trees: evaluate with window.
             def eval_win(pts):
@@ -1011,7 +1233,28 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
         if pushed:
             ancestors.pop()
 
-    visit(0, np.arange(len(P)), rv, rg)
+    for pass_i in range(interp_passes):
+        ancestors = []
+        final_grad = np.zeros_like(P)
+        leaf_points = np.zeros(len(P), dtype=bool)
+        if interp_mode:
+            # Refresh exact continuous LOD field arrays at the start of every pass.
+            F_cur = np.stack([model.evaluate(P, lod=l, terms=2) for l in range(L_lods)], axis=0)
+        before_fit = int(stats["fitted"]); before_rej = int(stats["rejected"]); before_skip = int(stats["skipped"])
+        t_pass = time.time()
+        visit(0, np.arange(len(P)), rv, rg)
+        pass_stats_list.append({
+            "pass": int(pass_i),
+            "fitted": int(stats["fitted"] - before_fit),
+            "rejected": int(stats["rejected"] - before_rej),
+            "skipped": int(stats["skipped"] - before_skip),
+            "seconds": float(time.time() - t_pass),
+        })
+        if verbose and interp_mode:
+            ps = pass_stats_list[-1]
+            print(f"[NLM+L+I] interpolation refit pass {pass_i + 1}/{interp_passes}: "
+                  f"fitted {ps['fitted']}, rejected {ps['rejected']}, skipped {ps['skipped']} "
+                  f"({ps['seconds']:.1f}s)", flush=True)
     gn_final = np.linalg.norm(final_grad, axis=1)
     valid_final = leaf_points
     if np.any(valid_final):
@@ -1039,9 +1282,17 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
         "domain_query_sec": domain_query_time, "seconds": time.time() - t0,
         "gradient_before": pre_stats,
         "gradient_after_samples": analytic_stats,
-        "method": ("Lipschitz-constrained windowed normal-aware hierarchy refit (value + normal gradients + 1-Lipschitz hinge)"
-                   if bool(getattr(cfg, "lipschitz_residual_window", False)) else
-                   "Lipschitz-constrained normal-aware hierarchy refit (value + normal gradients + 1-Lipschitz hinge)"),
+        "interp_mode": bool(interp_mode),
+        "interp_refit_weight": float(interp_refit_weight),
+        "interp_endpoint_weight": float(interp_endpoint_weight),
+        "interp_alphas": [float(a) for a in interp_alphas],
+        "interp_refit_passes": int(interp_passes),
+        "interp_pass_stats": _safe_json_metadata(pass_stats_list),
+        "method": (("Interpolation-aware Lipschitz-constrained normal-aware hierarchy refit (value + normal gradients + 1-Lipschitz hinge + adjacent-LOD linear endpoint/interpolation blend errors over " + str(interp_passes) + " passes)")
+                   if interp_mode else
+                   ("Lipschitz-constrained windowed normal-aware hierarchy refit (value + normal gradients + 1-Lipschitz hinge)"
+                    if bool(getattr(cfg, "lipschitz_residual_window", False)) else
+                    "Lipschitz-constrained normal-aware hierarchy refit (value + normal gradients + 1-Lipschitz hinge)")),
     })
     if verbose:
         ga = stats["gradient_after_samples"]
@@ -1051,6 +1302,86 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
               f"p99 {ga.get('grad_norm_p99', 0):.4f} viol {ga.get('lipschitz_violation_frac', 0):.4f}", flush=True)
     return stats
 
+
+
+def evaluate_interpolation_metrics(model: SDFModel, dataset: dict,
+                                   cfg: Optional[LodMimicConfig] = None,
+                                   eval_alphas: int = 9,
+                                   include_endpoints: bool = False) -> Dict[str, Any]:
+    """Measure adjacent-LOD continuous linear field blend errors against the reference SDF.
+
+    The runtime blends adjacent LOD fields as ``(1 - alpha) * F_l(p) + alpha * F_{l+1}(p)``.
+    This evaluates that exact linear field blend across every adjacent LOD pair and a
+    deterministic grid of fractional alpha samples on the supplied reference dataset.
+    """
+    pos = np.asarray(dataset["pos"], dtype=np.float64)
+    ref = np.asarray(dataset["ref"], dtype=np.float64)
+    weight = np.asarray(dataset.get("weight", np.ones(len(ref))), dtype=np.float64)
+    prox = np.asarray(dataset.get("proximity", np.abs(ref)), dtype=np.float64)
+    root_half = float(getattr(cfg, "root_half", model.root_half)) if cfg is not None else float(model.root_half)
+    sm = prox <= max(0.03, 0.06 * root_half)
+    if np.count_nonzero(sm) < 8:
+        sm = np.ones(len(ref), dtype=bool)
+    wsum = max(float(np.sum(weight)), 1e-9)
+    L = max(1, int(model.max_lods))
+    F = [model.evaluate(pos, lod=l, terms=2) for l in range(L)]
+    alphas = _interp_alpha_grid(eval_alphas, include_endpoints=include_endpoints)
+    pairs_out = []
+    all_sdf = []; all_wsdf = []; all_surf = []
+    all_surf_max = []
+    worst = None
+    for l in range(L - 1):
+        per_alpha = []
+        for a in alphas:
+            pred = (1.0 - a) * F[l] + a * F[l + 1]
+            err = pred - ref
+            sdf_rms = float(np.sqrt(np.mean(err * err))) if len(err) else 0.0
+            w_sdf_rms = float(np.sqrt(np.sum(weight * err * err) / wsum)) if len(err) else 0.0
+            surface_rms = float(np.sqrt(np.mean(err[sm] ** 2))) if np.any(sm) else sdf_rms
+            surface_max = float(np.max(np.abs(err[sm]))) if np.any(sm) else 0.0
+            surface_mean = float(np.mean(np.abs(err[sm]))) if np.any(sm) else 0.0
+            item = {
+                "alpha": float(a), "sdf_rms": sdf_rms, "weighted_sdf_rms": w_sdf_rms,
+                "surface_rms": surface_rms, "surface_max": surface_max,
+                "surface_mean": surface_mean,
+                "sign_mismatch_rate": (float(np.mean((np.sign(pred[np.abs(ref) > 0.004]) !=
+                                                      np.sign(ref[np.abs(ref) > 0.004])).astype(np.float64)))
+                                       if np.any(np.abs(ref) > 0.004) else 0.0),
+            }
+            per_alpha.append(item)
+            all_sdf.append(sdf_rms); all_wsdf.append(w_sdf_rms); all_surf.append(surface_rms); all_surf_max.append(surface_max)
+            if worst is None or surface_rms > worst["surface_rms"]:
+                worst = {"lodA": int(l), "lodB": int(l + 1), **item}
+        pairs_out.append({
+            "lodA": int(l), "lodB": int(l + 1),
+            "depthA": int(model.lod_depth[l]) if l < len(model.lod_depth) else int(model.max_depth),
+            "depthB": int(model.lod_depth[l + 1]) if l + 1 < len(model.lod_depth) else int(model.max_depth),
+            "mean_sdf_rms": float(np.mean([x["sdf_rms"] for x in per_alpha])) if per_alpha else 0.0,
+            "mean_weighted_sdf_rms": float(np.mean([x["weighted_sdf_rms"] for x in per_alpha])) if per_alpha else 0.0,
+            "mean_surface_rms": float(np.mean([x["surface_rms"] for x in per_alpha])) if per_alpha else 0.0,
+            "max_surface_rms": float(np.max([x["surface_rms"] for x in per_alpha])) if per_alpha else 0.0,
+            "max_surface_max": float(np.max([x["surface_max"] for x in per_alpha])) if per_alpha else 0.0,
+            "alphas": _safe_json_metadata(per_alpha),
+        })
+    if not pairs_out:
+        return {"lods": int(L), "alphas": [float(a) for a in alphas],
+                "include_endpoints": bool(include_endpoints), "samples": int(len(pos)),
+                "surface_samples": int(np.count_nonzero(sm)), "pairs": [],
+                "mean_sdf_rms": 0.0, "mean_weighted_sdf_rms": 0.0,
+                "mean_surface_rms": 0.0, "max_surface_rms": 0.0, "max_surface_max": 0.0,
+                "worst": {}}
+    return {
+        "lods": int(L), "alphas": [float(a) for a in alphas],
+        "include_endpoints": bool(include_endpoints), "samples": int(len(pos)),
+        "surface_samples": int(np.count_nonzero(sm)),
+        "pairs": _safe_json_metadata(pairs_out),
+        "mean_sdf_rms": float(np.mean(all_sdf)),
+        "mean_weighted_sdf_rms": float(np.mean(all_wsdf)),
+        "mean_surface_rms": float(np.mean(all_surf)),
+        "max_surface_rms": float(np.max(all_surf)),
+        "max_surface_max": float(np.max(all_surf_max)),
+        "worst": _safe_json_metadata(worst or {}),
+    }
 
 def normal_aware_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfig,
                               verbose: bool = False) -> Dict[str, Any]:
@@ -1271,16 +1602,39 @@ def normal_aware_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicCo
 def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
     t_start = time.time()
     os.makedirs(cfg.output_dir, exist_ok=True)
+    interp_mode = (bool(getattr(cfg, "interp_mode", False))
+                   or float(getattr(cfg, "interp_weight", 0.0)) > 0.0
+                   or int(getattr(cfg, "interp_epochs", 0)) > 0
+                   or float(getattr(cfg, "interp_refit_weight", 0.0)) > 0.0
+                   or float(getattr(cfg, "interp_endpoint_weight", 0.0)) > 0.0)
+    if interp_mode:
+        cfg.interp_mode = True
+        cfg.lipschitz_mode = True
+        # Extends NLM + Lipschitz: ensure the Lipschitz/eikonal defaults are active
+        # when a caller enables interpolation mode without passing explicit weights.
+        if float(getattr(cfg, "lipschitz_loss_weight", 0.0)) <= 0.0:
+            cfg.lipschitz_loss_weight = 2.0
+        if float(getattr(cfg, "lipschitz_eikonal_weight", 0.0)) <= 0.0:
+            cfg.lipschitz_eikonal_weight = 0.35
+        if float(getattr(cfg, "normal_unit_weight", 0.0)) <= 0.0:
+            cfg.normal_unit_weight = 0.1
+        if float(getattr(cfg, "lipschitz_refit_weight", 0.0)) <= 0.0:
+            cfg.lipschitz_refit_weight = 20.0
     lipschitz_mode = (bool(getattr(cfg, "lipschitz_mode", False))
                       or float(getattr(cfg, "lipschitz_loss_weight", 0.0)) > 0.0
                       or float(getattr(cfg, "lipschitz_eikonal_weight", 0.0)) > 0.0
-                      or float(getattr(cfg, "normal_unit_weight", 0.0)) > 0.0)
+                      or float(getattr(cfg, "normal_unit_weight", 0.0)) > 0.0
+                      or interp_mode)
     if lipschitz_mode:
         cfg.lipschitz_mode = True
         if float(getattr(cfg, "normal_loss_weight", 0.0)) <= 0.0:
             cfg.normal_loss_weight = 1.0
     normal_mode = float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0 or lipschitz_mode
-    if lipschitz_mode:
+    if interp_mode:
+        algorithm_label = "neural_lod_mimic_lipschitz_interp"
+        strategy_label = "NEURAL_LOD_MIMIC_LIPSCHITZ_INTERP"
+        method_label = "Neural LOD Mimic + Normal + Lipschitz + LOD Interpolation"
+    elif lipschitz_mode:
         algorithm_label = "neural_lod_mimic_lipschitz"
         strategy_label = "NEURAL_LOD_MIMIC_LIPSCHITZ"
         method_label = "Neural LOD Mimic + Normal + Lipschitz"
@@ -1444,13 +1798,26 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         except Exception as exc:
             lipschitz_root_info = {"applied": False, "reason": str(exc)}
 
+    interp_before_metrics: Dict[str, Any] = {}
+    interp_after_metrics: Dict[str, Any] = {}
+    if interp_mode:
+        interp_before_metrics = evaluate_interpolation_metrics(
+            model, val_ds, cfg, eval_alphas=max(3, int(getattr(cfg, "interp_eval_alphas", 9))),
+            include_endpoints=False)
+        if cfg.verbose:
+            print(f"[NLM+L+I] interpolation validation before refit: mean surface RMS "
+                  f"{interp_before_metrics.get('mean_surface_rms', 0.0):.6f}, mean SDF RMS "
+                  f"{interp_before_metrics.get('mean_sdf_rms', 0.0):.6f}", flush=True)
+
     normal_refit_info: Dict[str, Any] = {}
     normal_refit_time = 0.0
     if lipschitz_mode:
         if cfg.verbose:
-            print(f"[NLM+L] Lipschitz-constrained hierarchy refit "
+            print(f"[NLM+L{' +I' if interp_mode else ''}] Lipschitz-constrained hierarchy refit "
                   f"(lipschitz weight={cfg.lipschitz_refit_weight}, cap={cfg.lipschitz_cap}, "
-                  f"blend delta={model.blend_delta:.2f}, linear blend={bool(model.linear_blend)})", flush=True)
+                  f"blend delta={model.blend_delta:.2f}, linear blend={bool(model.linear_blend)})"
+                  + (f", interpolation weight={cfg.interp_refit_weight}, endpoint weight={cfg.interp_endpoint_weight}, "
+                     f"passes={int(cfg.interp_refit_passes)}" if interp_mode else ""), flush=True)
         normal_refit_info = lipschitz_refit_leaves(model, bvh, cfg, verbose=cfg.verbose)
         normal_refit_time = float(normal_refit_info.get("seconds", 0.0))
         rscale = float(getattr(cfg, "lipschitz_residual_scale", 1.0))
@@ -1467,6 +1834,16 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         normal_refit_info = normal_aware_refit_leaves(model, bvh, cfg, verbose=cfg.verbose)
         normal_refit_time = float(normal_refit_info.get("seconds", 0.0))
         _finalize_lods_and_bounds(model)
+    if interp_mode:
+        interp_after_metrics = evaluate_interpolation_metrics(
+            model, val_ds, cfg, eval_alphas=max(3, int(getattr(cfg, "interp_eval_alphas", 9))),
+            include_endpoints=False)
+        if cfg.verbose:
+            print(f"[NLM+L+I] interpolation validation after refit: mean surface RMS "
+                  f"{interp_after_metrics.get('mean_surface_rms', 0.0):.6f}, mean SDF RMS "
+                  f"{interp_after_metrics.get('mean_sdf_rms', 0.0):.6f} "
+                  f"(delta {interp_before_metrics.get('mean_surface_rms', 0.0) - interp_after_metrics.get('mean_surface_rms', 0.0):+.6f})",
+                  flush=True)
 
     t0 = time.time()
     # Deterministic Lipschitz audit set: validation samples + random volume probes.
@@ -1512,9 +1889,17 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
     lip_global_p99 = max((v.get("grad_norm_p99", 0.0) for v in lip_audit_by_lod.values()), default=0.0) if lipschitz_mode else 0.0
     lip_global_dev = float(np.mean([v.get("grad_mean_abs_dev", 0.0) for v in lip_audit_by_lod.values()])) if lipschitz_mode else 0.0
     lip_violation = max((v.get("lipschitz_violation_frac", 0.0) for v in lip_audit_by_lod.values()), default=0.0) if lipschitz_mode else 0.0
+    interp_lip_metrics: Dict[str, Any] = {}
+    if interp_mode:
+        interp_lip_metrics = evaluate_interpolation_lipschitz_metrics(
+            model, audit_pts, alphas=_interp_alpha_grid(3, include_endpoints=False),
+            h=1e-3, threshold=1.05)
+        lip_global_max = max(float(lip_global_max), float(interp_lip_metrics.get("grad_norm_max", 0.0)))
+        lip_global_p99 = max(float(lip_global_p99), float(interp_lip_metrics.get("grad_norm_p99", 0.0)))
+        lip_violation = max(float(lip_violation), float(interp_lip_metrics.get("lipschitz_violation_frac", 0.0)))
     if lipschitz_mode:
         # Honest runtime Lipschitz bound: descriptor lip >= 1 and never below the audited max
-        # (including octree blending and the residual safety scale).
+        # (including octree blending, continuous LOD interpolation and the residual safety scale).
         lip_runtime = max(1.0, float(lip_global_max) * 1.03)
         for nd in model.nodes:
             nd.lip = lip_runtime
@@ -1544,6 +1929,32 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
     except Exception:
         n_instr = 0; n_prims = int(root_metrics.get("primitives", 0))
     training_time = time.time() - t_start
+    interp_metadata: Dict[str, Any] = {}
+    if interp_mode:
+        interp_metadata = _safe_json_metadata({
+            "mode": True,
+            "studentWeight": float(getattr(cfg, "interp_weight", 0.0)),
+            "studentEpochs": int(getattr(cfg, "interp_epochs", 0)),
+            "studentLr": float(getattr(cfg, "interp_lr", 0.0)),
+            "alphas": _interp_alpha_grid(int(getattr(cfg, "interp_alphas", 5))),
+            "refitWeight": float(getattr(cfg, "interp_refit_weight", 0.0)),
+            "endpointWeight": float(getattr(cfg, "interp_endpoint_weight", 0.0)),
+            "refitPasses": int(getattr(cfg, "interp_refit_passes", 1)),
+            "evalAlphas": _interp_alpha_grid(max(3, int(getattr(cfg, "interp_eval_alphas", 9))), include_endpoints=False),
+            "beforeRefit": interp_before_metrics,
+            "afterRefit": interp_after_metrics,
+            "meanSurfaceRmsBefore": float(interp_before_metrics.get("mean_surface_rms", 0.0)),
+            "meanSurfaceRmsAfter": float(interp_after_metrics.get("mean_surface_rms", 0.0)),
+            "surfaceRmsImprovement": float(interp_before_metrics.get("mean_surface_rms", 0.0) - interp_after_metrics.get("mean_surface_rms", 0.0)),
+            "meanSdfRmsBefore": float(interp_before_metrics.get("mean_sdf_rms", 0.0)),
+            "meanSdfRmsAfter": float(interp_after_metrics.get("mean_sdf_rms", 0.0)),
+            "sdfRmsImprovement": float(interp_before_metrics.get("mean_sdf_rms", 0.0) - interp_after_metrics.get("mean_sdf_rms", 0.0)),
+            "maxSurfaceMaxBefore": float(interp_before_metrics.get("max_surface_max", 0.0)),
+            "maxSurfaceMaxAfter": float(interp_after_metrics.get("max_surface_max", 0.0)),
+            "studentMetrics": neural_info.get("interp_metrics", {}),
+            "lipschitzAudit": interp_lip_metrics,
+            "runtime": "continuous linear blend of adjacent FLDD type-14 analytical fields (no runtime neural inference)",
+        })
 
     metadata_block = {
         "project": algorithm_label,
@@ -1572,8 +1983,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "neural_guidance_delta": guidance_delta,
         "error_map_max": float(max((n.empirical_error for n in model.nodes), default=0.0)),
         "neural_lod_mimic": _safe_json_metadata({
-            "method": ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
-                       if lipschitz_mode else "per-octree-LOD neural SDF distillation"),
+            "method": ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
+                       if interp_mode else ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
+                                            if lipschitz_mode else "per-octree-LOD neural SDF distillation")),
             "student_ensemble": neural_info,
             "lod_metrics": lod_metrics,
             "root_fit": root_info,
@@ -1613,16 +2025,24 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
                 "descriptorCoversEmpirical": bool(lip_runtime >= lip_global_max - 1e-9) if lipschitz_mode else True,
             }) if lipschitz_mode else {},
             "warm_start": cfg.warm_start_model if warm_started else "",
-            "guidance": ("1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and Lipschitz-guarded normal-aware original-SDF leaf fits"
-                         if lipschitz_mode else ("per-LOD student disagreement prioritizes octree splits; leaves are normal-constrained original-SDF quadratic fits"
-                         if normal_mode else "per-LOD student disagreement prioritizes octree splits; leaves are exact-SDF local quadratic fits")),
+            "interpolationMode": bool(interp_mode),
+            "interpolationMeanSurfaceRms": float(interp_after_metrics.get("mean_surface_rms", 0.0)) if interp_mode else 0.0,
+            "guidance": (("adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits")
+                         if interp_mode else
+                         ("1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and Lipschitz-guarded normal-aware original-SDF leaf fits"
+                          if lipschitz_mode else ("per-LOD student disagreement prioritizes octree splits; leaves are normal-constrained original-SDF quadratic fits"
+                                                  if normal_mode else "per-LOD student disagreement prioritizes octree splits; leaves are exact-SDF local quadratic fits"))),
             "runtime": "FLDD type 14 analytical hierarchy (no runtime neural inference)",
         }),
+        "interpolationMode": bool(interp_mode),
+        "interpolation": interp_metadata,
         "pareto_objectives": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
         "objective_names": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
-        "limitations": ("1-Lipschitz/eikonal student regularization, Lipschitz-constrained leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only. Lipschitz constraint is enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
-                        if lipschitz_mode else ("Per-LOD neural students (with auxiliary normal head) and leaf normal-constrained refinement are training-time only; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."
-                        if normal_mode else "Per-LOD neural students are training-time teachers; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local.")),
+        "limitations": ("Interpolation-aware adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
+                        if interp_mode else
+                        ("1-Lipschitz/eikonal student regularization, Lipschitz-constrained leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only. Lipschitz constraint is enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
+                         if lipschitz_mode else ("Per-LOD neural students (with auxiliary normal head) and leaf normal-constrained refinement are training-time only; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."
+                                                 if normal_mode else "Per-LOD neural students are training-time teachers; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."))),
     }
     if normal_mode:
         metadata_block["normalRefit"] = normal_refit_info
@@ -1648,6 +2068,7 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "gradMeanAbsDev": float(lip_global_dev),
             "violationFraction": float(lip_violation),
             "audit": lip_audit_by_lod,
+            "interpolationAudit": interp_lip_metrics if interp_mode else {},
             "conditionSatisfied": bool(lip_global_max <= 1.05),
             "descriptorCoversEmpirical": bool(lip_runtime >= lip_global_max - 1e-9),
         })
@@ -1692,6 +2113,7 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "gradMeanAbsDev": float(lip_global_dev),
         "violationFraction": float(lip_violation),
         "runtimeDescriptorLip": float(max(1.0, lip_global_max * 1.03)),
+        "interpolationAudit": interp_lip_metrics if interp_mode else {},
         "conditionSatisfied": bool(lip_global_max <= 1.05),
         "descriptorCoversEmpirical": bool(lip_runtime >= lip_global_max - 1e-9),
     }) if lipschitz_mode else {}
@@ -1708,14 +2130,18 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "neural": neural_info,
         "method": {
             "name": method_label,
-            "description": ("Train one neural student per octree LOD on the original SDF with an auxiliary normal head plus analytic 1-Lipschitz/eikonal input-gradient regularization, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit leaf quadratic residuals with value+normal+Lipschitz hinge constraints on dense surface, near-surface and domain samples."
-                            if lipschitz_mode else ("Train one neural student per octree LOD on the original SDF with an auxiliary normal-vector head, distill into FLDD type-14 analytical octree residuals, then refine leaf polynomials with normal-constrained fits."
-                            if normal_mode else
-                            "Train one neural student per octree LOD on the original SDF, then distill into FLDD type-14 analytical octree residuals guided by per-LOD student disagreement.")),
-            "student_objective": ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient regularization (gradient norm = 1 surface, <= 1 globally) with conservative root and Lipschitz-guarded normal leaf refinement"
-                                  if lipschitz_mode else ("weighted original-SDF MSE + auxiliary normal-vector MSE with balanced solid mass, LOD-progressive near-surface weighting and normal-constrained leaf refinement"
-                                  if normal_mode else
-                                  "weighted original-SDF MSE with balanced solid mass and LOD-progressive near-surface weighting")),
+            "description": ("Extend the Lipschitz-constrained normal-aware per-LOD neural students with a coupled adjacent-LOD linear interpolation blend loss, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
+                            if interp_mode else
+                            ("Train one neural student per octree LOD on the original SDF with an auxiliary normal head plus analytic 1-Lipschitz/eikonal input-gradient regularization, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit leaf quadratic residuals with value+normal+Lipschitz hinge constraints on dense surface, near-surface and domain samples."
+                             if lipschitz_mode else ("Train one neural student per octree LOD on the original SDF with an auxiliary normal-vector head, distill into FLDD type-14 analytical octree residuals, then refine leaf polynomials with normal-constrained fits."
+                                                     if normal_mode else
+                                                     "Train one neural student per octree LOD on the original SDF, then distill into FLDD type-14 analytical octree residuals guided by per-LOD student disagreement."))),
+            "student_objective": ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient regularization + adjacent-LOD linear interpolation blend MSE (gradient norm = 1 surface, <= 1 globally) with conservative root and multi-pass interpolation-aware Lipschitz-guarded residual refinement"
+                                  if interp_mode else
+                                  ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient regularization (gradient norm = 1 surface, <= 1 globally) with conservative root and Lipschitz-guarded normal leaf refinement"
+                                   if lipschitz_mode else ("weighted original-SDF MSE + auxiliary normal-vector MSE with balanced solid mass, LOD-progressive near-surface weighting and normal-constrained leaf refinement"
+                                                           if normal_mode else
+                                                           "weighted original-SDF MSE with balanced solid mass and LOD-progressive near-surface weighting"))),
             "runtime": "analytical FLDD type 14 (no neural inference at runtime)",
             "max_depth": int(actual_depth), "max_lods": int(max_lods),
             "max_nodes": int(cfg.max_nodes), "probe_budget": int(cfg.adaptive_probe_budget),
@@ -1752,6 +2178,16 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "lipschitz_condition_satisfied": bool(lip_global_max <= 1.05) if lipschitz_mode else False,
         "lipschitz_descriptor_covers_empirical": bool(lip_runtime >= lip_global_max - 1e-9) if lipschitz_mode else True,
         "lipschitz": lipschitz_summary_value,
+        "interpolation_mode": bool(interp_mode),
+        "interpolation_weight": float(getattr(cfg, "interp_weight", 0.0)),
+        "interpolation_epochs": int(getattr(cfg, "interp_epochs", 0)),
+        "interpolation_refit_weight": float(getattr(cfg, "interp_refit_weight", 0.0)),
+        "interpolation_endpoint_weight": float(getattr(cfg, "interp_endpoint_weight", 0.0)),
+        "interpolation_refit_passes": int(getattr(cfg, "interp_refit_passes", 1)),
+        "interpolation_metrics": interp_after_metrics if interp_mode else {},
+        "interpolation_before_metrics": interp_before_metrics if interp_mode else {},
+        "interpolation_lipschitz": interp_lip_metrics if interp_mode else {},
+        "interpolation": interp_metadata,
         "selected_metrics": _safe_json_metadata({**final_validation, **exact_sizes,
                                                   "nodes": n_nodes, "leaves": n_leaves,
                                                   "subdivided": n_subdiv, "primitives": n_prims,
@@ -1765,7 +2201,7 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         json.dump(_safe_json_metadata(summary), f, indent=2)
     if cfg.verbose:
         fin = final_validation
-        print(f"{'[NLM+]' if normal_mode else '[NLM]'} done in {training_time:.2f}s: {n_nodes} nodes, {max_lods} LODs, "
+        print(f"{'[NLM+L+I]' if interp_mode else ('[NLM+]' if normal_mode else '[NLM]')} done in {training_time:.2f}s: {n_nodes} nodes, {max_lods} LODs, "
               f"core {exact_sizes['core_bytes']/1024:.1f} KB, "
               f"surface RMS {fin.get('surface_rms', 0):.5f}, max {fin.get('surface_max', 0):.5f}, "
               f"normal {fin.get('normal_mean_deg', 0):.2f} deg -> {os.path.join(cfg.output_dir, 'model.nevs')}",

@@ -51,9 +51,16 @@ def main():
     thin = np.abs(np.asarray(val["ref"], dtype=np.float64)) > 0.004
     algorithm = summary.get("algorithm", "neural_lod_mimic")
     normal_aware = float(summary.get("normal_loss_weight", getattr(cfg, "normal_loss_weight", 0.0)) or 0.0) > 0.0
+    interp_mode = bool(summary.get("interpolation_mode", False)) or "interp" in algorithm
     lipschitz_mode = bool(summary.get("lipschitz_mode", False)) or normal_aware and "lipschitz" in algorithm
+    if interp_mode:
+        lipschitz_mode = True
     validation_note = "CPU/standalone dense-surface validation"
-    if lipschitz_mode:
+    if interp_mode:
+        validation_note += (" (interpolation-aware Lipschitz-constrained normal-aware per-LOD students + coupled adjacent-LOD blend loss + "
+                            "conservative 1-Lipschitz root + multi-pass endpoint/interpolation value+normal-gradient+1-Lipschitz hinge refit, "
+                            "linear octree blending and conservative audited descriptor lip covering interpolated fields)")
+    elif lipschitz_mode:
         validation_note += (" (Lipschitz-constrained normal-aware per-LOD students + conservative 1-Lipschitz root + "
                             "internal/leaf value+normal-gradient+1-Lipschitz hinge refit, linear octree blending, "
                             "damped residuals and conservative audited descriptor lip)")
@@ -136,8 +143,25 @@ def main():
     flat["validationReportText"] = validation_note + "; " + " | ".join(
         f"LOD {x['lod']}: surface_rms={x['surfaceRms']:.6f} max={x['surfaceMax']:.6f} normal={x['normalMeanDeg']:.2f} IoU={x['iou']:.4f}"
         for x in lods)
-    flat["feasibilityNotes"] = (("Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound."
-                                 if lipschitz_mode else "Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy.")
+    if interp_mode:
+        im = summary.get("interpolation_metrics", {}) or {}
+        ib = summary.get("interpolation_before_metrics", {}) or {}
+        imeta = summary.get("interpolation", {}) or {}
+        lipi = summary.get("interpolation_lipschitz", {}) or {}
+        flat["interpolationMode"] = 1
+        flat["interpolation.meanSurfaceRmsBefore"] = float(imeta.get("meanSurfaceRmsBefore", ib.get("mean_surface_rms", 0.0)))
+        flat["interpolation.meanSurfaceRmsAfter"] = float(imeta.get("meanSurfaceRmsAfter", im.get("mean_surface_rms", 0.0)))
+        flat["interpolation.meanSdfRmsBefore"] = float(imeta.get("meanSdfRmsBefore", ib.get("mean_sdf_rms", 0.0)))
+        flat["interpolation.meanSdfRmsAfter"] = float(imeta.get("meanSdfRmsAfter", im.get("mean_sdf_rms", 0.0)))
+        flat["interpolation.surfaceRmsImprovement"] = float(imeta.get("surfaceRmsImprovement", 0.0))
+        flat["interpolation.maxSurfaceMaxAfter"] = float(im.get("max_surface_max", 0.0))
+        flat["interpolation.gradMax"] = float(lipi.get("grad_norm_max", 0.0))
+        flat["interpolation.gradP99"] = float(lipi.get("grad_norm_p99", 0.0))
+        flat["interpolation.conditionSatisfied"] = 1 if lipi.get("lipschitz_condition_satisfied", False) else 0
+    flat["feasibilityNotes"] = (("Interpolation-aware Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering interpolated fields."
+                                 if interp_mode else
+                                 ("Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound."
+                                 if lipschitz_mode else "Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy."))
                                 if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy.")
     with open(out_path, "w") as f:
         for k, v in flat.items():
@@ -159,6 +183,11 @@ def main():
                     "lipschitz_condition_satisfied", "lipschitz_descriptor_lip",
                     "lipschitz_descriptor_covers_empirical", "lipschitz_residual_scale",
                     "lipschitz_blend_delta", "lipschitz_linear_blend")},
+                "interpolation_mode": interp_mode,
+                "interpolation": summary.get("interpolation", {}) if interp_mode else {},
+                "interpolation_metrics": summary.get("interpolation_metrics", {}) if interp_mode else {},
+                "interpolation_before_metrics": summary.get("interpolation_before_metrics", {}) if interp_mode else {},
+                "interpolation_lipschitz": summary.get("interpolation_lipschitz", {}) if interp_mode else {},
                 "source": str(model_json.relative_to(ROOT))}
     with open(model_dir / "evaluation_summary.json", "w") as f:
         json.dump(meta_out, f, indent=2)

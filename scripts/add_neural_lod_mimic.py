@@ -79,7 +79,8 @@ def main():
             "renderMs": float(r.get("march_ms", finest_ms)),
             "renderEstimated": False,
         })
-    lipschitz_mode = bool(summary.get("lipschitz_mode", False)) or alg_name.endswith("_lipschitz")
+    interp_mode = bool(summary.get("interpolation_mode", False)) or alg_name.endswith("_interp")
+    lipschitz_mode = bool(summary.get("lipschitz_mode", False)) or alg_name.endswith("_lipschitz") or interp_mode
     normal_aware = (bool(float(summary.get("normal_loss_weight", 0.0) or 0.0) > 0.0)
                     or alg_name.endswith("_normal") or lipschitz_mode)
     a = template
@@ -120,9 +121,10 @@ def main():
         "boundFar": round(far_bound, 6),
         "boundNearEmpirical": round(near_bound, 6),
         "boundFarEmpirical": round(far_bound, 6),
-        "boundKind": ("neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" if lipschitz_mode
+        "boundKind": ("neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" if interp_mode
+                      else ("neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" if lipschitz_mode
                       else ("neural-LOD-mimic-normal empirical/conservative local bounds" if normal_aware
-                            else "neural-LOD-mimic empirical/conservative local bounds")),
+                            else "neural-LOD-mimic empirical/conservative local bounds"))),
         "boundCertified": False,
         "classifiedLeaves": 0,
         "transitionSafe": False,
@@ -160,8 +162,9 @@ def main():
         "codecMaxLods": 6,
         "codecLayerCount": 6,
         "codecMaxRank": 0,
-        "codecTransform": ("imported-neural-lod-mimic-lipschitz" if lipschitz_mode
-                           else ("imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic")),
+        "codecTransform": ("imported-neural-lod-mimic-lipschitz-interp" if interp_mode
+                           else ("imported-neural-lod-mimic-lipschitz" if lipschitz_mode
+                           else ("imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic"))),
         "codecWavelet": "",
         "codecBoundaryMode": "trainer-exported",
         "codecTextureFormat": "",
@@ -176,9 +179,11 @@ def main():
         "formatFallbackUsed": False,
         "perLod": per_lod,
         "neuralLodMimic": {
-            "method": ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
+            "method": ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
+                       if interp_mode else
+                       ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
                        if lipschitz_mode else ("normal-aware per-octree-LOD neural SDF mimic distillation"
-                                               if normal_aware else "per-octree-LOD neural SDF mimic distillation")),
+                                               if normal_aware else "per-octree-LOD neural SDF mimic distillation"))),
             "warmStart": str(summary.get("warm_start", "")),
             "studentAverageSurfaceRms": float(summary.get("student_average_surface_rms", 0.0)),
             "studentAverageNormalDeg": float(summary.get("student_average_normal_deg", 0.0)),
@@ -229,6 +234,9 @@ def main():
             "studentEpochs": int(summary.get("neural", {}).get("epochs", 60)),
             "studentHidden": int(summary.get("neural", {}).get("hidden", 32)),
             "studentSamples": summary.get("method", {}).get("student_samples", 0),
+            "interpolationMode": interp_mode,
+            "interpolation": summary.get("interpolation", {}) if interp_mode else {},
+            "interpolationMetrics": summary.get("interpolation_metrics", {}) if interp_mode else {},
             "runtimeNote": "training-time neural students; runtime executes analytical FLDD type-14 only",
         },
     })

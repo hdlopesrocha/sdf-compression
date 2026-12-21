@@ -66,6 +66,7 @@ ORDER = [
     "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
     "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal",
     "neural_lod_mimic_lipschitz",
+    "neural_lod_mimic_lipschitz_interp",
 ]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
@@ -76,6 +77,7 @@ COLORS = {
     "adaptive": "#3182bd", "neural_evolutionary": "#e6550d", "neural_lod_mimic": "#9e2a8f",
     "neural_lod_mimic_normal": "#d95f0e",
     "neural_lod_mimic_lipschitz": "#7b3294",
+    "neural_lod_mimic_lipschitz_interp": "#b2182b",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -89,6 +91,7 @@ PRETTY = {
     "neural_lod_mimic": "Neural LOD mimic",
     "neural_lod_mimic_normal": "Neural LOD mimic + normal",
     "neural_lod_mimic_lipschitz": "Neural LOD mimic + Lipschitz",
+    "neural_lod_mimic_lipschitz_interp": "Neural LOD mimic + Lipschitz + interp.",
 }
 SHORT = {
     "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -101,6 +104,7 @@ SHORT = {
     "neural_lod_mimic": "Neural LOD mimic",
     "neural_lod_mimic_normal": "NLM + normal",
     "neural_lod_mimic_lipschitz": "NLM + Lipschitz",
+    "neural_lod_mimic_lipschitz_interp": "NLM+L+interp",
 }
 LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
 LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
@@ -178,7 +182,7 @@ ax.bar(xs, core, color=[COLORS[n] for n in ORDER], edgecolor="black", linewidth=
 ax.set_yscale("log")
 ax.set_xticks(xs); ax.set_xticklabels([SHORT[n] for n in ORDER], rotation=38, ha="right", fontsize=7)
 ax.set_ylabel("Core payload (KB, log scale)")
-ax.set_title("Compressed representation size (all 20 codecs)")
+ax.set_title("Compressed representation size (all codecs)")
 for i, v in enumerate(core):
     ax.text(i, v * 1.28, f"{v:.1f}" if v < 100 else f"{v:.0f}", ha="center", va="bottom", fontsize=5.6)
 ax.axhline(ALGS["none"]["coreBytes"] / 1024.0, color="#4d4d4d", ls="--", lw=0.8)
@@ -652,6 +656,56 @@ if os.path.exists(os.path.join(NLML_DIR, "training_summary.json")):
     ax.legend(frameon=False, fontsize=6.5, loc="upper right")
     plt.tight_layout()
     save(fig, "neural_lod_mimic_lipschitz_training.png")
+
+# ---------------------------------------------------------------- 9c. Interpolation-aware Lipschitz Neural LOD Mimic
+NLMI_DIR = os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz_interp")
+if os.path.exists(os.path.join(NLMI_DIR, "training_summary.json")):
+    ibase = json.load(open(os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz", "evaluation_summary.json")))
+    iinterp = json.load(open(os.path.join(NLMI_DIR, "evaluation_summary.json")))
+    isumm = json.load(open(os.path.join(NLMI_DIR, "training_summary.json")))
+    bmod = ibase["lods"]; imod = iinterp["lods"]
+    lods_b = [x["lod"] for x in bmod]; lods_i = [x["lod"] for x in imod]
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.0))
+    ax = axes[0]
+    ax.plot(lods_b, [x["surfaceRms"] for x in bmod], marker="o", color="#7b3294", label="NLM + Lipschitz")
+    ax.plot(lods_i, [x["surfaceRms"] for x in imod], marker="s", color="#b2182b", label="+ interpolation-aware")
+    ax.set_yscale("log"); ax.set_xticks(range(0, max(len(bmod), len(imod)))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("surface RMS (log)"); ax.set_title("Per-LOD endpoint surface RMS")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[1]
+    ib = (isumm.get("interpolation", {}).get("beforeRefit") or {})
+    ia = (isumm.get("interpolation", {}).get("afterRefit") or {})
+    bp = ib.get("pairs") or []; ap = ia.get("pairs") or []
+    if bp and ap:
+        xs = np.arange(len(bp))
+        ax.bar(xs - 0.18, [p.get("mean_surface_rms", 0.0) for p in bp], width=0.34,
+               color="#7b3294", edgecolor="black", linewidth=0.35, label="before (Lipschitz NLM)")
+        ax.bar(xs + 0.18, [p.get("mean_surface_rms", 0.0) for p in ap], width=0.34,
+               color="#b2182b", edgecolor="black", linewidth=0.35, label="after interpolation-aware refit")
+        ax.set_xticks(xs)
+        ax.set_xticklabels([f"L{p.get('lodA','?')}→L{p.get('lodB','?')}" for p in bp], fontsize=7)
+        ax.set_ylabel("mean surface RMS over α")
+        ax.set_title("Continuous adjacent-LOD interpolation error")
+        ax.legend(frameon=False, fontsize=6.8)
+    else:
+        ax.axis("off")
+    ax = axes[2]
+    if bp and ap and ap[0].get("alphas"):
+        al = [x["alpha"] for x in ap[0]["alphas"]]
+        ax.plot(al, [np.mean([next((a["surface_rms"] for a in p["alphas"] if abs(a["alpha"] - x) < 1e-9), 0.0) for p in bp]) for x in al],
+                marker="o", color="#7b3294", label="before")
+        ax.plot(al, [np.mean([next((a["surface_rms"] for a in p["alphas"] if abs(a["alpha"] - x) < 1e-9), 0.0) for p in ap]) for x in al],
+                marker="s", color="#b2182b", label="after")
+    ax.set_xlabel("interpolation fraction α"); ax.set_ylabel("mean surface RMS across pairs")
+    ax.set_title("Continuous LOD blend error vs α")
+    ax.legend(frameon=False, fontsize=7)
+    desc = float(isumm.get("lipschitz_descriptor_lip", 1.0))
+    ilip = isumm.get("interpolation_lipschitz", {})
+    ax.text(0.04, 0.06,
+            f"descriptor lip {desc:.3f}\ninterp grad max {float(ilip.get('grad_norm_max', 0.0)):.3f}",
+            transform=ax.transAxes, fontsize=7, color="#333")
+    plt.tight_layout()
+    save(fig, "neural_lod_mimic_lipschitz_interp_training.png")
 
 # ---------------------------------------------------------------- 10. Glass 8+8 render experiment
 if all("glass" in ALGS[n] for n in ORDER):

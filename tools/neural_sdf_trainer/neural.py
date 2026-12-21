@@ -294,6 +294,205 @@ class NumpyMLP:
         return mlp
 
 
+
+def _mlp_loss_and_grads_single(mlp, X, acts, Y, weights, points, root_half,
+                               normal_targets=None, normal_weights=None,
+                               normal_loss_weight: float = 0.0, normal_unit_weight: float = 0.0,
+                               lipschitz_weight: float = 0.0, lipschitz_eikonal_weight: float = 0.0,
+                               lipschitz_cap: float = 1.0, l2: float = 1e-5,
+                               extra_dOut_sdf=None):
+    """Loss and parameter gradients for one MLP head, optionally with an external SDF-output gradient.
+
+    This mirrors the exact loss/backprop machinery of :meth:`NumpyMLP.fit` and is used by the
+    coupled adjacent-LOD interpolation objective, where each head receives an extra gradient on
+    its scalar SDF output from the blended adjacent-head predictions.
+    """
+    X = np.asarray(X, dtype=np.float64)
+    Y = np.asarray(Y, dtype=np.float64)
+    if Y.ndim == 1: Y = Y.reshape(-1, 1)
+    out = acts[-1]
+    N = max(len(X), 1)
+    O = int(mlp.dims[-1])
+    use_normal = normal_targets is not None and float(normal_loss_weight) > 0.0
+    ws_in = np.asarray(weights, dtype=np.float64).reshape(-1)
+    if ws_in.shape[0] == 1 and len(X) != 1:
+        ws_in = np.full(len(X), float(ws_in[0]), dtype=np.float64)
+    if use_normal:
+        if O < 4:
+            raise ValueError("normal_loss_weight requires an MLP with output_dim >= 4")
+        Y_sdf = Y[:, :1]
+        Y_norm = np.asarray(normal_targets, dtype=np.float64).reshape(-1, 3)
+        nrm = np.linalg.norm(Y_norm, axis=1, keepdims=True)
+        Y_norm = Y_norm / np.maximum(nrm, 1e-8)
+        nw = np.ones(len(X), dtype=np.float64) if normal_weights is None else np.asarray(normal_weights, dtype=np.float64).reshape(-1)
+        ws = ws_in.reshape(-1, 1)
+        err = out[:, :1] - Y_sdf
+        loss = float(np.mean(ws * err * err))
+        nerr = out[:, 1:4] - Y_norm
+        loss_norm = float(np.mean(nw * np.sum(nerr * nerr, axis=1)))
+        loss = loss + float(normal_loss_weight) * loss_norm
+        dOut = np.zeros_like(out)
+        dOut[:, :1] = 2.0 * ws * err / N
+        dOut[:, 1:4] = (2.0 * float(normal_loss_weight) / N) * nw[:, None] * nerr
+        if float(normal_unit_weight) > 0.0:
+            pn = out[:, 1:4]
+            pnrm = np.sqrt(np.sum(pn * pn, axis=1) + 1e-12)
+            udiff = pnrm - 1.0
+            loss += float(normal_unit_weight) * float(np.mean(nw * udiff * udiff))
+            dOut[:, 1:4] += (2.0 * float(normal_unit_weight) / N) * nw[:, None] * udiff[:, None] * pn / pnrm[:, None]
+        lip_weights = ws[:, 0]
+    else:
+        ws = ws_in.reshape(-1, 1)
+        if Y.shape[1] == 1 and O > 1:
+            Y_use = Y[:, :1]
+            err = out[:, :1] - Y_use
+            dOut = np.zeros_like(out)
+            dOut[:, :1] = 2.0 * ws * err / N
+            loss = float(np.mean(ws * err * err))
+        else:
+            if ws.shape[1] == 1 and Y.shape[1] > 1:
+                ws = np.broadcast_to(ws, Y.shape).copy()
+            err = out - Y
+            loss = float(np.mean(ws * err * err))
+            dOut = 2.0 * ws * err / N
+        lip_weights = ws[:, 0]
+    if extra_dOut_sdf is not None:
+        ex = np.asarray(extra_dOut_sdf, dtype=np.float64).reshape(-1)
+        if len(ex) != len(X):
+            raise ValueError("extra_dOut_sdf must have one value per input")
+        dOut[:, 0] += ex
+    deltas = [None] * len(mlp.W)
+    d = dOut
+    for i in range(len(mlp.W) - 1, -1, -1):
+        if i < len(mlp.W) - 1:
+            d = d * (1.0 - acts[i + 1] ** 2)
+        gradsW = acts[i].T @ d + l2 * mlp.W[i]
+        gradsb = np.sum(d, axis=0)
+        deltas[i] = [gradsW, gradsb]
+        if i > 0:
+            d = d @ mlp.W[i].T
+    use_lip = (float(lipschitz_weight) > 0.0 or float(lipschitz_eikonal_weight) > 0.0)
+    if use_lip and points is not None:
+        P = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+        rh = max(float(root_half), 1e-6)
+        eik_w = np.maximum(np.asarray(normal_weights, dtype=np.float64).reshape(-1), 0.0) if normal_weights is not None else np.maximum(lip_weights, 0.0)
+        loss_lip, pgrads = mlp.lipschitz_penalty(
+            X, P, root_half=rh, lip_weights=np.maximum(lip_weights, 0.0), eik_weights=eik_w,
+            cap=float(lipschitz_cap), lip_weight=float(lipschitz_weight),
+            eik_weight=float(lipschitz_eikonal_weight))
+        loss += loss_lip
+        for li in range(len(deltas)):
+            deltas[li][0] = deltas[li][0] + pgrads[li][0]
+            deltas[li][1] = deltas[li][1] + pgrads[li][1]
+    return loss, [(dg[0], dg[1]) for dg in deltas]
+
+
+def coupled_interp_loss_and_grads(heads, X, Y, head_weights, points, root_half,
+                                  normal_targets=None, normal_weights=None,
+                                  normal_loss_weight: float = 0.0, normal_unit_weight: float = 0.0,
+                                  lipschitz_weight: float = 0.0, lipschitz_eikonal_weight: float = 0.0,
+                                  lipschitz_cap: float = 1.0, interp_weight: float = 0.0,
+                                  interp_alphas=None, l2: float = 1e-5):
+    """Joint per-head distillation loss plus adjacent-LOD interpolation blend loss.
+
+    In addition to each head's own weighted SDF/normal/Lipschitz objective, every adjacent
+    pair of LOD heads ``(l, l+1)`` is evaluated at fractional interpolation parameters
+    ``alpha``::
+
+        pred = (1 - alpha) * head_l(X)[:, 0] + alpha * head_{l+1}(X)[:, 0]
+
+    and penalized against the original reference SDF.  Gradients flow analytically into both
+    heads' scalar SDF outputs.  Returns ``(total_loss, grads_per_head)`` where each entry of
+    ``grads_per_head`` is a list of ``(gradW, gradb)`` matching the head's parameter layers.
+    """
+    X = np.asarray(X, dtype=np.float64)
+    Y = np.asarray(Y, dtype=np.float64)
+    if Y.ndim == 1: Y = Y.reshape(-1, 1)
+    N = max(len(X), 1)
+    n_heads = len(heads)
+    if n_heads == 0:
+        raise ValueError("coupled_interp_loss_and_grads requires at least one head")
+    if len(head_weights) != n_heads:
+        raise ValueError("head_weights must have one weight vector per head")
+    acts_all = []
+    outs_scalar = []
+    for h in heads:
+        acts = h._forward(X)
+        acts_all.append(acts)
+        outs_scalar.append(acts[-1][:, 0])
+    # Adjacent-LOD blend loss and analytical output gradients.
+    alphas = [0.25, 0.5, 0.75] if interp_alphas is None else [float(a) for a in interp_alphas]
+    extra = [np.zeros(len(X), dtype=np.float64) for _ in range(n_heads)]
+    loss_interp = 0.0
+    if float(interp_weight) > 0.0 and n_heads > 1 and len(alphas) > 0:
+        y_sdf = Y[:, 0]
+        ws_heads = [np.asarray(w, dtype=np.float64).reshape(-1) for w in head_weights]
+        n_pairs = n_heads - 1
+        scale = float(interp_weight) / float(max(1, n_pairs * len(alphas)))
+        for l in range(n_pairs):
+            wl = ws_heads[l]; wr = ws_heads[l + 1]
+            for a in alphas:
+                pred = (1.0 - a) * outs_scalar[l] + a * outs_scalar[l + 1]
+                err = pred - y_sdf
+                wb = (1.0 - a) * wl + a * wr
+                loss_interp += scale * float(np.mean(wb * err * err))
+                dpred = (2.0 * scale / N) * wb * err
+                extra[l] += (1.0 - a) * dpred
+                extra[l + 1] += a * dpred
+    losses = []
+    grads = []
+    for i, h in enumerate(heads):
+        lh, gh = _mlp_loss_and_grads_single(
+            h, X, acts_all[i], Y, head_weights[i], points, root_half,
+            normal_targets=normal_targets, normal_weights=normal_weights,
+            normal_loss_weight=normal_loss_weight, normal_unit_weight=normal_unit_weight,
+            lipschitz_weight=lipschitz_weight, lipschitz_eikonal_weight=lipschitz_eikonal_weight,
+            lipschitz_cap=lipschitz_cap, l2=l2, extra_dOut_sdf=extra[i])
+        losses.append(lh)
+        grads.append(gh)
+    return float(sum(losses) + loss_interp), grads
+
+
+def fit_coupled_interp_heads(heads, X, Y, head_weights, points, root_half,
+                             normal_targets=None, normal_weights=None,
+                             normal_loss_weight: float = 0.0, normal_unit_weight: float = 0.0,
+                             lipschitz_weight: float = 0.0, lipschitz_eikonal_weight: float = 0.0,
+                             lipschitz_cap: float = 1.0, interp_weight: float = 0.0,
+                             interp_alphas=None, epochs: int = 0, lr: float = 0.01,
+                             l2: float = 1e-5, rng=None):
+    """Fine-tune all per-LOD heads jointly with the adjacent-LOD interpolation objective.
+
+    Each head keeps its own Adam moments and parameter tensors; the per-head gradients include
+    the exact blend-loss contribution computed by :func:`coupled_interp_loss_and_grads`.
+    Returns the per-epoch total loss history.
+    """
+    X = np.asarray(X, dtype=np.float64)
+    history = []
+    eps = 1e-8
+    beta1, beta2 = 0.9, 0.999
+    for ep in range(int(epochs)):
+        loss, grads = coupled_interp_loss_and_grads(
+            heads, X, Y, head_weights, points, root_half,
+            normal_targets=normal_targets, normal_weights=normal_weights,
+            normal_loss_weight=normal_loss_weight, normal_unit_weight=normal_unit_weight,
+            lipschitz_weight=lipschitz_weight, lipschitz_eikonal_weight=lipschitz_eikonal_weight,
+            lipschitz_cap=lipschitz_cap, interp_weight=interp_weight,
+            interp_alphas=interp_alphas, l2=l2)
+        for h, gh in zip(heads, grads):
+            h.t += 1
+            bc1 = 1.0 - beta1 ** h.t
+            bc2 = 1.0 - beta2 ** h.t
+            for i in range(len(h.W)):
+                gW, gb = gh[i]
+                h.mW[i] = beta1 * h.mW[i] + (1 - beta1) * gW
+                h.vW[i] = beta2 * h.vW[i] + (1 - beta2) * (gW * gW)
+                h.mb[i] = beta1 * h.mb[i] + (1 - beta1) * gb
+                h.vb[i] = beta2 * h.vb[i] + (1 - beta2) * (gb * gb)
+                h.W[i] -= lr * (h.mW[i] / bc1) / (np.sqrt(h.vW[i] / bc2) + eps)
+                h.b[i] -= lr * (h.mb[i] / bc1) / (np.sqrt(h.vb[i] / bc2) + eps)
+        history.append(float(loss))
+    return history
+
 def _feature_jacobian_unscaled(u: np.ndarray) -> np.ndarray:
     """Jacobian d featurize / d u where u = p / root_half (shape N,16,3)."""
     x, y, z = u[:, 0], u[:, 1], u[:, 2]

@@ -554,6 +554,18 @@ def cmd_train_lod_mimic(args):
         lipschitz_domain_weight=float(getattr(args, "lipschitz_domain_weight", 3.0)),
         lipschitz_audit_volume_samples=1200,
         blend_delta=(float(args.lipschitz_blend_delta) if float(getattr(args, "lipschitz_blend_delta", 0.0)) > 0.0 else None),
+        interp_mode=bool(getattr(args, "interp_mode", False) or float(getattr(args, "interp_weight", 0.0)) > 0.0
+                         or int(getattr(args, "interp_epochs", 0)) > 0
+                         or float(getattr(args, "interp_refit_weight", 0.0)) > 0.0
+                         or float(getattr(args, "interp_endpoint_weight", 0.0)) > 0.0),
+        interp_weight=float(getattr(args, "interp_weight", 0.0)),
+        interp_epochs=int(getattr(args, "interp_epochs", 0)),
+        interp_lr=float(getattr(args, "interp_lr", 0.01)),
+        interp_alphas=int(getattr(args, "interp_alphas", 5)),
+        interp_refit_weight=float(getattr(args, "interp_refit_weight", 0.0)),
+        interp_endpoint_weight=float(getattr(args, "interp_endpoint_weight", 0.0)),
+        interp_refit_passes=int(getattr(args, "interp_refit_passes", 1)),
+        interp_eval_alphas=int(getattr(args, "interp_eval_alphas", 9)),
         dataset_cache=not args.no_cache, verbose=not args.quiet,
     )
     res = train_lod_mimic(cfg)
@@ -564,7 +576,10 @@ def cmd_train_lod_mimic(args):
     return 0
 
 
-def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant: bool = False):
+def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant: bool = False,
+                              interp_variant: bool = False):
+    if interp_variant:
+        lipschitz_variant = True
     p.add_argument("--input", default="rabbit.obj")
     p.add_argument("--output-dir", default=""); p.add_argument("--model", default="")
     p.add_argument("--seed", type=int, default=42)
@@ -588,8 +603,9 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
     p.add_argument("--quant-bits", type=int, default=16)
     p.add_argument("--root-half", type=float, default=0.62)
     p.add_argument("--warm-start", dest="warm_start_model",
-                   default=("models/rabbit_lod_mimic_normal/model.json" if lipschitz_variant
-                            else ("models/rabbit_lod_mimic/model.json" if normal_variant else "")))
+                   default=("models/rabbit_lod_mimic_lipschitz/model.json" if interp_variant else
+                            ("models/rabbit_lod_mimic_normal/model.json" if lipschitz_variant
+                             else ("models/rabbit_lod_mimic/model.json" if normal_variant else ""))))
     p.add_argument("--normal-weight", type=float, default=1.0 if (normal_variant or lipschitz_variant) else 0.0,
                    help="auxiliary normal-vector loss weight (0 = classic Neural LOD Mimic; >0 = normal-aware mode)")
     p.add_argument("--normal-refit-weight", type=float, default=0.15,
@@ -614,7 +630,8 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="student normal-head unit-norm penalty weight")
     p.add_argument("--lipschitz-domain-samples", type=int, default=0,
                    help="extra random volume probes for Lipschitz refit/audit")
-    p.add_argument("--lipschitz-residual-scale", type=float, default=0.8 if lipschitz_variant else 1.0,
+    p.add_argument("--lipschitz-residual-scale", type=float,
+                   default=1.0 if interp_variant else (0.8 if lipschitz_variant else 1.0),
                    help="post-refit safety scale applied to residual polynomials")
     p.add_argument("--lipschitz-window", action="store_true",
                    help="enable compact-support residual windowing (ablation)")
@@ -633,11 +650,29 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="normalized radius of per-node value/gradient lattice probes")
     p.add_argument("--lipschitz-domain-weight", type=float, default=3.0,
                    help="value-fit weight for per-node lattice/domain probes")
+    p.add_argument("--interp-mode", action="store_true",
+                   default=interp_variant,
+                   help="enable adjacent-LOD interpolation-aware mode (extends Lipschitz NLM; student blend loss + endpoint/interpolation residual refit)")
+    p.add_argument("--interp-weight", type=float, default=0.75 if interp_variant else 0.0,
+                   help="coupled adjacent-LOD interpolation blend loss weight during student fine-tuning")
+    p.add_argument("--interp-epochs", type=int, default=80 if interp_variant else 0,
+                   help="joint coupled student fine-tuning epochs for the interpolation blend loss")
+    p.add_argument("--interp-lr", type=float, default=0.01,
+                   help="learning rate for coupled interpolation student fine-tuning")
+    p.add_argument("--interp-alphas", type=int, default=5,
+                   help="number of fractional alpha samples per adjacent LOD pair for interpolation constraints")
+    p.add_argument("--interp-refit-weight", type=float, default=0.15 if interp_variant else 0.0,
+                   help="residual refit extra weight for adjacent-LOD interpolation blend constraints")
+    p.add_argument("--interp-endpoint-weight", type=float, default=0.2 if interp_variant else 0.0,
+                   help="residual refit extra weight for endpoint LOD field constraints at every node")
+    p.add_argument("--interp-refit-passes", type=int, default=2 if interp_variant else 1,
+                   help="multi-pass interpolation-aware residual refit passes")
+    p.add_argument("--interp-eval-alphas", type=int, default=9,
+                   help="number of fractional alpha samples used for interpolation validation metrics")
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_train_lod_mimic)
-
 
 def _add_ehsc_train_args(p):
     p.add_argument("--input", default="rabbit.obj")
@@ -755,6 +790,11 @@ def build_parser():
     _add_lod_mimic_train_args(nlml, lipschitz_variant=True)
     nlml2 = sub.add_parser("lod-mimic-lipschitz", help="Alias for train-lod-mimic-lipschitz")
     _add_lod_mimic_train_args(nlml2, lipschitz_variant=True)
+    nlmli = sub.add_parser("train-lod-mimic-lipschitz-interp",
+                           help="Train interpolation-aware Lipschitz-constrained Neural LOD Mimic (adjacent-LOD blend loss + multi-pass endpoint/interpolation refit)")
+    _add_lod_mimic_train_args(nlmli, interp_variant=True)
+    nlmli2 = sub.add_parser("lod-mimic-lipschitz-interp", help="Alias for train-lod-mimic-lipschitz-interp")
+    _add_lod_mimic_train_args(nlmli2, interp_variant=True)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

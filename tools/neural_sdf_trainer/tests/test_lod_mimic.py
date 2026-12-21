@@ -14,10 +14,11 @@ if os.path.join(ROOT, "tools") not in sys.path:
 
 from neural_sdf_trainer.mesh import load_obj, TriangleBVH, generate_dataset
 from neural_sdf_trainer.model import SDFModel, PrimitiveNode, OperatorNode, PolyNode, FOLD_LIPSCHITZ_ELLIPSOID
-from neural_sdf_trainer.neural import NumpyMLP, featurize
+from neural_sdf_trainer.neural import NumpyMLP, featurize, coupled_interp_loss_and_grads
 from neural_sdf_trainer.lod_mimic import (
     LodMimicConfig, LodMimicStudentEnsemble,
     _student_dataset, train_lod_students, train_lod_mimic,
+    evaluate_interpolation_metrics, evaluate_interpolation_lipschitz_metrics,
 )
 
 
@@ -282,6 +283,115 @@ class LodMimicTests(unittest.TestCase):
                 self.assertTrue(flags & 128, i)
         pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.3, 0.22, 0.1]])
         self.assertTrue(np.all(np.isfinite(model.evaluate(pts, lod=2, terms=2))))
+
+
+    def test_coupled_interpolation_objective_numeric_gradients(self):
+        rng = np.random.default_rng(5)
+        pts = rng.uniform(-0.5, 0.5, size=(8, 3))
+        X = featurize(pts, 0.62)
+        Y = rng.normal(0.0, 0.2, size=(len(pts), 1))
+        normals = rng.normal(0.0, 1.0, size=(len(pts), 3))
+        nweights = np.where(np.arange(len(pts)) % 2 == 0, 1.0, 0.0)
+        heads = [NumpyMLP(16, 4, 4, seed=11, depth=2), NumpyMLP(16, 4, 4, seed=29, depth=2)]
+        hweights = [rng.uniform(0.6, 1.4, size=(len(pts), 1)),
+                    rng.uniform(0.6, 1.4, size=(len(pts), 1))]
+        kw = dict(
+            root_half=0.62, normal_targets=normals, normal_weights=nweights,
+            normal_loss_weight=0.4, normal_unit_weight=0.1,
+            lipschitz_weight=0.7, lipschitz_eikonal_weight=0.2, lipschitz_cap=0.9,
+            interp_weight=0.6, interp_alphas=[0.25, 0.5, 0.75], l2=1e-5,
+        )
+        loss, grads = coupled_interp_loss_and_grads(heads, X, Y, hweights, pts, **kw)
+        self.assertTrue(np.isfinite(loss))
+        eps = 1e-6
+        max_err = 0.0
+        for hi, head in enumerate(heads):
+            for li in range(3):
+                for arr, grad in ((head.W[li], grads[hi][li][0]), (head.b[li], grads[hi][li][1])):
+                    for idx in np.ndindex(arr.shape):
+                        orig = arr[idx]
+                        arr[idx] = orig + eps
+                        lp, _ = coupled_interp_loss_and_grads(heads, X, Y, hweights, pts, **kw)
+                        arr[idx] = orig - eps
+                        lm, _ = coupled_interp_loss_and_grads(heads, X, Y, hweights, pts, **kw)
+                        arr[idx] = orig
+                        max_err = max(max_err, abs((lp - lm) / (2.0 * eps) - grad[idx]))
+        self.assertLess(max_err, 2e-5)
+        # Interpolation weight must strictly affect the coupled objective.
+        kw0 = dict(kw); kw0["interp_weight"] = 0.0
+        loss0, _ = coupled_interp_loss_and_grads(heads, X, Y, hweights, pts, **kw0)
+        self.assertNotAlmostEqual(loss, loss0, places=8)
+
+    def test_interpolation_aware_mode_training_and_metrics(self):
+        out = os.path.join(self.tmp, "tiny_interp")
+        cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=out, seed=11,
+            samples=72, validation_samples=40, max_depth=2, max_nodes=30, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=4, student_lr=0.012,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=500,
+            refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+            normal_loss_weight=0.5, normal_refit_weight=0.15,
+            normal_refit_surface_samples=200, normal_refit_near_samples=80,
+            normal_refit_min_points=2, normal_refit_ridge=0.005,
+            normal_refit_guard=1.15, normal_refit_seed=123,
+            lipschitz_mode=True, lipschitz_loss_weight=1.0, lipschitz_eikonal_weight=0.25,
+            lipschitz_cap=1.0, normal_unit_weight=0.1, lipschitz_refit_weight=10.0,
+            lipschitz_refit_iters=3, lipschitz_domain_samples=60,
+            lipschitz_root_ellipsoid=True, lipschitz_residual_window=False,
+            lipschitz_lattice_samples=True,
+            interp_mode=True, interp_weight=0.5, interp_epochs=3, interp_lr=0.012,
+            interp_alphas=3, interp_refit_weight=0.15, interp_endpoint_weight=0.2,
+            interp_refit_passes=2, interp_eval_alphas=5,
+        )
+        res = train_lod_mimic(cfg)
+        with open(os.path.join(out, "training_summary.json")) as sf:
+            summary = json.load(sf)
+        self.assertEqual(summary["algorithm"], "neural_lod_mimic_lipschitz_interp")
+        self.assertEqual(summary["strategy"], "NEURAL_LOD_MIMIC_LIPSCHITZ_INTERP")
+        self.assertEqual(summary["project"], "neural_lod_mimic_lipschitz_interp")
+        self.assertTrue(summary["interpolation_mode"])
+        self.assertIn("interpolation", summary)
+        self.assertEqual(summary["interpolation"]["refitPasses"], 2)
+        self.assertEqual(summary["normal_refit"]["interp_refit_passes"], 2)
+        self.assertEqual(len(summary["normal_refit"]["interp_pass_stats"]), 2)
+        self.assertGreater(len(summary["interpolation_metrics"]["pairs"]), 0)
+        self.assertGreater(len(summary["interpolation_metrics"]["alphas"]), 0)
+        self.assertIn("beforeRefit", summary["interpolation"])
+        self.assertIn("afterRefit", summary["interpolation"])
+        self.assertIn("studentMetrics", summary["interpolation"])
+        self.assertIn("lipschitzAudit", summary["interpolation"])
+        self.assertTrue(summary["neural"]["interp_mode"])
+        self.assertGreater(len(summary["neural"]["interp_alphas"]), 0)
+        self.assertIn("before", summary["neural"]["interp_metrics"])
+        self.assertIn("after", summary["neural"]["interp_metrics"])
+        self.assertIn("interpolation_lipschitz", summary)
+        self.assertIn("lipschitz_condition_satisfied", summary["interpolation_lipschitz"])
+        self.assertIn("interpolationAudit", summary["lipschitz"])
+        self.assertEqual(len(res["students"].heads), 3)
+        model = SDFModel.load_json(os.path.join(out, "model.json"))
+        ok, msg = model.validate_fldd()
+        self.assertTrue(ok, msg)
+        self.assertTrue(model.metadata.get("interpolationMode"))
+        self.assertIn("interpolation", model.metadata)
+        pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.3, 0.22, 0.1], [0.1, -0.2, 0.15]])
+        # Continuous LOD timeline equals exact linear blends of adjacent LOD fields.
+        mid = model.evaluate_lod_time(pts, 0.37, terms=2)
+        self.assertTrue(np.all(np.isfinite(mid)))
+        fa = model.evaluate(pts, lod=0, terms=2)
+        fb = model.evaluate(pts, lod=1, terms=2)
+        self.assertTrue(np.allclose(mid, 0.63 * fa + 0.37 * fb, atol=1e-10))
+        self.assertTrue(np.allclose(model.evaluate_lod_time(pts, 999.0, terms=2),
+                                    model.evaluate(pts, lod=2, terms=2), atol=1e-10))
+        val = {"pos": pts, "ref": model.evaluate(pts, lod=2, terms=2),
+               "weight": np.ones(len(pts)), "proximity": np.zeros(len(pts))}
+        im = evaluate_interpolation_metrics(model, val, cfg, eval_alphas=3)
+        self.assertEqual(im["lods"], 3)
+        self.assertGreater(len(im["pairs"]), 0)
+        il = evaluate_interpolation_lipschitz_metrics(model, pts, alphas=[0.5])
+        self.assertIn("grad_norm_max", il)
+        self.assertGreaterEqual(il["grad_norm_max"], 0.0)
 
 
 if __name__ == "__main__":

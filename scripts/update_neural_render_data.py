@@ -21,6 +21,7 @@ TARGETS = {
     "neural_lod_mimic": "models/rabbit_lod_mimic",
     "neural_lod_mimic_normal": "models/rabbit_lod_mimic_normal",
     "neural_lod_mimic_lipschitz": "models/rabbit_lod_mimic_lipschitz",
+    "neural_lod_mimic_lipschitz_interp": "models/rabbit_lod_mimic_lipschitz_interp",
 }
 
 

@@ -691,6 +691,49 @@ class SDFModel:
         traverse(0, np.arange(N), np.ones(N))
         return float(out[0]) if single else out
 
+    def evaluate_lod_time(self, points, lod_time: float, terms: int = 2) -> np.ndarray:
+        """Evaluate the continuous linear LOD timeline (one second per LOD transition).
+
+        For ``lod_time`` in ``[k, k+1)`` this returns the exact linear field blend
+        ``(1 - alpha) * F_k(p) + alpha * F_{k+1}(p)`` with ``alpha = lod_time - k``,
+        clamped to ``[0, max_lods - 1]``.  Matches the Vulkan runtime's continuous
+        LOD interpolation timeline.
+        """
+        pts = np.asarray(points, dtype=np.float64)
+        single = pts.ndim == 1
+        if single:
+            pts = pts.reshape(1, 3)
+        L = max(1, int(self.max_lods))
+        t = float(np.clip(float(lod_time), 0.0, float(max(L - 1, 0))))
+        la = int(np.floor(t))
+        la = min(max(la, 0), L - 1)
+        if la >= L - 1:
+            out = self.evaluate(pts, lod=L - 1, terms=terms)
+        else:
+            alpha = float(t - la)
+            if alpha <= 1e-12:
+                out = self.evaluate(pts, lod=la, terms=terms)
+            elif alpha >= 1.0 - 1e-12:
+                out = self.evaluate(pts, lod=la + 1, terms=terms)
+            else:
+                fa = self.evaluate(pts, lod=la, terms=terms)
+                fb = self.evaluate(pts, lod=la + 1, terms=terms)
+                out = (1.0 - alpha) * fa + alpha * fb
+        return float(out[0]) if single else out
+
+    def evaluate_interpolated(self, points, lod_a: int, lod_b: int, alpha: float,
+                              terms: int = 2) -> np.ndarray:
+        """Evaluate ``(1 - alpha) * F_lod_a(p) + alpha * F_lod_b(p)`` directly."""
+        pts = np.asarray(points, dtype=np.float64)
+        single = pts.ndim == 1
+        if single:
+            pts = pts.reshape(1, 3)
+        fa = self.evaluate(pts, lod=int(lod_a), terms=terms)
+        fb = self.evaluate(pts, lod=int(lod_b), terms=terms)
+        a = float(np.clip(alpha, 0.0, 1.0))
+        out = (1.0 - a) * fa + a * fb
+        return float(out[0]) if single else out
+
     def _ensure_bounds(self):
         N = len(self.nodes); L = max(1, int(self.max_lods))
         for i, nd in enumerate(self.nodes):

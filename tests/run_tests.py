@@ -637,6 +637,7 @@ def main():
     interp_cases = [
         ("wavelet", 5), ("block_transform", 3), ("hybrid", 5), ("recursive", 5),
         ("self_optimizing", 5), ("symbol", 5), ("adaptive", 5), ("neural_lod_mimic_lipschitz", 6),
+        ("neural_lod_mimic_lipschitz_interp", 6),
     ]
     for name, lods in interp_cases:
         apth = os.path.join(ROOT, "assets", "algorithms", f"{name}.sdfc")
@@ -661,7 +662,7 @@ def main():
                 interp_ok = False; interp_detail.append(f"{name}:e2={err2:.2e}")
     check(interp_ok, "continuous LOD interpolation: GPU queries match exact linear field blends across evaluator families",
           f"worst={interp_worst:.2e} " + " ".join(interp_detail))
-    lml_asset = os.path.join(ROOT, "assets", "algorithms", "neural_lod_mimic_lipschitz.sdfc")
+    lml_asset = os.path.join(ROOT, "assets", "algorithms", "neural_lod_mimic_lipschitz_interp.sdfc")
     fine_vals = query_vals(lml_asset, ["--manual-lod", "5"])
     hi_vals = query_vals(lml_asset, ["--lod-time", "999"])
     lo_vals = query_vals(lml_asset, ["--lod-time", "-5"])
@@ -813,7 +814,7 @@ def main():
                               "--validation-samples", "4000", "--no-spectral", "--adaptive-time", "12"] + shader_arg, timeout=900)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
     alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol",
-                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz"]
+                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -821,8 +822,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 20 and all(n in jalg for n in alg_names), "compare: JSON summary contains 20 algorithms")
-    if len(jalg) == 20:
+    check(len(jalg) == 21 and all(n in jalg for n in alg_names), "compare: JSON summary contains 21 algorithms")
+    if len(jalg) == 21:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -940,6 +941,17 @@ def main():
               and "Lipschitz-constrained" in lml.get("boundKind", ""),
               "neural_lod_mimic_lipschitz: Lipschitz-constrained normal-aware neural-mimic artifact imported into compare with FLDD type 14 and satisfied geometry/normal thresholds",
               f"nodes={lml['neuralNodeCount']}, rms={lml['surfaceRms']:.5f}, max={lml['surfaceMax']:.5f}, normal={lml['normalMeanDeg']:.2f}")
+        lmli = jalg["neural_lod_mimic_lipschitz_interp"]
+        check(lmli["codecName"] == "neural_lod_mimic_lipschitz_interp" and lmli["evaluatorType"] == 14
+              and lmli["neuralModelSource"] == 1 and lmli["neuralModelFormat"] == "nevs-v1"
+              and lmli["lods"] >= 5 and lmli["neuralNodeCount"] > 100 and lmli["neuralInstructionCount"] > 0
+              and lmli["neuralPrimitiveCount"] >= 1 and lmli["thresholdSatisfied"]
+              and lmli["surfaceRms"] < 0.01 and lmli["surfaceMax"] < 0.025 and lmli["normalMeanDeg"] < 35.0
+              and lmli["surfaceRms"] < lml["surfaceRms"]
+              and lmli.get("codecTransform") == "imported-neural-lod-mimic-lipschitz-interp"
+              and "interpolation-aware" in lmli.get("boundKind", ""),
+              "neural_lod_mimic_lipschitz_interp: interpolation-aware Lipschitz neural-mimic artifact imported into compare with FLDD type 14, lower surface error than Lipschitz NLM and satisfied geometry/normal thresholds",
+              f"nodes={lmli['neuralNodeCount']}, rms={lmli['surfaceRms']:.5f}, max={lmli['surfaceMax']:.5f}, normal={lmli['normalMeanDeg']:.2f}")
         check(all(os.path.exists(os.path.join(alg_img, n + "_render.png")) and os.path.exists(os.path.join(alg_img, n + "_diff.png")) for n in alg_names),
               "compare: per-algorithm render and reference-difference images generated")
         check(os.path.exists(os.path.join(alg_img, "wavelet_lodmap.png")) and os.path.exists(os.path.join(alg_img, "hybrid_lodmap.png"))
@@ -947,7 +959,8 @@ def main():
               and os.path.exists(os.path.join(alg_img, "neural_evolutionary_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_normal_lodmap.png"))
-              and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lipschitz_lodmap.png")),
+              and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lipschitz_lodmap.png"))
+              and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lipschitz_interp_lodmap.png")),
               "compare: LOD distribution images generated for multi-LOD algorithms")
     # Reload each generated asset with info and verify algorithm name / LOD metadata
     reload_ok = True
@@ -2216,10 +2229,43 @@ def main():
               and "algorithm: neural_lod_mimic_lipschitz" in nl_lip_info2 and "Max LODs: 6" in nl_lip_info2,
               "neural_lod_mimic_lipschitz: committed Lipschitz asset and offline import-neural round-trip report FLDD type 14 and six LODs",
               f"asset={len(open(nl_lip_path, 'rb').read()) if os.path.exists(nl_lip_path) else 0}B")
+        nl_li_path = os.path.join(ROOT, "assets", "algorithms", "neural_lod_mimic_lipschitz_interp.sdfc")
+        nl_li_info, _, _ = run(["info", nl_li_path])
+        nl_li_rebuilt = os.path.join(nn_dir, "neural_lod_mimic_lipschitz_interp_rebuilt.sdfc")
+        _, nl_li_imp, _ = run(["import-neural", "--model", os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz_interp", "model.nevs"),
+                              "--output", nl_li_rebuilt,
+                              "--metrics", os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz_interp", "validation_metrics.txt"),
+                              "--input", RABBIT, "--algorithm", "neural_lod_mimic_lipschitz_interp", "--build-time", "207.0"], timeout=90)
+        nl_li_info2, _, _ = run(["info", nl_li_rebuilt]) if os.path.exists(nl_li_rebuilt) else ("", "", 1)
+        check(nl_li_imp == 0 and "algorithm: neural_lod_mimic_lipschitz_interp" in nl_li_info
+              and "Interpolation-aware Neural LOD mimic + normal + Lipschitz:" in nl_li_info
+              and "Max LODs: 6" in nl_li_info and "lod depths: 0 1 2 4 5 6" in nl_li_info
+              and "interpolation-aware" in nl_li_info and "1-Lipschitz" in nl_li_info
+              and "source=trainer" in nl_li_info and "format=nevs-v1" in nl_li_info
+              and "algorithm: neural_lod_mimic_lipschitz_interp" in nl_li_info2 and "Max LODs: 6" in nl_li_info2,
+              "neural_lod_mimic_lipschitz_interp: committed interpolation-aware Lipschitz asset and offline import-neural round-trip report FLDD type 14 and six LODs",
+              f"asset={len(open(nl_li_path, 'rb').read()) if os.path.exists(nl_li_path) else 0}B")
         try:
             if os.path.join(ROOT, "tools") not in sys.path:
                 sys.path.insert(0, os.path.join(ROOT, "tools"))
             from neural_sdf_trainer.model import SDFModel
+            from neural_sdf_trainer.mesh import load_dataset
+            from neural_sdf_trainer.lod_mimic import LodMimicConfig, evaluate_interpolation_metrics
+            base_im = SDFModel.load_json(os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz", "model.json"))
+            intr_im = SDFModel.load_json(os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz_interp", "model.json"))
+            val_ds = load_dataset(os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz", "validation.npz"))
+            bm = evaluate_interpolation_metrics(base_im, val_ds, LodMimicConfig(), eval_alphas=9)
+            nm = evaluate_interpolation_metrics(intr_im, val_ds, LodMimicConfig(), eval_alphas=9)
+            summ_li = json.load(open(os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz_interp", "training_summary.json")))
+            check(nm["mean_surface_rms"] < bm["mean_surface_rms"] and nm["mean_sdf_rms"] < bm["mean_sdf_rms"]
+                  and summ_li["interpolation_mode"] is True
+                  and summ_li["interpolation"]["refitPasses"] == 2
+                  and bool(intr_im.metadata.get("lipschitz", {}).get("descriptorCoversEmpirical", False))
+                  and float(summ_li.get("lipschitz_descriptor_lip", 1.0))
+                      >= float(summ_li["lipschitz"].get("gradMax", 0.0)) - 1e-9
+                  and all(float(nd.lip) >= float(summ_li["lipschitz"].get("gradMax", 0.0)) - 1e-9 for nd in intr_im.nodes),
+                  "neural_lod_mimic_lipschitz_interp: continuous adjacent-LOD interpolation errors are lower than neural_lod_mimic_lipschitz and conservative descriptor lip covers endpoints+interpolations",
+                  f"surface {bm['mean_surface_rms']:.6f}->{nm['mean_surface_rms']:.6f}, SDF {bm['mean_sdf_rms']:.6f}->{nm['mean_sdf_rms']:.6f}, lip={summ_li.get('lipschitz_descriptor_lip')}")
             pm = SDFModel.load_json(os.path.join(ROOT, "models", "rabbit_evolved", "model.json"))
             ppt = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.15, 0.22, 0.1], [0.32, -0.12, 0.08]], dtype=np.float64)
             pq = ";".join(",".join(f"{float(x):.7f}" for x in p) for p in ppt)
@@ -2248,7 +2294,7 @@ def main():
             arr = load_rgb(outp)
             return int(np.any(np.abs(arr - arr[0, 0]) > 8.0, axis=2).sum())
         ref_fg = solid_fg("none")
-        neural_fg = {n: solid_fg(n) for n in ("neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz")}
+        neural_fg = {n: solid_fg(n) for n in ("neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp")}
         check(all(v >= 0.95 * ref_fg for v in neural_fg.values()),
               "neural: all neural codecs render a complete solid silhouette without raymarch-gap artifacts",
               f"ref={ref_fg}, " + ", ".join(f"{k}={v}" for k, v in neural_fg.items()))

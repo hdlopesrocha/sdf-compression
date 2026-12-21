@@ -17,7 +17,7 @@ This report documents the \texttt{neural\_evolutionary} compression system added
 \end{abstract}
 
 \section{Scope and Relationship to Existing Codecs}
-The repository exposes twenty selectable codecs behind the central \texttt{CodecRegistry}. The new algorithm is an independent, first-class codec named \texttt{neural\_evolutionary}, selectable everywhere the other codecs are accepted. Format minor version~6 adds FLDD evaluator type~14 and optional trailing \texttt{CDEC}/\texttt{META} neural metadata while keeping v1.1--v1.5 assets loadable and preserving existing rendering, material-lab, LOD and validation behaviour.
+The repository exposes twenty-one selectable codecs behind the central \texttt{CodecRegistry}. The new algorithm is an independent, first-class codec named \texttt{neural\_evolutionary}, selectable everywhere the other codecs are accepted. Format minor version~6 adds FLDD evaluator type~14 and optional trailing \texttt{CDEC}/\texttt{META} neural metadata while keeping v1.1--v1.5 assets loadable and preserving existing rendering, material-lab, LOD and validation behaviour.
 
 The central design rule is that the neural network is a \emph{training-time proposal and optimization aid}, never a runtime dependency. The exported model contains analytical primitives, transforms, operator instructions, dictionary entries, spatial hierarchy, LOD cutoffs, residual polynomials, 16/32-bit parameter quantization and empirical/certified error metadata. GPU queries, validation, LOD activation and ray marching execute only these compact analytical instructions.
 
