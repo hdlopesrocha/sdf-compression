@@ -176,14 +176,39 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     p.camRight = Vec4(right, (float)h);
     p.camUp = Vec4(camUp, rcfg.orthoHeight);
     p.camTarget = Vec4(target, length(target - pos));
-    p.targetParams = Vec4(rcfg.targetPixelError, rcfg.hysteresisStrength, rcfg.transitionDuration, rcfg.distanceLodFalloff);
+    float transitionDuration = rcfg.useLodInterpolation ? std::max(rcfg.transitionDuration, 0.15f) : rcfg.transitionDuration;
+    p.targetParams = Vec4(rcfg.targetPixelError, rcfg.hysteresisStrength, transitionDuration, rcfg.distanceLodFalloff);
     Vec3 rc = (assetRef.rootMin + assetRef.rootMax) * 0.5f;
     p.rootCenterHalf = Vec4(rc, (assetRef.rootMax.x - assetRef.rootMin.x) * 0.5f);
     p.imgInfo = Vec4((float)w, (float)h, dt, aspect);
-    p.lodParams = IVec4((int)rcfg.lodMode, rcfg.manualLod, rcfg.minLod, rcfg.maxLod);
     int avail = assetRef.meta.availableLods > 0 ? assetRef.meta.availableLods : lodCount;
-    p.lodInfo = IVec4(lodCount, std::clamp(avail, 1, lodCount), nodeCount, 0);
-    p.misc = IVec4(rcfg.useOrtho ? 1 : 0, rcfg.useTransitions ? 1 : 0, (assetRef.transitionSafe || assetRef.meta.transitionSafe) ? 1 : 0, rcfg.debugMode);
+    avail = std::clamp(avail, 1, std::max(lodCount, 1));
+    int packedLodInterp = 0; // lodInfo.w: bits 0..7 lodA, 8..15 lodB, 16 active
+    float lodInterpAlpha = 0.0f; // refInfo.y (otherwise unused)
+    if (rcfg.useLodInterpolation) {
+        // Continuous linear LOD interpolation timeline: one second per adjacent LOD
+        // transition, t in [0, N-1] traverses LOD0..LOD(N-1). Clamp at the ends.
+        int nLods = std::max(avail, 1);
+        float maxTime = (float)std::max(nLods - 1, 0);
+        float t = std::clamp(rcfg.lodTime, 0.0f, maxTime);
+        int lodA = std::min((int)std::floor(t), nLods - 1);
+        int lodB = lodA;
+        float alpha = 0.0f;
+        if (lodA < nLods - 1) {
+            lodB = lodA + 1;
+            alpha = t - (float)lodA;
+            if (alpha <= 1e-6f) { lodB = lodA; alpha = 0.0f; }
+        }
+        packedLodInterp = (lodA & 0xFF) | ((lodB & 0xFF) << 8) | 0x10000;
+        lodInterpAlpha = alpha;
+        p.lodParams = IVec4(3, lodA, 0, nLods - 1); // mode 3 = direct continuous interpolation timeline
+    } else {
+        p.lodParams = IVec4((int)rcfg.lodMode, rcfg.manualLod, rcfg.minLod, rcfg.maxLod);
+    }
+    p.lodInfo = IVec4(lodCount, avail, nodeCount, packedLodInterp);
+    int transitionEnabled = (rcfg.useTransitions || rcfg.useLodInterpolation) ? 1 : 0;
+    int transitionAllowed = rcfg.useLodInterpolation ? 1 : ((assetRef.transitionSafe || assetRef.meta.transitionSafe) ? 1 : 0);
+    p.misc = IVec4(rcfg.useOrtho ? 1 : 0, transitionEnabled, transitionAllowed, rcfg.debugMode);
     // Symmetry folding in the runtime evaluator is enabled only when the compressed domain was
     // actually folded during compression (stored as mirror axis in symFlags.y of asset metadata).
     int symAxis = -1, rotN = 1, repeatOn = 0;
@@ -216,7 +241,7 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     fillCfg(4, rcfg.operations.shadow);
     fillCfg(5, rcfg.operations.collision);
     fillCfg(6, rcfg.operations.physics);
-    p.refInfo = Vec4((float)(haveRefGrid ? refDim : 0), 0, 0, 0);
+    p.refInfo = Vec4((float)(haveRefGrid ? refDim : 0), lodInterpAlpha, 0, 0);
     p.refMin = Vec4(refMin, 0);
     p.refMax = Vec4(refMax, 0);
     p.extra = Vec4((float)assetRef.expr.ops.size(), (float)assetRef.expr.insts.size(), (float)assetRef.expr.defs.size(),
@@ -359,6 +384,12 @@ GpuLodState GpuRuntime::nodeLodState(int nodeIdx) const {
     if (!loaded || nodeIdx < 0 || nodeIdx >= nodeCount) return GpuLodState{};
     const GpuLodState* states = (const GpuLodState*)lodStateBuf.mapped;
     return states[nodeIdx];
+}
+
+int GpuRuntime::availableLodCount() const {
+    if (!loaded) return 1;
+    int avail = assetRef.meta.availableLods > 0 ? assetRef.meta.availableLods : lodCount;
+    return std::clamp(avail, 1, std::max(lodCount, 1));
 }
 
 void GpuRuntime::lodDistribution(std::vector<int>& counts, float& avgLod, int& minLod, int& maxLod) const {

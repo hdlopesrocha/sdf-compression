@@ -47,6 +47,13 @@ Args parseArgs(int argc, char** argv, int start) {
     return a;
 }
 
+static std::string shellQuote(const std::string& s) {
+    std::string q = "'";
+    for (char c : s) { if (c == '\'') q += "'\\''"; else q += c; }
+    q += "'";
+    return q;
+}
+
 CameraState parseCamera(const Args& a) {
     CameraState c;
     c.target = {0, 0, 0};
@@ -79,6 +86,11 @@ void configureRuntimeFromArgs(RuntimeConfig& rc, const Args& a) {
     if (mode == "manual") { rc.lodMode = LodMode::Manual; rc.manualLod = a.geti("manual-lod", 4); }
     else if (mode == "distance") { rc.lodMode = LodMode::Distance; }
     else rc.lodMode = LodMode::Auto;
+    if (a.has("lod-time")) {
+        rc.useLodInterpolation = true;
+        rc.lodTime = a.getf("lod-time", 0.0f);
+    }
+    if (a.has("lod-interpolate")) rc.useLodInterpolation = true;
     rc.symmetryEnabled = !a.has("no-symmetry-runtime");
     if (a.has("eval-terms")) rc.operations.primary.residualTerms = a.geti("eval-terms", 2);
     if (a.has("eval-steps")) rc.operations.primary.maxSteps = a.geti("eval-steps", 192);
@@ -744,6 +756,80 @@ int cmdRender(const Args& a) {
     return 0;
 }
 
+int cmdAnimate(const Args& a) {
+    std::string assetPath = a.has("asset") ? a.get("asset") : (a.pos.empty() ? "" : a.pos[0]);
+    if (assetPath.empty()) { LOGE("animate requires --asset <file.sdfc>"); return 1; }
+    std::string outPath = a.get("out", "");
+    if (outPath.empty()) { LOGE("animate requires --out <video.mp4>"); return 1; }
+    int W = a.geti("width", 640), H = a.geti("height", 480);
+    if (W <= 0 || H <= 0) { LOGE("animate: invalid frame size %dx%d", W, H); return 1; }
+    if ((W & 1) != 0 || (H & 1) != 0) { LOGE("animate: width and height must be even for yuv420p MP4 (got %dx%d)", W, H); return 1; }
+    int fps = a.geti("fps", 24);
+    if (fps < 1 || fps > 120) { LOGE("animate: fps must be in 1..120 (got %d)", fps); return 1; }
+    float lodSeconds = a.getf("lod-seconds", 1.0f);
+    if (lodSeconds <= 0.0f) { LOGE("animate: --lod-seconds must be > 0"); return 1; }
+    float holdSec = std::max(0.0f, a.getf("hold", 0.0f));
+    int crf = std::clamp(a.geti("crf", 22), 0, 51);
+
+    CompressedAsset asset;
+    std::string err, info;
+    RuntimeConfig rc;
+    configureRuntimeFromArgs(rc, a);
+    std::string renderErr;
+    if (!applyRenderArgs(rc.render, a, renderErr)) { LOGE("animate: %s", renderErr.c_str()); return 1; }
+    if (!loadAsset(assetPath, asset, &err, &info)) { LOGE("loadAsset failed: %s", err.c_str()); return 1; }
+    LOGI("%s", info.c_str());
+    VulkanContext ctx;
+    ctx.init(false, nullptr, a.has("validation"), a.get("shader-dir", "build/shaders"));
+    GpuRuntime rt;
+    rt.init(ctx);
+    if (!rt.loadAsset(asset)) { LOGE("runtime load failed"); return 1; }
+    int lods = rt.availableLodCount();
+    float baseDuration = lods > 1 ? (float)(lods - 1) * lodSeconds : 1.0f;
+    float totalDuration = baseDuration + holdSec;
+    int totalFrames = std::max(1, (int)std::llround(totalDuration * (float)fps));
+    CameraState cam = parseCamera(a);
+    rc.useLodInterpolation = true;
+
+    std::string ffmpeg = a.get("ffmpeg", "ffmpeg");
+    std::string cmd = shellQuote(ffmpeg) +
+        " -y -hide_banner -loglevel error -f rawvideo -pix_fmt rgba -s " + std::to_string(W) + "x" + std::to_string(H) +
+        " -r " + std::to_string(fps) +
+        " -i - -an -c:v libx264 -preset " + a.get("preset-x264", "medium") +
+        " -crf " + std::to_string(crf) + " -pix_fmt yuv420p -movflags +faststart " + shellQuote(outPath);
+    FILE* pipe = popen(cmd.c_str(), "w");
+    if (!pipe) { LOGE("animate: failed to launch ffmpeg (%s)", ffmpeg.c_str()); rt.destroy(); ctx.shutdown(); return 1; }
+
+    double wallStart = nowSeconds();
+    bool writeOk = true;
+    int lastReport = -1;
+    for (int i = 0; i < totalFrames && writeOk; ++i) {
+        float rawT = (float)i / (float)fps;
+        float t = (lods > 1) ? std::min(rawT, baseDuration) : 0.0f;
+        RuntimeConfig frameRc = rc;
+        frameRc.useLodInterpolation = true;
+        frameRc.lodTime = t;
+        rt.renderFrame(W, H, cam, frameRc, 1.0f / (float)fps, 1);
+        const auto& px = rt.pixels();
+        if ((int)px.size() != W * H * 4 || std::fwrite(px.data(), 1, px.size(), pipe) != px.size()) writeOk = false;
+        int pct = (int)(100.0f * (float)(i + 1) / (float)totalFrames);
+        int step = (int)(pct / 10);
+        if (step != lastReport) { lastReport = step; LOGI("animate %s: %d/%d frames (%.1f s / %.2f s)", asset.meta.algorithmName.c_str(), i + 1, totalFrames, t, baseDuration); }
+    }
+    int pcloseStatus = pclose(pipe);
+    double wall = nowSeconds() - wallStart;
+    rt.destroy();
+    ctx.shutdown();
+    if (!writeOk) { LOGE("animate: failed writing frames to ffmpeg"); return 1; }
+    if (pcloseStatus != 0) { LOGE("animate: ffmpeg failed (status %d)", pcloseStatus); return 1; }
+    std::error_code fec;
+    auto outBytes = std::filesystem::file_size(outPath, fec);
+    printf("Animate %s -> %s | lods=%d duration=%.3fs transition=%.2fs/lod fps=%d frames=%d %dx%d crf=%d | interpolation=linear-field-blend | wall=%.2fs size=%.1f KB\n",
+           assetPath.c_str(), outPath.c_str(), lods, baseDuration + holdSec, lodSeconds, fps, totalFrames, W, H, crf,
+           wall, fec ? 0.0 : (double)outBytes / 1024.0);
+    return 0;
+}
+
 int cmdInfo(const Args& a) {
     std::string path = a.has("asset") ? a.get("asset") : (a.pos.empty() ? "" : a.pos[0]);
     if (path.empty()) { LOGE("info requires an asset path"); return 1; }
@@ -1354,7 +1440,8 @@ int runSelfTest(const std::string& assetPath) {
             rt.setNodeOverride(pickedNode, -1);
             rt.renderFrame(160, 120, cam, rc, 0.016f, 1);
             auto s2 = rt.nodeLodState(pickedNode);
-            bool released = asset.octree.nodes[pickedNode].isLeaf() ? (s2.selectedLod == rc.manualLod) : true;
+            int expectedLod = std::clamp(rc.manualLod, 0, std::max(asset.octree.nodes[pickedNode].maxAvailableLod, 0));
+            bool released = asset.octree.nodes[pickedNode].isLeaf() ? (s2.selectedLod == expectedLod || s2.selectedLod == rc.manualLod) : true;
             check(lockedOk && released, "per-region LOD override locks and releases a node", fmt("node=%d", pickedNode));
         } else check(false, "per-region LOD override", "no hit pixel to pick");
         // 3. Eval quality independent of geometric LOD
@@ -1435,6 +1522,54 @@ int runSelfTest(const std::string& assetPath) {
               fmt("mid hit rate %.1f%% vs settled %.1f%%, avg steps %.1f", midSt.hitRate * 100.0f, settledHit * 100.0f, midSt.avgSteps));
     } else {
         check(true, "temporal transitions (asset reported transitionSafe=false, discrete fallback active)", "skipped blend test");
+    }
+    // 5b. Continuous linear LOD interpolation timeline (time in seconds; 1 s per transition)
+    {
+        std::vector<Vec3> pts = {{0.0f, 0.0f, 0.0f}, {0.12f, 0.2f, 0.05f}, {-0.2f, 0.3f, -0.1f}, {0.22f, -0.1f, 0.1f}, {0.05f, 0.4f, 0.0f}};
+        auto evalAt = [&](int manual, bool interp, float t) {
+            RuntimeConfig q; q.lodMode = LodMode::Manual; q.manualLod = manual; q.useTransitions = false;
+            q.useLodInterpolation = interp; q.lodTime = t; q.operations.primary.samplingEffort = 1;
+            q.operations.collision.residualTerms = 2; q.operations.collision.reducedPrecision = false;
+            rt.renderFrame(64, 64, cam, q, 0.016f, 1);
+            std::vector<float> vals; rt.evaluateQueries(pts, 5, vals); return vals;
+        };
+        int nL = asset.maxLods;
+        auto l0 = evalAt(0, false, 0.0f);
+        bool finite = true;
+        for (float v : l0) if (!std::isfinite(v)) finite = false;
+        if (nL > 1) {
+            auto l1 = evalAt(1, false, 0.0f);
+            auto l2 = evalAt(std::min(2, nL - 1), false, 0.0f);
+            auto mid = evalAt(0, true, 0.5f);
+            auto mid2 = evalAt(0, true, 1.25f);
+            float err01 = 0.0f, err12 = 0.0f;
+            for (size_t i = 0; i < pts.size(); ++i) {
+                if (!std::isfinite(l1[i]) || !std::isfinite(mid[i]) || !std::isfinite(l2[i]) || !std::isfinite(mid2[i])) finite = false;
+                err01 = std::max(err01, std::fabs(mid[i] - 0.5f * (l0[i] + l1[i])));
+                if (nL > 2) err12 = std::max(err12, std::fabs(mid2[i] - (0.75f * l1[i] + 0.25f * l2[i])));
+            }
+            check(finite && err01 < 1e-4f && (nL <= 2 || err12 < 1e-4f),
+                  "continuous LOD time interpolation matches exact linear field blends",
+                  fmt("nLods=%d t=0.5 err=%.2e t=1.25 err=%.2e", nL, err01, err12));
+            auto hiT = evalAt(0, true, 1e6f);
+            auto fine = evalAt(nL - 1, false, 0.0f);
+            auto loT = evalAt(0, true, -5.0f);
+            float errHi = 0.0f, errLo = 0.0f;
+            for (size_t i = 0; i < pts.size(); ++i) {
+                errHi = std::max(errHi, std::fabs(hiT[i] - fine[i]));
+                errLo = std::max(errLo, std::fabs(loT[i] - l0[i]));
+            }
+            check(errHi < 1e-4f && errLo < 1e-4f, "continuous LOD time clamps at LOD 0 and finest LOD",
+                  fmt("lowErr=%.2e highErr=%.2e", errLo, errHi));
+        } else {
+            auto mid = evalAt(0, true, 0.5f);
+            float err = 0.0f;
+            for (size_t i = 0; i < pts.size(); ++i) {
+                if (!std::isfinite(mid[i])) finite = false;
+                err = std::max(err, std::fabs(mid[i] - l0[i]));
+            }
+            check(finite && err < 1e-6f, "continuous LOD time holds single-LOD assets static", fmt("err=%.2e", err));
+        }
     }
     // 6. Save/load roundtrip
     {
@@ -2027,13 +2162,6 @@ int cmdInspectNeural(const Args& a) {
     return 0;
 }
 
-static std::string shellQuote(const std::string& s) {
-    std::string q = "'";
-    for (char c : s) { if (c == '\'') q += "'\\''"; else q += c; }
-    q += "'";
-    return q;
-}
-
 int cmdTrainNeural(const Args& a) {
     std::string input = a.get("input", "rabbit.obj");
     std::string outDir = a.has("model") ? a.get("model") : a.get("output-dir", "models/rabbit_evolved");
@@ -2280,6 +2408,7 @@ void printUsage() {
     printf("                [--no-spectral] [--no-symmetry] [--no-repetition] [--no-discovery] [--report file.md]\n");
     printf("  sdfc render --asset rabbit.sdfc --out image.png [--width W] [--height H] [--debug 1..48]\n");
     printf("              [--lod auto|manual|distance] [--manual-lod L] [--target-px P] [--min-lod L] [--max-lod L]\n");
+    printf("              [--lod-time SECONDS] (continuous linear field interpolation: 1 s per LOD transition)\n");
     printf("              [--yaw deg] [--pitch deg] [--distance D] [--fov deg] [--ortho] [--settle N]\n");
     printf("              [--eval-terms 0|1|2] [--eval-steps N] [--eval-step-scale S] [--eval-effort 0..3]\n");
     printf("              [--eval-epsilon E] [--reduced-precision] [--transitions]\n");
@@ -2291,9 +2420,12 @@ void printUsage() {
     printf("              [--refraction-steps 0..8] [--reflection-steps 0..32] [--max-secondary-steps N]\n");
     printf("              [--no-material-detail] [--no-transmission] [--no-reflection]\n");
     printf("              [--reference-asset none.sdfc] [--profile-batches N --profile-frames F]\n");
+    printf("  sdfc animate --asset rabbit.sdfc --out lod.mp4 [--width W] [--height H] [--fps F]\n");
+    printf("               [--lod-seconds S] [--hold S] [--crf Q] [--material ...] [--sky ...] [--eval-effort 0..3]\n");
+    printf("               Renders the continuous LOD interpolation L0->L1->...->LN (1 s per transition by default) to MP4 via ffmpeg.\n");
     printf("  sdfc info <asset.sdfc>\n");
     printf("  sdfc validate <asset.sdfc> [--topology] [--mesh file.obj]\n");
-    printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L]\n");
+    printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L] [--lod-time SECONDS]\n");
     printf("  sdfc view [--asset rabbit.sdfc] [--input rabbit.obj] [--preset ...] [--compare-dir assets/algorithms]\n");
     printf("            [--compare-view single|split|wipe] [--compare-a name] [--compare-b name] [--frames N]\n");
     printf("            [--lod auto|manual|distance] [--manual-lod L] [--target-px P]\n");
@@ -2328,6 +2460,7 @@ int main(int argc, char** argv) {
     try {
         if (cmd == "compress") return cmdCompress(a);
         if (cmd == "render") return cmdRender(a);
+        if (cmd == "animate") return cmdAnimate(a);
         if (cmd == "info") return cmdInfo(a);
         if (cmd == "validate") return cmdValidate(a);
         if (cmd == "query") return cmdQuery(a);

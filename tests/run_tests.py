@@ -622,8 +622,101 @@ def main():
     sout, _, _ = run(["selftest", base_asset] + shader_arg)
     check("SELFTEST PASSED" in sout and "[FAIL]" not in sout, "runtime selftest: hysteresis, transitions, overrides, eval LOD, roundtrip")
     for name in ["hysteresis prevents LOD switching", "per-region LOD override", "evaluation LOD (residual terms)",
-                 "temporal LOD transition", "save/load roundtrip", "manual LOD 0 uses no residuals"]:
+                 "temporal LOD transition", "save/load roundtrip", "manual LOD 0 uses no residuals",
+                 "continuous LOD time interpolation matches exact linear field blends",
+                 "continuous LOD time clamps at LOD 0 and finest LOD"]:
         check(name in sout, f"selftest detail: {name}")
+
+    # ------------------------------------------------------------------ 6b. Continuous LOD interpolation timeline + MP4 export
+    interp_pts = "0,0,0;0.12,0.2,0.05;-0.2,0.3,-0.1;0.22,-0.1,0.1"
+    def query_vals(asset, extra, pts=interp_pts):
+        qo, _, _ = run(["query", asset, "--points", pts] + extra + shader_arg, timeout=90)
+        vals = [float(x) for x in re.findall(r"sdf=([-0-9.eE+]+)", qo)]
+        return vals if len(vals) == len(pts.split(";")) else None
+    interp_ok = True; interp_detail = []; interp_worst = 0.0
+    interp_cases = [
+        ("wavelet", 5), ("block_transform", 3), ("hybrid", 5), ("recursive", 5),
+        ("self_optimizing", 5), ("symbol", 5), ("adaptive", 5), ("neural_lod_mimic_lipschitz", 6),
+    ]
+    for name, lods in interp_cases:
+        apth = os.path.join(ROOT, "assets", "algorithms", f"{name}.sdfc")
+        v0 = query_vals(apth, ["--manual-lod", "0"])
+        v1 = query_vals(apth, ["--manual-lod", "1"])
+        vm = query_vals(apth, ["--lod-time", "0.37"])
+        if not (v0 and v1 and vm):
+            interp_ok = False; interp_detail.append(f"{name}:noquery"); continue
+        err = max(abs(m - ((1.0 - 0.37) * a + 0.37 * b)) for a, b, m in zip(v0, v1, vm))
+        interp_worst = max(interp_worst, err)
+        if err > 5e-5:
+            interp_ok = False; interp_detail.append(f"{name}:e={err:.2e}")
+        if lods >= 3:
+            v1b = query_vals(apth, ["--manual-lod", "1"])
+            v2b = query_vals(apth, ["--manual-lod", "2"])
+            vm2 = query_vals(apth, ["--lod-time", "1.75"])
+            if not (v1b and v2b and vm2):
+                interp_ok = False; interp_detail.append(f"{name}:noquery2"); continue
+            err2 = max(abs(m - (0.25 * a + 0.75 * b)) for a, b, m in zip(v1b, v2b, vm2))
+            interp_worst = max(interp_worst, err2)
+            if err2 > 5e-5:
+                interp_ok = False; interp_detail.append(f"{name}:e2={err2:.2e}")
+    check(interp_ok, "continuous LOD interpolation: GPU queries match exact linear field blends across evaluator families",
+          f"worst={interp_worst:.2e} " + " ".join(interp_detail))
+    lml_asset = os.path.join(ROOT, "assets", "algorithms", "neural_lod_mimic_lipschitz.sdfc")
+    fine_vals = query_vals(lml_asset, ["--manual-lod", "5"])
+    hi_vals = query_vals(lml_asset, ["--lod-time", "999"])
+    lo_vals = query_vals(lml_asset, ["--lod-time", "-5"])
+    zero_vals = query_vals(lml_asset, ["--manual-lod", "0"])
+    clamp_err = 0.0
+    if fine_vals and hi_vals and lo_vals and zero_vals:
+        clamp_err = max(
+            max(abs(a - b) for a, b in zip(hi_vals, fine_vals)),
+            max(abs(a - b) for a, b in zip(lo_vals, zero_vals)),
+        )
+        clamp_ok = clamp_err < 5e-5
+    else:
+        clamp_ok = False
+    check(clamp_ok, "continuous LOD interpolation: timeline clamps to LOD 0 and finest LOD", f"err={clamp_err:.2e}")
+    # Rendered mid-transition image differs from both endpoints.
+    wpth = os.path.join(ROOT, "assets", "algorithms", "wavelet.sdfc")
+    impaths = {}
+    for tag, extra in [("l0", ["--lod", "manual", "--manual-lod", "0"]),
+                       ("l1", ["--lod", "manual", "--manual-lod", "1"]),
+                       ("mid", ["--lod-time", "0.5"])]:
+        ip = os.path.join(TMP, f"interp_wavelet_{tag}.png")
+        ro, _, _ = run(["render", "--asset", wpth, "--out", ip, "--width", "160", "--height", "120",
+                        "--debug", "1", "--material", "neutral", "--sky", "photosphere", "--eval-effort", "1"] + extra + shader_arg, timeout=90)
+        impaths[tag] = load_rgb(ip) if os.path.exists(ip) else None
+    check(impaths["l0"] is not None and impaths["l1"] is not None and impaths["mid"] is not None
+          and float(np.abs(impaths["mid"] - impaths["l0"]).mean()) > 0.05
+          and float(np.abs(impaths["mid"] - impaths["l1"]).mean()) > 0.05
+          and np.isfinite(impaths["mid"]).all(),
+          "continuous LOD interpolation: rendered midpoint image blends field geometry between LOD endpoints")
+    # MP4 animation export through ffmpeg (short test clips at reduced resolution/fps)
+    if shutil.which("ffmpeg"):
+        anim_mp4 = os.path.join(TMP, "wavelet_lod_anim.mp4")
+        aout, _, _ = run(["animate", "--asset", wpth, "--out", anim_mp4,
+                          "--width", "96", "--height", "72", "--fps", "4", "--lod-seconds", "0.25",
+                          "--hold", "0", "--eval-effort", "0", "--material", "neutral", "--sky", "photosphere",
+                          "--debug", "1"] + shader_arg, timeout=120)
+        head = open(anim_mp4, "rb").read(12) if os.path.exists(anim_mp4) else b""
+        am = re.search(r"lods=(\d+) duration=([0-9.]+)s.*?fps=(\d+) frames=(\d+)", aout)
+        check(os.path.exists(anim_mp4) and os.path.getsize(anim_mp4) > 500 and b"ftyp" in head
+              and am is not None and int(am.group(1)) == 5 and int(am.group(3)) == 4 and int(am.group(4)) == 4
+              and abs(float(am.group(2)) - 1.0) < 1e-6 and "linear-field-blend" in aout,
+              "animate: continuous LOD timeline exports a valid MP4 (5 LODs, 0.25 s/test transition, 4 frames)",
+              am.group(0) if am else "no Animate summary")
+        single_mp4 = os.path.join(TMP, "single_lod_anim.mp4")
+        s_anim, _, _ = run(["animate", "--asset", os.path.join(ROOT, "assets", "algorithms", "none.sdfc"),
+                            "--out", single_mp4, "--width", "96", "--height", "72", "--fps", "4",
+                            "--hold", "0", "--eval-effort", "0"] + shader_arg, timeout=120)
+        sm = re.search(r"lods=(\d+) duration=([0-9.]+)s.*?frames=(\d+)", s_anim)
+        check(os.path.exists(single_mp4) and os.path.getsize(single_mp4) > 500
+              and sm is not None and int(sm.group(1)) == 1 and int(sm.group(3)) == 4
+              and abs(float(sm.group(2)) - 1.0) < 1e-6,
+              "animate: single-LOD assets export a static 1 s LOD 0 clip",
+              sm.group(0) if sm else "no Animate summary")
+    else:
+        print("[SKIP] animate MP4 export test (ffmpeg not installed)")
 
     # ------------------------------------------------------------------ 7. Evaluation configs via query (collision/physics)
     q0, _, _ = run(["query", base_asset, "--manual-lod", "4", "--points", "0.05,0.05,0.05;0.12,0.2,0.05;0.3,0.2,0.1", "--terms", "0"] + shader_arg)

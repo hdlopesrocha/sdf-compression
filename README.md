@@ -7,7 +7,8 @@ that is ray-marched directly on the GPU without reconstructing the mesh. It impl
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A single consolidated LaTeX report with literature citations, public-domain figures, measured
 results, complete individual picture galleries for every algorithm result and every exported LOD
-(290 gallery images across all 20 codecs, including per-LOD difference maps and glass 8+8 renders), and all specialist design and benchmark reports merged
+(290 gallery images across all 20 codecs, including per-LOD difference maps and glass 8+8 renders),
+continuous L0→Ln linear field-interpolation MP4 animations for all 20 codecs, and all specialist design and benchmark reports merged
 into one document is provided in
 [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf) (source
 [`docs/report/technical_report.tex`](docs/report/technical_report.tex) and
@@ -18,7 +19,7 @@ EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol d
 Multi-codec v1.5 and Photosphere \& Material Lab reports. Specialist report LaTeX sources remain in `docs/` and build into the consolidated report via
 `scripts/build_consolidated_report.sh`. For an immediately browsable visual comparison of all
 algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (20 algorithms and
-all 70 exported LODs in basic, difference-map and glass 8+8 views, plus 20 auto-LOD maps, with
+all 70 exported LODs in basic, difference-map and glass 8+8 views, plus 20 auto-LOD maps and 20 continuous LOD animation MP4s, with
 metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
 and the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
 
@@ -34,6 +35,13 @@ LOD is built into the compressed representation:
   adaptive octree. LODs are cumulative levels of detail, mapped onto octree depth thresholds.
 * **Per-region LOD selection** runs on the GPU each frame using screen-space projection error,
   hysteresis, an optional distance fallback, transitions, and manual/per-region overrides.
+* **Continuous LOD field interpolation** traverses LOD 0 → LOD N over time: `t` in `[0,1)` s
+  linearly blends the LOD 0 and LOD 1 SDF values, `[1,2)` s blends LOD 1 → LOD 2, …, one second
+  per adjacent LOD transition (`sdfc render --lod-time T`). The evaluator blends the scalar field
+  itself (ray marching, normals and shading all see the interpolated SDF, not a cross-fade of
+  images). The editor exposes a Play/Pause/scrub timeline, and `sdfc animate --out file.mp4` exports
+  H.264 animations for every algorithm; the 20 committed MP4s (with a storyboard figure) live in
+  `docs/web/media/animations/` and play in the web viewer's **LOD animation** tab.
 * **Geometric LOD and Evaluation LOD are independent**. Evaluation quality controls (residual term
   budget, reduced precision, step/epsilon/max-step settings, adaptive sampling effort and
   conservative near-hit fallback) are configured separately for primary, secondary, reflection,
@@ -168,6 +176,14 @@ python3 scripts/render_lod_variants.py
 # 4) Headless rendering with the compressed GPU evaluator (no OBJ needed)
 ./build/sdfc render --asset rabbit.sdfc --out render.png \
     --width 800 --height 600 --debug 1 --lod auto --target-px 1.0 --eval-effort 2
+
+# 4a) Continuous linear LOD field interpolation: t in [0,1) s = L0->L1, [1,2) s = L1->L2, ...
+./build/sdfc render --asset rabbit.sdfc --out lod_t1p5.png --lod-time 1.5
+# Export the full L0 -> Ln animation to MP4 (H.264, via ffmpeg; one second per transition):
+./build/sdfc animate --asset assets/algorithms/hybrid.sdfc --out hybrid_lod.mp4 \
+    --width 480 --height 360 --fps 24 --material neutral --sky photosphere --eval-effort 1
+# Export all 20 codec MP4s + metrics + storyboard (resumable; --force re-renders):
+python3 scripts/render_lod_animations.py
 ./build/sdfc render --asset rabbit.sdfc --out lod4.png \
     --debug 5 --lod manual --manual-lod 4 --eval-effort 1   # LOD colour map
 # Difference map for any asset using the dense FP32 reference grid from none.sdfc:
@@ -184,7 +200,8 @@ python3 scripts/render_lod_variants.py
     --material stone --material-secondary sand --material-blend 0.4 \
     --material-blend-mode noise --sky photosphere
 
-# 5) Runtime selftest (manual LOD, overrides, hysteresis, transitions, eval LOD, roundtrip)
+# 5) Runtime selftest (manual LOD, overrides, hysteresis, transitions, continuous LOD
+#    interpolation exactness/clamping, eval LOD, roundtrip)
 ./build/sdfc selftest rabbit.sdfc
 
 # 6) Automated benchmark report across LODs, resolutions and camera distances
@@ -520,7 +537,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **220 passed, 0 failed** (including all twenty codecs, normal-aware and Lipschitz-constrained Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **48 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 5 Neural LOD Mimic tests); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **227 passed, 0 failed** (including all twenty codecs, continuous LOD interpolation and MP4 export, normal-aware and Lipschitz-constrained Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **48 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 5 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   all included in the single consolidated [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.

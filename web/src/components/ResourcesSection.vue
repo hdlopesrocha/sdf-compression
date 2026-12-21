@@ -75,6 +75,7 @@ const count = computed(() => props.benchmark.algorithms.length)
             <div><dt class="mono">Reference grid</dt><dd>128³ FP32 · {{ gridKB }} KB uncompressed</dd></div>
             <div><dt class="mono">Validation</dt><dd>12,000 area-weighted surface samples</dd></div>
             <div><dt class="mono">Render bench</dt><dd>640×480, camera distance 2.2, primary rays, finest LOD</dd></div>
+            <div><dt class="mono">LOD animation</dt><dd>480×360 · 24 fps · H.264 MP4 · 1 s linear field blend per transition</dd></div>
             <div><dt class="mono">Codecs compared</dt><dd>{{ count }} including the uncompressed baseline</dd></div>
           </dl>
         </div>
@@ -101,7 +102,7 @@ const count = computed(() => props.benchmark.algorithms.length)
           <p>
             Source, .sdfc assets, benchmark JSON, figures and the consolidated LaTeX report are all in the
             repository. <span class="mono">make -j6 &amp;&amp; make test</span> builds the CLI,
-            shaders and editor, then runs the C++/GPU suite (220 checks in the current full run, including normal-aware and Lipschitz-constrained neural-LOD-mimic and glass-render checks); the standalone trainer adds 48
+            shaders and editor, then runs the C++/GPU suite (227 checks in the current full run, including continuous LOD interpolation, MP4 export, normal-aware and Lipschitz-constrained neural-LOD-mimic and glass-render checks); the standalone trainer adds 48
             Python tests covering legacy, EHSC, advanced hybrid optimization and Neural LOD Mimic training (including the normal-aware and Lipschitz-constrained modes), solid-volume/surface fitting, sign regression and multi-generation improvement checks.
           </p>
         </div>

@@ -7,7 +7,7 @@ const cards = [
     tag: 'LOD selection',
     title: 'Screen-space error, hysteresis & overrides',
     text:
-      'lod_select.comp computes err × viewportHeight / (2·distance·tan(fov/2)), selects the lowest satisfying LOD, and supports orthographic projection, distance fallback, min/max clamps, manual global LOD, per-node overrides along ancestor paths and temporal cross-fades.',
+      'lod_select.comp computes err × viewportHeight / (2·distance·tan(fov/2)), selects the lowest satisfying LOD, and supports orthographic projection, distance fallback, min/max clamps, manual global LOD, per-node overrides along ancestor paths, temporal cross-fades and continuous L0→Ln field interpolation (one second per transition; render via --lod-time or export MP4s with sdfc animate).',
     tone: 'cyan',
   },
   {
@@ -142,14 +142,14 @@ const shaders = [
         <div class="debug-head" v-reveal>
           <div>
             <span class="tag mono">Debug visualization</span>
-            <h3>35 diagnostic modes, shared by every codec</h3>
+            <h3>48 diagnostic modes, shared by every codec</h3>
             <p>
               Per-region error, LOD cuts, fallback flags, representation families, candidate and
               Pareto counts, symbol reuse, neural family/dictionary/error diagnostics, quantization error, certified vs empirical bounds and
               active refinement level — all rendered by the same runtime shader.
             </p>
           </div>
-          <span class="debug-count mono">01 → 35</span>
+          <span class="debug-count mono">01 → 48</span>
         </div>
         <ol class="debug-grid" v-reveal>
           <li v-for="(mode, i) in DEBUG_MODES" :key="mode" class="debug-item">
@@ -163,8 +163,9 @@ const shaders = [
         <span class="mono note-icon" aria-hidden="true">⌘</span>
         <p>
           <strong>Editor workflow.</strong> Compress &amp; load, inspect a picked region, lock or
-          compare region LODs, adjust compression or evaluation controls, then save the asset — or
-          sweep the full parameter space live in <span class="mono">Single / Split / Wipe</span>
+          compare region LODs, play the continuous L0→Ln interpolation timeline (L0→L1 in the first
+          second, L1→L2 in the second, …), adjust compression or evaluation controls, then save the
+          asset — or sweep the full parameter space live in <span class="mono">Single / Split / Wipe</span>
           comparison without restarting the viewer.
         </p>
       </div>

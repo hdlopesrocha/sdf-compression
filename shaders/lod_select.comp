@@ -42,6 +42,22 @@ void main() {
     maxAvail = max(maxAvail, minLod);
 
     GpuLodState st = gState[gid];
+    // Mode 3: direct continuous LOD interpolation timeline. The host supplies the
+    // lower/upper adjacent LOD indices (packed in lodInfo.w) and blend alpha (refInfo.y);
+    // this writes explicit transition state consumed by the existing evaluation paths:
+    // additive/hybrid evaluators scale nodes in (cutoffA, cutoffB] by alpha, absolute-model
+    // evaluators use their fractional parent/fine activation blend, and progressive grid
+    // evaluators mix the two LOD field values by alpha.
+    if (gP.lodParams.x == 3) {
+        int lodA = clamp(gP.lodInfo.w & 0xFF, 0, lodCount - 1);
+        int lodB = clamp((gP.lodInfo.w >> 8) & 0xFF, 0, lodCount - 1);
+        float alpha = clamp(gP.refInfo.y, 0.0, 1.0);
+        st.prevLod = lodA;
+        st.selectedLod = lodB;
+        st.transition = (lodA == lodB) ? 1.0 : alpha;
+        gState[gid] = st;
+        return;
+    }
     int overrideLod = st.overrideLod;
     if (overrideLod < 0) {
         int cur = node.cp.y;

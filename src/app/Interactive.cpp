@@ -145,6 +145,8 @@ public:
     int lodSliderDomainMax = -1;
     int previewLod = 0;
     bool manualPreview = false;
+    bool lodAnimPlaying = false;
+    int lodAnimMaxLod = 0;
     double lastCompressMs = 0.0;
     int frameCount = 0;
     double lastTime = 0.0;
@@ -864,6 +866,40 @@ void InteractiveEditor::buildUI(int ctrlW) {
         }
         if (noLodChoice) ImGui::EndDisabled();
         if (noLodChoice && assetLoaded) ImGui::TextDisabled("Only LOD 0 is available for the loaded/compared assets.");
+        lodAnimMaxLod = maxL;
+        ImGui::SeparatorText("Continuous LOD interpolation (time)");
+        if (ImGui::Checkbox("Linear LOD field interpolation##lodanim", &rcfg.useLodInterpolation)) {
+            if (rcfg.useLodInterpolation) rcfg.lodTime = std::clamp(rcfg.lodTime, 0.0f, (float)std::max(maxL, 0));
+            else lodAnimPlaying = false;
+            dirty = true;
+        }
+        if (rcfg.useLodInterpolation) {
+            float maxTime = (float)std::max(maxL, 0);
+            rcfg.lodTime = std::clamp(rcfg.lodTime, 0.0f, maxTime);
+            if (ImGui::Button(lodAnimPlaying ? "Pause LOD sweep##lodanim" : "Play L0 -> Ln##lodanim")) {
+                lodAnimPlaying = !lodAnimPlaying;
+                if (lodAnimPlaying && maxL > 0 && rcfg.lodTime >= maxTime) rcfg.lodTime = 0.0f;
+                dirty = true;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Reset L0##lodanim")) { lodAnimPlaying = false; rcfg.lodTime = 0.0f; dirty = true; }
+            ImGui::SameLine();
+            if (ImGui::Button("Finest Ln##lodanim")) { lodAnimPlaying = false; rcfg.lodTime = maxTime; dirty = true; }
+            if (maxL > 0) {
+                if (ImGui::SliderFloat("LOD time (s)##lodanim", &rcfg.lodTime, 0.0f, maxTime, "%.2f s")) dirty = true;
+                int lodA = std::clamp((int)std::floor(rcfg.lodTime), 0, maxL);
+                int lodB = std::min(lodA + 1, maxL);
+                float alpha = (lodA < maxL) ? std::clamp(rcfg.lodTime - (float)lodA, 0.0f, 1.0f) : 0.0f;
+                if (lodA >= maxL) ImGui::Text("t = %.2f s -> LOD %d (finest)", rcfg.lodTime, lodA);
+                else ImGui::Text("t = %.2f s -> LOD %d -> LOD %d (alpha %.2f)", rcfg.lodTime, lodA, lodB, alpha);
+                ImGui::TextDisabled("1 s per transition: L0->L1 in [0,1), L1->L2 in [1,2), ..., Ln-1->Ln. Field values blend linearly.");
+            } else {
+                ImGui::TextDisabled("Single LOD: 0 s interpolation duration (static LOD 0 field).");
+            }
+            ImGui::TextDisabled("Overrides auto/manual selection while enabled; both A/B runtimes share the timeline.");
+        } else if (lodAnimPlaying) {
+            lodAnimPlaying = false;
+        }
         if (ImGui::SliderFloat("Target screen-space error (px)", &rcfg.targetPixelError, 0.1f, 8.0f, "%.2f")) dirty = true;
         if (ImGui::SliderFloat("Hysteresis strength", &rcfg.hysteresisStrength, 0.0f, 0.8f, "%.2f")) dirty = true;
         if (ImGui::SliderFloat("Distance falloff", &rcfg.distanceLodFalloff, 0.1f, 8.0f, "%.2f")) dirty = true;
@@ -1662,6 +1698,17 @@ void InteractiveEditor::buildUI(int ctrlW) {
             std::string dstr;
             for (int i = 0; i < (int)dist.size(); ++i) if (dist[i] > 0) dstr += fmt(" L%d:%d", i, dist[i]);
             ImGui::Text("Global LOD (selected leaves): avg %.2f, range %d..%d |%s", avgLod, minL, maxL, dstr.c_str());
+            if (rcfg.useLodInterpolation) {
+                float maxTime = (float)std::max(maxL, 0);
+                float t = std::clamp(rcfg.lodTime, 0.0f, maxTime);
+                if (maxL > 0) {
+                    int la = std::clamp((int)std::floor(t), 0, maxL);
+                    int lb = std::min(la + 1, maxL);
+                    float alpha = (la < maxL) ? std::clamp(t - (float)la, 0.0f, 1.0f) : 0.0f;
+                    ImGui::TextColored(ImVec4(0.27f, 0.94f, 0.82f, 1.0f), "Interpolated LOD field: t=%.2f s | L%d -> L%d | alpha=%.2f%s",
+                                       t, la, lb, alpha, lodAnimPlaying ? " | playing" : "");
+                } else ImGui::TextColored(ImVec4(0.27f, 0.94f, 0.82f, 1.0f), "Interpolated LOD field: single LOD 0");
+            }
             const auto& m = asset.meta;
             ImGui::Text("Algorithm: %s | field stored %.1f KB / runtime %.1f KB | LODs %d", m.algorithmName.c_str(),
                         m.storedFieldBytes / 1024.0, m.runtimeFieldBytes / 1024.0, asset.maxLods);
@@ -1785,7 +1832,7 @@ void InteractiveEditor::drawFrame() {
 
     buildUI(ctrlW);
 
-    if (assetLoaded && (dirty || continuous)) {
+    if (assetLoaded && (dirty || continuous || lodAnimPlaying)) {
         renderViewportAndUpload();
         if (!continuous) dirty = false;
     }
@@ -1834,6 +1881,24 @@ void InteractiveEditor::drawFrame() {
         } else {
             ImGui::SetCursorScreenPos(imgPos);
             ImGui::Image(ImTextureRef((ImTextureID)vtex.ds), imgSize);
+        }
+        if (assetLoaded && rcfg.useLodInterpolation) {
+            int maxL = std::max(lodAnimMaxLod, 0);
+            float maxTime = (float)maxL;
+            float t = std::clamp(rcfg.lodTime, 0.0f, maxTime);
+            std::string overlay;
+            if (maxL <= 0) overlay = "LOD animation: single LOD 0";
+            else {
+                int lodA = std::clamp((int)std::floor(t), 0, maxL);
+                int lodB = std::min(lodA + 1, maxL);
+                float alpha = (lodA < maxL) ? std::clamp(t - (float)lodA, 0.0f, 1.0f) : 0.0f;
+                overlay = lodA >= maxL
+                    ? fmt("LOD t = %.2f s | L%d finest", t, lodA)
+                    : fmt("LOD t = %.2f s | L%d -> L%d | alpha %.2f", t, lodA, lodB, alpha);
+            }
+            float ty = imgPos.y + imgSize.y - 26.0f;
+            dl->AddRectFilled(ImVec2(imgPos.x + 8, ty - 4), ImVec2(imgPos.x + 8 + ImGui::CalcTextSize(overlay.c_str()).x + 12, ty + 20), IM_COL32(5, 9, 18, 190), 4.0f);
+            dl->AddText(ImVec2(imgPos.x + 14, ty), IM_COL32(69, 240, 208, 255), overlay.c_str());
         }
         // Mouse camera interaction + click picking (picking in single view)
         ImGuiIO& io = ImGui::GetIO();
@@ -1909,7 +1974,14 @@ void InteractiveEditor::run() {
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
         double now = glfwGetTime();
-        if (now - lastTime > 1.0) lastTime = now;
+        float dt = (float)std::clamp(now - lastTime, 0.0, 0.1);
+        lastTime = now;
+        if (lodAnimPlaying && rcfg.useLodInterpolation && lodAnimMaxLod > 0) {
+            float maxTime = (float)lodAnimMaxLod;
+            rcfg.lodTime += dt;
+            if (rcfg.lodTime >= maxTime) rcfg.lodTime = 0.0f;
+            dirty = true;
+        }
         drawFrame();
         if (autoCloseFrames >= 0 && frameCount >= autoCloseFrames) break;
     }

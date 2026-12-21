@@ -1,8 +1,9 @@
 # SDF Compression — Complete Results: All Algorithms and All LODs
 
-This page is the direct visual results index for the benchmark: it contains the comparison table for all 20 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD map, and **all 70 exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.
+This page is the direct visual results index for the benchmark: it contains the comparison table for all 20 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD map, and **all 70 exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame. It also links all 20 continuous linear LOD interpolation MP4 animations (L0→L1→…→Ln, one second per transition).
 
 - **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (includes all specialist reports and the full 290-image gallery)
+- **Continuous LOD interpolation animations:** 20 MP4 videos (linear field blend L0→L1→…→Ln, 1 s per transition; 0.9 MB total) under [`web/media/animations/`](web/media/animations/) with the storyboard [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png)
 - **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)
 - **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>
 
@@ -29,13 +30,47 @@ This page is the direct visual results index for the benchmark: it contains the 
 | `neural_evolutionary` | Neural-evolutionary analytical hierarchy | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45 | 0.9910 | 6 | 618.76 ms | 1636.48 ms | 15.87 s | ~1.52 GFLOP | SATISFIED |
 | `neural_lod_mimic` | Neural LOD mimic — per-octree-LOD neural SDF distillation | 345.1 | 23.74× | 0.001700 | 0.007521 | 11.40 | 0.9983 | 6 | 644.73 ms | 2049.63 ms | 10.16 s | ~1.27 GFLOP | SATISFIED |
 | `neural_lod_mimic_normal` | Neural LOD mimic + normal — normal-aware per-octree-LOD neural SDF distillation | 345.1 | 23.74× | 0.001477 | 0.006808 | 9.63 | 1.0000 | 6 | 655.23 ms | 2064.60 ms | 37.80 s | ~1.27 GFLOP | SATISFIED |
-| `neural_lod_mimic_lipschitz` | Neural LOD mimic + normal + Lipschitz — 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF distillation | 345.1 | 23.74× | 0.004779 | 0.017240 | 12.70 | 0.9884 | 6 | 693.97 ms | 3122.59 ms | 107.72 s | ~1.35 GFLOP | SATISFIED |
+| `neural_lod_mimic_lipschitz` | Neural LOD mimic + normal + Lipschitz — 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF distillation | 345.1 | 23.74× | 0.004779 | 0.017240 | 12.70 | 0.9884 | 6 | 693.77 ms | 3122.59 ms | 107.72 s | ~1.35 GFLOP | SATISFIED |
+
+## Continuous LOD interpolation animations (MP4)
+
+Every algorithm is exported as an H.264 MP4 by `sdfc animate`: time in seconds blends adjacent LOD SDFs linearly — `L0 -> L1` in the first second, `L1 -> L2` in the second, ..., `Ln-1 -> Ln` — with one second per transition. The interpolated field itself is ray-marched (normals and shading evaluate the blended SDF, not a cross-fade of images); single-LOD codecs export a static 1 s LOD 0 clip.
+
+| Algorithm | LODs | Timeline | Clip | Resolution / fps | Frames | Video | Storyboard |
+|---|---:|---|---:|---|---:|---|---|
+| `none` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/none_lod.mp4) · 22.9 KB | [poster](web/media/lod/none_lod0.webp) |
+| `uniform16` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/uniform16_lod.mp4) · 22.9 KB | [poster](web/media/lod/uniform16_lod0.webp) |
+| `deflate16` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/deflate16_lod.mp4) · 22.9 KB | [poster](web/media/lod/deflate16_lod0.webp) |
+| `narrowband` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/narrowband_lod.mp4) · 23.0 KB | [poster](web/media/lod/narrowband_lod0.webp) |
+| `wavelet` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/wavelet_lod.mp4) · 94.3 KB | [poster](web/media/lod/wavelet_lod0.webp) |
+| `recursive` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/recursive_lod.mp4) · 66.1 KB | [poster](web/media/lod/recursive_lod0.webp) |
+| `self_optimizing` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/self_optimizing_lod.mp4) · 71.5 KB | [poster](web/media/lod/self_optimizing_lod0.webp) |
+| `symbol` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/symbol_lod.mp4) · 49.6 KB | [poster](web/media/lod/symbol_lod0.webp) |
+| `analytical` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/analytical_lod.mp4) · 22.8 KB | [poster](web/media/lod/analytical_lod0.webp) |
+| `hybrid` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/hybrid_lod.mp4) · 62.7 KB | [poster](web/media/lod/hybrid_lod0.webp) |
+| `predictive` | 2 | 1 × 1.00 s LOD blends | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/predictive_lod.mp4) · 23.4 KB | [poster](web/media/lod/predictive_lod0.webp) |
+| `block_transform` | 3 | 2 × 1.00 s LOD blends | 2.00 s | 480×360 @ 24 fps | 48 | [MP4](web/media/animations/block_transform_lod.mp4) · 30.4 KB | [poster](web/media/lod/block_transform_lod0.webp) |
+| `gpu_texture` | 1 | static LOD 0 | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/gpu_texture_lod.mp4) · 23.0 KB | [poster](web/media/lod/gpu_texture_lod0.webp) |
+| `lifting_wavelet` | 3 | 2 × 1.00 s LOD blends | 2.00 s | 480×360 @ 24 fps | 48 | [MP4](web/media/animations/lifting_wavelet_lod.mp4) · 33.1 KB | [poster](web/media/lod/lifting_wavelet_lod0.webp) |
+| `tensor_train` | 2 | 1 × 1.00 s LOD blends | 1.00 s | 480×360 @ 24 fps | 24 | [MP4](web/media/animations/tensor_train_lod.mp4) · 27.6 KB | [poster](web/media/lod/tensor_train_lod0.webp) |
+| `adaptive` | 5 | 4 × 1.00 s LOD blends | 4.00 s | 480×360 @ 24 fps | 96 | [MP4](web/media/animations/adaptive_lod.mp4) · 61.5 KB | [poster](web/media/lod/adaptive_lod0.webp) |
+| `neural_evolutionary` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_evolutionary_lod.mp4) · 81.0 KB | [poster](web/media/lod/neural_evolutionary_lod0.webp) |
+| `neural_lod_mimic` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_lod_mimic_lod.mp4) · 53.7 KB | [poster](web/media/lod/neural_lod_mimic_lod0.webp) |
+| `neural_lod_mimic_normal` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_lod_mimic_normal_lod.mp4) · 53.4 KB | [poster](web/media/lod/neural_lod_mimic_normal_lod0.webp) |
+| `neural_lod_mimic_lipschitz` | 6 | 5 × 1.00 s LOD blends | 5.00 s | 480×360 @ 24 fps | 120 | [MP4](web/media/animations/neural_lod_mimic_lipschitz_lod.mp4) · 48.8 KB | [poster](web/media/lod/neural_lod_mimic_lipschitz_lod0.webp) |
+
+Total: 20 MP4 animations, 894.8 KB; rendered by `scripts/render_lod_animations.py` and measured in `lod_animation_metrics.json`.
+
+![LOD interpolation storyboard](report/figures/lod_animation_storyboard.png)
+
 
 ## Every algorithm: results and all LOD screenshots
 
 ### `none` — No compression — dense FP32 grid
 
 Core payload **8193.1 KB** (1.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.23 s** · **1 exported LOD**.
+
+**LOD animation:** [MP4](web/media/animations/none_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.9 KB · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -49,6 +84,8 @@ Core payload **8193.1 KB** (1.00× vs grid) · surface RMS **0.000300** · surfa
 
 Core payload **4097.1 KB** (2.00× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.13 s** · **1 exported LOD**.
 
+**LOD animation:** [MP4](web/media/animations/uniform16_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.9 KB · single LOD · static 1 s clip
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/uniform16_render.png)<br>6.00 ms render · 1.13 s compress · ~128 MFLOP est. | ![difference](report/figures/algorithms/uniform16_diff.png)<br>6.00 ms render · 1.13 s compress · ~128 MFLOP est. | ![LOD map](report/figures/algorithms/uniform16_lodmap.png)<br>1.88 ms render · 1.13 s compress · ~128 MFLOP est. |![glass](report/figures/algorithms/uniform16_glass.png)<br>18.28 ms render · 1.13 s compress · ~506 MFLOP est. |
@@ -60,6 +97,8 @@ Core payload **4097.1 KB** (2.00× vs grid) · surface RMS **0.000300** · surfa
 ### `deflate16` — Deflate-compressed FP16 grid
 
 Core payload **3182.5 KB** (2.57× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.31 s** · **1 exported LOD**.
+
+**LOD animation:** [MP4](web/media/animations/deflate16_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.9 KB · single LOD · static 1 s clip
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -73,6 +112,8 @@ Core payload **3182.5 KB** (2.57× vs grid) · surface RMS **0.000300** · surfa
 
 Core payload **2337.1 KB** (3.51× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **1.0000** · compression time **1.17 s** · **1 exported LOD**.
 
+**LOD animation:** [MP4](web/media/animations/narrowband_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 23.0 KB · single LOD · static 1 s clip
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/narrowband_render.png)<br>6.28 ms render · 1.17 s compress · ~189 MFLOP est. | ![difference](report/figures/algorithms/narrowband_diff.png)<br>6.28 ms render · 1.17 s compress · ~189 MFLOP est. | ![LOD map](report/figures/algorithms/narrowband_lodmap.png)<br>2.25 ms render · 1.17 s compress · ~189 MFLOP est. |![glass](report/figures/algorithms/narrowband_glass.png)<br>24.79 ms render · 1.17 s compress · ~730 MFLOP est. |
@@ -84,6 +125,8 @@ Core payload **2337.1 KB** (3.51× vs grid) · surface RMS **0.000300** · surfa
 ### `wavelet` — Sparse Haar / Walsh–Hadamard wavelets
 
 Core payload **1911.1 KB** (4.29× vs grid) · surface RMS **0.001057** · surface max **0.006452** · normal mean **5.35°** · IoU **0.9907** · compression time **1.33 s** · **5 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/wavelet_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 94.3 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -101,6 +144,8 @@ Core payload **1911.1 KB** (4.29× vs grid) · surface RMS **0.001057** · surfa
 
 Core payload **3573.2 KB** (2.29× vs grid) · surface RMS **0.001164** · surface max **0.006015** · normal mean **10.75°** · IoU **0.9887** · compression time **5.67 s** · **5 exported LODs**.
 
+**LOD animation:** [MP4](web/media/animations/recursive_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 66.1 KB · linear field interpolation (1.00 s per transition)
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/recursive_render.png)<br>93.24 ms render · 5.67 s compress · ~589 MFLOP est. | ![difference](report/figures/algorithms/recursive_diff.png)<br>93.24 ms render · 5.67 s compress · ~589 MFLOP est. | ![LOD map](report/figures/algorithms/recursive_lodmap.png)<br>63.23 ms render · 5.67 s compress · ~566 MFLOP est. |![glass](report/figures/algorithms/recursive_glass.png)<br>391.27 ms render · 5.67 s compress · ~1.87 GFLOP est. |
@@ -116,6 +161,8 @@ Core payload **3573.2 KB** (2.29× vs grid) · surface RMS **0.001164** · surfa
 ### `self_optimizing` — Self-optimizing function discovery
 
 Core payload **4070.8 KB** (2.01× vs grid) · surface RMS **0.000922** · surface max **0.006015** · normal mean **8.69°** · IoU **0.9930** · compression time **12.73 s** · **5 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/self_optimizing_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 71.5 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -133,6 +180,8 @@ Core payload **4070.8 KB** (2.01× vs grid) · surface RMS **0.000922** · surfa
 
 Core payload **650.9 KB** (12.58× vs grid) · surface RMS **0.001540** · surface max **0.008353** · normal mean **9.87°** · IoU **0.9870** · compression time **4.59 s** · **5 exported LODs**.
 
+**LOD animation:** [MP4](web/media/animations/symbol_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 49.6 KB · linear field interpolation (1.00 s per transition)
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/symbol_render.png)<br>239.18 ms render · 4.59 s compress · ~658 MFLOP est. | ![difference](report/figures/algorithms/symbol_diff.png)<br>239.18 ms render · 4.59 s compress · ~658 MFLOP est. | ![LOD map](report/figures/algorithms/symbol_lodmap.png)<br>201.87 ms render · 4.59 s compress · ~519 MFLOP est. |![glass](report/figures/algorithms/symbol_glass.png)<br>404.02 ms render · 4.59 s compress · ~1.41 GFLOP est. |
@@ -149,6 +198,8 @@ Core payload **650.9 KB** (12.58× vs grid) · surface RMS **0.001540** · surfa
 
 Core payload **2.5 KB** (3294.82× vs grid) · surface RMS **0.028705** · surface max **0.123166** · normal mean **42.60°** · IoU **0.6900** · compression time **1.12 s** · **1 exported LOD**.
 
+**LOD animation:** [MP4](web/media/animations/analytical_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 22.8 KB · single LOD · static 1 s clip
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/analytical_render.png)<br>25.02 ms render · 1.12 s compress · ~376 MFLOP est. | ![difference](report/figures/algorithms/analytical_diff.png)<br>25.02 ms render · 1.12 s compress · ~376 MFLOP est. | ![LOD map](report/figures/algorithms/analytical_lodmap.png)<br>7.25 ms render · 1.12 s compress · ~376 MFLOP est. |![glass](report/figures/algorithms/analytical_glass.png)<br>53.66 ms render · 1.12 s compress · ~1.48 GFLOP est. |
@@ -160,6 +211,8 @@ Core payload **2.5 KB** (3294.82× vs grid) · surface RMS **0.028705** · surfa
 ### `hybrid` — Analytical base + adaptive trilinear residuals
 
 Core payload **6753.2 KB** (1.21× vs grid) · surface RMS **0.001511** · surface max **0.013071** · normal mean **9.13°** · IoU **0.9898** · compression time **1.61 s** · **5 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/hybrid_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 62.7 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -177,6 +230,8 @@ Core payload **6753.2 KB** (1.21× vs grid) · surface RMS **0.001511** · surfa
 
 Core payload **3256.6 KB** (2.52× vs grid) · surface RMS **0.000300** · surface max **0.004590** · normal mean **4.47°** · IoU **0.9999** · compression time **2.76 s** · **2 exported LODs**.
 
+**LOD animation:** [MP4](web/media/animations/predictive_lod.mp4) · 2 LODs · 1.00 s · 24 frames · 480×360 @ 24 fps · 23.4 KB · linear field interpolation (1.00 s per transition)
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/predictive_render.png)<br>10.89 ms render · 2.76 s compress · ~150 MFLOP est. | ![difference](report/figures/algorithms/predictive_diff.png)<br>10.89 ms render · 2.76 s compress · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/predictive_lodmap.png)<br>1.62 ms render · 2.76 s compress · ~150 MFLOP est. |![glass](report/figures/algorithms/predictive_glass.png)<br>19.96 ms render · 2.76 s compress · ~590 MFLOP est. |
@@ -189,6 +244,8 @@ Core payload **3256.6 KB** (2.52× vs grid) · surface RMS **0.000300** · surfa
 ### `block_transform` — Block transform (DCT / Haar / lifting)
 
 Core payload **505.4 KB** (16.21× vs grid) · surface RMS **0.000526** · surface max **0.005066** · normal mean **6.08°** · IoU **0.9964** · compression time **3.78 s** · **3 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/block_transform_lod.mp4) · 3 LODs · 2.00 s · 48 frames · 480×360 @ 24 fps · 30.4 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -204,6 +261,8 @@ Core payload **505.4 KB** (16.21× vs grid) · surface RMS **0.000526** · surfa
 
 Core payload **1025.1 KB** (7.99× vs grid) · surface RMS **0.000740** · surface max **0.004749** · normal mean **9.27°** · IoU **0.9942** · compression time **1.61 s** · **1 exported LOD**.
 
+**LOD animation:** [MP4](web/media/animations/gpu_texture_lod.mp4) · 1 LOD · 1.00 s · 24 frames · 480×360 @ 24 fps · 23.0 KB · single LOD · static 1 s clip
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/gpu_texture_render.png)<br>17.40 ms render · 1.61 s compress · ~425 MFLOP est. | ![difference](report/figures/algorithms/gpu_texture_diff.png)<br>17.40 ms render · 1.61 s compress · ~425 MFLOP est. | ![LOD map](report/figures/algorithms/gpu_texture_lodmap.png)<br>3.06 ms render · 1.61 s compress · ~425 MFLOP est. |![glass](report/figures/algorithms/gpu_texture_glass.png)<br>34.54 ms render · 1.61 s compress · ~1.68 GFLOP est. |
@@ -215,6 +274,8 @@ Core payload **1025.1 KB** (7.99× vs grid) · surface RMS **0.000740** · surfa
 ### `lifting_wavelet` — CDF lifting wavelets
 
 Core payload **584.2 KB** (14.02× vs grid) · surface RMS **0.000670** · surface max **0.005465** · normal mean **6.78°** · IoU **0.9955** · compression time **6.95 s** · **3 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/lifting_wavelet_lod.mp4) · 3 LODs · 2.00 s · 48 frames · 480×360 @ 24 fps · 33.1 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -230,6 +291,8 @@ Core payload **584.2 KB** (14.02× vs grid) · surface RMS **0.000670** · surfa
 
 Core payload **579.7 KB** (14.13× vs grid) · surface RMS **0.000430** · surface max **0.005133** · normal mean **5.44°** · IoU **0.9984** · compression time **1.85 s** · **2 exported LODs**.
 
+**LOD animation:** [MP4](web/media/animations/tensor_train_lod.mp4) · 2 LODs · 1.00 s · 24 frames · 480×360 @ 24 fps · 27.6 KB · linear field interpolation (1.00 s per transition)
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/tensor_train_render.png)<br>13.68 ms render · 1.85 s compress · ~150 MFLOP est. | ![difference](report/figures/algorithms/tensor_train_diff.png)<br>13.68 ms render · 1.85 s compress · ~150 MFLOP est. | ![LOD map](report/figures/algorithms/tensor_train_lodmap.png)<br>1.57 ms render · 1.85 s compress · ~150 MFLOP est. |![glass](report/figures/algorithms/tensor_train_glass.png)<br>22.98 ms render · 1.85 s compress · ~590 MFLOP est. |
@@ -242,6 +305,8 @@ Core payload **579.7 KB** (14.13× vs grid) · surface RMS **0.000430** · surfa
 ### `adaptive` — Adaptive multi-codec hierarchy
 
 Core payload **1239.0 KB** (6.61× vs grid) · surface RMS **0.001116** · surface max **0.005866** · normal mean **7.56°** · IoU **0.9898** · compression time **20.37 s** · **5 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/adaptive_lod.mp4) · 5 LODs · 4.00 s · 96 frames · 480×360 @ 24 fps · 61.5 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -258,6 +323,8 @@ Core payload **1239.0 KB** (6.61× vs grid) · surface RMS **0.001116** · surfa
 ### `neural_evolutionary` — Neural-evolutionary analytical hierarchy
 
 Core payload **471.6 KB** (17.37× vs grid) · surface RMS **0.001121** · surface max **0.009030** · normal mean **9.45°** · IoU **0.9910** · compression time **15.87 s** · **6 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/neural_evolutionary_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 81.0 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -276,6 +343,8 @@ Core payload **471.6 KB** (17.37× vs grid) · surface RMS **0.001121** · surfa
 
 Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001700** · surface max **0.007521** · normal mean **11.40°** · IoU **0.9983** · compression time **10.16 s** · **6 exported LODs**.
 
+**LOD animation:** [MP4](web/media/animations/neural_lod_mimic_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 53.7 KB · linear field interpolation (1.00 s per transition)
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/neural_lod_mimic_render.png)<br>644.64 ms render · 10.16 s compress · ~1.27 GFLOP est. | ![difference](report/figures/algorithms/neural_lod_mimic_diff.png)<br>644.64 ms render · 10.16 s compress · ~1.27 GFLOP est. | ![LOD map](report/figures/algorithms/neural_lod_mimic_lodmap.png)<br>643.47 ms render · 10.16 s compress · ~1.01 GFLOP est. |![glass](report/figures/algorithms/neural_lod_mimic_glass.png)<br>2049.63 ms render · 10.16 s compress · ~2.76 GFLOP est. |
@@ -293,6 +362,8 @@ Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001700** · surfa
 
 Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001477** · surface max **0.006808** · normal mean **9.63°** · IoU **1.0000** · compression time **37.80 s** · **6 exported LODs**.
 
+**LOD animation:** [MP4](web/media/animations/neural_lod_mimic_normal_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 53.4 KB · linear field interpolation (1.00 s per transition)
+
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
 | ![render](report/figures/algorithms/neural_lod_mimic_normal_render.png)<br>655.94 ms render · 37.80 s compress · ~1.27 GFLOP est. | ![difference](report/figures/algorithms/neural_lod_mimic_normal_diff.png)<br>655.94 ms render · 37.80 s compress · ~1.27 GFLOP est. | ![LOD map](report/figures/algorithms/neural_lod_mimic_normal_lodmap.png)<br>656.24 ms render · 37.80 s compress · ~1.01 GFLOP est. |![glass](report/figures/algorithms/neural_lod_mimic_normal_glass.png)<br>2064.60 ms render · 37.80 s compress · ~2.77 GFLOP est. |
@@ -309,6 +380,8 @@ Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.001477** · surfa
 ### `neural_lod_mimic_lipschitz` — Neural LOD mimic + normal + Lipschitz — 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF distillation
 
 Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.004779** · surface max **0.017240** · normal mean **12.70°** · IoU **0.9884** · compression time **107.72 s** · **6 exported LODs**.
+
+**LOD animation:** [MP4](web/media/animations/neural_lod_mimic_lipschitz_lod.mp4) · 6 LODs · 5.00 s · 120 frames · 480×360 @ 24 fps · 48.8 KB · linear field interpolation (1.00 s per transition)
 
 | Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |
 |---|---|---|---|
@@ -328,6 +401,7 @@ Core payload **345.1 KB** (23.74× vs grid) · surface RMS **0.004779** · surfa
 - **20 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline
 - **70 exported LOD levels** included above
 - **80 result images** (20 basic renders + 20 glass 8+8 renders + 20 signed difference maps + 20 auto-LOD maps) + **210 per-LOD variant images** (70 basic renders + 70 difference maps + 70 glass 8+8 renders) = **290 individual gallery images** also embedded in the consolidated report appendix
+- **20 continuous LOD interpolation MP4 animations** (894.8 KB total) under `web/media/animations/`; 14 multi-LOD clips with 1 s field-blend transitions + 6 static single-LOD clips
 
 ## Cost model notes
 

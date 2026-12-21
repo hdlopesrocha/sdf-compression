@@ -11,6 +11,7 @@ on:
       - 'web/**'
       - 'docs/web/**'
       - 'assets/algorithms/comparison.json'
+      - 'assets/algorithms/lod_animation_metrics.json'
       - 'docs/report/figures/**'
       - 'scripts/optimize_web_images.py'
       - '.github/workflows/pages.yml'

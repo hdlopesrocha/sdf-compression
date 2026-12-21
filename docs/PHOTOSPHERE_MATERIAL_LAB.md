@@ -217,7 +217,7 @@ sky or blend-mode names fail with a descriptive error.
 
 ## Validation
 
-The full suite currently reports **220 passed, 0 failed** checks (24 rendering/material checks were added while
+The full suite currently reports **227 passed, 0 failed** checks (24 rendering/material checks were added while
 preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all twenty codecs including normal-aware and Lipschitz-constrained Neural LOD Mimic and glass 8+8 rendering, plus a regression check that neutral/basic is strictly opaque with zero background show-through). New coverage includes:
 miss-ray sky modes, environment toggle, determinism, photosphere/corona/nebula/radius/exposure
 controls; all 13 material presets rendering distinct finite images; queries and asset bytes unchanged

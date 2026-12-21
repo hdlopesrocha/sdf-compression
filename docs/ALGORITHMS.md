@@ -592,11 +592,11 @@ photosphere sky, 640×480, and records measured GPU-timestamp timings and reflec
 work in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`), plus
 `docs/report/figures/algorithms/<name>_glass.png`. Glass ray time ranges from 18.02 ms
 (deflate16) to 3122.59 ms (neural_lod_mimic_lipschitz); neural_lod_mimic_normal is 2064.60 ms,
-Hybrid is 98.09 ms, Neural LOD mimic is 2049.63 ms and Neural evolutionary is 1636.48 ms. FLDD type-14 neural codecs use extended sphere-tracing budgets (>=1024 primary, up to 256 secondary steps) so conservative Lipschitz/error bounds converge to complete surfaces. The web showcase aggregates every interactive view in one unified viewer panel —
-Render, Difference map, LOD map and Material Lab modes with a Basic material / Glass · 8+8
-bounces switch, LOD controls that remember a separate selected LOD per algorithm, and no separate
-image grids. Full per-codec
-numbers are in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report.
+Hybrid is 98.09 ms, Neural LOD mimic is 2049.63 ms and Neural evolutionary is 1636.48 ms. FLDD type-14 neural codecs use extended sphere-tracing budgets (>=1024 primary, up to 256 secondary steps) so conservative Lipschitz/error bounds converge to complete surfaces.
+
+## Continuous LOD interpolation and MP4 animation export
+
+The runtime supports a continuous linear LOD timeline in seconds (`RuntimeConfig::useLodInterpolation` + `lodTime`): for an asset with `N` LODs, `t in [k, k+1)` blends `D_k(p)` and `D_{k+1}(p)` as `(1-alpha) D_k + alpha D_{k+1}` with `alpha = t-k` (one second per transition; times clamp at `LOD 0` and finest). `lod_select.comp` mode 3 carries the adjacent LOD indices and alpha using only the reserved `lodInfo.w` and `refInfo.y` lanes (the 656-byte `RuntimeParams` layout is unchanged). Additive/hybrid evaluators weight nodes between the two cutoffs by alpha, absolute-model evaluators use their fractional parent/fine activation blend, and progressive grid codecs mix the two LOD field values in `raymarch.comp` and `field_query.comp` by alpha. Ray marching, normals and shading evaluate the interpolated SDF itself — not an image cross-fade. The editor exposes enable/Play/Pause/Reset/Finest and an LOD-time slider; `sdfc render --lod-time T` renders one frame, `sdfc query --lod-time T` evaluates the interpolated field, and `sdfc animate --out file.mp4` exports the full timeline through the Vulkan pipeline to H.264 MP4 via ffmpeg. `scripts/render_lod_animations.py` exports all 20 codecs (480×360, 24 fps, 1 s per transition; 894.8 KB total), writes `assets/algorithms/lod_animation_metrics.json`, and builds the storyboard figure. See `docs/LOD_ANIMATION.md` for the timeline, flags and verification details. The web showcase aggregates every interactive view in one unified viewer panel — Render, LOD animation, Difference map, LOD map and Material Lab modes with a Basic material / Glass · 8+8 bounces switch, LOD controls that remember a separate selected LOD per algorithm, the 20 MP4 animations with synchronized timeline overlay, and no separate image grids. Full per-codec numbers are in `docs/ALGORITHM_BENCHMARK.md` section 3b and the consolidated report.
 
 ## EHSC — Evolved Hierarchical SDF Compression (training strategy, v1.6 runtime)
 

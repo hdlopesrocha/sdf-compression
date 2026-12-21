@@ -449,6 +449,21 @@ Per leaf, each frame:
   progressive residual activation;
 * safe fallback: transitions are only enabled when the asset's transition blend validation passed;
   otherwise the UI disables transitions and the runtime switches discretely.
+* continuous LOD interpolation mode (mode `3`): the host maps time `t` in seconds to adjacent LOD
+  indices `A = floor(t)`, `B = min(A+1, N-1)` and `alpha = t - A` (one second per transition) and
+  packs `A/B` into the reserved `lodInfo.w` lane and `alpha` into unused `refInfo.y` (keeping
+  `RuntimeParams` at 656 bytes). `lod_select.comp` writes `prevLod=A`, `selectedLod=B`, and
+  `transition=alpha`; the existing evaluation paths then produce an exact linear blend of the two
+  adjacent SDF fields: additive/hybrid residual nodes in `(cutoffA, cutoffB]` receive activation
+  weight `alpha`, absolute-model evaluators (symbol/adaptive/neural) use their fractional
+  parent/fine activation blend, and progressive grid/wavelet/block/TT evaluators `mix` the two LOD
+  field values by `alpha` (including in `field_query.comp`). Ray marching, normals, shadows and
+  reflections therefore see the interpolated field, not an image cross-fade. Single-LOD assets hold
+  LOD 0. The editor adds a linear-interpolation timeline with Play/Pause/Reset/Ln and LOD-time
+  scrub controls; `sdfc render --lod-time T` renders one interpolated frame and
+  `sdfc animate --out file.mp4` pipes the RAW RGBA frames to ffmpeg (H.264/yuv420p/faststart).
+  `scripts/render_lod_animations.py` exports all twenty codec MP4s, writes
+  `assets/algorithms/lod_animation_metrics.json`, and generates the storyboard figure.
 
 ### Runtime evaluator optimizations
 
@@ -499,8 +514,9 @@ descriptor binding 14 (`shaders/common/render_settings.glsl`, `src/render/Render
 buffer and pipeline binding, `destroy` releases it, and `loadAsset`, `ensureRenderTargets` and
 `updateLodDescriptors` all refresh binding 14; `renderFrame` uploads packed settings only when
 they change. `RuntimeConfig::render` (`RenderLabConfig`) is shared by CLI headless rendering and the
-editor, and both A/B runtimes receive identical settings. `RuntimeParams`, `field_query.comp`,
-compression and `.sdfc` format are untouched; geometry queries never see material/environment data.
+editor, and both A/B runtimes receive identical settings. The Material Lab is render-only and leaves
+`RuntimeParams` (656 bytes), `field_query.comp` semantics, compression and the `.sdfc` format
+untouched; geometry queries never see material/environment data.
 
 Shader modules: `common/proc_noise.glsl` (deterministic hash value noise, analytic-gradient fBm and
 ridged noise), `common/sky.glsl` (`evaluateSky(rayDirection, SkySettings)` deep space, stars, nebula,
@@ -571,7 +587,10 @@ deviation at area-weighted surface samples, gradient magnitude deviation, topolo
 connected components, thin-feature recall on a 48³ grid), and transition blending (average of last
 two LODs: zero-isosurface displacement, gradient deviation, normal deviation, sampled sign
 flips). Runtime selftest validates manual LOD, per-region overrides, hysteresis, temporal
-transitions + ray-march stability, evaluation LOD independence and file roundtrip.
+transitions + ray-march stability, continuous LOD interpolation exactness and endpoint clamping,
+evaluation LOD independence and file roundtrip. The automated suite adds cross-codec query-blend
+checks (hybrid/recursive/self-optimizing/symbol/adaptive/neural/wavelet/block-transform), rendered
+midpoint checks and MP4 export checks for multi-LOD and single-LOD assets.
 
 ## Limitations / honest notes
 

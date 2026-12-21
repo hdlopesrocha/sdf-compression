@@ -168,6 +168,11 @@ struct RuntimeConfig {
     float hysteresisStrength = 0.25f;   // fraction of threshold
     float transitionDuration = 0.15f;   // seconds; 0 = discrete
     bool useTransitions = false;
+    // Continuous LOD interpolation: when enabled, time in seconds maps linearly across
+    // adjacent LOD fields: [0,1) blends LOD0->LOD1, [1,2) LOD1->LOD2, ..., one second
+    // per transition, so t in [0, N-1] traverses LOD0->LOD(N-1) in the field itself.
+    bool useLodInterpolation = false;
+    float lodTime = 0.0f;
     bool useOrtho = false;
     float orthoHeight = 1.5f;
     float viewportHeight = 720.0f;

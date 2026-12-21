@@ -101,6 +101,12 @@ export function buildExtraFacts(a) {
     add('LOD cutoffs', (a.perLod || []).map((p) => p.lod).join(', '))
     add('Runtime', m.runtimeNote || 'analytical FLDD type-14 only')
   }
+  if (a.animation) {
+    const anim = a.animation
+    add('LOD animation', anim.singleLod
+      ? `static 1 s MP4 · ${anim.videoKB} KB · 480×360 @ ${anim.fps} fps`
+      : `${anim.lods} LODs · ${anim.transitionSegments} × ${Number(anim.transitionSec).toFixed(2)} s linear field blends · ${Number(anim.durationSec).toFixed(1)} s MP4 · ${anim.videoKB} KB`)
+  }
   if (!facts.length && a.storedFieldBytes !== a.runtimeFieldBytes) {
     add('Stored field', `${kb(a.storedFieldBytes)} KB`)
     add('Runtime field', `${kb(a.runtimeFieldBytes)} KB`)

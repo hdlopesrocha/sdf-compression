@@ -409,13 +409,13 @@ export const PIPELINE_STAGES = [
   },
   {
     step: '07',
-    title: 'GPU runtime',
-    text: 'lod_select, lod_activate, raymarch and field_query shaders evaluate every algorithm through one runtime — including neural-evolutionary FLDD type 14 — with no mesh reconstruction or CPU readback.',
+    title: 'GPU runtime + LOD interpolation',
+    text: 'lod_select, lod_activate, raymarch and field_query evaluate every algorithm through one runtime — including neural-evolutionary FLDD type 14 and continuous linear field interpolation between adjacent LODs (one second per transition), with no mesh reconstruction or CPU readback.',
   },
   {
     step: '08',
-    title: 'Interactive editor',
-    text: 'GLFW + Vulkan + ImGui viewer with live recompression, per-region inspection, split/wipe A/B comparison and the Photosphere & Material Lab.',
+    title: 'Interactive editor + MP4 export',
+    text: 'GLFW + Vulkan + ImGui viewer with live recompression, per-region inspection, split/wipe A/B comparison, L0→Ln playback, MP4 export via sdfc animate and the Photosphere & Material Lab.',
   },
 ]
 
@@ -496,6 +496,18 @@ export const COMMANDS = [
     ],
   },
   {
+    id: 'animate',
+    label: 'LOD animation',
+    prompt: '$',
+    lines: [
+      '# linear field interpolation: t in [0,1) L0->L1, [1,2) L1->L2, ... (1 s per transition)',
+      './build/sdfc render --asset rabbit.sdfc --out rabbit_lod_f1p5.png --lod-time 1.5',
+      './build/sdfc animate --asset rabbit.sdfc --out rabbit_lod.mp4 \\',
+      '    --width 480 --height 360 --fps 24 --material neutral --sky photosphere --eval-effort 1',
+      'python3 scripts/render_lod_animations.py   # all 20 codecs -> docs/web/media/animations/',
+    ],
+  },
+  {
     id: 'view',
     label: 'Editor',
     prompt: '$',
@@ -544,8 +556,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · consolidated technical, design & benchmark report · 178 pages',
-    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 20 codecs in basic, difference-map and glass views (290 individual gallery images, 5.9 MB compact PDF), plus the Neural LOD Mimic, normal-aware Neural LOD Mimic and Lipschitz-constrained Neural LOD Mimic sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
+    kind: 'PDF · consolidated technical, design & benchmark report · 179 pages',
+    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 20 codecs in basic, difference-map and glass views (290 individual gallery images, compact PDF), plus continuous L0→Ln linear field-interpolation MP4 animations for all twenty codecs (1 s per transition), the Neural LOD Mimic, normal-aware Neural LOD Mimic and Lipschitz-constrained Neural LOD Mimic sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
 
@@ -558,8 +570,9 @@ export const DOC_LINKS = [
   { label: 'Binary format', file: 'docs/FORMAT.md' },
   { label: 'Photosphere & Material Lab', file: 'docs/PHOTOSPHERE_MATERIAL_LAB.md' },
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
+  { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Testing (220 C++/GPU + 48 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Testing (227 C++/GPU + 48 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },

@@ -90,11 +90,23 @@ void main() {
         int cutoff = 0;
         bool cacheType = (gAlg[0] == 4u || gAlg[0] == 8u || gAlg[0] == 9u || gAlg[0] == 11u || gAlg[0] == 12u);
         if (cacheType) {
-            int l = clamp(gState[0].selectedLod, 0, lodCount - 1);
-            if (l < 4) cutoff = (l == 0) ? gP.lodDepths0.x : (l == 1 ? gP.lodDepths0.y : (l == 2 ? gP.lodDepths0.z : gP.lodDepths0.w));
-            else cutoff = (l == 4) ? gP.lodDepths1.x : (l == 5 ? gP.lodDepths1.y : (l == 6 ? gP.lodDepths1.z : gP.lodDepths1.w));
+            int sel = clamp(gState[0].selectedLod, 0, lodCount - 1);
+            if (sel < 4) cutoff = (sel == 0) ? gP.lodDepths0.x : (sel == 1 ? gP.lodDepths0.y : (sel == 2 ? gP.lodDepths0.z : gP.lodDepths0.w));
+            else cutoff = (sel == 4) ? gP.lodDepths1.x : (sel == 5 ? gP.lodDepths1.y : (sel == 6 ? gP.lodDepths1.z : gP.lodDepths1.w));
+            float dg = evalAlgField(p, cutoff);
+            int prev = clamp(gState[0].prevLod, 0, lodCount - 1);
+            bool transOn = (gP.misc.y != 0) && (gP.misc.z != 0) && (gP.targetParams.z > 0.005);
+            if (transOn && sel != prev && gState[0].transition < 0.9995) {
+                int pc = 0;
+                if (prev < 4) pc = (prev == 0) ? gP.lodDepths0.x : (prev == 1 ? gP.lodDepths0.y : (prev == 2 ? gP.lodDepths0.z : gP.lodDepths0.w));
+                else pc = (prev == 4) ? gP.lodDepths1.x : (prev == 5 ? gP.lodDepths1.y : (prev == 6 ? gP.lodDepths1.z : gP.lodDepths1.w));
+                float dp = evalAlgField(p, pc);
+                dg = mix(dp, dg, clamp(gState[0].transition, 0.0, 1.0));
+            }
+            gOut[gid] = dg;
+            return;
         }
-        gOut[gid] = evalAlgField(p, cutoff);
+        gOut[gid] = evalAlgField(p, 0);
         return;
     }
     float d = evalExpression(v, p);

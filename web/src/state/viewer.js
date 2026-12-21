@@ -10,7 +10,7 @@ export const viewerState = reactive({
   algorithm: 'hybrid',
   lod: DEFAULT_VIEWER_LOD,
   lodByAlgorithm: { hybrid: DEFAULT_VIEWER_LOD },
-  mode: 'render', // render | diff | lodmap
+  mode: 'render', // render | anim | diff | lodmap | lab
   material: 'basic', // basic | glass
   lab: 'photosphere', // Material Lab item id
 })

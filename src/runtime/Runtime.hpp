@@ -89,6 +89,7 @@ public:
     uint64_t gpuAssetMemoryBytes() const;
     int renderWidth() const { return width; }
     int renderHeight() const { return height; }
+    int availableLodCount() const;
 
     // Evaluate the current compressed field (current LOD activation state) at arbitrary points
     // using one of the 7 operation evaluation configs (0 primary, 1 secondary, 2 reflection,

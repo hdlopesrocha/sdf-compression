@@ -108,12 +108,13 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
 
           <article class="callout-card panel" v-reveal="150">
             <span class="tag mono">Verification</span>
-            <h3>220 checks, 0 failures</h3>
+            <h3>227 checks, 0 failures</h3>
             <p>
               <span class="mono">make test</span> exercises end-to-end compression, asset-only
               validation, CRC corruption, all 48 debug views, LOD selection and transitions,
-              overrides, progressive assets, every codec, synthetic geometry suites, format
-              compatibility, interactive editor smoke tests and the material lab.
+              continuous L0→Ln field interpolation and MP4 export, overrides, progressive assets,
+              every codec, synthetic geometry suites, format compatibility, interactive editor
+              smoke tests and the material lab.
             </p>
           </article>
         </div>

@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 COMP = ROOT / "assets" / "algorithms" / "comparison.json"
 METRICS = ROOT / "assets" / "algorithms" / "image_metrics.json"
+ANIM = ROOT / "assets" / "algorithms" / "lod_animation_metrics.json"
 FIG = ROOT / "docs" / "report" / "figures"
 OUT = ROOT / "docs" / "RESULTS.md"
 
@@ -61,6 +62,8 @@ def _ms(v, estimated=False):
 def main() -> None:
     data = json.load(open(COMP))
     metrics = json.load(open(METRICS)) if METRICS.exists() else {"algorithms": {}}
+    anim_data = json.load(open(ANIM)) if ANIM.exists() else {"algorithms": {}}
+    anim_by_name = anim_data.get("algorithms", {})
     by_name = {a["name"]: a for a in data.get("algorithms", [])}
     metric_by_name = metrics.get("algorithms", {})
     n_alg = len([n for n in ORDER if n in by_name])
@@ -68,15 +71,19 @@ def main() -> None:
     n_result_images = 4 * n_alg
     n_lod_images = 3 * total_lods_all
     n_gallery = n_result_images + n_lod_images
+    n_videos = sum(1 for n in ORDER if n in anim_by_name)
+    total_video_kb = sum(float(anim_by_name[n].get("videoKB", 0.0)) for n in ORDER if n in anim_by_name)
     lines = [
         "# SDF Compression — Complete Results: All Algorithms and All LODs",
         "",
         "This page is the direct visual results index for the benchmark: it contains the comparison "
         f"table for all {n_alg} algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD "
         f"map, and **all {total_lods_all} exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. "
-        "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame.",
+        "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame. "
+        f"It also links all {n_videos} continuous linear LOD interpolation MP4 animations (L0→L1→…→Ln, one second per transition).",
         "",
         f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (includes all specialist reports and the full {n_gallery}-image gallery)",
+        f"- **Continuous LOD interpolation animations:** {n_videos} MP4 videos (linear field blend L0→L1→…→Ln, 1 s per transition; {total_video_kb/1024:.1f} MB total) under [`web/media/animations/`](web/media/animations/) with the storyboard [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
         "",
@@ -102,6 +109,40 @@ def main() -> None:
             f"{_ms(float((a.get('glass') or {}).get('renderMs', 0)))} | "
             f"{float(a.get('compressSec',0)):.2f} s | "
             f"{_flops(int(finest.get('flops',0)))} | {ok} |")
+    lines += [
+        "",
+        "## Continuous LOD interpolation animations (MP4)",
+        "",
+        "Every algorithm is exported as an H.264 MP4 by `sdfc animate`: time in seconds blends adjacent LOD SDFs linearly — `L0 -> L1` in the first second, `L1 -> L2` in the second, ..., `Ln-1 -> Ln` — with one second per transition. The interpolated field itself is ray-marched (normals and shading evaluate the blended SDF, not a cross-fade of images); single-LOD codecs export a static 1 s LOD 0 clip.",
+        "",
+    ]
+    if anim_by_name:
+        lines += [
+            "| Algorithm | LODs | Timeline | Clip | Resolution / fps | Frames | Video | Storyboard |",
+            "|---|---:|---|---:|---|---:|---|---|",
+        ]
+        for name in ORDER:
+            a = anim_by_name.get(name)
+            if not a:
+                continue
+            vid = a.get("video", f"media/animations/{name}_lod.mp4")
+            rel_vid = "web/" + vid if vid.startswith("media/") else vid
+            timeline = "static LOD 0" if a.get("singleLod") else f"{(int(a.get('lods', 1)) - 1)} × {float(a.get('transitionSec', 1.0)):.2f} s LOD blends"
+            lines.append(
+                f"| `{name}` | {a.get('lods', 1)} | {timeline} | {float(a.get('durationSec', 0)):.2f} s | "
+                f"{a.get('width', 480)}×{a.get('height', 360)} @ {a.get('fps', 24)} fps | {a.get('frames', 0)} | "
+                f"[MP4]({rel_vid}) · {float(a.get('videoKB', 0)):.1f} KB | [poster](web/{a.get('poster', f'media/lod/{name}_lod0.webp')}) |"
+            )
+        lines += [
+            "",
+            f"Total: {n_videos} MP4 animations, {total_video_kb:.1f} KB; rendered by `scripts/render_lod_animations.py` and measured in `lod_animation_metrics.json`.",
+            "",
+        ]
+        if (FIG / "lod_animation_storyboard.png").exists():
+            lines += [
+                "![LOD interpolation storyboard](report/figures/lod_animation_storyboard.png)",
+                "",
+            ]
     lines += ["", "## Every algorithm: results and all LOD screenshots", ""]
     for name in ORDER:
         a = by_name.get(name)
@@ -123,6 +164,24 @@ def main() -> None:
             f"compression time **{compress_s:.2f} s** · "
             f"**{len(lods)} exported LOD{'s' if len(lods)!=1 else ''}**.",
             "",
+        ]
+        aa = anim_by_name.get(name)
+        if aa:
+            vid = aa.get("video", f"media/animations/{name}_lod.mp4")
+            rel_vid = "web/" + vid if vid.startswith("media/") else vid
+            suffix = (
+                "single LOD · static 1 s clip"
+                if aa.get("singleLod")
+                else f"linear field interpolation ({float(aa.get('transitionSec', 1.0)):.2f} s per transition)"
+            )
+            lines += [
+                f"**LOD animation:** [MP4]({rel_vid}) · {int(aa.get('lods', 1))} LOD{'s' if int(aa.get('lods', 1)) != 1 else ''} · "
+                f"{float(aa.get('durationSec', 0)):.2f} s · {aa.get('frames', 0)} frames · "
+                f"{aa.get('width', 480)}×{aa.get('height', 360)} @ {aa.get('fps', 24)} fps · "
+                f"{float(aa.get('videoKB', 0)):.1f} KB · {suffix}",
+                "",
+            ]
+        lines += [
             "| Finest-LOD render (basic) | Signed difference map | Auto-LOD map | Glass 8+8 render |",
             "|---|---|---|---|",
         ]
@@ -172,6 +231,7 @@ def main() -> None:
         f"- **{n_alg} algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
         f"- **{total_lods} exported LOD levels** included above",
         f"- **{n_result_images} result images** ({n_alg} basic renders + {n_alg} glass 8+8 renders + {n_alg} signed difference maps + {n_alg} auto-LOD maps) + **{n_lod_images} per-LOD variant images** ({total_lods} basic renders + {total_lods} difference maps + {total_lods} glass 8+8 renders) = **{n_gallery} individual gallery images** also embedded in the consolidated report appendix",
+        f"- **{n_videos} continuous LOD interpolation MP4 animations** ({total_video_kb:.1f} KB total) under `web/media/animations/`; {sum(1 for n in ORDER if n in anim_by_name and not anim_by_name[n].get('singleLod'))} multi-LOD clips with 1 s field-blend transitions + {sum(1 for n in ORDER if n in anim_by_name and anim_by_name[n].get('singleLod'))} static single-LOD clips",
         "",
         "## Cost model notes",
         "",
