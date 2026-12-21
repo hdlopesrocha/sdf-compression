@@ -582,7 +582,7 @@ void printCodecDetails(const CompressedAsset& asset) {
                c.neuralModelSource == 1 ? "trainer" : "builtin", c.neuralModelFormat.c_str(), c.neuralSelection.c_str(),
                c.neuralGenerationCount, c.neuralPopulationSize, c.neuralCandidateCount, c.neuralParetoCount,
                c.neuralErrorMapMax, c.neuralGuidanceDelta, c.neuralTrainingTimeSec,
-               lodInterp ? " | interpolation-aware 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with adjacent-LOD blend loss and multi-pass endpoint/interpolation refit; runtime FLDD type 14 only" : (lodLipschitz ? " | 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodNormal ? " | normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : ""))));
+               lodInterp ? " | interpolation-aware 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with optimized LOD cutoff schedule, smoothstep octree blending, adjacent-LOD blend loss and multi-pass endpoint/interpolation refit; runtime FLDD type 14 only" : (lodLipschitz ? " | 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodNormal ? " | normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : ""))));
         (void)m;
     }
 }
@@ -2064,7 +2064,7 @@ int cmdCompare(const Args& a) {
         const auto* lmli = findResult(results, "neural_lod_mimic_lipschitz_interp");
         if (lmli) {
             const auto& m = lmli->asset.meta;
-            md += fmt("- `neural_lod_mimic_lipschitz_interp` extends `neural_lod_mimic_lipschitz` by jointly minimizing adjacent-LOD linear interpolation blend errors in coupled student fine-tuning and multi-pass endpoint/interpolation residual refits, while preserving conservative 1-Lipschitz root/refit constraints, linear blending and an audited conservative descriptor Lipschitz bound covering interpolated fields; %d nodes (%d leaves, %d subdivided), %d instructions, %d primitives, %d LODs, depth %d, %d-bit params, source=%s format=%s selection=%s, training %.3fs, error-map max %.5f. Runtime executes only analytical FLDD type-14 instructions (no neural inference).\n",
+            md += fmt("- `neural_lod_mimic_lipschitz_interp` extends `neural_lod_mimic_lipschitz` by optimizing the six-LOD cutoff schedule to 0/2/3/4/5/6, using smoothstep C1 octree blending, and jointly minimizing adjacent-LOD linear interpolation blend errors in coupled student fine-tuning and four-pass endpoint/interpolation residual refits, while preserving conservative 1-Lipschitz root/refit constraints and an audited conservative descriptor Lipschitz bound covering interpolated fields; %d nodes (%d leaves, %d subdivided), %d instructions, %d primitives, %d LODs, depth %d, %d-bit params, source=%s format=%s selection=%s, training %.3fs, error-map max %.5f. Runtime executes only analytical FLDD type-14 instructions (no neural inference).\n",
                       m.neuralNodeCount, m.neuralLeafNodes, m.neuralSubdividedNodes, m.neuralInstructionCount, m.neuralPrimitiveCount,
                       lmli->asset.maxLods, m.neuralMaxDepth, m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin",
                       m.neuralModelFormat.c_str(), m.neuralSelection.c_str(), m.neuralTrainingTimeSec, m.neuralErrorMapMax);
@@ -2499,7 +2499,7 @@ void printUsage() {
     printf("  neural_lod_mimic: per-octree-LOD neural SDF mimic trainer (train-lod-mimic) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_normal: normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-normal) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_lipschitz: 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-lipschitz) exported as FLDD type-14 analytical hierarchy with conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");
-    printf("  neural_lod_mimic_lipschitz_interp: extends neural_lod_mimic_lipschitz with adjacent-LOD interpolation blend loss and multi-pass endpoint/interpolation residual refit (train-lod-mimic-lipschitz-interp); runtime FLDD type-14 with linear continuous LOD blending and conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");
+    printf("  neural_lod_mimic_lipschitz_interp: extends neural_lod_mimic_lipschitz with interpolation-optimized LOD cutoffs, smoothstep octree blending, adjacent-LOD interpolation blend loss and four-pass endpoint/interpolation residual refit (train-lod-mimic-lipschitz-interp); runtime FLDD type-14 with linear continuous LOD blending and conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");
     printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 

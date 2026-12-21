@@ -166,20 +166,20 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-lod-mimic-lipschitz --input
     --metrics models/rabbit_lod_mimic_lipschitz/validation_metrics.txt \
     --input rabbit.obj --algorithm neural_lod_mimic_lipschitz --build-time 107.72
 
-# 1i) Interpolation-aware Neural LOD Mimic + Normal + Lipschitz (extends 1h; minimizes adjacent-LOD
-#     linear interpolation errors during coupled student fine-tuning and two-pass residual refit)
+# 1i) Interpolation-aware Neural LOD Mimic + Normal + Lipschitz (extends 1h; optimizes the 6-LOD
+#     cutoff schedule to 0/2/3/4/5/6, uses smoothstep octree blending, minimizes adjacent-LOD
+#     linear interpolation errors during coupled student fine-tuning and a four-pass residual refit)
 PYTHONPATH=tools python3 -m neural_sdf_trainer train-lod-mimic-lipschitz-interp --input rabbit.obj \
     --output-dir models/rabbit_lod_mimic_lipschitz_interp \
     --warm-start models/rabbit_lod_mimic_lipschitz/model.json \
-    --interp-weight 0.75 --interp-epochs 80 --interp-alphas 5 \
-    --interp-refit-weight 0.15 --interp-endpoint-weight 0.2 --interp-refit-passes 2
+    --interp-weight 0.75 --interp-epochs 80 --interp-alphas 5
 ./build/sdfc compress --input rabbit.obj --output rabbit_lod_mimic_lipschitz_interp.sdfc \
     --algorithm neural_lod_mimic_lipschitz_interp \
     --neural-model models/rabbit_lod_mimic_lipschitz_interp/model.nevs
 ./build/sdfc import-neural --model models/rabbit_lod_mimic_lipschitz_interp/model.nevs \
     --output assets/algorithms/neural_lod_mimic_lipschitz_interp.sdfc \
     --metrics models/rabbit_lod_mimic_lipschitz_interp/validation_metrics.txt \
-    --input rabbit.obj --algorithm neural_lod_mimic_lipschitz_interp --build-time 206.96
+    --input rabbit.obj --algorithm neural_lod_mimic_lipschitz_interp --build-time 297.41
 # Glass-material profiling of every algorithm variant (8 reflection + 8 refraction steps):
 python3 scripts/measure_glass_experiment.py
 # Per-LOD difference maps, glass 8+8 renders and missing single-LOD auto-LOD maps:
@@ -273,7 +273,7 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 | `neural_lod_mimic` | Per-octree-LOD neural SDF mimic distillation: one neural student per LOD against the original SDF, student-disagreement guided octree refinement + local quadratic residuals (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001700 | 0.007521 | 11.40° | 644.73 |
 | `neural_lod_mimic_normal` | Normal-aware Neural LOD Mimic: auxiliary surface-normal head per LOD student + normal-constrained leaf quadratic refits (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001477 | 0.006808 | 9.63° | 655.23 |
 | `neural_lod_mimic_lipschitz` | Lipschitz-constrained normal-aware Neural LOD Mimic: analytic 1-Lipschitz/eikonal student penalties, conservative 1-Lipschitz ellipsoid root, 2,037 node value+normal+Lipschitz hinge refits, linear blending + audited descriptor lip bound (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.004779 | 0.017240 | 12.70° | 693.97 |
-| `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and two-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.011917→0.010286, descriptor lip 2.1697 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.002315 | 0.009958 | 11.74° | 802.96 |
+| `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 octree blending, coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.006525 (vs 0.011917 Lipschitz NLM), descriptor lip 2.6315 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.001547 | 0.007482 | 10.36° | 944.73 |
 
 Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
 `predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
@@ -319,7 +319,7 @@ The committed artifact's validation metrics were produced with the standalone de
 `--algorithm neural_lod_mimic` (aliases `neural_lod`, `lod_mimic`, `neural_mimic`, `nlm`) and
 `--neural-model` / `--neural-pareto`; `train-lod-mimic`/`lod-mimic` train models, and
 `import-neural` builds assets offline from validated NEVS artifacts. The standalone trainer now has
-50 tests (9 legacy, 11 EHSC, 23 advanced and 7 Neural LOD Mimic tests).
+51 tests (9 legacy, 11 EHSC, 23 advanced and 8 Neural LOD Mimic tests).
 
 **Normal-aware Neural LOD Mimic.** `neural_lod_mimic_normal` adds an auxiliary four-output
 normal head (SDF + unit normal) to every per-LOD neural student with a normal-vector MSE term,
@@ -364,42 +364,57 @@ ablation flags (`--lipschitz-window`, `--no-lipschitz-window`, `--no-lipschitz-l
 `docs/report/technical_report.tex` and `models/rabbit_lod_mimic_lipschitz/`.
 
 **Interpolation-aware Lipschitz Neural LOD Mimic.** `neural_lod_mimic_lipschitz_interp` extends the
-Lipschitz-constrained mode rather than replacing it, adding explicit optimization of continuous
-LOD interpolation errors. The runtime already blends adjacent LOD fields exactly as
-`(1-α) F_l(p) + α F_{l+1}(p)`; the trainer now also optimizes that same objective in two places.
-Every per-LOD four-output student keeps its SDF + normal + analytic 1-Lipschitz/eikonal loss, and
-all six heads are then fine-tuned jointly for 80 epochs with a coupled adjacent-LOD linear
-interpolation blend loss (`--interp-weight 0.75`, lr 0.01, five fractional α samples, exact
-analytic gradients verified against finite differences), lowering validation mean student
-interpolation surface RMS from 0.042957 to 0.040699. The internal/leaf residual refit keeps the
-dense 60,000 surface + 30,000 near-surface + 30,555 lattice/domain probes, reference-normal
-gradient rows and damped-Newton 1-Lipschitz hinge, and adds endpoint-LOD and adjacent-LOD
-interpolation blend constraints (`--interp-refit-weight 0.15`, `--interp-endpoint-weight 0.20`,
-five α samples, two passes); 2,036 nodes were fitted in pass 1 (1 reject) and 2,037 in pass 2,
-with analytic non-blended gradient max 1.0020, p99 0.9985 and 0% >1.05 over 121,955 samples.
-The conservative 1-Lipschitz root, linear octree blending and same 345.1 KB / 2,049-node /
-4-primitive / 6-LOD hierarchy are preserved; only 2,037 residual polynomials and metadata change.
-Continuous validation over every adjacent pair and nine α samples improves mean surface RMS
-0.011917→0.010286 (−13.7%) and mean SDF RMS 0.021797→0.017263 (−20.8%); pair mean surface RMS
-improves 0.021565→0.021556, 0.017520→0.016422, 0.009764→0.007474, 0.005507→0.003141 and
-0.005227→0.002836 across L0→L1…L4→L5. The exported conservative descriptor lip is 2.1697
-(audited endpoint max 2.1065 and interpolated-field max 1.7676, p99 1.3047, >1.05 fraction 10.13%),
-so sphere tracing remains conservatively bounded by `d/lip` for both endpoints and interpolations.
-Standalone dense-surface validation gives finest surface RMS 0.002315, max 0.009958, mean
-0.001688, normal 11.74°, grad deviation 0.0988, IoU 0.9950, thin recall 0.927, SDF RMS 0.004182 /
-max 0.024859, thresholds SATISFIED; per-LOD surface RMS is 0.020528, 0.020386, 0.012367, 0.002768,
-0.002309, 0.002315 and normal error 34.40°, 34.03°, 26.30°, 13.38°, 11.75°, 11.74°. Training takes
-206.96 s CPU (5.1 s mesh/BVH, 23.2 s students, 125.3 s refit, 34.3 s evaluation); fresh GPU ray
-times are 105.14, 192.20, 328.98, 711.91, 801.83 and 802.96 ms per LOD, 802.96 ms finest, 533.32 ms
-auto-LOD at 480×360 (avg LOD 3.55), 802.72 ms auto 640×480, and 3485.27 ms glass 8+8. The trainer
-exposes `train-lod-mimic-lipschitz-interp` (alias `lod-mimic-lipschitz-interp`) and the codec
-accepts `--algorithm neural_lod_mimic_lipschitz_interp` (aliases `neural_lod_lipschitz_interp`,
-`lod_mimic_lipschitz_interp`, `nlm_lipschitz_interp`, `nlml_interp`, `nlmli`) and `--neural-model`;
-full metrics are in `models/rabbit_lod_mimic_lipschitz_interp/` and the consolidated report.
+Lipschitz-constrained mode rather than replacing it, adding explicit optimization of the
+continuous LOD timeline and residual fitting for it. Three changes work together (all
+training-time; runtime still executes the analytical FLDD type-14 hierarchy):
+(1) the six LOD slots use an interpolation-optimized octree cutoff schedule
+**0, 2, 3, 4, 5, 6** instead of 0, 1, 2, 4, 5, 6 — the near-redundant depth-1 refinement
+(8 octants, which barely changed the root field) is dropped so every later LOD is closer to the
+reference and every rendered transition is smoother; (2) the hierarchy uses **smoothstep C1
+octree blending** (`blend_delta = 0.15`, `linear_blend = false`) instead of linear spatial blend
+weights, reducing surface error at the same blend width while the temporal adjacent-LOD field
+blend stays exactly linear; (3) every per-LOD four-output student keeps its SDF + normal +
+analytic 1-Lipschitz/eikonal loss, and all six heads are then fine-tuned jointly for 80 epochs
+with a coupled adjacent-LOD linear interpolation blend loss (`--interp-weight 0.75`, lr 0.01,
+five fractional α samples, exact analytic gradients verified against finite differences), lowering
+validation mean student interpolation surface RMS from 0.042957 to 0.040699 and SDF RMS from
+0.098993 to 0.094719. The internal/leaf residual refit runs **four passes** over the dense 60,000
+surface + 30,000 near-surface + 30,555 lattice/domain probes, reference-normal gradient rows and
+damped-Newton 1-Lipschitz hinge, with lower lattice value weight (0.85) and explicit endpoint-LOD
+(`--interp-endpoint-weight 1.0`) and adjacent-LOD (`--interp-refit-weight 0.5`) blend constraints
+over five α samples; all 2,037 nodes are fitted in each pass (8,148 fits, 0 rejects), with
+analytic non-blended gradient max 1.0020, p99 0.9984 and 0% >1.05 over 121,955 samples. The
+conservative 1-Lipschitz root, residual scale 1.0 and the same 345.1 KB / 2,049-node /
+4-primitive / 2,044-instruction hierarchy are preserved; only the 2,037 residual polynomials,
+LOD cutoffs and metadata change. Continuous validation over every adjacent pair and nine α
+samples improves mean surface RMS from 0.009104 to **0.006525** before→after refit on the
+optimized schedule (−28.3%), and versus the previous committed Lipschitz NLM
+(0.011917→0.006525, **−45.2%**); mean SDF RMS improves 0.016004→**0.010589** (versus
+0.021797, −51.4%). Per-pair surface RMS on the new cutoffs drops 0.017457→0.015759 (L0→L1 at
+depths 0→2), 0.010872→0.008263 (2→3), 0.006704→0.004067 (3→4), 0.005379→0.002423 (4→5) and
+0.005109→0.002113 (5→6). The exported conservative descriptor lip is **2.6315** (1.03 × the
+audited endpoint maximum 2.5549 at LOD 1; finest endpoint max 2.0583, interpolated-field max
+2.3614 with p99 1.5624 and >1.05 fraction 13.89%), so sphere tracing remains conservatively
+bounded by `d/lip` for both endpoints and interpolated fields. Standalone dense-surface validation
+gives finest surface RMS **0.001547**, max **0.007482**, mean 0.001140, normal **10.36°**, grad
+deviation 0.1110, IoU **0.9983**, thin recall 0.969, SDF RMS 0.003988 / max 0.028996, thresholds
+SATISFIED; per-LOD surface RMS is 0.020528, 0.011090, 0.004110, 0.002047, 0.001544, 0.001547 with
+normal error 34.40°, 25.43°, 16.59°, 12.27°, 10.38°, 10.36° at cutoffs 0, 2, 3, 4, 5, 6. Training
+takes 297.41 s CPU (2.9 s mesh/BVH, 24.7 s students including coupled fine-tuning, 167.6 s
+four-pass refit, 62.5 s evaluation); fresh GPU ray times are 119.92, 369.23, 612.51, 841.53,
+945.31 and 945.63 ms per LOD, 944.73 ms finest render, 628.06 ms auto-LOD at 480×360 (avg LOD
+3.43), 945.81 ms auto 640×480, and 3776.49 ms glass 8+8. The trainer exposes
+`train-lod-mimic-lipschitz-interp` (alias `lod-mimic-lipschitz-interp`) with defaults
+`--interp-refit-weight 0.5`, `--interp-endpoint-weight 1.0`, `--interp-refit-passes 4`,
+`--lipschitz-domain-weight 0.85` and smoothstep blend for the interpolation-aware variant; the
+codec accepts `--algorithm neural_lod_mimic_lipschitz_interp` (aliases
+`neural_lod_lipschitz_interp`, `lod_mimic_lipschitz_interp`, `nlm_lipschitz_interp`, `nlml_interp`,
+`nlmli`) and `--neural-model`; full metrics are in
+`models/rabbit_lod_mimic_lipschitz_interp/` and the consolidated report.
 
 The glass material experiment renders all 21 algorithm variants with 8 reflection steps and 8
 refraction steps (basic vs glass toggle in the web showcase); glass ray times range from 18.02 ms
-(deflate16) to 3485.27 ms (neural_lod_mimic_lipschitz_interp), with neural_lod_mimic_lipschitz at
+(deflate16) to 3776.49 ms (neural_lod_mimic_lipschitz_interp), with neural_lod_mimic_lipschitz at
 3122.59 ms, neural_lod_mimic_normal at 2064.60 ms, Hybrid at 98.09 ms, Neural LOD mimic at
 2049.63 ms and Neural evolutionary at 1636.48 ms.
 
@@ -595,7 +610,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **230 passed, 0 failed** (including all twenty-one codecs, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained and interpolation-aware Lipschitz Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **50 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 7 Neural LOD Mimic tests); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **230 passed, 0 failed** (including all twenty-one codecs, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained and interpolation-aware Lipschitz Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **51 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 8 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   all included in the single consolidated [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.

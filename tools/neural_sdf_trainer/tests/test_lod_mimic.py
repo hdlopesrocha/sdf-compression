@@ -20,6 +20,7 @@ from neural_sdf_trainer.lod_mimic import (
     _student_dataset, train_lod_students, train_lod_mimic,
     evaluate_interpolation_metrics, evaluate_interpolation_lipschitz_metrics,
 )
+from neural_sdf_trainer.evolution import interp_lod_depth_vector
 
 
 def _write_cube_obj(path):
@@ -285,6 +286,17 @@ class LodMimicTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(model.evaluate(pts, lod=2, terms=2))))
 
 
+    def test_interp_lod_depth_schedule(self):
+        self.assertEqual(interp_lod_depth_vector(6, 6), [0, 2, 3, 4, 5, 6])
+        self.assertEqual(interp_lod_depth_vector(3, 2), [0, 1, 2])
+        self.assertEqual(interp_lod_depth_vector(1, 4), [0])
+        for max_lods, depth in [(2, 6), (3, 6), (4, 6), (5, 6), (6, 6), (3, 3), (4, 3), (5, 4)]:
+            sched = interp_lod_depth_vector(max_lods, depth)
+            self.assertEqual(len(sched), min(max_lods, depth + 1))
+            self.assertEqual(sched[0], 0)
+            self.assertEqual(sched[-1], depth)
+            self.assertTrue(all(sched[i] < sched[i + 1] for i in range(len(sched) - 1)))
+
     def test_coupled_interpolation_objective_numeric_gradients(self):
         rng = np.random.default_rng(5)
         pts = rng.uniform(-0.5, 0.5, size=(8, 3))
@@ -375,6 +387,13 @@ class LodMimicTests(unittest.TestCase):
         self.assertTrue(ok, msg)
         self.assertTrue(model.metadata.get("interpolationMode"))
         self.assertIn("interpolation", model.metadata)
+        self.assertIn("lodCutoffs", model.metadata["interpolation"])
+        self.assertEqual(model.metadata["interpolation"]["lodCutoffs"], list(model.lod_depth))
+        self.assertEqual(model.lod_depth[0], 0)
+        self.assertEqual(model.lod_depth[-1], model.max_depth)
+        self.assertFalse(bool(summary.get("lipschitz_linear_blend", False)))
+        self.assertIn("domain_weight", summary["normal_refit"])
+        self.assertIn("domainWeight", summary["lipschitz"])
         pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.3, 0.22, 0.1], [0.1, -0.2, 0.15]])
         # Continuous LOD timeline equals exact linear blends of adjacent LOD fields.
         mid = model.evaluate_lod_time(pts, 0.37, terms=2)

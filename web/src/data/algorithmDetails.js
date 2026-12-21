@@ -115,7 +115,8 @@ export function buildExtraFacts(a) {
       }
     }
     add('Warm start', m.warmStart || '—')
-    add('LOD cutoffs', (a.perLod || []).map((p) => p.lod).join(', '))
+    const cuts = (a.perLod || []).map((p) => p.depthCutoff).filter((d) => Number.isFinite(d) && d >= 0)
+    add('LOD cutoffs', cuts.length ? cuts.join(', ') : (a.perLod || []).map((p) => p.lod).join(', '))
     add('Runtime', m.runtimeNote || 'analytical FLDD type-14 only')
   }
   if (a.animation) {
@@ -150,7 +151,7 @@ export function algorithmCaution(a) {
     case 'neural_lod_mimic_lipschitz':
       return 'Lipschitz-constrained Neural LOD Mimic adds analytic 1-Lipschitz/eikonal input-gradient penalties to the normal-aware per-LOD students, projects the LOD-0 primitive root to conservative 1-Lipschitz ellipsoid bounds, and refits every internal/leaf quadratic residual with value + normal-gradient + 1-Lipschitz hinge constraints on dense surface, near-surface and per-node lattice probes. Residuals are safety-scaled, octree blending uses linear weights, and the exported FLDD type-14 descriptor carries an audited conservative Lipschitz bound so sphere tracing never overshoots. The block gradient cap and eikonal/normal objectives are enforced at every training/refit sample; the reported empirical blended gradient audit (max, p99, violation fraction) and descriptor bound are stored in the asset metadata with standalone CPU validation; runtime performs no neural inference.'
     case 'neural_lod_mimic_lipschitz_interp':
-      return 'Interpolation-aware Neural LOD Mimic extends the Lipschitz-constrained mode with a coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and two-pass endpoint/interpolation residual refits; both are training-time only. The runtime keeps executing the same analytical FLDD type-14 hierarchy and remains fully linear-blend compatible, with no per-ray neural inference. The strict 1-Lipschitz/eikonal constraint is enforced on the individual analytical residual blocks and conservative ellipsoid root (analytic non-blended gradient max 1.0020), while the runtime descriptor lip (2.1697) conservatively covers the audited blended endpoint and interpolated-field gradients so sphere tracing never overshoots; empirical blended audit values and per-pair continuous interpolation metrics are stored in the model/asset metadata with standalone CPU validation.'
+      return 'Interpolation-aware Neural LOD Mimic extends the Lipschitz-constrained mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 spatial octree blending, a coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits; all are training-time only. The runtime keeps executing the same analytical FLDD type-14 hierarchy with exact linear temporal field blending between adjacent LODs and no per-ray neural inference. The strict 1-Lipschitz/eikonal constraint is enforced on the individual analytical residual blocks and conservative ellipsoid root (analytic non-blended gradient max 1.0020), while the runtime descriptor lip (2.6315) conservatively covers the audited blended endpoint and interpolated-field gradients so sphere tracing never overshoots; empirical blended audit values and per-pair continuous interpolation metrics are stored in the model/asset metadata with standalone CPU validation.'
     case 'analytical':
       return 'Analytical CSG alone fails the measured geometry and normal thresholds (surface max 0.123 vs 0.025 limit, normal mean 42.6° vs 35°) and is reported as UNSATISFIED. It is kept as the LOD 0 base of hybrid.'
     case 'symbol':

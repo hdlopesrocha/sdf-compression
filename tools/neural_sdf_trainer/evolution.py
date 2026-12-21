@@ -270,6 +270,42 @@ def lod_depth_vector(max_lods: int, actual_depth: int) -> List[int]:
     return out
 
 
+def interp_lod_depth_vector(max_lods: int, actual_depth: int) -> List[int]:
+    """LOD cutoff schedule for interpolation-aware hierarchies.
+
+    With six LOD slots over seven octree depth levels (0..6), the standard evenly
+    spaced schedule picks [0, 1, 2, 4, 5, 6], spending a full LOD transition on the
+    depth-1 refinement (eight octants) which barely improves the root field while
+    jumping two levels at depth 3.  For continuous adjacent-LOD interpolation it is
+    much better to drop that near-redundant depth-1 level and use the slots on
+    [0, 2, 3, 4, 5, 6]: every LOD except the unchanged root LOD 0 is closer to the
+    reference and every rendered transition is smoother.  Levels >= 2 are selected
+    first; when max_lods < actual_depth the remaining intermediate levels are spread
+    evenly.  Falls back to :func:`lod_depth_vector` when all depth levels fit.
+    """
+    max_lods = max(1, int(max_lods)); actual_depth = max(0, int(actual_depth))
+    if max_lods > actual_depth + 1: max_lods = actual_depth + 1
+    if max_lods <= 1: return [0]
+    if max_lods >= actual_depth + 1: return list(range(actual_depth + 1))
+    if actual_depth <= 1: return lod_depth_vector(max_lods, actual_depth)
+    need_inner = max_lods - 2
+    if need_inner <= 0:
+        return [0, actual_depth]
+    inner_levels = list(range(2, actual_depth))
+    if need_inner >= len(inner_levels):
+        chosen = inner_levels
+    elif need_inner == 1:
+        chosen = [inner_levels[0]]
+    else:
+        idx = [int(round(k * (len(inner_levels) - 1) / max(1, need_inner - 1)))
+               for k in range(need_inner)]
+        chosen = []
+        for i in idx:
+            if not chosen or inner_levels[i] > chosen[-1]:
+                chosen.append(inner_levels[i])
+    return [0] + chosen + [actual_depth]
+
+
 # ---------------------------------------------------------------------------
 # Primitive / expression utilities
 # ---------------------------------------------------------------------------
@@ -1970,11 +2006,17 @@ def _prepare_individual(ind: Individual, dataset: dict, cfg: TrainConfig,
     return ind
 
 
-def _finalize_lods_and_bounds(model: SDFModel):
+def _finalize_lods_and_bounds(model: SDFModel, lod_depth_override: Optional[List[int]] = None):
     actual_depth = model.max_depth
     max_lods = max(1, min(int(model.max_lods), actual_depth + 1))
     model.max_lods = max_lods
-    model.lod_depth = lod_depth_vector(max_lods, actual_depth)
+    if lod_depth_override is not None:
+        schedule = [int(d) for d in list(lod_depth_override)[:max_lods]]
+        if len(schedule) < max_lods:
+            schedule.extend([actual_depth] * (max_lods - len(schedule)))
+        model.lod_depth = schedule
+    else:
+        model.lod_depth = lod_depth_vector(max_lods, actual_depth)
     # Compute leaf maxAvailableLod and internal aggregation.
     N = len(model.nodes)
     max_avail = [max_lods - 1] * N

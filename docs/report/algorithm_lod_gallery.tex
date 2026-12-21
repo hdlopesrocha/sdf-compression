@@ -1768,30 +1768,30 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \label{fig:gallery_neural_lod_mimic_lipschitz_lods}
 \end{figure}
 
-\subsection*{21.\quad Interpolation-aware Neural LOD mimic + normal + Lipschitz --- 1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with adjacent-LOD linear interpolation blend loss and multi-pass endpoint/interpolation refit in analytical FLDD type 14}
+\subsection*{21.\quad Interpolation-aware Neural LOD mimic + normal + Lipschitz --- 1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with interpolation-optimized LOD cutoffs (0/2/3/4/5/6), smoothstep octree blending, adjacent-LOD linear interpolation blend loss and four-pass endpoint/interpolation refit in analytical FLDD type 14}
 \begin{figure}[H]
 \centering
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_interp_render.png}
-\caption{Finest-LOD render (basic neutral material) (802.96~ms measured, 206.96~s compress, $\sim$1.55~GFLOP est.)}
+\caption{Finest-LOD render (basic neutral material) (945.63~ms measured, 297.41~s compress, $\sim$1.79~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_interp_diff.png}
-\caption{Signed difference map (802.96~ms measured, 206.96~s compress, $\sim$1.55~GFLOP est.)}
+\caption{Signed difference map (945.63~ms measured, 297.41~s compress, $\sim$1.79~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_interp_glass.png}
-\caption{Glass material render (8 reflection + 8 refraction steps) (3485.27~ms measured, 206.96~s compress, $\sim$4.08~GFLOP est.)}
+\caption{Glass material render (8 reflection + 8 refraction steps) (3776.49~ms measured, 297.41~s compress, $\sim$4.53~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.23\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_interp_lodmap.png}
-\caption{Auto-LOD selection map (802.72~ms measured, 206.96~s compress, $\sim$1.20~GFLOP est.)}
+\caption{Auto-LOD selection map (940.76~ms measured, 297.41~s compress, $\sim$1.35~GFLOP est.)}
 \end{subfigure}
-\caption{Interpolation-aware Neural LOD mimic + normal + Lipschitz --- 1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with adjacent-LOD linear interpolation blend loss and multi-pass endpoint/interpolation refit in analytical FLDD type 14. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
+\caption{Interpolation-aware Neural LOD mimic + normal + Lipschitz --- 1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with interpolation-optimized LOD cutoffs (0/2/3/4/5/6), smoothstep octree blending, adjacent-LOD linear interpolation blend loss and four-pass endpoint/interpolation refit in analytical FLDD type 14. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
 \label{fig:gallery_neural_lod_mimic_lipschitz_interp_results}
 \end{figure}
 
@@ -1800,97 +1800,97 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod0.png}
-\caption{LOD 0 · basic render (105.14~ms measured, 206.96~s compress, $\sim$97~MFLOP est.)}
+\caption{LOD 0 · basic render (119.92~ms measured, 297.41~s compress, $\sim$116~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod0_diff.png}
-\caption{LOD 0 · difference map (102.49~ms measured, 206.96~s compress, $\sim$97~MFLOP est.)}
+\caption{LOD 0 · difference map (116.93~ms measured, 297.41~s compress, $\sim$116~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod0_glass.png}
-\caption{LOD 0 · glass 8+8 (238.31~ms measured, 206.96~s compress, $\sim$4.41~GFLOP est.)}
+\caption{LOD 0 · glass 8+8 (264.73~ms measured, 297.41~s compress, $\sim$4.87~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod1.png}
-\caption{LOD 1 · basic render (192.20~ms measured, 206.96~s compress, $\sim$339~MFLOP est.)}
+\caption{LOD 1 · basic render (369.23~ms measured, 297.41~s compress, $\sim$675~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod1_diff.png}
-\caption{LOD 1 · difference map (189.71~ms measured, 206.96~s compress, $\sim$339~MFLOP est.)}
+\caption{LOD 1 · difference map (365.53~ms measured, 297.41~s compress, $\sim$675~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod1_glass.png}
-\caption{LOD 1 · glass 8+8 (451.63~ms measured, 206.96~s compress, $\sim$4.35~GFLOP est.)}
+\caption{LOD 1 · glass 8+8 (1029.50~ms measured, 297.41~s compress, $\sim$4.48~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod2.png}
-\caption{LOD 2 · basic render (328.98~ms measured, 206.96~s compress, $\sim$581~MFLOP est.)}
+\caption{LOD 2 · basic render (612.51~ms measured, 297.41~s compress, $\sim$955~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod2_diff.png}
-\caption{LOD 2 · difference map (326.51~ms measured, 206.96~s compress, $\sim$581~MFLOP est.)}
+\caption{LOD 2 · difference map (609.25~ms measured, 297.41~s compress, $\sim$955~MFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod2_glass.png}
-\caption{LOD 2 · glass 8+8 (887.52~ms measured, 206.96~s compress, $\sim$3.85~GFLOP est.)}
+\caption{LOD 2 · glass 8+8 (2037.00~ms measured, 297.41~s compress, $\sim$4.23~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod3.png}
-\caption{LOD 3 · basic render (711.91~ms measured, 206.96~s compress, $\sim$1.06~GFLOP est.)}
+\caption{LOD 3 · basic render (841.53~ms measured, 297.41~s compress, $\sim$1.23~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod3_diff.png}
-\caption{LOD 3 · difference map (710.37~ms measured, 206.96~s compress, $\sim$1.06~GFLOP est.)}
+\caption{LOD 3 · difference map (839.17~ms measured, 297.41~s compress, $\sim$1.23~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod3_glass.png}
-\caption{LOD 3 · glass 8+8 (2880.28~ms measured, 206.96~s compress, $\sim$3.67~GFLOP est.)}
+\caption{LOD 3 · glass 8+8 (3113.74~ms measured, 297.41~s compress, $\sim$4.03~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod4.png}
-\caption{LOD 4 · basic render (801.83~ms measured, 206.96~s compress, $\sim$1.31~GFLOP est.)}
+\caption{LOD 4 · basic render (945.31~ms measured, 297.41~s compress, $\sim$1.51~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod4_diff.png}
-\caption{LOD 4 · difference map (799.57~ms measured, 206.96~s compress, $\sim$1.31~GFLOP est.)}
+\caption{LOD 4 · difference map (940.91~ms measured, 297.41~s compress, $\sim$1.51~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod4_glass.png}
-\caption{LOD 4 · glass 8+8 (3456.36~ms measured, 206.96~s compress, $\sim$3.84~GFLOP est.)}
+\caption{LOD 4 · glass 8+8 (3754.66~ms measured, 297.41~s compress, $\sim$4.25~GFLOP est.)}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod5.png}
-\caption{LOD 5 · basic render (802.96~ms measured, 206.96~s compress, $\sim$1.55~GFLOP est.)}
+\caption{LOD 5 · basic render (945.63~ms measured, 297.41~s compress, $\sim$1.79~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_interp_diff.png}
-\caption{LOD 5 · difference map (802.96~ms measured, 206.96~s compress, $\sim$1.55~GFLOP est.)}
+\caption{LOD 5 · difference map (945.63~ms measured, 297.41~s compress, $\sim$1.79~GFLOP est.)}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_interp_glass.png}
-\caption{LOD 5 · glass 8+8 (3485.27~ms measured, 206.96~s compress, $\sim$4.08~GFLOP est.)}
+\caption{LOD 5 · glass 8+8 (3776.49~ms measured, 297.41~s compress, $\sim$4.53~GFLOP est.)}
 \end{subfigure}
 \caption{Interpolation-aware Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_neural_lod_mimic_lipschitz_interp_lods}

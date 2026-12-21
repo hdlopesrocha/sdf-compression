@@ -679,7 +679,7 @@ if os.path.exists(os.path.join(NLMI_DIR, "training_summary.json")):
     if bp and ap:
         xs = np.arange(len(bp))
         ax.bar(xs - 0.18, [p.get("mean_surface_rms", 0.0) for p in bp], width=0.34,
-               color="#7b3294", edgecolor="black", linewidth=0.35, label="before (Lipschitz NLM)")
+               color="#7b3294", edgecolor="black", linewidth=0.35, label="before refit (warm-start Lipschitz fields)")
         ax.bar(xs + 0.18, [p.get("mean_surface_rms", 0.0) for p in ap], width=0.34,
                color="#b2182b", edgecolor="black", linewidth=0.35, label="after interpolation-aware refit")
         ax.set_xticks(xs)

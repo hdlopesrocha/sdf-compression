@@ -155,16 +155,18 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   surface RMS, 0.017240 max, 12.70° normal, thresholds satisfied); no neural inference runs at
   runtime.
 * `neural_lod_mimic_lipschitz_interp` — interpolation-aware extension of
-  `neural_lod_mimic_lipschitz` (`FLDD` type 14, 21st registry codec, enum 20): the same
-  per-LOD SDF+normal+1-Lipschitz/eikonal students are jointly fine-tuned for 80 epochs with a
-  coupled adjacent-LOD linear interpolation blend loss, and the two-pass internal/leaf refit
-  adds endpoint-LOD and adjacent-LOD interpolation blend constraints to the value+normal-gradient+
-  1-Lipschitz hinge rows while keeping conservative ellipsoid root projection, linear octree
-  blending and an audited conservative descriptor lip covering interpolated fields. Continuous
-  validation interpolation mean surface RMS drops 0.011917→0.010286 and mean SDF RMS
-  0.021797→0.017263; dense-surface finest validation improves to 0.002315 surface RMS, 0.009958
-  max, 11.74° normal and IoU 0.9950 in the same 345.1 KB / 2,049-node / 6-LOD hierarchy with no
-  runtime neural inference.
+  `neural_lod_mimic_lipschitz` (`FLDD` type 14, 21st registry codec, enum 20): optimizes the
+  six-LOD cutoff schedule to 0/2/3/4/5/6 (dropping the near-redundant depth-1 level), uses
+  smoothstep C1 octree blending at blend delta 0.15, jointly fine-tunes the same per-LOD
+  SDF+normal+1-Lipschitz/eikonal students for 80 epochs with a coupled adjacent-LOD linear
+  interpolation blend loss, and runs a four-pass internal/leaf refit adding endpoint-LOD and
+  adjacent-LOD interpolation blend constraints (endpoint weight 1.0, interpolation weight 0.5,
+  lattice weight 0.85) to the value+normal-gradient+1-Lipschitz hinge rows while keeping
+  conservative ellipsoid root projection and an audited conservative descriptor lip covering
+  endpoints and interpolated fields. Continuous validation interpolation mean surface RMS drops
+  from 0.011917 (previous Lipschitz NLM) to 0.006525 and mean SDF RMS 0.021797→0.010589;
+  dense-surface finest validation reaches 0.001547 surface RMS, 0.007482 max, 10.36° normal and
+  IoU 0.9983 in the same 345.1 KB / 2,049-node / 6-LOD hierarchy with no runtime neural inference.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -228,7 +230,7 @@ bandit statistics, archives/coverage, multi-fidelity statistics and geometry/top
 diagnostics. `lod_mimic.py` implements the per-octree-LOD neural SDF mimic student ensemble (including coupled adjacent-LOD interpolation fine-tuning and multi-pass endpoint/interpolation residual refits), neural-guided
 distillation and warm-start export. `tests/test_trainer.py`, `tests/test_ehsc.py`,
 `tests/test_advanced.py` and `tests/test_lod_mimic.py` cover legacy, EHSC, advanced and
-Neural LOD Mimic and interpolation-aware components end to end (50 tests), including the normal-aware student head and
+Neural LOD Mimic and interpolation-aware components end to end (51 tests), including the normal-aware student head and
 normal-constrained leaf refit mode. `scripts/measure_glass_experiment.py` renders and profiles all
 algorithm variants with glass material and 8 reflection/8 refraction steps; the showcase exposes a
 Basic material / Glass 8+8 toggle. See `docs/ADVANCED_OPTIMIZATION.md` and

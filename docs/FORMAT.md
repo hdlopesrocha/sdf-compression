@@ -518,10 +518,12 @@ inspection and independent Python evaluation. The Lipschitz-constrained variant 
 stores the conservative ellipsoid fold bit, linear-blend header flag, residual safety scale and
 blended-field gradient audit (`grad max/p99/mean|grad-1|/violation fraction`) plus the exported
 conservative descriptor `lip` in its JSON training metadata; the interpolation-aware extension
-(enum 20) keeps the identical FLDD/NEVS layout and adds interpolation objective configuration,
-before/after continuous LOD interpolation metrics and an interpolated-field gradient audit to
-the JSON metadata, with the conservative descriptor `lip` covering endpoints and interpolated
-fields. `NEVS` header v1 and FLDD layout stay unchanged and backward compatible.
+(enum 20) keeps the identical FLDD/NEVS layout, uses the interpolation-optimized LOD cutoff
+schedule 0/2/3/4/5/6 and smoothstep C1 spatial blending (blend flag clear, temporal adjacent-LOD
+field blending remains linear), and adds interpolation objective configuration, before/after
+continuous LOD interpolation metrics and an interpolated-field gradient audit to the JSON
+metadata, with the conservative descriptor `lip` covering endpoints and interpolated fields.
+`NEVS` header v1 and FLDD layout stay unchanged and backward compatible.
 
 ### FLDD header (16 words)
 

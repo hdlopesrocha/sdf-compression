@@ -62,12 +62,15 @@ def main():
     est_bw = frame_bytes / (max(finest_ms, 1e-6) * 1e-3) / 1e9
 
     fin = evaluation["finest"]
+    depth_by_lod = {int(x.get("lod", i)): int(x.get("depth_cutoff", -1))
+                    for i, x in enumerate(summary.get("lod_metrics", []))}
     per_lod = []
     for l in evaluation["lods"]:
         lid = int(l["lod"])
         r = render.get(f"lod{lid}", {})
         per_lod.append({
             "lod": lid,
+            "depthCutoff": int(depth_by_lod.get(lid, -1)),
             "surfaceRms": float(l["surfaceRms"]),
             "surfaceMax": float(l["surfaceMax"]),
             "normalMeanDeg": float(l["normalMeanDeg"]),
@@ -199,6 +202,9 @@ def main():
                 "normalUnitWeight": float(summary.get("normal_unit_weight", 0.0)),
                 "cap": float(summary.get("lipschitz_cap", 1.0)),
                 "refitWeight": float(summary.get("lipschitz_refit_weight", 0.0)),
+                "domainWeight": float((summary.get("lipschitz") or {}).get("domainWeight", 0.0)),
+                "latticeSamples": bool((summary.get("lipschitz") or {}).get("latticeSamples", True)),
+                "latticeRadius": float((summary.get("lipschitz") or {}).get("latticeRadius", 0.95)),
                 "residualScale": float(summary.get("lipschitz_residual_scale", 1.0)),
                 "blendDelta": float(summary.get("lipschitz_blend_delta", 0.04)),
                 "linearBlend": bool(summary.get("lipschitz_linear_blend", False)),
@@ -214,8 +220,10 @@ def main():
             "lipschitzRefit": {
                 k: (summary.get("normal_refit") or {}).get(k) for k in (
                     "fitted", "rejected", "skipped", "domain_samples", "lattice_samples",
-                    "lipschitz_refit_weight", "lipschitz_cap", "lipschitz_refit_iters",
-                    "blend_delta", "residual_window", "gradient_before", "gradient_after_samples")
+                    "domain_weight", "linear_blend", "lipschitz_refit_weight", "lipschitz_cap",
+                    "lipschitz_refit_iters", "blend_delta", "residual_window",
+                    "interp_refit_weight", "interp_endpoint_weight", "interp_refit_passes",
+                    "gradient_before", "gradient_after_samples")
             } if lipschitz_mode else {},
             "lipschitzDescriptorLip": float(summary.get("lipschitz_descriptor_lip", 1.0)),
             "lipschitzDescriptorCoversEmpirical": bool(summary.get("lipschitz_descriptor_covers_empirical", True)),

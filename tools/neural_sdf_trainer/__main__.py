@@ -637,8 +637,10 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="enable compact-support residual windowing (ablation)")
     p.add_argument("--no-lipschitz-window", action="store_true",
                    help="keep residual polynomials unwindowed (default)")
-    p.add_argument("--lipschitz-linear-blend", action="store_true", default=lipschitz_variant,
-                   help="use linear octree blend weights (reduces blend gradient spikes)")
+    p.add_argument("--lipschitz-linear-blend", action="store_true",
+                   default=lipschitz_variant and not interp_variant,
+                   help="use linear octree blend weights (default for Lipschitz NLM; the interpolation-aware "
+                        "variant defaults to smoothstep C1 octree blending for lower surface error)")
     p.add_argument("--no-lipschitz-linear-blend", dest="lipschitz_linear_blend", action="store_false")
     p.add_argument("--no-lipschitz-lattice", action="store_true",
                    help="disable deterministic per-node 15-point lattice probes")
@@ -648,11 +650,12 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="blend band width for the Lipschitz hierarchy (0 keeps model default)")
     p.add_argument("--lipschitz-lattice-radius", type=float, default=0.95,
                    help="normalized radius of per-node value/gradient lattice probes")
-    p.add_argument("--lipschitz-domain-weight", type=float, default=3.0,
+    p.add_argument("--lipschitz-domain-weight", type=float, default=0.85 if interp_variant else 3.0,
                    help="value-fit weight for per-node lattice/domain probes")
     p.add_argument("--interp-mode", action="store_true",
                    default=interp_variant,
-                   help="enable adjacent-LOD interpolation-aware mode (extends Lipschitz NLM; student blend loss + endpoint/interpolation residual refit)")
+                   help="enable adjacent-LOD interpolation-aware mode (extends Lipschitz NLM; optimized LOD cutoff "
+                        "schedule, student blend loss + endpoint/interpolation residual refit)")
     p.add_argument("--interp-weight", type=float, default=0.75 if interp_variant else 0.0,
                    help="coupled adjacent-LOD interpolation blend loss weight during student fine-tuning")
     p.add_argument("--interp-epochs", type=int, default=80 if interp_variant else 0,
@@ -661,11 +664,11 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="learning rate for coupled interpolation student fine-tuning")
     p.add_argument("--interp-alphas", type=int, default=5,
                    help="number of fractional alpha samples per adjacent LOD pair for interpolation constraints")
-    p.add_argument("--interp-refit-weight", type=float, default=0.15 if interp_variant else 0.0,
+    p.add_argument("--interp-refit-weight", type=float, default=0.5 if interp_variant else 0.0,
                    help="residual refit extra weight for adjacent-LOD interpolation blend constraints")
-    p.add_argument("--interp-endpoint-weight", type=float, default=0.2 if interp_variant else 0.0,
+    p.add_argument("--interp-endpoint-weight", type=float, default=1.0 if interp_variant else 0.0,
                    help="residual refit extra weight for endpoint LOD field constraints at every node")
-    p.add_argument("--interp-refit-passes", type=int, default=2 if interp_variant else 1,
+    p.add_argument("--interp-refit-passes", type=int, default=4 if interp_variant else 1,
                    help="multi-pass interpolation-aware residual refit passes")
     p.add_argument("--interp-eval-alphas", type=int, default=9,
                    help="number of fractional alpha samples used for interpolation validation metrics")

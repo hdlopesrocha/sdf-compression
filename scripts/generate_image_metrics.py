@@ -103,7 +103,7 @@ LOD_CUTOFFS = {
     "neural_lod_mimic": [0, 1, 2, 4, 5, 6],
     "neural_lod_mimic_normal": [0, 1, 2, 4, 5, 6],
     "neural_lod_mimic_lipschitz": [0, 1, 2, 4, 5, 6],
-    "neural_lod_mimic_lipschitz_interp": [0, 1, 2, 4, 5, 6],
+    "neural_lod_mimic_lipschitz_interp": [0, 2, 3, 4, 5, 6],
     "predictive": [0, 1],
     "block_transform": [0, 1, 2],
     "lifting_wavelet": [0, 1, 2],

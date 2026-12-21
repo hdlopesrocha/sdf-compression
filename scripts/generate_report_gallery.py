@@ -105,7 +105,7 @@ ALGORITHMS = [
     ("neural_lod_mimic", "Neural LOD mimic", "per-octree-LOD neural SDF mimic distillation into analytical FLDD type 14"),
     ("neural_lod_mimic_normal", "Neural LOD mimic + normal", "normal-aware per-octree-LOD neural SDF mimic distillation into analytical FLDD type 14"),
     ("neural_lod_mimic_lipschitz", "Neural LOD mimic + normal + Lipschitz", "1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with windowed analytical FLDD type 14"),
-    ("neural_lod_mimic_lipschitz_interp", "Interpolation-aware Neural LOD mimic + normal + Lipschitz", "1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with adjacent-LOD linear interpolation blend loss and multi-pass endpoint/interpolation refit in analytical FLDD type 14"),
+    ("neural_lod_mimic_lipschitz_interp", "Interpolation-aware Neural LOD mimic + normal + Lipschitz", "1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with interpolation-optimized LOD cutoffs (0/2/3/4/5/6), smoothstep octree blending, adjacent-LOD linear interpolation blend loss and four-pass endpoint/interpolation refit in analytical FLDD type 14"),
 ]
 
 

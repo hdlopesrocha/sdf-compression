@@ -2239,7 +2239,7 @@ def main():
         nl_li_info2, _, _ = run(["info", nl_li_rebuilt]) if os.path.exists(nl_li_rebuilt) else ("", "", 1)
         check(nl_li_imp == 0 and "algorithm: neural_lod_mimic_lipschitz_interp" in nl_li_info
               and "Interpolation-aware Neural LOD mimic + normal + Lipschitz:" in nl_li_info
-              and "Max LODs: 6" in nl_li_info and "lod depths: 0 1 2 4 5 6" in nl_li_info
+              and "Max LODs: 6" in nl_li_info and "lod depths: 0 2 3 4 5 6" in nl_li_info
               and "interpolation-aware" in nl_li_info and "1-Lipschitz" in nl_li_info
               and "source=trainer" in nl_li_info and "format=nevs-v1" in nl_li_info
               and "algorithm: neural_lod_mimic_lipschitz_interp" in nl_li_info2 and "Max LODs: 6" in nl_li_info2,
@@ -2259,7 +2259,8 @@ def main():
             summ_li = json.load(open(os.path.join(ROOT, "models", "rabbit_lod_mimic_lipschitz_interp", "training_summary.json")))
             check(nm["mean_surface_rms"] < bm["mean_surface_rms"] and nm["mean_sdf_rms"] < bm["mean_sdf_rms"]
                   and summ_li["interpolation_mode"] is True
-                  and summ_li["interpolation"]["refitPasses"] == 2
+                  and summ_li["interpolation"]["refitPasses"] == 4
+                  and [int(m.get("depth_cutoff", -1)) for m in summ_li.get("lod_metrics", [])] == [0, 2, 3, 4, 5, 6]
                   and bool(intr_im.metadata.get("lipschitz", {}).get("descriptorCoversEmpirical", False))
                   and float(summ_li.get("lipschitz_descriptor_lip", 1.0))
                       >= float(summ_li["lipschitz"].get("gradMax", 0.0)) - 1e-9

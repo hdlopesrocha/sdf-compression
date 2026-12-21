@@ -56,14 +56,17 @@ def main():
     if interp_mode:
         lipschitz_mode = True
     validation_note = "CPU/standalone dense-surface validation"
+    blend_label = "linear octree blending" if bool(summary.get("lipschitz_linear_blend", False)) else "smoothstep C1 octree blending"
+    schedule = list(model.lod_depth)
     if interp_mode:
-        validation_note += (" (interpolation-aware Lipschitz-constrained normal-aware per-LOD students + coupled adjacent-LOD blend loss + "
-                            "conservative 1-Lipschitz root + multi-pass endpoint/interpolation value+normal-gradient+1-Lipschitz hinge refit, "
-                            "linear octree blending and conservative audited descriptor lip covering interpolated fields)")
+        validation_note += (f" (interpolation-aware Lipschitz-constrained normal-aware per-LOD students + coupled adjacent-LOD blend loss + "
+                            f"interpolation-optimized LOD cutoffs {schedule} + conservative 1-Lipschitz root + multi-pass "
+                            f"endpoint/interpolation value+normal-gradient+1-Lipschitz hinge refit, "
+                            f"{blend_label} and conservative audited descriptor lip covering interpolated fields)")
     elif lipschitz_mode:
-        validation_note += (" (Lipschitz-constrained normal-aware per-LOD students + conservative 1-Lipschitz root + "
-                            "internal/leaf value+normal-gradient+1-Lipschitz hinge refit, linear octree blending, "
-                            "damped residuals and conservative audited descriptor lip)")
+        validation_note += (f" (Lipschitz-constrained normal-aware per-LOD students + conservative 1-Lipschitz root + "
+                            f"internal/leaf value+normal-gradient+1-Lipschitz hinge refit, {blend_label}, "
+                            f"damped residuals and conservative audited descriptor lip)")
     elif normal_aware:
         validation_note += " (normal-aware per-LOD students + normal-constrained leaf refit)"
     audit_pts = np.asarray(val["pos"], dtype=np.float64)

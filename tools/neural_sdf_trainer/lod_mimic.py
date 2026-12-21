@@ -34,7 +34,8 @@ from .model import (
 from .neural import NumpyMLP, featurize, fit_coupled_interp_heads
 from .mesh import load_obj, TriangleBVH, generate_dataset, save_dataset, load_dataset
 from .evolution import (
-    Individual, ReferenceEvaluator, lod_depth_vector, _finalize_lods_and_bounds,
+    Individual, ReferenceEvaluator, lod_depth_vector, interp_lod_depth_vector,
+    _finalize_lods_and_bounds,
 )
 from .ehsc import (
     EHSCConfig, EHSCGeometryField, generate_ehsc_dataset, greedy_cluster_union,
@@ -1277,6 +1278,10 @@ def lipschitz_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicConfi
         "guard_scale": guard_scale, "seed": int(getattr(cfg, "normal_refit_seed", 123)),
         "lipschitz_refit_weight": lip_weight, "lipschitz_cap": lip_cap,
         "lipschitz_refit_iters": lip_iters, "blend_delta": delta,
+        "domain_weight": float(getattr(cfg, "lipschitz_domain_weight", 0.85)),
+        "lattice_samples_enabled": bool(getattr(cfg, "lipschitz_lattice_samples", True)),
+        "lattice_radius": float(getattr(cfg, "lipschitz_lattice_radius", 0.95)),
+        "linear_blend": bool(getattr(model, "linear_blend", False)),
         "residual_window": bool(getattr(cfg, "lipschitz_residual_window", True)),
         "near_query_sec": query_time, "root_eval_sec": root_time,
         "domain_query_sec": domain_query_time, "seconds": time.time() - t0,
@@ -1722,8 +1727,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         actual_depth = model.max_depth
         max_lods = max(1, min(int(cfg.max_lods), actual_depth + 1))
         model.max_lods = max_lods
-        model.lod_depth = lod_depth_vector(max_lods, actual_depth)
-        _finalize_lods_and_bounds(model)
+        model.lod_depth = (interp_lod_depth_vector(max_lods, actual_depth)
+                           if interp_mode else lod_depth_vector(max_lods, actual_depth))
+        _finalize_lods_and_bounds(model, model.lod_depth if interp_mode else None)
         root_time = 0.0
         root_info = {"method": "warm_start_prior", "path": cfg.warm_start_model}
         refine_time = 0.0
@@ -1771,8 +1777,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         actual_depth = model.max_depth
         max_lods = max(1, min(int(cfg.max_lods), actual_depth + 1))
         model.max_lods = max_lods
-        model.lod_depth = lod_depth_vector(max_lods, actual_depth)
-        _finalize_lods_and_bounds(model)
+        model.lod_depth = (interp_lod_depth_vector(max_lods, actual_depth)
+                           if interp_mode else lod_depth_vector(max_lods, actual_depth))
+        _finalize_lods_and_bounds(model, model.lod_depth if interp_mode else None)
         ind.max_model_depth = lambda: actual_depth  # keep to_model consistent if re-exported
         ind.tree = model.nodes[0].tree
         ind.nodes = model.nodes
@@ -1780,8 +1787,11 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
 
     if lipschitz_mode and getattr(cfg, "blend_delta", None) is not None:
         model.blend_delta = float(cfg.blend_delta)
-    if lipschitz_mode and bool(getattr(cfg, "lipschitz_linear_blend", False)):
-        model.linear_blend = True
+    if lipschitz_mode:
+        # Respect the configured spatial blend mode explicitly: a warm-started
+        # Lipschitz model carries linear_blend=True, which must not leak into the
+        # interpolation-aware smoothstep schedule.
+        model.linear_blend = bool(getattr(cfg, "lipschitz_linear_blend", False))
     lipschitz_root_info: Dict[str, Any] = {}
     if lipschitz_mode and bool(getattr(cfg, "lipschitz_root_ellipsoid", True)):
         try:
@@ -1817,7 +1827,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
                   f"(lipschitz weight={cfg.lipschitz_refit_weight}, cap={cfg.lipschitz_cap}, "
                   f"blend delta={model.blend_delta:.2f}, linear blend={bool(model.linear_blend)})"
                   + (f", interpolation weight={cfg.interp_refit_weight}, endpoint weight={cfg.interp_endpoint_weight}, "
-                     f"passes={int(cfg.interp_refit_passes)}" if interp_mode else ""), flush=True)
+                     f"passes={int(cfg.interp_refit_passes)}, LOD cutoffs={list(model.lod_depth)}" if interp_mode else ""),
+                  flush=True)
         normal_refit_info = lipschitz_refit_leaves(model, bvh, cfg, verbose=cfg.verbose)
         normal_refit_time = float(normal_refit_info.get("seconds", 0.0))
         rscale = float(getattr(cfg, "lipschitz_residual_scale", 1.0))
@@ -1826,14 +1837,14 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
                 if nd.kind == 2 and nd.tree is not None and isinstance(nd.tree.root, PolyNode):
                     nd.tree.root.coeffs = np.asarray(nd.tree.root.coeffs, dtype=np.float64) * rscale
             normal_refit_info["residual_scale"] = rscale
-        _finalize_lods_and_bounds(model)
+        _finalize_lods_and_bounds(model, list(model.lod_depth) if interp_mode else None)
     elif normal_mode:
         if cfg.verbose:
             print(f"[NLM+] refining leaf polynomials with normal-vector constraints "
                   f"(weight={cfg.normal_refit_weight}, ridge={cfg.normal_refit_ridge})", flush=True)
         normal_refit_info = normal_aware_refit_leaves(model, bvh, cfg, verbose=cfg.verbose)
         normal_refit_time = float(normal_refit_info.get("seconds", 0.0))
-        _finalize_lods_and_bounds(model)
+        _finalize_lods_and_bounds(model, list(model.lod_depth) if interp_mode else None)
     if interp_mode:
         interp_after_metrics = evaluate_interpolation_metrics(
             model, val_ds, cfg, eval_alphas=max(3, int(getattr(cfg, "interp_eval_alphas", 9))),
@@ -1951,6 +1962,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "sdfRmsImprovement": float(interp_before_metrics.get("mean_sdf_rms", 0.0) - interp_after_metrics.get("mean_sdf_rms", 0.0)),
             "maxSurfaceMaxBefore": float(interp_before_metrics.get("max_surface_max", 0.0)),
             "maxSurfaceMaxAfter": float(interp_after_metrics.get("max_surface_max", 0.0)),
+            "lodCutoffs": [int(x) for x in model.lod_depth],
+            "spatialBlend": "linear" if bool(getattr(model, "linear_blend", False)) else "smoothstep",
             "studentMetrics": neural_info.get("interp_metrics", {}),
             "lipschitzAudit": interp_lip_metrics,
             "runtime": "continuous linear blend of adjacent FLDD type-14 analytical fields (no runtime neural inference)",
@@ -2010,6 +2023,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
                 "refitWeight": float(getattr(cfg, "lipschitz_refit_weight", 0.0)),
                 "refitIterations": int(getattr(cfg, "lipschitz_refit_iters", 4)),
                 "domainSamples": int(getattr(cfg, "lipschitz_domain_samples", 0)),
+                "domainWeight": float(getattr(cfg, "lipschitz_domain_weight", 0.85)),
+                "latticeSamples": bool(getattr(cfg, "lipschitz_lattice_samples", True)),
+                "latticeRadius": float(getattr(cfg, "lipschitz_lattice_radius", 0.95)),
                 "residualWindow": bool(getattr(cfg, "lipschitz_residual_window", False)),
                 "residualScale": float(getattr(cfg, "lipschitz_residual_scale", 1.0)),
                 "blendDelta": float(model.blend_delta),
@@ -2058,6 +2074,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "refitWeight": float(getattr(cfg, "lipschitz_refit_weight", 0.0)),
             "refitIterations": int(getattr(cfg, "lipschitz_refit_iters", 4)),
             "domainSamples": int(getattr(cfg, "lipschitz_domain_samples", 0)),
+            "domainWeight": float(getattr(cfg, "lipschitz_domain_weight", 0.85)),
+            "latticeSamples": bool(getattr(cfg, "lipschitz_lattice_samples", True)),
+            "latticeRadius": float(getattr(cfg, "lipschitz_lattice_radius", 0.95)),
             "residualWindow": bool(getattr(cfg, "lipschitz_residual_window", False)),
             "residualScale": float(getattr(cfg, "lipschitz_residual_scale", 1.0)),
             "blendDelta": float(model.blend_delta),
@@ -2102,6 +2121,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "refitWeight": float(getattr(cfg, "lipschitz_refit_weight", 0.0)),
         "refitIterations": int(getattr(cfg, "lipschitz_refit_iters", 6)),
         "domainSamples": int(getattr(cfg, "lipschitz_domain_samples", 0)),
+        "domainWeight": float(getattr(cfg, "lipschitz_domain_weight", 0.85)),
+        "latticeSamples": bool(getattr(cfg, "lipschitz_lattice_samples", True)),
+        "latticeRadius": float(getattr(cfg, "lipschitz_lattice_radius", 0.95)),
         "residualWindow": bool(getattr(cfg, "lipschitz_residual_window", False)),
         "residualScale": float(getattr(cfg, "lipschitz_residual_scale", 1.0)),
         "blendDelta": float(model.blend_delta),
