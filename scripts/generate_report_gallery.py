@@ -106,14 +106,15 @@ ALGORITHMS = [
     ("neural_lod_mimic_normal", "Neural LOD mimic + normal", "normal-aware per-octree-LOD neural SDF mimic distillation into analytical FLDD type 14"),
     ("neural_lod_mimic_lipschitz", "Neural LOD mimic + normal + Lipschitz", "1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with windowed analytical FLDD type 14"),
     ("neural_lod_mimic_lipschitz_interp", "Interpolation-aware Neural LOD mimic + normal + Lipschitz", "1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with interpolation-optimized LOD cutoffs (0/2/3/4/5/6), smoothstep octree blending, adjacent-LOD linear interpolation blend loss and four-pass endpoint/interpolation refit in analytical FLDD type 14"),
+    ("neural_evolutionary_lod_mimic", "Neural evolutionary + NLM (all NLM techniques)", "neural-evolutionary hierarchy warm start with normal-aware Lipschitz/eikonal per-LOD students, conservative root projection, smoothstep blending, interpolation-aware refit and descriptor lip in analytical FLDD type 14"),
 ]
 
 
 def _lod_files(alg_id: str):
     files = []
     for p in (FIG / "lod").glob(f"{alg_id}_lod*.png"):
-        m = re.search(r"_lod(\d+)\.png$", p.name)
-        if m:
+        m = re.search(r"(?:^|_)lod(\d+)\.png$", p.name)
+        if m and p.name == f"{alg_id}_lod{m.group(1)}.png":
             files.append((int(m.group(1)), p))
     files.sort(key=lambda t: t[0])
     return files

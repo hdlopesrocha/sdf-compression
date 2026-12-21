@@ -566,6 +566,7 @@ def cmd_train_lod_mimic(args):
         interp_endpoint_weight=float(getattr(args, "interp_endpoint_weight", 0.0)),
         interp_refit_passes=int(getattr(args, "interp_refit_passes", 1)),
         interp_eval_alphas=int(getattr(args, "interp_eval_alphas", 9)),
+        evolutionary_nlm=bool(getattr(args, "evolutionary_nlm", False)),
         dataset_cache=not args.no_cache, verbose=not args.quiet,
     )
     res = train_lod_mimic(cfg)
@@ -577,7 +578,9 @@ def cmd_train_lod_mimic(args):
 
 
 def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant: bool = False,
-                              interp_variant: bool = False):
+                              interp_variant: bool = False, evolutionary_variant: bool = False):
+    if evolutionary_variant:
+        interp_variant = True
     if interp_variant:
         lipschitz_variant = True
     p.add_argument("--input", default="rabbit.obj")
@@ -603,9 +606,10 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
     p.add_argument("--quant-bits", type=int, default=16)
     p.add_argument("--root-half", type=float, default=0.62)
     p.add_argument("--warm-start", dest="warm_start_model",
-                   default=("models/rabbit_lod_mimic_lipschitz/model.json" if interp_variant else
-                            ("models/rabbit_lod_mimic_normal/model.json" if lipschitz_variant
-                             else ("models/rabbit_lod_mimic/model.json" if normal_variant else ""))))
+                   default=("models/rabbit_evolved/model.json" if evolutionary_variant else
+                            ("models/rabbit_lod_mimic_lipschitz/model.json" if interp_variant else
+                             ("models/rabbit_lod_mimic_normal/model.json" if lipschitz_variant
+                              else ("models/rabbit_lod_mimic/model.json" if normal_variant else "")))))
     p.add_argument("--normal-weight", type=float, default=1.0 if (normal_variant or lipschitz_variant) else 0.0,
                    help="auxiliary normal-vector loss weight (0 = classic Neural LOD Mimic; >0 = normal-aware mode)")
     p.add_argument("--normal-refit-weight", type=float, default=0.15,
@@ -798,6 +802,14 @@ def build_parser():
     _add_lod_mimic_train_args(nlmli, interp_variant=True)
     nlmli2 = sub.add_parser("lod-mimic-lipschitz-interp", help="Alias for train-lod-mimic-lipschitz-interp")
     _add_lod_mimic_train_args(nlmli2, interp_variant=True)
+    nevo = sub.add_parser("train-neural-evolutionary-lod-mimic",
+                          help="Train Neural Evolutionary hierarchy + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, interpolation-aware four-pass refit and descriptor lip)")
+    _add_lod_mimic_train_args(nevo, evolutionary_variant=True)
+    nevo.set_defaults(evolutionary_nlm=True)
+    for alias in ("neural-evolutionary-lod-mimic", "train-evolved-nlm", "evolved-nlm"):
+        ap_alias = sub.add_parser(alias, help="Alias for train-neural-evolutionary-lod-mimic")
+        _add_lod_mimic_train_args(ap_alias, evolutionary_variant=True)
+        ap_alias.set_defaults(evolutionary_nlm=True)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

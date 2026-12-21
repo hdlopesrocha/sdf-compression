@@ -412,6 +412,71 @@ class LodMimicTests(unittest.TestCase):
         self.assertIn("grad_norm_max", il)
         self.assertGreaterEqual(il["grad_norm_max"], 0.0)
 
+    def test_evolutionary_nlm_mode_and_metadata(self):
+        base_out = os.path.join(self.tmp, "evo_base")
+        base_cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=base_out, seed=7,
+            samples=72, validation_samples=40, max_depth=2, max_nodes=30, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=3, student_lr=0.012,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=400,
+            refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+        )
+        train_lod_mimic(base_cfg)
+        out = os.path.join(self.tmp, "evo_nlm")
+        cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=out, seed=7,
+            samples=72, validation_samples=40, max_depth=2, max_nodes=30, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=3, student_lr=0.012,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=100,
+            refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+            warm_start_model=os.path.join(base_out, "model.json"),
+            evolutionary_nlm=True,
+            interp_epochs=2, interp_alphas=3, interp_eval_alphas=3,
+            interp_refit_passes=1, normal_refit_surface_samples=150,
+            normal_refit_near_samples=60, normal_refit_min_points=2,
+            lipschitz_refit_iters=2, lipschitz_domain_samples=40,
+        )
+        res = train_lod_mimic(cfg)
+        with open(os.path.join(out, "training_summary.json")) as sf:
+            summary = json.load(sf)
+        self.assertEqual(summary["project"], "neural_evolutionary_lod_mimic")
+        self.assertEqual(summary["algorithm"], "neural_evolutionary_lod_mimic")
+        self.assertEqual(summary["strategy"], "NEURAL_EVOLUTIONARY_LOD_MIMIC")
+        self.assertTrue(summary["evolutionary_nlm_mode"])
+        self.assertEqual(summary["base_model"], "neural_evolutionary")
+        self.assertTrue(summary["interpolation_mode"])
+        self.assertTrue(summary["lipschitz_mode"])
+        self.assertEqual(summary["warm_start"], os.path.join(base_out, "model.json"))
+        interp = summary["interpolation"]
+        self.assertEqual(interp["baseModel"], "neural_evolutionary")
+        self.assertTrue(interp["allNlmTechniques"])
+        self.assertEqual(interp["spatialBlend"], "smoothstep")
+        self.assertEqual(interp["refitPasses"], 1)
+        self.assertGreater(len(interp["lodCutoffs"]), 0)
+        self.assertEqual(len(summary["interpolation_metrics"]["pairs"]), 2)
+        self.assertFalse(bool(summary["lipschitz_linear_blend"]))
+        self.assertIn("lipschitz_descriptor_lip", summary)
+        self.assertTrue(summary["lipschitz_descriptor_covers_empirical"])
+        self.assertEqual(len(res["students"].heads), 3)
+        model = SDFModel.load_json(os.path.join(out, "model.json"))
+        ok, msg = model.validate_fldd()
+        self.assertTrue(ok, msg)
+        self.assertEqual(model.metadata["algorithm"], "neural_evolutionary_lod_mimic")
+        self.assertTrue(model.metadata.get("evolutionaryNlmMode"))
+        self.assertEqual(model.metadata.get("baseModel"), "neural_evolutionary")
+        self.assertEqual(model.metadata["interpolation"]["baseModel"], "neural_evolutionary")
+        self.assertEqual(interp["lodCutoffs"], list(model.lod_depth))
+        self.assertTrue(model.metadata["interpolation"]["allNlmTechniques"])
+        self.assertFalse(bool(model.linear_blend))
+        pts = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [0.1, -0.2, 0.15]])
+        mid = model.evaluate_lod_time(pts, 0.25, terms=2)
+        self.assertTrue(np.allclose(mid, 0.75 * model.evaluate(pts, lod=0, terms=2)
+                                    + 0.25 * model.evaluate(pts, lod=1, terms=2), atol=1e-10))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -188,6 +188,13 @@ export const ALGORITHM_META = {
     description:
       'An interpolation-aware extension of Lipschitz-constrained normal-aware Neural LOD Mimic. It optimizes the six-LOD octree cutoff schedule to 0, 2, 3, 4, 5 and 6 — replacing the near-redundant depth-1 refinement level with a finer LOD 1 so every transition is closer to the reference — and switches spatial octree blending to smoothstep C1 weights at blend delta 0.15 while keeping the temporal adjacent-LOD field blend exactly linear. The six four-output per-LOD students keep their SDF + normal + analytic 1-Lipschitz/eikonal objectives and are then fine-tuned jointly for 80 epochs with a coupled adjacent-LOD linear interpolation blend loss over fractional alpha samples. All 2,037 internal/leaf quadratic residuals are refit over four passes with value + reference-normal-gradient + 1-Lipschitz hinge rows plus explicit endpoint-LOD and adjacent-LOD interpolation blend constraints on dense surface, near-surface and lattice probes. The exported 345.1 KB analytical FLDD type-14 hierarchy keeps 2,049 nodes, 4 primitives and 6 LODs, reaches dense-surface validation 0.001547 RMS / 0.007482 max / 10.36° normal / IoU 0.9983, lowers continuous interpolation mean surface RMS from 0.011917 to 0.006525 and mean SDF RMS from 0.021797 to 0.010589, and audits an interpolated-field Lipschitz bound covered by a conservative descriptor lip of 2.6315 for safe sphere tracing — with no runtime neural inference.',
   },
+  neural_evolutionary_lod_mimic: {
+    label: 'Neural evolutionary + NLM',
+    family: 'neural',
+    tagline: 'Evolved hierarchy + all NLM techniques · 6 LODs',
+    description:
+      'A new neural codec built on top of Neural Evolutionary: it warm-starts the evolved analytical hierarchy (2,801 nodes, 2 root primitives, 2,803 instructions, 6 LODs at depth cutoffs 0–5, 471.6 KB core, 17.37× vs grid) and applies all Neural LOD Mimic techniques. Six four-output per-LOD students train against the exact SDF with an auxiliary normal head, analytic 1-Lipschitz/eikonal and unit-normal penalties, and 80 epochs of coupled adjacent-LOD interpolation fine-tuning. The root is projected to conservative 1-Lipschitz bounds (one conservative ellipsoid + exact capsule under smooth union), spatial octree blending uses smoothstep C1 weights at blend delta 0.15, and all 2,800 residual nodes are refit over four passes with value + normal-gradient + 1-Lipschitz hinge constraints plus explicit endpoint-LOD and adjacent-LOD interpolation blend rows over 60,000 surface, 30,000 near-surface and 42,000 lattice/domain probes. The exported analytical FLDD type-14 hierarchy reaches dense-surface validation 0.001440 RMS / 0.006806 max / 9.83° normal / IoU 0.9967, lowers continuous interpolation mean surface RMS from 0.033659 to 0.021380 before→after refit (0.025506 → 0.021380 vs the evolved baseline), and audits a conservative descriptor lip of 4.0630 covering endpoints and interpolated fields — with no runtime neural inference.',
+  },
 }
 
 // Algorithm display order follows the benchmark report.
@@ -213,6 +220,7 @@ export const ALGORITHM_ORDER = [
   'neural_lod_mimic_normal',
   'neural_lod_mimic_lipschitz',
   'neural_lod_mimic_lipschitz_interp',
+  'neural_evolutionary_lod_mimic',
 ]
 
 // Codecs with a rendered LOD colour map in docs/report/figures/algorithms.
@@ -238,6 +246,7 @@ export const LOD_MAP_ALGORITHMS = new Set([
   'neural_lod_mimic_normal',
   'neural_lod_mimic_lipschitz',
   'neural_lod_mimic_lipschitz_interp',
+  'neural_evolutionary_lod_mimic',
 ])
 
 const LOD_SHORT = {
@@ -262,6 +271,7 @@ const LOD_SHORT = {
   neural_lod_mimic_normal: 'NLM + normal',
   neural_lod_mimic_lipschitz: 'NLM + Lipschitz',
   neural_lod_mimic_lipschitz_interp: 'NLM + Lipschitz + interp.',
+  neural_evolutionary_lod_mimic: 'Nevo + NLM',
 }
 
 const LOD_DETAILS = {
@@ -280,6 +290,7 @@ const LOD_DETAILS = {
   neural_lod_mimic_normal: 'Six octree LODs at depth cutoffs 0, 1, 2, 4, 5 and 6 with auxiliary normal-vector student loss and normal-constrained leaf refits: 0.001477 surface RMS, 0.006808 max error, 9.63° normal mean and IoU 1.0000 at LOD 5 in the same 345.1 KB core.',
   neural_lod_mimic_lipschitz: 'Six octree LODs at depth cutoffs 0, 1, 2, 4, 5 and 6 with normal-aware students plus analytic 1-Lipschitz/eikonal gradient penalties, conservative 1-Lipschitz root bounds and Lipschitz-constrained value/normal residual refits. Linear octree blending and an audited conservative descriptor Lipschitz bound keep sphere tracing safe; same 2,049-node, 345.1 KB FLDD type-14 hierarchy.',
   neural_lod_mimic_lipschitz_interp: 'Six octree LODs at interpolation-optimized depth cutoffs 0, 2, 3, 4, 5 and 6 with smoothstep C1 octree blending. Extends the Lipschitz-constrained students with a coupled adjacent-LOD interpolation blend loss and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints (endpoint weight 1.0, interpolation weight 0.5, lattice weight 0.85). Continuous interp mean surface RMS falls 0.011917 → 0.006525 and mean SDF RMS 0.021797 → 0.010589; finest dense validation reaches 0.001547 surface RMS, 0.007482 max, 10.36° normal and IoU 0.9983, with a 2.6315 conservative descriptor lip covering the endpoint and interpolated-field gradient audits in the same 2,049-node, 345.1 KB FLDD type-14 hierarchy.',
+  neural_evolutionary_lod_mimic: 'Six octree LODs at depth cutoffs 0, 1, 2, 3, 4 and 5 over the 2,801-node Neural Evolutionary hierarchy, warm-started and refined with all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, four-pass interpolation/endpoint residual refit, conservative root projection, smoothstep octree blending and an audited 4.0630 descriptor lip. Dense-surface validation reaches 0.001440 surface RMS, 0.006806 max, 9.83° normal and IoU 0.9967; continuous interpolation mean surface RMS improves 0.033659 → 0.021380 before→after refit (0.025506 → 0.021380 versus the evolved baseline, −16.2%).',
 }
 
 export const LOD_ALGORITHMS = ALGORITHM_ORDER.map((id) => {
@@ -406,7 +417,7 @@ export const PIPELINE_STAGES = [
   {
     step: '04',
     title: 'Hierarchical compression',
-    text: 'One CodecRegistry routes to all twenty-one strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection, neural-evolved or per-LOD neural-mimic analytical FLDD.',
+    text: 'One CodecRegistry routes to all twenty-two strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection, neural-evolved or per-LOD neural-mimic analytical FLDD.',
   },
   {
     step: '05',
@@ -512,6 +523,18 @@ export const COMMANDS = [
     ],
   },
   {
+    id: 'nevonlm',
+    label: 'Neural evolutionary + NLM',
+    prompt: '$',
+    lines: [
+      'PYTHONPATH=tools python3 -m neural_sdf_trainer train-neural-evolutionary-lod-mimic --input rabbit.obj \\',
+      '    --output-dir models/rabbit_neural_evolutionary_lod_mimic',
+      './build/sdfc compress --input rabbit.obj --output rabbit_neural_evolutionary_lod_mimic.sdfc \\',
+      '    --algorithm neural_evolutionary_lod_mimic \\',
+      '    --neural-model models/rabbit_neural_evolutionary_lod_mimic/model.nevs',
+    ],
+  },
+  {
     id: 'render',
     label: 'Render lab',
     prompt: '$',
@@ -530,7 +553,7 @@ export const COMMANDS = [
       '# ping-pong MP4 loop (Basic material); add --material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2 for Glass 8+8:',
       './build/sdfc animate --asset rabbit.sdfc --out rabbit_lod.mp4 \\',
       '    --width 480 --height 360 --fps 24 --material neutral --sky photosphere --eval-effort 1 --pingpong',
-      'python3 scripts/render_lod_animations.py   # all 21 codecs x Basic + Glass 8+8 -> docs/web/media/animations/',
+      'python3 scripts/render_lod_animations.py   # all 22 codecs x Basic + Glass 8+8 -> docs/web/media/animations/',
     ],
   },
   {
@@ -582,8 +605,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression report',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · consolidated technical, design & benchmark report · 185 pages',
-    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 21 codecs in basic, difference-map and glass views (312 individual gallery images, compact PDF), plus continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-one codecs in both Basic material and Glass 8+8 (42 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained and interpolation-aware Lipschitz Neural LOD Mimic sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
+    kind: 'PDF · consolidated technical, design & benchmark report · 191 pages',
+    desc: 'Single merged report: the technical report with a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 22 codecs in basic, difference-map and glass views (334 individual gallery images, compact PDF), plus continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-two codecs in both Basic material and Glass 8+8 (44 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM sections, glass 8+8 experiment, interactive unified-viewer documentation and full specialist reports for Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
   },
 ]
 
@@ -598,7 +621,7 @@ export const DOC_LINKS = [
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Testing (230 C++/GPU + 50 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Testing (233 C++/GPU + 52 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },

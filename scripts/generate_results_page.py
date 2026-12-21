@@ -34,19 +34,20 @@ LABELS = {
     "neural_lod_mimic_normal": "Neural LOD mimic + normal — normal-aware per-octree-LOD neural SDF distillation",
     "neural_lod_mimic_lipschitz": "Neural LOD mimic + normal + Lipschitz — 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF distillation",
     "neural_lod_mimic_lipschitz_interp": "Interpolation-aware Neural LOD mimic + normal + Lipschitz — interpolation-optimized LOD cutoff schedule (0/2/3/4/5/6), smoothstep octree blending, coupled adjacent-LOD blend loss and four-pass endpoint/interpolation residual refit over 1-Lipschitz-constrained analytical FLDD type 14",
+    "neural_evolutionary_lod_mimic": "Neural evolutionary + NLM — evolved hierarchical analytical SDF warm start with all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, interpolation-aware refit and descriptor lip) in FLDD type 14",
 }
 ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
          "self_optimizing", "symbol", "analytical", "hybrid", "predictive",
          "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train",
          "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz",
-         "neural_lod_mimic_lipschitz_interp"]
+         "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic"]
 
 
 def _lods(alg):
     found = []
     for p in (FIG / "lod").glob(f"{alg}_lod*.png"):
-        m = re.search(r"_lod(\d+)\.png$", p.name)
-        if m:
+        m = re.search(r"(?:^|_)lod(\d+)\.png$", p.name)
+        if m and p.name == f"{alg}_lod{m.group(1)}.png":
             found.append((int(m.group(1)), p))
     return sorted(found, key=lambda t: t[0])
 
@@ -263,7 +264,7 @@ def main() -> None:
         "",
         "## Cost model notes",
         "",
-        "- **Render time:** finest-LOD basic ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Glass 8+8 render times are measured with material=glass, reflectionSteps=8, refractionSteps=8, photosphere sky and effort 2 on the same protocol. Finest-LOD difference maps reuse the finest ray-march pass; non-finest per-LOD difference maps and glass 8+8 passes are measured in `assets/algorithms/lod_variant_metrics.json` on the same GPU-timestamp protocol. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`, `neural_lod_mimic_normal`, `neural_lod_mimic_lipschitz`, `neural_lod_mimic_lipschitz_interp`, and the six single-LOD maps) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD basic times are measured for all four Neural LOD Mimic variants and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values. Neural FLDD type-14 renders enforce extended primary/secondary convergence budgets (1024 primary steps, up to 256 secondary steps) so conservative analytical bounds reach complete surfaces. Basic/neutral renders are strictly opaque (transmission 0, no sky show-through or distance fade); glass 8+8 uses dielectric transmission 1.0, Fresnel/Snell entry-exit refraction, Beer–Lambert absorption and TIR within the loop and secondary-step caps.",
+        "- **Render time:** finest-LOD basic ray-march times are measured GPU hardware timestamps from `assets/algorithms/comparison.json` (640×480, camera distance 2.2, primary rays, best of three 5-frame batches). Glass 8+8 render times are measured with material=glass, reflectionSteps=8, refractionSteps=8, photosphere sky and effort 2 on the same protocol. Finest-LOD difference maps reuse the finest ray-march pass; non-finest per-LOD difference maps and glass 8+8 passes are measured in `assets/algorithms/lod_variant_metrics.json` on the same GPU-timestamp protocol. Auto-LOD map times use measured 640×480 values where available (`neural_lod_mimic`, `neural_lod_mimic_normal`, `neural_lod_mimic_lipschitz`, `neural_lod_mimic_lipschitz_interp`, `neural_evolutionary_lod_mimic`, and the six single-LOD maps) and otherwise scale the measured 480×360 auto-LOD time to 640×480 by pixel count. Manual-LOD basic times are measured for all six neural FLDD type-14 variants and otherwise estimated by scaling the measured finest-LOD time by the modelled LOD workload ratio; single-LOD images and finest levels report measured values. Neural FLDD type-14 renders enforce extended primary/secondary convergence budgets (1024 primary steps, up to 256 secondary steps) so conservative analytical bounds reach complete surfaces. Basic/neutral renders are strictly opaque (transmission 0, no sky show-through or distance fade); glass 8+8 uses dielectric transmission 1.0, Fresnel/Snell entry-exit refraction, Beer–Lambert absorption and TIR within the loop and secondary-step caps.",
         "- **Compression time:** measured wall-clock time to build each compressed `.sdfc` asset (reference preprocessing, compression/fitting and validation) from `assets/algorithms/comparison.json`; shared by all images and LOD levels of that algorithm.",
         "- **Estimated FLOPs:** 307,200 pixels × modelled operations per pixel: `avgSteps + 4×hitRate + hitRate×fallbackHitFrac` field evaluations per pixel weighted by per-codec shader operation counts (dense/cache trilinear lookup, sparse wavelet levels, expression graph, measured octree traversal/model/residual counts, BC4 direct decode). These are relative operation-count estimates, not hardware performance counters. Generated by `scripts/generate_image_metrics.py` into `assets/algorithms/image_metrics.json`.",
         "",

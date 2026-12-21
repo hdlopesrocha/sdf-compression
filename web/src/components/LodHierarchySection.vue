@@ -397,7 +397,7 @@ const features = [
         <p class="eyebrow">01 — Unified viewer &amp; hierarchical representation</p>
         <h2 id="lod-title" class="section-title">One viewer for <em>every algorithm and LOD</em></h2>
         <p class="section-lede">
-          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the twenty-one
+          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the twenty-two
           codecs across every exported LOD and every view mode: Basic material and Glass 8+8
           continuous L0→Ln→L0 ping-pong MP4 loops (the default per-material view, with clickable
           LOD frames), static per-LOD renders, reference-grid difference maps and auto-LOD maps.
@@ -843,9 +843,9 @@ const features = [
         <figure class="side-figure side-figure--storyboard panel" v-reveal="200">
           <img
             :src="asset('media/figures/lod_animation_storyboard.webp')"
-            alt="Basic material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary, Lipschitz neural LOD mimic and interpolation-aware Lipschitz neural LOD mimic codecs"
+            alt="Basic material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary, Lipschitz neural LOD mimic, interpolation-aware Lipschitz neural LOD mimic and neural-evolutionary + NLM codecs"
             width="2378"
-            height="1470"
+            height="1744"
             loading="lazy"
             decoding="async"
           />
@@ -857,9 +857,9 @@ const features = [
         <figure class="side-figure side-figure--storyboard panel" v-reveal="240">
           <img
             :src="asset('media/figures/lod_animation_storyboard_glass.webp')"
-            alt="Glass 8+8 material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary, Lipschitz neural LOD mimic and interpolation-aware Lipschitz neural LOD mimic codecs"
+            alt="Glass 8+8 material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary, Lipschitz neural LOD mimic, interpolation-aware Lipschitz neural LOD mimic and neural-evolutionary + NLM codecs"
             width="2378"
-            height="1470"
+            height="1744"
             loading="lazy"
             decoding="async"
           />
@@ -872,12 +872,12 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>21 assets · 76 exported LOD levels · 42 LOD animation MP4s · 312 gallery images.</strong>
+          <strong>22 assets · 82 exported LOD levels · 44 LOD animation MP4s · 334 gallery images.</strong>
           Every representation is rendered at every exported LOD in basic neutral, difference-map and
-          glass 8+8 modes, alongside automatic LOD maps for all twenty-one codecs and continuous
+          glass 8+8 modes, alongside automatic LOD maps for all twenty-two codecs and continuous
           L0→Ln→L0 ping-pong MP4 loops for both <strong>Basic material</strong> and
-          <strong>Glass 8+8</strong> (21 basic + 21 glass clips). The video is the default view for
-          each material; six single-LOD codecs show a static LOD 0 clip, while the other fifteen
+          <strong>Glass 8+8</strong> (22 basic + 22 glass clips). The video is the default view for
+          each material; six single-LOD codecs show a static LOD 0 clip, while the other sixteen
           expose 2–6 independently validated levels with one second per linear LOD transition and
           clickable LOD frames that pause the loop at each LOD. (For hybrid, surface RMS drops from
           <span class="mono">0.0287</span> at LOD 0 to <span class="mono">0.0015</span> at LOD 4

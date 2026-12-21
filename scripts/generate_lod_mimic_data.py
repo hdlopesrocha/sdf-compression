@@ -58,7 +58,13 @@ def main():
     validation_note = "CPU/standalone dense-surface validation"
     blend_label = "linear octree blending" if bool(summary.get("lipschitz_linear_blend", False)) else "smoothstep C1 octree blending"
     schedule = list(model.lod_depth)
-    if interp_mode:
+    evolved_nlm = bool(summary.get("evolutionary_nlm_mode", False)) or algorithm == "neural_evolutionary_lod_mimic"
+    if evolved_nlm:
+        validation_note += (f" (neural-evolutionary hierarchy warm start + all NLM techniques: normal-aware 1-Lipschitz/eikonal per-LOD students, "
+                            f"coupled adjacent-LOD blend loss, LOD cutoffs {schedule}, conservative root projection, four-pass "
+                            f"endpoint/interpolation value+normal-gradient+1-Lipschitz hinge refit, {blend_label} and conservative "
+                            f"audited descriptor lip covering endpoints and interpolated fields)")
+    elif interp_mode:
         validation_note += (f" (interpolation-aware Lipschitz-constrained normal-aware per-LOD students + coupled adjacent-LOD blend loss + "
                             f"interpolation-optimized LOD cutoffs {schedule} + conservative 1-Lipschitz root + multi-pass "
                             f"endpoint/interpolation value+normal-gradient+1-Lipschitz hinge refit, "
@@ -161,11 +167,13 @@ def main():
         flat["interpolation.gradMax"] = float(lipi.get("grad_norm_max", 0.0))
         flat["interpolation.gradP99"] = float(lipi.get("grad_norm_p99", 0.0))
         flat["interpolation.conditionSatisfied"] = 1 if lipi.get("lipschitz_condition_satisfied", False) else 0
-    flat["feasibilityNotes"] = (("Interpolation-aware Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering interpolated fields."
+    flat["feasibilityNotes"] = (("Neural Evolutionary + NLM standalone validation (all NLM techniques over evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields."
+                                 if evolved_nlm else
+                                 ("Interpolation-aware Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering interpolated fields."
                                  if interp_mode else
                                  ("Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound."
                                  if lipschitz_mode else "Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy."))
-                                if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy.")
+                                if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy."))
     with open(out_path, "w") as f:
         for k, v in flat.items():
             f.write(f"{k}={v}\n")

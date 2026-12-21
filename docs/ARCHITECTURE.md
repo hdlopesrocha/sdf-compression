@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of twenty-one representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of twenty-two representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
@@ -167,6 +167,19 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   from 0.011917 (previous Lipschitz NLM) to 0.006525 and mean SDF RMS 0.021797→0.010589;
   dense-surface finest validation reaches 0.001547 surface RMS, 0.007482 max, 10.36° normal and
   IoU 0.9983 in the same 345.1 KB / 2,049-node / 6-LOD hierarchy with no runtime neural inference.
+* `neural_evolutionary_lod_mimic` — evolved-hierarchy + all-NLM-techniques codec (`FLDD` type 14,
+  22nd registry codec, enum 21): warm-starts the committed `neural_evolutionary` hierarchy
+  (`models/rabbit_evolved/model.json`, 2,801 nodes, 2 root primitives, 6 LODs at cutoffs 0–5,
+  471.6 KB core) and applies normal-aware per-LOD students with 1-Lipschitz/eikonal penalties,
+  coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection
+  (ellipsoid fold bit 128 + exact capsule), smoothstep C1 octree blending, four-pass
+  endpoint/interpolation Lipschitz-hinge residual refits (2,796–2,799 fitted nodes per pass) and
+  an audited descriptor lip of 4.0630 covering endpoint and interpolated fields. Dense-surface
+  finest validation: 0.001440 surface RMS, 0.006806 max, 9.83° normal, IoU 0.9967, thresholds
+  satisfied; continuous interpolation mean surface RMS 0.033659→0.021380 before→after refit
+  (0.025506→0.021380 versus the pure evolved baseline); trainer
+  `train-neural-evolutionary-lod-mimic`, aliases `neural_evolutionary_nlm`/`evolved_lod_mimic`/
+  `evolved_nlm`/`nevo_lod_mimic`/`nevo_nlm`/`nelm`; no runtime neural inference.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -230,7 +243,7 @@ bandit statistics, archives/coverage, multi-fidelity statistics and geometry/top
 diagnostics. `lod_mimic.py` implements the per-octree-LOD neural SDF mimic student ensemble (including coupled adjacent-LOD interpolation fine-tuning and multi-pass endpoint/interpolation residual refits), neural-guided
 distillation and warm-start export. `tests/test_trainer.py`, `tests/test_ehsc.py`,
 `tests/test_advanced.py` and `tests/test_lod_mimic.py` cover legacy, EHSC, advanced and
-Neural LOD Mimic and interpolation-aware components end to end (51 tests), including the normal-aware student head and
+Neural LOD Mimic, interpolation-aware and evolutionary + all-NLM components end to end (52 tests), including the normal-aware student head and
 normal-constrained leaf refit mode. `scripts/measure_glass_experiment.py` renders and profiles all
 algorithm variants with glass material and 8 reflection/8 refraction steps; the showcase exposes a
 Basic material / Glass 8+8 toggle. See `docs/ADVANCED_OPTIMIZATION.md` and
@@ -478,9 +491,9 @@ Per leaf, each frame:
   (H.264/yuv420p/faststart). With `--pingpong` on a multi-LOD asset it renders the forward frames
   once (including both endpoints) and pipes forward + reversed frames (2F frames) for a seamless
   L0→Ln→L0 loop in which geometry, shading and glass reflections/refractions reverse in sync.
-  `scripts/render_lod_animations.py` exports all twenty-one codecs in both **Basic material** (neutral,
+  `scripts/render_lod_animations.py` exports all twenty-two codecs in both **Basic material** (neutral,
   effort 1) and **Glass 8+8** (material glass, 8 reflection + 8 refraction steps, effort 2) =
-  42 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
+  44 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
   generates Basic and Glass storyboard figures. The web viewer defaults to the LOD animation tab:
   the looping video is the default view for each material, and clickable LOD ticks pause at each
   LOD frame with a Play loop button to resume.

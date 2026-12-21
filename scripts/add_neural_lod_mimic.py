@@ -6,7 +6,7 @@ and Lipschitz-constrained `neural_lod_mimic_lipschitz` variants via CLI
 arguments (defaults preserve the original rabbit_lod_mimic behavior).
 """
 from __future__ import annotations
-import argparse, json
+import argparse, json, struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,10 +82,28 @@ def main():
             "renderMs": float(r.get("march_ms", finest_ms)),
             "renderEstimated": False,
         })
-    interp_mode = bool(summary.get("interpolation_mode", False)) or alg_name.endswith("_interp")
+    evolved_nlm_mode = bool(summary.get("evolutionary_nlm_mode", False)) or alg_name == "neural_evolutionary_lod_mimic"
+    interp_mode = bool(summary.get("interpolation_mode", False)) or alg_name.endswith("_interp") or evolved_nlm_mode
     lipschitz_mode = bool(summary.get("lipschitz_mode", False)) or alg_name.endswith("_lipschitz") or interp_mode
     normal_aware = (bool(float(summary.get("normal_loss_weight", 0.0) or 0.0) > 0.0)
                     or alg_name.endswith("_normal") or lipschitz_mode)
+    sel = summary.get("selected_metrics") or {}
+    primitives = int(sel.get("primitives", 0) or 0) or 4
+    instructions = int(sel.get("instructions", 2044))
+    max_depth = max((int(nd.get("depth", 0)) for nd in model["nodes"]), default=0)
+    max_lods = int(model.get("max_lods", 6))
+    pool_words = 10233
+    nevs_path = model_dir / "model.nevs"
+    try:
+        if nevs_path.exists():
+            with open(nevs_path, "rb") as nf:
+                head = nf.read(96)
+                json_len = struct.unpack_from("<I", head, 8)[0]
+                nf.seek(96 + json_len)
+                w = struct.unpack("<16I", nf.read(64))
+                pool_words = int(w[12]); max_lods = int(w[10])
+    except Exception:
+        pass
     a = template
     a.update({
         "name": alg_name,
@@ -119,27 +137,28 @@ def main():
         "fallbackHitFrac": fallback_frac,
         "estTrafficMB": round(est_traffic, 4),
         "estBandwidthGBs": round(est_bw, 4),
-        "gpuAssetBuffersBytes": 361984,
+        "gpuAssetBuffersBytes": int(round(core * 1.02432)),
         "boundNear": round(near_bound, 6),
         "boundFar": round(far_bound, 6),
         "boundNearEmpirical": round(near_bound, 6),
         "boundFarEmpirical": round(far_bound, 6),
-        "boundKind": ("neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" if interp_mode
+        "boundKind": ("neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" if evolved_nlm_mode
+                      else ("neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" if interp_mode
                       else ("neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" if lipschitz_mode
                       else ("neural-LOD-mimic-normal empirical/conservative local bounds" if normal_aware
-                            else "neural-LOD-mimic empirical/conservative local bounds"))),
+                            else "neural-LOD-mimic empirical/conservative local bounds")))),
         "boundCertified": False,
         "classifiedLeaves": 0,
         "transitionSafe": False,
         "keptBricks": 0, "keptDetailCells": 0, "bandWidth": 0.0, "waveletThreshold": 0.0,
-        "neuralPrimitiveCount": 4,
-        "neuralInstructionCount": int(summary["selected_metrics"].get("instructions", 2044)),
+        "neuralPrimitiveCount": primitives,
+        "neuralInstructionCount": instructions,
         "neuralDictionaryEntries": 0,
         "neuralDictionaryRefs": 0,
         "neuralNodeCount": n_nodes,
         "neuralLeafNodes": len(leaves),
         "neuralSubdividedNodes": n_nodes - len(leaves),
-        "neuralMaxDepth": 6,
+        "neuralMaxDepth": max_depth,
         "neuralGenerationCount": int(summary.get("generations_completed", 60)),
         "neuralPopulationSize": int(summary.get("population_size", 6)),
         "neuralCandidateCount": n_nodes,
@@ -158,16 +177,17 @@ def main():
         "codecRuntimeBytes": stored,
         "codecDescriptorBytes": n_nodes * 12 * 4,
         "codecPayloadBytes": stored - n_nodes * 12 * 4,
-        "codecPoolWords": 10233,
+        "codecPoolWords": pool_words,
         "codecBlockCount": n_nodes,
         "codecBlockSize": 1,
         "codecQuantBits": 16,
-        "codecMaxLods": 6,
-        "codecLayerCount": 6,
+        "codecMaxLods": max_lods,
+        "codecLayerCount": max_lods,
         "codecMaxRank": 0,
-        "codecTransform": ("imported-neural-lod-mimic-lipschitz-interp" if interp_mode
+        "codecTransform": ("imported-neural-evolutionary-lod-mimic" if evolved_nlm_mode
+                           else ("imported-neural-lod-mimic-lipschitz-interp" if interp_mode
                            else ("imported-neural-lod-mimic-lipschitz" if lipschitz_mode
-                           else ("imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic"))),
+                           else ("imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic")))),
         "codecWavelet": "",
         "codecBoundaryMode": "trainer-exported",
         "codecTextureFormat": "",
@@ -182,12 +202,16 @@ def main():
         "formatFallbackUsed": False,
         "perLod": per_lod,
         "neuralLodMimic": {
-            "method": ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
+            "method": ("Neural Evolutionary hierarchy warm start + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, interpolation-aware refit, smoothstep blending and descriptor lip)"
+                       if evolved_nlm_mode else
+                       ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
                        if interp_mode else
                        ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
                        if lipschitz_mode else ("normal-aware per-octree-LOD neural SDF mimic distillation"
-                                               if normal_aware else "per-octree-LOD neural SDF mimic distillation"))),
+                                               if normal_aware else "per-octree-LOD neural SDF mimic distillation")))),
             "warmStart": str(summary.get("warm_start", "")),
+            "evolutionaryNlmMode": bool(evolved_nlm_mode),
+            "baseModel": str(summary.get("base_model", "") or ("neural_evolutionary" if evolved_nlm_mode else "")),
             "studentAverageSurfaceRms": float(summary.get("student_average_surface_rms", 0.0)),
             "studentAverageNormalDeg": float(summary.get("student_average_normal_deg", 0.0)),
             "normalAware": normal_aware,

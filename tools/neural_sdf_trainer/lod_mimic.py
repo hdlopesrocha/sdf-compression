@@ -100,6 +100,11 @@ class LodMimicConfig(EHSCConfig):
     # Interpolation-aware Lipschitz mode (new neural codec): besides per-LOD endpoint
     # fitting, jointly minimize adjacent-LOD linear blend errors across the continuous
     # LOD interpolation timeline in student training and in multi-pass residual refits.
+    # ``evolutionary_nlm`` applies all NLM techniques (normal-aware per-LOD students,
+    # Lipschitz/eikonal regularization, conservative root projection, interpolation-aware
+    # multi-pass refit, smoothstep blending and audited descriptor lip) on top of a
+    # warm-started Neural Evolutionary hierarchy.
+    evolutionary_nlm: bool = False
     interp_mode: bool = False
     interp_weight: float = 0.0
     interp_epochs: int = 0
@@ -1607,7 +1612,16 @@ def normal_aware_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicCo
 def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
     t_start = time.time()
     os.makedirs(cfg.output_dir, exist_ok=True)
+    evolutionary_nlm_mode = bool(getattr(cfg, "evolutionary_nlm", False))
+    if evolutionary_nlm_mode:
+        cfg.evolutionary_nlm = True
+        cfg.interp_mode = True
+        if not getattr(cfg, "warm_start_model", ""):
+            candidate = os.path.join("models", "rabbit_evolved", "model.json")
+            if os.path.exists(candidate):
+                cfg.warm_start_model = candidate
     interp_mode = (bool(getattr(cfg, "interp_mode", False))
+                   or evolutionary_nlm_mode
                    or float(getattr(cfg, "interp_weight", 0.0)) > 0.0
                    or int(getattr(cfg, "interp_epochs", 0)) > 0
                    or float(getattr(cfg, "interp_refit_weight", 0.0)) > 0.0
@@ -1635,7 +1649,11 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         if float(getattr(cfg, "normal_loss_weight", 0.0)) <= 0.0:
             cfg.normal_loss_weight = 1.0
     normal_mode = float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0 or lipschitz_mode
-    if interp_mode:
+    if evolutionary_nlm_mode:
+        algorithm_label = "neural_evolutionary_lod_mimic"
+        strategy_label = "NEURAL_EVOLUTIONARY_LOD_MIMIC"
+        method_label = "Neural Evolutionary + NLM (all NLM techniques)"
+    elif interp_mode:
         algorithm_label = "neural_lod_mimic_lipschitz_interp"
         strategy_label = "NEURAL_LOD_MIMIC_LIPSCHITZ_INTERP"
         method_label = "Neural LOD Mimic + Normal + Lipschitz + LOD Interpolation"
@@ -1964,6 +1982,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "maxSurfaceMaxAfter": float(interp_after_metrics.get("max_surface_max", 0.0)),
             "lodCutoffs": [int(x) for x in model.lod_depth],
             "spatialBlend": "linear" if bool(getattr(model, "linear_blend", False)) else "smoothstep",
+            "baseModel": "neural_evolutionary" if evolutionary_nlm_mode else "neural_lod_mimic_lipschitz",
+            "allNlmTechniques": bool(evolutionary_nlm_mode),
             "studentMetrics": neural_info.get("interp_metrics", {}),
             "lipschitzAudit": interp_lip_metrics,
             "runtime": "continuous linear blend of adjacent FLDD type-14 analytical fields (no runtime neural inference)",
@@ -1995,10 +2015,14 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "training_time_sec": float(training_time),
         "neural_guidance_delta": guidance_delta,
         "error_map_max": float(max((n.empirical_error for n in model.nodes), default=0.0)),
+        "evolutionaryNlmMode": bool(evolutionary_nlm_mode),
+        "baseModel": "neural_evolutionary" if evolutionary_nlm_mode else "",
         "neural_lod_mimic": _safe_json_metadata({
-            "method": ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
-                       if interp_mode else ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
-                                            if lipschitz_mode else "per-octree-LOD neural SDF distillation")),
+            "method": ("Neural Evolutionary warm-started hierarchy with all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
+                       if evolutionary_nlm_mode else
+                       ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
+                        if interp_mode else ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
+                                             if lipschitz_mode else "per-octree-LOD neural SDF distillation"))),
             "student_ensemble": neural_info,
             "lod_metrics": lod_metrics,
             "root_fit": root_info,
@@ -2043,22 +2067,34 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "warm_start": cfg.warm_start_model if warm_started else "",
             "interpolationMode": bool(interp_mode),
             "interpolationMeanSurfaceRms": float(interp_after_metrics.get("mean_surface_rms", 0.0)) if interp_mode else 0.0,
-            "guidance": (("adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits")
-                         if interp_mode else
-                         ("1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and Lipschitz-guarded normal-aware original-SDF leaf fits"
-                          if lipschitz_mode else ("per-LOD student disagreement prioritizes octree splits; leaves are normal-constrained original-SDF quadratic fits"
-                                                  if normal_mode else "per-LOD student disagreement prioritizes octree splits; leaves are exact-SDF local quadratic fits"))),
+            "guidance": (
+                "neural-evolutionary hierarchy warm start + all NLM techniques: adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz root projection, smoothstep spatial blending and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
+                if evolutionary_nlm_mode else
+                "adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
+                if interp_mode else
+                "1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and Lipschitz-guarded normal-aware original-SDF leaf fits"
+                if lipschitz_mode else
+                "per-LOD student disagreement prioritizes octree splits; leaves are normal-constrained original-SDF quadratic fits"
+                if normal_mode else
+                "per-LOD student disagreement prioritizes octree splits; leaves are exact-SDF local quadratic fits"
+            ),
             "runtime": "FLDD type 14 analytical hierarchy (no runtime neural inference)",
         }),
         "interpolationMode": bool(interp_mode),
         "interpolation": interp_metadata,
         "pareto_objectives": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
         "objective_names": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
-        "limitations": ("Interpolation-aware adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
-                        if interp_mode else
-                        ("1-Lipschitz/eikonal student regularization, Lipschitz-constrained leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only. Lipschitz constraint is enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
-                         if lipschitz_mode else ("Per-LOD neural students (with auxiliary normal head) and leaf normal-constrained refinement are training-time only; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."
-                                                 if normal_mode else "Per-LOD neural students are training-time teachers; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."))),
+        "limitations": (
+            "Neural-evolutionary hierarchy warm start and all NLM techniques (adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation residual refits, conservative root projection, smoothstep spatial blending and conservative descriptor lip) are training-time; runtime executes compact analytical FLDD type-14 local polynomials only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
+            if evolutionary_nlm_mode else
+            "Interpolation-aware adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
+            if interp_mode else
+            "1-Lipschitz/eikonal student regularization, Lipschitz-constrained leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only. Lipschitz constraint is enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
+            if lipschitz_mode else
+            "Per-LOD neural students (with auxiliary normal head) and leaf normal-constrained refinement are training-time only; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."
+            if normal_mode else
+            "Per-LOD neural students are training-time teachers; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."
+        ),
     }
     if normal_mode:
         metadata_block["normalRefit"] = normal_refit_info
@@ -2152,12 +2188,17 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "neural": neural_info,
         "method": {
             "name": method_label,
-            "description": ("Extend the Lipschitz-constrained normal-aware per-LOD neural students with a coupled adjacent-LOD linear interpolation blend loss, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
-                            if interp_mode else
-                            ("Train one neural student per octree LOD on the original SDF with an auxiliary normal head plus analytic 1-Lipschitz/eikonal input-gradient regularization, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit leaf quadratic residuals with value+normal+Lipschitz hinge constraints on dense surface, near-surface and domain samples."
-                             if lipschitz_mode else ("Train one neural student per octree LOD on the original SDF with an auxiliary normal-vector head, distill into FLDD type-14 analytical octree residuals, then refine leaf polynomials with normal-constrained fits."
-                                                     if normal_mode else
-                                                     "Train one neural student per octree LOD on the original SDF, then distill into FLDD type-14 analytical octree residuals guided by per-LOD student disagreement."))),
+            "description": (
+                "Warm-start from the neural-evolutionary analytical hierarchy, then apply all NLM techniques: train normal-aware 1-Lipschitz/eikonal per-LOD students with coupled adjacent-LOD interpolation fine-tuning, project the root to conservative 1-Lipschitz bounds, switch to smoothstep C1 spatial blending, and refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
+                if evolutionary_nlm_mode else
+                "Extend the Lipschitz-constrained normal-aware per-LOD neural students with a coupled adjacent-LOD linear interpolation blend loss, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
+                if interp_mode else
+                "Train one neural student per octree LOD on the original SDF with an auxiliary normal head plus analytic 1-Lipschitz/eikonal input-gradient regularization, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit leaf quadratic residuals with value+normal+Lipschitz hinge constraints on dense surface, near-surface and domain samples."
+                if lipschitz_mode else
+                "Train one neural student per octree LOD on the original SDF with an auxiliary normal-vector head, distill into FLDD type-14 analytical octree residuals, then refine leaf polynomials with normal-constrained fits."
+                if normal_mode else
+                "Train one neural student per octree LOD on the original SDF, then distill into FLDD type-14 analytical octree residuals guided by per-LOD student disagreement."
+            ),
             "student_objective": ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient regularization + adjacent-LOD linear interpolation blend MSE (gradient norm = 1 surface, <= 1 globally) with conservative root and multi-pass interpolation-aware Lipschitz-guarded residual refinement"
                                   if interp_mode else
                                   ("weighted original-SDF MSE + auxiliary normal-vector MSE + analytic 1-Lipschitz/eikonal input-gradient regularization (gradient norm = 1 surface, <= 1 globally) with conservative root and Lipschitz-guarded normal leaf refinement"
@@ -2170,6 +2211,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "student_samples": int(neural_info["student_samples"]),
             "student_parameter_count": total_params,
         },
+        "evolutionary_nlm_mode": bool(evolutionary_nlm_mode),
+        "base_model": "neural_evolutionary" if evolutionary_nlm_mode else "",
         "root_fit": root_info,
         "refinement": refine_info,
         "warm_start": cfg.warm_start_model if warm_started else "",
@@ -2200,6 +2243,7 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "lipschitz_condition_satisfied": bool(lip_global_max <= 1.05) if lipschitz_mode else False,
         "lipschitz_descriptor_covers_empirical": bool(lip_runtime >= lip_global_max - 1e-9) if lipschitz_mode else True,
         "lipschitz": lipschitz_summary_value,
+        "evolutionary_nlm_mode": bool(evolutionary_nlm_mode),
         "interpolation_mode": bool(interp_mode),
         "interpolation_weight": float(getattr(cfg, "interp_weight", 0.0)),
         "interpolation_epochs": int(getattr(cfg, "interp_epochs", 0)),

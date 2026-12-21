@@ -155,7 +155,8 @@ enum class CompressionAlgorithm : int {
     NeuralLodMimicNormal = 18, // normal-aware per-octree-LOD neural SDF mimic distillation into analytical FLDD
     NeuralLodMimicLipschitz = 19, // normal-aware Lipschitz/eikonal-constrained neural LOD mimic distillation into FLDD
     NeuralLodMimicLipschitzInterp = 20, // interpolation-aware Lipschitz-constrained normal-aware neural LOD mimic distillation into FLDD
-    Count = 21
+    NeuralEvolutionaryLodMimic = 21, // neural-evolutionary warm-started hierarchy + all NLM techniques (normal/Lipschitz/interp)
+    Count = 22
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };

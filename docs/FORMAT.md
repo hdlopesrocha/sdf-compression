@@ -56,10 +56,10 @@ re-validation confirmed accuracy preservation; otherwise the flag stays FP32.
 
 The `FLDD` chunk header stores the algorithm enum (0 hybrid, 1 analytical, 2 none, 3 uniform16,
 4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol, 10 predictive,
-11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic, 18 neural_lod_mimic_normal, 19 neural_lod_mimic_lipschitz, 20 neural_lod_mimic_lipschitz_interp), evaluator type (0 expression/octree,
+11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic, 18 neural_lod_mimic_normal, 19 neural_lod_mimic_lipschitz, 20 neural_lod_mimic_lipschitz_interp, 21 neural_evolutionary_lod_mimic), evaluator type (0 expression/octree,
 1 dense FP32, 2 dense FP16, 3 narrow-band bricks, 4 wavelet, 5 recursive parent-predicted tree,
 6 self-optimizing model-discovery tree, 7 symbol dictionary tree, 8 predictive, 9 block transform,
-10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic / normal-aware, Lipschitz-constrained or interpolation-aware Lipschitz neural-LOD-mimic analytical expression/dictionary hierarchy), grid resolution,
+10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic / normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz or evolutionary all-NLM analytical expression/dictionary hierarchy), grid resolution,
 grid domain bounds, narrow-band width/block size/bricks-per-axis, wavelet levels/threshold, kept
 brick/detail counts, stored/runtime field bytes, a zlib flag, the total GPU word count, and the
 16-word GPU header. In raw mode the remaining words
@@ -503,7 +503,9 @@ Neural-evolutionary and per-octree-LOD neural-mimic assets share the same `FLDD`
 distinguishes `neural_lod_mimic_lipschitz` with `transform=imported-neural-lod-mimic-lipschitz`
 or `neural-lod-mimic-lipschitz-hierarchy`; enum 20 distinguishes
 `neural_lod_mimic_lipschitz_interp` with `transform=imported-neural-lod-mimic-lipschitz-interp`
-or `neural-lod-mimic-lipschitz-interp-hierarchy`). All reuse the existing
+or `neural-lod-mimic-lipschitz-interp-hierarchy`; enum 21 distinguishes
+`neural_evolutionary_lod_mimic` with `transform=imported-neural-evolutionary-lod-mimic` or
+`neural-evolutionary-lod-mimic-hierarchy`). All reuse the existing
 `OCTREE`/`BOUNDS` sections for the spatial hierarchy
 and store all executable analytical content in `FLDD` evaluator type 14. Format v1.6 keeps the
 20-byte header, section framing, CRC32 and all earlier `META` bytes unchanged; the neural statistics
@@ -574,7 +576,7 @@ type (`0..8`), dictionary index (`1` and `10`), or polynomial coefficient count 
 is fold flags (leaves), reserved (operators), or for opcode 10 the float-bit normalized bias.
 For type-14 primitive fold flags, bit 6 is radial folding and bit 7 (`128`) selects the
 conservative 1-Lipschitz ellipsoid SDF `(||q/r|| - 1) * min(r)` (same zero surface, gradient
-norm `<= 1` everywhere) used by `neural_lod_mimic_lipschitz` and `neural_lod_mimic_lipschitz_interp`; bits 0–5 retain mirror/repeat
+norm `<= 1` everywhere) used by `neural_lod_mimic_lipschitz`, `neural_lod_mimic_lipschitz_interp` and `neural_evolutionary_lod_mimic`; bits 0–5 retain mirror/repeat
 semantics. Type-14 node descriptor flag bit 7, when set, multiplies a residual correction by the
 compact-support window that is exactly zero with zero gradient in the `1 - 2*blendDelta` outer
 blending band, so octree blending introduces no gradient spikes; non-constrained assets leave
@@ -624,8 +626,8 @@ kinds, opcodes, stack imbalances, parameter overflows and truncated/trailing pay
 descriptively after CRC validation. `META` appends (v1.6) neural primitive/instruction/dictionary
 counts, node/leaf/subdivided/depth statistics, generation/population/Pareto counts, training time,
 error-map maximum, neural guidance ablation delta, model source (`0` built-in, `1` trainer),
-quantization bits and selection/format/coordinate strings. For `neural_lod_mimic`, `neural_lod_mimic_normal`, `neural_lod_mimic_lipschitz` and `neural_lod_mimic_lipschitz_interp` the same
+quantization bits and selection/format/coordinate strings. For `neural_lod_mimic`, `neural_lod_mimic_normal`, `neural_lod_mimic_lipschitz`, `neural_lod_mimic_lipschitz_interp` and `neural_evolutionary_lod_mimic` the same
 fields carry the per-LOD distillation metadata written by
-`train-lod-mimic`/`train-lod-mimic-normal`/`train-lod-mimic-lipschitz`/`train-lod-mimic-lipschitz-interp`; the per-student
+`train-lod-mimic`/`train-lod-mimic-normal`/`train-lod-mimic-lipschitz`/`train-lod-mimic-lipschitz-interp`/`train-neural-evolutionary-lod-mimic`; the per-student
 network weights and loss histories stay in `models/rabbit_lod_mimic/training_summary.json` and
 are never serialized into the runtime asset.

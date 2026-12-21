@@ -90,6 +90,7 @@ CONFIG = {
     "neural_lod_mimic_normal": ("hier", 18, 12, 68),
     "neural_lod_mimic_lipschitz": ("hier", 18, 12, 68),
     "neural_lod_mimic_lipschitz_interp": ("hier", 18, 12, 68),
+    "neural_evolutionary_lod_mimic": ("hier", 18, 12, 68),
 }
 
 LOD_CUTOFFS = {
@@ -104,6 +105,7 @@ LOD_CUTOFFS = {
     "neural_lod_mimic_normal": [0, 1, 2, 4, 5, 6],
     "neural_lod_mimic_lipschitz": [0, 1, 2, 4, 5, 6],
     "neural_lod_mimic_lipschitz_interp": [0, 2, 3, 4, 5, 6],
+    "neural_evolutionary_lod_mimic": [0, 1, 2, 3, 4, 5],
     "predictive": [0, 1],
     "block_transform": [0, 1, 2],
     "lifting_wavelet": [0, 1, 2],
@@ -120,6 +122,7 @@ MAX_DEPTH = {
     "neural_lod_mimic_normal": 6,
     "neural_lod_mimic_lipschitz": 6,
     "neural_lod_mimic_lipschitz_interp": 6,
+    "neural_evolutionary_lod_mimic": 5,
 }
 # Active hybrid residuals per LOD as reported in docs/BENCHMARK.md and web metadata.
 HYBRID_RESIDUALS = [0, 576, 3400, 15303, 60631]
@@ -354,6 +357,7 @@ def main() -> None:
                 "neural_lod_mimic_normal": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68, "cutoffs": LOD_CUTOFFS["neural_lod_mimic_normal"]},
                 "neural_lod_mimic_lipschitz": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68, "cutoffs": LOD_CUTOFFS["neural_lod_mimic_lipschitz"]},
                 "neural_lod_mimic_lipschitz_interp": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68, "cutoffs": LOD_CUTOFFS["neural_lod_mimic_lipschitz_interp"]},
+                "neural_evolutionary_lod_mimic": {"baseFlopsPerEval": 18, "traversalFlops": 12, "modelFlops": 68, "cutoffs": LOD_CUTOFFS["neural_evolutionary_lod_mimic"]},
             },
             "notes": (
                 "Estimated FLOPs/frame = 307,200 pixels x modelled operations per pixel "

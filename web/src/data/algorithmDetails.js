@@ -83,8 +83,12 @@ export function buildExtraFacts(a) {
     add('Kept bricks', integer(a.keptBricks))
     add('Band width', a.bandWidth)
     add('Bound kind', a.boundKind)
-  } else if (a.name === 'neural_lod_mimic' || a.name === 'neural_lod_mimic_normal' || a.name === 'neural_lod_mimic_lipschitz' || a.name === 'neural_lod_mimic_lipschitz_interp') {
+  } else if (a.name === 'neural_lod_mimic' || a.name === 'neural_lod_mimic_normal' || a.name === 'neural_lod_mimic_lipschitz' || a.name === 'neural_lod_mimic_lipschitz_interp' || a.name === 'neural_evolutionary_lod_mimic') {
     const m = a.neuralLodMimic || {}
+    if (m.evolutionaryNlmMode) {
+      add('Base model', `Neural evolutionary warm start · ${integer(a.neuralNodeCount)} nodes · ${integer(a.neuralPrimitiveCount)} root primitives · ${integer(a.neuralInstructionCount)} instructions`)
+      add('NLM techniques', 'normal-aware per-LOD students · 1-Lipschitz/eikonal + unit-normal penalties · coupled adjacent-LOD fine-tuning · conservative root · smoothstep blending · 4-pass endpoint/interpolation refit · descriptor lip')
+    }
     add('LOD students', `${m.studentLods?.length ?? 6} neural students · ${m.studentEpochs ?? (m.normalAware ? 200 : 60)} epochs · hidden ${m.studentHidden ?? 32}${m.normalAware ? ' · normal head' : ''}`)
     add('Student RMS', `${fixed(m.studentAverageSurfaceRms, 5)} average surface RMS`)
     if (m.normalAware) add('Student normal', `${fixed(m.studentAverageNormalDeg, 2)}° mean normal head error`)
@@ -115,6 +119,7 @@ export function buildExtraFacts(a) {
       }
     }
     add('Warm start', m.warmStart || '—')
+    if (m.baseModel) add('Warm-start base', m.baseModel)
     const cuts = (a.perLod || []).map((p) => p.depthCutoff).filter((d) => Number.isFinite(d) && d >= 0)
     add('LOD cutoffs', cuts.length ? cuts.join(', ') : (a.perLod || []).map((p) => p.lod).join(', '))
     add('Runtime', m.runtimeNote || 'analytical FLDD type-14 only')
@@ -152,6 +157,8 @@ export function algorithmCaution(a) {
       return 'Lipschitz-constrained Neural LOD Mimic adds analytic 1-Lipschitz/eikonal input-gradient penalties to the normal-aware per-LOD students, projects the LOD-0 primitive root to conservative 1-Lipschitz ellipsoid bounds, and refits every internal/leaf quadratic residual with value + normal-gradient + 1-Lipschitz hinge constraints on dense surface, near-surface and per-node lattice probes. Residuals are safety-scaled, octree blending uses linear weights, and the exported FLDD type-14 descriptor carries an audited conservative Lipschitz bound so sphere tracing never overshoots. The block gradient cap and eikonal/normal objectives are enforced at every training/refit sample; the reported empirical blended gradient audit (max, p99, violation fraction) and descriptor bound are stored in the asset metadata with standalone CPU validation; runtime performs no neural inference.'
     case 'neural_lod_mimic_lipschitz_interp':
       return 'Interpolation-aware Neural LOD Mimic extends the Lipschitz-constrained mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 spatial octree blending, a coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits; all are training-time only. The runtime keeps executing the same analytical FLDD type-14 hierarchy with exact linear temporal field blending between adjacent LODs and no per-ray neural inference. The strict 1-Lipschitz/eikonal constraint is enforced on the individual analytical residual blocks and conservative ellipsoid root (analytic non-blended gradient max 1.0020), while the runtime descriptor lip (2.6315) conservatively covers the audited blended endpoint and interpolated-field gradients so sphere tracing never overshoots; empirical blended audit values and per-pair continuous interpolation metrics are stored in the model/asset metadata with standalone CPU validation.'
+    case 'neural_evolutionary_lod_mimic':
+      return 'Neural evolutionary + NLM warm-starts the committed evolved analytical hierarchy (2,801 nodes, one conservative 1-Lipschitz ellipsoid + one exact capsule under smooth union, 2,803 instructions, 6 LODs at cutoffs 0–5, 471.6 KB core) and applies all Neural LOD Mimic techniques: six four-output per-LOD students with normal heads, analytic 1-Lipschitz/eikonal and unit-normal penalties and coupled adjacent-LOD interpolation fine-tuning; smoothstep C1 spatial blending (delta 0.15; temporal LOD blending stays linear); and four-pass endpoint/interpolation residual refits over 2,800 nodes with value + normal-gradient + 1-Lipschitz hinge constraints on 60,000 surface, 30,000 near-surface and 42,000 lattice/domain probes (11,191 fits, 9 rejects). All computation is training-time; runtime executes only analytical FLDD type-14 instructions with no per-ray neural inference. Dense-surface validation reaches 0.001440 surface RMS, 0.006806 max, 9.83° normal mean, IoU 0.9967 and thin recall 0.948 with thresholds satisfied; continuous interpolation mean surface RMS improves 0.033659→0.021380 before→after refit (0.025506→0.021380 versus the evolved baseline). The refit analytic non-blended gradient is p99 0.9983 with 0.019% >1.05 (max 1.530 from rejected nodes), endpoint blended audit max 3.9447 at LOD 2 and interpolated audit max 3.0903; the exported conservative descriptor lip is 4.0630, covering endpoints and interpolated fields so sphere tracing remains bounded by d/lip. Standalone CPU validation is used for the committed metrics.'
     case 'analytical':
       return 'Analytical CSG alone fails the measured geometry and normal thresholds (surface max 0.123 vs 0.025 limit, normal mean 42.6° vs 35°) and is reported as UNSATISFIED. It is kept as the LOD 0 base of hybrid.'
     case 'symbol':

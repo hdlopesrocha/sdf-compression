@@ -3,9 +3,9 @@
 \label{sec:complete_gallery}
 This appendix reproduces every individual rendered result for all benchmark algorithms and every exported level of detail. It contains the finest-LOD basic-material render, the glass 8+8-bounce render, the signed difference map and the automatic LOD-selection map for every codec, followed by the complete manual per-LOD gallery (all exported levels of every multi-LOD codec and the single LOD~0 of the single-LOD codecs) in basic, reference difference and glass 8+8 views. The higher-level montages appear in the main results section; this appendix provides the individual labeled images for inspection. Every caption also reports the GPU ray-march render time, measured compression time and estimated FLOPs per 640$\times$480 frame. Finest-LOD and single-LOD times are measured GPU hardware timestamps from \texttt{comparison.json}; compression time is the measured per-asset build time shared by all images of that algorithm; per-LOD basic, difference and glass times are measured hardware timestamps where recorded in \texttt{image\_metrics.json} / \texttt{lod\_variant\_metrics.json} and otherwise modelled estimates, and FLOPs are operation-count estimates from per-codec shader weights (\texttt{scripts/generate\_image\_metrics.py}).
 \begin{itemize}[leftmargin=1.3em]
-  \item Complete algorithm results: 21 basic renders, 21 glass 8+8 renders, 21 signed difference maps and 21 automatic LOD maps (84 images).
-  \item Complete per-LOD results: all 76 exported levels for all 21 algorithms in basic render, difference-map and glass 8+8 views (228 images).
-  \item Total individual gallery images: 312.
+  \item Complete algorithm results: 22 basic renders, 22 glass 8+8 renders, 22 signed difference maps and 22 automatic LOD maps (88 images).
+  \item Complete per-LOD results: all 82 exported levels for all 22 algorithms in basic render, difference-map and glass 8+8 views (246 images).
+  \item Total individual gallery images: 334.
 \end{itemize}
 
 \subsection*{1.\quad None --- dense $128^3$ FP32 grid}
@@ -1894,4 +1894,132 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \end{subfigure}
 \caption{Interpolation-aware Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
 \label{fig:gallery_neural_lod_mimic_lipschitz_interp_lods}
+\end{figure}
+
+\subsection*{22.\quad Neural evolutionary + NLM (all NLM techniques) --- neural-evolutionary hierarchy warm start with normal-aware Lipschitz/eikonal per-LOD students, conservative root projection, smoothstep blending, interpolation-aware refit and descriptor lip in analytical FLDD type 14}
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.23\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lod_mimic_render.png}
+\caption{Finest-LOD render (basic neutral material) (1164.15~ms measured, 214.59~s compress, $\sim$2.61~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.23\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lod_mimic_diff.png}
+\caption{Signed difference map (1164.15~ms measured, 214.59~s compress, $\sim$2.61~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.23\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lod_mimic_glass.png}
+\caption{Glass material render (8 reflection + 8 refraction steps) (3261.49~ms measured, 214.59~s compress, $\sim$5.79~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.23\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lod_mimic_lodmap.png}
+\caption{Auto-LOD selection map (1162.69~ms measured, 214.59~s compress, $\sim$2.26~GFLOP est.)}
+\end{subfigure}
+\caption{Neural evolutionary + NLM (all NLM techniques) --- neural-evolutionary hierarchy warm start with normal-aware Lipschitz/eikonal per-LOD students, conservative root projection, smoothstep blending, interpolation-aware refit and descriptor lip in analytical FLDD type 14. Individual runtime results: finest-LOD basic and glass 8+8 renders, signed difference map and automatic LOD map.}
+\label{fig:gallery_neural_evolutionary_lod_mimic_results}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod0.png}
+\caption{LOD 0 · basic render (92.45~ms measured, 214.59~s compress, $\sim$149~MFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod0_diff.png}
+\caption{LOD 0 · difference map (89.34~ms measured, 214.59~s compress, $\sim$149~MFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod0_glass.png}
+\caption{LOD 0 · glass 8+8 (213.73~ms measured, 214.59~s compress, $\sim$7.52~GFLOP est.)}
+\end{subfigure}
+\par\vspace{4pt}
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod1.png}
+\caption{LOD 1 · basic render (251.01~ms measured, 214.59~s compress, $\sim$642~MFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod1_diff.png}
+\caption{LOD 1 · difference map (248.21~ms measured, 214.59~s compress, $\sim$642~MFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod1_glass.png}
+\caption{LOD 1 · glass 8+8 (587.73~ms measured, 214.59~s compress, $\sim$8.26~GFLOP est.)}
+\end{subfigure}
+\par\vspace{4pt}
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod2.png}
+\caption{LOD 2 · basic render (462.28~ms measured, 214.59~s compress, $\sim$1.13~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod2_diff.png}
+\caption{LOD 2 · difference map (459.80~ms measured, 214.59~s compress, $\sim$1.13~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod2_glass.png}
+\caption{LOD 2 · glass 8+8 (1138.60~ms measured, 214.59~s compress, $\sim$6.14~GFLOP est.)}
+\end{subfigure}
+\par\vspace{4pt}
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod3.png}
+\caption{LOD 3 · basic render (703.62~ms measured, 214.59~s compress, $\sim$1.63~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod3_diff.png}
+\caption{LOD 3 · difference map (701.47~ms measured, 214.59~s compress, $\sim$1.63~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod3_glass.png}
+\caption{LOD 3 · glass 8+8 (1756.53~ms measured, 214.59~s compress, $\sim$5.72~GFLOP est.)}
+\end{subfigure}
+\par\vspace{4pt}
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod4.png}
+\caption{LOD 4 · basic render (1018.55~ms measured, 214.59~s compress, $\sim$2.12~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod4_diff.png}
+\caption{LOD 4 · difference map (1017.32~ms measured, 214.59~s compress, $\sim$2.12~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod4_glass.png}
+\caption{LOD 4 · glass 8+8 (2718.10~ms measured, 214.59~s compress, $\sim$5.37~GFLOP est.)}
+\end{subfigure}
+\par\vspace{4pt}
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod5.png}
+\caption{LOD 5 · basic render (1164.15~ms measured, 214.59~s compress, $\sim$2.61~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lod_mimic_diff.png}
+\caption{LOD 5 · difference map (1164.15~ms measured, 214.59~s compress, $\sim$2.61~GFLOP est.)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lod_mimic_glass.png}
+\caption{LOD 5 · glass 8+8 (3261.49~ms measured, 214.59~s compress, $\sim$5.79~GFLOP est.)}
+\end{subfigure}
+\caption{Neural evolutionary + NLM (all NLM techniques) --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
+\label{fig:gallery_neural_evolutionary_lod_mimic_lods}
 \end{figure}
