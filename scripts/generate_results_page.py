@@ -34,7 +34,7 @@ LABELS = {
     "neural_lod_mimic_normal": "Neural LOD mimic + normal — normal-aware per-octree-LOD neural SDF distillation",
     "neural_lod_mimic_lipschitz": "Neural LOD mimic + normal + Lipschitz — 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF distillation",
     "neural_lod_mimic_lipschitz_interp": "Interpolation-aware Neural LOD mimic + normal + Lipschitz — interpolation-optimized LOD cutoff schedule (0/2/3/4/5/6), smoothstep octree blending, coupled adjacent-LOD blend loss and four-pass endpoint/interpolation residual refit over 1-Lipschitz-constrained analytical FLDD type 14",
-    "neural_evolutionary_lod_mimic": "Neural evolutionary + NLM — evolved hierarchical analytical SDF warm start with all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, interpolation-aware refit and descriptor lip) in FLDD type 14",
+    "neural_evolutionary_lod_mimic": "Neural evolutionary + NLM — evolved octree warm start + NLM multi-ellipsoid root distillation with all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass interpolation-aware refit and descriptor lip) in FLDD type 14",
 }
 ORDER = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "recursive",
          "self_optimizing", "symbol", "analytical", "hybrid", "predictive",

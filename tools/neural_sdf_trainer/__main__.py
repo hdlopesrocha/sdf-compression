@@ -595,11 +595,11 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
     p.add_argument("--probe-budget", type=int, default=60000)
     p.add_argument("--probes-per-child", type=int, default=15)
     p.add_argument("--near-probe-fraction", type=float, default=0.30)
-    p.add_argument("--root-opt-iters", type=int, default=700)
+    p.add_argument("--root-opt-iters", type=int, default=(3000 if evolutionary_variant else 700))
     p.add_argument("--root-clusters", type=int, default=8)
     p.add_argument("--lod-heads", type=int, default=6)
     p.add_argument("--hidden", type=int, default=32)
-    p.add_argument("--epochs", type=int, default=200 if (normal_variant or lipschitz_variant) else 60)
+    p.add_argument("--epochs", type=int, default=(300 if evolutionary_variant else (200 if (normal_variant or lipschitz_variant) else 60)))
     p.add_argument("--lr", type=float, default=0.02 if (normal_variant or lipschitz_variant) else 0.009)
     p.add_argument("--student-surface-samples", type=int, default=768)
     p.add_argument("--student-near-samples", type=int, default=512)
@@ -614,8 +614,8 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="auxiliary normal-vector loss weight (0 = classic Neural LOD Mimic; >0 = normal-aware mode)")
     p.add_argument("--normal-refit-weight", type=float, default=0.15,
                    help="normal gradient constraint weight for leaf quadratic refit")
-    p.add_argument("--normal-surface-samples", type=int, default=60000)
-    p.add_argument("--normal-near-samples", type=int, default=30000)
+    p.add_argument("--normal-surface-samples", type=int, default=(90000 if evolutionary_variant else 60000))
+    p.add_argument("--normal-near-samples", type=int, default=(45000 if evolutionary_variant else 30000))
     p.add_argument("--normal-min-points", type=int, default=6)
     p.add_argument("--normal-ridge", type=float, default=0.005)
     p.add_argument("--normal-guard", type=float, default=1.15)
@@ -650,7 +650,7 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="disable deterministic per-node 15-point lattice probes")
     p.add_argument("--no-lipschitz-root-ellipsoid", action="store_true",
                    help="disable conservative 1-Lipschitz ellipsoid root projection")
-    p.add_argument("--lipschitz-blend-delta", type=float, default=0.15 if lipschitz_variant else 0.0,
+    p.add_argument("--lipschitz-blend-delta", type=float, default=(0.08 if evolutionary_variant else (0.15 if lipschitz_variant else 0.0)),
                    help="blend band width for the Lipschitz hierarchy (0 keeps model default)")
     p.add_argument("--lipschitz-lattice-radius", type=float, default=0.95,
                    help="normalized radius of per-node value/gradient lattice probes")
@@ -662,7 +662,7 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                         "schedule, student blend loss + endpoint/interpolation residual refit)")
     p.add_argument("--interp-weight", type=float, default=0.75 if interp_variant else 0.0,
                    help="coupled adjacent-LOD interpolation blend loss weight during student fine-tuning")
-    p.add_argument("--interp-epochs", type=int, default=80 if interp_variant else 0,
+    p.add_argument("--interp-epochs", type=int, default=(120 if evolutionary_variant else (80 if interp_variant else 0)),
                    help="joint coupled student fine-tuning epochs for the interpolation blend loss")
     p.add_argument("--interp-lr", type=float, default=0.01,
                    help="learning rate for coupled interpolation student fine-tuning")
@@ -672,7 +672,7 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
                    help="residual refit extra weight for adjacent-LOD interpolation blend constraints")
     p.add_argument("--interp-endpoint-weight", type=float, default=1.0 if interp_variant else 0.0,
                    help="residual refit extra weight for endpoint LOD field constraints at every node")
-    p.add_argument("--interp-refit-passes", type=int, default=4 if interp_variant else 1,
+    p.add_argument("--interp-refit-passes", type=int, default=(6 if evolutionary_variant else (4 if interp_variant else 1)),
                    help="multi-pass interpolation-aware residual refit passes")
     p.add_argument("--interp-eval-alphas", type=int, default=9,
                    help="number of fractional alpha samples used for interpolation validation metrics")

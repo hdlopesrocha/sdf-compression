@@ -182,8 +182,9 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-lod-mimic-lipschitz-interp 
     --input rabbit.obj --algorithm neural_lod_mimic_lipschitz_interp --build-time 297.41
 
 # 1j) Neural evolutionary + all NLM techniques (warm-starts models/rabbit_evolved/model.json,
-#     applies normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending,
-#     coupled adjacent-LOD fine-tuning, four-pass interpolation/endpoint refit and descriptor lip)
+#     distills an NLM multi-ellipsoid root over the evolved octree, then applies normal-aware
+#     Lipschitz/eikonal students, smoothstep blending, coupled adjacent-LOD fine-tuning,
+#     six-pass interpolation/endpoint refit and descriptor lip)
 PYTHONPATH=tools python3 -m neural_sdf_trainer train-neural-evolutionary-lod-mimic --input rabbit.obj \
     --output-dir models/rabbit_neural_evolutionary_lod_mimic
 ./build/sdfc compress --input rabbit.obj --output rabbit_neural_evolutionary_lod_mimic.sdfc \
@@ -192,7 +193,7 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-neural-evolutionary-lod-mim
 ./build/sdfc import-neural --model models/rabbit_neural_evolutionary_lod_mimic/model.nevs \
     --output assets/algorithms/neural_evolutionary_lod_mimic.sdfc \
     --metrics models/rabbit_neural_evolutionary_lod_mimic/validation_metrics.txt \
-    --input rabbit.obj --algorithm neural_evolutionary_lod_mimic --build-time 214.59
+    --input rabbit.obj --algorithm neural_evolutionary_lod_mimic --build-time 384.05
 # Glass-material profiling of every algorithm variant (8 reflection + 8 refraction steps):
 python3 scripts/measure_glass_experiment.py
 # Per-LOD difference maps, glass 8+8 renders and missing single-LOD auto-LOD maps:
@@ -287,7 +288,7 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 | `neural_lod_mimic_normal` | Normal-aware Neural LOD Mimic: auxiliary surface-normal head per LOD student + normal-constrained leaf quadratic refits (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001477 | 0.006808 | 9.63° | 655.23 |
 | `neural_lod_mimic_lipschitz` | Lipschitz-constrained normal-aware Neural LOD Mimic: analytic 1-Lipschitz/eikonal student penalties, conservative 1-Lipschitz ellipsoid root, 2,037 node value+normal+Lipschitz hinge refits, linear blending + audited descriptor lip bound (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.004779 | 0.017240 | 12.70° | 693.97 |
 | `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 octree blending, coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.006525 (vs 0.011917 Lipschitz NLM), descriptor lip 2.6315 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.001547 | 0.007482 | 10.36° | 944.73 |
-| `neural_evolutionary_lod_mimic` | Neural evolutionary hierarchy + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, four-pass endpoint/interpolation 1-Lipschitz hinge refits and audited descriptor lip bound covering endpoints and interpolated fields; continuous interp mean surface RMS 0.033659→0.021380 before→after refit (vs evolved baseline 0.025506), descriptor lip 4.0630 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 471.6 KB | 17.37× | 0.001440 | 0.006806 | 9.83° | 1164.15 |
+| `neural_evolutionary_lod_mimic` | Neural evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, six-pass endpoint/interpolation 1-Lipschitz hinge refits and audited descriptor lip bound covering endpoints and interpolated fields; continuous interp mean surface RMS 0.094379→0.009563 before→after refit (vs evolved baseline 0.025506→0.009563), descriptor lip 6.8820 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.1 KB | 17.35× | 0.001244 | 0.009887 | 9.67° | 1947.22 |
 
 Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
 `predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
@@ -427,46 +428,50 @@ codec accepts `--algorithm neural_lod_mimic_lipschitz_interp` (aliases
 `models/rabbit_lod_mimic_lipschitz_interp/` and the consolidated report.
 
 **Neural evolutionary + all NLM techniques.** `neural_evolutionary_lod_mimic` is a new codec built
-on top of Neural Evolutionary: it warm-starts the committed evolved analytical hierarchy
-(`models/rabbit_evolved/model.json`; 2,801 nodes, 2 root primitives, 2,803 instructions, 6 LODs at
-depth cutoffs 0/1/2/3/4/5, 471.6 KB core, 17.37× vs grid) and applies every Neural LOD Mimic
-technique on top of it (all training-time; runtime executes analytical FLDD type 14 only):
-six four-output per-LOD students with SDF + unit-normal heads, analytic 1-Lipschitz/eikonal and
-unit-normal penalties, 80 epochs of coupled adjacent-LOD linear interpolation fine-tuning,
-conservative 1-Lipschitz root projection (the evolved ellipsoid is flagged and audited at root
-gradient max 1.0002; the capsule is exact 1-Lipschitz), smoothstep C1 octree blending
-(`blend_delta = 0.15`, `linear_blend = false`) while temporal LOD blending stays linear, and
-four-pass internal/leaf residual refits with value + reference-normal-gradient + 1-Lipschitz hinge
-rows plus endpoint/interpolation blend constraints over 60,000 surface, 30,000 near-surface and
+on top of Neural Evolutionary: it warm-starts the committed evolved octree hierarchy
+(`models/rabbit_evolved/model.json`; 2,801 nodes, 6 LODs at depth cutoffs 0/1/2/3/4/5) and distills
+an NLM multi-ellipsoid LOD-0 root (8 conservative 1-Lipschitz ellipsoids; root gradient max
+0.9985, p99 0.9309, violation fraction 0) while retaining the evolved residual octree. It applies
+every Neural LOD Mimic technique on top of it (all training-time; runtime executes analytical
+FLDD type 14 only): six four-output per-LOD students with SDF + unit-normal heads, analytic
+1-Lipschitz/eikonal and unit-normal penalties trained for 300 epochs, 120 epochs of coupled
+adjacent-LOD linear interpolation fine-tuning (student validation mean interpolation surface RMS
+0.039445→0.037547 and SDF RMS 0.091439→0.088006), smoothstep C1 octree blending
+(`blend_delta = 0.08`, `linear_blend = false`) while temporal LOD blending stays linear, and
+six-pass internal/leaf residual refits with value + reference-normal-gradient + 1-Lipschitz hinge
+rows plus endpoint/interpolation blend constraints over 90,000 surface, 45,000 near-surface and
 42,000 lattice/domain probes (lattice weight 0.85, endpoint weight 1.0, interpolation weight 0.5,
-five α samples). The four passes fit 2,796/2,797/2,799/2,799 of the 2,800 residual nodes
-(4/3/1/1 rejected) over 163.4 s; the analytic non-blended audit after refit has gradient p99
-0.9983 and only 0.019% >1.05 (max 1.530 from rejected nodes). Dense-surface validation reaches
-surface RMS **0.001440**, max **0.006806**, mean 0.001075, normal **9.83°**, grad deviation 0.110,
-IoU **0.9967**, thin recall 0.948, SDF RMS 0.003471 / max 0.032969, thresholds SATISFIED;
-per-LOD surface RMS is 0.087041, 0.039566, 0.018857, 0.004655, 0.002017, 0.001440 with normal
-error 56.89°, 51.27°, 37.17°, 19.47°, 12.50°, 9.83°. Continuous interpolation validation over
-every adjacent pair and nine α samples improves mean surface RMS from 0.033659 to **0.021380**
-before→after refit (−36.5%) and mean SDF RMS 0.043445→0.030033 (−30.9%); versus the pure evolved
+five α samples). The six passes fit 2,795/2,798/2,800/2,800/2,800/2,800 of the 2,800 residual nodes
+(5/2/0/0/0/0 rejected; 16,793 fits, 7 rejects) in 302.0 s; the analytic non-blended audit after
+refit has gradient max 1.0020, p99 0.9978 and 0% >1.05 over 178,400 samples. Dense-surface
+validation reaches surface RMS **0.001244**, max **0.009887**, mean 0.000903, normal **9.67°**,
+grad deviation 0.1495, IoU **1.0000**, thin recall 0.958, SDF RMS 0.004636 / max 0.052065,
+thresholds SATISFIED; per-LOD surface RMS is 0.017003, 0.015748, 0.009016, 0.003943, 0.001921,
+0.001244 with max 0.061877, 0.065607, 0.038635, 0.018126, 0.021090, 0.009887 and normal error
+42.54°, 39.35°, 32.01°, 22.42°, 13.46°, 9.67°. Continuous interpolation validation over every
+adjacent pair and nine α samples improves mean surface RMS from 0.094379 to **0.009563**
+before→after refit (−89.9%) and mean SDF RMS 0.105135→0.022883 (−78.2%); versus the pure evolved
 baseline (mean surface RMS 0.025506, SDF RMS 0.029240) the final model improves interpolation
-surface RMS by 16.2% (0.025506→0.021380). Per-pair after-refit mean surface RMS is 0.061034 (L0→L1),
-0.027387 (1→2), 0.011623 (2→3), 0.004448 (3→4) and 0.002411 (4→5). Endpoint blended gradient audit
-max is 3.9447 (LOD 2) and interpolated-field audit max is 3.0903 (p99 1.6602), covered by the
-exported conservative descriptor lip **4.0630**, so sphere tracing remains bounded by `d/lip` for
-endpoints and interpolated fields. Training takes 214.59 s CPU (3.0 s mesh/BVH, 23.3 s students,
-163.4 s four-pass refit, 12.3 s evaluation); fresh GPU basic ray times are 92.45, 251.01, 462.28,
-703.62, 1018.55 and 1164.15 ms per LOD, 1164.15 ms finest, 772.22 ms auto-LOD at 480×360 (avg LOD
-4.28), 1163.95 ms auto 640×480, and 3261.49 ms glass 8+8. The trainer exposes
-`train-neural-evolutionary-lod-mimic` (aliases `neural-evolutionary-lod-mimic`, `train-evolved-nlm`,
-`evolved-nlm`); the codec accepts `--algorithm neural_evolutionary_lod_mimic` (aliases
-`neural_evolutionary_nlm`, `evolved_lod_mimic`, `evolved_nlm`, `nevo_lod_mimic`, `nevo_nlm`, `nelm`)
-and `--neural-model`; artifacts are in `models/rabbit_neural_evolutionary_lod_mimic/`.
+surface RMS by 62.5% and SDF RMS by 21.7%. Per-pair after-refit mean surface RMS is 0.018209
+(L0→L1), 0.014463 (1→2), 0.008429 (2→3), 0.004362 (3→4) and 0.002350 (4→5). Endpoint blended
+gradient audit max is 6.6816 (LOD 2; finest 3.9879) and interpolated-field audit max is 5.5961
+(p99 2.0795), covered by the exported conservative descriptor lip **6.8820**, so sphere tracing
+remains bounded by `d/lip` for endpoints and interpolated fields. Training takes 384.05 s CPU
+(2.9 s mesh/BVH, 33.4 s students, 2.8 s NLM root fit, 302.0 s six-pass refit, 23.7 s evaluation);
+fresh GPU basic ray times are 684.11, 719.21, 931.08, 1311.86, 1740.81 and 1948.09 ms per LOD,
+1947.22 ms finest, 1299.68 ms auto-LOD at 480×360 (avg LOD 4.28), 1945.74 ms auto 640×480, and
+5520.04 ms glass 8+8. The trainer exposes `train-neural-evolutionary-lod-mimic` (aliases
+`neural-evolutionary-lod-mimic`, `train-evolved-nlm`, `evolved-nlm`); the codec accepts
+`--algorithm neural_evolutionary_lod_mimic` (aliases `neural_evolutionary_nlm`,
+`evolved_lod_mimic`, `evolved_nlm`, `nevo_lod_mimic`, `nevo_nlm`, `nelm`) and `--neural-model`;
+artifacts are in `models/rabbit_neural_evolutionary_lod_mimic/`.
 
 The glass material experiment renders all 22 algorithm variants with 8 reflection steps and 8
 refraction steps (basic vs glass toggle in the web showcase); glass ray times range from 18.02 ms
-(deflate16) to 3776.49 ms (neural_lod_mimic_lipschitz_interp), with neural_evolutionary_lod_mimic at
-3261.49 ms, neural_lod_mimic_lipschitz at 3122.59 ms, neural_lod_mimic_normal at 2064.60 ms, Hybrid
-at 98.09 ms, Neural LOD mimic at 2049.63 ms and Neural evolutionary at 1636.48 ms.
+(deflate16) to 5520.04 ms (neural_evolutionary_lod_mimic), with
+neural_lod_mimic_lipschitz_interp at 3776.49 ms, neural_lod_mimic_lipschitz at 3122.59 ms,
+neural_lod_mimic_normal at 2064.60 ms, Hybrid at 98.09 ms, Neural LOD mimic at 2049.63 ms and
+Neural evolutionary at 1636.48 ms.
 
 **Advanced hybrid evolutionary trainer.** The standalone trainer was redesigned as a modular
 training-time optimization framework under `tools/neural_sdf_trainer/advanced/`: NSGA-II,

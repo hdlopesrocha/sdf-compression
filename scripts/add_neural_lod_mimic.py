@@ -202,7 +202,7 @@ def main():
         "formatFallbackUsed": False,
         "perLod": per_lod,
         "neuralLodMimic": {
-            "method": ("Neural Evolutionary hierarchy warm start + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, interpolation-aware refit, smoothstep blending and descriptor lip)"
+            "method": ("Neural Evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, interpolation-aware refit, smoothstep blending and descriptor lip)"
                        if evolved_nlm_mode else
                        ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
                        if interp_mode else

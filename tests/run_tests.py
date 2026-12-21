@@ -2305,7 +2305,7 @@ def main():
             check(summ_nlm.get("evolutionary_nlm_mode") is True
                   and summ_nlm.get("base_model") == "neural_evolutionary"
                   and summ_nlm["interpolation_mode"] is True
-                  and summ_nlm["interpolation"]["refitPasses"] == 4
+                  and summ_nlm["interpolation"]["refitPasses"] == 6
                   and [int(m.get("depth_cutoff", -1)) for m in summ_nlm.get("lod_metrics", [])] == [0, 1, 2, 3, 4, 5]
                   and bool(nlm_im.metadata.get("lipschitz", {}).get("descriptorCoversEmpirical", False))
                   and float(summ_nlm.get("lipschitz_descriptor_lip", 1.0))
@@ -2315,7 +2315,7 @@ def main():
                   and nm_nlm["mean_surface_rms"] < bm_nlm["mean_surface_rms"]
                   and float(summ_nlm["interpolation"]["meanSdfRmsAfter"]) < float(summ_nlm["interpolation"]["meanSdfRmsBefore"])
                   and float(summ_nlm["interpolation"]["meanSurfaceRmsAfter"]) < float(summ_nlm["interpolation"]["meanSurfaceRmsBefore"]),
-                  "neural_evolutionary_lod_mimic: all NLM techniques warm-started on evolved hierarchy with four-pass refit, smoothstep blending and conservative descriptor lip covering endpoints+interpolations",
+                  "neural_evolutionary_lod_mimic: all NLM techniques warm-started on evolved hierarchy with NLM root distillation, six-pass refit, smoothstep blending and conservative descriptor lip covering endpoints+interpolations",
                   f"vs evolved surface {bm_nlm['mean_surface_rms']:.6f}->{nm_nlm['mean_surface_rms']:.6f}; SDF before->after {summ_nlm['interpolation']['meanSdfRmsBefore']:.6f}->{summ_nlm['interpolation']['meanSdfRmsAfter']:.6f}, lip={summ_nlm.get('lipschitz_descriptor_lip')}")
             pm = SDFModel.load_json(os.path.join(ROOT, "models", "rabbit_evolved", "model.json"))
             ppt = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.15, 0.22, 0.1], [0.32, -0.12, 0.08]], dtype=np.float64)

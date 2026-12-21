@@ -167,17 +167,18 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   from 0.011917 (previous Lipschitz NLM) to 0.006525 and mean SDF RMS 0.021797→0.010589;
   dense-surface finest validation reaches 0.001547 surface RMS, 0.007482 max, 10.36° normal and
   IoU 0.9983 in the same 345.1 KB / 2,049-node / 6-LOD hierarchy with no runtime neural inference.
-* `neural_evolutionary_lod_mimic` — evolved-hierarchy + all-NLM-techniques codec (`FLDD` type 14,
-  22nd registry codec, enum 21): warm-starts the committed `neural_evolutionary` hierarchy
-  (`models/rabbit_evolved/model.json`, 2,801 nodes, 2 root primitives, 6 LODs at cutoffs 0–5,
-  471.6 KB core) and applies normal-aware per-LOD students with 1-Lipschitz/eikonal penalties,
-  coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection
-  (ellipsoid fold bit 128 + exact capsule), smoothstep C1 octree blending, four-pass
-  endpoint/interpolation Lipschitz-hinge residual refits (2,796–2,799 fitted nodes per pass) and
-  an audited descriptor lip of 4.0630 covering endpoint and interpolated fields. Dense-surface
-  finest validation: 0.001440 surface RMS, 0.006806 max, 9.83° normal, IoU 0.9967, thresholds
-  satisfied; continuous interpolation mean surface RMS 0.033659→0.021380 before→after refit
-  (0.025506→0.021380 versus the pure evolved baseline); trainer
+* `neural_evolutionary_lod_mimic` — evolved-octree + NLM-root + all-NLM-techniques codec (`FLDD`
+  type 14, 22nd registry codec, enum 21): warm-starts the committed `neural_evolutionary` octree
+  hierarchy (`models/rabbit_evolved/model.json`, 2,801 nodes, 6 LODs at cutoffs 0–5), distills an
+  NLM multi-ellipsoid LOD-0 root (8 conservative 1-Lipschitz ellipsoids; root gradient max 0.9985,
+  p99 0.9309), and applies normal-aware per-LOD students (300 epochs) with 1-Lipschitz/eikonal
+  penalties, 120-epoch coupled adjacent-LOD interpolation fine-tuning, smoothstep C1 octree
+  blending (delta 0.08), six-pass endpoint/interpolation Lipschitz-hinge residual refits
+  (2,795–2,800 fitted nodes per pass; 16,793 fits, 7 rejects) and an audited descriptor lip of
+  6.8820 covering endpoint and interpolated fields. Dense-surface finest validation: 0.001244
+  surface RMS, 0.009887 max, 9.67° normal, IoU 1.0000, thresholds satisfied; continuous
+  interpolation mean surface RMS 0.094379→0.009563 before→after refit and vs the pure evolved
+  baseline 0.025506→0.009563 surface (−62.5%) / 0.029240→0.022883 SDF (−21.7%); trainer
   `train-neural-evolutionary-lod-mimic`, aliases `neural_evolutionary_nlm`/`evolved_lod_mimic`/
   `evolved_nlm`/`nevo_lod_mimic`/`nevo_nlm`/`nelm`; no runtime neural inference.
 * `analytical` — expression graph only, single LOD.

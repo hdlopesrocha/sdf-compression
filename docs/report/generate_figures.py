@@ -733,7 +733,7 @@ if os.path.exists(os.path.join(NEVO_NLM_DIR, "training_summary.json")):
     if bp and ap:
         xs = np.arange(len(bp))
         ax.bar(xs - 0.18, [p.get("mean_surface_rms", 0.0) for p in bp], width=0.34,
-               color="#e6550d", edgecolor="black", linewidth=0.35, label="before refit (projected evolved)")
+               color="#e6550d", edgecolor="black", linewidth=0.35, label="before refit (NLM root over evolved octree)")
         ax.bar(xs + 0.18, [p.get("mean_surface_rms", 0.0) for p in ap], width=0.34,
                color="#006d2c", edgecolor="black", linewidth=0.35, label="after all NLM techniques")
         ax.set_xticks(xs)

@@ -1620,6 +1620,20 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             candidate = os.path.join("models", "rabbit_evolved", "model.json")
             if os.path.exists(candidate):
                 cfg.warm_start_model = candidate
+        if getattr(cfg, "blend_delta", None) is None:
+            cfg.blend_delta = 0.08
+        # Programmatic callers that enable evolutionary_nlm without supplying the
+        # NLM interpolation objective options still get the full all-techniques
+        # default schedule (the CLI supplies the same values explicitly).
+        if (float(getattr(cfg, "interp_weight", 0.0)) <= 0.0
+                and int(getattr(cfg, "interp_epochs", 0)) <= 0
+                and float(getattr(cfg, "interp_refit_weight", 0.0)) <= 0.0
+                and float(getattr(cfg, "interp_endpoint_weight", 0.0)) <= 0.0):
+            cfg.interp_weight = 0.75
+            cfg.interp_epochs = 120
+            cfg.interp_refit_weight = 0.5
+            cfg.interp_endpoint_weight = 1.0
+            cfg.interp_refit_passes = max(int(getattr(cfg, "interp_refit_passes", 1)), 6)
     interp_mode = (bool(getattr(cfg, "interp_mode", False))
                    or evolutionary_nlm_mode
                    or float(getattr(cfg, "interp_weight", 0.0)) > 0.0
@@ -1752,10 +1766,32 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         root_info = {"method": "warm_start_prior", "path": cfg.warm_start_model}
         refine_time = 0.0
         refine_info = {"warm_start": True, "nodes": len(model.nodes)}
-        ind = Individual(tree=model.nodes[0].tree.copy(), dicts=copy.deepcopy(model.dicts), nodes=copy.deepcopy(model.nodes), generation=0)
-        ind.max_model_depth = lambda: actual_depth  # type: ignore[method-assign]
         if cfg.verbose:
             print(f"[NLM] warm-start hierarchy loaded: {len(model.nodes)} nodes, depth {actual_depth}, {max_lods} LODs", flush=True)
+        if evolutionary_nlm_mode:
+            # NLM root distillation on top of the evolved octree: the evolved two-primitive
+            # root is replaced by a smoother multi-ellipsoid smooth union fitted to the
+            # original SDF, while the evolved octree/residual hierarchy is retained and
+            # subsequently refit with all NLM Lipschitz/interpolation constraints.
+            if cfg.verbose:
+                print(f"[NLM] fitting NLM LOD-0 analytical root over evolved hierarchy "
+                      f"(clusters={cfg.root_clusters}, iters={cfg.root_opt_iters})", flush=True)
+            t_root = time.time()
+            nlm_root_tree, nlm_root_info = greedy_cluster_union(
+                train_ds, cfg, k=int(cfg.root_clusters), substrate=0,
+                rng=rng, opt_iters=int(cfg.root_opt_iters))
+            nlm_root_tree, _ = simplify_tree(nlm_root_tree, [], cfg.quant_bits, cfg.effective_quant_bits)
+            model.nodes[0].tree = nlm_root_tree
+            model.nodes[0].kind = 0
+            root_time = time.time() - t_root
+            root_info = {"method": "nlm_cluster_union_on_evolved_warm_start",
+                         "warm_start_prior": cfg.warm_start_model,
+                         "prior_nodes": int(len(model.nodes)),
+                         **(nlm_root_info or {})}
+            if cfg.verbose:
+                print(f"[NLM] NLM root fitted in {root_time:.2f}s: {root_info}", flush=True)
+        ind = Individual(tree=model.nodes[0].tree.copy(), dicts=copy.deepcopy(model.dicts), nodes=copy.deepcopy(model.nodes), generation=0)
+        ind.max_model_depth = lambda: actual_depth  # type: ignore[method-assign]
         warm_started = True
     else:
         # 2. Fit the analytical root expression (LOD 0) using deterministic cluster unions.
@@ -2189,7 +2225,7 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "method": {
             "name": method_label,
             "description": (
-                "Warm-start from the neural-evolutionary analytical hierarchy, then apply all NLM techniques: train normal-aware 1-Lipschitz/eikonal per-LOD students with coupled adjacent-LOD interpolation fine-tuning, project the root to conservative 1-Lipschitz bounds, switch to smoothstep C1 spatial blending, and refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
+                "Warm-start from the neural-evolutionary analytical hierarchy, distill an NLM multi-ellipsoid LOD-0 root while retaining the evolved octree, train normal-aware 1-Lipschitz/eikonal per-LOD students with coupled adjacent-LOD interpolation fine-tuning, project the root to conservative 1-Lipschitz bounds, switch to smoothstep C1 spatial blending, and refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
                 if evolutionary_nlm_mode else
                 "Extend the Lipschitz-constrained normal-aware per-LOD neural students with a coupled adjacent-LOD linear interpolation blend loss, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
                 if interp_mode else

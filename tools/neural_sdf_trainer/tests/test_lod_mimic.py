@@ -435,8 +435,10 @@ class LodMimicTests(unittest.TestCase):
             quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
             warm_start_model=os.path.join(base_out, "model.json"),
             evolutionary_nlm=True,
-            interp_epochs=2, interp_alphas=3, interp_eval_alphas=3,
-            interp_refit_passes=1, normal_refit_surface_samples=150,
+            interp_weight=0.5, interp_epochs=2, interp_lr=0.012, interp_alphas=3,
+            interp_refit_weight=0.15, interp_endpoint_weight=0.2,
+            interp_eval_alphas=3, interp_refit_passes=1,
+            normal_refit_surface_samples=150,
             normal_refit_near_samples=60, normal_refit_min_points=2,
             lipschitz_refit_iters=2, lipschitz_domain_samples=40,
         )

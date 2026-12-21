@@ -272,7 +272,7 @@ Derived costs from this fresh run (best-of-three 5-frame GPU-timestamp batches a
 step counters in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`).
 Representative glass times: Deflate16 18.02 ms, Tensor train 22.98 ms, dense/transform
 codecs 18–25 ms, Hybrid 98.09 ms, Adaptive 232.69 ms, Symbol 404.02 ms, Neural evolutionary
-1636.48 ms, Neural LOD mimic 2049.63 ms, Neural LOD mimic + normal 2064.60 ms, Neural LOD mimic + Lipschitz 3122.59 ms, interpolation-aware Neural LOD mimic + Lipschitz 3776.49 ms and Neural evolutionary + NLM 3261.49 ms. The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
+1636.48 ms, Neural LOD mimic 2049.63 ms, Neural LOD mimic + normal 2064.60 ms, Neural LOD mimic + Lipschitz 3122.59 ms, interpolation-aware Neural LOD mimic + Lipschitz 3776.49 ms and Neural evolutionary + NLM 5520.04 ms. The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
 Difference map, LOD map and Material Lab modes, a Basic material / Glass · 8+8 bounces switch,
 per-LOD controls (with each algorithm remembering its own selected LOD when switching codecs) and
 the 13 material presets plus photosphere/refraction/mixer demos as interactive chips — no separate
