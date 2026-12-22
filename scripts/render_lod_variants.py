@@ -81,6 +81,68 @@ def render_profile(cmd: list[str], timeout: int = 300):
     return prof
 
 
+def strip_profile_args(cmd: list[str]) -> list[str]:
+    out = []
+    i = 0
+    while i < len(cmd):
+        if cmd[i] in ("--profile-batches", "--profile-frames"):
+            i += 2
+            continue
+        out.append(cmd[i])
+        i += 1
+    return out
+
+
+def render_tiled_fallback(cmd: list[str], bands: int = 2, timeout: int = 600):
+    """Render a slow 640x480 still as horizontal GPU bands when a single
+    submission exceeds the RADV ~10 s watchdog (e.g. skeleton glass 8+8)."""
+    tiled = strip_profile_args(cmd) + ["--tile-bands", str(bands)]
+    p = subprocess.run([str(BIN)] + tiled, cwd=ROOT, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    if p.returncode != 0:
+        raise RuntimeError(f"tiled render failed ({p.returncode}): {' '.join(tiled)}\n{p.stdout[-4000:]}")
+    line = next((x for x in p.stdout.splitlines() if x.startswith("Render ")), None)
+    if line is None:
+        raise RuntimeError(f"no Render line in tiled output for {' '.join(tiled)}\n{p.stdout[-3000:]}")
+    def grab(pattern, cast=float, default=0):
+        m = re.search(pattern, line)
+        return cast(m.group(1)) if m else default
+    def opt(pattern):
+        m = re.search(pattern, line)
+        return dict(re.findall(r"(\w+)=([^\s]+)", m.group(1))) if m else {}
+    mat_kv = opt(r"\| material=.*$")
+    return {
+        "width": grab(r"Render (\d+)x\d+", int), "height": grab(r"Render \d+x(\d+)", int),
+        "material": mat_kv.get("material", "glass"), "sky": mat_kv.get("sky", "photosphere"),
+        "reflectionSteps": int(mat_kv.get("reflSteps", 0)),
+        "refractionSteps": int(grab(r"--refraction-steps=(\d+)", int, 8)),
+        "samplingEffort": 2, "profileBatches": 0, "profileFrames": 0, "tileBands": bands,
+        "renderMs": round(float(str(grab(r"GPU/CPU time ([0-9.]+) ms", float))), 4),
+        "totalMs": round(float(str(grab(r"GPU/CPU time ([0-9.]+) ms", float))), 4),
+        "hitRate": round(float(str(grab(r"([0-9.]+)% hits", float))) / 100.0, 6),
+        "avgSteps": round(float(str(grab(r"avg steps ([0-9.]+)", float))), 4),
+        "avgResidualAccesses": round(float(str(grab(r"avg residual accesses ([0-9.]+)", float))), 4),
+        "avgTraversalSteps": 0.0,
+        "avgLod": round(float(str(grab(r"selectedLOD avg=([0-9.]+)", float))), 4),
+        "minLod": grab(r"selectedLOD avg=[0-9.]+ range=(\d+)\.\.\d+", int),
+        "maxLod": grab(r"selectedLOD avg=[0-9.]+ range=\d+\.\.(\d+)", int),
+        "fallbackHitFrac": 1.0,
+        "reflectionRays": int(mat_kv.get("reflRays", 0)),
+        "transmissionRays": int(mat_kv.get("transRays", 0)),
+        "transmissionSteps": int(mat_kv.get("transSteps", 0)),
+        "transmissionFallbacks": int(mat_kv.get("transFallbacks", 0)),
+        "transmissionBounces": int(mat_kv.get("transBounces", 0)),
+        "materialShaded": int(mat_kv.get("matShaded", 0)),
+        "shadowRays": int(mat_kv.get("shadowRays", 0)),
+        "shadowSteps": int(mat_kv.get("shadowSteps", 0)),
+        "measurementNote": (
+            f"Rendered as {bands} horizontal GPU bands (--tile-bands {bands}, exact off-axis "
+            "frustum projection) because the full frame exceeds the RADV ~10 s per-submission "
+            "watchdog; renderMs and counters are combined across bands."
+        ),
+    }
+
+
 def write_json_if_changed(path: Path, data):
     text = json.dumps(data, indent=2, sort_keys=False) + "\n"
     path.write_text(text)
@@ -153,7 +215,7 @@ def main():
             if not glass_out.exists() or args.force:
                 total += 1
                 print(f"[{i}/{len(data['algorithms'])}] {name} LOD {lod}: glass 8+8 ...", flush=True)
-                prof = render_profile([
+                cmd = [
                     "render", "--asset", str(asset), "--out", str(glass_out),
                     "--width", "640", "--height", "480",
                     "--material", "glass", "--sky", "photosphere",
@@ -162,7 +224,12 @@ def main():
                     "--lod", "manual", "--manual-lod", str(lod),
                     "--eval-effort", "2", "--settle", "1",
                     "--profile-batches", "3", "--profile-frames", "5",
-                ], timeout=600)
+                ]
+                try:
+                    prof = render_profile(cmd, timeout=600)
+                except RuntimeError as exc:
+                    print(f"    profiling batch failed ({str(exc).splitlines()[0]}); retrying with --tile-bands 2", flush=True)
+                    prof = render_tiled_fallback(cmd, bands=2, timeout=600)
                 lod_entry["glass"] = prof
                 print(f"    glass {prof['renderMs']:.2f} ms", flush=True)
 

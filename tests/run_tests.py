@@ -640,6 +640,7 @@ def main():
         ("neural_lod_mimic_lipschitz_interp", 6),
         ("neural_evolutionary_lod_mimic", 6),
         ("neural_evolutionary_mixed_lod_mimic", 6),
+        ("neural_evolutionary_skeleton_lod_mimic", 6),
     ]
     for name, lods in interp_cases:
         apth = os.path.join(ROOT, "assets", "algorithms", f"{name}.sdfc")
@@ -816,7 +817,7 @@ def main():
                               "--validation-samples", "4000", "--no-spectral", "--adaptive-time", "12"] + shader_arg, timeout=900)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
     alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol",
-                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic"]
+                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic", "neural_evolutionary_skeleton_lod_mimic"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -824,8 +825,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 23 and all(n in jalg for n in alg_names), "compare: JSON summary contains 23 algorithms")
-    if len(jalg) == 23:
+    check(len(jalg) == 24 and all(n in jalg for n in alg_names), "compare: JSON summary contains 24 algorithms")
+    if len(jalg) == 24:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -977,6 +978,21 @@ def main():
               and lnlmm["lods"] == 6,
               "neural_evolutionary_mixed_lod_mimic: evolved hierarchy + mixed-shape (all basic SDF shapes with scale/rotation) all-NLM-techniques artifact imported into compare with FLDD type 14 and satisfied geometry/normal thresholds",
               f"nodes={lnlmm['neuralNodeCount']}, rms={lnlmm['surfaceRms']:.5f}, max={lnlmm['surfaceMax']:.5f}, normal={lnlmm['normalMeanDeg']:.2f}")
+        lnlms = jalg["neural_evolutionary_skeleton_lod_mimic"]
+        check(lnlms["codecName"] == "neural_evolutionary_skeleton_lod_mimic" and lnlms["evaluatorType"] == 14
+              and lnlms["neuralModelSource"] == 1 and lnlms["neuralModelFormat"] == "nevs-v1"
+              and lnlms["lods"] >= 5 and lnlms["neuralNodeCount"] > 100 and lnlms["neuralInstructionCount"] > 0
+              and lnlms["neuralPrimitiveCount"] >= 25 and lnlms["thresholdSatisfied"]
+              and lnlms["surfaceRms"] < 0.01 and lnlms["surfaceMax"] < 0.025 and lnlms["normalMeanDeg"] < 35.0
+              and lnlms.get("codecTransform") == "imported-neural-evolutionary-skeleton-lod-mimic"
+              and "skeleton" in lnlms.get("boundKind", "")
+              and int(lnlms.get("neuralPrimitiveCount", 0)) == 25
+              and lnlms.get("rootShapeMode") == "skeleton_shapes"
+              and lnlms.get("skeletonSummary", {}).get("joint_count") == 69
+              and lnlms.get("skeletonSummary", {}).get("vertebra_count") == 19
+              and lnlms["lods"] == 6,
+              "neural_evolutionary_skeleton_lod_mimic: evolved hierarchy + rabbit-skeleton-anchored (19-vertebra spine, ribs, rotated head/arms/legs, 25 shapes around bones using all nine basic SDF types) all-NLM-techniques artifact imported into compare with FLDD type 14 and satisfied geometry/normal thresholds",
+              f"nodes={lnlms['neuralNodeCount']}, rms={lnlms['surfaceRms']:.5f}, max={lnlms['surfaceMax']:.6f}, normal={lnlms['normalMeanDeg']:.2f}")
         check(all(os.path.exists(os.path.join(alg_img, n + "_render.png")) and os.path.exists(os.path.join(alg_img, n + "_diff.png")) for n in alg_names),
               "compare: per-algorithm render and reference-difference images generated")
         check(os.path.exists(os.path.join(alg_img, "wavelet_lodmap.png")) and os.path.exists(os.path.join(alg_img, "hybrid_lodmap.png"))
@@ -987,7 +1003,8 @@ def main():
               and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lipschitz_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lipschitz_interp_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "neural_evolutionary_lod_mimic_lodmap.png"))
-              and os.path.exists(os.path.join(alg_img, "neural_evolutionary_mixed_lod_mimic_lodmap.png")),
+              and os.path.exists(os.path.join(alg_img, "neural_evolutionary_mixed_lod_mimic_lodmap.png"))
+              and os.path.exists(os.path.join(alg_img, "neural_evolutionary_skeleton_lod_mimic_lodmap.png")),
               "compare: LOD distribution images generated for multi-LOD algorithms")
     # Reload each generated asset with info and verify algorithm name / LOD metadata
     reload_ok = True
@@ -2304,6 +2321,23 @@ def main():
               and "algorithm: neural_evolutionary_mixed_lod_mimic" in nl_mixed_info2 and "Max LODs: 6" in nl_mixed_info2,
               "neural_evolutionary_mixed_lod_mimic: committed evolved+mixed-shape-NLM asset and offline import-neural round-trip report FLDD type 14 and six LODs",
               f"asset={len(open(nl_mixed_path, 'rb').read()) if os.path.exists(nl_mixed_path) else 0}B")
+        nl_skel_path = os.path.join(ROOT, "assets", "algorithms", "neural_evolutionary_skeleton_lod_mimic.sdfc")
+        nl_skel_info, _, _ = run(["info", nl_skel_path])
+        nl_skel_rebuilt = os.path.join(nn_dir, "neural_evolutionary_skeleton_lod_mimic_rebuilt.sdfc")
+        _, nl_skel_imp, _ = run(["import-neural", "--model", os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "model.nevs"),
+                                 "--output", nl_skel_rebuilt,
+                                 "--metrics", os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "validation_metrics.txt"),
+                                 "--input", RABBIT, "--algorithm", "neural_evolutionary_skeleton_lod_mimic", "--build-time", "1.0"], timeout=90)
+        nl_skel_info2, _, _ = run(["info", nl_skel_rebuilt]) if os.path.exists(nl_skel_rebuilt) else ("", "", 1)
+        check(nl_skel_imp == 0 and "algorithm: neural_evolutionary_skeleton_lod_mimic" in nl_skel_info
+              and "Neural evolutionary + rabbit-skeleton NLM (all NLM techniques):" in nl_skel_info
+              and "Max LODs: 6" in nl_skel_info and "lod depths: 0 1 2 3 4 5" in nl_skel_info
+              and "rabbit-skeleton" in nl_skel_info and "69-joint" in nl_skel_info and "skeleton" in nl_skel_info
+              and "all NLM techniques" in nl_skel_info and "1-Lipschitz" in nl_skel_info
+              and "source=trainer" in nl_skel_info and "format=nevs-v1" in nl_skel_info
+              and "algorithm: neural_evolutionary_skeleton_lod_mimic" in nl_skel_info2 and "Max LODs: 6" in nl_skel_info2,
+              "neural_evolutionary_skeleton_lod_mimic: committed evolved+rabbit-skeleton-NLM asset and offline import-neural round-trip report FLDD type 14 and six LODs",
+              f"asset={len(open(nl_skel_path, 'rb').read()) if os.path.exists(nl_skel_path) else 0}B")
         try:
             if os.path.join(ROOT, "tools") not in sys.path:
                 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -2377,6 +2411,54 @@ def main():
                   and float(summ_mixed["interpolation"]["meanSurfaceRmsAfter"]) < float(summ_mixed["interpolation"]["meanSurfaceRmsBefore"]),
                   "neural_evolutionary_mixed_lod_mimic: mixed-shape LOD-0 root with all nine basic SDF primitive types, optimized non-uniform scale and quaternion rotations, warm-started on evolved hierarchy with six-pass all-NLM refit and conservative descriptor lip covering endpoints+interpolations",
                   f"roots={root_counts}, scales={root_mixed.get('nonuniform_scale_primitives')}, rotations={root_mixed.get('rotated_primitives')}; vs evolved surface {bm_mixed['mean_surface_rms']:.6f}->{nm_mixed['mean_surface_rms']:.6f}; SDF before->after {summ_mixed['interpolation']['meanSdfRmsBefore']:.6f}->{summ_mixed['interpolation']['meanSdfRmsAfter']:.6f}, lip={summ_mixed.get('lipschitz_descriptor_lip')}")
+            skel_im = SDFModel.load_json(os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "model.json"))
+            summ_skel = json.load(open(os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "training_summary.json")))
+            val_skel = load_dataset(os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "validation.npz"))
+            nm_skel = evaluate_interpolation_metrics(skel_im, val_skel, LodMimicConfig(), eval_alphas=9)
+            bm_skel = evaluate_interpolation_metrics(evol_im, val_skel, LodMimicConfig(), eval_alphas=9)
+            root_skel = summ_skel.get("root_fit", {})
+            root_skel_counts = root_skel.get("primitive_type_counts", {})
+            sk_skel = summ_skel.get("skeleton", {})
+            check(summ_skel.get("evolutionary_nlm_mode") is True
+                  and summ_skel.get("evolutionary_mixed_nlm_mode") is True
+                  and summ_skel.get("evolutionary_skeleton_nlm_mode") is True
+                  and summ_skel.get("root_shape_mode") == "skeleton_shapes"
+                  and summ_skel.get("base_model") == "neural_evolutionary"
+                  and summ_skel["interpolation_mode"] is True
+                  and summ_skel["interpolation"]["refitPasses"] == 6
+                  and summ_skel["interpolation"]["rootShapeMode"] == "skeleton_shapes"
+                  and [int(m.get("depth_cutoff", -1)) for m in summ_skel.get("lod_metrics", [])] == [0, 1, 2, 3, 4, 5]
+                  and bool(skel_im.metadata.get("lipschitz", {}).get("descriptorCoversEmpirical", False))
+                  and float(summ_skel.get("lipschitz_descriptor_lip", 1.0))
+                      >= float(summ_skel["lipschitz"].get("gradMax", 0.0)) - 1e-9
+                  and all(float(nd.lip) >= float(summ_skel["lipschitz"].get("gradMax", 0.0)) - 1e-9 for nd in skel_im.nodes)
+                  and bool(skel_im.metadata.get("evolutionarySkeletonNlmMode", False))
+                  and bool(root_skel.get("all_basic_types_used"))
+                  and int(root_skel.get("primitive_count", 0)) == 25
+                  and set(root_skel_counts) == {"sphere", "ellipsoid", "box", "rounded_box", "capsule", "cylinder", "cone", "torus", "plane"}
+                  and root_skel.get("method") == "skeleton_anchored_mixed_shape_deterministic_hill_climb"
+                  and int(root_skel.get("skeleton_joint_count", 0)) == 69
+                  and int(root_skel.get("skeleton_bone_count", 0)) == 68
+                  and int(root_skel.get("vertebra_count", 0)) == 19
+                  and int(root_skel.get("rib_pair_count", 0)) == 5
+                  and int(root_skel.get("skeleton_anchored_primitives", 0)) == 25
+                  and float(root_skel.get("max_anchor_deviation", 1.0)) <= float(root_skel.get("max_anchor_offset", 0.12)) + 1e-5
+                  and int(root_skel.get("nonuniform_scale_primitives", 0)) > 0
+                  and int(root_skel.get("rotated_primitives", 0)) > 0
+                  and int(sk_skel.get("joint_count", 0)) == 69
+                  and int(sk_skel.get("bone_count", 0)) == 68
+                  and int(sk_skel.get("vertebra_count", 0)) == 19
+                  and int(sk_skel.get("rib_pair_count", 0)) == 5
+                  and "head_rotation_deg" in sk_skel
+                  and "forelimb_rotations_deg" in sk_skel
+                  and "hindlimb_rotations_deg" in sk_skel
+                  and os.path.exists(os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "skeleton.json"))
+                  and os.path.exists(os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "skeleton.overlay"))
+                  and nm_skel["mean_surface_rms"] < bm_skel["mean_surface_rms"]
+                  and float(summ_skel["interpolation"]["meanSdfRmsAfter"]) < float(summ_skel["interpolation"]["meanSdfRmsBefore"])
+                  and float(summ_skel["interpolation"]["meanSurfaceRmsAfter"]) < float(summ_skel["interpolation"]["meanSurfaceRmsBefore"]),
+                  "neural_evolutionary_skeleton_lod_mimic: detailed 69-joint/68-bone rabbit skeleton with 19-vertebra vertebral column, five rib pairs and head/arm/leg pose rotations, 25 skeleton-anchored shapes using all nine basic SDF types, bounded anchor offsets, optimized scales/rotations, warm-started evolved hierarchy with six-pass all-NLM refit and conservative descriptor lip covering endpoints+interpolations",
+                  f"roots={root_skel_counts}, anchored={root_skel.get('skeleton_anchored_primitives')}, meanOff={root_skel.get('mean_anchor_deviation')}, maxOff={root_skel.get('max_anchor_deviation')}; vs evolved surface {bm_skel['mean_surface_rms']:.6f}->{nm_skel['mean_surface_rms']:.6f}; SDF before->after {summ_skel['interpolation']['meanSdfRmsBefore']:.6f}->{summ_skel['interpolation']['meanSdfRmsAfter']:.6f}, lip={summ_skel.get('lipschitz_descriptor_lip')}")
             pm = SDFModel.load_json(os.path.join(ROOT, "models", "rabbit_evolved", "model.json"))
             ppt = np.asarray([[0.0, 0.0, 0.0], [0.2, 0.1, -0.05], [-0.15, 0.22, 0.1], [0.32, -0.12, 0.08]], dtype=np.float64)
             pq = ";".join(",".join(f"{float(x):.7f}" for x in p) for p in ppt)
@@ -2405,10 +2487,40 @@ def main():
             arr = load_rgb(outp)
             return int(np.any(np.abs(arr - arr[0, 0]) > 8.0, axis=2).sum())
         ref_fg = solid_fg("none")
-        neural_fg = {n: solid_fg(n) for n in ("neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic")}
+        neural_fg = {n: solid_fg(n) for n in ("neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic", "neural_evolutionary_skeleton_lod_mimic")}
         check(all(v >= 0.95 * ref_fg for v in neural_fg.values()),
               "neural: all neural codecs render a complete solid silhouette without raymarch-gap artifacts",
               f"ref={ref_fg}, " + ", ".join(f"{k}={v}" for k, v in neural_fg.items()))
+        # Skeleton overlay is drawn on render frames and can be embedded in animate clips.
+        skel_asset = os.path.join(ROOT, "assets", "algorithms", "neural_evolutionary_skeleton_lod_mimic.sdfc")
+        skel_overlay = os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic", "skeleton.overlay")
+        ov_a = os.path.join(nn_dir, "skel_plain.png")
+        ov_b = os.path.join(nn_dir, "skel_overlay.png")
+        _, _, _ = run(["render", "--asset", skel_asset, "--width", "160", "--height", "120", "--lod", "manual",
+                       "--manual-lod", "5", "--material", "neutral", "--sky", "photosphere", "--eval-effort", "1",
+                       "--settle", "1", "--out", ov_a] + shader_arg, timeout=120)
+        ov_out, _, _ = run(["render", "--asset", skel_asset, "--width", "160", "--height", "120", "--lod", "manual",
+                            "--manual-lod", "5", "--material", "neutral", "--sky", "photosphere", "--eval-effort", "1",
+                            "--settle", "1", "--out", ov_b, "--skeleton-overlay", skel_overlay] + shader_arg, timeout=120)
+        if os.path.exists(ov_a) and os.path.exists(ov_b):
+            arr_a = load_rgb(ov_a); arr_b = load_rgb(ov_b)
+            ov_diff = float(np.abs(arr_b - arr_a).mean())
+            ov_px = int(np.any(np.abs(arr_b - arr_a) > 0.02, axis=2).sum())
+        else:
+            ov_diff = 0.0; ov_px = 0
+        check("Skeleton overlay: 69 joints, 68 bones, 11 rules" in ov_out and ov_px > 150 and ov_diff > 0.002,
+              "neural_evolutionary_skeleton_lod_mimic: skeleton overlay projects 69 joints/68 bones/11 rules onto render frames",
+              f"changed_px={ov_px}, mean_diff={ov_diff:.4f}")
+        if shutil.which("ffmpeg"):
+            skel_mp4 = os.path.join(nn_dir, "skel_anim.mp4")
+            sk_aout, _, _ = run(["animate", "--asset", skel_asset, "--out", skel_mp4,
+                                 "--width", "96", "--height", "72", "--fps", "4", "--lod-seconds", "0.1",
+                                 "--eval-effort", "0", "--material", "neutral", "--sky", "photosphere",
+                                 "--debug", "1", "--pingpong", "--skeleton-overlay", skel_overlay] + shader_arg, timeout=120)
+            check(os.path.exists(skel_mp4) and os.path.getsize(skel_mp4) > 500 and "skeleton=1" in sk_aout
+                  and "Skeleton overlay: 69 joints, 68 bones, 11 rules" in sk_aout,
+                  "animate: skeleton overlay is embedded in the exported skeleton-codec MP4 frames",
+                  f"size={os.path.getsize(skel_mp4) if os.path.exists(skel_mp4) else 0}B")
         # Neural debug modes 42-48 render distinct diagnostic views.
         ndbg_ok = True; ndbg_imgs = []
         for mode in range(42, 49):

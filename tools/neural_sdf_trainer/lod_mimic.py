@@ -110,7 +110,11 @@ class LodMimicConfig(EHSCConfig):
     # including per-primitive non-uniform scale and quaternion rotations.
     evolutionary_nlm: bool = False
     evolutionary_mixed_nlm: bool = False
+    evolutionary_skeleton_nlm: bool = False
     mixed_root_surface_samples: int = 1000
+    skeleton_root_surface_samples: int = 1000
+    skeleton_max_anchor_offset: float = 0.12
+    skeleton_anchor_weight: float = 0.015
     interp_mode: bool = False
     interp_weight: float = 0.0
     interp_epochs: int = 0
@@ -945,6 +949,189 @@ def fit_mixed_shape_root(dataset: dict, bvh: Optional[TriangleBVH], cfg: LodMimi
         "fit_time_sec": float(time.time() - t0),
     }
     return tree, info
+
+
+def fit_skeleton_root(dataset: dict, bvh: Optional[TriangleBVH], cfg: LodMimicConfig,
+                      rng: Optional[np.random.Generator] = None
+                      ) -> Tuple[ExprTree, Dict[str, Any], Dict[str, Any]]:
+    """Fit the rabbit-skeleton-anchored mixed-shape LOD-0 analytical root.
+
+    The initial 25-primitive root is built from the detailed rabbit skeleton in
+    ``skeleton.py``: every shape is placed on/around a named bone or joint (19-vertebra
+    vertebral column, five rib pairs, skull/jaw/snout, two 3-joint ears, forelimbs,
+    hindlimbs, tail and a ground plane) and carries a bone-aligned quaternion rotation.
+    The deterministic hill climb keeps each primitive anchored around its skeleton bone
+    (bounded center offset plus a soft anchor prior) while jointly optimizing shape
+    dimensions, non-uniform scale, quaternion rotation, amplitude, bias and the shared
+    smooth-union radius against the original-SDF training samples plus dense exact
+    surface samples.  The returned skeleton dictionary is serialized as JSON and as a
+    compact overlay for render/video visualization.
+    """
+    from .skeleton import build_rabbit_skeleton
+    t0 = time.time()
+    rng = rng if rng is not None else np.random.default_rng(int(cfg.seed))
+    skeleton = build_rabbit_skeleton()
+    plan = skeleton["shape_plan"]
+    prim_list: List[PrimitiveNode] = []
+    anchors: List[np.ndarray] = []
+    ops: List[int] = []
+    for s in plan:
+        center = np.asarray(s["center"], dtype=np.float64).copy()
+        shape = np.asarray(s["shape"], dtype=np.float64).copy()
+        scale = np.asarray(s["scale"], dtype=np.float64).copy()
+        if int(s["type"]) == 8:
+            # Keep the ground plane tied to the normalized floor of the rabbit domain.
+            center = np.zeros(3, dtype=np.float64)
+            shape = np.asarray(shape, dtype=np.float64).copy()
+            shape[0] = -0.47 * float(cfg.root_half) / 0.62
+            scale = np.ones(3, dtype=np.float64)
+        prim_list.append(PrimitiveNode(
+            int(s["type"]), center, _quat_normalize(s["quat"]), scale, shape,
+            float(s["amp"]), float(s["bias"]), 0, np.zeros(4)))
+        anchors.append(center.copy())
+        ops.append(int(s["op"]))
+    plane_indices = {i for i, p in enumerate(prim_list) if int(p.type) == 8}
+    opt_indices = [i for i in range(len(prim_list)) if i not in plane_indices]
+
+    def build_tree(plist: Sequence[PrimitiveNode], kk: float) -> ExprTree:
+        root = plist[0].copy()
+        for p, op in zip(plist[1:], ops[1:]):
+            root = OperatorNode(op, root, p.copy(), float(kk))
+        return ExprTree(root)
+
+    pos = np.asarray(dataset["pos"], dtype=np.float64)
+    ref = np.asarray(dataset["ref"], dtype=np.float64)
+    w = np.asarray(dataset.get("weight", np.ones(len(ref))), dtype=np.float64)
+    prox = np.asarray(dataset.get("proximity", np.abs(ref)), dtype=np.float64)
+    base = np.vstack([pos[prox < 0.06], pos[ref < 0][::3]])
+    if len(base) < max(8, len(prim_list) * 2):
+        base = pos
+
+    n_surf = max(0, int(getattr(cfg, "skeleton_root_surface_samples", 1000)))
+    parts_p = [pos]
+    parts_r = [ref]
+    parts_w = [w]
+    if bvh is not None and n_surf > 0:
+        sp, _sn, _sid = bvh.sample_surface(n_surf, np.random.default_rng(int(cfg.seed) + 777))
+        if len(sp) > 0:
+            parts_p.append(np.asarray(sp, dtype=np.float64))
+            parts_r.append(np.zeros(len(sp), dtype=np.float64))
+            parts_w.append(np.full(len(sp), 1.5, dtype=np.float64))
+    cpos = np.vstack(parts_p)
+    cref = np.concatenate(parts_r)
+    cw = np.concatenate(parts_w)
+    cw = cw / max(float(np.mean(cw)), 1e-9)
+    near_w = 1.0 + 2.5 * np.exp(-(np.abs(cref) / max(0.06, 0.08 * float(cfg.root_half) / 0.62)) ** 2)
+    loss_max_w = 0.05
+    anchor_w = max(0.0, float(getattr(cfg, "skeleton_anchor_weight", 0.015)))
+    max_off = max(0.02, float(getattr(cfg, "skeleton_max_anchor_offset", 0.12)))
+
+    def evaluate_loss(plist: Sequence[PrimitiveNode], kk: float) -> Tuple[float, ExprTree]:
+        tr = build_tree(plist, kk)
+        pred = tr.eval(cpos, [], np.zeros(3), float(cfg.root_half), 2)
+        if not np.all(np.isfinite(pred)):
+            return 1e18, tr
+        e = pred - cref
+        wt = cw * near_w
+        data_loss = (float(np.sum(wt * e * e) / max(np.sum(wt), 1e-9))
+                     + loss_max_w * float(np.max(np.abs(e)) ** 2))
+        if anchor_w > 0.0:
+            devs = [float(np.sum((plist[i].center - anchors[i]) ** 2)) for i in opt_indices]
+            data_loss += anchor_w * (sum(devs) / max(1, len(devs)))
+        return data_loss, tr
+
+    k = 0.04
+    best, tree = evaluate_loss(prim_list, k)
+    initial_loss = float(best)
+    iters = max(0, int(getattr(cfg, "root_opt_iters", 12000)))
+    nsh = [1, 3, 3, 4, 2, 2, 3, 2, 1]
+    for it in range(iters):
+        cool = max(0.12, 1.0 - it / max(1, iters))
+        if rng.random() < 0.025:
+            kk = float(np.clip(k + rng.normal(0, 0.02 * cool), 0.004, 0.15))
+            l, _tr = evaluate_loss(prim_list, kk)
+            if l < best:
+                best = l
+                k = kk
+            continue
+        idx = opt_indices[int(rng.integers(0, len(opt_indices)))]
+        p = prim_list[idx].copy()
+        u = rng.random()
+        if u < 0.25:
+            p.center = p.center + rng.normal(0, 0.030 * cool, 3)
+            off = p.center - anchors[idx]
+            d = float(np.linalg.norm(off))
+            if d > max_off:
+                p.center = anchors[idx] + off * (max_off / d)
+        elif u < 0.45:
+            ns = nsh[int(p.type)]
+            p.shape[:ns] = np.maximum(np.abs(p.shape[:ns]) * np.exp(rng.normal(0, 0.13 * cool, ns)), 0.008)
+            if int(p.type) == 3:
+                p.shape[3] = min(max(p.shape[3], 0.0), 0.9 * float(np.min(p.shape[:3])))
+        elif u < 0.63:
+            p.scale = np.clip(p.scale * np.exp(rng.normal(0, 0.12 * cool, 3)), 0.25, 3.5)
+        elif u < 0.82:
+            p.quat = _rotate_quat_axis(p.quat, float(rng.normal(0, 0.18 * cool)), rng.normal(0, 1, 3))
+        elif u < 0.92:
+            p.amp = float(np.clip(p.amp * math.exp(float(rng.normal(0, 0.08 * cool))), 0.3, 1.0))
+        else:
+            p.bias = float(p.bias + rng.normal(0, 0.008 * cool))
+        cand = list(prim_list)
+        cand[idx] = p
+        l, tr = evaluate_loss(cand, k)
+        if l < best:
+            best = l
+            prim_list = cand
+            tree = tr
+    tree = quantize_tree_params(tree, int(cfg.quant_bits), getattr(cfg, "effective_quant_bits", None))
+    counts: Dict[str, int] = {}
+    for p in prim_list:
+        name = PRIM_NAMES[int(p.type)]
+        counts[name] = counts.get(name, 0) + 1
+    nonuniform_scale = int(sum(1 for p in prim_list
+                              if float(np.max(np.abs(np.asarray(p.scale, dtype=np.float64) - 1.0))) > 0.02))
+    rotated = int(sum(1 for p in prim_list if abs(abs(float(p.quat[3])) - 1.0) > 0.02))
+    anchor_devs = [float(np.linalg.norm(prim_list[i].center - anchors[i])) for i in range(len(prim_list))]
+    sk_summary = skeleton.get("summary", {})
+    info = {
+        "method": "skeleton_anchored_mixed_shape_deterministic_hill_climb",
+        "skeleton_name": str(skeleton.get("name", "rabbit_detailed_skeleton_v1")),
+        "skeleton_joint_count": int(sk_summary.get("joint_count", len(skeleton.get("joints", [])))),
+        "skeleton_bone_count": int(sk_summary.get("bone_count", len(skeleton.get("bones", [])))),
+        "vertebra_count": int(sk_summary.get("vertebra_count", 0)),
+        "rib_pair_count": int(sk_summary.get("rib_pair_count", 0)),
+        "ear_bones": int(sk_summary.get("ear_bones", 0)),
+        "forelimb_bones": int(sk_summary.get("forelimb_bones", 0)),
+        "hindlimb_bones": int(sk_summary.get("hindlimb_bones", 0)),
+        "animation_rule_count": int(sk_summary.get("animation_rule_count", len(skeleton.get("animation_rules", [])))),
+        "head_rotation_deg": sk_summary.get("head_rotation_deg", skeleton.get("pose", {}).get("head", {})),
+        "forelimb_rotations_deg": sk_summary.get("forelimb_rotations_deg", skeleton.get("pose", {}).get("forelimbs", {})),
+        "hindlimb_rotations_deg": sk_summary.get("hindlimb_rotations_deg", skeleton.get("pose", {}).get("hindlimbs", {})),
+        "primitive_count": int(len(prim_list)),
+        "primitive_types": [PRIM_NAMES[int(p.type)] for p in prim_list],
+        "primitive_type_counts": counts,
+        "primitive_names": [str(s["name"]) for s in plan],
+        "primitive_groups": [str(s["group"]) for s in plan],
+        "primitive_anchors": [str(s["anchor"]) for s in plan],
+        "all_basic_types_used": bool(set(int(p.type) for p in prim_list) == set(range(9))),
+        "uses_scale": True,
+        "uses_rotation": True,
+        "nonuniform_scale_primitives": nonuniform_scale,
+        "rotated_primitives": rotated,
+        "skeleton_anchored_primitives": int(sum(1 for d in anchor_devs if d <= max_off + 1e-5)),
+        "mean_anchor_deviation": float(np.mean(anchor_devs)) if anchor_devs else 0.0,
+        "max_anchor_deviation": float(np.max(anchor_devs)) if anchor_devs else 0.0,
+        "max_anchor_offset": float(max_off),
+        "anchor_weight": float(anchor_w),
+        "k": float(k),
+        "initial_loss": initial_loss,
+        "loss": float(best),
+        "opt_iters": int(iters),
+        "surface_samples": int(n_surf),
+        "context_samples": int(len(cpos)),
+        "fit_time_sec": float(time.time() - t0),
+    }
+    return tree, info, skeleton
 
 
 def apply_conservative_root_lipschitz(model: SDFModel,
@@ -1787,9 +1974,16 @@ def normal_aware_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicCo
 def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
     t_start = time.time()
     os.makedirs(cfg.output_dir, exist_ok=True)
-    evolutionary_mixed_nlm_mode = bool(getattr(cfg, "evolutionary_mixed_nlm", False))
+    evolutionary_skeleton_nlm_mode = bool(getattr(cfg, "evolutionary_skeleton_nlm", False))
+    evolutionary_mixed_nlm_mode = bool(getattr(cfg, "evolutionary_mixed_nlm", False)) or evolutionary_skeleton_nlm_mode
     evolutionary_nlm_mode = bool(getattr(cfg, "evolutionary_nlm", False)) or evolutionary_mixed_nlm_mode
-    if evolutionary_mixed_nlm_mode:
+    if evolutionary_skeleton_nlm_mode:
+        cfg.evolutionary_skeleton_nlm = True
+        cfg.evolutionary_mixed_nlm = True
+        cfg.evolutionary_nlm = True
+        if int(getattr(cfg, "root_opt_iters", 700)) == 700:
+            cfg.root_opt_iters = 12000
+    elif evolutionary_mixed_nlm_mode:
         cfg.evolutionary_mixed_nlm = True
         cfg.evolutionary_nlm = True
         if int(getattr(cfg, "root_opt_iters", 700)) == 700:
@@ -1844,7 +2038,11 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         if float(getattr(cfg, "normal_loss_weight", 0.0)) <= 0.0:
             cfg.normal_loss_weight = 1.0
     normal_mode = float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0 or lipschitz_mode
-    if evolutionary_mixed_nlm_mode:
+    if evolutionary_skeleton_nlm_mode:
+        algorithm_label = "neural_evolutionary_skeleton_lod_mimic"
+        strategy_label = "NEURAL_EVOLUTIONARY_SKELETON_LOD_MIMIC"
+        method_label = "Neural Evolutionary + rabbit-skeleton NLM (skeleton-anchored shapes + all NLM techniques)"
+    elif evolutionary_mixed_nlm_mode:
         algorithm_label = "neural_evolutionary_mixed_lod_mimic"
         strategy_label = "NEURAL_EVOLUTIONARY_MIXED_LOD_MIMIC"
         method_label = "Neural Evolutionary + mixed-shape NLM (all basic SDF primitives + all NLM techniques)"
@@ -1931,6 +2129,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
                   f"max {m['validation']['surface_max']:.5f}", flush=True)
 
     warm_started = False
+    skeleton: Optional[Dict[str, Any]] = None
+    skeleton_summary: Dict[str, Any] = {}
+    skeleton_files: Dict[str, str] = {}
     if cfg.warm_start_model and os.path.exists(cfg.warm_start_model):
         # Optional warm start from a compact analytical FLDD type-14 prior hierarchy.
         # The per-LOD neural students still train against the original SDF and the
@@ -1953,7 +2154,39 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         refine_info = {"warm_start": True, "nodes": len(model.nodes)}
         if cfg.verbose:
             print(f"[NLM] warm-start hierarchy loaded: {len(model.nodes)} nodes, depth {actual_depth}, {max_lods} LODs", flush=True)
-        if evolutionary_mixed_nlm_mode:
+        if evolutionary_skeleton_nlm_mode:
+            # Rabbit-skeleton-guided NLM root distillation on top of the evolved octree:
+            # construct the detailed articulated skeleton and place all nine basic SDF
+            # primitive types around its bones, then jointly refine the skeleton-anchored
+            # shapes while retaining and refitting the evolved residual octree.
+            if cfg.verbose:
+                print(f"[NLM] fitting rabbit-skeleton-anchored NLM LOD-0 analytical root over evolved hierarchy "
+                      f"(25 skeleton shapes, all 9 basic primitive types, iters={cfg.root_opt_iters})", flush=True)
+            t_root = time.time()
+            sk_root_tree, sk_root_info, skeleton = fit_skeleton_root(train_ds, bvh, cfg, rng=rng)
+            from .skeleton import save_skeleton
+            skeleton_files = save_skeleton(skeleton, cfg.output_dir)
+            skeleton_summary = dict(skeleton.get("summary", {}))
+            skeleton_summary["skeleton_json"] = os.path.basename(skeleton_files["skeleton_json"])
+            skeleton_summary["skeleton_overlay"] = os.path.basename(skeleton_files["skeleton_overlay"])
+            sk_root_tree, _ = simplify_tree(sk_root_tree, [], cfg.quant_bits, cfg.effective_quant_bits)
+            model.nodes[0].tree = sk_root_tree
+            model.nodes[0].kind = 0
+            root_time = time.time() - t_root
+            root_info = {"method": "nlm_skeleton_anchored_shape_root_on_evolved_warm_start",
+                         "warm_start_prior": cfg.warm_start_model,
+                         "prior_nodes": int(len(model.nodes)),
+                         "root_shape_mode": "skeleton_shapes",
+                         "skeleton_summary": skeleton_summary,
+                         **(sk_root_info or {})}
+            if cfg.verbose:
+                print(f"[NLM] skeleton-anchored NLM root fitted in {root_time:.2f}s: "
+                      f"{sk_root_info.get('primitive_count', 0)} primitives, "
+                      f"types={sk_root_info.get('primitive_type_counts', {})}, "
+                      f"joints={sk_root_info.get('skeleton_joint_count', 0)}, "
+                      f"bones={sk_root_info.get('skeleton_bone_count', 0)}, "
+                      f"k={sk_root_info.get('k', 0):.4f}, loss={sk_root_info.get('loss', 0):.3e}", flush=True)
+        elif evolutionary_mixed_nlm_mode:
             # Mixed-shape NLM root distillation on top of the evolved octree: replace the
             # evolved root with a smooth union/subtraction of all nine basic SDF primitive
             # types, each with full non-uniform scale and quaternion rotation, fitted to
@@ -2008,12 +2241,24 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             print(f"[NLM] fitting LOD-0 analytical root (clusters={cfg.root_clusters}, "
                   f"iters={cfg.root_opt_iters})", flush=True)
         t0 = time.time()
-        root_tree, root_info = greedy_cluster_union(train_ds, cfg, k=int(cfg.root_clusters), substrate=0,
-                                                    rng=rng, opt_iters=int(cfg.root_opt_iters))
+        if evolutionary_skeleton_nlm_mode:
+            root_tree, root_info, skeleton = fit_skeleton_root(train_ds, bvh, cfg, rng=rng)
+            from .skeleton import save_skeleton
+            skeleton_files = save_skeleton(skeleton, cfg.output_dir)
+            skeleton_summary = dict(skeleton.get("summary", {}))
+            skeleton_summary["skeleton_json"] = os.path.basename(skeleton_files["skeleton_json"])
+            skeleton_summary["skeleton_overlay"] = os.path.basename(skeleton_files["skeleton_overlay"])
+            root_info = {"method": "nlm_skeleton_anchored_shape_root",
+                         "root_shape_mode": "skeleton_shapes",
+                         "skeleton_summary": skeleton_summary,
+                         **(root_info or {})}
+        else:
+            root_tree, root_info = greedy_cluster_union(train_ds, cfg, k=int(cfg.root_clusters), substrate=0,
+                                                        rng=rng, opt_iters=int(cfg.root_opt_iters))
         root_tree, _ = simplify_tree(root_tree, [], cfg.quant_bits, cfg.effective_quant_bits)
         root_time = time.time() - t0
         if cfg.verbose:
-            print(f"[NLM] root fitted in {root_time:.2f}s: {root_info}", flush=True)
+            print(f"[NLM] root fitted in {root_time:.2f}s: {root_info.get('method', '')}", flush=True)
 
         # 3. Distill into an adaptive octree whose split priority is guided by the
         #    per-LOD neural student ensemble. Every leaf still receives an exact
@@ -2203,6 +2448,12 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
     except Exception:
         n_instr = 0; n_prims = int(root_metrics.get("primitives", 0))
     training_time = time.time() - t_start
+    root_shape_mode = ("skeleton_shapes" if evolutionary_skeleton_nlm_mode else
+                       ("mixed_shapes" if evolutionary_mixed_nlm_mode else
+                        ("ellipsoids" if evolutionary_nlm_mode else "")))
+    root_primitive_types = (list(root_info.get("primitive_types", []) or [])
+                            if (evolutionary_skeleton_nlm_mode or evolutionary_mixed_nlm_mode) else [])
+    root_uses_scale_rotation = bool(evolutionary_skeleton_nlm_mode or evolutionary_mixed_nlm_mode)
     interp_metadata: Dict[str, Any] = {}
     if interp_mode:
         interp_metadata = _safe_json_metadata({
@@ -2228,7 +2479,7 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "lodCutoffs": [int(x) for x in model.lod_depth],
             "spatialBlend": "linear" if bool(getattr(model, "linear_blend", False)) else "smoothstep",
             "baseModel": "neural_evolutionary" if evolutionary_nlm_mode else "neural_lod_mimic_lipschitz",
-            "rootShapeMode": "mixed_shapes" if evolutionary_mixed_nlm_mode else "ellipsoids",
+            "rootShapeMode": root_shape_mode,
             "allNlmTechniques": bool(evolutionary_nlm_mode),
             "studentMetrics": neural_info.get("interp_metrics", {}),
             "lipschitzAudit": interp_lip_metrics,
@@ -2263,18 +2514,21 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "error_map_max": float(max((n.empirical_error for n in model.nodes), default=0.0)),
         "evolutionaryNlmMode": bool(evolutionary_nlm_mode),
         "evolutionaryMixedNlmMode": bool(evolutionary_mixed_nlm_mode),
-        "rootShapeMode": "mixed_shapes" if evolutionary_mixed_nlm_mode else ("ellipsoids" if evolutionary_nlm_mode else ""),
-        "rootPrimitiveTypes": root_info.get("primitive_types", []) if evolutionary_mixed_nlm_mode else [],
-        "rootUsesScaleRotation": bool(evolutionary_mixed_nlm_mode),
+        "evolutionarySkeletonNlmMode": bool(evolutionary_skeleton_nlm_mode),
+        "rootShapeMode": root_shape_mode,
+        "rootPrimitiveTypes": root_primitive_types,
+        "rootUsesScaleRotation": root_uses_scale_rotation,
         "baseModel": "neural_evolutionary" if evolutionary_nlm_mode else "",
         "neural_lod_mimic": _safe_json_metadata({
-            "method": ("Neural Evolutionary warm-started hierarchy with a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with per-primitive non-uniform scale and quaternion rotations, plus all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
+            "method": ("Neural Evolutionary warm-started hierarchy with a rabbit-skeleton-anchored LOD-0 root (detailed 69-joint/68-bone skeleton with a 19-vertebra vertebral column, five rib pairs, head/ear/forelimb/hindlimb/tail chains and stored head/shoulder/elbow/wrist/hip/knee/hock pose rotations; 25 shapes placed around bones using all nine basic SDF primitive types with per-primitive non-uniform scale and quaternion rotations), plus all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
+                       if evolutionary_skeleton_nlm_mode else
+                       ("Neural Evolutionary warm-started hierarchy with a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with per-primitive non-uniform scale and quaternion rotations, plus all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
                        if evolutionary_mixed_nlm_mode else
                        ("Neural Evolutionary warm-started hierarchy with all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
                        if evolutionary_nlm_mode else
                        ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
                         if interp_mode else ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
-                                             if lipschitz_mode else "per-octree-LOD neural SDF distillation")))),
+                                             if lipschitz_mode else "per-octree-LOD neural SDF distillation"))))),
             "student_ensemble": neural_info,
             "lod_metrics": lod_metrics,
             "root_fit": root_info,
@@ -2320,6 +2574,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "interpolationMode": bool(interp_mode),
             "interpolationMeanSurfaceRms": float(interp_after_metrics.get("mean_surface_rms", 0.0)) if interp_mode else 0.0,
             "guidance": (
+                "neural-evolutionary hierarchy warm start + rabbit-skeleton-anchored LOD-0 root (detailed 19-vertebra vertebral column, rib pairs, rotated head/arms/legs, ears and tail; 25 shapes placed around bones using all nine basic SDF primitive types with scale and rotation) + all NLM techniques: adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz root projection, smoothstep spatial blending and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
+                if evolutionary_skeleton_nlm_mode else
                 "neural-evolutionary hierarchy warm start + mixed-shape LOD-0 root (all nine basic SDF primitive types with scale and rotation) + all NLM techniques: adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz root projection, smoothstep spatial blending and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
                 if evolutionary_mixed_nlm_mode else
                 "neural-evolutionary hierarchy warm start + all NLM techniques: adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz root projection, smoothstep spatial blending and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
@@ -2339,6 +2595,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "pareto_objectives": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
         "objective_names": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
         "limitations": (
+            "Neural-evolutionary hierarchy warm start, rabbit-skeleton construction (69 joints, 68 bones, 19-vertebra vertebral column, five rib pairs, rotated head/arms/legs) with 25 skeleton-anchored shapes using all nine basic SDF primitive types, skeleton-anchored root fitting (non-uniform scale and quaternion rotations within a bounded bone anchor radius) and all NLM techniques (adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation residual refits, conservative root projection, smoothstep spatial blending and conservative descriptor lip) are training-time; runtime executes compact analytical FLDD type-14 instructions only and blends adjacent LOD fields linearly without neural inference. The skeleton overlay is rendered as a CPU post-process projection over the runtime frames for visualization. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
+            if evolutionary_skeleton_nlm_mode else
             "Neural-evolutionary hierarchy warm start, mixed-shape LOD-0 root fitting (all nine basic SDF primitive types with non-uniform scale and quaternion rotations) and all NLM techniques (adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation residual refits, conservative root projection, smoothstep spatial blending and conservative descriptor lip) are training-time; runtime executes compact analytical FLDD type-14 instructions only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
             if evolutionary_mixed_nlm_mode else
             "Neural-evolutionary hierarchy warm start and all NLM techniques (adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation residual refits, conservative root projection, smoothstep spatial blending and conservative descriptor lip) are training-time; runtime executes compact analytical FLDD type-14 local polynomials only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
@@ -2352,6 +2610,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "Per-LOD neural students are training-time teachers; runtime executes compact analytical FLDD type-14 local polynomials only. Conservative bounds are empirical/local."
         ),
     }
+    if skeleton_summary:
+        metadata_block["skeletonSummary"] = _safe_json_metadata(skeleton_summary)
     if normal_mode:
         metadata_block["normalRefit"] = normal_refit_info
         metadata_block["normalLossWeight"] = float(getattr(cfg, "normal_loss_weight", 0.0))
@@ -2445,6 +2705,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "method": {
             "name": method_label,
             "description": (
+                "Warm-start from the neural-evolutionary analytical hierarchy, construct a detailed articulated rabbit skeleton (19-vertebra vertebral column, five rib pairs, skull/jaw/snout, two 3-joint ears, forelimbs, hindlimbs and tail, with stored head, shoulder/elbow/wrist and hip/knee/hock pose rotations), place 25 shapes around its bones using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with non-uniform scale and quaternion rotations, jointly refine the skeleton-anchored LOD-0 root within bounded bone-anchor offsets, retain and refit the evolved octree with all NLM techniques (normal-aware 1-Lipschitz/eikonal per-LOD students, coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 spatial blending and multi-pass endpoint/interpolation Lipschitz-hinge residual refits), and serialize the skeleton JSON + overlay for render/video visualization."
+                if evolutionary_skeleton_nlm_mode else
                 "Warm-start from the neural-evolutionary analytical hierarchy, fit a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with deterministic optimization of non-uniform scales and quaternion rotations to capture sharp features, retain and refit the evolved octree with all NLM techniques: normal-aware 1-Lipschitz/eikonal per-LOD students, coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 spatial blending, and multi-pass endpoint/interpolation Lipschitz-hinge residual refits on dense surface, near-surface and domain samples."
                 if evolutionary_mixed_nlm_mode else
                 "Warm-start from the neural-evolutionary analytical hierarchy, distill an NLM multi-ellipsoid LOD-0 root while retaining the evolved octree, train normal-aware 1-Lipschitz/eikonal per-LOD students with coupled adjacent-LOD interpolation fine-tuning, project the root to conservative 1-Lipschitz bounds, switch to smoothstep C1 spatial blending, and refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
@@ -2471,10 +2733,13 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         },
         "evolutionary_nlm_mode": bool(evolutionary_nlm_mode),
         "evolutionary_mixed_nlm_mode": bool(evolutionary_mixed_nlm_mode),
-        "root_shape_mode": "mixed_shapes" if evolutionary_mixed_nlm_mode else ("ellipsoids" if evolutionary_nlm_mode else ""),
-        "root_primitive_types": root_info.get("primitive_types", []) if evolutionary_mixed_nlm_mode else [],
-        "root_uses_scale_rotation": bool(evolutionary_mixed_nlm_mode),
+        "evolutionary_skeleton_nlm_mode": bool(evolutionary_skeleton_nlm_mode),
+        "root_shape_mode": root_shape_mode,
+        "root_primitive_types": root_primitive_types,
+        "root_uses_scale_rotation": root_uses_scale_rotation,
         "base_model": "neural_evolutionary" if evolutionary_nlm_mode else "",
+        "skeleton": _safe_json_metadata(skeleton_summary) if skeleton_summary else {},
+        "skeleton_files": dict(skeleton_files),
         "root_fit": root_info,
         "refinement": refine_info,
         "warm_start": cfg.warm_start_model if warm_started else "",
@@ -2522,7 +2787,9 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "exact_serialized_bytes": int(exact_sizes["core_bytes"]),
         "files": {"model_nevs": os.path.join(cfg.output_dir, "model.nevs"),
                   "model_json": os.path.join(cfg.output_dir, "model.json"),
-                  "lods": exported_lods, "dataset": train_path, "validation": val_path},
+                  "lods": exported_lods, "dataset": train_path, "validation": val_path,
+                  **({"skeleton_json": skeleton_files.get("skeleton_json", ""),
+                      "skeleton_overlay": skeleton_files.get("skeleton_overlay", "")} if skeleton_files else {})},
     })
     with open(os.path.join(cfg.output_dir, "training_summary.json"), "w", encoding="utf-8") as f:
         json.dump(_safe_json_metadata(summary), f, indent=2)

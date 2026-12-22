@@ -1,0 +1,149 @@
+# SDFC skeleton overlay v1
+J S1 spine - 0.160000 -0.280000 0.070000 0.011500
+J S2 spine S1 0.144056 -0.253733 0.068765 0.011500
+J S3 spine S2 0.123527 -0.228054 0.068286 0.011500
+J L1 spine S3 0.099298 -0.202726 0.068443 0.011500
+J L2 spine L1 0.072163 -0.177602 0.069156 0.011500
+J L3 spine L2 0.042839 -0.152602 0.070375 0.011500
+J L4 spine L3 0.011968 -0.127702 0.072071 0.011500
+J L5 spine L4 -0.019873 -0.102913 0.074225 0.011500
+J T1 spine L5 -0.052169 -0.078271 0.076821 0.011500
+J T2 spine T1 -0.084453 -0.053828 0.079844 0.011500
+J T3 spine T2 -0.116307 -0.029646 0.083271 0.011500
+J T4 spine T3 -0.147348 -0.005791 0.087072 0.011500
+J T5 spine T4 -0.177229 0.017668 0.091207 0.011500
+J T6 spine T5 -0.205625 0.040658 0.095628 0.011500
+J T7 spine T6 -0.232233 0.063097 0.100277 0.011500
+J C1 spine T7 -0.256759 0.084889 0.105094 0.011500
+J C2 spine C1 -0.278920 0.105915 0.110020 0.011500
+J C3 spine C2 -0.298430 0.126020 0.115001 0.011500
+J C4 spine C3 -0.315000 0.145000 0.120000 0.011500
+J skull head C4 -0.325000 0.180000 0.125000 0.016000
+J jaw head skull -0.370000 0.110000 0.140000 0.009000
+J nose head skull -0.435000 0.110000 0.200000 0.008000
+J earL_base ear skull -0.320000 0.280000 0.020000 0.009000
+J earL_mid ear earL_base -0.335000 0.350000 -0.140000 0.008000
+J earL_tip ear earL_mid -0.340000 0.410000 -0.290000 0.006000
+J earR_base ear skull -0.200000 0.280000 0.050000 0.009000
+J earR_mid ear earR_base -0.130000 0.350000 -0.010000 0.008000
+J earR_tip ear earR_mid -0.030000 0.430000 -0.090000 0.006000
+J tail_base tail S1 0.300000 -0.160000 0.070000 0.011000
+J tail_mid tail tail_base 0.360000 -0.180000 0.080000 0.009000
+J tail_tip tail tail_mid 0.390000 -0.190000 0.090000 0.007000
+J shoulder_L forelimb T5 -0.220000 -0.030000 -0.020000 0.018000
+J elbow_L forelimb shoulder_L -0.190000 -0.190000 -0.020000 0.013000
+J wrist_L forelimb elbow_L -0.170000 -0.350000 0.000000 0.010000
+J paw_L forelimb wrist_L -0.240000 -0.430000 0.040000 0.010000
+J shoulder_R forelimb T5 -0.220000 -0.030000 0.200000 0.018000
+J elbow_R forelimb shoulder_R -0.190000 -0.190000 0.220000 0.013000
+J wrist_R forelimb elbow_R -0.170000 -0.350000 0.220000 0.010000
+J paw_R forelimb wrist_R -0.240000 -0.430000 0.180000 0.010000
+J hip_L hindlimb S2 0.050000 -0.230000 -0.030000 0.022000
+J knee_L hindlimb hip_L 0.160000 -0.270000 -0.020000 0.018000
+J hock_L hindlimb knee_L 0.260000 -0.360000 -0.040000 0.014000
+J foot_L hindlimb hock_L 0.360000 -0.420000 0.000000 0.011000
+J toe_L hindlimb foot_L 0.390000 -0.420000 0.020000 0.008000
+J hip_R hindlimb S2 0.050000 -0.230000 0.200000 0.022000
+J knee_R hindlimb hip_R 0.160000 -0.270000 0.240000 0.018000
+J hock_R hindlimb knee_R 0.260000 -0.360000 0.240000 0.014000
+J foot_R hindlimb hock_R 0.360000 -0.420000 0.160000 0.011000
+J toe_R hindlimb foot_R 0.390000 -0.420000 0.160000 0.008000
+J rib_T3_L_mid rib T3 -0.096307 -0.119646 -0.016729 0.006000
+J rib_T3_L_end rib rib_T3_L_mid -0.156307 -0.219646 0.023271 0.005000
+J rib_T3_R_mid rib T3 -0.096307 -0.119646 0.183271 0.006000
+J rib_T3_R_end rib rib_T3_R_mid -0.156307 -0.219646 0.143271 0.005000
+J rib_T4_L_mid rib T4 -0.127348 -0.095791 -0.012928 0.006000
+J rib_T4_L_end rib rib_T4_L_mid -0.187348 -0.195791 0.027072 0.005000
+J rib_T4_R_mid rib T4 -0.127348 -0.095791 0.187072 0.006000
+J rib_T4_R_end rib rib_T4_R_mid -0.187348 -0.195791 0.147072 0.005000
+J rib_T5_L_mid rib T5 -0.157229 -0.072332 -0.008793 0.006000
+J rib_T5_L_end rib rib_T5_L_mid -0.217229 -0.172332 0.031207 0.005000
+J rib_T5_R_mid rib T5 -0.157229 -0.072332 0.191207 0.006000
+J rib_T5_R_end rib rib_T5_R_mid -0.217229 -0.172332 0.151207 0.005000
+J rib_T6_L_mid rib T6 -0.185625 -0.049342 -0.004372 0.006000
+J rib_T6_L_end rib rib_T6_L_mid -0.245625 -0.149342 0.035628 0.005000
+J rib_T6_R_mid rib T6 -0.185625 -0.049342 0.195628 0.006000
+J rib_T6_R_end rib rib_T6_R_mid -0.245625 -0.149342 0.155628 0.005000
+J rib_T7_L_mid rib T7 -0.212233 -0.026903 0.000277 0.006000
+J rib_T7_L_end rib rib_T7_L_mid -0.272233 -0.126903 0.040277 0.005000
+J rib_T7_R_mid rib T7 -0.212233 -0.026903 0.200277 0.006000
+J rib_T7_R_end rib rib_T7_R_mid -0.272233 -0.126903 0.160277 0.005000
+B S1_S2 S1 S2 spine
+B S2_S3 S2 S3 spine
+B S3_L1 S3 L1 spine
+B L1_L2 L1 L2 spine
+B L2_L3 L2 L3 spine
+B L3_L4 L3 L4 spine
+B L4_L5 L4 L5 spine
+B L5_T1 L5 T1 spine
+B T1_T2 T1 T2 spine
+B T2_T3 T2 T3 spine
+B T3_T4 T3 T4 spine
+B T4_T5 T4 T5 spine
+B T5_T6 T5 T6 spine
+B T6_T7 T6 T7 spine
+B T7_C1 T7 C1 spine
+B C1_C2 C1 C2 spine
+B C2_C3 C2 C3 spine
+B C3_C4 C3 C4 spine
+B C4_skull C4 skull head
+B skull_jaw skull jaw head
+B skull_nose skull nose head
+B skull_earL_base skull earL_base ear
+B earL_base_earL_mid earL_base earL_mid ear
+B earL_mid_earL_tip earL_mid earL_tip ear
+B skull_earR_base skull earR_base ear
+B earR_base_earR_mid earR_base earR_mid ear
+B earR_mid_earR_tip earR_mid earR_tip ear
+B S1_tail_base S1 tail_base tail
+B tail_base_tail_mid tail_base tail_mid tail
+B tail_mid_tail_tip tail_mid tail_tip tail
+B T5_shoulder_L T5 shoulder_L forelimb
+B shoulder_L_elbow_L shoulder_L elbow_L forelimb
+B elbow_L_wrist_L elbow_L wrist_L forelimb
+B wrist_L_paw_L wrist_L paw_L forelimb
+B T5_shoulder_R T5 shoulder_R forelimb
+B shoulder_R_elbow_R shoulder_R elbow_R forelimb
+B elbow_R_wrist_R elbow_R wrist_R forelimb
+B wrist_R_paw_R wrist_R paw_R forelimb
+B S2_hip_L S2 hip_L hindlimb
+B hip_L_knee_L hip_L knee_L hindlimb
+B knee_L_hock_L knee_L hock_L hindlimb
+B hock_L_foot_L hock_L foot_L hindlimb
+B foot_L_toe_L foot_L toe_L hindlimb
+B S2_hip_R S2 hip_R hindlimb
+B hip_R_knee_R hip_R knee_R hindlimb
+B knee_R_hock_R knee_R hock_R hindlimb
+B hock_R_foot_R hock_R foot_R hindlimb
+B foot_R_toe_R foot_R toe_R hindlimb
+B T3_rib_T3_L_mid T3 rib_T3_L_mid rib
+B rib_T3_L_mid_rib_T3_L_end rib_T3_L_mid rib_T3_L_end rib
+B T3_rib_T3_R_mid T3 rib_T3_R_mid rib
+B rib_T3_R_mid_rib_T3_R_end rib_T3_R_mid rib_T3_R_end rib
+B T4_rib_T4_L_mid T4 rib_T4_L_mid rib
+B rib_T4_L_mid_rib_T4_L_end rib_T4_L_mid rib_T4_L_end rib
+B T4_rib_T4_R_mid T4 rib_T4_R_mid rib
+B rib_T4_R_mid_rib_T4_R_end rib_T4_R_mid rib_T4_R_end rib
+B T5_rib_T5_L_mid T5 rib_T5_L_mid rib
+B rib_T5_L_mid_rib_T5_L_end rib_T5_L_mid rib_T5_L_end rib
+B T5_rib_T5_R_mid T5 rib_T5_R_mid rib
+B rib_T5_R_mid_rib_T5_R_end rib_T5_R_mid rib_T5_R_end rib
+B T6_rib_T6_L_mid T6 rib_T6_L_mid rib
+B rib_T6_L_mid_rib_T6_L_end rib_T6_L_mid rib_T6_L_end rib
+B T6_rib_T6_R_mid T6 rib_T6_R_mid rib
+B rib_T6_R_mid_rib_T6_R_end rib_T6_R_mid rib_T6_R_end rib
+B T7_rib_T7_L_mid T7 rib_T7_L_mid rib
+B rib_T7_L_mid_rib_T7_L_end rib_T7_L_mid rib_T7_L_end rib
+B T7_rib_T7_R_mid T7 rib_T7_R_mid rib
+B rib_T7_R_mid_rib_T7_R_end rib_T7_R_mid rib_T7_R_end rib
+R head_yaw skull 0.000000 1.000000 0.000000 7.0000 0.500000 0.0000
+R head_pitch skull 1.000000 0.000000 0.000000 3.0000 0.500000 90.0000
+R arm_L_swing shoulder_L 0.000000 0.000000 1.000000 7.0000 0.750000 0.0000
+R arm_R_swing shoulder_R 0.000000 0.000000 1.000000 7.0000 0.750000 180.0000
+R elbow_L_flex elbow_L 0.000000 0.000000 1.000000 5.0000 0.750000 90.0000
+R elbow_R_flex elbow_R 0.000000 0.000000 1.000000 5.0000 0.750000 270.0000
+R leg_L_swing hip_L 0.000000 0.000000 1.000000 5.0000 0.500000 180.0000
+R leg_R_swing hip_R 0.000000 0.000000 1.000000 5.0000 0.500000 0.0000
+R knee_L_flex knee_L 0.000000 0.000000 1.000000 4.0000 0.500000 270.0000
+R knee_R_flex knee_R 0.000000 0.000000 1.000000 4.0000 0.500000 90.0000
+R tail_wag tail_base 0.000000 1.000000 0.000000 5.0000 1.000000 0.0000

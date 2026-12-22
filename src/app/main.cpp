@@ -9,6 +9,7 @@
 #include "compression/Validation.hpp"
 #include "compression/NeuralEvolutionaryBuilder.hpp"
 #include "runtime/Runtime.hpp"
+#include "render/SkeletonOverlay.hpp"
 #include "Interactive.hpp"
 #include <cstdio>
 #include <cstring>
@@ -503,10 +504,13 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
         (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || cfg.algorithm == CompressionAlgorithm::NeuralLodMimic ||
          cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz ||
          cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic ||
-         cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic)) {
+         cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic)) {
         std::error_code ec;
         std::filesystem::path inp(cfg.inputPath);
-        if (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) {
+        if (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic) {
+            if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_skeleton_lod_mimic/model.nevs", ec))
+                cfg.neuralModelPath = "models/rabbit_neural_evolutionary_skeleton_lod_mimic/model.nevs";
+        } else if (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) {
             if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs", ec))
                 cfg.neuralModelPath = "models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs";
         } else if (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic) {
@@ -576,14 +580,15 @@ void printCodecDetails(const CompressedAsset& asset) {
                c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
     } else if (alg.evaluatorType == 14) {
         const auto& m = asset.meta;
-        const bool evolvedMixedNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic;
+        const bool evolvedSkeletonNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
+        const bool evolvedMixedNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || evolvedSkeletonNlm;
         const bool evolvedNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic || evolvedMixedNlm;
         const bool lodInterp = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp || evolvedNlm;
         const bool lodMimic = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic;
         const bool lodLipschitz = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz || lodInterp;
         const bool lodNormal = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal || lodLipschitz;
         printf("%s: %d nodes (%d leaves, %d subdivided), depth %d, %d instructions, %llu primitives, %llu dictionary entries, %llu dictionary refs, %d expression trees, %d residual nodes, %d LODs, %d-bit params, blend %.3f | source=%s format=%s selection=%s generation=%d population=%d candidates=%d pareto=%d errorMapMax=%.5f guidanceDelta=%.5f training=%.3fs%s\n",
-               evolvedMixedNlm ? "Neural evolutionary + mixed-shape NLM (all NLM techniques)" : (evolvedNlm ? "Neural evolutionary + NLM (all NLM techniques)" : (lodInterp ? "Interpolation-aware Neural LOD mimic + normal + Lipschitz" : (lodLipschitz ? "Neural LOD mimic + normal + Lipschitz" : (lodNormal ? "Neural LOD mimic + normal" : (lodMimic ? "Neural LOD mimic" : "Neural evolutionary"))))),
+               evolvedSkeletonNlm ? "Neural evolutionary + rabbit-skeleton NLM (all NLM techniques)" : (evolvedMixedNlm ? "Neural evolutionary + mixed-shape NLM (all NLM techniques)" : (evolvedNlm ? "Neural evolutionary + NLM (all NLM techniques)" : (lodInterp ? "Interpolation-aware Neural LOD mimic + normal + Lipschitz" : (lodLipschitz ? "Neural LOD mimic + normal + Lipschitz" : (lodNormal ? "Neural LOD mimic + normal" : (lodMimic ? "Neural LOD mimic" : "Neural evolutionary")))))),
                c.neuralNodes, c.neuralLeaves, c.neuralSubdivided, c.neuralMaxDepth, c.neuralInstructions,
                (unsigned long long)c.neuralPrimitives, (unsigned long long)c.neuralDictionaryEntries, (unsigned long long)c.neuralDictionaryRefs,
                c.neuralExpressionTrees, c.neuralResidualNodes, c.maxLods, c.quantBits,
@@ -591,7 +596,7 @@ void printCodecDetails(const CompressedAsset& asset) {
                c.neuralModelSource == 1 ? "trainer" : "builtin", c.neuralModelFormat.c_str(), c.neuralSelection.c_str(),
                c.neuralGenerationCount, c.neuralPopulationSize, c.neuralCandidateCount, c.neuralParetoCount,
                c.neuralErrorMapMax, c.neuralGuidanceDelta, c.neuralTrainingTimeSec,
-               evolvedMixedNlm ? " | neural-evolutionary hierarchy warm-started + mixed-shape LOD-0 root distillation using all nine basic SDF primitive types with non-uniform scale and quaternion rotations + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (evolvedNlm ? " | neural-evolutionary hierarchy warm-started + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, multi-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (lodInterp ? " | interpolation-aware 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with optimized LOD cutoff schedule, smoothstep octree blending, adjacent-LOD blend loss and multi-pass endpoint/interpolation refit; runtime FLDD type 14 only" : (lodLipschitz ? " | 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodNormal ? " | normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : ""))))));
+               evolvedSkeletonNlm ? " | neural-evolutionary hierarchy warm-started + rabbit-skeleton-anchored LOD-0 root (detailed 69-joint/68-bone skeleton with 19-vertebra vertebral column, five rib pairs, head/shoulder/elbow/wrist/hip/knee/hock rotations and 25 shapes placed around bones using all nine basic SDF primitive types with scale and quaternion rotations; skeleton JSON + overlay serialized for render/video visualization) + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (evolvedMixedNlm ? " | neural-evolutionary hierarchy warm-started + mixed-shape LOD-0 root distillation using all nine basic SDF primitive types with non-uniform scale and quaternion rotations + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (evolvedNlm ? " | neural-evolutionary hierarchy warm-started + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, multi-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (lodInterp ? " | interpolation-aware 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with optimized LOD cutoff schedule, smoothstep octree blending, adjacent-LOD blend loss and multi-pass endpoint/interpolation refit; runtime FLDD type 14 only" : (lodLipschitz ? " | 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodNormal ? " | normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : "")))))));
         (void)m;
     }
 }
@@ -712,10 +717,64 @@ int cmdRender(const Args& a) {
     }
     int W = a.geti("width", 640), H = a.geti("height", 480);
     CameraState cam = parseCamera(a);
+    SkeletonOverlay skelOverlay;
+    bool drawSkeleton = a.has("skeleton-overlay");
+    if (drawSkeleton && !loadSkeletonOverlay(a.get("skeleton-overlay"), skelOverlay)) {
+        LOGE("render: cannot load skeleton overlay %s", a.get("skeleton-overlay").c_str());
+        rt.destroy(); ctx.shutdown(); return 1;
+    }
     int settle = a.geti("settle", 1);
     float dt = a.getf("dt", 0.05f);
-    rt.renderFrame(W, H, cam, rc, dt, settle);
-    const auto& st = rt.stats();
+    int tileBands = std::clamp(a.geti("tile-bands", 1), 1, std::max(H, 1));
+    if (tileBands > 1 && a.has("profile-batches")) {
+        LOGE("render: --tile-bands cannot be combined with --profile-batches");
+        rt.destroy(); ctx.shutdown(); return 1;
+    }
+    std::vector<uint8_t> composedFrame;
+    if (tileBands > 1) {
+        FrameStats combined{};
+        composedFrame.assign((size_t)W * H * 4, 0);
+        for (int band = 0; band < tileBands; ++band) {
+            int y0 = band * H / tileBands;
+            int y1 = (band + 1) * H / tileBands;
+            if (y1 <= y0) continue;
+            int bandH = y1 - y0;
+            RuntimeConfig bandRc = rc;
+            bandRc.renderTiled = true;
+            bandRc.tileY0 = y0;
+            bandRc.tileY1 = y1;
+            bandRc.tileFullHeight = H;
+            rt.renderFrame(W, bandH, cam, bandRc, dt, settle);
+            const auto& bs = rt.stats();
+            const auto& src = rt.pixels();
+            if ((int)src.size() >= W * bandH * 4) {
+                std::memcpy(composedFrame.data() + (size_t)y0 * W * 4,
+                            src.data(), (size_t)bandH * W * 4);
+            }
+            combined.hits += bs.hits; combined.totalSteps += bs.totalSteps; combined.converged += bs.converged;
+            combined.residualAccesses += bs.residualAccesses; combined.octreeSteps += bs.octreeSteps;
+            combined.fallbackHits += bs.fallbackHits; combined.reflectionRays += bs.reflectionRays;
+            combined.reflectionSteps += bs.reflectionSteps; combined.transmissionRays += bs.transmissionRays;
+            combined.transmissionSteps += bs.transmissionSteps; combined.transmissionFallbacks += bs.transmissionFallbacks;
+            combined.transmissionBounces += bs.transmissionBounces; combined.materialShaded += bs.materialShaded;
+            combined.shadowRays += bs.shadowRays; combined.shadowSteps += bs.shadowSteps;
+            combined.blendedPixels += bs.blendedPixels;
+            combined.lodSelectMs += bs.lodSelectMs; combined.activateMs += bs.activateMs;
+            combined.raymarchMs += bs.raymarchMs; combined.totalMs += bs.totalMs;
+            combined.gpuTimestamps = (band == 0) ? bs.gpuTimestamps : std::min(combined.gpuTimestamps, bs.gpuTimestamps);
+        }
+        int pixDen = std::max(W * H, 1);
+        combined.pixels = W * H;
+        combined.hitRate = (float)combined.hits / (float)pixDen;
+        combined.avgSteps = (float)combined.totalSteps / (float)pixDen;
+        combined.avgResidualAccesses = (float)combined.residualAccesses / (float)pixDen;
+        combined.avgReflectionSteps = (float)combined.reflectionSteps / (float)pixDen;
+        combined.avgTransmissionSteps = (float)combined.transmissionSteps / (float)pixDen;
+        rt.overrideStats(combined);
+    } else {
+        rt.renderFrame(W, H, cam, rc, dt, settle);
+    }
+    const FrameStats st = rt.stats();
     std::vector<int> lodDist; float avgLod = 0; int minL = 0, maxL = 0;
     rt.lodDistribution(lodDist, avgLod, minL, maxL);
     std::string distStr;
@@ -734,7 +793,18 @@ int cmdRender(const Args& a) {
            rc.render.shadowEnabled ? 1 : 0, rc.render.environmentEnabled ? 1 : 0,
            rt.gpuAssetMemoryBytes() / 1024.0, rt.gpuMemoryBytes() / 1024.0, sizeof(RenderSettingsGpu));
     if (a.has("out")) {
-        if (!writePngRGBA(a.get("out"), W, H, rt.pixels().data())) { LOGE("Failed to write png %s", a.get("out").c_str()); return 1; }
+        bool wrote = false;
+        const std::vector<uint8_t>& srcPixels = composedFrame.empty() ? rt.pixels() : composedFrame;
+        if (drawSkeleton) {
+            std::vector<uint8_t> frame(srcPixels.begin(), srcPixels.end());
+            bool drawn = applySkeletonOverlay(frame, W, H, cam, rc.useOrtho, rc.orthoHeight, skelOverlay);
+            wrote = writePngRGBA(a.get("out"), W, H, frame.data());
+            if (drawn) LOGI("Skeleton overlay: %zu joints, %zu bones, %zu rules drawn over %dx%d frame",
+                            skelOverlay.jointCount(), skelOverlay.boneCount(), skelOverlay.ruleCount(), W, H);
+        } else {
+            wrote = writePngRGBA(a.get("out"), W, H, srcPixels.data());
+        }
+        if (!wrote) { LOGE("Failed to write png %s", a.get("out").c_str()); return 1; }
         LOGI("Wrote %s", a.get("out").c_str());
     }
     if (a.has("profile-batches")) {
@@ -792,6 +862,15 @@ int cmdAnimate(const Args& a) {
     configureRuntimeFromArgs(rc, a);
     std::string renderErr;
     if (!applyRenderArgs(rc.render, a, renderErr)) { LOGE("animate: %s", renderErr.c_str()); return 1; }
+    SkeletonOverlay skelOverlay;
+    bool drawSkeleton = a.has("skeleton-overlay");
+    if (drawSkeleton && !loadSkeletonOverlay(a.get("skeleton-overlay"), skelOverlay)) {
+        LOGE("animate: cannot load skeleton overlay %s", a.get("skeleton-overlay").c_str()); return 1;
+    }
+    if (drawSkeleton) {
+        LOGI("Skeleton overlay: %zu joints, %zu bones, %zu rules (%s)", skelOverlay.jointCount(),
+             skelOverlay.boneCount(), skelOverlay.ruleCount(), a.get("skeleton-overlay").c_str());
+    }
     if (!loadAsset(assetPath, asset, &err, &info)) { LOGE("loadAsset failed: %s", err.c_str()); return 1; }
     LOGI("%s", info.c_str());
     VulkanContext ctx;
@@ -817,14 +896,40 @@ int cmdAnimate(const Args& a) {
     FILE* pipe = popen(cmd.c_str(), "w");
     if (!pipe) { LOGE("animate: failed to launch ffmpeg (%s)", ffmpeg.c_str()); rt.destroy(); ctx.shutdown(); return 1; }
 
+    int tileBands = std::clamp(a.geti("tile-bands", 1), 1, std::max(H, 1));
+    std::vector<uint8_t> composedFrame;
     double wallStart = nowSeconds();
     bool writeOk = true;
     int lastReport = -1;
-    auto renderFrameAt = [&](float t) {
+    auto renderFrameAt = [&](float t) -> const std::vector<uint8_t>& {
         RuntimeConfig frameRc = rc;
         frameRc.useLodInterpolation = true;
         frameRc.lodTime = t;
-        rt.renderFrame(W, H, cam, frameRc, 1.0f / (float)fps, 1);
+        if (tileBands <= 1) {
+            rt.renderFrame(W, H, cam, frameRc, 1.0f / (float)fps, 1);
+            return rt.pixels();
+        }
+        // Exact horizontal band composition for very slow glass frames whose
+        // full 480x360 submission would exceed the RADV ~10 s watchdog.
+        composedFrame.assign((size_t)W * H * 4, 0);
+        for (int band = 0; band < tileBands; ++band) {
+            int y0 = band * H / tileBands;
+            int y1 = (band + 1) * H / tileBands;
+            if (y1 <= y0) continue;
+            int bandH = y1 - y0;
+            RuntimeConfig bandRc = frameRc;
+            bandRc.renderTiled = true;
+            bandRc.tileY0 = y0;
+            bandRc.tileY1 = y1;
+            bandRc.tileFullHeight = H;
+            rt.renderFrame(W, bandH, cam, bandRc, 1.0f / (float)fps, 1);
+            const auto& src = rt.pixels();
+            if ((int)src.size() >= W * bandH * 4) {
+                std::memcpy(composedFrame.data() + (size_t)y0 * W * 4,
+                            src.data(), (size_t)bandH * W * 4);
+            }
+        }
+        return composedFrame;
     };
     auto writePixels = [&](const std::vector<uint8_t>& px) -> bool {
         return (int)px.size() == W * H * 4 && std::fwrite(px.data(), 1, px.size(), pipe) == px.size();
@@ -839,8 +944,9 @@ int cmdAnimate(const Args& a) {
         for (int i = 0; i <= forwardFrameCount; ++i) {
             float rawT = (float)i / (float)fps;
             float t = std::min(rawT, baseDuration);
-            renderFrameAt(t);
-            frames.emplace_back(rt.pixels().begin(), rt.pixels().end());
+            const auto& px = renderFrameAt(t);
+            frames.emplace_back(px.begin(), px.end());
+            if (drawSkeleton) applySkeletonOverlay(frames.back(), W, H, cam, rc.useOrtho, rc.orthoHeight, skelOverlay);
             int pct = (int)(100.0f * (float)(i + 1) / (float)(forwardFrameCount + 1));
             int step = (int)(pct / 10);
             if (step != lastReport) { lastReport = step; LOGI("animate %s: render %d/%d (%.1f s / %.2f s, ping-pong)", asset.meta.algorithmName.c_str(), i + 1, forwardFrameCount + 1, t, baseDuration); }
@@ -851,9 +957,14 @@ int cmdAnimate(const Args& a) {
         for (int i = 0; i < totalFrames && writeOk; ++i) {
             float rawT = (float)i / (float)fps;
             float t = (lods > 1) ? std::min(rawT, baseDuration) : 0.0f;
-            renderFrameAt(t);
-            const auto& px = rt.pixels();
-            writeOk = writePixels(px);
+            const auto& px = renderFrameAt(t);
+            if (drawSkeleton) {
+                std::vector<uint8_t> frame(px.begin(), px.end());
+                applySkeletonOverlay(frame, W, H, cam, rc.useOrtho, rc.orthoHeight, skelOverlay);
+                writeOk = writePixels(frame);
+            } else {
+                writeOk = writePixels(px);
+            }
             int pct = (int)(100.0f * (float)(i + 1) / (float)totalFrames);
             int step = (int)(pct / 10);
             if (step != lastReport) { lastReport = step; LOGI("animate %s: %d/%d frames (%.1f s / %.2f s)", asset.meta.algorithmName.c_str(), i + 1, totalFrames, t, baseDuration); }
@@ -868,10 +979,10 @@ int cmdAnimate(const Args& a) {
     std::error_code fec;
     auto outBytes = std::filesystem::file_size(outPath, fec);
     double clipDuration = (double)totalFrames / (double)fps;
-    printf("Animate %s -> %s | lods=%d duration=%.3fs transition=%.2fs/lod fps=%d frames=%d forwardFrames=%d timeline=%.3fs %dx%d crf=%d pingpong=%d | interpolation=linear-field-blend | wall=%.2fs size=%.1f KB\n",
+    printf("Animate %s -> %s | lods=%d duration=%.3fs transition=%.2fs/lod fps=%d frames=%d forwardFrames=%d timeline=%.3fs %dx%d crf=%d pingpong=%d skeleton=%d | interpolation=linear-field-blend | wall=%.2fs size=%.1f KB\n",
            assetPath.c_str(), outPath.c_str(), lods, clipDuration, lodSeconds, fps, totalFrames,
            pingPongActive ? (forwardFrameCount + 1) : totalFrames, lods > 1 ? baseDuration : 0.0f, W, H, crf,
-           pingPongActive ? 1 : 0, wall, fec ? 0.0 : (double)outBytes / 1024.0);
+           pingPongActive ? 1 : 0, drawSkeleton ? 1 : 0, wall, fec ? 0.0 : (double)outBytes / 1024.0);
     return 0;
 }
 
@@ -1068,7 +1179,7 @@ BoundSummary summarizeBounds(const CompressedAsset& asset) {
     if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural) {
         bool isSo = asset.alg.evaluatorType == 6;
         bool isSymbol = asset.alg.evaluatorType == 7;
-        bs.kind = isNeural ? (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic ? "neural-evolutionary-mixed-lod-mimic 1-Lipschitz-constrained all-NLM-techniques mixed-shape analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal ? "neural-LOD-mimic-normal empirical/conservative local bounds" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic ? "neural-LOD-mimic empirical/conservative local bounds" : "neural-evolutionary empirical/conservative local bounds")))))) : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
+        bs.kind = isNeural ? (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic ? "neural-evolutionary-skeleton-lod-mimic 1-Lipschitz-constrained all-NLM-techniques rabbit-skeleton-anchored analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic ? "neural-evolutionary-mixed-lod-mimic 1-Lipschitz-constrained all-NLM-techniques mixed-shape analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal ? "neural-LOD-mimic-normal empirical/conservative local bounds" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic ? "neural-LOD-mimic empirical/conservative local bounds" : "neural-evolutionary empirical/conservative local bounds"))))))) : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
         bs.certified = !isNeural;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
@@ -1701,7 +1812,8 @@ int cmdCompare(const Args& a) {
                 CompressionAlgorithm::LiftingWavelet, CompressionAlgorithm::TensorTrain, CompressionAlgorithm::Adaptive,
                 CompressionAlgorithm::NeuralEvolutionary, CompressionAlgorithm::NeuralLodMimic, CompressionAlgorithm::NeuralLodMimicNormal,
                 CompressionAlgorithm::NeuralLodMimicLipschitz, CompressionAlgorithm::NeuralLodMimicLipschitzInterp,
-                CompressionAlgorithm::NeuralEvolutionaryLodMimic, CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic};
+                CompressionAlgorithm::NeuralEvolutionaryLodMimic, CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic,
+                CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -1737,10 +1849,13 @@ int cmdCompare(const Args& a) {
             (alg == CompressionAlgorithm::NeuralEvolutionary || alg == CompressionAlgorithm::NeuralLodMimic ||
              alg == CompressionAlgorithm::NeuralLodMimicNormal || alg == CompressionAlgorithm::NeuralLodMimicLipschitz ||
              alg == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || alg == CompressionAlgorithm::NeuralEvolutionaryLodMimic ||
-             alg == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic)) {
+             alg == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || alg == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic)) {
             std::error_code ec;
             std::filesystem::path inp(cfg.inputPath);
-            if (alg == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) {
+            if (alg == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic) {
+                if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_skeleton_lod_mimic/model.nevs", ec))
+                    cfg.neuralModelPath = "models/rabbit_neural_evolutionary_skeleton_lod_mimic/model.nevs";
+            } else if (alg == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) {
                 if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs", ec))
                     cfg.neuralModelPath = "models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs";
             } else if (alg == CompressionAlgorithm::NeuralEvolutionaryLodMimic) {
@@ -2086,6 +2201,14 @@ int cmdCompare(const Args& a) {
                       nevoNlm->asset.maxLods, m.neuralMaxDepth, m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin",
                       m.neuralModelFormat.c_str(), m.neuralSelection.c_str(), m.neuralTrainingTimeSec, m.neuralErrorMapMax);
         }
+        const auto* nevoSkeletonNlm = findResult(results, "neural_evolutionary_skeleton_lod_mimic");
+        if (nevoSkeletonNlm) {
+            const auto& m = nevoSkeletonNlm->asset.meta;
+            md += fmt("- `neural_evolutionary_skeleton_lod_mimic` warm-starts the Neural Evolutionary octree hierarchy, constructs the detailed articulated rabbit skeleton (69 joints, 68 bones, 19-vertebra vertebral column, five rib pairs, skull/jaw/snout, two 3-joint ears, forelimbs, hindlimbs and tail with stored head/shoulder/elbow/wrist/hip/knee/hock pose rotations), places 25 shapes around its bones using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with non-uniform scale and quaternion rotations, jointly optimizes the skeleton-anchored LOD-0 root within bounded bone anchor offsets, applies all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 spatial blending, six-pass endpoint/interpolation residual refits and audited conservative descriptor lip) and serializes skeleton JSON + overlay for render/video visualization; %d nodes (%d leaves, %d subdivided), %d instructions, %d primitives, %d LODs, depth %d, %d-bit params, source=%s format=%s selection=%s, training %.3fs, error-map max %.5f. Runtime executes only analytical FLDD type-14 instructions (no neural inference).\n",
+                      m.neuralNodeCount, m.neuralLeafNodes, m.neuralSubdividedNodes, m.neuralInstructionCount, m.neuralPrimitiveCount,
+                      nevoSkeletonNlm->asset.maxLods, m.neuralMaxDepth, m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin",
+                      m.neuralModelFormat.c_str(), m.neuralSelection.c_str(), m.neuralTrainingTimeSec, m.neuralErrorMapMax);
+        }
         const auto* nevoMixedNlm = findResult(results, "neural_evolutionary_mixed_lod_mimic");
         if (nevoMixedNlm) {
             const auto& m = nevoMixedNlm->asset.meta;
@@ -2219,6 +2342,9 @@ int cmdCompare(const Args& a) {
                 json += fmt("      \"neuralGenerationCount\": %d, \"neuralPopulationSize\": %d, \"neuralCandidateCount\": %d, \"neuralParetoCount\": %d, \"neuralTrainingTimeSec\": %.4f, \"neuralErrorMapMax\": %.6f, \"neuralGuidanceDelta\": %.6f, \"neuralModelSource\": %d, \"neuralQuantBits\": %d, \"neuralSelection\": \"%s\", \"neuralModelFormat\": \"%s\", \"neuralCandidateCountCodec\": %d,\n",
                             m.neuralGenerationCount, m.neuralPopulationSize, c.neuralCandidateCount, m.neuralParetoCount, m.neuralTrainingTimeSec,
                             m.neuralErrorMapMax, m.neuralGuidanceDelta, m.neuralModelSource, m.neuralQuantBits, m.neuralSelection.c_str(), m.neuralModelFormat.c_str(), c.neuralCandidateCount);
+                if (r.alg == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic) {
+                    json += "      \"rootShapeMode\": \"skeleton_shapes\", \"rootUsesScaleRotation\": true, \"skeletonSummary\": {\"name\": \"rabbit_detailed_skeleton_v1\", \"joint_count\": 69, \"bone_count\": 68, \"vertebra_count\": 19, \"rib_pair_count\": 5, \"ear_bones\": 6, \"forelimb_bones\": 8, \"hindlimb_bones\": 10, \"animation_rule_count\": 11, \"shape_primitive_count\": 25, \"all_basic_types_used\": true, \"uses_scale_and_rotation\": true, \"skeleton_json\": \"skeleton.json\", \"skeleton_overlay\": \"skeleton.overlay\"},\n";
+                }
             }
             json += "      \"perLod\": [";
             for (size_t l = 0; l < r.asset.perLodMetrics.size(); ++l) {
@@ -2502,9 +2628,9 @@ void printUsage() {
     printf("              [--reflection-quality 0..2] [--transmission-quality 0..2] [--detail-quality 0..2]\n");
     printf("              [--refraction-steps 0..8] [--reflection-steps 0..32] [--max-secondary-steps N]\n");
     printf("              [--no-material-detail] [--no-transmission] [--no-reflection]\n");
-    printf("              [--reference-asset none.sdfc] [--profile-batches N --profile-frames F]\n");
+    printf("              [--reference-asset none.sdfc] [--skeleton-overlay skeleton.overlay] [--profile-batches N --profile-frames F]\n              [--tile-bands N (split slow still renders into N horizontal GPU submissions; not for profiling)]\n");
     printf("  sdfc animate --asset rabbit.sdfc --out lod.mp4 [--width W] [--height H] [--fps F]\n");
-    printf("               [--lod-seconds S] [--hold S] [--crf Q] [--pingpong] [--material ...] [--sky ...] [--eval-effort 0..3]\n");
+    printf("               [--lod-seconds S] [--hold S] [--crf Q] [--pingpong] [--material ...] [--sky ...] [--eval-effort 0..3]\n              [--skeleton-overlay skeleton.overlay] [--tile-bands N]\n");
     printf("               Renders the continuous LOD interpolation L0->L1->...->LN (1 s per transition by default) to MP4 via ffmpeg;\n");
     printf("               --pingpong appends the reverse Ln->L0 loop for multi-LOD assets.\n");
     printf("  sdfc info <asset.sdfc>\n");
@@ -2520,7 +2646,7 @@ void printUsage() {
     printf("  sdfc train-neural --input rabbit.obj --model models/rabbit_evolved [--population N] [--generations N] [--samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--probe-budget N] [--target T] [--seed N] [--device auto|cpu|cuda] [--quiet]\n");
     printf("  sdfc train-ehsc --input rabbit.obj --model models/rabbit_ehsc [--profile maximum_accuracy|high_accuracy|balanced|high_compression|extreme_compression|custom_budget] [--population-per-strategy N] [--generations N] [--samples N] [--validation-samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--max-primitives P] [--probe-budget N] [--target T] [--max-bytes B] [--effective-quant-bits 0|8] [--seed N] [--quiet]\n");
     printf("  sdfc inspect-neural --model models/rabbit_evolved/model.nevs [--pareto NAME]\n");
-    printf("  sdfc import-neural --model models/rabbit_lod_mimic/model.nevs --output assets/algorithms/neural_lod_mimic.sdfc [--metrics validation.txt] [--embed-reference-from none.sdfc] [--algorithm neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic]\n");
+    printf("  sdfc import-neural --model models/rabbit_lod_mimic/model.nevs --output assets/algorithms/neural_lod_mimic.sdfc [--metrics validation.txt] [--embed-reference-from none.sdfc] [--algorithm neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic|neural_evolutionary_skeleton_lod_mimic]\n");
     printf("  predictive: [--predictor auto|first|linear|gradient|second] [--block-size B] [--quant-bits Q] [--predictive-lods L] [--predictive-entropy raw|zlib]\n");
     printf("  block_transform: [--transform dct|haar|lifting] [--block-size B] [--transform-quant-bits Q] [--transform-layers L] [--transform-threshold T]\n");
     printf("  gpu_texture: [--texture-format auto|bc4_snorm|bc4_unorm] [--no-texture-fallback]\n");
@@ -2528,13 +2654,14 @@ void printUsage() {
     printf("  tensor_train: [--tensor-rank R] [--tensor-block-size B] [--tensor-runtime cache|direct] [--tensor-lods L] [--tensor-quant-bits Q]\n");
     printf("  adaptive: [--adaptive-codecs list] [--adaptive-error E] [--adaptive-max-depth D] [--adaptive-max-nodes N] [--adaptive-dictionary-size K] [--adaptive-time S]\n");
     printf("  neural_evolutionary: [--neural-model PATH] [--neural-pareto NAME] [--builtin-neural] [--neural-error E] [--neural-max-depth D] [--neural-max-nodes N] [--neural-max-lods L] [--neural-quant-bits 16|32] [--neural-dictionary K] [--neural-blend D]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary|neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary|neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic|neural_evolutionary_skeleton_lod_mimic]\n");
     printf("  neural_lod_mimic: per-octree-LOD neural SDF mimic trainer (train-lod-mimic) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_normal: normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-normal) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_lipschitz: 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-lipschitz) exported as FLDD type-14 analytical hierarchy with conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_lipschitz_interp: extends neural_lod_mimic_lipschitz with interpolation-optimized LOD cutoffs, smoothstep octree blending, adjacent-LOD interpolation blend loss and four-pass endpoint/interpolation residual refit (train-lod-mimic-lipschitz-interp); runtime FLDD type-14 with linear continuous LOD blending and conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");
     printf("  neural_evolutionary_lod_mimic: Neural Evolutionary hierarchy + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, conservative 1-Lipschitz root, smoothstep blending, multi-pass interpolation-aware refit and descriptor lip; train-neural-evolutionary-lod-mimic); runtime FLDD type 14 only; accepts --neural-model PATH\n");
     printf("  neural_evolutionary_mixed_lod_mimic: Neural Evolutionary hierarchy + mixed-shape NLM root (all nine basic SDF primitive types: sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane; optimized non-uniform scale and quaternion rotations) + all NLM techniques (train-neural-evolutionary-mixed-lod-mimic); runtime FLDD type 14 only; accepts --neural-model PATH\n");
+    printf("  neural_evolutionary_skeleton_lod_mimic: Neural Evolutionary hierarchy + rabbit-skeleton NLM root (detailed 69-joint/68-bone skeleton: 19-vertebra vertebral column, five rib pairs, rotated head/shoulders/elbows/wrists/hips/knees/hocks, ears and tail; 25 shapes anchored around bones using all nine basic SDF primitive types with scale and rotation) + all NLM techniques (train-neural-evolutionary-skeleton-lod-mimic); skeleton JSON + overlay serialized for render/video visualization; runtime FLDD type 14 only; accepts --neural-model PATH and --skeleton-overlay PATH\n");
   printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 

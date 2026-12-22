@@ -124,7 +124,7 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
         bool isSymbol = cfg.algorithm == CompressionAlgorithm::Symbol;
         bool isNew = isNewCodecAlgorithm(cfg.algorithm);
         bool isAdaptive = cfg.algorithm == CompressionAlgorithm::Adaptive;
-        bool isNeural = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || cfg.algorithm == CompressionAlgorithm::NeuralLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic;
+        bool isNeural = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || cfg.algorithm == CompressionAlgorithm::NeuralLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
         bool isGridAlg = !isHybrid && !isAnalytical && !isRecursive && !isSelfOpt && !isSymbol && !isNew;
 
         SpectralInfo spectralInfo;

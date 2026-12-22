@@ -69,6 +69,7 @@ ORDER = [
     "neural_lod_mimic_lipschitz_interp",
     "neural_evolutionary_lod_mimic",
     "neural_evolutionary_mixed_lod_mimic",
+    "neural_evolutionary_skeleton_lod_mimic",
 ]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
@@ -82,6 +83,7 @@ COLORS = {
     "neural_lod_mimic_lipschitz_interp": "#b2182b",
     "neural_evolutionary_lod_mimic": "#006d2c",
     "neural_evolutionary_mixed_lod_mimic": "#54278f",
+    "neural_evolutionary_skeleton_lod_mimic": "#c51b7d",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -98,6 +100,7 @@ PRETTY = {
     "neural_lod_mimic_lipschitz_interp": "Neural LOD mimic + Lipschitz + interp.",
     "neural_evolutionary_lod_mimic": "Neural evolutionary + NLM",
     "neural_evolutionary_mixed_lod_mimic": "Neural evolutionary + mixed NLM",
+    "neural_evolutionary_skeleton_lod_mimic": "Neural evolutionary + rabbit-skeleton NLM",
 }
 SHORT = {
     "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -113,6 +116,7 @@ SHORT = {
     "neural_lod_mimic_lipschitz_interp": "NLM+L+interp",
     "neural_evolutionary_lod_mimic": "Nevo+NLM",
     "neural_evolutionary_mixed_lod_mimic": "Nevo+mixed NLM",
+    "neural_evolutionary_skeleton_lod_mimic": "Nevo+skeleton NLM",
 }
 LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
 LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
@@ -504,7 +508,7 @@ arrow(30, 24, 36, 24); arrow(63, 24, 68, 24)
 
 box(2, 5, 20, 9, "GPU LOD selection\nlod_select: screen-space error\northo / perspective · hysteresis\noverrides · distance fallback", fc="#e8f1fb")
 box(25, 5, 20, 9, "GPU LOD activation\nlod_activate: per-node weights\nprogressive residual blending\nvalidated transition safety", fc="#e8f1fb")
-box(49, 5, 20, 9, "GPU evaluator & ray marcher\n20 codecs · FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nglass 8+8 render lab & queries", fc="#e8f1fb")
+box(49, 5, 20, 9, "GPU evaluator & ray marcher\n24 codecs · FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nglass 8+8 render lab & queries", fc="#e8f1fb")
 box(73, 5, 24, 9, "Outputs & queries\n48 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
 arrow(50, 20, 22, 14); arrow(22, 9.5, 25, 9.5); arrow(45, 9.5, 49, 9.5); arrow(69, 9.5, 73, 9.5)
 arrow(84, 20, 84, 14.2, lw=0.8, color="#8a6d1f")
@@ -814,6 +818,65 @@ if os.path.exists(os.path.join(NEVO_MIXED_DIR, "training_summary.json")):
             transform=ax.transAxes, fontsize=7, color="#333")
     plt.tight_layout()
     save(fig, "neural_evolutionary_mixed_lod_mimic_training.png")
+
+# ---------------------------------------------------------------- 9f. Neural evolutionary + rabbit-skeleton NLM
+NEVO_SKEL_DIR = os.path.join(ROOT, "models", "rabbit_neural_evolutionary_skeleton_lod_mimic")
+if os.path.exists(os.path.join(NEVO_SKEL_DIR, "training_summary.json")):
+    ebase = ALGS.get("neural_evolutionary", {}).get("perLod", [])
+    mixedbase = ALGS.get("neural_evolutionary_mixed_lod_mimic", {}).get("perLod", [])
+    sinterp = json.load(open(os.path.join(NEVO_SKEL_DIR, "evaluation_summary.json")))
+    ssumm = json.load(open(os.path.join(NEVO_SKEL_DIR, "training_summary.json")))
+    smod = sinterp["lods"]
+    lods_b = [x["lod"] for x in ebase]; lods_m = [x["lod"] for x in mixedbase]; lods_s = [x["lod"] for x in smod]
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.0))
+    ax = axes[0]
+    ax.plot(lods_b, [x["surfaceRms"] for x in ebase], marker="o", color="#e6550d", label="Neural evolutionary")
+    if mixedbase:
+        ax.plot(lods_m, [x["surfaceRms"] for x in mixedbase], marker="^", color="#54278f", label="+ mixed-shape NLM", alpha=0.85)
+    ax.plot(lods_s, [x["surfaceRms"] for x in smod], marker="s", color="#c51b7d", label="+ rabbit-skeleton NLM")
+    ax.set_yscale("log"); ax.set_xticks(range(0, max(len(ebase), len(smod)))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("surface RMS (log)"); ax.set_title("Per-LOD endpoint surface RMS")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[1]
+    sb = (ssumm.get("interpolation", {}).get("beforeRefit") or {})
+    sa = (ssumm.get("interpolation", {}).get("afterRefit") or {})
+    bp = sb.get("pairs") or []; ap = sa.get("pairs") or []
+    if bp and ap:
+        xs = np.arange(len(bp))
+        ax.bar(xs - 0.18, [p.get("mean_surface_rms", 0.0) for p in bp], width=0.34,
+               color="#e6550d", edgecolor="black", linewidth=0.35, label="before refit (skeleton-anchored root over evolved octree)")
+        ax.bar(xs + 0.18, [p.get("mean_surface_rms", 0.0) for p in ap], width=0.34,
+               color="#c51b7d", edgecolor="black", linewidth=0.35, label="after all NLM techniques")
+        ax.set_xticks(xs)
+        ax.set_xticklabels([f"L{p.get('lodA','?')}\u2192L{p.get('lodB','?')}" for p in bp], fontsize=7)
+        ax.set_ylabel("mean surface RMS over \u03b1")
+        ax.set_title("Continuous adjacent-LOD interpolation error")
+        ax.legend(frameon=False, fontsize=6.6)
+    else:
+        ax.axis("off")
+    ax = axes[2]
+    rf = ssumm.get("root_fit", {})
+    sk = ssumm.get("skeleton", {})
+    counts = rf.get("primitive_type_counts", {})
+    names = list(counts.keys()); vals = [counts[k] for k in names]
+    if names:
+        ax.barh(range(len(names)), vals, color="#c51b7d", edgecolor="black", linewidth=0.35)
+        ax.set_yticks(range(len(names))); ax.set_yticklabels([n.replace("_", " ") for n in names], fontsize=8)
+        ax.invert_yaxis(); ax.set_xlabel("skeleton-anchored root shapes")
+        ax.set_title("25 shapes placed around skeleton bones (9 SDF types)")
+    if bp and ap and ap[0].get("alphas"):
+        pass
+    desc = float(ssumm.get("lipschitz_descriptor_lip", 1.0))
+    ilip = ssumm.get("interpolation_lipschitz", {})
+    ax.text(0.98, 0.04,
+            f"{sk.get('joint_count', rf.get('skeleton_joint_count', 69))} joints / {sk.get('bone_count', rf.get('skeleton_bone_count', 68))} bones\n"
+            f"{sk.get('vertebra_count', 19)} vertebrae \u00b7 {sk.get('rib_pair_count', 5)} rib pairs\n"
+            f"mean anchor offset {float(rf.get('mean_anchor_deviation', 0.0)):.4f}\n"
+            f"descriptor lip {desc:.3f}\ninterp grad max {float(ilip.get('grad_norm_max', 0.0)):.3f}",
+            transform=ax.transAxes, fontsize=7, color="#333", ha="right", va="bottom",
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#ccc", alpha=0.85))
+    plt.tight_layout()
+    save(fig, "neural_evolutionary_skeleton_lod_mimic_training.png")
 
 # ---------------------------------------------------------------- 10. Glass 8+8 render experiment
 if all("glass" in ALGS[n] for n in ORDER):

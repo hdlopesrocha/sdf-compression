@@ -23,6 +23,7 @@ const lodLipschitz = computed(() => byName.value.neural_lod_mimic_lipschitz)
 const lodInterp = computed(() => byName.value.neural_lod_mimic_lipschitz_interp)
 const nevoNlm = computed(() => byName.value.neural_evolutionary_lod_mimic)
 const nevoMixedNlm = computed(() => byName.value.neural_evolutionary_mixed_lod_mimic)
+const nevoSkeletonNlm = computed(() => byName.value.neural_evolutionary_skeleton_lod_mimic)
 const stats = computed(() => [
   {
     value: String(props.benchmark.algorithms.length),
@@ -40,9 +41,9 @@ const stats = computed(() => [
     detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
-    value: '236',
+    value: '241',
     label: 'automated checks',
-    detail: 'Current full run: 236 passed, 0 failed — includes continuous LOD interpolation, Basic/Glass ping-pong MP4 export and neural(all NLM, mixed-shape root) + glass checks',
+    detail: 'Current full run: 241 passed, 0 failed — includes continuous LOD interpolation, Basic/Glass ping-pong MP4 export, skeleton-overlay render/video and neural(all NLM, mixed-shape and rabbit-skeleton root) + glass checks',
   },
 ])
 
@@ -86,6 +87,14 @@ const showcase = [
     image: 'media/algorithms/neural_evolutionary_mixed_lod_mimic_render.webp',
     alt: 'Stanford bunny ray-marched from the neural-evolutionary plus mixed-shape NLM compressed SDF asset',
     live: `${fixed(nevoMixedNlm.value?.surfaceRms, 5)} RMS · ${fixed(nevoMixedNlm.value?.normalMeanDeg, 2)}° normal · ${kb(nevoMixedNlm.value?.coreBytes)} KB`,
+  },
+  {
+    id: 'neural_evolutionary_skeleton_lod_mimic',
+    label: 'Neural evolutionary + rabbit-skeleton NLM',
+    chip: 'LOD 5 · 69-joint/68-bone rabbit skeleton · 25 bone-anchored shapes',
+    image: 'media/algorithms/neural_evolutionary_skeleton_lod_mimic_render.webp',
+    alt: 'Stanford bunny ray-marched from the neural-evolutionary plus rabbit-skeleton NLM compressed SDF asset with skeleton overlay',
+    live: `${fixed(nevoSkeletonNlm.value?.surfaceRms, 5)} RMS · ${fixed(nevoSkeletonNlm.value?.normalMeanDeg, 2)}° normal · ${kb(nevoSkeletonNlm.value?.coreBytes)} KB`,
   },
   {
     id: 'neural_lod_mimic',
@@ -165,7 +174,7 @@ onBeforeUnmount(stopTimer)
         <p class="hero-lede" v-reveal="120">
           A GPU-accelerated framework that turns a triangle mesh into a compact,
           <strong>executable signed distance field</strong> — ray-marched directly on the GPU,
-          never reconstructed as a mesh. Twenty-two compression codecs, per-region level of detail,
+          never reconstructed as a mesh. Twenty-four compression codecs, per-region level of detail,
           continuous L0→Ln linear field interpolation with MP4 export and a live Vulkan editor
           share one versioned <code class="inline-code">.sdfc</code> format. Basic and Glass 8+8
           ping-pong LOD loop videos are the default per-material views, with every LOD selectable.
@@ -173,12 +182,12 @@ onBeforeUnmount(stopTimer)
 
         <div class="hero-ctas" v-reveal="180">
           <a class="btn btn--primary" href="#algorithms">
-            Explore the 23 codecs
+            Explore the 24 codecs
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
           </a>
           <a class="btn" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
-            Complete report · 195 pages
+            Complete report · 200 pages
           </a>
           <a class="btn btn--ghost" :href="REPO_URL" target="_blank" rel="noopener noreferrer">
             Source on GitHub

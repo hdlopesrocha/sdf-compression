@@ -53,10 +53,10 @@ public:
                                   a_ == CompressionAlgorithm::LiftingWavelet || a_ == CompressionAlgorithm::TensorTrain ||
                                   a_ == CompressionAlgorithm::Adaptive;
         c.supportsAdaptiveMix = a_ == CompressionAlgorithm::Adaptive;
-        c.directGpuDecode = c.directGpuDecode || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic;
-        c.supportsEntropyCoding = c.supportsEntropyCoding || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic;
-        c.requiresExpression = c.requiresExpression || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic;
-        if (a_ == CompressionAlgorithm::Adaptive || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) c.boundClass = "lipschitz+covering";
+        c.directGpuDecode = c.directGpuDecode || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
+        c.supportsEntropyCoding = c.supportsEntropyCoding || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
+        c.requiresExpression = c.requiresExpression || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
+        if (a_ == CompressionAlgorithm::Adaptive || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic) c.boundClass = "lipschitz+covering";
         else if (a_ == CompressionAlgorithm::Predictive || a_ == CompressionAlgorithm::BlockTransform ||
                  a_ == CompressionAlgorithm::GpuTexture || a_ == CompressionAlgorithm::LiftingWavelet ||
                  a_ == CompressionAlgorithm::TensorTrain) c.boundClass = "empirical";
@@ -76,7 +76,8 @@ public:
             case CompressionAlgorithm::NeuralLodMimicLipschitz:
             case CompressionAlgorithm::NeuralLodMimicLipschitzInterp:
             case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return validateNeuralEvolutionaryConfig(cfg, err);
-            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return validateNeuralEvolutionaryConfig(cfg, err);
+            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic:
+            case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return validateNeuralEvolutionaryConfig(cfg, err);
             default: return true;
         }
     }
@@ -94,7 +95,8 @@ public:
             case CompressionAlgorithm::NeuralLodMimicLipschitz:
             case CompressionAlgorithm::NeuralLodMimicLipschitzInterp:
             case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return buildNeuralEvolutionaryAlgorithm(ctx, out, err);
-            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return buildNeuralEvolutionaryAlgorithm(ctx, out, err);
+            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic:
+            case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return buildNeuralEvolutionaryAlgorithm(ctx, out, err);
             default: if (err) *err = "not a new codec"; return false;
         }
     }
@@ -112,7 +114,8 @@ public:
             case CompressionAlgorithm::NeuralLodMimicLipschitz:
             case CompressionAlgorithm::NeuralLodMimicLipschitzInterp:
             case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return validateNeuralEvolutionaryPayload(asset, err);
-            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return validateNeuralEvolutionaryPayload(asset, err);
+            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic:
+            case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return validateNeuralEvolutionaryPayload(asset, err);
             default: return true;
         }
     }
@@ -130,7 +133,8 @@ public:
             case CompressionAlgorithm::NeuralLodMimicLipschitz:
             case CompressionAlgorithm::NeuralLodMimicLipschitzInterp:
             case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return prepareNeuralEvolutionaryRuntime(asset, err);
-            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return prepareNeuralEvolutionaryRuntime(asset, err);
+            case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic:
+            case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return prepareNeuralEvolutionaryRuntime(asset, err);
             default: return true;
         }
     }
@@ -177,6 +181,7 @@ std::vector<CodecInfo> buildRegistry() {
     addNew(CompressionAlgorithm::NeuralLodMimicLipschitzInterp, 14, true, false, "lipschitz+covering");
     addNew(CompressionAlgorithm::NeuralEvolutionaryLodMimic, 14, true, false, "lipschitz+covering");
     addNew(CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic, 14, true, false, "lipschitz+covering");
+    addNew(CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic, 14, true, false, "lipschitz+covering");
     return v;
 }
 
@@ -227,6 +232,7 @@ bool parseCodecName(const std::string& name, CompressionAlgorithm& out) {
     if (n == "neural_lod_mimic_lipschitz_interp" || n == "neurallodmimiclipschitzinterp" || n == "neural_lod_lipschitz_interp" || n == "lod_mimic_lipschitz_interp" || n == "neural_mimic_lipschitz_interp" || n == "neural_lod_distill_lipschitz_interp" || n == "nlm_lipschitz_interp" || n == "nlml_interp" || n == "nlmli" || n == "neural_lod_mimic_interp" || n == "lod_mimic_interp") { out = CompressionAlgorithm::NeuralLodMimicLipschitzInterp; return true; }
     if (n == "neural_evolutionary_lod_mimic" || n == "neuralevolutionarylodmimic" || n == "neural_evolutionary_nlm" || n == "evolved_lod_mimic" || n == "evolved_nlm" || n == "nevo_lod_mimic" || n == "nevo_nlm" || n == "nelm") { out = CompressionAlgorithm::NeuralEvolutionaryLodMimic; return true; }
     if (n == "neural_evolutionary_mixed_lod_mimic" || n == "neuralevolutionarymixedlodmimic" || n == "neural_evolutionary_mixed_nlm" || n == "evolved_mixed_lod_mimic" || n == "evolved_mixed_nlm" || n == "nevo_mixed_lod_mimic" || n == "nevo_mixed_nlm" || n == "mixed_shape_nlm" || n == "mixed_nlm" || n == "nevo_mixed_shapes" || n == "nemm") { out = CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic; return true; }
+    if (n == "neural_evolutionary_skeleton_lod_mimic" || n == "neuralevolutionaryskeletonlodmimic" || n == "neural_evolutionary_skeleton_nlm" || n == "evolved_skeleton_lod_mimic" || n == "evolved_skeleton_nlm" || n == "nevo_skeleton_lod_mimic" || n == "nevo_skeleton_nlm" || n == "skeleton_shape_nlm" || n == "rabbit_skeleton_nlm" || n == "skeleton_nlm" || n == "nesm" || n == "nevo_skeleton") { out = CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic; return true; }
     if (n == "neural_evolutionary" || n == "neuralevolutionary" || n == "neural_evolution" || n == "neural" || n == "neuroevolution" || n == "evoneural" || n == "neural_evo" || n == "ehsc" || n == "evolved_hierarchical" || n == "evolved_hierarchical_sdf" || n == "evolved") { out = CompressionAlgorithm::NeuralEvolutionary; return true; }
     return false;
 }
@@ -256,6 +262,7 @@ const char* codecName(CompressionAlgorithm a) {
         case CompressionAlgorithm::NeuralLodMimicLipschitzInterp: return "neural_lod_mimic_lipschitz_interp";
         case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return "neural_evolutionary_lod_mimic";
         case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return "neural_evolutionary_mixed_lod_mimic";
+        case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return "neural_evolutionary_skeleton_lod_mimic";
         default: return "unknown";
     }
 }
@@ -284,6 +291,7 @@ const char* codecDescription(CompressionAlgorithm a) {
         case CompressionAlgorithm::NeuralLodMimicLipschitz: return "Neural LOD mimic + normal + Lipschitz: per-octree-LOD normal-aware neural students also minimize analytic 1-Lipschitz/eikonal input-gradient penalties; the LOD-0 primitive root is projected to conservative 1-Lipschitz ellipsoid bounds and internal/leaf quadratic residuals are refit with value + normal-gradient + 1-Lipschitz hinge constraints on dense surface/near/lattice probes, with linear octree blending, damped residuals and a conservative audited descriptor Lipschitz bound for safe sphere tracing (no runtime neural inference)";
         case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return "Neural evolutionary + NLM (all NLM techniques): warm-starts the evolved hierarchical analytical SDF, distills an NLM multi-ellipsoid LOD-0 root while retaining the evolved octree, and applies normal-aware per-octree-LOD neural students with 1-Lipschitz/eikonal constraints and coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, multi-pass endpoint/interpolation Lipschitz-hinge residual refits on dense surface/near/lattice probes, and an audited conservative descriptor Lipschitz bound covering endpoints and interpolated fields (no runtime neural inference)";
         case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return "Neural evolutionary + mixed-shape NLM (all NLM techniques): warm-starts the evolved hierarchical analytical SDF, fits a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations to capture sharp features, retains and refits the evolved octree, and applies normal-aware per-octree-LOD neural students with 1-Lipschitz/eikonal constraints and coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, multi-pass endpoint/interpolation Lipschitz-hinge residual refits on dense surface/near/lattice probes, and an audited conservative descriptor Lipschitz bound covering endpoints and interpolated fields (no runtime neural inference)";
+        case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return "Neural evolutionary + rabbit-skeleton NLM (all NLM techniques): warm-starts the evolved hierarchical analytical SDF, constructs a detailed articulated rabbit skeleton (69 joints, 68 bones, 19-vertebra vertebral column, five rib pairs, skull/jaw/snout, two 3-joint ears, forelimbs, hindlimbs and tail with stored head/shoulder/elbow/wrist/hip/knee/hock rotations), places 25 skeleton-anchored shapes around its bones using all nine basic SDF primitive types with non-uniform scale and quaternion rotations, jointly refines the skeleton-anchored LOD-0 root within bounded bone anchor offsets, retains and refits the evolved octree, and applies normal-aware per-octree-LOD neural students with 1-Lipschitz/eikonal constraints and coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, multi-pass endpoint/interpolation Lipschitz-hinge residual refits on dense surface/near/lattice probes, and an audited conservative descriptor Lipschitz bound covering endpoints and interpolated fields (no runtime neural inference); skeleton JSON and overlay are serialized for render/video visualization";
         case CompressionAlgorithm::NeuralLodMimicLipschitzInterp: return "Interpolation-aware Neural LOD mimic + normal + Lipschitz: extends the Lipschitz-constrained normal-aware codec with an interpolation-optimized six-LOD cutoff schedule, a coupled adjacent-LOD linear interpolation blend loss in per-LOD student training and multi-pass internal/leaf quadratic residual refits that jointly minimize endpoint LOD fields and continuous adjacent-LOD interpolations across alpha samples, while preserving conservative 1-Lipschitz ellipsoid root projection, value+normal+Lipschitz hinge constraints, smoothstep C1 octree blending, damped residuals and an audited conservative descriptor Lipschitz bound covering interpolated fields (no runtime neural inference)";
         default: return "";
     }
@@ -312,6 +320,7 @@ int codecEvaluatorType(CompressionAlgorithm a) {
         case CompressionAlgorithm::NeuralLodMimicLipschitzInterp: return 14;
         case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return 14;
         case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return 14;
+        case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return 14;
         default: return 0;
     }
 }

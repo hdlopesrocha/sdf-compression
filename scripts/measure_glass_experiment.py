@@ -32,7 +32,13 @@ def profile_render(alg: str, asset: Path, finest: int, out_png: Path):
            "--settle", "1", "--profile-batches", "3", "--profile-frames", "5"]
     p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
     if p.returncode != 0:
-        raise RuntimeError(f"glass render failed for {alg} ({p.returncode}):\n{p.stdout[-5000:]}")
+        # Very heavy 640x480 glass frames can exceed the RADV ~10 s per-submission
+        # watchdog before a profiling batch finishes; retry as exact horizontal bands.
+        print(f"    profiling batch failed for {alg}; retrying with --tile-bands 2", flush=True)
+        from render_lod_variants import render_tiled_fallback
+        g = render_tiled_fallback(cmd, bands=2, timeout=900)
+        g["finestLod"] = int(finest)
+        return g
     prof = None
     for line in p.stdout.splitlines():
         if line.startswith("RenderProfile "):
@@ -101,6 +107,13 @@ def main():
         ),
         "algorithmsMeasured": sum(1 for a in algs if a.get("glass")),
     }
+    tiled = [a for a in algs if (a.get("glass") or {}).get("tileBands")]
+    if tiled:
+        data["glassExperiment"]["note_skeleton_timeout"] = (
+            ", ".join(f"{a['name']} ({a['glass'].get('tileBands')} bands)" for a in tiled)
+            + " used exact horizontal GPU band rendering because the full 640x480 glass frame exceeds "
+              "the RADV ~10 s per-submission watchdog; timings/counters are combined across bands."
+        )
     COMP.write_text(json.dumps(data, indent=2) + "\n")
     print(f"wrote {COMP} with glass measurements for {len(algs)} algorithms")
 

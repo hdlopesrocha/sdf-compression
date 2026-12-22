@@ -43,6 +43,13 @@ def main():
         finest = lods - 1
         common = ["--asset", str(asset), "--width", "640", "--height", "480",
                   "--material", "neutral", "--sky", "photosphere", "--eval-effort", "1", "--settle", "1"]
+        overlay = ""
+        if name == "neural_evolutionary_skeleton_lod_mimic":
+            ov = ROOT / "models" / "rabbit_neural_evolutionary_skeleton_lod_mimic" / "skeleton.overlay"
+            if ov.exists():
+                overlay = str(ov)
+        if overlay:
+            common += ["--skeleton-overlay", overlay]
         print(f"[{i}/{len(data['algorithms'])}] {name}: basic result + {lods} LOD view(s) ...", flush=True)
         render(["render"] + common + ["--out", str(FIG_ALG / f"{name}_render.png"),
                                       "--lod", "manual", "--manual-lod", str(finest)])
@@ -50,8 +57,9 @@ def main():
             render(["render"] + common + ["--out", str(FIG_LOD / f"{name}_lod{lod}.png"),
                                           "--lod", "manual", "--manual-lod", str(lod)])
         if not args.skip_lodmap:
-            render(["render"] + common + ["--out", str(FIG_ALG / f"{name}_lodmap.png"),
-                                          "--debug", "5", "--lod", "auto", "--target-px", "1.0"])
+            lodmap_cmd = [c for i, c in enumerate(common) if not (overlay and i >= len(common) - 2)]
+            render(["render"] + lodmap_cmd + ["--out", str(FIG_ALG / f"{name}_lodmap.png"),
+                                              "--debug", "5", "--lod", "auto", "--target-px", "1.0"])
     print("basic views refreshed.")
 
 

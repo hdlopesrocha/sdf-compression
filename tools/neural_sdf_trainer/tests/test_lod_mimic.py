@@ -559,6 +559,125 @@ class LodMimicTests(unittest.TestCase):
         self.assertLessEqual(summary["lipschitz_root_projection"]["root_gradient"]["grad_norm_max"], 1.05)
         self.assertEqual(len(res["students"].heads), 3)
 
+    def test_skeleton_root_mode_and_metadata(self):
+        from neural_sdf_trainer.skeleton import build_rabbit_skeleton
+        sk = build_rabbit_skeleton()
+        self.assertEqual(len(sk["joints"]), 69)
+        self.assertEqual(len(sk["bones"]), 68)
+        self.assertEqual(len(sk["vertebral_column"]), 19)
+        self.assertEqual(sk["summary"]["vertebra_count"], 19)
+        self.assertEqual(sk["summary"]["rib_pair_count"], 5)
+        self.assertTrue(sk["summary"]["all_basic_types_used"])
+        self.assertIn("head", sk["pose"])
+        self.assertIn("forelimbs", sk["pose"])
+        self.assertIn("hindlimbs", sk["pose"])
+        for side in ("L", "R"):
+            for joint in ("shoulder", "elbow", "wrist"):
+                self.assertIn(joint, sk["pose"]["forelimbs"][side])
+            for joint in ("hip", "knee", "hock"):
+                self.assertIn(joint, sk["pose"]["hindlimbs"][side])
+        self.assertGreaterEqual(len(sk["animation_rules"]), 10)
+
+        base_out = os.path.join(self.tmp, "skeleton_base")
+        base_cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=base_out, seed=13,
+            samples=72, validation_samples=40, max_depth=2, max_nodes=30, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=3, student_lr=0.012,
+            student_surface_samples=24, student_near_samples=16,
+            root_clusters=2, root_opt_iters=20, adaptive_probe_budget=300,
+            refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+        )
+        train_lod_mimic(base_cfg)
+        out = os.path.join(self.tmp, "skeleton_nlm")
+        cfg = LodMimicConfig(
+            input_path=self.obj, output_dir=out, seed=13,
+            samples=72, validation_samples=40, max_depth=2, max_nodes=30, max_lods=3,
+            lod_heads=3, student_hidden=8, student_epochs=3, student_lr=0.012,
+            student_surface_samples=24, student_near_samples=16,
+            root_opt_iters=40, skeleton_root_surface_samples=20,
+            skeleton_max_anchor_offset=0.12, skeleton_anchor_weight=0.015,
+            adaptive_probe_budget=100, refinement_probes_per_child=9, error_target=1e-4,
+            quant_bits=16, dataset_cache=False, verbose=False, time_limit=20.0,
+            warm_start_model=os.path.join(base_out, "model.json"),
+            evolutionary_nlm=True, evolutionary_skeleton_nlm=True,
+            interp_weight=0.5, interp_epochs=2, interp_lr=0.012, interp_alphas=3,
+            interp_refit_weight=0.15, interp_endpoint_weight=0.2,
+            interp_eval_alphas=3, interp_refit_passes=1,
+            normal_refit_surface_samples=150,
+            normal_refit_near_samples=60, normal_refit_min_points=2,
+            lipschitz_refit_iters=2, lipschitz_domain_samples=40,
+        )
+        res = train_lod_mimic(cfg)
+        with open(os.path.join(out, "training_summary.json")) as sf:
+            summary = json.load(sf)
+        self.assertEqual(summary["project"], "neural_evolutionary_skeleton_lod_mimic")
+        self.assertEqual(summary["algorithm"], "neural_evolutionary_skeleton_lod_mimic")
+        self.assertEqual(summary["strategy"], "NEURAL_EVOLUTIONARY_SKELETON_LOD_MIMIC")
+        self.assertTrue(summary["evolutionary_nlm_mode"])
+        self.assertTrue(summary["evolutionary_mixed_nlm_mode"])
+        self.assertTrue(summary["evolutionary_skeleton_nlm_mode"])
+        self.assertEqual(summary["root_shape_mode"], "skeleton_shapes")
+        self.assertTrue(summary["root_uses_scale_rotation"])
+        self.assertEqual(summary["base_model"], "neural_evolutionary")
+        self.assertEqual(len(summary["root_primitive_types"]), 25)
+        root_fit = summary["root_fit"]
+        self.assertEqual(root_fit["method"], "skeleton_anchored_mixed_shape_deterministic_hill_climb")
+        self.assertEqual(root_fit["primitive_count"], 25)
+        self.assertTrue(root_fit["all_basic_types_used"])
+        self.assertEqual(root_fit["skeleton_joint_count"], 69)
+        self.assertEqual(root_fit["skeleton_bone_count"], 68)
+        self.assertEqual(root_fit["vertebra_count"], 19)
+        self.assertEqual(root_fit["rib_pair_count"], 5)
+        self.assertEqual(root_fit["primitive_type_counts"], {
+            "sphere": 1, "ellipsoid": 4, "box": 2, "rounded_box": 3,
+            "capsule": 9, "cylinder": 1, "cone": 3, "torus": 1, "plane": 1,
+        })
+        self.assertEqual(root_fit["skeleton_anchored_primitives"], 25)
+        self.assertLessEqual(root_fit["max_anchor_deviation"], root_fit["max_anchor_offset"] + 1e-5)
+        self.assertGreaterEqual(root_fit["nonuniform_scale_primitives"], 1)
+        self.assertGreaterEqual(root_fit["rotated_primitives"], 1)
+        self.assertTrue(summary["skeleton"]["all_basic_types_used"])
+        self.assertEqual(summary["skeleton"]["joint_count"], 69)
+        self.assertEqual(summary["skeleton"]["bone_count"], 68)
+        self.assertTrue(os.path.exists(os.path.join(out, "skeleton.json")))
+        self.assertTrue(os.path.exists(os.path.join(out, "skeleton.overlay")))
+        overlay_text = open(os.path.join(out, "skeleton.overlay")).read()
+        self.assertIn("J skull head C4", overlay_text)
+        self.assertIn("J shoulder_L forelimb T5", overlay_text)
+        self.assertIn("J hip_R hindlimb S2", overlay_text)
+        self.assertIn("B ", overlay_text)
+        self.assertIn("R head_yaw skull", overlay_text)
+        self.assertEqual(summary["interpolation"]["rootShapeMode"], "skeleton_shapes")
+        self.assertTrue(summary["lipschitz_descriptor_covers_empirical"])
+        self.assertEqual(len(summary["interpolation_metrics"]["pairs"]), 2)
+        model = SDFModel.load_json(os.path.join(out, "model.json"))
+        ok, msg = model.validate_fldd()
+        self.assertTrue(ok, msg)
+        self.assertEqual(model.metadata["algorithm"], "neural_evolutionary_skeleton_lod_mimic")
+        self.assertTrue(model.metadata.get("evolutionarySkeletonNlmMode"))
+        self.assertTrue(model.metadata.get("evolutionaryMixedNlmMode"))
+        self.assertEqual(model.metadata.get("rootShapeMode"), "skeleton_shapes")
+        self.assertTrue(model.metadata.get("rootUsesScaleRotation"))
+        self.assertEqual(model.metadata.get("skeletonSummary", {}).get("joint_count"), 69)
+        prims = []
+        def collect(n):
+            if isinstance(n, PrimitiveNode):
+                prims.append(n)
+            elif isinstance(n, OperatorNode):
+                collect(n.left); collect(n.right)
+        collect(model.nodes[0].tree.root)
+        self.assertEqual(len(prims), 25)
+        self.assertEqual(set(int(p.type) for p in prims), set(range(9)))
+        self.assertTrue(any(np.max(np.abs(p.scale - 1.0)) > 0.02 for p in prims))
+        self.assertTrue(any(abs(abs(float(p.quat[3])) - 1.0) > 0.02 for p in prims))
+        self.assertTrue(all((int(p.fold_flags) & FOLD_LIPSCHITZ_ELLIPSOID) for p in prims if int(p.type) == 1))
+        self.assertTrue(summary["lipschitz_root_projection"]["applied"])
+        self.assertEqual(summary["lipschitz_root_projection"]["flagged"], 4)
+        self.assertEqual(summary["lipschitz"]["rootProjection"]["primitive_counts"]["plane"], 1)
+        self.assertLessEqual(summary["lipschitz_root_projection"]["root_gradient"]["grad_norm_max"], 1.05)
+        self.assertEqual(len(res["students"].heads), 3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -171,9 +171,21 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     Vec3 camUp = normalize(cross(right, fwd));
     float fov = std::max(cam.fovDeg, 1.0f);
     float tanHalf = std::tan(radians(fov) * 0.5f);
+    int fullH = (rcfg.renderTiled && rcfg.tileFullHeight > 0) ? rcfg.tileFullHeight : h;
+    float bandTan = tanHalf;
+    Vec3 bandFwd = fwd;
+    if (rcfg.renderTiled && !rcfg.useOrtho && fullH > 0) {
+        // Render a horizontal band [tileY0, tileY0 + h) of a fullH-tall perspective frame.
+        // The shader maps the band NDC to rays using camForward/camUp/right; shifting
+        // the constant forward term and scaling tanHalf reproduces the exact full-frame
+        // ray directions with no shader change (off-axis frustum sub-window).
+        float offsetNdc = 1.0f - (2.0f * (float)rcfg.tileY0 + (float)h) / (float)fullH;
+        bandFwd = fwd + camUp * (offsetNdc * tanHalf);
+        bandTan = tanHalf * (float)h / (float)fullH;
+    }
     p.camPos = Vec4(pos, 0);
-    p.camForward = Vec4(fwd, tanHalf);
-    p.camRight = Vec4(right, (float)h);
+    p.camForward = Vec4(bandFwd, bandTan);
+    p.camRight = Vec4(right, (float)fullH);
     p.camUp = Vec4(camUp, rcfg.orthoHeight);
     p.camTarget = Vec4(target, length(target - pos));
     float transitionDuration = rcfg.useLodInterpolation ? std::max(rcfg.transitionDuration, 0.15f) : rcfg.transitionDuration;

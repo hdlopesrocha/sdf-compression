@@ -568,7 +568,11 @@ def cmd_train_lod_mimic(args):
         interp_eval_alphas=int(getattr(args, "interp_eval_alphas", 9)),
         evolutionary_nlm=bool(getattr(args, "evolutionary_nlm", False)),
         evolutionary_mixed_nlm=bool(getattr(args, "evolutionary_mixed_nlm", False)),
+        evolutionary_skeleton_nlm=bool(getattr(args, "evolutionary_skeleton_nlm", False)),
         mixed_root_surface_samples=int(getattr(args, "mixed_root_surface_samples", 1000)),
+        skeleton_root_surface_samples=int(getattr(args, "skeleton_root_surface_samples", 1000)),
+        skeleton_max_anchor_offset=float(getattr(args, "skeleton_max_anchor_offset", 0.12)),
+        skeleton_anchor_weight=float(getattr(args, "skeleton_anchor_weight", 0.015)),
         dataset_cache=not args.no_cache, verbose=not args.quiet,
     )
     res = train_lod_mimic(cfg)
@@ -581,7 +585,10 @@ def cmd_train_lod_mimic(args):
 
 def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant: bool = False,
                               interp_variant: bool = False, evolutionary_variant: bool = False,
-                              mixed_variant: bool = False):
+                              mixed_variant: bool = False, skeleton_variant: bool = False):
+    if skeleton_variant:
+        evolutionary_variant = True
+        mixed_variant = False
     if mixed_variant:
         evolutionary_variant = True
     if evolutionary_variant:
@@ -601,10 +608,16 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
     p.add_argument("--probes-per-child", type=int, default=15)
     p.add_argument("--near-probe-fraction", type=float, default=0.30)
     p.add_argument("--root-opt-iters", type=int,
-                   default=(20000 if mixed_variant else (3000 if evolutionary_variant else 700)))
+                   default=(12000 if skeleton_variant else (20000 if mixed_variant else (3000 if evolutionary_variant else 700))))
     p.add_argument("--root-clusters", type=int, default=8)
     p.add_argument("--mixed-root-surface-samples", type=int, default=1000,
                    help="dense exact-surface samples added to the mixed-shape LOD-0 root fit context")
+    p.add_argument("--skeleton-root-surface-samples", type=int, default=1000,
+                   help="dense exact-surface samples added to the rabbit-skeleton LOD-0 root fit context")
+    p.add_argument("--skeleton-max-anchor-offset", type=float, default=0.12,
+                   help="maximum center offset (normalized units) of each skeleton shape from its bone anchor")
+    p.add_argument("--skeleton-anchor-weight", type=float, default=0.015,
+                   help="soft center-anchor prior weight during skeleton root optimization")
     p.add_argument("--lod-heads", type=int, default=6)
     p.add_argument("--hidden", type=int, default=32)
     p.add_argument("--epochs", type=int, default=(300 if evolutionary_variant else (200 if (normal_variant or lipschitz_variant) else 60)))
@@ -827,6 +840,16 @@ def build_parser():
         ap_alias = sub.add_parser(alias, help="Alias for train-neural-evolutionary-mixed-lod-mimic")
         _add_lod_mimic_train_args(ap_alias, evolutionary_variant=True, mixed_variant=True)
         ap_alias.set_defaults(evolutionary_nlm=True, evolutionary_mixed_nlm=True)
+    nevo_skel = sub.add_parser("train-neural-evolutionary-skeleton-lod-mimic",
+                               help="Train Neural Evolutionary hierarchy + rabbit-skeleton NLM (detailed 69-joint/68-bone rabbit skeleton with 19-vertebra spine, ribs, rotated head/arms/legs, 25 shapes placed around bones using all nine basic SDF primitive types with scale/rotation, plus all NLM techniques)")
+    _add_lod_mimic_train_args(nevo_skel, evolutionary_variant=True, skeleton_variant=True)
+    nevo_skel.set_defaults(evolutionary_nlm=True, evolutionary_skeleton_nlm=True)
+    for alias in ("neural-evolutionary-skeleton-lod-mimic", "train-evolved-skeleton-nlm", "evolved-skeleton-nlm",
+                  "train-nevo-skeleton-nlm", "nevo-skeleton-nlm", "train-neural-evolutionary-skeleton-nlm",
+                  "neural-evolutionary-skeleton-nlm"):
+        ap_alias = sub.add_parser(alias, help="Alias for train-neural-evolutionary-skeleton-lod-mimic")
+        _add_lod_mimic_train_args(ap_alias, evolutionary_variant=True, skeleton_variant=True)
+        ap_alias.set_defaults(evolutionary_nlm=True, evolutionary_skeleton_nlm=True)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

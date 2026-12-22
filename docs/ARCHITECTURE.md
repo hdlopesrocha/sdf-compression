@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of twenty-three representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of twenty-four representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
@@ -202,6 +202,30 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   `train-nevo-mixed-nlm`/`nevo-mixed-nlm`); codec aliases `neural_evolutionary_mixed_nlm`/
   `evolved_mixed_lod_mimic`/`evolved_mixed_nlm`/`nevo_mixed_lod_mimic`/`nevo_mixed_nlm`/
   `mixed_shape_nlm`/`mixed_nlm`/`nevo_mixed_shapes`; no runtime neural inference.
+* `neural_evolutionary_skeleton_lod_mimic` — evolved-octree + rabbit-skeleton-anchored
+  all-NLM-techniques codec (`FLDD` type 14, 24th registry codec, enum 23): warm-starts the
+  committed Neural Evolutionary octree hierarchy (`models/rabbit_evolved/model.json`, 2,801 nodes,
+  6 LODs at cutoffs 0–5), constructs the detailed articulated rabbit skeleton (69 joints, 68 bones:
+  19-vertebra vertebral column with 3 sacral/5 lumbar/7 thoracic/4 cervical segments, five rib pairs,
+  skull/jaw/snout, two 3-joint ears, forelimbs with shoulder/elbow/wrist rotations, hindlimbs with
+  hip/knee/hock rotations and a tail), places 25 shapes around the skeleton bones using all nine
+  basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus,
+  smooth-subtracted ground plane) with non-uniform scales and quaternion rotations, and refines the
+  LOD-0 root with bounded bone-anchor offsets (≤ 0.12) plus a soft anchor prior. The root is
+  projected conservatively (4 flagged 1-Lipschitz ellipsoids + 21 exact 1-Lipschitz basic
+  primitives) and then all NLM techniques run (300-epoch normal-aware Lipschitz/eikonal students,
+  120-epoch coupled adjacent-LOD fine-tuning, smoothstep C1 blending at delta 0.08, six-pass
+  endpoint/interpolation residual refits over 90,000 surface + 45,000 near + 42,000 lattice/domain
+  probes and an audited descriptor lip). The trainer writes `skeleton.json` + `skeleton.overlay`;
+  `sdfc render/animate --skeleton-overlay PATH` draws the color-coded skeleton over frames (the
+  animation script embeds it in the skeleton codec's Basic and Glass videos). Trainer
+  `train-neural-evolutionary-skeleton-lod-mimic` (aliases `neural-evolutionary-skeleton-lod-mimic`,
+  `train-evolved-skeleton-nlm`, `evolved-skeleton-nlm`, `train-nevo-skeleton-nlm`,
+  `nevo-skeleton-nlm`, `train-neural-evolutionary-skeleton-nlm`,
+  `neural-evolutionary-skeleton-nlm`); codec aliases `neural_evolutionary_skeleton_nlm`,
+  `evolved_skeleton_lod_mimic`, `evolved_skeleton_nlm`, `nevo_skeleton_lod_mimic`,
+  `nevo_skeleton_nlm`, `skeleton_shape_nlm`, `rabbit_skeleton_nlm`, `skeleton_nlm`, `nesm`; no
+  runtime neural inference.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -265,10 +289,14 @@ bandit statistics, archives/coverage, multi-fidelity statistics and geometry/top
 diagnostics. `lod_mimic.py` implements the per-octree-LOD neural SDF mimic student ensemble (including coupled adjacent-LOD interpolation fine-tuning and multi-pass endpoint/interpolation residual refits), neural-guided
 distillation and warm-start export. `tests/test_trainer.py`, `tests/test_ehsc.py`,
 `tests/test_advanced.py` and `tests/test_lod_mimic.py` cover legacy, EHSC, advanced and
-Neural LOD Mimic, interpolation-aware, evolutionary + all-NLM and mixed-shape root components end to end (53 tests), including the normal-aware student head, conservative mixed-shape root projection and
+Neural LOD Mimic, interpolation-aware, evolutionary + all-NLM, mixed-shape and rabbit-skeleton root components end to end (54 tests), including the normal-aware student head, conservative mixed-shape root projection and
 normal-constrained leaf refit mode. `scripts/measure_glass_experiment.py` renders and profiles all
 algorithm variants with glass material and 8 reflection/8 refraction steps; the showcase exposes a
-Basic material / Glass 8+8 toggle. See `docs/ADVANCED_OPTIMIZATION.md` and
+Basic material / Glass 8+8 toggle. Very slow still frames (notably the skeleton codec's 640×480
+glass 8+8 frame, ~13.9 s full frame) can exceed the RADV ~10 s per-submission watchdog; `sdfc
+render --tile-bands N` splits a perspective still into exact horizontal off-axis-frustum bands
+(C++-computed band camera basis, no shader change) and composites them before PNG/overlay output,
+with both glass measurement scripts retrying via two bands and recording the measurement note. See `docs/ADVANCED_OPTIMIZATION.md` and
 the consolidated `docs/report/technical_report.pdf`.
 
 ## Analytical representation (`Expression`)
@@ -513,9 +541,9 @@ Per leaf, each frame:
   (H.264/yuv420p/faststart). With `--pingpong` on a multi-LOD asset it renders the forward frames
   once (including both endpoints) and pipes forward + reversed frames (2F frames) for a seamless
   L0→Ln→L0 loop in which geometry, shading and glass reflections/refractions reverse in sync.
-  `scripts/render_lod_animations.py` exports all twenty-three codecs in both **Basic material** (neutral,
+  `scripts/render_lod_animations.py` exports all twenty-four codecs in both **Basic material** (neutral,
   effort 1) and **Glass 8+8** (material glass, 8 reflection + 8 refraction steps, effort 2) =
-  46 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
+  48 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
   generates Basic and Glass storyboard figures. The web viewer defaults to the LOD animation tab:
   the looping video is the default view for each material, and clickable LOD ticks pause at each
   LOD frame with a Play loop button to resume.

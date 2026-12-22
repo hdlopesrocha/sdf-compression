@@ -59,6 +59,8 @@ def main():
     ap.add_argument("--asset", required=True)
     ap.add_argument("--build-time", type=float, default=0.0)
     ap.add_argument("--max-lod", type=int, default=5)
+    ap.add_argument("--skeleton-overlay", default="",
+                    help="optional skeleton.overlay path drawn over basic renders (not diff/LOD maps)")
     args = ap.parse_args()
     model_dir = Path(args.model_dir)
     if not model_dir.is_absolute():
@@ -73,10 +75,21 @@ def main():
     fig_lod.mkdir(parents=True, exist_ok=True)
     max_lod = args.max_lod
     measurements = {}
+    skel_overlay = ""
+    if args.skeleton_overlay:
+        skel_overlay = str(Path(args.skeleton_overlay))
+        if not Path(skel_overlay).is_absolute():
+            skel_overlay = str(ROOT / skel_overlay)
+        if not Path(skel_overlay).exists():
+            raise RuntimeError(f"missing skeleton overlay: {skel_overlay}")
+        measurements["skeletonOverlay"] = args.skeleton_overlay
 
     def base_args(extra):
-        return ["--asset", asset, "--material", "neutral", "--sky", "photosphere", "--eval-effort", "1",
-                "--settle", "1", "--profile-batches", "3", "--profile-frames", "5"] + extra
+        cmd = ["--asset", asset, "--material", "neutral", "--sky", "photosphere", "--eval-effort", "1",
+               "--settle", "1", "--profile-batches", "3", "--profile-frames", "5"] + extra
+        if skel_overlay:
+            cmd += ["--skeleton-overlay", skel_overlay]
+        return cmd
 
     # Finest basic render (manual LOD max_lod), matching sdfc compare's neutral
     # primary-ray benchmark settings.

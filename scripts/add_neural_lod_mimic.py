@@ -82,11 +82,15 @@ def main():
             "renderMs": float(r.get("march_ms", finest_ms)),
             "renderEstimated": False,
         })
+    evolved_skeleton_mode = (bool(summary.get("evolutionary_skeleton_nlm_mode", False))
+                             or alg_name == "neural_evolutionary_skeleton_lod_mimic")
     evolved_mixed_mode = (bool(summary.get("evolutionary_mixed_nlm_mode", False))
-                          or alg_name == "neural_evolutionary_mixed_lod_mimic")
+                          or alg_name in ("neural_evolutionary_mixed_lod_mimic", "neural_evolutionary_skeleton_lod_mimic"))
     evolved_nlm_mode = (bool(summary.get("evolutionary_nlm_mode", False))
-                        or alg_name in ("neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic"))
+                        or alg_name in ("neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic",
+                                        "neural_evolutionary_skeleton_lod_mimic"))
     root_fit = summary.get("root_fit") or {}
+    skeleton_summary = summary.get("skeleton", {}) or {}
     interp_mode = bool(summary.get("interpolation_mode", False)) or alg_name.endswith("_interp") or evolved_nlm_mode
     lipschitz_mode = bool(summary.get("lipschitz_mode", False)) or alg_name.endswith("_lipschitz") or interp_mode
     normal_aware = (bool(float(summary.get("normal_loss_weight", 0.0) or 0.0) > 0.0)
@@ -148,12 +152,13 @@ def main():
         "boundFar": round(far_bound, 6),
         "boundNearEmpirical": round(near_bound, 6),
         "boundFarEmpirical": round(far_bound, 6),
-        "boundKind": ("neural-evolutionary-mixed-lod-mimic 1-Lipschitz-constrained all-NLM-techniques mixed-shape analytical hierarchy with conservative descriptor bound" if evolved_mixed_mode
+        "boundKind": ("neural-evolutionary-skeleton-lod-mimic 1-Lipschitz-constrained all-NLM-techniques rabbit-skeleton-anchored analytical hierarchy with conservative descriptor bound" if evolved_skeleton_mode
+                      else ("neural-evolutionary-mixed-lod-mimic 1-Lipschitz-constrained all-NLM-techniques mixed-shape analytical hierarchy with conservative descriptor bound" if evolved_mixed_mode
                       else ("neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" if evolved_nlm_mode
                       else ("neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" if interp_mode
                       else ("neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" if lipschitz_mode
                       else ("neural-LOD-mimic-normal empirical/conservative local bounds" if normal_aware
-                            else "neural-LOD-mimic empirical/conservative local bounds"))))),
+                            else "neural-LOD-mimic empirical/conservative local bounds")))))),
         "boundCertified": False,
         "classifiedLeaves": 0,
         "transitionSafe": False,
@@ -191,11 +196,12 @@ def main():
         "codecMaxLods": max_lods,
         "codecLayerCount": max_lods,
         "codecMaxRank": 0,
-        "codecTransform": ("imported-neural-evolutionary-mixed-lod-mimic" if evolved_mixed_mode
+        "codecTransform": ("imported-neural-evolutionary-skeleton-lod-mimic" if evolved_skeleton_mode
+                           else ("imported-neural-evolutionary-mixed-lod-mimic" if evolved_mixed_mode
                            else ("imported-neural-evolutionary-lod-mimic" if evolved_nlm_mode
                            else ("imported-neural-lod-mimic-lipschitz-interp" if interp_mode
                            else ("imported-neural-lod-mimic-lipschitz" if lipschitz_mode
-                           else ("imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic"))))),
+                           else ("imported-neural-lod-mimic-normal" if normal_aware else "imported-neural-lod-mimic")))))),
         "codecWavelet": "",
         "codecBoundaryMode": "trainer-exported",
         "codecTextureFormat": "",
@@ -209,11 +215,14 @@ def main():
         "textureFormat": "", "runtimeMode": "direct-analytical-hierarchical",
         "formatFallbackUsed": False,
         "perLod": per_lod,
-        "rootShapeMode": str(summary.get("root_shape_mode", "mixed_shapes" if evolved_mixed_mode else ("ellipsoids" if evolved_nlm_mode else ""))),
+        "rootShapeMode": str(summary.get("root_shape_mode", "skeleton_shapes" if evolved_skeleton_mode else ("mixed_shapes" if evolved_mixed_mode else ("ellipsoids" if evolved_nlm_mode else "")))),
         "rootPrimitiveTypes": list(summary.get("root_primitive_types", []) or []),
         "rootUsesScaleRotation": bool(summary.get("root_uses_scale_rotation", False)),
+        "skeletonSummary": skeleton_summary,
         "neuralLodMimic": {
-            "method": ("Neural Evolutionary octree warm start + mixed-shape LOD-0 root distillation (all nine basic SDF primitive types with non-uniform scale and quaternion rotations) + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, interpolation-aware refit, smoothstep blending and descriptor lip)"
+            "method": ("Neural Evolutionary octree warm start + rabbit-skeleton-anchored LOD-0 root distillation (detailed 69-joint/68-bone skeleton with 19-vertebra vertebral column, five rib pairs and rotated head/arms/legs; 25 shapes placed around bones using all nine basic SDF primitive types with non-uniform scale and quaternion rotations within bounded bone-anchor offsets; skeleton JSON + overlay serialized for render/video visualization) + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, interpolation-aware refit, smoothstep blending and descriptor lip)"
+                       if evolved_skeleton_mode else
+                       ("Neural Evolutionary octree warm start + mixed-shape LOD-0 root distillation (all nine basic SDF primitive types with non-uniform scale and quaternion rotations) + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, interpolation-aware refit, smoothstep blending and descriptor lip)"
                        if evolved_mixed_mode else
                        ("Neural Evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, interpolation-aware refit, smoothstep blending and descriptor lip)"
                        if evolved_nlm_mode else
@@ -221,11 +230,14 @@ def main():
                        if interp_mode else
                        ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic distillation"
                        if lipschitz_mode else ("normal-aware per-octree-LOD neural SDF mimic distillation"
-                                               if normal_aware else "per-octree-LOD neural SDF mimic distillation"))))),
+                                               if normal_aware else "per-octree-LOD neural SDF mimic distillation")))))),
             "warmStart": str(summary.get("warm_start", "")),
             "evolutionaryNlmMode": bool(evolved_nlm_mode),
             "evolutionaryMixedNlmMode": bool(evolved_mixed_mode),
-            "rootShapeMode": str(summary.get("root_shape_mode", "mixed_shapes" if evolved_mixed_mode else ("ellipsoids" if evolved_nlm_mode else ""))),
+            "evolutionarySkeletonNlmMode": bool(evolved_skeleton_mode),
+            "rootShapeMode": str(summary.get("root_shape_mode", "skeleton_shapes" if evolved_skeleton_mode else ("mixed_shapes" if evolved_mixed_mode else ("ellipsoids" if evolved_nlm_mode else "")))),
+            "skeletonSummary": skeleton_summary,
+            "skeletonFiles": summary.get("skeleton_files", {}),
             "rootPrimitiveTypes": list(summary.get("root_primitive_types", []) or []),
             "rootPrimitiveTypeCounts": dict(root_fit.get("primitive_type_counts", {}) or {}),
             "rootUsesScaleRotation": bool(summary.get("root_uses_scale_rotation", False)),

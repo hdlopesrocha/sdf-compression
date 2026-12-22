@@ -80,6 +80,7 @@ STORYBOARD_ALGS = [
     "neural_lod_mimic_lipschitz_interp",
     "neural_evolutionary_lod_mimic",
     "neural_evolutionary_mixed_lod_mimic",
+    "neural_evolutionary_skeleton_lod_mimic",
 ]
 
 
@@ -95,9 +96,20 @@ def parse_animate_line(stdout: str):
     return out
 
 
+SKELETON_OVERLAYS = {
+    "neural_evolutionary_skeleton_lod_mimic": "models/rabbit_neural_evolutionary_skeleton_lod_mimic/skeleton.overlay",
+}
+
+# Very slow 480x360 glass interpolation frames can exceed the RADV ~10 s
+# per-submission watchdog; render those clips as exact horizontal GPU bands.
+GLASS_TILE_BANDS = {
+    "neural_evolutionary_skeleton_lod_mimic": 3,
+}
+
+
 def run_animate(asset: Path, out: Path, *, width: int, height: int, fps: int,
                 crf: int, lod_seconds: float, hold: float, pingpong: bool,
-                spec: dict) -> dict:
+                spec: dict, skeleton_overlay: str = "", tile_bands: int = 0) -> dict:
     cmd = [
         str(BIN), "animate", "--asset", str(asset), "--out", str(out),
         "--width", str(width), "--height", str(height), "--fps", str(fps),
@@ -105,6 +117,13 @@ def run_animate(asset: Path, out: Path, *, width: int, height: int, fps: int,
         "--debug", "1", "--material", spec["material"], "--sky", spec["sky"],
         "--eval-effort", str(spec["effort"]),
     ]
+    if tile_bands > 1:
+        cmd += ["--tile-bands", str(tile_bands)]
+    if skeleton_overlay:
+        overlay_path = ROOT / skeleton_overlay
+        if not overlay_path.exists():
+            raise RuntimeError(f"missing skeleton overlay: {overlay_path}")
+        cmd += ["--skeleton-overlay", str(overlay_path)]
     if spec.get("reflection_steps"):
         cmd += ["--reflection-steps", str(spec["reflection_steps"])]
     if spec.get("refraction_steps"):
@@ -257,10 +276,13 @@ def build_storyboard(metrics: dict, material: str = "basic", force: bool = False
                 times = [0.0] + [k * transition + 0.5 * transition for k in range(lods - 1)] + [timeline]
             x = pad + row_header_w
             first_png, last_png = storyboard_endpoint_paths(name, lods, material)
+            # Clips with a skeleton overlay extract every tile (including endpoints)
+            # from the exported video so the overlay is visible on all frames.
+            overlay_clip = bool(entry.get("skeletonOverlay"))
             for ci, t in enumerate(times):
                 frame_path = tmp / f"{name}_{ci}.png"
                 ok = False
-                src = first_png if ci == 0 else (last_png if ci == len(times) - 1 else None)
+                src = None if overlay_clip else (first_png if ci == 0 else (last_png if ci == len(times) - 1 else None))
                 if src is not None and src.exists():
                     try:
                         im = Image.open(src).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
@@ -291,7 +313,7 @@ def build_storyboard(metrics: dict, material: str = "basic", force: bool = False
 
 def material_params_match(entry: dict | None, spec: dict, *, width: int, height: int,
                           fps: int, crf: int, lod_seconds: float, hold: float,
-                          pingpong: bool) -> bool:
+                          pingpong: bool, skeleton_overlay: str = "", tile_bands: int = 0) -> bool:
     if not entry:
         return False
     return (
@@ -304,13 +326,15 @@ def material_params_match(entry: dict | None, spec: dict, *, width: int, height:
         int(entry.get("fps", 0)) == fps and int(entry.get("crf", 0)) == crf and
         abs(float(entry.get("transitionSec", 0)) - lod_seconds) < 1e-6 and
         abs(float(entry.get("holdSec", 0)) - hold) < 1e-6 and
-        bool(entry.get("pingPong", False)) == bool(pingpong)
+        bool(entry.get("pingPong", False)) == bool(pingpong) and
+        str(entry.get("skeletonOverlay", "")) == str(skeleton_overlay) and
+        int(entry.get("tileBands", 1) or 1) == max(int(tile_bands), 1)
     )
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--algorithms", default="", help="comma-separated algorithm names (default: all 23)")
+    ap.add_argument("--algorithms", default="", help="comma-separated algorithm names (default: all 24)")
     ap.add_argument("--materials", default="basic,glass", help="comma-separated materials: basic,glass (default: both)")
     ap.add_argument("--width", type=int, default=480)
     ap.add_argument("--height", type=int, default=360)
@@ -350,7 +374,11 @@ def main() -> None:
         "assets render a static 1 s LOD 0 clip. Two materials per codec: basic (opaque neutral, "
         "primary rays, effort 1) and glass 8+8 (material glass, 8 reflection + 8 refraction steps, "
         "photosphere sky, effort 2). H.264 yuv420p MP4 with faststart. Frames rendered at the exact "
-        "linear timeline; normals and raymarch steps evaluate the blended field."
+        "linear timeline; normals and raymarch steps evaluate the blended field. "
+        "The neural_evolutionary_skeleton_lod_mimic clips additionally render the codec's "
+        "rabbit skeleton bone/joint overlay (69 joints, 68 bones, color-coded by group) over every frame; "
+        "its glass clip uses exact horizontal GPU bands (--tile-bands 3) to stay below the RADV ~10 s "
+        "per-submission watchdog."
     )
     metrics["defaults"] = {
         "width": args.width, "height": args.height, "fps": args.fps, "crf": args.crf,
@@ -371,6 +399,7 @@ def main() -> None:
             raise SystemExit(f"missing asset: {asset}")
         prev = metrics["algorithms"].get(name, {})
         mats = dict(prev.get("materials", {})) if isinstance(prev.get("materials"), dict) else {}
+        skeleton_overlay = SKELETON_OVERLAYS.get(name, "")
         # Backward compatibility: seed basic from an older top-level entry if needed.
         if "basic" not in mats and prev.get("video"):
             mats["basic"] = {
@@ -385,12 +414,14 @@ def main() -> None:
             rel = f"media/animations/{name}{spec['file_suffix']}.mp4"
             out = ROOT / "docs" / "web" / rel
             pstat = mats.get(material)
+            tile_bands = GLASS_TILE_BANDS.get(name, 0) if material == "glass" else 0
             needs = (
                 args.force or
-                not out.exists() or
+                not out.exists() or out.stat().st_size < 1000 or
                 not material_params_match(
                     pstat, spec, width=args.width, height=args.height, fps=args.fps, crf=args.crf,
                     lod_seconds=args.lod_seconds, hold=args.hold, pingpong=expected_pingpong,
+                    skeleton_overlay=skeleton_overlay, tile_bands=tile_bands,
                 ) or int((pstat or {}).get("lods", -1)) != lods
             )
             if not needs:
@@ -402,7 +433,8 @@ def main() -> None:
                   + (" (ping-pong)" if pingpong and lods > 1 else "") + " ...", flush=True)
             res = run_animate(asset, out, width=args.width, height=args.height, fps=args.fps,
                               crf=args.crf, lod_seconds=args.lod_seconds, hold=args.hold,
-                              pingpong=pingpong, spec=spec)
+                              pingpong=pingpong, spec=spec, skeleton_overlay=skeleton_overlay,
+                              tile_bands=tile_bands)
             info = res["info"]
             frames = int(info.get("frames", 0) or 0)
             clip_duration = float(str(info.get("duration", "0")).replace("s", "")) if info.get("duration") else 0.0
@@ -445,6 +477,8 @@ def main() -> None:
                 "sky": spec["sky"],
                 "reflectionSteps": spec["reflection_steps"],
                 "refractionSteps": spec["refraction_steps"],
+                **({"skeletonOverlay": skeleton_overlay, "skeletonOverlayDrawn": True} if skeleton_overlay else {}),
+                **({"tileBands": tile_bands} if tile_bands > 1 else {}),
             }
             print(f"    -> {rel}: {size / 1024:.1f} KB, {frames} frames, {clip_duration:.2f} s, "
                   f"wall {wall:.1f} s", flush=True)
@@ -478,6 +512,7 @@ def main() -> None:
                 "renderWallSec": float(primary.get("renderWallSec", 0.0)),
                 "totalRenderWallSec": round(sum(float(m.get("renderWallSec", 0.0)) for m in mats.values()), 2),
                 "materials": {k: mats[k] for k in ("basic", "glass") if k in mats},
+                **({"skeletonOverlay": skeleton_overlay} if skeleton_overlay else {}),
             }
             metrics["algorithms"][name] = entry
             METRICS.write_text(json.dumps(metrics, indent=2) + "\n")

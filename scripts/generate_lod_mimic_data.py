@@ -58,11 +58,26 @@ def main():
     validation_note = "CPU/standalone dense-surface validation"
     blend_label = "linear octree blending" if bool(summary.get("lipschitz_linear_blend", False)) else "smoothstep C1 octree blending"
     schedule = list(model.lod_depth)
+    evolved_skeleton = (bool(summary.get("evolutionary_skeleton_nlm_mode", False))
+                        or algorithm == "neural_evolutionary_skeleton_lod_mimic")
     evolved_mixed = (bool(summary.get("evolutionary_mixed_nlm_mode", False))
-                     or algorithm == "neural_evolutionary_mixed_lod_mimic")
+                     or algorithm in ("neural_evolutionary_mixed_lod_mimic", "neural_evolutionary_skeleton_lod_mimic"))
     evolved_nlm = (bool(summary.get("evolutionary_nlm_mode", False))
-                   or algorithm in ("neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic"))
-    if evolved_mixed:
+                   or algorithm in ("neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic",
+                                    "neural_evolutionary_skeleton_lod_mimic"))
+    if evolved_skeleton:
+        refit_passes = int(summary.get("interpolation_refit_passes",
+                                       (summary.get("interpolation") or {}).get("refitPasses", 6)))
+        root_fit = summary.get("root_fit") or {}
+        validation_note += (f" (neural-evolutionary hierarchy warm start + all NLM techniques with a rabbit-skeleton-anchored mixed-shape LOD-0 root: "
+                            f"{root_fit.get('primitive_count', 25)} shapes placed around a detailed {root_fit.get('skeleton_joint_count', 69)}-joint/"
+                            f"{root_fit.get('skeleton_bone_count', 68)}-bone rabbit skeleton ({root_fit.get('vertebra_count', 19)}-vertebra vertebral column, "
+                            f"{root_fit.get('rib_pair_count', 5)} rib pairs, head, ears, forelimbs, hindlimbs and tail with stored pose rotations for the head and arms/legs); "
+                            f"all nine basic SDF shape types with optimized non-uniform scales and quaternion rotations within bounded bone-anchor offsets; "
+                            f"normal-aware 1-Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, LOD cutoffs {schedule}, conservative root projection, "
+                            f"{refit_passes}-pass endpoint/interpolation value+normal-gradient+1-Lipschitz hinge refit, {blend_label} and conservative audited descriptor lip "
+                            f"covering endpoints and interpolated fields; skeleton JSON + overlay serialized for render/video visualization)")
+    elif evolved_mixed:
         refit_passes = int(summary.get("interpolation_refit_passes",
                                        (summary.get("interpolation") or {}).get("refitPasses", 6)))
         root_fit = summary.get("root_fit") or {}
@@ -184,7 +199,9 @@ def main():
         flat["interpolation.gradMax"] = float(lipi.get("grad_norm_max", 0.0))
         flat["interpolation.gradP99"] = float(lipi.get("grad_norm_p99", 0.0))
         flat["interpolation.conditionSatisfied"] = 1 if lipi.get("lipschitz_condition_satisfied", False) else 0
-    flat["feasibilityNotes"] = (("Neural Evolutionary + mixed-shape NLM standalone validation (all nine basic SDF primitive types with optimized scale/rotation in the LOD-0 root + all NLM techniques over the evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields."
+    flat["feasibilityNotes"] = (("Neural Evolutionary + rabbit-skeleton NLM standalone validation (detailed 69-joint/68-bone rabbit skeleton with 19-vertebra vertebral column, five rib pairs, rotated head/arms/legs, 25 shapes placed around bones using all nine basic SDF primitive types with optimized scale/rotation + all NLM techniques over the evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields; skeleton JSON + overlay serialized for render/video visualization."
+                                 if evolved_skeleton else
+                                 ("Neural Evolutionary + mixed-shape NLM standalone validation (all nine basic SDF primitive types with optimized scale/rotation in the LOD-0 root + all NLM techniques over the evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields."
                                  if evolved_mixed else
                                  ("Neural Evolutionary + NLM standalone validation (all NLM techniques over evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields."
                                  if evolved_nlm else
@@ -192,7 +209,7 @@ def main():
                                  if interp_mode else
                                  ("Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound."
                                  if lipschitz_mode else "Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy."))
-                                if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy.")))
+                                if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy."))))
     with open(out_path, "w") as f:
         for k, v in flat.items():
             f.write(f"{k}={v}\n")
@@ -219,9 +236,12 @@ def main():
                 "interpolation_before_metrics": summary.get("interpolation_before_metrics", {}) if interp_mode else {},
                 "interpolation_lipschitz": summary.get("interpolation_lipschitz", {}) if interp_mode else {},
                 "evolutionary_mixed_nlm_mode": evolved_mixed,
-                "root_shape_mode": summary.get("root_shape_mode", "mixed_shapes" if evolved_mixed else ""),
+                "evolutionary_skeleton_nlm_mode": evolved_skeleton,
+                "root_shape_mode": summary.get("root_shape_mode", "skeleton_shapes" if evolved_skeleton else ("mixed_shapes" if evolved_mixed else "")),
                 "root_primitive_types": summary.get("root_primitive_types", []),
                 "root_fit": summary.get("root_fit", {}),
+                "skeleton_summary": summary.get("skeleton", {}),
+                "skeleton_files": summary.get("skeleton_files", {}),
                 "source": str(model_json.relative_to(ROOT))}
     with open(model_dir / "evaluation_summary.json", "w") as f:
         json.dump(meta_out, f, indent=2)

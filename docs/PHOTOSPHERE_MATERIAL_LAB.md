@@ -217,8 +217,8 @@ sky or blend-mode names fail with a descriptive error.
 
 ## Validation
 
-The full suite currently reports **236 passed, 0 failed** checks (24 rendering/material checks were added while
-preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all twenty-three codecs including normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM and mixed-shape evolutionary all-NLM Neural LOD Mimic and glass 8+8 rendering, plus a regression check that neutral/basic is strictly opaque with zero background show-through). New coverage includes:
+The full suite currently reports **241 passed, 0 failed** checks (24 rendering/material checks were added while
+preserving all 154 prior checks and the v1.5 compressor/adaptive checks; later runs extended coverage to all twenty-four codecs including normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM, mixed-shape evolutionary all-NLM and rabbit-skeleton evolutionary all-NLM Neural LOD Mimic and glass 8+8 rendering, plus a regression check that neutral/basic is strictly opaque with zero background show-through). New coverage includes:
 miss-ray sky modes, environment toggle, determinism, photosphere/corona/nebula/radius/exposure
 controls; all 13 material presets rendering distinct finite images; queries and asset bytes unchanged
 by render settings; custom parameter and emission edits; glass reflection/transmission toggles,
@@ -266,13 +266,13 @@ Derived costs from this fresh run (best-of-three 5-frame GPU-timestamp batches a
 
 ## Glass 8+8 material experiment and Basic/Glass toggle
 
-`scripts/measure_glass_experiment.py` renders all 23 algorithm variants at their finest LOD with
+`scripts/measure_glass_experiment.py` renders all 24 algorithm variants at their finest LOD with
 `--material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2`, photosphere sky,
 640×480, and records the measured GPU-timestamp ray times plus reflection/transmission ray and
 step counters in `assets/algorithms/comparison.json` (`glassExperiment` and per-algorithm `glass`).
 Representative glass times: Deflate16 18.02 ms, Tensor train 22.98 ms, dense/transform
 codecs 18–25 ms, Hybrid 98.09 ms, Adaptive 232.69 ms, Symbol 404.02 ms, Neural evolutionary
-1636.48 ms, Neural LOD mimic 2049.63 ms, Neural LOD mimic + normal 2064.60 ms, Neural LOD mimic + Lipschitz 3122.59 ms, interpolation-aware Neural LOD mimic + Lipschitz 3776.49 ms, Neural evolutionary + NLM 5520.04 ms and Neural evolutionary + mixed-shape NLM 9878.38 ms. The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
+1636.48 ms, Neural LOD mimic 2049.63 ms, Neural LOD mimic + normal 2064.60 ms, Neural LOD mimic + Lipschitz 3122.59 ms, interpolation-aware Neural LOD mimic + Lipschitz 3776.49 ms, Neural evolutionary + NLM 5520.04 ms, Neural evolutionary + mixed-shape NLM 9878.38 ms and Neural evolutionary + rabbit-skeleton NLM 13858.14 ms (measured as two exact 240-row bands with `--tile-bands 2`, because its ~13.86 s full frame exceeds the RADV ~10 s per-submission watchdog; skeleton overlay is a render-only CPU post-process for the basic renders and LOD videos, not included in these raw glass timing measurements). The Vue showcase aggregates all interactive views into one unified viewer panel: Render,
 Difference map, LOD map and Material Lab modes, a Basic material / Glass · 8+8 bounces switch,
 per-LOD controls (with each algorithm remembering its own selected LOD when switching codecs) and
 the 13 material presets plus photosphere/refraction/mixer demos as interactive chips — no separate
@@ -301,8 +301,8 @@ image grids or lists. The full table and montage are in
 ## Glass 8+8 LOD animations
 
 The Glass 8+8 material settings (material glass, photosphere sky, 8 reflection steps, 8 refraction steps,
-effort 2) are also used to export the 23 glass continuous-LOD ping-pong MP4 loops
-(`docs/web/media/animations/<name>_lod_glass.mp4`, 480×360, 24 fps, H.264) alongside the 23 Basic-material
+effort 2) are also used to export the 24 glass continuous-LOD ping-pong MP4 loops
+(`docs/web/media/animations/<name>_lod_glass.mp4`, 480×360, 24 fps, H.264) alongside the 24 Basic-material
 loops. In the unified web viewer's default **LOD animation** tab the material switch (Basic material /
 Glass · 8+8 bounces) selects the corresponding looping video for the chosen algorithm; clicking an L0…Ln
 tick pauses at that LOD frame and the Play loop button resumes the seamless L0→Ln→L0 loop. See

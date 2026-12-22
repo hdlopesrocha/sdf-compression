@@ -157,7 +157,8 @@ enum class CompressionAlgorithm : int {
     NeuralLodMimicLipschitzInterp = 20, // interpolation-aware Lipschitz-constrained normal-aware neural LOD mimic distillation into FLDD
     NeuralEvolutionaryLodMimic = 21, // neural-evolutionary warm-started hierarchy + all NLM techniques (normal/Lipschitz/interp)
     NeuralEvolutionaryMixedLodMimic = 22, // neural-evolutionary warm-started hierarchy + mixed-shape (all basic SDF primitives with scale/rotation) NLM root + all NLM techniques
-    Count = 23
+    NeuralEvolutionarySkeletonLodMimic = 23, // neural-evolutionary warm-started hierarchy + rabbit-skeleton-anchored (19-vertebra spine, ribs, rotated head/arms/legs) shape root + all NLM techniques
+    Count = 24
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };
@@ -183,6 +184,10 @@ struct RuntimeConfig {
     float distanceLodFalloff = 2.0f;
     float cameraDistance = 2.0f;
     int debugMode = 1;
+    bool renderTiled = false; // optional horizontal band tiling for slow still renders
+    int tileY0 = 0;
+    int tileY1 = 0;
+    int tileFullHeight = 0;
     bool symmetryEnabled = true;
     bool referenceAvailable = false;
     OperationEvalConfigs operations;

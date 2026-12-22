@@ -78,6 +78,7 @@ public:
     const std::vector<uint8_t>& pixels() const { return pixelHost; }
     const std::vector<uint32_t>& pickBuffer() const { return pickHost; }
     const FrameStats& stats() const { return lastStats; }
+    void overrideStats(const FrameStats& s) { lastStats = s; }
     const CompressedAsset& asset() const { return assetRef; }
     bool hasAsset() const { return loaded; }
     bool inspectPixel(int x, int y, int& nodeOut, int& lodOut) const;
