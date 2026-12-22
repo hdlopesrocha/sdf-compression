@@ -45,7 +45,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
         <p class="eyebrow eyebrow--amber">03 — Results &amp; complete report</p>
         <h2 id="results-title" class="section-title">All algorithms. All LODs. <em>One report.</em></h2>
         <p class="section-lede">
-          The complete comparison for all twenty-two codecs, every exported LOD in basic,
+          The complete comparison for all twenty-three codecs, every exported LOD in basic,
           difference-map and glass views, continuous L0→Ln→L0 ping-pong field-interpolation MP4
           animations for both Basic and Glass 8+8 materials, and every specialist report is now in one place. Open the consolidated PDF, browse the
           results index on GitHub, or jump straight to the unified viewer and galleries.
@@ -55,12 +55,12 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single consolidated report</span>
-          <h3>190 · all specialist reports merged · compact PDF</h3>
+          <h3>195 · all specialist reports merged · compact PDF</h3>
           <p>
             Main technical report + Neural Evolutionary SDF + Advanced Hybrid Optimization + EHSC
             design &amp; benchmark + Recursive + Self-optimizing + Symbol dictionary + Multi-codec
-            v1.5 + Photosphere &amp; Material Lab, with 44 continuous LOD interpolation MP4 loops for all
-            twenty-two codecs (Basic + Glass 8+8) and a complete appendix containing {{ totalGalleryImages }} labeled result images.
+            v1.5 + Photosphere &amp; Material Lab, with 46 continuous LOD interpolation MP4 loops for all
+            twenty-three codecs (Basic + Glass 8+8) and a complete appendix containing {{ totalGalleryImages }} labeled result images.
           </p>
           <div class="results-actions">
             <a class="btn btn--primary" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
@@ -91,7 +91,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>190</strong>
+            <strong>195</strong>
             <span class="mono">report pages</span>
           </div>
         </div>
@@ -104,10 +104,10 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
           <p>
             The unified viewer panel above is the interactive home for every algorithm, LOD,
             LOD animation, difference map, auto-LOD map, Basic/Glass switch and Material Lab
-            preset — with no separate image grids. All {{ lodImageCount }} exported levels (76 levels across the
-            sixteen multi-LOD codecs plus LOD 0 for the six single-LOD codecs), every basic,
-            difference-map and glass 8+8 variant, and 44 continuous LOD animation MP4 loops
-            (22 Basic + 22 Glass 8+8) are also included in the report and the public web bundle.
+            preset — with no separate image grids. All {{ lodImageCount }} exported levels (82 levels across the
+            seventeen multi-LOD codecs plus LOD 0 for the six single-LOD codecs), every basic,
+            difference-map and glass 8+8 variant, and 46 continuous LOD animation MP4 loops
+            (23 Basic + 23 Glass 8+8) are also included in the report and the public web bundle.
           </p>
         </div>
         <div class="results-links-actions">

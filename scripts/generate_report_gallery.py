@@ -107,6 +107,7 @@ ALGORITHMS = [
     ("neural_lod_mimic_lipschitz", "Neural LOD mimic + normal + Lipschitz", "1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with windowed analytical FLDD type 14"),
     ("neural_lod_mimic_lipschitz_interp", "Interpolation-aware Neural LOD mimic + normal + Lipschitz", "1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with interpolation-optimized LOD cutoffs (0/2/3/4/5/6), smoothstep octree blending, adjacent-LOD linear interpolation blend loss and four-pass endpoint/interpolation refit in analytical FLDD type 14"),
     ("neural_evolutionary_lod_mimic", "Neural evolutionary + NLM (all NLM techniques)", "neural-evolutionary octree warm start + NLM multi-ellipsoid root distillation with normal-aware Lipschitz/eikonal per-LOD students, conservative root projection, smoothstep blending, six-pass interpolation-aware refit and descriptor lip in analytical FLDD type 14"),
+    ("neural_evolutionary_mixed_lod_mimic", "Neural evolutionary + mixed-shape NLM", "neural-evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations, plus all NLM techniques in analytical FLDD type 14"),
 ]
 
 

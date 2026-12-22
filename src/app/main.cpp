@@ -502,10 +502,14 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (cfg.neuralModelPath.empty() && !a.has("builtin-neural") &&
         (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || cfg.algorithm == CompressionAlgorithm::NeuralLodMimic ||
          cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz ||
-         cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic)) {
+         cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic ||
+         cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic)) {
         std::error_code ec;
         std::filesystem::path inp(cfg.inputPath);
-        if (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic) {
+        if (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) {
+            if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs", ec))
+                cfg.neuralModelPath = "models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs";
+        } else if (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic) {
             if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_lod_mimic/model.nevs", ec))
                 cfg.neuralModelPath = "models/rabbit_neural_evolutionary_lod_mimic/model.nevs";
         } else if (cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp) {
@@ -572,13 +576,14 @@ void printCodecDetails(const CompressedAsset& asset) {
                c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
     } else if (alg.evaluatorType == 14) {
         const auto& m = asset.meta;
-        const bool evolvedNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic;
+        const bool evolvedMixedNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic;
+        const bool evolvedNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic || evolvedMixedNlm;
         const bool lodInterp = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp || evolvedNlm;
         const bool lodMimic = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic;
         const bool lodLipschitz = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz || lodInterp;
         const bool lodNormal = m.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal || lodLipschitz;
         printf("%s: %d nodes (%d leaves, %d subdivided), depth %d, %d instructions, %llu primitives, %llu dictionary entries, %llu dictionary refs, %d expression trees, %d residual nodes, %d LODs, %d-bit params, blend %.3f | source=%s format=%s selection=%s generation=%d population=%d candidates=%d pareto=%d errorMapMax=%.5f guidanceDelta=%.5f training=%.3fs%s\n",
-               evolvedNlm ? "Neural evolutionary + NLM (all NLM techniques)" : (lodInterp ? "Interpolation-aware Neural LOD mimic + normal + Lipschitz" : (lodLipschitz ? "Neural LOD mimic + normal + Lipschitz" : (lodNormal ? "Neural LOD mimic + normal" : (lodMimic ? "Neural LOD mimic" : "Neural evolutionary")))),
+               evolvedMixedNlm ? "Neural evolutionary + mixed-shape NLM (all NLM techniques)" : (evolvedNlm ? "Neural evolutionary + NLM (all NLM techniques)" : (lodInterp ? "Interpolation-aware Neural LOD mimic + normal + Lipschitz" : (lodLipschitz ? "Neural LOD mimic + normal + Lipschitz" : (lodNormal ? "Neural LOD mimic + normal" : (lodMimic ? "Neural LOD mimic" : "Neural evolutionary"))))),
                c.neuralNodes, c.neuralLeaves, c.neuralSubdivided, c.neuralMaxDepth, c.neuralInstructions,
                (unsigned long long)c.neuralPrimitives, (unsigned long long)c.neuralDictionaryEntries, (unsigned long long)c.neuralDictionaryRefs,
                c.neuralExpressionTrees, c.neuralResidualNodes, c.maxLods, c.quantBits,
@@ -586,7 +591,7 @@ void printCodecDetails(const CompressedAsset& asset) {
                c.neuralModelSource == 1 ? "trainer" : "builtin", c.neuralModelFormat.c_str(), c.neuralSelection.c_str(),
                c.neuralGenerationCount, c.neuralPopulationSize, c.neuralCandidateCount, c.neuralParetoCount,
                c.neuralErrorMapMax, c.neuralGuidanceDelta, c.neuralTrainingTimeSec,
-               evolvedNlm ? " | neural-evolutionary hierarchy warm-started + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, multi-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (lodInterp ? " | interpolation-aware 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with optimized LOD cutoff schedule, smoothstep octree blending, adjacent-LOD blend loss and multi-pass endpoint/interpolation refit; runtime FLDD type 14 only" : (lodLipschitz ? " | 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodNormal ? " | normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : "")))));
+               evolvedMixedNlm ? " | neural-evolutionary hierarchy warm-started + mixed-shape LOD-0 root distillation using all nine basic SDF primitive types with non-uniform scale and quaternion rotations + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (evolvedNlm ? " | neural-evolutionary hierarchy warm-started + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, multi-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (lodInterp ? " | interpolation-aware 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with optimized LOD cutoff schedule, smoothstep octree blending, adjacent-LOD blend loss and multi-pass endpoint/interpolation refit; runtime FLDD type 14 only" : (lodLipschitz ? " | 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodNormal ? " | normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : ""))))));
         (void)m;
     }
 }
@@ -1063,7 +1068,7 @@ BoundSummary summarizeBounds(const CompressedAsset& asset) {
     if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural) {
         bool isSo = asset.alg.evaluatorType == 6;
         bool isSymbol = asset.alg.evaluatorType == 7;
-        bs.kind = isNeural ? (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal ? "neural-LOD-mimic-normal empirical/conservative local bounds" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic ? "neural-LOD-mimic empirical/conservative local bounds" : "neural-evolutionary empirical/conservative local bounds"))))) : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
+        bs.kind = isNeural ? (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic ? "neural-evolutionary-mixed-lod-mimic 1-Lipschitz-constrained all-NLM-techniques mixed-shape analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal ? "neural-LOD-mimic-normal empirical/conservative local bounds" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic ? "neural-LOD-mimic empirical/conservative local bounds" : "neural-evolutionary empirical/conservative local bounds")))))) : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
         bs.certified = !isNeural;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
@@ -1696,7 +1701,7 @@ int cmdCompare(const Args& a) {
                 CompressionAlgorithm::LiftingWavelet, CompressionAlgorithm::TensorTrain, CompressionAlgorithm::Adaptive,
                 CompressionAlgorithm::NeuralEvolutionary, CompressionAlgorithm::NeuralLodMimic, CompressionAlgorithm::NeuralLodMimicNormal,
                 CompressionAlgorithm::NeuralLodMimicLipschitz, CompressionAlgorithm::NeuralLodMimicLipschitzInterp,
-                CompressionAlgorithm::NeuralEvolutionaryLodMimic};
+                CompressionAlgorithm::NeuralEvolutionaryLodMimic, CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -1731,10 +1736,14 @@ int cmdCompare(const Args& a) {
         if (cfg.neuralModelPath.empty() && !a.has("builtin-neural") &&
             (alg == CompressionAlgorithm::NeuralEvolutionary || alg == CompressionAlgorithm::NeuralLodMimic ||
              alg == CompressionAlgorithm::NeuralLodMimicNormal || alg == CompressionAlgorithm::NeuralLodMimicLipschitz ||
-             alg == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || alg == CompressionAlgorithm::NeuralEvolutionaryLodMimic)) {
+             alg == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || alg == CompressionAlgorithm::NeuralEvolutionaryLodMimic ||
+             alg == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic)) {
             std::error_code ec;
             std::filesystem::path inp(cfg.inputPath);
-            if (alg == CompressionAlgorithm::NeuralEvolutionaryLodMimic) {
+            if (alg == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) {
+                if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs", ec))
+                    cfg.neuralModelPath = "models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs";
+            } else if (alg == CompressionAlgorithm::NeuralEvolutionaryLodMimic) {
                 if (inp.filename() == "rabbit.obj" && std::filesystem::exists("models/rabbit_neural_evolutionary_lod_mimic/model.nevs", ec))
                     cfg.neuralModelPath = "models/rabbit_neural_evolutionary_lod_mimic/model.nevs";
             } else if (alg == CompressionAlgorithm::NeuralLodMimicLipschitzInterp) {
@@ -2075,6 +2084,14 @@ int cmdCompare(const Args& a) {
             md += fmt("- `neural_evolutionary_lod_mimic` warm-starts the Neural Evolutionary octree hierarchy, distills an NLM multi-ellipsoid LOD-0 root over it, and applies all NLM techniques: normal-aware per-LOD students with 1-Lipschitz/eikonal penalties and coupled adjacent-LOD fine-tuning, conservative root projection, smoothstep C1 spatial blending, multi-pass endpoint/interpolation Lipschitz-hinge residual refits and an audited conservative descriptor lip covering endpoints and interpolated fields; %d nodes (%d leaves, %d subdivided), %d instructions, %d primitives, %d LODs, depth %d, %d-bit params, source=%s format=%s selection=%s, training %.3fs, error-map max %.5f. Runtime executes only analytical FLDD type-14 instructions (no neural inference).\n",
                       m.neuralNodeCount, m.neuralLeafNodes, m.neuralSubdividedNodes, m.neuralInstructionCount, m.neuralPrimitiveCount,
                       nevoNlm->asset.maxLods, m.neuralMaxDepth, m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin",
+                      m.neuralModelFormat.c_str(), m.neuralSelection.c_str(), m.neuralTrainingTimeSec, m.neuralErrorMapMax);
+        }
+        const auto* nevoMixedNlm = findResult(results, "neural_evolutionary_mixed_lod_mimic");
+        if (nevoMixedNlm) {
+            const auto& m = nevoMixedNlm->asset.meta;
+            md += fmt("- `neural_evolutionary_mixed_lod_mimic` warm-starts the Neural Evolutionary octree hierarchy, fits a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with deterministic optimization of non-uniform scales and quaternion rotations to capture sharp features, and applies all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 spatial blending, six-pass endpoint/interpolation residual refits and audited conservative descriptor lip); %d nodes (%d leaves, %d subdivided), %d instructions, %d primitives, %d LODs, depth %d, %d-bit params, source=%s format=%s selection=%s, training %.3fs, error-map max %.5f. Runtime executes only analytical FLDD type-14 instructions (no neural inference).\n",
+                      m.neuralNodeCount, m.neuralLeafNodes, m.neuralSubdividedNodes, m.neuralInstructionCount, m.neuralPrimitiveCount,
+                      nevoMixedNlm->asset.maxLods, m.neuralMaxDepth, m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin",
                       m.neuralModelFormat.c_str(), m.neuralSelection.c_str(), m.neuralTrainingTimeSec, m.neuralErrorMapMax);
         }
         const auto* lmli = findResult(results, "neural_lod_mimic_lipschitz_interp");
@@ -2503,7 +2520,7 @@ void printUsage() {
     printf("  sdfc train-neural --input rabbit.obj --model models/rabbit_evolved [--population N] [--generations N] [--samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--probe-budget N] [--target T] [--seed N] [--device auto|cpu|cuda] [--quiet]\n");
     printf("  sdfc train-ehsc --input rabbit.obj --model models/rabbit_ehsc [--profile maximum_accuracy|high_accuracy|balanced|high_compression|extreme_compression|custom_budget] [--population-per-strategy N] [--generations N] [--samples N] [--validation-samples N] [--epochs N] [--max-depth D] [--max-nodes N] [--max-lods L] [--max-primitives P] [--probe-budget N] [--target T] [--max-bytes B] [--effective-quant-bits 0|8] [--seed N] [--quiet]\n");
     printf("  sdfc inspect-neural --model models/rabbit_evolved/model.nevs [--pareto NAME]\n");
-    printf("  sdfc import-neural --model models/rabbit_lod_mimic/model.nevs --output assets/algorithms/neural_lod_mimic.sdfc [--metrics validation.txt] [--embed-reference-from none.sdfc] [--algorithm neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic]\n");
+    printf("  sdfc import-neural --model models/rabbit_lod_mimic/model.nevs --output assets/algorithms/neural_lod_mimic.sdfc [--metrics validation.txt] [--embed-reference-from none.sdfc] [--algorithm neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic]\n");
     printf("  predictive: [--predictor auto|first|linear|gradient|second] [--block-size B] [--quant-bits Q] [--predictive-lods L] [--predictive-entropy raw|zlib]\n");
     printf("  block_transform: [--transform dct|haar|lifting] [--block-size B] [--transform-quant-bits Q] [--transform-layers L] [--transform-threshold T]\n");
     printf("  gpu_texture: [--texture-format auto|bc4_snorm|bc4_unorm] [--no-texture-fallback]\n");
@@ -2511,12 +2528,13 @@ void printUsage() {
     printf("  tensor_train: [--tensor-rank R] [--tensor-block-size B] [--tensor-runtime cache|direct] [--tensor-lods L] [--tensor-quant-bits Q]\n");
     printf("  adaptive: [--adaptive-codecs list] [--adaptive-error E] [--adaptive-max-depth D] [--adaptive-max-nodes N] [--adaptive-dictionary-size K] [--adaptive-time S]\n");
     printf("  neural_evolutionary: [--neural-model PATH] [--neural-pareto NAME] [--builtin-neural] [--neural-error E] [--neural-max-depth D] [--neural-max-nodes N] [--neural-max-lods L] [--neural-quant-bits 16|32] [--neural-dictionary K] [--neural-blend D]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary|neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary|neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic]\n");
     printf("  neural_lod_mimic: per-octree-LOD neural SDF mimic trainer (train-lod-mimic) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_normal: normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-normal) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_lipschitz: 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-lipschitz) exported as FLDD type-14 analytical hierarchy with conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_lipschitz_interp: extends neural_lod_mimic_lipschitz with interpolation-optimized LOD cutoffs, smoothstep octree blending, adjacent-LOD interpolation blend loss and four-pass endpoint/interpolation residual refit (train-lod-mimic-lipschitz-interp); runtime FLDD type-14 with linear continuous LOD blending and conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");
     printf("  neural_evolutionary_lod_mimic: Neural Evolutionary hierarchy + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, conservative 1-Lipschitz root, smoothstep blending, multi-pass interpolation-aware refit and descriptor lip; train-neural-evolutionary-lod-mimic); runtime FLDD type 14 only; accepts --neural-model PATH\n");
+    printf("  neural_evolutionary_mixed_lod_mimic: Neural Evolutionary hierarchy + mixed-shape NLM root (all nine basic SDF primitive types: sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane; optimized non-uniform scale and quaternion rotations) + all NLM techniques (train-neural-evolutionary-mixed-lod-mimic); runtime FLDD type 14 only; accepts --neural-model PATH\n");
   printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 

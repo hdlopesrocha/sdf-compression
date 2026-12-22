@@ -28,7 +28,7 @@ const byName = computed(() => {
 })
 
 const filters = [
-  { id: 'all', label: 'All 22' },
+  { id: 'all', label: 'All 23' },
   { id: 'baseline', label: 'Grid baselines' },
   { id: 'transform', label: 'Transforms' },
   { id: 'hierarchical', label: 'Hierarchical' },
@@ -168,7 +168,7 @@ function tooltipBox(p) {
 
 const chartAria = computed(() => {
   const best = algos.value.reduce((m, a) => (a.ratioVsGrid > m.ratioVsGrid ? a : m), algos.value[0])
-  return `Log-log scatter of compression ratio versus surface RMS for 22 algorithms. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
+  return `Log-log scatter of compression ratio versus surface RMS for 23 algorithms. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
 })
 </script>
 
@@ -177,7 +177,7 @@ const chartAria = computed(() => {
     <div class="container">
       <div class="section-head" v-reveal>
         <p class="eyebrow eyebrow--amber">02 — Algorithm benchmark</p>
-        <h2 id="algorithms-title" class="section-title">One format, <em>twenty-two strategies</em></h2>
+        <h2 id="algorithms-title" class="section-title">One format, <em>twenty-three strategies</em></h2>
         <p class="section-lede">
           Every codec is compressed from the same Stanford bunny and measured by the same GPU
           validation pipeline: 12,000 surface samples, geometry, normals, topology and exact

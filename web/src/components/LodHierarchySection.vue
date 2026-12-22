@@ -397,7 +397,7 @@ const features = [
         <p class="eyebrow">01 — Unified viewer &amp; hierarchical representation</p>
         <h2 id="lod-title" class="section-title">One viewer for <em>every algorithm and LOD</em></h2>
         <p class="section-lede">
-          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the twenty-two
+          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the twenty-three
           codecs across every exported LOD and every view mode: Basic material and Glass 8+8
           continuous L0→Ln→L0 ping-pong MP4 loops (the default per-material view, with clickable
           LOD frames), static per-LOD renders, reference-grid difference maps and auto-LOD maps.
@@ -872,11 +872,11 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>22 assets · 82 exported LOD levels · 44 LOD animation MP4s · 334 gallery images.</strong>
+          <strong>23 assets · 88 exported LOD levels · 46 LOD animation MP4s · 356 gallery images.</strong>
           Every representation is rendered at every exported LOD in basic neutral, difference-map and
-          glass 8+8 modes, alongside automatic LOD maps for all twenty-two codecs and continuous
+          glass 8+8 modes, alongside automatic LOD maps for all twenty-three codecs and continuous
           L0→Ln→L0 ping-pong MP4 loops for both <strong>Basic material</strong> and
-          <strong>Glass 8+8</strong> (22 basic + 22 glass clips). The video is the default view for
+          <strong>Glass 8+8</strong> (23 basic + 23 glass clips). The video is the default view for
           each material; six single-LOD codecs show a static LOD 0 clip, while the other sixteen
           expose 2–6 independently validated levels with one second per linear LOD transition and
           clickable LOD frames that pause the loop at each LOD. (For hybrid, surface RMS drops from

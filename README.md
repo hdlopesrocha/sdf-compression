@@ -3,12 +3,12 @@
 A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (default benchmark:
 `rabbit.obj`, the Stanford bunny) into a compact, **executable hierarchical signed distance field**
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
-**twenty-two SDF compression algorithms** (including a no-compression baseline), each measured by the same
+**twenty-three SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
 editor. A single consolidated LaTeX report with literature citations, public-domain figures, measured
 results, complete individual picture galleries for every algorithm result and every exported LOD
-(334 gallery images across all 22 codecs, including per-LOD difference maps and glass 8+8 renders),
-44 continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 loops (Basic material + Glass 8+8 for all 22 codecs), and all specialist design and benchmark reports merged
+(356 gallery images across all 23 codecs, including per-LOD difference maps and glass 8+8 renders),
+46 continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 loops (Basic material + Glass 8+8 for all 23 codecs), and all specialist design and benchmark reports merged
 into one document is provided in
 [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf) (source
 [`docs/report/technical_report.tex`](docs/report/technical_report.tex) and
@@ -18,8 +18,8 @@ includes the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparat
 EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
 Multi-codec v1.5 and Photosphere \& Material Lab reports. Specialist report LaTeX sources remain in `docs/` and build into the consolidated report via
 `scripts/build_consolidated_report.sh`. For an immediately browsable visual comparison of all
-algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (22 algorithms and
-all 82 exported LODs in basic, difference-map and glass 8+8 views, plus 22 auto-LOD maps and 44 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
+algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (23 algorithms and
+all 88 exported LODs in basic, difference-map and glass 8+8 views, plus 23 auto-LOD maps and 46 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
 metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
 and the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
 
@@ -41,7 +41,7 @@ LOD is built into the compressed representation:
   itself (ray marching, normals and shading all see the interpolated SDF, not a cross-fade of
   images). The editor exposes a Play/Pause/scrub timeline, and `sdfc animate --out file.mp4 --pingpong`
   exports H.264 MP4 loops for every algorithm in both **Basic material** and **Glass 8+8** (8 reflection
-  + 8 refraction steps, effort 2): the 44 committed ping-pong MP4s (`L0→Ln→L0`) with Basic and Glass
+  + 8 refraction steps, effort 2): the 46 committed ping-pong MP4s (`L0→Ln→L0`) with Basic and Glass
   storyboards live in `docs/web/media/animations/` and `docs/report/figures/`. In the web viewer,
   **LOD animation is the default mode**: the looping video is the default view for each material,
   and every LOD can be selected by clicking its LOD tick to pause at that frame.
@@ -50,9 +50,9 @@ LOD is built into the compressed representation:
   conservative near-hit fallback) are configured separately for primary, secondary, reflection,
   refraction, shadow, collision and physics queries.
 * **Every algorithm and LOD is rendered**. The report includes manual per-LOD basic renders,
-  reference difference maps and glass 8+8 renders for all 22 benchmark assets — 82 LOD levels
-  (76 levels from the sixteen multi-LOD codecs plus LOD 0 for the six single-LOD codecs) in
-  three views, plus auto-LOD maps for all 22 codecs (`docs/report/figures/lod/` and
+  reference difference maps and glass 8+8 renders for all 23 benchmark assets — 88 LOD levels
+  (82 levels from the seventeen multi-LOD codecs plus LOD 0 for the six single-LOD codecs) in
+  three views, plus auto-LOD maps for all 23 codecs (`docs/report/figures/lod/` and
   `docs/report/figures/algorithms/`). The web showcase exposes every image interactively in one
   unified viewer panel with no separate image grids or lists, and remembers each algorithm's
   selected LOD independently so switching codecs preserves the comparison level.
@@ -194,6 +194,18 @@ PYTHONPATH=tools python3 -m neural_sdf_trainer train-neural-evolutionary-lod-mim
     --output assets/algorithms/neural_evolutionary_lod_mimic.sdfc \
     --metrics models/rabbit_neural_evolutionary_lod_mimic/validation_metrics.txt \
     --input rabbit.obj --algorithm neural_evolutionary_lod_mimic --build-time 384.05
+# 1k) Neural evolutionary + mixed-shape NLM (warm-starts models/rabbit_evolved/model.json,
+#     fits a mixed-shape LOD-0 root using all nine basic SDF primitive types with optimized
+#     non-uniform scale and quaternion rotations, then applies all NLM techniques)
+PYTHONPATH=tools python3 -m neural_sdf_trainer train-neural-evolutionary-mixed-lod-mimic --input rabbit.obj \
+    --output-dir models/rabbit_neural_evolutionary_mixed_lod_mimic
+./build/sdfc compress --input rabbit.obj --output rabbit_neural_evolutionary_mixed_lod_mimic.sdfc \
+    --algorithm neural_evolutionary_mixed_lod_mimic \
+    --neural-model models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs
+./build/sdfc import-neural --model models/rabbit_neural_evolutionary_mixed_lod_mimic/model.nevs \
+    --output assets/algorithms/neural_evolutionary_mixed_lod_mimic.sdfc \
+    --metrics models/rabbit_neural_evolutionary_mixed_lod_mimic/validation_metrics.txt \
+    --input rabbit.obj --algorithm neural_evolutionary_mixed_lod_mimic --build-time 803.23
 # Glass-material profiling of every algorithm variant (8 reflection + 8 refraction steps):
 python3 scripts/measure_glass_experiment.py
 # Per-LOD difference maps, glass 8+8 renders and missing single-LOD auto-LOD maps:
@@ -218,7 +230,7 @@ python3 scripts/render_lod_variants.py
 ./build/sdfc animate --asset assets/algorithms/hybrid.sdfc --out hybrid_lod_glass.mp4 \
     --width 480 --height 360 --fps 24 --material glass --sky photosphere \
     --reflection-steps 8 --refraction-steps 8 --eval-effort 2 --pingpong
-# Export all 22 codecs x Basic + Glass 8+8 MP4 loops + metrics + both storyboards (--force re-renders):
+# Export all 23 codecs x Basic + Glass 8+8 MP4 loops + metrics + both storyboards (--force re-renders):
 python3 scripts/render_lod_animations.py
 ./build/sdfc render --asset rabbit.sdfc --out lod4.png \
     --debug 5 --lod manual --manual-lod 4 --eval-effort 1   # LOD colour map
@@ -289,6 +301,7 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 | `neural_lod_mimic_lipschitz` | Lipschitz-constrained normal-aware Neural LOD Mimic: analytic 1-Lipschitz/eikonal student penalties, conservative 1-Lipschitz ellipsoid root, 2,037 node value+normal+Lipschitz hinge refits, linear blending + audited descriptor lip bound (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.004779 | 0.017240 | 12.70° | 693.97 |
 | `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 octree blending, coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.006525 (vs 0.011917 Lipschitz NLM), descriptor lip 2.6315 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.001547 | 0.007482 | 10.36° | 944.73 |
 | `neural_evolutionary_lod_mimic` | Neural evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, six-pass endpoint/interpolation 1-Lipschitz hinge refits and audited descriptor lip bound covering endpoints and interpolated fields; continuous interp mean surface RMS 0.094379→0.009563 before→after refit (vs evolved baseline 0.025506→0.009563), descriptor lip 6.8820 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.1 KB | 17.35× | 0.001244 | 0.009887 | 9.67° | 1947.22 |
+| `neural_evolutionary_mixed_lod_mimic` | Neural evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (ellipsoid, sphere, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 blending, six-pass endpoint/interpolation residual refits and audited descriptor lip covering endpoints and interpolated fields; continuous interp mean surface RMS 0.091667→0.007069 before→after refit (vs evolved baseline 0.025506→0.007069), descriptor lip 4.1806 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.8 KB | 17.33× | 0.001441 | 0.008127 | 12.94° | 2828.75 |
 
 Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
 `predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
@@ -334,7 +347,7 @@ The committed artifact's validation metrics were produced with the standalone de
 `--algorithm neural_lod_mimic` (aliases `neural_lod`, `lod_mimic`, `neural_mimic`, `nlm`) and
 `--neural-model` / `--neural-pareto`; `train-lod-mimic`/`lod-mimic` train models, and
 `import-neural` builds assets offline from validated NEVS artifacts. The standalone trainer now has
-52 tests (9 legacy, 11 EHSC, 23 advanced and 9 Neural LOD Mimic tests).
+53 tests (9 legacy, 11 EHSC, 23 advanced and 10 Neural LOD Mimic tests).
 
 **Normal-aware Neural LOD Mimic.** `neural_lod_mimic_normal` adds an auxiliary four-output
 normal head (SDF + unit normal) to every per-LOD neural student with a normal-vector MSE term,
@@ -466,12 +479,49 @@ fresh GPU basic ray times are 684.11, 719.21, 931.08, 1311.86, 1740.81 and 1948.
 `evolved_lod_mimic`, `evolved_nlm`, `nevo_lod_mimic`, `nevo_nlm`, `nelm`) and `--neural-model`;
 artifacts are in `models/rabbit_neural_evolutionary_lod_mimic/`.
 
-The glass material experiment renders all 22 algorithm variants with 8 reflection steps and 8
+**Neural evolutionary + mixed-shape NLM.** `neural_evolutionary_mixed_lod_mimic` is the 23rd codec:
+it warm-starts the evolved octree (`models/rabbit_evolved/model.json`; 2,801 nodes, depth 5, 6 LODs
+at cutoffs 0/1/2/3/4/5) and fits a mixed-shape LOD-0 root with all nine basic SDF primitive types
+— 3 ellipsoids, 2 spheres, 3 rounded boxes, 2 boxes, 2 capsules, 1 cylinder, 2 cones, 1 torus and
+1 smooth-subtracted plane (17 primitives; 17 non-uniform scales and 16 rotated quaternions; 20,000
+deterministic iterations, k 0.0576, loss 2.827e-4). The root is projected conservatively (3 flagged
+`FOLD_LIPSCHITZ_ELLIPSOID` ellipsoids plus 14 exact 1-Lipschitz basic primitives, root audit
+gradient max 1.0000, violation fraction 0), then all NLM techniques are applied: 300-epoch
+normal-aware 1-Lipschitz/eikonal students, 120-epoch coupled adjacent-LOD fine-tuning (student
+interp surface RMS 0.039445→0.037547), smoothstep C1 blending (`blend_delta = 0.08`; temporal LOD
+blending stays linear), and six-pass endpoint/interpolation residual refits over 90,000 surface +
+45,000 near-surface + 42,000 lattice/domain probes (2,796/2,798/2,799/2,799/2,799/2,799 fitted,
+4/2/1/1/1/1 rejected, 16,790 fits, 10 rejects, 447.1 s; post-refit non-blended analytic audit max
+1.6779, p99 0.9984, violation 0.0003). Dense-surface validation reaches surface RMS **0.001441**,
+max **0.008127**, mean 0.001036, normal **12.94°**, grad dev 0.1197, IoU **1.0000**, thin recall
+0.969, SDF RMS 0.003443 / max 0.029453, thresholds SATISFIED; per-LOD surface RMS is 0.010257,
+0.010499, 0.007876, 0.004200, 0.002050 and 0.001441 at cutoffs 0/1/2/3/4/5 (coarse LODs improve
+over Nevo + NLM; LOD 1 is slightly above LOD 0 rather than strictly monotone), with normal error
+23.84°, 23.90°, 23.07°, 22.44°, 16.94° and 12.94° and IoU 0.9203, 0.9103, 0.9369, 0.9751, 0.9934
+and 1.0000. Continuous interpolation over five pairs and nine α samples improves mean surface RMS
+0.091667→0.007069 before→after refit (−92.3%) and mean SDF RMS 0.095762→0.011358 (−88.1%); versus
+the pure evolved baseline (0.025506 surface, 0.029240 SDF) final surface RMS is 72.3% lower and SDF
+RMS 61.2% lower; per-pair after-refit surface RMS is 0.011645, 0.010215, 0.006949, 0.004084 and
+0.002451. Endpoint blended audit max 4.0588 (LOD 4/5) and interpolated-field audit max 4.0588
+(p99 1.6016, >1.05 fraction 9.82%) are covered by the exported conservative descriptor lip
+**4.1806**. The 17-primitive mixed root raises per-step GPU cost: fresh basic ray times are 597.37,
+879.66, 1299.48, 1919.10, 2498.25 and 2828.03 ms per LOD; 2828.75 ms finest, 1889.59 ms auto-LOD
+at 480×360 (avg LOD 4.28), 2828.04 ms auto 640×480, and 9878.38 ms glass 8+8. Training takes
+803.23 s CPU (3.0 s mesh/BVH, 52.0 s students, 212.9 s mixed root fit, 447.1 s six-pass refit,
+46.7 s evaluation). The trainer exposes `train-neural-evolutionary-mixed-lod-mimic` (aliases
+`neural-evolutionary-mixed-lod-mimic`, `train-evolved-mixed-nlm`, `evolved-mixed-nlm`,
+`train-nevo-mixed-nlm`, `nevo-mixed-nlm`); the codec accepts
+`--algorithm neural_evolutionary_mixed_lod_mimic` (aliases `neural_evolutionary_mixed_nlm`,
+`evolved_mixed_lod_mimic`, `evolved_mixed_nlm`, `nevo_mixed_lod_mimic`, `nevo_mixed_nlm`,
+`mixed_shape_nlm`, `mixed_nlm`, `nevo_mixed_shapes`) and `--neural-model`; artifacts are in
+`models/rabbit_neural_evolutionary_mixed_lod_mimic/`.
+
+The glass material experiment renders all 23 algorithm variants with 8 reflection steps and 8
 refraction steps (basic vs glass toggle in the web showcase); glass ray times range from 18.02 ms
-(deflate16) to 5520.04 ms (neural_evolutionary_lod_mimic), with
-neural_lod_mimic_lipschitz_interp at 3776.49 ms, neural_lod_mimic_lipschitz at 3122.59 ms,
-neural_lod_mimic_normal at 2064.60 ms, Hybrid at 98.09 ms, Neural LOD mimic at 2049.63 ms and
-Neural evolutionary at 1636.48 ms.
+(deflate16) to 9878.38 ms (neural_evolutionary_mixed_lod_mimic), with
+neural_evolutionary_lod_mimic at 5520.04 ms, neural_lod_mimic_lipschitz_interp at 3776.49 ms,
+neural_lod_mimic_lipschitz at 3122.59 ms, neural_lod_mimic_normal at 2064.60 ms, Hybrid at 98.09 ms,
+Neural LOD mimic at 2049.63 ms and Neural evolutionary at 1636.48 ms.
 
 **Advanced hybrid evolutionary trainer.** The standalone trainer was redesigned as a modular
 training-time optimization framework under `tools/neural_sdf_trainer/advanced/`: NSGA-II,
@@ -665,7 +715,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **233 passed, 0 failed** (including all twenty-two codecs, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz and evolutionary all-NLM Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **52 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 9 Neural LOD Mimic tests); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **236 passed, 0 failed** (including all twenty-three codecs, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM and mixed-shape evolutionary all-NLM Neural LOD Mimic, glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **53 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 10 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   all included in the single consolidated [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.

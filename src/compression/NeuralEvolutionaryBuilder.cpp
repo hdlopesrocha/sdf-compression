@@ -763,12 +763,13 @@ bool buildBuiltInModel(CodecContext& ctx, CodecBuildOutput& out, std::string* er
     for (size_t i = 0; i < poolWords.size(); ++i) w[(size_t)poolBase + i] = poolWords[i];
 
     AlgorithmData alg;
-    CompressionAlgorithm builtAlg = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic
+    CompressionAlgorithm builtAlg = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic
+        ? CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic : (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic
         ? CompressionAlgorithm::NeuralEvolutionaryLodMimic : (cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp
         ? CompressionAlgorithm::NeuralLodMimicLipschitzInterp : (cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz
         ? CompressionAlgorithm::NeuralLodMimicLipschitz : (cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal
         ? CompressionAlgorithm::NeuralLodMimicNormal : (cfg.algorithm == CompressionAlgorithm::NeuralLodMimic
-        ? CompressionAlgorithm::NeuralLodMimic : CompressionAlgorithm::NeuralEvolutionary))));
+        ? CompressionAlgorithm::NeuralLodMimic : CompressionAlgorithm::NeuralEvolutionary)))));
     alg.algorithm = builtAlg;
     alg.evaluatorType = 14;
     alg.gridDim = ctx.dim; alg.gridMin = ctx.gridMin; alg.gridMax = ctx.gridMax;
@@ -785,7 +786,7 @@ bool buildBuiltInModel(CodecContext& ctx, CodecBuildOutput& out, std::string* er
     cm.poolWords = poolWords.size(); cm.blockCount = N;
     cm.quantBits = st.quantBits; cm.blockSize = 1; cm.maxLods = maxLods; cm.layerCount = maxLods;
     cm.runtimeMode = "direct-analytical-hierarchical";
-    cm.transform = builtAlg == CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-lod-mimic-lipschitz-interp-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-lod-mimic-lipschitz-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimicNormal ? "neural-lod-mimic-normal-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimic ? "neural-lod-mimic-hierarchy" : "hierarchical-expression-tree"))));
+    cm.transform = builtAlg == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic ? "neural-evolutionary-mixed-lod-mimic-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-lod-mimic-lipschitz-interp-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-lod-mimic-lipschitz-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimicNormal ? "neural-lod-mimic-normal-hierarchy" : (builtAlg == CompressionAlgorithm::NeuralLodMimic ? "neural-lod-mimic-hierarchy" : "hierarchical-expression-tree")))));
     cm.wavelet = "none"; cm.textureFormat = "none"; cm.boundaryMode = "embedded-analysis";
     fillStatsFromWords(w, cm);
     cm.neuralMaxDepth = actualDepth;
@@ -944,12 +945,13 @@ bool buildNeuralEvolutionaryAlgorithm(CodecContext& ctx, CodecBuildOutput& out, 
                 tree.rmsErrors[i * (size_t)pkg.maxLods + (size_t)l] = r;
             }
         }
-        bool isEvolvedNlm = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic;
+        bool isEvolvedMixedNlm = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic;
+        bool isEvolvedNlm = cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic || isEvolvedMixedNlm;
         bool isLodInterp = cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || isEvolvedNlm;
         bool isLodLipschitz = cfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz || isLodInterp;
         bool isLodNormal = cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || isLodLipschitz;
         bool isLodMimic = cfg.algorithm == CompressionAlgorithm::NeuralLodMimic || isLodNormal;
-        CompressionAlgorithm builtAlg = isEvolvedNlm ? CompressionAlgorithm::NeuralEvolutionaryLodMimic : (isLodInterp ? CompressionAlgorithm::NeuralLodMimicLipschitzInterp : (isLodLipschitz ? CompressionAlgorithm::NeuralLodMimicLipschitz : (cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal ? CompressionAlgorithm::NeuralLodMimicNormal : (isLodMimic ? CompressionAlgorithm::NeuralLodMimic : CompressionAlgorithm::NeuralEvolutionary))));
+        CompressionAlgorithm builtAlg = isEvolvedMixedNlm ? CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic : (cfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic ? CompressionAlgorithm::NeuralEvolutionaryLodMimic : (isLodInterp ? CompressionAlgorithm::NeuralLodMimicLipschitzInterp : (isLodLipschitz ? CompressionAlgorithm::NeuralLodMimicLipschitz : (cfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal ? CompressionAlgorithm::NeuralLodMimicNormal : (isLodMimic ? CompressionAlgorithm::NeuralLodMimic : CompressionAlgorithm::NeuralEvolutionary)))));
         AlgorithmData alg;
         alg.algorithm = builtAlg;
         alg.evaluatorType = 14;
@@ -969,7 +971,7 @@ bool buildNeuralEvolutionaryAlgorithm(CodecContext& ctx, CodecBuildOutput& out, 
         cm.payloadBytes = (uint64_t)pkg.flddWords.size() * 4 > cm.descriptorBytes ? (uint64_t)pkg.flddWords.size() * 4 - cm.descriptorBytes : 0;
         cm.blockCount = N; cm.quantBits = qbits; cm.blockSize = 1; cm.maxLods = pkg.maxLods; cm.layerCount = pkg.maxLods;
         cm.runtimeMode = "direct-analytical-hierarchical";
-        cm.transform = isEvolvedNlm ? "imported-neural-evolutionary-lod-mimic" : (isLodInterp ? "imported-neural-lod-mimic-lipschitz-interp" : (isLodLipschitz ? "imported-neural-lod-mimic-lipschitz" : (isLodNormal ? "imported-neural-lod-mimic-normal" : (isLodMimic ? "imported-neural-lod-mimic" : "imported-neural-evolutionary"))));
+        cm.transform = isEvolvedMixedNlm ? "imported-neural-evolutionary-mixed-lod-mimic" : (isEvolvedNlm ? "imported-neural-evolutionary-lod-mimic" : (isLodInterp ? "imported-neural-lod-mimic-lipschitz-interp" : (isLodLipschitz ? "imported-neural-lod-mimic-lipschitz" : (isLodNormal ? "imported-neural-lod-mimic-normal" : (isLodMimic ? "imported-neural-lod-mimic" : "imported-neural-evolutionary")))));
         cm.boundaryMode = "trainer-exported";
         fillStatsFromWords(pkg.flddWords, cm);
         cm.neuralMaxDepth = pkg.maxDepth;
@@ -996,7 +998,7 @@ bool buildNeuralEvolutionaryAlgorithm(CodecContext& ctx, CodecBuildOutput& out, 
         out.codec = std::move(cm);
         out.maxDepthReached = pkg.maxDepth;
         out.log.push_back(fmt("%s imported model %s (NEVS v%u): %d nodes, %d instructions, %d primitives, %d dictionary entries, %d LODs, quant %d-bit, source=%s, selection=%s, generation=%d, pareto=%d",
-                              isLodLipschitz ? "Neural LOD mimic + normal + Lipschitz" : (isLodNormal ? "Neural LOD mimic + normal" : (isLodMimic ? "Neural LOD mimic" : "Neural evolutionary")),
+                              isEvolvedMixedNlm ? "Neural evolutionary + mixed-shape NLM" : (isEvolvedNlm ? "Neural evolutionary + NLM" : (isLodInterp ? "Neural LOD mimic + normal + Lipschitz + interp" : (isLodLipschitz ? "Neural LOD mimic + normal + Lipschitz" : (isLodNormal ? "Neural LOD mimic + normal" : (isLodMimic ? "Neural LOD mimic" : "Neural evolutionary"))))),
                               resolved.c_str(), pkg.version, N, I, out.codec.neuralPrimitives, D, pkg.maxLods, qbits,
                               "trainer", out.codec.neuralSelection.c_str(), out.codec.neuralGenerationCount, out.codec.neuralParetoCount));
         return true;
@@ -1557,12 +1559,13 @@ bool prepareNeuralEvolutionaryRuntime(CompressedAsset& asset, std::string* err) 
     if (!validateNeuralEvolutionaryPayload(asset, err)) return false;
     alg.gpuWords = alg.diskWords;
     alg.evaluatorType = 14;
-    alg.algorithm = asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic
+    alg.algorithm = asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic
+        ? CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic
         ? CompressionAlgorithm::NeuralEvolutionaryLodMimic : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp
         ? CompressionAlgorithm::NeuralLodMimicLipschitzInterp : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz
         ? CompressionAlgorithm::NeuralLodMimicLipschitz : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal
         ? CompressionAlgorithm::NeuralLodMimicNormal : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic
-        ? CompressionAlgorithm::NeuralLodMimic : CompressionAlgorithm::NeuralEvolutionary))));
+        ? CompressionAlgorithm::NeuralLodMimic : CompressionAlgorithm::NeuralEvolutionary)))));
     if (alg.storedFieldBytes == 0) alg.storedFieldBytes = (uint64_t)alg.diskWords.size() * 4;
     if (alg.runtimeFieldBytes == 0) alg.runtimeFieldBytes = (uint64_t)alg.gpuWords.size() * 4;
     return true;

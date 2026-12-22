@@ -567,6 +567,8 @@ def cmd_train_lod_mimic(args):
         interp_refit_passes=int(getattr(args, "interp_refit_passes", 1)),
         interp_eval_alphas=int(getattr(args, "interp_eval_alphas", 9)),
         evolutionary_nlm=bool(getattr(args, "evolutionary_nlm", False)),
+        evolutionary_mixed_nlm=bool(getattr(args, "evolutionary_mixed_nlm", False)),
+        mixed_root_surface_samples=int(getattr(args, "mixed_root_surface_samples", 1000)),
         dataset_cache=not args.no_cache, verbose=not args.quiet,
     )
     res = train_lod_mimic(cfg)
@@ -578,7 +580,10 @@ def cmd_train_lod_mimic(args):
 
 
 def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant: bool = False,
-                              interp_variant: bool = False, evolutionary_variant: bool = False):
+                              interp_variant: bool = False, evolutionary_variant: bool = False,
+                              mixed_variant: bool = False):
+    if mixed_variant:
+        evolutionary_variant = True
     if evolutionary_variant:
         interp_variant = True
     if interp_variant:
@@ -595,8 +600,11 @@ def _add_lod_mimic_train_args(p, normal_variant: bool = False, lipschitz_variant
     p.add_argument("--probe-budget", type=int, default=60000)
     p.add_argument("--probes-per-child", type=int, default=15)
     p.add_argument("--near-probe-fraction", type=float, default=0.30)
-    p.add_argument("--root-opt-iters", type=int, default=(3000 if evolutionary_variant else 700))
+    p.add_argument("--root-opt-iters", type=int,
+                   default=(20000 if mixed_variant else (3000 if evolutionary_variant else 700)))
     p.add_argument("--root-clusters", type=int, default=8)
+    p.add_argument("--mixed-root-surface-samples", type=int, default=1000,
+                   help="dense exact-surface samples added to the mixed-shape LOD-0 root fit context")
     p.add_argument("--lod-heads", type=int, default=6)
     p.add_argument("--hidden", type=int, default=32)
     p.add_argument("--epochs", type=int, default=(300 if evolutionary_variant else (200 if (normal_variant or lipschitz_variant) else 60)))
@@ -803,13 +811,22 @@ def build_parser():
     nlmli2 = sub.add_parser("lod-mimic-lipschitz-interp", help="Alias for train-lod-mimic-lipschitz-interp")
     _add_lod_mimic_train_args(nlmli2, interp_variant=True)
     nevo = sub.add_parser("train-neural-evolutionary-lod-mimic",
-                          help="Train Neural Evolutionary hierarchy + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, interpolation-aware four-pass refit and descriptor lip)")
+                          help="Train Neural Evolutionary hierarchy + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative multi-ellipsoid root, smoothstep blending, interpolation-aware six-pass refit and descriptor lip)")
     _add_lod_mimic_train_args(nevo, evolutionary_variant=True)
     nevo.set_defaults(evolutionary_nlm=True)
     for alias in ("neural-evolutionary-lod-mimic", "train-evolved-nlm", "evolved-nlm"):
         ap_alias = sub.add_parser(alias, help="Alias for train-neural-evolutionary-lod-mimic")
         _add_lod_mimic_train_args(ap_alias, evolutionary_variant=True)
         ap_alias.set_defaults(evolutionary_nlm=True)
+    nevo_mixed = sub.add_parser("train-neural-evolutionary-mixed-lod-mimic",
+                                help="Train Neural Evolutionary hierarchy + mixed-shape NLM (all nine basic SDF primitive types with non-uniform scale and quaternion rotations in the LOD-0 root, plus all NLM techniques)")
+    _add_lod_mimic_train_args(nevo_mixed, evolutionary_variant=True, mixed_variant=True)
+    nevo_mixed.set_defaults(evolutionary_nlm=True, evolutionary_mixed_nlm=True)
+    for alias in ("neural-evolutionary-mixed-lod-mimic", "train-evolved-mixed-nlm", "evolved-mixed-nlm",
+                  "train-nevo-mixed-nlm", "nevo-mixed-nlm"):
+        ap_alias = sub.add_parser(alias, help="Alias for train-neural-evolutionary-mixed-lod-mimic")
+        _add_lod_mimic_train_args(ap_alias, evolutionary_variant=True, mixed_variant=True)
+        ap_alias.set_defaults(evolutionary_nlm=True, evolutionary_mixed_nlm=True)
 
     rs = sub.add_parser("resume", help="Resume training from a checkpoint")
     for action in tr._actions:

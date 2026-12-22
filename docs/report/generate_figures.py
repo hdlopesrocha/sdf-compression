@@ -68,6 +68,7 @@ ORDER = [
     "neural_lod_mimic_lipschitz",
     "neural_lod_mimic_lipschitz_interp",
     "neural_evolutionary_lod_mimic",
+    "neural_evolutionary_mixed_lod_mimic",
 ]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
@@ -80,6 +81,7 @@ COLORS = {
     "neural_lod_mimic_lipschitz": "#7b3294",
     "neural_lod_mimic_lipschitz_interp": "#b2182b",
     "neural_evolutionary_lod_mimic": "#006d2c",
+    "neural_evolutionary_mixed_lod_mimic": "#54278f",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -95,6 +97,7 @@ PRETTY = {
     "neural_lod_mimic_lipschitz": "Neural LOD mimic + Lipschitz",
     "neural_lod_mimic_lipschitz_interp": "Neural LOD mimic + Lipschitz + interp.",
     "neural_evolutionary_lod_mimic": "Neural evolutionary + NLM",
+    "neural_evolutionary_mixed_lod_mimic": "Neural evolutionary + mixed NLM",
 }
 SHORT = {
     "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -109,6 +112,7 @@ SHORT = {
     "neural_lod_mimic_lipschitz": "NLM + Lipschitz",
     "neural_lod_mimic_lipschitz_interp": "NLM+L+interp",
     "neural_evolutionary_lod_mimic": "Nevo+NLM",
+    "neural_evolutionary_mixed_lod_mimic": "Nevo+mixed NLM",
 }
 LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
 LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
@@ -760,6 +764,56 @@ if os.path.exists(os.path.join(NEVO_NLM_DIR, "training_summary.json")):
             transform=ax.transAxes, fontsize=7, color="#333")
     plt.tight_layout()
     save(fig, "neural_evolutionary_lod_mimic_training.png")
+
+# ---------------------------------------------------------------- 9e. Neural evolutionary + mixed-shape NLM
+NEVO_MIXED_DIR = os.path.join(ROOT, "models", "rabbit_neural_evolutionary_mixed_lod_mimic")
+if os.path.exists(os.path.join(NEVO_MIXED_DIR, "training_summary.json")):
+    ebase = ALGS.get("neural_evolutionary", {}).get("perLod", [])
+    einterp = json.load(open(os.path.join(NEVO_MIXED_DIR, "evaluation_summary.json")))
+    esumm = json.load(open(os.path.join(NEVO_MIXED_DIR, "training_summary.json")))
+    emod = einterp["lods"]
+    lods_b = [x["lod"] for x in ebase]; lods_e = [x["lod"] for x in emod]
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.0))
+    ax = axes[0]
+    ax.plot(lods_b, [x["surfaceRms"] for x in ebase], marker="o", color="#e6550d", label="Neural evolutionary")
+    ax.plot(lods_e, [x["surfaceRms"] for x in emod], marker="s", color="#54278f", label="+ mixed-shape NLM")
+    ax.set_yscale("log"); ax.set_xticks(range(0, max(len(ebase), len(emod)))); ax.set_xlabel("LOD index")
+    ax.set_ylabel("surface RMS (log)"); ax.set_title("Per-LOD endpoint surface RMS")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[1]
+    eb = (esumm.get("interpolation", {}).get("beforeRefit") or {})
+    ea = (esumm.get("interpolation", {}).get("afterRefit") or {})
+    bp = eb.get("pairs") or []; ap = ea.get("pairs") or []
+    if bp and ap:
+        xs = np.arange(len(bp))
+        ax.bar(xs - 0.18, [p.get("mean_surface_rms", 0.0) for p in bp], width=0.34,
+               color="#e6550d", edgecolor="black", linewidth=0.35, label="before refit (mixed-shape NLM root over evolved octree)")
+        ax.bar(xs + 0.18, [p.get("mean_surface_rms", 0.0) for p in ap], width=0.34,
+               color="#54278f", edgecolor="black", linewidth=0.35, label="after all NLM techniques")
+        ax.set_xticks(xs)
+        ax.set_xticklabels([f"L{p.get('lodA','?')}\u2192L{p.get('lodB','?')}" for p in bp], fontsize=7)
+        ax.set_ylabel("mean surface RMS over \u03b1")
+        ax.set_title("Continuous adjacent-LOD interpolation error")
+        ax.legend(frameon=False, fontsize=6.8)
+    else:
+        ax.axis("off")
+    ax = axes[2]
+    if bp and ap and ap[0].get("alphas"):
+        al = [x["alpha"] for x in ap[0]["alphas"]]
+        ax.plot(al, [np.mean([next((a["surface_rms"] for a in p["alphas"] if abs(a["alpha"] - x) < 1e-9), 0.0) for p in bp]) for x in al],
+                marker="o", color="#e6550d", label="before")
+        ax.plot(al, [np.mean([next((a["surface_rms"] for a in p["alphas"] if abs(a["alpha"] - x) < 1e-9), 0.0) for p in ap]) for x in al],
+                marker="s", color="#54278f", label="after")
+    ax.set_xlabel("interpolation fraction \u03b1"); ax.set_ylabel("mean surface RMS across pairs")
+    ax.set_title("Continuous LOD blend error vs \u03b1")
+    ax.legend(frameon=False, fontsize=7)
+    desc = float(esumm.get("lipschitz_descriptor_lip", 1.0))
+    ilip = esumm.get("interpolation_lipschitz", {})
+    ax.text(0.04, 0.06,
+            f"descriptor lip {desc:.3f}\ninterp grad max {float(ilip.get('grad_norm_max', 0.0)):.3f}",
+            transform=ax.transAxes, fontsize=7, color="#333")
+    plt.tight_layout()
+    save(fig, "neural_evolutionary_mixed_lod_mimic_training.png")
 
 # ---------------------------------------------------------------- 10. Glass 8+8 render experiment
 if all("glass" in ALGS[n] for n in ORDER):

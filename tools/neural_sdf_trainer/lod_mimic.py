@@ -29,13 +29,14 @@ import numpy as np
 from .model import (
     SDFModel, ExprTree, NodeRecord, PrimitiveNode, PolyNode, OperatorNode,
     poly_eval_np, poly_grad_np, NODE_FLAG_LEAF, NODE_FLAG_HAS_RESIDUAL,
-    FOLD_LIPSCHITZ_ELLIPSOID, residual_window_np,
+    FOLD_LIPSCHITZ_ELLIPSOID, residual_window_np, PRIM_NAMES,
+    OP_SMOOTH_UNION, OP_SMOOTH_SUBTRACT, _quat_normalize,
 )
 from .neural import NumpyMLP, featurize, fit_coupled_interp_heads
 from .mesh import load_obj, TriangleBVH, generate_dataset, save_dataset, load_dataset
 from .evolution import (
     Individual, ReferenceEvaluator, lod_depth_vector, interp_lod_depth_vector,
-    _finalize_lods_and_bounds,
+    _finalize_lods_and_bounds, _kmeans, _cluster_to_primitive,
 )
 from .ehsc import (
     EHSCConfig, EHSCGeometryField, generate_ehsc_dataset, greedy_cluster_union,
@@ -103,8 +104,13 @@ class LodMimicConfig(EHSCConfig):
     # ``evolutionary_nlm`` applies all NLM techniques (normal-aware per-LOD students,
     # Lipschitz/eikonal regularization, conservative root projection, interpolation-aware
     # multi-pass refit, smoothstep blending and audited descriptor lip) on top of a
-    # warm-started Neural Evolutionary hierarchy.
+    # warm-started Neural Evolutionary hierarchy. ``evolutionary_mixed_nlm`` uses the same
+    # all-NLM pipeline but fits the LOD-0 root with all nine basic analytical SDF primitive
+    # types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane)
+    # including per-primitive non-uniform scale and quaternion rotations.
     evolutionary_nlm: bool = False
+    evolutionary_mixed_nlm: bool = False
+    mixed_root_surface_samples: int = 1000
     interp_mode: bool = False
     interp_weight: float = 0.0
     interp_epochs: int = 0
@@ -777,6 +783,170 @@ def _tree_gradient_stats(tree: ExprTree, dicts, points: np.ndarray, root_half: f
     }
 
 
+MIXED_SHAPE_ROOT_TYPES = (1, 1, 1, 0, 0, 3, 3, 3, 2, 2, 4, 4, 5, 6, 6, 7, 8)
+MIXED_SHAPE_ROOT_OPS = (OP_SMOOTH_UNION,) * 16 + (OP_SMOOTH_SUBTRACT,)
+
+
+def _rotate_quat_axis(q: np.ndarray, angle: float, axis: np.ndarray) -> np.ndarray:
+    axis = np.asarray(axis, dtype=np.float64)
+    axis = axis / max(float(np.linalg.norm(axis)), 1e-9)
+    half = 0.5 * float(angle)
+    s = math.sin(half)
+    dq = np.array([axis[0] * s, axis[1] * s, axis[2] * s, math.cos(half)], dtype=np.float64)
+    x1, y1, z1, w1 = q
+    x2, y2, z2, w2 = dq
+    qq = np.array([
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+    ], dtype=np.float64)
+    return _quat_normalize(qq)
+
+
+def _mixed_shape_tree(prims: Sequence[PrimitiveNode], k: float) -> ExprTree:
+    root = prims[0].copy()
+    for p, op in zip(prims[1:], MIXED_SHAPE_ROOT_OPS[1:]):
+        root = OperatorNode(op, root, p.copy(), float(k))
+    return ExprTree(root)
+
+
+def fit_mixed_shape_root(dataset: dict, bvh: Optional[TriangleBVH], cfg: LodMimicConfig,
+                         rng: Optional[np.random.Generator] = None) -> Tuple[ExprTree, Dict[str, Any]]:
+    """Fit a mixed-shape analytical LOD-0 root using all nine basic SDF primitive types.
+
+    The root is a smooth union of 16 closed primitives (ellipsoids, spheres, boxes, rounded
+    boxes, capsules, cylinders, cones and a torus) followed by a smooth plane subtraction.
+    Every primitive carries a full 3-D non-uniform scale and quaternion rotation; the
+    deterministic hill-climb jointly optimizes primitive centers, orientations, scales,
+    shape dimensions, amplitudes, biases and the shared smooth-union radius against balanced
+    original-SDF samples plus dense exact surface samples.  Classic approximate ellipsoid
+    distance is used during fitting (it best matches the field away from the surface); the
+    later ``apply_conservative_root_lipschitz`` projection switches ellipsoids to the
+    conservative 1-Lipschitz formula and flags their fold bit while preserving their zero
+    surface.  All other basic primitive SDFs are 1-Lipschitz in local space and are scaled
+    by ``min(scale)``, so the projected mixed root is globally 1-Lipschitz.
+    """
+    t0 = time.time()
+    rng = rng if rng is not None else np.random.default_rng(int(cfg.seed))
+    types = list(MIXED_SHAPE_ROOT_TYPES)
+    pos = np.asarray(dataset["pos"], dtype=np.float64)
+    ref = np.asarray(dataset["ref"], dtype=np.float64)
+    w = np.asarray(dataset.get("weight", np.ones(len(ref))), dtype=np.float64)
+    prox = np.asarray(dataset.get("proximity", np.abs(ref)), dtype=np.float64)
+    base = np.vstack([pos[prox < 0.06], pos[ref < 0][::3]])
+    if len(base) < max(8, len(types) * 2):
+        base = pos
+    closed = [i for i, t in enumerate(types) if t != 8]
+    labels, _ = _kmeans(base, len(closed), np.random.default_rng(int(cfg.seed) + 42), iterations=15)
+    prims: List[Optional[PrimitiveNode]] = [None] * len(types)
+    for ci, idx in enumerate(closed):
+        pts = base[labels == ci] if np.any(labels == ci) else base
+        prims[idx] = _cluster_to_primitive(pts, int(types[idx]), seed=int(idx))
+    for idx, typ in enumerate(types):
+        if typ == 8:
+            shape = np.zeros(8)
+            shape[0] = -0.47 * float(cfg.root_half) / 0.62
+            prims[idx] = PrimitiveNode(8, np.zeros(3), np.array([0.0, 0.0, 0.0, 1.0]),
+                                       np.ones(3), shape, 1.0, 0.0, 0, np.zeros(4))
+    prim_list: List[PrimitiveNode] = [p for p in prims if p is not None]
+
+    n_surf = max(0, int(getattr(cfg, "mixed_root_surface_samples", 1000)))
+    parts_p = [pos]
+    parts_r = [ref]
+    parts_w = [w]
+    if bvh is not None and n_surf > 0:
+        sp, _sn, _sid = bvh.sample_surface(n_surf, np.random.default_rng(int(cfg.seed) + 555))
+        if len(sp) > 0:
+            parts_p.append(np.asarray(sp, dtype=np.float64))
+            parts_r.append(np.zeros(len(sp), dtype=np.float64))
+            parts_w.append(np.full(len(sp), 1.5, dtype=np.float64))
+    cpos = np.vstack(parts_p)
+    cref = np.concatenate(parts_r)
+    cw = np.concatenate(parts_w)
+    cw = cw / max(float(np.mean(cw)), 1e-9)
+    near_w = 1.0 + 2.5 * np.exp(-(np.abs(cref) / max(0.06, 0.08 * float(cfg.root_half) / 0.62)) ** 2)
+    loss_max_w = 0.05
+
+    def evaluate_loss(plist: Sequence[PrimitiveNode], kk: float) -> Tuple[float, ExprTree]:
+        tr = _mixed_shape_tree(plist, kk)
+        pred = tr.eval(cpos, [], np.zeros(3), float(cfg.root_half), 2)
+        if not np.all(np.isfinite(pred)):
+            return 1e18, tr
+        e = pred - cref
+        wt = cw * near_w
+        score = float(np.sum(wt * e * e) / max(np.sum(wt), 1e-9)) + loss_max_w * float(np.max(np.abs(e)) ** 2)
+        return score, tr
+
+    k = 0.04
+    best, tree = evaluate_loss(prim_list, k)
+    iters = max(0, int(getattr(cfg, "root_opt_iters", 12000)))
+    nsh = [1, 3, 3, 4, 2, 2, 3, 2, 1]
+    for it in range(iters):
+        cool = max(0.12, 1.0 - it / max(1, iters))
+        if rng.random() < 0.025:
+            kk = float(np.clip(k + rng.normal(0, 0.02 * cool), 0.004, 0.15))
+            l, _tr = evaluate_loss(prim_list, kk)
+            if l < best:
+                best = l
+                k = kk
+            continue
+        idx = int(rng.integers(0, len(prim_list)))
+        p = prim_list[idx].copy()
+        u = rng.random()
+        if u < 0.25:
+            p.center = p.center + rng.normal(0, 0.030 * cool, 3)
+        elif u < 0.45:
+            ns = nsh[int(p.type)]
+            if int(p.type) == 8:
+                p.shape[0] += float(rng.normal(0, 0.025 * cool))
+            else:
+                p.shape[:ns] = np.maximum(np.abs(p.shape[:ns]) * np.exp(rng.normal(0, 0.13 * cool, ns)), 0.008)
+                if int(p.type) == 3:
+                    p.shape[3] = min(max(p.shape[3], 0.0), 0.9 * float(np.min(p.shape[:3])))
+        elif u < 0.63:
+            p.scale = np.clip(p.scale * np.exp(rng.normal(0, 0.12 * cool, 3)), 0.25, 3.5)
+        elif u < 0.82:
+            p.quat = _rotate_quat_axis(p.quat, float(rng.normal(0, 0.18 * cool)), rng.normal(0, 1, 3))
+        elif u < 0.92:
+            p.amp = float(np.clip(p.amp * math.exp(float(rng.normal(0, 0.08 * cool))), 0.3, 1.0))
+        else:
+            p.bias = float(p.bias + rng.normal(0, 0.008 * cool))
+        cand = list(prim_list)
+        cand[idx] = p
+        l, tr = evaluate_loss(cand, k)
+        if l < best:
+            best = l
+            prim_list = cand
+            tree = tr
+    tree = quantize_tree_params(tree, int(cfg.quant_bits), getattr(cfg, "effective_quant_bits", None))
+    counts: Dict[str, int] = {}
+    for p in prim_list:
+        name = PRIM_NAMES[int(p.type)]
+        counts[name] = counts.get(name, 0) + 1
+    nonuniform_scale = int(sum(1 for p in prim_list
+                              if float(np.max(np.abs(np.asarray(p.scale, dtype=np.float64) - 1.0))) > 0.02))
+    rotated = int(sum(1 for p in prim_list if abs(abs(float(p.quat[3])) - 1.0) > 0.02))
+    info = {
+        "method": "mixed_shape_deterministic_hill_climb",
+        "primitive_count": int(len(prim_list)),
+        "primitive_types": [PRIM_NAMES[int(p.type)] for p in prim_list],
+        "primitive_type_counts": counts,
+        "all_basic_types_used": bool(set(int(p.type) for p in prim_list) == set(range(9))),
+        "uses_scale": True,
+        "uses_rotation": True,
+        "nonuniform_scale_primitives": nonuniform_scale,
+        "rotated_primitives": rotated,
+        "k": float(k),
+        "loss": float(best),
+        "opt_iters": int(iters),
+        "surface_samples": int(n_surf),
+        "context_samples": int(len(cpos)),
+        "fit_time_sec": float(time.time() - t0),
+    }
+    return tree, info
+
+
 def apply_conservative_root_lipschitz(model: SDFModel,
                                       probe_points: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Make the absolute root expression strictly 1-Lipschitz while preserving its zero set.
@@ -787,31 +957,36 @@ def apply_conservative_root_lipschitz(model: SDFModel,
     1-Lipschitz and has the exact same surface.  Primitive amplitudes are capped to 1;
     CSG union/intersection/subtraction and polynomial smooth-min/max operators are
     1-Lipschitz compositions of 1-Lipschitz operands, so the root becomes a safe SDF base.
+    In the mixed-shape root the other basic primitives are exact 1-Lipschitz local SDFs scaled
+    by ``min(scale)``; all amplitudes are capped at 1, so the whole root is 1-Lipschitz.
     """
     root = model.nodes[0] if model.nodes else None
     if root is None or root.tree is None or root.kind != 0:
         return {"applied": False, "reason": "root is not an absolute expression"}
     stats = {"ellipsoids": 0, "flagged": 0, "amp_scaled": 0, "other_primitives": 0,
-             "max_amp_before": 0.0, "max_amp_after": 0.0}
+             "max_amp_before": 0.0, "max_amp_after": 0.0, "primitive_counts": {}}
     def visit(n):
         if isinstance(n, PrimitiveNode):
+            pname = PRIM_NAMES[int(n.type)] if 0 <= int(n.type) < len(PRIM_NAMES) else str(int(n.type))
+            stats["primitive_counts"][pname] = stats["primitive_counts"].get(pname, 0) + 1
+            a = abs(float(n.amp))
+            stats["max_amp_before"] = max(stats["max_amp_before"], a)
+            if a > 1.0:
+                n.amp = float(np.sign(n.amp) if n.amp != 0 else 1.0)
+                stats["amp_scaled"] += 1
+            stats["max_amp_after"] = max(stats["max_amp_after"], abs(float(n.amp)))
             if int(n.type) == 1:
                 stats["ellipsoids"] += 1
-                a = abs(float(n.amp))
-                stats["max_amp_before"] = max(stats["max_amp_before"], a)
-                if a > 1.0:
-                    n.amp = float(np.sign(n.amp) if n.amp != 0 else 1.0)
-                    stats["amp_scaled"] += 1
                 if (int(n.fold_flags) & FOLD_LIPSCHITZ_ELLIPSOID) == 0:
                     n.fold_flags = int(n.fold_flags) | FOLD_LIPSCHITZ_ELLIPSOID
                     stats["flagged"] += 1
-                stats["max_amp_after"] = max(stats["max_amp_after"], abs(float(n.amp)))
             else:
                 stats["other_primitives"] += 1
         elif isinstance(n, OperatorNode):
             visit(n.left); visit(n.right)
     visit(root.tree.root)
     model.metadata["root_conservative_ellipsoid"] = True
+    model.metadata["root_conservative_1_lipschitz"] = True
     out = {"applied": True, **stats}
     if probe_points is not None:
         out["root_gradient"] = _tree_gradient_stats(root.tree, model.dicts, probe_points, model.root_half)
@@ -1612,7 +1787,13 @@ def normal_aware_refit_leaves(model: SDFModel, bvh: TriangleBVH, cfg: LodMimicCo
 def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
     t_start = time.time()
     os.makedirs(cfg.output_dir, exist_ok=True)
-    evolutionary_nlm_mode = bool(getattr(cfg, "evolutionary_nlm", False))
+    evolutionary_mixed_nlm_mode = bool(getattr(cfg, "evolutionary_mixed_nlm", False))
+    evolutionary_nlm_mode = bool(getattr(cfg, "evolutionary_nlm", False)) or evolutionary_mixed_nlm_mode
+    if evolutionary_mixed_nlm_mode:
+        cfg.evolutionary_mixed_nlm = True
+        cfg.evolutionary_nlm = True
+        if int(getattr(cfg, "root_opt_iters", 700)) == 700:
+            cfg.root_opt_iters = 20000
     if evolutionary_nlm_mode:
         cfg.evolutionary_nlm = True
         cfg.interp_mode = True
@@ -1663,7 +1844,11 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         if float(getattr(cfg, "normal_loss_weight", 0.0)) <= 0.0:
             cfg.normal_loss_weight = 1.0
     normal_mode = float(getattr(cfg, "normal_loss_weight", 0.0)) > 0.0 or lipschitz_mode
-    if evolutionary_nlm_mode:
+    if evolutionary_mixed_nlm_mode:
+        algorithm_label = "neural_evolutionary_mixed_lod_mimic"
+        strategy_label = "NEURAL_EVOLUTIONARY_MIXED_LOD_MIMIC"
+        method_label = "Neural Evolutionary + mixed-shape NLM (all basic SDF primitives + all NLM techniques)"
+    elif evolutionary_nlm_mode:
         algorithm_label = "neural_evolutionary_lod_mimic"
         strategy_label = "NEURAL_EVOLUTIONARY_LOD_MIMIC"
         method_label = "Neural Evolutionary + NLM (all NLM techniques)"
@@ -1768,7 +1953,31 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         refine_info = {"warm_start": True, "nodes": len(model.nodes)}
         if cfg.verbose:
             print(f"[NLM] warm-start hierarchy loaded: {len(model.nodes)} nodes, depth {actual_depth}, {max_lods} LODs", flush=True)
-        if evolutionary_nlm_mode:
+        if evolutionary_mixed_nlm_mode:
+            # Mixed-shape NLM root distillation on top of the evolved octree: replace the
+            # evolved root with a smooth union/subtraction of all nine basic SDF primitive
+            # types, each with full non-uniform scale and quaternion rotation, fitted to
+            # the original SDF while retaining and refitting the evolved residual octree.
+            if cfg.verbose:
+                print(f"[NLM] fitting mixed-shape NLM LOD-0 analytical root over evolved hierarchy "
+                      f"(all 9 basic primitive types, iters={cfg.root_opt_iters})", flush=True)
+            t_root = time.time()
+            mixed_root_tree, mixed_root_info = fit_mixed_shape_root(train_ds, bvh, cfg, rng=rng)
+            mixed_root_tree, _ = simplify_tree(mixed_root_tree, [], cfg.quant_bits, cfg.effective_quant_bits)
+            model.nodes[0].tree = mixed_root_tree
+            model.nodes[0].kind = 0
+            root_time = time.time() - t_root
+            root_info = {"method": "nlm_mixed_shape_root_on_evolved_warm_start",
+                         "warm_start_prior": cfg.warm_start_model,
+                         "prior_nodes": int(len(model.nodes)),
+                         "root_shape_mode": "mixed_shapes",
+                         **(mixed_root_info or {})}
+            if cfg.verbose:
+                print(f"[NLM] mixed-shape NLM root fitted in {root_time:.2f}s: "
+                      f"{mixed_root_info.get('primitive_count', 0)} primitives, "
+                      f"types={mixed_root_info.get('primitive_type_counts', {})}, "
+                      f"k={mixed_root_info.get('k', 0):.4f}, loss={mixed_root_info.get('loss', 0):.3e}", flush=True)
+        elif evolutionary_nlm_mode:
             # NLM root distillation on top of the evolved octree: the evolved two-primitive
             # root is replaced by a smoother multi-ellipsoid smooth union fitted to the
             # original SDF, while the evolved octree/residual hierarchy is retained and
@@ -2019,6 +2228,7 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "lodCutoffs": [int(x) for x in model.lod_depth],
             "spatialBlend": "linear" if bool(getattr(model, "linear_blend", False)) else "smoothstep",
             "baseModel": "neural_evolutionary" if evolutionary_nlm_mode else "neural_lod_mimic_lipschitz",
+            "rootShapeMode": "mixed_shapes" if evolutionary_mixed_nlm_mode else "ellipsoids",
             "allNlmTechniques": bool(evolutionary_nlm_mode),
             "studentMetrics": neural_info.get("interp_metrics", {}),
             "lipschitzAudit": interp_lip_metrics,
@@ -2052,13 +2262,19 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "neural_guidance_delta": guidance_delta,
         "error_map_max": float(max((n.empirical_error for n in model.nodes), default=0.0)),
         "evolutionaryNlmMode": bool(evolutionary_nlm_mode),
+        "evolutionaryMixedNlmMode": bool(evolutionary_mixed_nlm_mode),
+        "rootShapeMode": "mixed_shapes" if evolutionary_mixed_nlm_mode else ("ellipsoids" if evolutionary_nlm_mode else ""),
+        "rootPrimitiveTypes": root_info.get("primitive_types", []) if evolutionary_mixed_nlm_mode else [],
+        "rootUsesScaleRotation": bool(evolutionary_mixed_nlm_mode),
         "baseModel": "neural_evolutionary" if evolutionary_nlm_mode else "",
         "neural_lod_mimic": _safe_json_metadata({
-            "method": ("Neural Evolutionary warm-started hierarchy with all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
+            "method": ("Neural Evolutionary warm-started hierarchy with a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with per-primitive non-uniform scale and quaternion rotations, plus all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
+                       if evolutionary_mixed_nlm_mode else
+                       ("Neural Evolutionary warm-started hierarchy with all NLM techniques (normal-aware per-LOD students, 1-Lipschitz/eikonal constraints, conservative root projection, interpolation-aware multi-pass refit, smoothstep blending and audited descriptor lip)"
                        if evolutionary_nlm_mode else
                        ("Interpolation-aware Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
                         if interp_mode else ("Lipschitz-constrained normal-aware per-octree-LOD neural SDF distillation"
-                                             if lipschitz_mode else "per-octree-LOD neural SDF distillation"))),
+                                             if lipschitz_mode else "per-octree-LOD neural SDF distillation")))),
             "student_ensemble": neural_info,
             "lod_metrics": lod_metrics,
             "root_fit": root_info,
@@ -2104,6 +2320,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "interpolationMode": bool(interp_mode),
             "interpolationMeanSurfaceRms": float(interp_after_metrics.get("mean_surface_rms", 0.0)) if interp_mode else 0.0,
             "guidance": (
+                "neural-evolutionary hierarchy warm start + mixed-shape LOD-0 root (all nine basic SDF primitive types with scale and rotation) + all NLM techniques: adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz root projection, smoothstep spatial blending and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
+                if evolutionary_mixed_nlm_mode else
                 "neural-evolutionary hierarchy warm start + all NLM techniques: adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz root projection, smoothstep spatial blending and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
                 if evolutionary_nlm_mode else
                 "adjacent-LOD interpolation-aware 1-Lipschitz/correct-SDF constrained per-LOD students, conservative 1-Lipschitz ellipsoid LOD-0 root and multi-pass Lipschitz-guarded normal+endpoint+interpolation residual fits"
@@ -2121,6 +2339,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "pareto_objectives": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
         "objective_names": ["core_bytes", "sdf_rms", "surface_max", "surface_rms", "normal_mean_deg", "nodes"],
         "limitations": (
+            "Neural-evolutionary hierarchy warm start, mixed-shape LOD-0 root fitting (all nine basic SDF primitive types with non-uniform scale and quaternion rotations) and all NLM techniques (adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation residual refits, conservative root projection, smoothstep spatial blending and conservative descriptor lip) are training-time; runtime executes compact analytical FLDD type-14 instructions only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
+            if evolutionary_mixed_nlm_mode else
             "Neural-evolutionary hierarchy warm start and all NLM techniques (adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation residual refits, conservative root projection, smoothstep spatial blending and conservative descriptor lip) are training-time; runtime executes compact analytical FLDD type-14 local polynomials only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
             if evolutionary_nlm_mode else
             "Interpolation-aware adjacent-LOD blend loss, 1-Lipschitz/eikonal student regularization, multi-pass Lipschitz-constrained endpoint+interpolation leaf refits and conservative ellipsoid root projection are training-time; runtime executes compact analytical FLDD type-14 local polynomials only and blends adjacent LOD fields linearly without neural inference. Lipschitz constraints and continuous interpolation errors are enforced/audited empirically on dense surface, near-surface and volume samples; conservative error bounds remain empirical/local."
@@ -2225,6 +2445,8 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "method": {
             "name": method_label,
             "description": (
+                "Warm-start from the neural-evolutionary analytical hierarchy, fit a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with deterministic optimization of non-uniform scales and quaternion rotations to capture sharp features, retain and refit the evolved octree with all NLM techniques: normal-aware 1-Lipschitz/eikonal per-LOD students, coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 spatial blending, and multi-pass endpoint/interpolation Lipschitz-hinge residual refits on dense surface, near-surface and domain samples."
+                if evolutionary_mixed_nlm_mode else
                 "Warm-start from the neural-evolutionary analytical hierarchy, distill an NLM multi-ellipsoid LOD-0 root while retaining the evolved octree, train normal-aware 1-Lipschitz/eikonal per-LOD students with coupled adjacent-LOD interpolation fine-tuning, project the root to conservative 1-Lipschitz bounds, switch to smoothstep C1 spatial blending, and refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
                 if evolutionary_nlm_mode else
                 "Extend the Lipschitz-constrained normal-aware per-LOD neural students with a coupled adjacent-LOD linear interpolation blend loss, project the LOD-0 root to 1-Lipschitz conservative ellipsoid bounds, then refit internal/leaf quadratic residuals over multiple passes with value+normal+Lipschitz-hinge endpoint and continuous LOD interpolation blend constraints on dense surface, near-surface and domain samples."
@@ -2248,6 +2470,10 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
             "student_parameter_count": total_params,
         },
         "evolutionary_nlm_mode": bool(evolutionary_nlm_mode),
+        "evolutionary_mixed_nlm_mode": bool(evolutionary_mixed_nlm_mode),
+        "root_shape_mode": "mixed_shapes" if evolutionary_mixed_nlm_mode else ("ellipsoids" if evolutionary_nlm_mode else ""),
+        "root_primitive_types": root_info.get("primitive_types", []) if evolutionary_mixed_nlm_mode else [],
+        "root_uses_scale_rotation": bool(evolutionary_mixed_nlm_mode),
         "base_model": "neural_evolutionary" if evolutionary_nlm_mode else "",
         "root_fit": root_info,
         "refinement": refine_info,
@@ -2279,7 +2505,6 @@ def train_lod_mimic(cfg: LodMimicConfig) -> Dict[str, Any]:
         "lipschitz_condition_satisfied": bool(lip_global_max <= 1.05) if lipschitz_mode else False,
         "lipschitz_descriptor_covers_empirical": bool(lip_runtime >= lip_global_max - 1e-9) if lipschitz_mode else True,
         "lipschitz": lipschitz_summary_value,
-        "evolutionary_nlm_mode": bool(evolutionary_nlm_mode),
         "interpolation_mode": bool(interp_mode),
         "interpolation_weight": float(getattr(cfg, "interp_weight", 0.0)),
         "interpolation_epochs": int(getattr(cfg, "interp_epochs", 0)),

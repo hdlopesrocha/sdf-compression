@@ -48,6 +48,7 @@ ALG_ORDER = [
     "adaptive", "neural_evolutionary", "neural_lod_mimic",
     "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz",
     "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic",
+    "neural_evolutionary_mixed_lod_mimic",
 ]
 
 MATERIAL_SPECS = {
@@ -78,6 +79,7 @@ STORYBOARD_ALGS = [
     "neural_lod_mimic_lipschitz",
     "neural_lod_mimic_lipschitz_interp",
     "neural_evolutionary_lod_mimic",
+    "neural_evolutionary_mixed_lod_mimic",
 ]
 
 
@@ -308,7 +310,7 @@ def material_params_match(entry: dict | None, spec: dict, *, width: int, height:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--algorithms", default="", help="comma-separated algorithm names (default: all 22)")
+    ap.add_argument("--algorithms", default="", help="comma-separated algorithm names (default: all 23)")
     ap.add_argument("--materials", default="basic,glass", help="comma-separated materials: basic,glass (default: both)")
     ap.add_argument("--width", type=int, default=480)
     ap.add_argument("--height", type=int, default=360)

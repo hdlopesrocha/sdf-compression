@@ -41,7 +41,7 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of twenty-two representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of twenty-three representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
@@ -181,6 +181,27 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   baseline 0.025506→0.009563 surface (−62.5%) / 0.029240→0.022883 SDF (−21.7%); trainer
   `train-neural-evolutionary-lod-mimic`, aliases `neural_evolutionary_nlm`/`evolved_lod_mimic`/
   `evolved_nlm`/`nevo_lod_mimic`/`nevo_nlm`/`nelm`; no runtime neural inference.
+* `neural_evolutionary_mixed_lod_mimic` — evolved-octree + mixed-shape all-NLM-techniques codec
+  (`FLDD` type 14, 23rd registry codec, enum 22): warm-starts the committed Neural Evolutionary
+  octree hierarchy (`models/rabbit_evolved/model.json`, 2,801 nodes, 6 LODs at cutoffs 0–5) and
+  fits a mixed-shape LOD-0 root using all nine basic SDF primitive types (3 ellipsoids, 2 spheres,
+  3 rounded boxes, 2 boxes, 2 capsules, 1 cylinder, 2 cones, 1 torus, 1 smooth-subtracted plane;
+  17 primitives with optimized non-uniform scales and quaternion rotations — 20,000 deterministic
+  hill-climb iterations, k=0.0576, loss 2.827e-4). The root is projected conservatively (3 flagged
+  1-Lipschitz ellipsoids + 14 exact 1-Lipschitz basic primitives; root gradient max 1.0000,
+  violation fraction 0), then all NLM techniques are applied: 300-epoch normal-aware
+  1-Lipschitz/eikonal students, 120-epoch coupled adjacent-LOD fine-tuning, smoothstep C1 blending
+  (delta 0.08), six-pass endpoint/interpolation residual refits (2,796–2,799 fitted nodes per pass;
+  16,790 fits, 10 rejects, 447.1 s) and an audited conservative descriptor lip of 4.1806 covering
+  endpoint and interpolated fields. Dense-surface finest validation: 0.001441 surface RMS,
+  0.008127 max, 12.94° normal, IoU 1.0000, thresholds satisfied; coarse LOD 0–2 improve over
+  Nevo + NLM (0.010257/0.010499/0.007876 RMS) and continuous interpolation mean surface RMS
+  0.091667→0.007069 before→after refit (vs evolved baseline 0.025506→0.007069 surface, −72.3% /
+  0.029240→0.011358 SDF, −61.2%); trainer `train-neural-evolutionary-mixed-lod-mimic` (aliases
+  `neural-evolutionary-mixed-lod-mimic`/`train-evolved-mixed-nlm`/`evolved-mixed-nlm`/
+  `train-nevo-mixed-nlm`/`nevo-mixed-nlm`); codec aliases `neural_evolutionary_mixed_nlm`/
+  `evolved_mixed_lod_mimic`/`evolved_mixed_nlm`/`nevo_mixed_lod_mimic`/`nevo_mixed_nlm`/
+  `mixed_shape_nlm`/`mixed_nlm`/`nevo_mixed_shapes`; no runtime neural inference.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -244,7 +265,7 @@ bandit statistics, archives/coverage, multi-fidelity statistics and geometry/top
 diagnostics. `lod_mimic.py` implements the per-octree-LOD neural SDF mimic student ensemble (including coupled adjacent-LOD interpolation fine-tuning and multi-pass endpoint/interpolation residual refits), neural-guided
 distillation and warm-start export. `tests/test_trainer.py`, `tests/test_ehsc.py`,
 `tests/test_advanced.py` and `tests/test_lod_mimic.py` cover legacy, EHSC, advanced and
-Neural LOD Mimic, interpolation-aware and evolutionary + all-NLM components end to end (52 tests), including the normal-aware student head and
+Neural LOD Mimic, interpolation-aware, evolutionary + all-NLM and mixed-shape root components end to end (53 tests), including the normal-aware student head, conservative mixed-shape root projection and
 normal-constrained leaf refit mode. `scripts/measure_glass_experiment.py` renders and profiles all
 algorithm variants with glass material and 8 reflection/8 refraction steps; the showcase exposes a
 Basic material / Glass 8+8 toggle. See `docs/ADVANCED_OPTIMIZATION.md` and
@@ -492,9 +513,9 @@ Per leaf, each frame:
   (H.264/yuv420p/faststart). With `--pingpong` on a multi-LOD asset it renders the forward frames
   once (including both endpoints) and pipes forward + reversed frames (2F frames) for a seamless
   L0→Ln→L0 loop in which geometry, shading and glass reflections/refractions reverse in sync.
-  `scripts/render_lod_animations.py` exports all twenty-two codecs in both **Basic material** (neutral,
+  `scripts/render_lod_animations.py` exports all twenty-three codecs in both **Basic material** (neutral,
   effort 1) and **Glass 8+8** (material glass, 8 reflection + 8 refraction steps, effort 2) =
-  44 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
+  46 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
   generates Basic and Glass storyboard figures. The web viewer defaults to the LOD animation tab:
   the looping video is the default view for each material, and clickable LOD ticks pause at each
   LOD frame with a Play loop button to resume.

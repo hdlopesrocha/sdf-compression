@@ -58,10 +58,24 @@ def main():
     validation_note = "CPU/standalone dense-surface validation"
     blend_label = "linear octree blending" if bool(summary.get("lipschitz_linear_blend", False)) else "smoothstep C1 octree blending"
     schedule = list(model.lod_depth)
-    evolved_nlm = bool(summary.get("evolutionary_nlm_mode", False)) or algorithm == "neural_evolutionary_lod_mimic"
-    if evolved_nlm:
+    evolved_mixed = (bool(summary.get("evolutionary_mixed_nlm_mode", False))
+                     or algorithm == "neural_evolutionary_mixed_lod_mimic")
+    evolved_nlm = (bool(summary.get("evolutionary_nlm_mode", False))
+                   or algorithm in ("neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic"))
+    if evolved_mixed:
         refit_passes = int(summary.get("interpolation_refit_passes",
-                                       (summary.get("interpolation") or {}).get("refitPasses", 4)))
+                                       (summary.get("interpolation") or {}).get("refitPasses", 6)))
+        root_fit = summary.get("root_fit") or {}
+        validation_note += (f" (neural-evolutionary hierarchy warm start + all NLM techniques with a mixed-shape LOD-0 root: "
+                            f"{root_fit.get('primitive_count', 17)} primitives using all nine basic SDF shape types "
+                            f"(sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized "
+                            f"non-uniform scales and quaternion rotations, normal-aware 1-Lipschitz/eikonal per-LOD students, "
+                            f"coupled adjacent-LOD blend loss, LOD cutoffs {schedule}, conservative root projection, "
+                            f"{refit_passes}-pass endpoint/interpolation value+normal-gradient+1-Lipschitz hinge refit, "
+                            f"{blend_label} and conservative audited descriptor lip covering endpoints and interpolated fields)")
+    elif evolved_nlm:
+        refit_passes = int(summary.get("interpolation_refit_passes",
+                                       (summary.get("interpolation") or {}).get("refitPasses", 6)))
         validation_note += (f" (neural-evolutionary hierarchy warm start + all NLM techniques: NLM multi-ellipsoid root "
                             f"distillation over the evolved octree, normal-aware 1-Lipschitz/eikonal per-LOD students, "
                             f"coupled adjacent-LOD blend loss, LOD cutoffs {schedule}, conservative root projection, "
@@ -145,7 +159,7 @@ def main():
         print(f"LOD {l}: RMS {surface_rms:.6f} max {surface_max:.6f} normal {vm['normal_mean_deg']:.2f} IoU {iou:.4f} {'OK' if ok else 'FAIL'}"
               + (f" gradmax {lip_m['grad_norm_max']:.4f}" if lipschitz_mode else ""), flush=True)
     best = lods[-1]
-    final_report = (flat[f"lod.{max_lods-1}.thresholdReport"] + " | per-LOD monotonic non-increasing surface RMS: "
+    final_report = (flat[f"lod.{max_lods-1}.thresholdReport"] + " | per-LOD surface RMS: "
                     + ", ".join(f"{x['surfaceRms']:.6f}" for x in lods))
     # Final block mirrors finest LOD; include exact values again.
     for k, v in list(flat.items()):
@@ -170,13 +184,15 @@ def main():
         flat["interpolation.gradMax"] = float(lipi.get("grad_norm_max", 0.0))
         flat["interpolation.gradP99"] = float(lipi.get("grad_norm_p99", 0.0))
         flat["interpolation.conditionSatisfied"] = 1 if lipi.get("lipschitz_condition_satisfied", False) else 0
-    flat["feasibilityNotes"] = (("Neural Evolutionary + NLM standalone validation (all NLM techniques over evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields."
+    flat["feasibilityNotes"] = (("Neural Evolutionary + mixed-shape NLM standalone validation (all nine basic SDF primitive types with optimized scale/rotation in the LOD-0 root + all NLM techniques over the evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields."
+                                 if evolved_mixed else
+                                 ("Neural Evolutionary + NLM standalone validation (all NLM techniques over evolved hierarchy); runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering endpoints and interpolated fields."
                                  if evolved_nlm else
                                  ("Interpolation-aware Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound covering interpolated fields."
                                  if interp_mode else
                                  ("Neural LOD Mimic + Normal + Lipschitz standalone validation; runtime FLDD type 14 analytical hierarchy with conservative audited descriptor Lipschitz bound."
                                  if lipschitz_mode else "Neural LOD Mimic + Normal standalone validation; runtime FLDD type 14 analytical hierarchy."))
-                                if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy."))
+                                if normal_aware else "Neural LOD Mimic standalone validation; runtime FLDD type 14 analytical hierarchy.")))
     with open(out_path, "w") as f:
         for k, v in flat.items():
             f.write(f"{k}={v}\n")
@@ -202,6 +218,10 @@ def main():
                 "interpolation_metrics": summary.get("interpolation_metrics", {}) if interp_mode else {},
                 "interpolation_before_metrics": summary.get("interpolation_before_metrics", {}) if interp_mode else {},
                 "interpolation_lipschitz": summary.get("interpolation_lipschitz", {}) if interp_mode else {},
+                "evolutionary_mixed_nlm_mode": evolved_mixed,
+                "root_shape_mode": summary.get("root_shape_mode", "mixed_shapes" if evolved_mixed else ""),
+                "root_primitive_types": summary.get("root_primitive_types", []),
+                "root_fit": summary.get("root_fit", {}),
                 "source": str(model_json.relative_to(ROOT))}
     with open(model_dir / "evaluation_summary.json", "w") as f:
         json.dump(meta_out, f, indent=2)

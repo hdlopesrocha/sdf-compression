@@ -76,7 +76,7 @@ bool colorEdit3Vec(const char* label, Vec3& v, ImGuiColorEditFlags flags = 0) {
 }
 
 
-const char* kAlgorithmList[22] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol", "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic"};
+const char* kAlgorithmList[23] = {"hybrid", "analytical", "none", "uniform16", "narrowband", "wavelet", "deflate16", "recursive", "self_optimizing", "symbol", "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic"};
 
 struct CompareEntry {
     int algId = -1;
@@ -512,7 +512,7 @@ void InteractiveEditor::doCompress() {
     ccfg.inputPath = inputBuf;
     ccfg.outputPath = outputBuf;
     ccfg.preset = ccfg.preset.empty() ? "balanced" : ccfg.preset;
-    if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic) ccfg.neuralModelPath = neuralModelBuf;
+    if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) ccfg.neuralModelPath = neuralModelBuf;
     std::snprintf(inputBuf, sizeof(inputBuf), "%s", ccfg.inputPath.c_str());
     status = "Compressing...";
     double t0 = nowSeconds();
@@ -1101,7 +1101,7 @@ void InteractiveEditor::buildUI(int ctrlW) {
         ImGui::InputText("Asset file", assetBuf, sizeof(assetBuf));
         ImGui::InputText("Output asset", outputBuf, sizeof(outputBuf));
         int algIdx = std::clamp((int)ccfg.algorithm, 0, (int)CompressionAlgorithm::Count - 1);
-        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0predictive\0block_transform\0gpu_texture (BC4)\0lifting_wavelet\0tensor_train\0adaptive (multi-codec)\0neural_evolutionary (neural-guided evolutionary)\0neural_lod_mimic (per-LOD neural mimic distillation)\0neural_lod_mimic_normal (per-LOD neural mimic + normal)\0neural_lod_mimic_lipschitz (per-LOD neural mimic + normal + Lipschitz)\0neural_lod_mimic_lipschitz_interp (interpolation-aware Lipschitz NLM)\0neural_evolutionary_lod_mimic (neural evolutionary hierarchy + all NLM techniques)\0")) {
+        if (ImGui::Combo("Algorithm", &algIdx, "hybrid\0analytical\0none (uncompressed)\0uniform16\0narrowband\0wavelet\0deflate16\0recursive (parent-predicted)\0self_optimizing (function discovery)\0symbol (JPEG-inspired dictionary)\0predictive\0block_transform\0gpu_texture (BC4)\0lifting_wavelet\0tensor_train\0adaptive (multi-codec)\0neural_evolutionary (neural-guided evolutionary)\0neural_lod_mimic (per-LOD neural mimic distillation)\0neural_lod_mimic_normal (per-LOD neural mimic + normal)\0neural_lod_mimic_lipschitz (per-LOD neural mimic + normal + Lipschitz)\0neural_lod_mimic_lipschitz_interp (interpolation-aware Lipschitz NLM)\0neural_evolutionary_lod_mimic (neural evolutionary hierarchy + all NLM techniques)\0neural_evolutionary_mixed_lod_mimic (neural evolutionary hierarchy + mixed-shape NLM root + all NLM techniques)\0")) {
             ccfg.algorithm = (CompressionAlgorithm)algIdx;
             if (algIdx >= 16) ccfg.neuralModelPath = neuralModelBuf;
             dirty = true;
@@ -1346,9 +1346,10 @@ void InteractiveEditor::buildUI(int ctrlW) {
             ImGui::SliderFloat("Memory weight##adapt", &ccfg.adaptiveWeightMemory, 0.0f, 5.0f, "%.2f");
             ImGui::SliderFloat("Boundary weight##adapt", &ccfg.adaptiveWeightBoundary, 0.0f, 5.0f, "%.2f");
         }
-        if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic) {
+        if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionary || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz || ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic || ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) {
             const char* nlmPanelTitle = "Neural evolutionary hierarchical analytical controls";
-            if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic) nlmPanelTitle = "Neural evolutionary + NLM (all NLM techniques) controls";
+            if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic) nlmPanelTitle = "Neural evolutionary + mixed-shape NLM (all basic SDF shapes + all NLM techniques) controls";
+            else if (ccfg.algorithm == CompressionAlgorithm::NeuralEvolutionaryLodMimic) nlmPanelTitle = "Neural evolutionary + NLM (all NLM techniques) controls";
             else if (ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitzInterp) nlmPanelTitle = "Interpolation-aware Neural LOD mimic + normal + Lipschitz controls";
             else if (ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicLipschitz) nlmPanelTitle = "Neural LOD mimic + normal + Lipschitz controls";
             else if (ccfg.algorithm == CompressionAlgorithm::NeuralLodMimicNormal) nlmPanelTitle = "Neural LOD mimic + normal controls";
