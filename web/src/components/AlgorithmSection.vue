@@ -6,6 +6,7 @@ import {
   FAMILIES,
   REPO_BLOB,
 } from '../data/content.js'
+import ScatterChart from './ScatterChart.vue'
 import { selectViewerAlgorithm, viewerState } from '../state/viewer.js'
 import { kb, ratio, fixed, deg, ms, approxFlops } from '../utils/format.js'
 
@@ -39,7 +40,6 @@ const filters = [
 
 const activeFilter = ref('all')
 const selectedName = computed(() => viewerState.algorithm)
-const hovered = ref(null)
 const sortKey = ref('order')
 const sortDir = ref('asc')
 
@@ -115,61 +115,95 @@ const sortableColumns = [
   { key: 'thresholdSatisfied', label: 'Status', type: 'text' },
 ]
 
-/* ---------- Compression frontier scatter (log–log) ---------- */
+/* ---------- Scatter plots (log–log) ---------- */
 const chart = { w: 780, h: 340, ml: 64, mr: 22, mt: 24, mb: 46 }
 
-const plot = computed(() => {
+function buildPlot({ xField, xMin, xMax, xTicks, formatXTick }) {
   const innerW = chart.w - chart.ml - chart.mr
   const innerH = chart.h - chart.mt - chart.mb
-  const xMin = Math.log10(0.85)
-  const xMax = Math.log10(4200)
-  const yMin = Math.log10(0.00024)
-  const yMax = Math.log10(0.04)
-  const sx = (v) => chart.ml + ((Math.log10(v) - xMin) / (xMax - xMin)) * innerW
-  const sy = (v) => chart.mt + (1 - (Math.log10(v) - yMin) / (yMax - yMin)) * innerH
-  const points = algos.value.map((a) => {
-    const x = sx(a.ratioVsGrid)
-    const y = sy(a.surfaceRms)
-    return { ...a, x, y, color: FAMILIES[a.family].color }
-  })
+  const xLo = Math.log10(xMin)
+  const xHi = Math.log10(xMax)
+  const yLo = Math.log10(0.00024)
+  const yHi = Math.log10(0.04)
+  const sx = (v) => chart.ml + ((Math.log10(v) - xLo) / (xHi - xLo)) * innerW
+  const sy = (v) => chart.mt + (1 - (Math.log10(v) - yLo) / (yHi - yLo)) * innerH
+  const points = algos.value
+    .filter((a) => a[xField] > 0 && a.surfaceRms > 0)
+    .map((a) => ({
+      ...a,
+      x: sx(a[xField]),
+      y: sy(a.surfaceRms),
+      color: FAMILIES[a.family].color,
+    }))
   const pointByName = {}
   for (const p of points) pointByName[p.name] = p
-  const xTicks = [1, 10, 100, 1000].map((v) => ({ v, x: sx(v), label: v === 1000 ? '1000×' : `${v}×` }))
-  const yTicks = [0.0003, 0.001, 0.003, 0.01, 0.03].map((v) => ({
-    v,
-    y: sy(v),
-    label: String(v),
-  }))
   return {
     points,
     pointByName,
-    xTicks,
-    yTicks,
-    xMin,
-    xMax,
-    yMin,
-    yMax,
-    innerW,
-    innerH,
-    sx,
-    sy,
-    hoverPoint: hovered.value ? pointByName[hovered.value] : null,
-    selectedPoint: pointByName[selectedName.value],
+    xTicks: xTicks.map((v) => ({ v, x: sx(v), label: formatXTick(v) })),
+    yTicks: [0.0003, 0.001, 0.003, 0.01, 0.03].map((v) => ({
+      v,
+      y: sy(v),
+      label: String(v),
+    })),
   }
-})
-
-function tooltipBox(p) {
-  const w = 196
-  const h = 54
-  const left = p.x + 14 + w > chart.w - 10 ? p.x - 14 - w : p.x + 14
-  const top = Math.max(10, Math.min(chart.h - chart.mb - h, p.y - h / 2))
-  return { x: left, y: top, w, h }
 }
 
-const chartAria = computed(() => {
+const sizePlot = computed(() =>
+  buildPlot({
+    xField: 'ratioVsGrid',
+    xMin: 0.85,
+    xMax: 4200,
+    xTicks: [1, 10, 100, 1000],
+    formatXTick: (v) => (v === 1000 ? '1000×' : `${v}×`),
+  })
+)
+
+const renderPlot = computed(() =>
+  buildPlot({
+    xField: 'finestRayMs',
+    xMin: 4,
+    xMax: 5000,
+    xTicks: [5, 10, 50, 100, 500, 1000, 3000],
+    formatXTick: (v) => String(v),
+  })
+)
+
+function lodStatusLine(p) {
+  return `${p.lods} LOD${p.lods > 1 ? 's' : ''} · ${p.thresholdSatisfied ? 'thresholds satisfied' : 'thresholds UNSATISFIED'}`
+}
+
+const sizeAria = computed(() => {
   const best = algos.value.reduce((m, a) => (a.ratioVsGrid > m.ratioVsGrid ? a : m), algos.value[0])
   return `Log-log scatter of compression ratio versus surface RMS for 24 algorithms. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
 })
+
+const renderAria = computed(() => {
+  const fastest = algos.value.reduce((m, a) => (a.finestRayMs < m.finestRayMs ? a : m), algos.value[0])
+  return `Log-log scatter of finest-LOD GPU render time versus surface RMS for 24 algorithms. Hover or focus a codec to inspect it. Fastest: ${fastest.label}.`
+})
+
+function sizePointAria(p) {
+  return `${p.label}: ${kb(p.coreBytes)} KB, ${ratio(p.ratioVsGrid)} times smaller than grid, surface RMS ${fixed(p.surfaceRms, 6)}`
+}
+
+function renderPointAria(p) {
+  return `${p.label}: ${ms(p.finestRayMs)} finest-LOD render, surface RMS ${fixed(p.surfaceRms, 6)}`
+}
+
+function sizeTooltip(p) {
+  return [
+    `${kb(p.coreBytes)} KB · ${ratio(p.ratioVsGrid)}× · RMS ${fixed(p.surfaceRms, 5)}`,
+    lodStatusLine(p),
+  ]
+}
+
+function renderTooltip(p) {
+  return [
+    `${ms(p.finestRayMs)} · RMS ${fixed(p.surfaceRms, 5)}`,
+    lodStatusLine(p),
+  ]
+}
 </script>
 
 <template>
@@ -181,102 +215,46 @@ const chartAria = computed(() => {
         <p class="section-lede">
           Every codec is compressed from the same Stanford bunny and measured by the same GPU
           validation pipeline: 12,000 surface samples, geometry, normals, topology and exact
-          serialized sizes. Pick a point or row to open it in the unified viewer panel above, with render, difference-map, LOD-map, Basic/Glass and Material Lab views.
+          serialized sizes. Two log–log frontiers compare compressed size and finest-LOD render time
+          against surface RMS. Pick a point or row to open it in the unified viewer panel above, with
+          render, difference-map, LOD-map, Basic/Glass and Material Lab views.
         </p>
       </div>
 
-      <!-- Frontier scatter -->
-      <div class="frontier panel" v-reveal>
-        <div class="frontier-head">
-          <div>
-            <span class="tag mono">Compression frontier</span>
-            <h3>Core size <span class="vs">vs</span> surface RMS</h3>
-            <p class="mono hint">log–log scale · smaller is better ↙</p>
-          </div>
-          <div class="legend">
-            <span v-for="(fam, key) in FAMILIES" :key="key" class="legend-item mono">
-              <i :style="{ background: fam.color }"></i>{{ fam.short }}
-            </span>
-          </div>
-        </div>
+      <!-- Scatter plots -->
+      <ScatterChart
+        :chart="chart"
+        :plot="sizePlot"
+        :selected-name="selectedName"
+        :legend="FAMILIES"
+        tag="Compression frontier"
+        title-left="Core size"
+        title-right="surface RMS"
+        hint="log–log scale · smaller is better ↙"
+        x-title="Core compression ratio vs 128³ FP32 grid (×)"
+        y-title="Surface RMS error"
+        :aria-label="sizeAria"
+        :point-aria="sizePointAria"
+        :tooltip-lines="sizeTooltip"
+        @select="select"
+      />
 
-        <div class="chart-wrap">
-          <svg :viewBox="`0 0 ${chart.w} ${chart.h}`" class="chart" role="img" :aria-label="chartAria">
-            <!-- plot background -->
-            <rect
-              :x="chart.ml"
-              :y="chart.mt"
-              :width="chart.w - chart.ml - chart.mr"
-              :height="chart.h - chart.mt - chart.mb"
-              rx="10"
-              fill="rgba(5,9,18,0.65)"
-              stroke="rgba(128,170,225,0.14)"
-            />
-
-            <!-- vertical grid + x labels -->
-            <g v-for="t in plot.xTicks" :key="`x${t.v}`">
-              <line :x1="t.x" :x2="t.x" :y1="chart.mt" :y2="chart.h - chart.mb" stroke="rgba(128,170,225,0.11)" stroke-dasharray="3 5" />
-              <text :x="t.x" :y="chart.h - chart.mb + 20" text-anchor="middle" class="axis-label">{{ t.label }}</text>
-            </g>
-            <!-- horizontal grid + y labels -->
-            <g v-for="t in plot.yTicks" :key="`y${t.v}`">
-              <line :x1="chart.ml" :x2="chart.w - chart.mr" :y1="t.y" :y2="t.y" stroke="rgba(128,170,225,0.11)" stroke-dasharray="3 5" />
-              <text :x="chart.ml - 10" :y="t.y + 3.5" text-anchor="end" class="axis-label">{{ t.label }}</text>
-            </g>
-
-            <!-- axis titles -->
-            <text :x="chart.ml + (chart.w - chart.ml - chart.mr) / 2" :y="chart.h - 8" text-anchor="middle" class="axis-title">Core compression ratio vs 128³ FP32 grid (×)</text>
-            <text :x="15" :y="chart.mt + (chart.h - chart.mt - chart.mb) / 2" text-anchor="middle" class="axis-title" :transform="`rotate(-90 15 ${chart.mt + (chart.h - chart.mt - chart.mb) / 2})`">Surface RMS error</text>
-
-            <!-- selected vertical/horizontal guides -->
-            <g v-if="plot.selectedPoint" opacity="0.55">
-              <line :x1="plot.selectedPoint.x" :x2="plot.selectedPoint.x" :y1="chart.mt" :y2="chart.h - chart.mb" stroke="#45f0d0" stroke-width="0.8" stroke-dasharray="2 5" />
-              <line :x1="chart.ml" :x2="plot.selectedPoint.x" :y1="plot.selectedPoint.y" :y2="plot.selectedPoint.y" stroke="#45f0d0" stroke-width="0.8" stroke-dasharray="2 5" />
-            </g>
-
-            <!-- points -->
-            <g
-              v-for="p in plot.points"
-              :key="p.name"
-              class="point"
-              :class="{ selected: selectedName === p.name, hovered: hovered === p.name }"
-              :transform="`translate(${p.x} ${p.y})`"
-              tabindex="0"
-              role="button"
-              :aria-label="`${p.label}: ${kb(p.coreBytes)} KB, ${ratio(p.ratioVsGrid)} times smaller than grid, surface RMS ${fixed(p.surfaceRms, 6)}`"
-              @mouseenter="hovered = p.name"
-              @mouseleave="hovered = null"
-              @focus="hovered = p.name"
-              @blur="hovered = null"
-              @click="select(p.name)"
-              @keydown.enter.prevent="select(p.name)"
-              @keydown.space.prevent="select(p.name)"
-            >
-              <circle r="16" fill="transparent" />
-              <circle v-if="selectedName === p.name" r="12" fill="none" :stroke="p.color" stroke-opacity="0.6" stroke-width="1.4" />
-              <circle :r="selectedName === p.name ? 7 : 5.5" :fill="p.color" :fill-opacity="selectedName === p.name ? 1 : 0.82" stroke="#05070f" stroke-width="1.5" />
-            </g>
-
-            <!-- labels for selected and hovered -->
-            <g v-if="plot.selectedPoint" class="point-label">
-              <text
-                :x="plot.selectedPoint.x + 13"
-                :y="plot.selectedPoint.y - 9"
-                :text-anchor="plot.selectedPoint.x > chart.w - 190 ? 'end' : 'start'"
-                :transform="plot.selectedPoint.x > chart.w - 190 ? `translate(${-26} 0)` : undefined"
-              >{{ plot.selectedPoint.name }}</text>
-            </g>
-
-            <!-- tooltip -->
-            <g v-if="plot.hoverPoint" :transform="`translate(${tooltipBox(plot.hoverPoint).x} ${tooltipBox(plot.hoverPoint).y})`" class="tooltip">
-              <rect :width="tooltipBox(plot.hoverPoint).w" :height="tooltipBox(plot.hoverPoint).h" rx="9" fill="#08101d" stroke="rgba(140,190,245,0.35)" />
-              <text x="12" y="18" class="tt-title">{{ plot.hoverPoint.name }}</text>
-              <text x="12" y="35" class="tt-line">{{ kb(plot.hoverPoint.coreBytes) }} KB · {{ ratio(plot.hoverPoint.ratioVsGrid) }}× · RMS {{ fixed(plot.hoverPoint.surfaceRms, 5) }}</text>
-              <text x="12" y="48" class="tt-line">{{ plot.hoverPoint.lods }} LOD{{ plot.hoverPoint.lods > 1 ? 's' : '' }} · {{ plot.hoverPoint.thresholdSatisfied ? 'thresholds satisfied' : 'thresholds UNSATISFIED' }}</text>
-            </g>
-          </svg>
-        </div>
-      </div>
+      <ScatterChart
+        :chart="chart"
+        :plot="renderPlot"
+        :selected-name="selectedName"
+        :legend="FAMILIES"
+        tag="Render frontier"
+        title-left="Render Time"
+        title-right="surface RMS"
+        hint="log–log scale · faster and more accurate is better ↙"
+        x-title="Finest-LOD GPU render time (ms · 640×480 primary rays)"
+        y-title="Surface RMS error"
+        :aria-label="renderAria"
+        :point-aria="renderPointAria"
+        :tooltip-lines="renderTooltip"
+        @select="select"
+      />
 
       <!-- Family filters -->
       <div class="filter-row" role="group" aria-label="Filter algorithms by family" v-reveal>
@@ -373,116 +351,10 @@ const chartAria = computed(() => {
 </template>
 
 <style scoped>
-.frontier {
-  padding: 20px 22px 12px;
-  margin-bottom: 18px;
-}
-
-.frontier-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  flex-wrap: wrap;
-  margin-bottom: 6px;
-}
-
-.frontier-head h3 {
-  margin-top: 9px;
-  font-size: 20px;
-  letter-spacing: -0.02em;
-}
-
-.frontier-head .vs {
-  color: var(--faint);
-  font-weight: 400;
-}
-
 .hint {
   margin-top: 5px;
   font-size: 10.5px;
   color: var(--faint);
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  max-width: 420px;
-  justify-content: flex-end;
-}
-
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.legend-item i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.chart-wrap {
-  width: 100%;
-  overflow: hidden;
-}
-
-.chart {
-  width: 100%;
-  height: auto;
-  display: block;
-  overflow: visible;
-}
-
-.axis-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  fill: var(--faint);
-}
-
-.axis-title {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  fill: var(--muted);
-  letter-spacing: 0.03em;
-}
-
-.point {
-  cursor: pointer;
-  outline: none;
-}
-
-.point:hover circle:nth-of-type(2),
-.point:focus-visible circle:nth-of-type(2) {
-  filter: drop-shadow(0 0 8px currentColor);
-}
-
-.point-label text {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  fill: var(--cyan);
-  font-weight: 600;
-}
-
-.tooltip {
-  pointer-events: none;
-}
-
-.tt-title {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  fill: #eef5ff;
-}
-
-.tt-line {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  fill: var(--muted);
 }
 
 .filter-row {
@@ -894,12 +766,6 @@ const chartAria = computed(() => {
   }
   .extra-facts {
     grid-template-columns: 1fr;
-  }
-  .frontier {
-    padding: 16px 14px 8px;
-  }
-  .legend {
-    justify-content: flex-start;
   }
   .inspector-info {
     padding: 18px 16px;
