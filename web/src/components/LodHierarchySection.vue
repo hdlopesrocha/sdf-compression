@@ -840,33 +840,6 @@ const features = [
           </figcaption>
         </figure>
 
-        <figure class="side-figure side-figure--storyboard panel" v-reveal="200">
-          <img
-            :src="asset('media/figures/lod_animation_storyboard.webp')"
-            alt="Basic material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary, Lipschitz neural LOD mimic, interpolation-aware Lipschitz neural LOD mimic, neural-evolutionary + NLM, mixed-shape NLM and rabbit-skeleton NLM codecs (with skeleton overlay)"
-            width="2378"
-            height="2292"
-            loading="lazy"
-            decoding="async"
-          />
-          <figcaption class="mono">
-            Basic material · continuous L0→Ln→L0 linear field interpolation sampled from the exported ping-pong MP4s · 1 s per transition
-          </figcaption>
-        </figure>
-
-        <figure class="side-figure side-figure--storyboard panel" v-reveal="240">
-          <img
-            :src="asset('media/figures/lod_animation_storyboard_glass.webp')"
-            alt="Glass 8+8 material storyboard of continuous LOD interpolation field blends for recursive, adaptive, neural-evolutionary, Lipschitz neural LOD mimic, interpolation-aware Lipschitz neural LOD mimic, neural-evolutionary + NLM, mixed-shape NLM and rabbit-skeleton NLM codecs (with skeleton overlay)"
-            width="2378"
-            height="2292"
-            loading="lazy"
-            decoding="async"
-          />
-          <figcaption class="mono">
-            Glass 8+8 material · continuous L0→Ln→L0 linear field interpolation sampled from the exported ping-pong MP4s · 1 s per transition
-          </figcaption>
-        </figure>
       </div>
 
       <div class="note-box note-box--cyan lod-note" v-reveal>
@@ -1543,13 +1516,6 @@ const features = [
   padding: 8px;
   background: #f5f8fc;
   border-bottom: 1px solid var(--stroke);
-}
-
-.side-figure--storyboard img {
-  aspect-ratio: 2378 / 2292;
-  object-fit: contain;
-  padding: 0;
-  background: #08101d;
 }
 
 .side-figure figcaption {
