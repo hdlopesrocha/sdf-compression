@@ -6,18 +6,18 @@ branch.
 
 - **Live:** https://hdlopesrocha.github.io/sdf-compression/
 - **Repository:** https://github.com/hdlopesrocha/sdf-compression
-- **Consolidated report:** [`../docs/report/technical_report.pdf`](../docs/report/technical_report.pdf) (all specialist reports merged, plus complete algorithm and all-LOD picture galleries)
+- **Unified paper:** [`../docs/report/technical_report.pdf`](../docs/report/technical_report.pdf) (one title, abstract, table of contents and bibliography; all specialist designs/benchmarks integrated as internal sections plus complete algorithm and all-LOD picture galleries)
 
 ## What's on the site
 
 - **Hero** — interactive viewport switching between hybrid, symbol-dictionary, neural-evolutionary, neural-LOD-mimic, neural-LOD-mimic+normal and Photosphere lab renders, live metric strip from the benchmark JSON, and links to source / report.
-- **Unified viewer & LOD hierarchy** — one interactive viewer panel aggregates everything that used to live in the separate algorithm inspector, gallery grids and Material Lab hero: all 21 algorithm chips, per-LOD slider/bars, Render / **LOD animation** (default) / Difference map / LOD map / Material Lab mode tabs, a Basic material / Glass · 8+8 bounces switch, measured per-LOD metrics and costs, selected-algorithm facts/caveats, and 13 PBR material presets plus photosphere/refraction/mixer demos as interactive chips. The **LOD animation** tab is the default view and plays the exported ping-pong MP4 loop for each material (Basic material or Glass 8+8), with a synced timeline overlay (`t` in seconds, linear field interpolation L0→L1→…→Ln→L0, 1 s per transition), clickable LOD ticks that pause at each LOD, and a Play/Pause loop button. Each algorithm remembers its own selected LOD independently, so switching codecs back and forth preserves the chosen comparison level. No separate image grids or lists.
-- **Algorithm benchmark** — log–log compression frontier scatter across all 21 codecs, family filters, sortable comparison table and measured storage/accuracy cards; selecting any point, row or filter updates the unified viewer panel directly.
-- **Results & complete report** — consolidated report hero with page/gallery stats and direct links to the single PDF report, GitHub results index and unified viewer (no duplicate results tables or render grids).
+- **Unified viewer & LOD hierarchy** — one interactive viewer panel aggregates everything that used to live in the separate algorithm inspector, gallery grids and Material Lab hero: all 24 algorithm chips, per-LOD slider/bars, Render / **LOD animation** (default) / Difference map / LOD map / Material Lab mode tabs, a Basic material / Glass · 8+8 bounces switch, measured per-LOD metrics and costs, selected-algorithm facts/caveats, and 13 PBR material presets plus photosphere/refraction/mixer demos as interactive chips. The **LOD animation** tab is the default view and plays the exported ping-pong MP4 loop for each material (Basic material or Glass 8+8), with a synced timeline overlay (`t` in seconds, linear field interpolation L0→L1→…→Ln→L0, 1 s per transition), clickable LOD ticks that pause at each LOD, and a Play/Pause loop button. Each algorithm remembers its own selected LOD independently, so switching codecs back and forth preserves the chosen comparison level. No separate image grids or lists.
+- **Algorithm benchmark** — log–log compression frontier scatter across all 24 codecs, family filters, sortable comparison table and measured storage/accuracy cards; selecting any point, row or filter updates the unified viewer panel directly.
+- **Results & complete paper** — unified-paper hero with page/gallery stats and direct links to the single PDF paper, GitHub results index and unified viewer (no duplicate results tables or render grids).
 - **Pipeline & tooling** — eight-stage compression pipeline, tabbed copyable CLI commands, `.sdfc` format notes, verification summary and compression presets table.
 - **Photosphere & Material Lab** — text/facts overview of the render-only PBR library, multi-step refraction, multi-bounce reflection, mixer and procedural photosphere; all visuals and presets open in the unified viewer's Material Lab tab.
 - **Runtime & editor** — GPU compute shader roles, screen-space LOD equation, independent per-operation evaluation configs, 48 debug visualisation modes and comparison workflow.
-- **Reports & resources** — a single consolidated report link (all specialist PDF reports merged with the complete 312-image algorithm/LOD gallery), Markdown engineering docs, methodology and an honest limitations note.
+- **Reports & resources** — a single unified paper link (all specialist designs/benchmarks integrated as internal sections with the complete 378-image algorithm/LOD gallery), Markdown engineering docs, methodology and an honest limitations note.
 - **Responsive glass UI** — sticky scroll-spy header, mobile drawer, self-hosted Space Grotesk & JetBrains Mono, dark technical theme, `prefers-reduced-motion` support.
 
 ## Quick start
@@ -48,12 +48,12 @@ python3 scripts/optimize_web_images.py   # Pillow required; writes docs/web/medi
 
 | Source | Destination | Notes |
 |---|---|---|
-| `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | finest basic/glass 8+8 renders, difference maps and auto-LOD maps for all 21 codecs |
-| `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD basic renders (76 levels) and non-finest difference-map/glass 8+8 variants (55 each, 110 images) |
+| `docs/web/media/algorithms/*.webp` | `public/media/algorithms/` | finest basic/glass 8+8 renders, difference maps and auto-LOD maps for all 24 codecs |
+| `docs/web/media/lod/*.webp` | `public/media/lod/` | per-LOD basic renders (94 levels) and non-finest difference-map/glass 8+8 variants (70 each, 140 images; 234 total) |
 | `docs/web/media/lab/*.webp` | `public/media/lab/` | Photosphere & Material Lab captures |
 | `docs/web/media/lab/materials/*.webp` | `public/media/lab/materials/` | 13 individual material screenshots sliced from `materials_montage.png` |
 | `docs/web/media/figures/*.webp` | `public/media/figures/` | architecture, editor, octree and progression figures, including the LOD-animation storyboard |
-| `docs/web/media/animations/*.mp4` | `public/media/animations/` | 42 continuous L0→Ln→L0 ping-pong linear field-interpolation MP4s (H.264, 480×360, 24 fps): Basic material and Glass 8+8 per codec, generated by `scripts/render_lod_animations.py` |
+| `docs/web/media/animations/*.mp4` | `public/media/animations/` | 48 continuous L0→Ln→L0 ping-pong linear field-interpolation MP4s (H.264, 480×360, 24 fps): Basic material and Glass 8+8 per codec, generated by `scripts/render_lod_animations.py` |
 | `assets/algorithms/comparison.json` | `src/data/benchmark.generated.json` | full measured metrics imported at build time |
 | `assets/algorithms/image_metrics.json` + `lod_variant_metrics.json` | merged into `src/data/benchmark.generated.json` | per-image and per-LOD render time, compression time and estimated FLOPs derived by `scripts/generate_image_metrics.py` |
 | `assets/algorithms/lod_animation_metrics.json` | merged into `src/data/benchmark.generated.json` | per-algorithm video path, LOD count, duration, fps, frames, resolution, size and render wall time |

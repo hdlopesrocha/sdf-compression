@@ -276,7 +276,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (172.06~ms measured, 1.33~s compress, $\sim$3.39~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Wavelet --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_wavelet_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/wavelet_lod3.png}
@@ -308,8 +313,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/wavelet_glass.png}
 \caption{LOD 4 · glass 8+8 (130.64~ms measured, 1.33~s compress, $\sim$3.89~GFLOP est.)}
 \end{subfigure}
-\caption{Wavelet --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_wavelet_lods}
+\caption{Wavelet --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--4).}
+\label{fig:gallery_wavelet_lods_part2}
 \end{figure}
 
 \subsection*{6.\quad Recursive --- parent-predicted recursive octree hierarchy}
@@ -388,7 +393,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (199.42~ms measured, 5.67~s compress, $\sim$1.87~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Recursive --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_recursive_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/recursive_lod3.png}
@@ -420,8 +430,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/recursive_glass.png}
 \caption{LOD 4 · glass 8+8 (391.27~ms measured, 5.67~s compress, $\sim$1.87~GFLOP est.)}
 \end{subfigure}
-\caption{Recursive --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_recursive_lods}
+\caption{Recursive --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--4).}
+\label{fig:gallery_recursive_lods_part2}
 \end{figure}
 
 \subsection*{7.\quad Self-optimizing --- globally optimized local model-discovery octree}
@@ -500,7 +510,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (349.11~ms measured, 12.73~s compress, $\sim$2.59~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Self-optimizing --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_self_optimizing_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/self_optimizing_lod3.png}
@@ -532,8 +547,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/self_optimizing_glass.png}
 \caption{LOD 4 · glass 8+8 (595.82~ms measured, 12.73~s compress, $\sim$2.58~GFLOP est.)}
 \end{subfigure}
-\caption{Self-optimizing --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_self_optimizing_lods}
+\caption{Self-optimizing --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--4).}
+\label{fig:gallery_self_optimizing_lods_part2}
 \end{figure}
 
 \subsection*{8.\quad Symbol dictionary --- learned shared SDF symbol dictionary with residual layers}
@@ -612,7 +627,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (571.43~ms measured, 4.59~s compress, $\sim$1.29~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Symbol dictionary --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_symbol_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/symbol_lod3.png}
@@ -644,8 +664,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/symbol_glass.png}
 \caption{LOD 4 · glass 8+8 (404.02~ms measured, 4.59~s compress, $\sim$1.41~GFLOP est.)}
 \end{subfigure}
-\caption{Symbol dictionary --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_symbol_lods}
+\caption{Symbol dictionary --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--4).}
+\label{fig:gallery_symbol_lods_part2}
 \end{figure}
 
 \subsection*{9.\quad Analytical --- shared primitive dictionary and CSG expression graph}
@@ -772,7 +792,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (83.46~ms measured, 1.61~s compress, $\sim$1.63~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Hybrid --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_hybrid_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/hybrid_lod3.png}
@@ -804,8 +829,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/hybrid_glass.png}
 \caption{LOD 4 · glass 8+8 (98.09~ms measured, 1.61~s compress, $\sim$1.70~GFLOP est.)}
 \end{subfigure}
-\caption{Hybrid --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_hybrid_lods}
+\caption{Hybrid --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--4).}
+\label{fig:gallery_hybrid_lods_part2}
 \end{figure}
 
 \subsection*{11.\quad Predictive --- adaptive block vector prediction with residual layers}
@@ -1220,7 +1245,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (115.82~ms measured, 20.37~s compress, $\sim$1.18~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Adaptive multi-codec --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_adaptive_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/adaptive_lod3.png}
@@ -1252,8 +1282,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/adaptive_glass.png}
 \caption{LOD 4 · glass 8+8 (232.69~ms measured, 20.37~s compress, $\sim$1.36~GFLOP est.)}
 \end{subfigure}
-\caption{Adaptive multi-codec --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_adaptive_lods}
+\caption{Adaptive multi-codec --- manual per-LOD renders for all 5 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--4).}
+\label{fig:gallery_adaptive_lods_part2}
 \end{figure}
 
 \subsection*{17.\quad Neural evolutionary --- standalone neural-guided evolutionary analytical hierarchy}
@@ -1332,7 +1362,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (672.45~ms measured, 15.87~s compress, $\sim$2.59~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Neural evolutionary --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_evolutionary_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod3.png}
@@ -1380,8 +1415,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_glass.png}
 \caption{LOD 5 · glass 8+8 (1636.48~ms measured, 15.87~s compress, $\sim$2.94~GFLOP est.)}
 \end{subfigure}
-\caption{Neural evolutionary --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_evolutionary_lods}
+\caption{Neural evolutionary --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_evolutionary_lods_part2}
 \end{figure}
 
 \subsection*{18.\quad Neural LOD mimic --- per-octree-LOD neural SDF mimic distillation into analytical FLDD type 14}
@@ -1460,7 +1495,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (727.07~ms measured, 10.16~s compress, $\sim$1.99~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Neural LOD mimic --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_lod_mimic_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lod3.png}
@@ -1508,8 +1548,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_glass.png}
 \caption{LOD 5 · glass 8+8 (2049.63~ms measured, 10.16~s compress, $\sim$2.76~GFLOP est.)}
 \end{subfigure}
-\caption{Neural LOD mimic --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_lod_mimic_lods}
+\caption{Neural LOD mimic --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_lod_mimic_lods_part2}
 \end{figure}
 
 \subsection*{19.\quad Neural LOD mimic + normal --- normal-aware per-octree-LOD neural SDF mimic distillation into analytical FLDD type 14}
@@ -1588,7 +1628,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (726.71~ms measured, 37.80~s compress, $\sim$2.00~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Neural LOD mimic + normal --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_lod_mimic_normal_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_normal_lod3.png}
@@ -1636,8 +1681,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_normal_glass.png}
 \caption{LOD 5 · glass 8+8 (2064.60~ms measured, 37.80~s compress, $\sim$2.77~GFLOP est.)}
 \end{subfigure}
-\caption{Neural LOD mimic + normal --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_lod_mimic_normal_lods}
+\caption{Neural LOD mimic + normal --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_lod_mimic_normal_lods_part2}
 \end{figure}
 
 \subsection*{20.\quad Neural LOD mimic + normal + Lipschitz --- 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with windowed analytical FLDD type 14}
@@ -1716,7 +1761,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (775.39~ms measured, 107.72~s compress, $\sim$3.41~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_lod_mimic_lipschitz_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_lod3.png}
@@ -1764,8 +1814,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_glass.png}
 \caption{LOD 5 · glass 8+8 (3122.59~ms measured, 107.72~s compress, $\sim$3.71~GFLOP est.)}
 \end{subfigure}
-\caption{Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_lod_mimic_lipschitz_lods}
+\caption{Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_lod_mimic_lipschitz_lods_part2}
 \end{figure}
 
 \subsection*{21.\quad Interpolation-aware Neural LOD mimic + normal + Lipschitz --- 1-Lipschitz-constrained normal-aware per-octree-LOD neural SDF mimic with interpolation-optimized LOD cutoffs (0/2/3/4/5/6), smoothstep octree blending, adjacent-LOD linear interpolation blend loss and four-pass endpoint/interpolation refit in analytical FLDD type 14}
@@ -1844,7 +1894,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (2037.00~ms measured, 297.41~s compress, $\sim$4.23~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Interpolation-aware Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_lod_mimic_lipschitz_interp_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_lod_mimic_lipschitz_interp_lod3.png}
@@ -1892,8 +1947,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_lod_mimic_lipschitz_interp_glass.png}
 \caption{LOD 5 · glass 8+8 (3776.49~ms measured, 297.41~s compress, $\sim$4.53~GFLOP est.)}
 \end{subfigure}
-\caption{Interpolation-aware Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_lod_mimic_lipschitz_interp_lods}
+\caption{Interpolation-aware Neural LOD mimic + normal + Lipschitz --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_lod_mimic_lipschitz_interp_lods_part2}
 \end{figure}
 
 \subsection*{22.\quad Neural evolutionary + NLM (all NLM techniques) --- neural-evolutionary octree warm start + NLM multi-ellipsoid root distillation with normal-aware Lipschitz/eikonal per-LOD students, conservative root projection, smoothstep blending, six-pass interpolation-aware refit and descriptor lip in analytical FLDD type 14}
@@ -1972,7 +2027,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (2016.57~ms measured, 384.05~s compress, $\sim$4.79~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Neural evolutionary + NLM (all NLM techniques) --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_evolutionary_lod_mimic_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_lod_mimic_lod3.png}
@@ -2020,8 +2080,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_lod_mimic_glass.png}
 \caption{LOD 5 · glass 8+8 (5520.04~ms measured, 384.05~s compress, $\sim$4.71~GFLOP est.)}
 \end{subfigure}
-\caption{Neural evolutionary + NLM (all NLM techniques) --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_evolutionary_lod_mimic_lods}
+\caption{Neural evolutionary + NLM (all NLM techniques) --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_evolutionary_lod_mimic_lods_part2}
 \end{figure}
 
 \subsection*{23.\quad Neural evolutionary + mixed-shape NLM --- neural-evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations, plus all NLM techniques in analytical FLDD type 14}
@@ -2100,7 +2160,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_mixed_lod_mimic_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (3809.86~ms measured, 803.23~s compress, $\sim$4.13~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Neural evolutionary + mixed-shape NLM --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_evolutionary_mixed_lod_mimic_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_mixed_lod_mimic_lod3.png}
@@ -2148,8 +2213,8 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_mixed_lod_mimic_glass.png}
 \caption{LOD 5 · glass 8+8 (9878.38~ms measured, 803.23~s compress, $\sim$3.83~GFLOP est.)}
 \end{subfigure}
-\caption{Neural evolutionary + mixed-shape NLM --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_evolutionary_mixed_lod_mimic_lods}
+\caption{Neural evolutionary + mixed-shape NLM --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_evolutionary_mixed_lod_mimic_lods_part2}
 \end{figure}
 
 \subsection*{24.\quad Neural evolutionary + rabbit-skeleton NLM --- neural-evolutionary octree warm start + detailed 69-joint/68-bone rabbit skeleton-anchored LOD-0 root (19-vertebra vertebral column, five rib pairs, rotated head and arms/legs, 25 shapes placed around bones using all nine basic SDF primitive types with scale and rotation) + all NLM techniques in analytical FLDD type 14, with skeleton overlay visualized in renders and videos}
@@ -2228,7 +2293,12 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_skeleton_lod_mimic_lod2_glass.png}
 \caption{LOD 2 · glass 8+8 (5003.28~ms measured, 815.67~s compress, $\sim$4.24~GFLOP est.)}
 \end{subfigure}
-\par\vspace{4pt}
+\caption{Neural evolutionary + rabbit-skeleton NLM --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 1 of 2: LOD 0--2).}
+\label{fig:gallery_neural_evolutionary_skeleton_lod_mimic_lods}
+\end{figure}
+
+\begin{figure}[H]
+\centering
 \begin{subfigure}[t]{0.32\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/lod/neural_evolutionary_skeleton_lod_mimic_lod3.png}
@@ -2276,6 +2346,6 @@ This appendix reproduces every individual rendered result for all benchmark algo
 \includegraphics[width=\linewidth]{figures/algorithms/neural_evolutionary_skeleton_lod_mimic_glass.png}
 \caption{LOD 5 · glass 8+8 (13858.14~ms measured, 815.67~s compress, $\sim$3.93~GFLOP est.)}
 \end{subfigure}
-\caption{Neural evolutionary + rabbit-skeleton NLM --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level.}
-\label{fig:gallery_neural_evolutionary_skeleton_lod_mimic_lods}
+\caption{Neural evolutionary + rabbit-skeleton NLM --- manual per-LOD renders for all 6 exported levels: basic neutral render, reference difference map and glass 8+8 render at each level (part 2 of 2: LOD 3--5).}
+\label{fig:gallery_neural_evolutionary_skeleton_lod_mimic_lods_part2}
 \end{figure}

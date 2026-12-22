@@ -6,14 +6,19 @@ analytical FLDD type-14/NEVS artifacts evaluated without Python or neural infere
 
 ## Design and benchmark reports
 
-- Single consolidated report (all reports merged, with complete all-algorithm and all-LOD gallery):
+- Single unified scientific paper (all specialist designs/benchmarks integrated as internal sections,
+  with complete all-algorithm and all-LOD gallery):
   [`docs/report/technical_report.pdf`](report/technical_report.pdf)
-- Design/final engineering report (merged): [`docs/report/technical_report.pdf`](report/technical_report.pdf)
-  (source: [`docs/neural_evolution_advanced_optimization.tex`](neural_evolution_advanced_optimization.tex))
+- Design/final engineering section (Section 5.6 of the unified paper):
+  [`docs/report/technical_report.pdf`](report/technical_report.pdf) (integrated source:
+  [`docs/report/unified/advanced_optimization.tex`](report/unified/advanced_optimization.tex); original
+  standalone source retained at [`docs/neural_evolution_advanced_optimization.tex`](neural_evolution_advanced_optimization.tex))
 - Comparative benchmark: [`docs/neural_evolution_advanced_benchmark.md`](neural_evolution_advanced_benchmark.md)
   and JSON: [`docs/neural_evolution_advanced_benchmark.json`](neural_evolution_advanced_benchmark.json)
-- Original neural-evolutionary report (merged): [`docs/report/technical_report.pdf`](report/technical_report.pdf)
-  (source: [`docs/neural_evolutionary_sdf.tex`](neural_evolutionary_sdf.tex))
+- Original neural-evolutionary design section (Section 5.5 of the unified paper):
+  [`docs/report/technical_report.pdf`](report/technical_report.pdf) (integrated source:
+  [`docs/report/unified/neural_evolutionary_design.tex`](report/unified/neural_evolutionary_design.tex);
+  original standalone source retained at [`docs/neural_evolutionary_sdf.tex`](neural_evolutionary_sdf.tex))
 
 ## Architecture
 

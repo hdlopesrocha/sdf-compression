@@ -107,7 +107,7 @@
 * Benchmarking uses best-of-three 5-frame timestamp batches; tests expanded to 73 checks (all pass).
 
 ### Phase 12 — Recursive parent-predicted SDF compression (implemented)
-* Wrote the initial LaTeX design report (`docs/report/recursive_design_report.tex` (merged into `docs/report/technical_report.pdf`)) before code.
+* Wrote the initial LaTeX design report (`docs/report/recursive_design_report.tex` (integrated into `docs/report/technical_report.pdf`)) before code.
 * Added `CompressionAlgorithm::Recursive` (enum 7, CLI `recursive`/`parent_predicted`) with a new
   `RecursiveBuilder` building over the cached GPU reference grid + spectral/primitive guidance:
   constant/linear/quadratic/windowed-cosine/root-expression candidates, 8/16/32-bit quantization,
@@ -225,7 +225,7 @@
   preview 21.06 ms), water 42.63 ms; parent-commit effort-1 baseline 8.44 ms vs new neutral+gradient
   8.42 ms and new neutral+photosphere effort-1 9.97 ms / effort-3 17.84 ms (parent effort-3 17.55 ms).
   Persistent GPU overhead 560 bytes (528 B settings buffer + 32 B stats growth) + one descriptor
-  binding. Design/implementation report compiled at `docs/report/photosphere_material_lab_design.tex` (merged into `docs/report/technical_report.pdf`).
+  binding. Design/implementation report compiled at `docs/report/photosphere_material_lab_design.tex` (integrated into `docs/report/technical_report.pdf`).
 
 ### v1.6 neural-evolutionary analytical SDF codec
 
@@ -244,7 +244,7 @@
   core, 17.37× vs grid, surface RMS 0.001121 / max 0.009030, normal 9.45°, measured thresholds
   satisfied; loose empirical bounds, unsafe transition blending -> discrete switching, 449.70 ms
   finest/310.84 ms auto GPU ray time, 218.6 s standalone training). Added the compiled design report
-  `docs/neural_evolutionary_sdf.tex` (merged into `docs/report/technical_report.pdf`), C++ integration/negative tests, docs/web showcase sync.
+  `docs/neural_evolutionary_sdf.tex` (integrated into `docs/report/technical_report.pdf`), C++ integration/negative tests, docs/web showcase sync.
 
 ### Known gaps / possible future work
 * `maxPrimitiveEval` is plumbed through runtime params but the expression evaluator does not yet

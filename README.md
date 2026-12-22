@@ -5,19 +5,24 @@ A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (defaul
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
 **twenty-four SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
-editor. A single consolidated LaTeX report with literature citations, public-domain figures, measured
-results, complete individual picture galleries for every algorithm result and every exported LOD
-(378 gallery images across all 24 codecs, including per-LOD difference maps and glass 8+8 renders),
-48 continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 loops (Basic material + Glass 8+8 for all 24 codecs), and all specialist design and benchmark reports merged
-into one document is provided in
+editor. A single unified scientific paper with one title, abstract, table of contents and bibliography,
+literature citations, public-domain figures, measured results, complete individual picture galleries
+for every algorithm result and every exported LOD (378 gallery images across all 24 codecs, including
+per-LOD difference maps and glass 8+8 renders), 48 continuous L0→Ln→L0 ping-pong linear
+field-interpolation MP4 loops (Basic material + Glass 8+8 for all 24 codecs), and all specialist
+design and benchmark studies integrated as internal sections is provided in
 [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf) (source
 [`docs/report/technical_report.tex`](docs/report/technical_report.tex) and
-[`docs/report/algorithm_lod_gallery.tex`](docs/report/algorithm_lod_gallery.tex); gallery generator
-[`scripts/generate_report_gallery.py`](scripts/generate_report_gallery.py)). The merged report
-includes the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparative benchmark,
+[`docs/report/algorithm_lod_gallery.tex`](docs/report/algorithm_lod_gallery.tex); integrated section
+sources in `docs/report/unified/`; gallery generator
+[`scripts/generate_report_gallery.py`](scripts/generate_report_gallery.py)). The unified paper
+integrates the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparative benchmark,
 EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
-Multi-codec v1.5 and Photosphere \& Material Lab reports. Specialist report LaTeX sources remain in `docs/` and build into the consolidated report via
-`scripts/build_consolidated_report.sh`. For an immediately browsable visual comparison of all
+Multi-codec v1.5 and Photosphere \& Material Lab designs into a conventional paper structure
+(introduction, related work, theory, system, methods, rendering/interactive system, methodology,
+results, discussion, conclusion, appendices) with one linear table of contents. Original specialist
+LaTeX sources remain in `docs/` for reference; `scripts/build_consolidated_report.sh` compiles only
+the unified `docs/report/technical_report.tex` and syncs the compact web copy. For an immediately browsable visual comparison of all
 algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (24 algorithms and
 all 94 exported LODs in basic, difference-map and glass 8+8 views, plus 24 auto-LOD maps and 48 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
 metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
@@ -463,7 +468,7 @@ four-pass refit, 62.5 s evaluation); fresh GPU ray times are 119.92, 369.23, 612
 codec accepts `--algorithm neural_lod_mimic_lipschitz_interp` (aliases
 `neural_lod_lipschitz_interp`, `lod_mimic_lipschitz_interp`, `nlm_lipschitz_interp`, `nlml_interp`,
 `nlmli`) and `--neural-model`; full metrics are in
-`models/rabbit_lod_mimic_lipschitz_interp/` and the consolidated report.
+`models/rabbit_lod_mimic_lipschitz_interp/` and the unified paper.
 
 **Neural evolutionary + all NLM techniques.** `neural_evolutionary_lod_mimic` is a new codec built
 on top of Neural Evolutionary: it warm-starts the committed evolved octree hierarchy
@@ -693,7 +698,8 @@ See `docs/ARCHITECTURE.md` for details, `docs/FORMAT.md` for the binary format,
 per-algorithm benchmarks, `docs/BENCHMARK.md` for the hybrid/LOD benchmark,
 `docs/COMPRESSION_REPORT.md` for the generated hybrid asset report,
 `docs/TESTING.md` / `docs/PHASES.md` for test coverage and phase status, and
-`docs/report/technical_report.pdf` for the single consolidated LaTeX report with citations, all specialist reports and complete algorithm/all-LOD picture galleries,
+`docs/report/technical_report.pdf` for the single unified scientific paper with citations, all specialist
+designs and benchmarks integrated as internal sections, complete algorithm/all-LOD picture galleries,
 public-domain figures, and plots.
 
 ## Compressed representation
@@ -791,7 +797,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
   reflection-step sliders and live secondary-ray/TIR counters.
 * **Tests and measurements:** `make test` reports **241 passed, 0 failed** (including all twenty-four codecs, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, mixed-shape evolutionary all-NLM and rabbit-skeleton NLM Neural LOD Mimic, skeleton-overlay render/video checks and glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **54 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 11 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
-  all included in the single consolidated [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
+  all included in the single unified [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.
 
 ## Runtime evaluator

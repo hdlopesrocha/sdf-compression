@@ -297,7 +297,7 @@ glass 8+8 frame, ~13.9 s full frame) can exceed the RADV ~10 s per-submission wa
 render --tile-bands N` splits a perspective still into exact horizontal off-axis-frustum bands
 (C++-computed band camera basis, no shader change) and composites them before PNG/overlay output,
 with both glass measurement scripts retrying via two bands and recording the measurement note. See `docs/ADVANCED_OPTIMIZATION.md` and
-the consolidated `docs/report/technical_report.pdf`.
+the unified `docs/report/technical_report.pdf`.
 
 ## Analytical representation (`Expression`)
 

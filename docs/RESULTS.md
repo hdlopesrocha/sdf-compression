@@ -2,7 +2,7 @@
 
 This page is the direct visual results index for the benchmark: it contains the comparison table for all 24 algorithms, every algorithm's basic and glass 8+8 renders, signed difference map and auto-LOD map, and **all 94 exported LODs** across basic render, difference-map and glass 8+8 views with their measured metrics. Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame. It also links all 48 continuous linear LOD interpolation MP4 animations (24 Basic material + 24 Glass 8+8; seamless ping-pong loop L0→L1→…→Ln→L0, one second per transition).
 
-- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (includes all specialist reports and the full 378-image gallery)
+- **Single unified PDF paper:** [`report/technical_report.pdf`](report/technical_report.pdf) (one title, abstract, table of contents and bibliography; all specialist designs/benchmarks integrated as internal sections plus the full 378-image gallery)
 - **Continuous LOD interpolation animations:** 48 ping-pong MP4 videos (24 Basic material + 24 Glass 8+8; field blend L0→L1→…→Ln→L0, 1 s per transition; 9.9 MB total) under [`web/media/animations/`](web/media/animations/) with storyboards [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png) and [`report/figures/lod_animation_storyboard_glass.png`](report/figures/lod_animation_storyboard_glass.png)
 - **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)
 - **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>
@@ -486,7 +486,7 @@ Core payload **473.4 KB** (17.30× vs grid) · surface RMS **0.001323** · surfa
 
 - **24 algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline
 - **94 exported LOD levels** included above
-- **96 result images** (24 basic renders + 24 glass 8+8 renders + 24 signed difference maps + 24 auto-LOD maps) + **282 per-LOD variant images** (94 basic renders + 94 difference maps + 94 glass 8+8 renders) = **378 individual gallery images** also embedded in the consolidated report appendix
+- **96 result images** (24 basic renders + 24 glass 8+8 renders + 24 signed difference maps + 24 auto-LOD maps) + **282 per-LOD variant images** (94 basic renders + 94 difference maps + 94 glass 8+8 renders) = **378 individual gallery images** also embedded in the unified paper appendix
 - **48 continuous LOD interpolation MP4 animations** (24 Basic material + 24 Glass 8+8; 10176.7 KB total) under `web/media/animations/`; multi-LOD clips are seamless ping-pong loops (L0→Ln→L0, 1 s field-blend transitions), single-LOD clips are static 1 s loops
 
 ## Cost model notes

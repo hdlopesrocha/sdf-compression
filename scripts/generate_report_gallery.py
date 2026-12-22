@@ -162,44 +162,53 @@ def _results_figure(alg_id: str, title: str, summary: str) -> str:
     return "\n".join(lines)
 
 
-def _lods_figure(alg_id: str, title: str, lods) -> str:
+def _lods_figures(alg_id: str, title: str, lods, max_rows: int = 3):
+    """Emit one figure per group of up to max_rows LODs so no float exceeds a page."""
     if not lods:
-        return ""
-    lines = [
-        r"\begin{figure}[H]",
-        r"\centering",
-    ]
-    for li, (lod, _path) in enumerate(lods):
-        variants = [
-            ("render", _lod_variant_path(alg_id, lod, lods, "render"), f"LOD {lod} · basic render"),
-            ("diff", _lod_variant_path(alg_id, lod, lods, "diff"), f"LOD {lod} · difference map"),
-            ("glass", _lod_variant_path(alg_id, lod, lods, "glass"), f"LOD {lod} · glass 8+8"),
+        return []
+    groups = [lods[i:i + max_rows] for i in range(0, len(lods), max_rows)]
+    figures = []
+    for gi, group in enumerate(groups, start=1):
+        lines = [
+            r"\begin{figure}[H]",
+            r"\centering",
         ]
-        for vi, (key, path, base) in enumerate(variants):
-            if not path.exists():
-                continue
-            rel = path.relative_to(ROOT / "docs" / "report").as_posix()
-            caption = (
-                _lod_caption(alg_id, lod, base) if key == "render"
-                else _lod_variant_caption(alg_id, lod, key, base)
-            )
-            lines += [
-                r"\begin{subfigure}[t]{0.32\textwidth}",
-                r"\centering",
-                r"\includegraphics[width=\linewidth]{%s}" % rel,
-                r"\caption{%s}" % caption,
-                r"\end{subfigure}%s" % (r"\hfill" if vi < len(variants) - 1 else ""),
+        for li, (lod, _path) in enumerate(group):
+            variants = [
+                ("render", _lod_variant_path(alg_id, lod, lods, "render"), f"LOD {lod} · basic render"),
+                ("diff", _lod_variant_path(alg_id, lod, lods, "diff"), f"LOD {lod} · difference map"),
+                ("glass", _lod_variant_path(alg_id, lod, lods, "glass"), f"LOD {lod} · glass 8+8"),
             ]
-        if li < len(lods) - 1:
-            lines.append(r"\par\vspace{4pt}")
-    lines += [
-        r"\caption{%s --- manual per-LOD renders for all %d exported level%s: basic neutral render, reference difference map and glass 8+8 render at each level.}" % (
-            title, len(lods), "" if len(lods) == 1 else "s"),
-        r"\label{fig:gallery_%s_lods}" % alg_id,
-        r"\end{figure}",
-        "",
-    ]
-    return "\n".join(lines)
+            for vi, (key, path, base) in enumerate(variants):
+                if not path.exists():
+                    continue
+                rel = path.relative_to(ROOT / "docs" / "report").as_posix()
+                caption = (
+                    _lod_caption(alg_id, lod, base) if key == "render"
+                    else _lod_variant_caption(alg_id, lod, key, base)
+                )
+                lines += [
+                    r"\begin{subfigure}[t]{0.32\textwidth}",
+                    r"\centering",
+                    r"\includegraphics[width=\linewidth]{%s}" % rel,
+                    r"\caption{%s}" % caption,
+                    r"\end{subfigure}%s" % (r"\hfill" if vi < len(variants) - 1 else ""),
+                ]
+            if li < len(group) - 1:
+                lines.append(r"\par\vspace{4pt}")
+        part_note = ""
+        if len(groups) > 1:
+            part_note = f" (part {gi} of {len(groups)}: LOD {group[0][0]}--{group[-1][0]})"
+        label = f"fig:gallery_{alg_id}_lods" + (f"_part{gi}" if gi > 1 else "")
+        lines += [
+            r"\caption{%s --- manual per-LOD renders for all %d exported level%s: basic neutral render, reference difference map and glass 8+8 render at each level%s.}" % (
+                title, len(lods), "" if len(lods) == 1 else "s", part_note),
+            r"\label{%s}" % label,
+            r"\end{figure}",
+            "",
+        ]
+        figures.append("\n".join(lines))
+    return figures
 
 
 def main() -> None:
@@ -255,7 +264,8 @@ def main() -> None:
         n_lods += len(lods) * 3
         chunks.append(r"\subsection*{%d.\quad %s --- %s}" % (idx, title, summary))
         chunks.append(_results_figure(alg_id, title, summary))
-        chunks.append(_lods_figure(alg_id, title, lods))
+        for fig in _lods_figures(alg_id, title, lods):
+            chunks.append(fig)
     text = "\n".join(chunks)
     OUT.write_text(text)
     print(f"wrote {OUT}: {n_results} result images, {n_lods} per-LOD variant images")

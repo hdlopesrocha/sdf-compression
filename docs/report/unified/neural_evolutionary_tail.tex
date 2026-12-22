@@ -1,0 +1,13 @@
+\subsubsection{Risks and Limitations}
+\begin{itemize}[leftmargin=1.2em]
+  \item \emph{Analytical expressiveness and error bounds:} nine primitives plus local quadratics represent the bunny accurately on the surface, but certified leaf bounds remain loose and topology component counting can differ on thin disconnected features; the validator reports this explicitly.
+  \item \emph{Neural scope:} the trained MLP is a training-time proposal/guidance field with an auxiliary normal head; it is not a runtime implicit field and does not directly output operator/residual parameters. Primitive-family classification is a synthetic scaffold rather than a full classifier-guided structural search.
+  \item \emph{Training cost and determinism:} exact BVH queries and evolution are CPU-bound; dense surface constraints and probe budgets must be capped for interactive runs. The Python NumPy backend is deterministic; optional PyTorch may differ slightly in floating-point order.
+  \item \emph{Shader compilation:} the unified runtime shader is large; cold RADV compilation takes minutes on the test device although cached execution is fast. Smaller dedicated pipelines or ahead-of-time pipeline caches are future work.
+  \item \emph{Reference ambiguity:} capped open boundaries and interior/exterior parity votes can be ambiguous on non-watertight meshes; sampled confidence, boundary and capping metadata are recorded.
+  \item \emph{Transitions and dictionary use:} the committed rabbit hierarchy's cross-LOD transition blend is marked unsafe and falls back to discrete LOD switching; dictionary entries are optional and absent in the balanced rabbit Pareto solution, though tested and supported by the format/runtime.
+  \item \emph{Format compatibility:} v1.6 adds only optional trailing metadata and type-14 FLDD; malformed payloads are rejected descriptively and older assets retain previous behaviour.
+\end{itemize}
+
+\subsubsection{Implementation Status}
+Phases~1--10 are implemented: architecture and design; standalone trainer core; neural field and ablation; NSGA-II evolution and mutations/crossover; hierarchical expression trees and primitive-template shape dictionary; adaptive refinement and budgets; Pareto/JSON/NEVS/LOD exports; C++ registration, import/validation, built-in fallback and GPU type-14 evaluator across raymarch/query/validation; CLI/editor UI, inspector and debug modes; automated trainer/C++ tests, rabbit artifact/benchmark, documentation and web showcase sync.

@@ -99,7 +99,7 @@ def main() -> None:
         "Every image also reports its GPU ray-march render time, measured compression time and estimated FLOPs per 640×480 frame. "
         f"It also links all {n_videos} continuous linear LOD interpolation MP4 animations ({n_basic_videos} Basic material + {n_glass_videos} Glass 8+8; seamless ping-pong loop L0→L1→…→Ln→L0, one second per transition).",
         "",
-        f"- **Single consolidated PDF report:** [`report/technical_report.pdf`](report/technical_report.pdf) (includes all specialist reports and the full {n_gallery}-image gallery)",
+        f"- **Single unified PDF paper:** [`report/technical_report.pdf`](report/technical_report.pdf) (one title, abstract, table of contents and bibliography; all specialist designs/benchmarks integrated as internal sections plus the full {n_gallery}-image gallery)",
         f"- **Continuous LOD interpolation animations:** {n_videos} ping-pong MP4 videos ({n_basic_videos} Basic material + {n_glass_videos} Glass 8+8; field blend L0→L1→…→Ln→L0, 1 s per transition; {total_video_kb/1024:.1f} MB total) under [`web/media/animations/`](web/media/animations/) with storyboards [`report/figures/lod_animation_storyboard.png`](report/figures/lod_animation_storyboard.png) and [`report/figures/lod_animation_storyboard_glass.png`](report/figures/lod_animation_storyboard_glass.png)",
         "- **Full benchmark tables:** [`ALGORITHM_BENCHMARK.md`](ALGORITHM_BENCHMARK.md) · source [`../assets/algorithms/comparison.json`](../assets/algorithms/comparison.json)",
         "- **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/>",
@@ -262,7 +262,7 @@ def main() -> None:
         "",
         f"- **{n_alg} algorithms** compared on the same `rabbit.obj` mesh and GPU validation pipeline",
         f"- **{total_lods} exported LOD levels** included above",
-        f"- **{n_result_images} result images** ({n_alg} basic renders + {n_alg} glass 8+8 renders + {n_alg} signed difference maps + {n_alg} auto-LOD maps) + **{n_lod_images} per-LOD variant images** ({total_lods} basic renders + {total_lods} difference maps + {total_lods} glass 8+8 renders) = **{n_gallery} individual gallery images** also embedded in the consolidated report appendix",
+        f"- **{n_result_images} result images** ({n_alg} basic renders + {n_alg} glass 8+8 renders + {n_alg} signed difference maps + {n_alg} auto-LOD maps) + **{n_lod_images} per-LOD variant images** ({total_lods} basic renders + {total_lods} difference maps + {total_lods} glass 8+8 renders) = **{n_gallery} individual gallery images** also embedded in the unified paper appendix",
         f"- **{n_videos} continuous LOD interpolation MP4 animations** ({n_basic_videos} Basic material + {n_glass_videos} Glass 8+8; {total_video_kb:.1f} KB total) under `web/media/animations/`; multi-LOD clips are seamless ping-pong loops (L0→Ln→L0, 1 s field-blend transitions), single-LOD clips are static 1 s loops",
         "",
         "## Cost model notes",

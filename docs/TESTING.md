@@ -261,14 +261,17 @@ legacy regression set:
 * Per-image cost metrics: `scripts/generate_image_metrics.py` derives render-time/FLOPs estimates
   from `assets/algorithms/comparison.json` into `assets/algorithms/image_metrics.json`; the web
   asset sync, report gallery and results index all consume that file.
-* Consolidated report: `docs/report/technical_report.tex` with the generated
-  `docs/report/algorithm_lod_gallery.tex` (from `scripts/generate_report_gallery.py`) builds the
-  single `docs/report/technical_report.pdf`, merging the main technical report (including the
-  continuous LOD interpolation section, storyboards (including the skeleton-overlay codec) and 48-clip table), all 378 individual
-  gallery images (all results for all 24 algorithms and all 94 exported LODs in basic,
-  difference-map and glass 8+8 views, plus 24 auto-LOD maps) and all nine specialist
-  design/benchmark reports into one document.
-* Advanced optimization reports/artifacts (merged into `docs/report/technical_report.pdf`):
+* Unified paper: `docs/report/technical_report.tex` (with integrated specialist section sources in
+  `docs/report/unified/`) and the generated `docs/report/algorithm_lod_gallery.tex` (from
+  `scripts/generate_report_gallery.py`) build the single `docs/report/technical_report.pdf` via
+  `scripts/build_consolidated_report.sh`. The paper has one title, abstract, table of contents and
+  bibliography, a conventional structure (introduction, related work, theory, system, codec methods,
+  rendering/interactive system, experimental methodology, results, discussion, conclusion,
+  appendices), the continuous LOD interpolation section, storyboards (including the skeleton-overlay
+  codec) and 48-clip table, all 378 individual gallery images (all results for all 24 algorithms and
+  all 94 exported LODs in basic, difference-map and glass 8+8 views, plus 24 auto-LOD maps), and all
+  nine specialist design/benchmark studies integrated as internal sections.
+* Advanced optimization reports/artifacts (integrated into `docs/report/technical_report.pdf`):
   source `docs/neural_evolution_advanced_optimization.tex`, `docs/neural_evolution_advanced_benchmark.md/.json`, `docs/ADVANCED_OPTIMIZATION.md` and
   `tools/neural_sdf_trainer/tests/test_advanced.py` (23 tests covering optimizers,
   multi-objective/Q-D algorithms, mutation bandits, neural architectures, active learning,

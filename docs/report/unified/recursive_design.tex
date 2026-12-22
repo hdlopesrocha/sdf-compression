@@ -1,0 +1,392 @@
+\subsubsection{Purpose and Scope}
+This section is the design phase (Phase~A) for a new compression algorithm in the
+\texttt{sdf-compression} project: \textbf{recursive parent-predicted SDF compression}
+(CLI name \texttt{recursive}, alias \texttt{parent\_predicted}). It complements, rather than
+replaces, the existing \texttt{hybrid}, \texttt{analytical}, \texttt{wavelet},
+\texttt{narrowband}, \texttt{uniform16}, \texttt{deflate16} and \texttt{none} representations.
+The defining idea is that every spatial region stores the simplest compact local SDF
+approximation meeting its permitted error, while children store only a compact correction
+relative to the inherited parent approximation:
+\begin{equation}
+  S_{\text{child}}(p) = S_{\text{parent}}(p) + R_{\text{child}}(p).
+  \label{eq:parentchild}
+\end{equation}
+We audit the current code before implementation and specify the mathematical formulation,
+candidate local models, error-bound strategy, progressive LOD, GPU flattened layout, expected
+cost, phases and validation methodology. No dense per-region SDF volume and no duplicate
+reference SDF evaluator is introduced; the existing GPU BVH, GPU reference SDF grid, GPU
+spectral analysis, validation shaders, LOD selection/activation, ray marcher and editor are
+reused.
+
+\subsubsection{Audit of the Existing Architecture}
+\paragraph{Mesh, BVH and reference field.} \texttt{GpuReference} builds a GPU compute BVH from
+Morton codes and an in-place bitonic sort, then evaluates a $128^3$ reference signed distance
+grid by closest-point queries and robust 3-ray majority parity sign. The host can download this
+grid and trilinearly sample it (\texttt{sampleGridCPU}). This GPU reference field and BVH are the
+compression source for all algorithms.
+
+\paragraph{Spectral and symmetry analysis.} \texttt{SpectralAnalyzer} runs a GPU 3D line FFT
+(Stockham/shared-memory radix-2) plus a 3D Haar wavelet energy pass, producing global spectral
+statistics. \texttt{SymmetryDetector} performs GPU correlation tests for reflection, rotation and
+translation. Symmetry folding is used by hybrid; spectral statistics guide refinement.
+
+\paragraph{Analytical primitives and expression graph.} \texttt{PrimitiveDiscovery} performs GPU
+greedy fitting of a shared primitive dictionary and builds a left-deep postfix CSG chain. The
+runtime evaluates it with a two-register chain evaluator (\texttt{evalExpression}).
+
+\paragraph{Adaptive octree and trilinear residuals.} \texttt{OctreeBuilder} currently builds an
+adaptive octree whose leaves contain 8-corner shared-vertex trilinear residual cells relative to
+the analytical base, with dilation, least-squares fitting, shared-vertex averaging, gradient
+limiting and smoothing. Every active node stores a 32-byte residual record (or 16-byte FP16),
+and the octree carries per-node per-LOD error bounds and RMS values. The bunny hybrid asset has
+60{,}641 nodes, 60{,}631 residual records and a 6{,}753~KB core; 4{,}856~KB is octree metadata and
+bounds versus 1{,}895~KB residuals. Its sampled conservative near-surface bound (0.02327) does
+not meet the 0.004 refinement target even though measured thresholds pass.
+
+\paragraph{LOD, runtime and validation.} GPU shaders \texttt{lod\_select.comp} and
+\texttt{lod\_activate.comp} assign per-leaf LODs from screen-space error (perspective/orthographic),
+hysteresis, manual/distance modes, per-node overrides and validated temporal transitions, and
+produce per-node activation weights. \texttt{raymarch.comp} evaluates the expression graph and
+active residual cells along the octree path, handles primary/shadow/reflection/refraction rays,
+debug modes, picking and counters. \texttt{field\_query.comp} evaluates arbitrary points with
+operation-specific evaluation configs. \texttt{Validator} measures volume SDF error, surface
+displacement, normals, gradient deviation, topology and transition blending.
+
+\paragraph{Storage format and tools.} The versioned \texttt{.sdfc} format stores \texttt{INFO},
+\texttt{EXPR}, \texttt{OCTREE}, \texttt{BOUNDS}, \texttt{META}, \texttt{VALID}, optional reference
+sections and an algorithm field chunk \texttt{FLDD} (16-word GPU header plus packed payload).
+The compiler supports zlib and raw payloads. \texttt{sdfc compare} compresses every algorithm with
+shared validation/metrics and writes JSON, Markdown, renders and difference maps; the
+GLFW/Vulkan/ImGui editor renders two runtimes in single/split/wipe modes with live statistics,
+per-region inspection and compression controls.
+
+\paragraph{Reusable components and gaps.} Reused directly: GPU BVH/reference grid, spectral
+statistics, primitive expression buffers/evaluator, \texttt{OctreeData}/\texttt{GpuNode} tree
+storage and compact serialization, LOD selection/activation shaders, raymarch/query/validation
+shader framework, \texttt{.sdfc} CRC/versioning and editor comparison infrastructure. Missing for
+the new algorithm: model-selected local polynomial/spectral/primitive approximations, parent
+residual prediction with quantized coefficients, conservative classification, valid/empirical
+error bound separation, continuous blending across adaptive cells and a flattened GPU evaluator.
+
+\subsubsection{Proposed Recursive Representation}
+\label{sec:proposed}
+
+\paragraph{Hierarchy and parent-predicted composition}
+We build a dyadic octree over the root cube. Each node $n$ owns cell $\mathcal{C}_n$ with centre
+$c_n$, half-size $h_n$, local coordinate $u=(p-c_n)/h_n\in[-1,1]^3$, depth $d_n$ and parent
+$\operatorname{par}(n)$. Node~0 is the root. Each node stores a compact model $M_n$:
+\begin{itemize}
+  \item \textbf{Root model} ($\operatorname{par}=-1$) approximates the absolute SDF field.
+  \item \textbf{Child model} approximates the residual relative to the full parent approximation
+  $S_{\operatorname{par}(n)}(p)=\sum_{a\in\operatorname{anc}(n)}M_a(p)$:
+  \begin{equation}
+    M_n(p) \approx f_{\text{ref}}(p)-S_{\operatorname{par}(n)}(p).
+  \end{equation}
+  Thus total approximation at a leaf is the sum of compact models along its root-to-leaf path,
+  Eq.~\eqref{eq:parentchild}. No node duplicates its parent's function; children store only
+  parameters of the additional correction (or a zero/constant correction).
+\end{itemize}
+The reference evaluator during construction is the existing GPU-produced reference SDF grid
+sampled trilinearly (and, for certification, its grid-node values). No per-region evaluated grid
+is stored; only model parameters and quantized coefficients are exported.
+
+\paragraph{Model selection and subdivision}
+The recursive construction is conceptually:
+\begin{verbatim}
+buildNode(node, parentModels, depth):
+  sample reference field and parent total on a local lattice
+  if certified conservative inside/outside and a compact model is safe:
+      store classification leaf; return
+  fit candidate models to residual f_ref - S_parent
+  quantize candidate coefficients and recompute errors with quantized params
+  if a model meets error target:
+      choose cheapest model meeting target; store leaf; return
+  choose compact parent model for this node (accuracy/cost heuristic)
+  if depth == maxDepth or budget exhausted:
+      store best model; mark empirical target miss; return
+  allocate 8 children; recurse
+\end{verbatim}
+Candidate models are evaluated with maximum absolute error, RMS error and surface-proximity
+statistics over node lattice samples; subdivision is isotropic octree refinement (anisotropic
+splitting is investigated below). Smooth/low-curvature regions should stop with a single linear
+or quadratic correction; high-curvature/thin/surface regions subdivide locally. Far-field
+regions stop through certified conservative classification plus a compact residual correction.
+The memory budget is enforced during construction; when exhausted, remaining branches stop and
+are flagged budget-limited rather than silently exceeding the budget.
+
+\paragraph{Candidate local approximation functions}
+All models except classification are parent-predicted corrections evaluated in local normalized
+coordinates $u\in[-1,1]^3$; polynomial bases are multiplied by a constant $1$,
+$x,y,z$, and quadratic terms $x^2,xy,xz,y^2,yz,z^2$ (quadratic uses 10 coefficients; linear 4;
+constant 1). Coefficient vectors are quantized with configurable precision (8/16/32 bit signed
+fixed-point with per-node step, or FP32), so runtime evaluates quantized parameters exactly as
+children were fitted against them.
+\begin{itemize}
+  \item \textbf{Conservative classification.} Certified outside if all dense grid nodes in the
+  node (expanded by one grid cell) have $f(s)>r_{\text{grid}}$, inside if $f(s)<-r_{\text{grid}}$,
+  where $r_{\text{grid}}=\frac12 h_{\text{grid}}\sqrt3$ is the covering radius of the reference
+  lattice and $f$ is 1-Lipschitz. Classification allows early termination with a compact linear/
+  quadratic residual model under a relaxed far-field error tolerance while preserving sign;
+  regions potentially intersecting the surface must meet the strict geometric target.
+  \item \textbf{Constant/linear/quadratic residual models.} Fit by regularized least squares;
+  quadratic captures curvature without subdividing. A parent-prediction strength parameter adds
+  ridge regularization to shrink child corrections toward zero when reduced prediction strength
+  is configured.
+  \item \textbf{Parent-predicted residual model.} Prioritized: every node fits against
+  $f_{\text{ref}}-S_{\text{parent}}$; coefficients are quantized prediction residuals relative to
+  a zero correction inherited from the parent. Thus deeper levels store progressively smaller
+  corrections. Internal nodes also store their compact model so descendants always refine an
+  increasingly accurate parent.
+  \item \textbf{Local windowed spectral model.} A compact tensor-product cosine basis
+  $\phi_{ijk}(u)=\cos(i\pi(u_x+1)/2)\cos(j\pi(u_y+1)/2)\cos(k\pi(u_z+1)/2)$ with low-frequency
+  candidate modes; the constant mode is always retained and up to $K$ modes are selected by
+  largest projection magnitude (adaptive frequency selection/truncation), stored with a mode
+  bitmask and $K$ quantized coefficients. Global GPU spectral statistics guide whether spectral
+  fitting is enabled/budgeted; local residual oscillation determines selection. No full Fourier
+  expansion is used everywhere.
+  \item \textbf{Analytical primitive model.} At the root (where primitive discovery is reused),
+  the existing GPU-fitted CSG expression graph is evaluated as an absolute candidate and compared
+  against polynomial/spectral root candidates by accuracy and cost. The existing expression
+  buffers and shader evaluator are reused; expression data is stored only when selected.
+\end{itemize}
+Anisotropic subdivision was considered: axis-aligned splitting could reduce empty cells for
+planar features, but it complicates the existing octree child layout, neighbor/LOD activation and
+GPU coherence. We keep isotropic octree cells for this milestone (reusing \texttt{GpuNode}) and
+localize refinement through early leaf termination and classification; anisotropic cells are
+noted as future work.
+
+\paragraph{Continuity across regions}
+Cell-local polynomial/spectral models generally differ at shared faces, which would cause cracks
+under hard switching. We therefore evaluate the hierarchy with a \emph{smooth hierarchical
+blend}: at an internal node with local coordinate $u$, each axis uses a smooth weight
+$w_+(u_i)$ transitioning via smoothstep over a small band $[-\delta,\delta]$ around the midplane
+($w_-=1-w_+$); the eight octant weights are products and form a partition of unity. The node's
+value is the weighted combination of its children's values, while its own model correction is
+inherited by all children. Recursively applying this composition at every ancestor yields a
+$C^0$ (indeed smooth in the blend) field across all cell boundaries and across regions with
+different LODs: for a point away from midplanes only one child has nonzero weight (ordinary
+single-path traversal); near a boundary, two (or up to eight at a center) children are blended.
+Models are also smooth functions so the blended field is continuous; when one child is
+unrefined/inactive (lower LOD), its contribution is the inherited parent value, so spatial LOD
+transitions are smooth without popping or cracks. The shader implements bounded iterative
+traversal (fixed stack capacity and a visited-node cap), not recursion.
+
+\subsubsection{Error Certification and SDF Correctness}
+\label{sec:errors}
+We separate three concepts, all stored/exposed honestly per node:
+\begin{enumerate}
+  \item \textbf{Empirical sampled error:} max and RMS of $|f_{\text{ref}}(s)-A(s)|$ on a
+  $5^3$ local lattice of the node (and validation surface samples). This is used for model
+  selection and LOD cost heuristics.
+  \item \textbf{Certified conservative classification:} using reference grid values on the
+  expanded node grid samples and the 1-Lipschitz property of the true signed distance,
+  $f(p)>f(s)-|p-s|>0$ throughout the node when all expanded samples exceed
+  $r_{\text{grid}}=\frac12 h_{\text{grid}}\sqrt3$ (and analogously for inside). Thus a node is
+  never classified empty/inside if a zero crossing is possible under the sampled reference.
+  \item \textbf{Certified upper error bound:} for a node approximation $A$ with computable
+  Lipschitz bound $L_A$ (from polynomial gradients at cube corners, spectral derivative bounds,
+  and sum along the path), and dense grid samples covering the node, every point satisfies
+  \begin{equation}
+    |f_{\text{true}}(p)-A(p)|\le
+    (1+L_A)\,r_{\text{grid}}+\max_{s}|f_{\text{grid}}(s)-A(s)|+\epsilon_{\text{num}}.
+  \end{equation}
+  This bound is mathematically valid under the 1-Lipschitz SDF and exact nearest-point sampled
+  values, but conservative; it is stored alongside the empirical bound with an explicit
+  certified/empirical flag. We do not claim it meets the refinement target when it does not.
+\end{enumerate}
+Each node also stores a local gradient/Lipschitz bound. Approximation error bounds are stored
+per node and per LOD; LOD selection uses the empirical/conservative bound separately labelled.
+For ray marching, the runtime uses conservative stepping, exposes model/error bounds, and falls
+back to the finest available approximation when a ray approaches an uncertain hit (using the
+evaluation config's \texttt{conservativeFallback} and precision/term budgets). The approximation
+is never presented as an exact distance unless validated; the existing GPU validation pipeline
+measures surface displacement, normal deviation, gradient magnitude deviation, topology and
+transitions for every LOD.
+
+\subsubsection{Progressive LOD Architecture}
+LOD thresholds are octree depth cutoffs $\ell_0=0<\ell_1<\dots<\ell_{M-1}=D_{\max}$ computed from
+the configured LOD count and maximum depth. LOD~0 activates only the root model; LOD~$k$
+activates all models with depth $\le\ell_k$. Existing \texttt{lod\_select.comp} selects a LOD per
+leaf using screen-space error (perspective and orthographic), hysteresis, manual/distance
+modes, min/max/available clamps and per-node ancestor overrides. \texttt{lod\_activate.comp}
+computes per-node activation weights with progressive temporal transitions; our evaluator
+multiplies each node correction by its activation weight and smooth blend weights, so
+geometric LOD transitions blend parent/child approximations continuously. Evaluation LOD stays
+independent: evaluation \texttt{residualTerms} 0/1/2 truncates recursive model degree (constant,
+linear, full quadratic/spectral), \texttt{reducedPrecision} applies half-quantized evaluation of
+decoded coefficients, and operation-specific step/epsilon/effort/fallback budgets apply to
+primary, shadow, reflection, collision, physics, etc. Per-region overrides, min/max LOD,
+hysteresis, temporal transitions and orthographic cameras are inherited unchanged from the
+existing infrastructure.
+
+\subsubsection{GPU Data Layout and Runtime Evaluation}
+The flattened hierarchy reuses the existing \texttt{GpuNode} array (48 bytes/node:
+\texttt{centerHalf}, first-child/parent/residual-index/flags, depth/LOD/count/explanation) stored
+in the existing \texttt{OCTREE} chunk; \texttt{FLDD} stores evaluator type 5 and the recursive
+model payload in 32-bit GPU words:
+\begin{itemize}
+  \item \textbf{Header (16 words):} type 5, model descriptor base, coefficient base, node count,
+  blend band width $\delta$, quantization bits, root index, max depth, coefficient/model counts,
+  flags.
+  \item \textbf{Model descriptors (8 words/node = 32 B):} model type + flags (classification,
+  certified), coefficient word offset, coefficient count, quantization step, local Lipschitz
+  bound, spectral mode mask, certified upper error bound, empirical maximum error. Metadata is
+  compact and only nodes actually created are stored; classified/zero-correction nodes need at
+  most one coefficient.
+  \item \textbf{Coefficient pool:} contiguous packed signed 8/16-bit fixed-point or FP32 words,
+  shared across all nodes; no duplicate parent copies, no per-node dense volumes.
+\end{itemize}
+The shader evaluator (\texttt{common/recursive\_field.glsl}) performs bounded iterative
+traversal: compute local $u$, evaluate selected model (constant/linear/quadratic/spectral/
+expression) with quantization decode and optional degree/precision truncation; apply activation
+weight; descend with smooth octant weights; skip inactive/zero-weight branches; blend child
+values; accumulate pick leaf, coefficient accesses, visited-node steps and error/Lipschitz
+information for debug and counters. Traversal uses fixed local stack arrays (capacity 32,
+visited cap 64) and never recurses. Operation-specific evaluation configs remain in
+\texttt{RuntimeParams}; shadow/reflection rays use their own term budgets and near-hit fallback.
+The existing ray marcher, field query, debug modes and picking integrate via
+\texttt{evalField}/\texttt{evalCompressedGlobal}. New debug visualizations will expose
+approximation type, recursive depth, parent vs child correction, residual magnitude, spectral
+mode count, approximation error, conservative bound, LOD, transition state, reference
+difference and fallback usage; editor controls expose recursive depth, LOD count, error target,
+max complexity, prediction strength, spectral budget, basis selection, quantization, memory
+budget, subdivision threshold, evaluation effort and conservative fallback, plus per-region
+model inspection (type, parent, child corrections, coefficients, empirical/certified bounds,
+Lipschitz bound, memory, cost).
+
+\subsubsection{Memory and Performance Expectations}
+Node count should be substantially below hybrid's 60{,}641 nodes because (i) far-field regions
+terminate through certified classification and (ii) linear/quadratic/spectral models replace many
+trilinear corner cells. Each node stores 32 B model descriptor + 8--20 B typical coefficients
+versus hybrid's 52 B compact node + per-LOD bounds + 32 B residual record. We target a core asset
+in the low-megabyte range while meeting or approaching hybrid surface accuracy; if polynomial
+models require excessive depth, node count and memory will be reported honestly. Runtime cost is
+one model evaluation per active node along the path (depth bounded by max depth) plus rare
+midplane blending; with fast polynomial/spectral evaluation and iterative traversal we expect a
+few-millisecond 640$\times$480 ray-march time, to be measured with GPU timestamps using best-of-
+three 5-frame batches (consistent with the existing benchmark methodology). Compression uses
+CPU recursion over the downloaded GPU reference grid; reference SDF/BVH, spectral analysis,
+validation, LOD selection and rendering remain GPU compute. If recursion is too slow, sample
+counts and lattice density are tunable constants without changing the representation.
+
+\subsubsection{Implementation Phases}
+\begin{itemize}
+  \item \textbf{A: design and report} (this document).
+  \item \textbf{B: recursive prototype} -- new \texttt{RecursiveBuilder}, linear/quadratic/
+  parent-residual models, quantization, root/child composition.
+  \item \textbf{C: adaptive refinement and bounds} -- certified classification, empirical and
+  Lipschitz certified bounds, memory budget, exact/finest fallback.
+  \item \textbf{D: progressive LOD} -- depth thresholds, node error bounds per LOD, activation
+  and transitions through existing LOD shaders.
+  \item \textbf{E: GPU runtime and format} -- FLDD type 5 payload, recursive field evaluator
+  integrated in raymarch/query/validation, serialization v1.2 backward compatible with old
+  assets, round-trip tests.
+  \item \textbf{F: spectral and analytical models} -- local cosine basis with adaptive mode
+  selection guided by existing GPU spectral analysis; root analytical expression candidate reuse.
+  \item \textbf{G: editor and debugging} -- controls, region inspection, new debug modes, compare
+  integration (\texttt{sdfc compare} includes \texttt{recursive}).
+  \item \textbf{H: validation and benchmarking} -- synthetic analytic/high-curvature/thin/
+  disconnected/symmetric/repeated/complex tests, full regression suite, measured benchmark and
+  documentation update.
+\end{itemize}
+
+\subsubsection{Validation and Benchmarking Methodology}
+Synthetic SDF test cases with known geometry and bounds: sphere/ellipsoid, box/sharp edges,
+two spheres/narrow gap (thin structure), disconnected spheres, repeated/symmetric arrangement,
+and torus/high curvature, compared against exact analytic distances as well as GPU validation.
+Tests cover parent-child continuity at shared faces, zero-crossing preservation, certified
+classification (never misclassify a crossing region), bound correctness (measured error $\le$
+certified upper bound), gradient/Lipschitz user safety, manual and automatic LOD, temporal
+transitions, serialization/reload, GPU runtime agreement with the reference evaluator, exact/
+finest fallback and memory-budget enforcement. All existing algorithms and tests must keep
+passing. Benchmarks use the same bunny input, validation samples, cameras, timestamps and
+comparison pipeline as \texttt{sdfc compare}, adding recursive measurements and reporting asset
+size, GPU memory, ratios, compression time, surface RMS/max, normal/gradient/topology metrics,
+empirical vs certified bounds, ray-march time/steps/model evaluations, parent traversal cost,
+coefficient bandwidth and LOD transition stability. No performance or accuracy improvement is
+claimed without measured evidence; limitations (e.g., conservative certified bound tightness,
+approximate ray fallback, CPU construction, isotropic cells) will be stated explicitly.
+
+\subsubsection{Measured Validation Summary}
+\label{sec:recursive-results}
+
+The recursive parent-predicted codec was implemented and measured through the shared
+\texttt{sdfc compare} pipeline on the Stanford bunny (balanced preset, $128^3$ reference grid,
+12{,}000 validation samples) alongside the other twenty-three codecs in the current twenty-four-codec automated suite. Table~\ref{tab:recursive-results} summarizes the committed asset; all measured geometry
+and normal thresholds are satisfied and the LOD transition blend is validated safe. The tree has
+29{,}161 nodes (25{,}516 leaves) and 156{,}757 quantized coefficients across 29{,}161 descriptors;
+the model mix is 9{,}243 constant, 6{,}905 linear, 7{,}899 quadratic, 5{,}113 spectral and one
+analytical-root node, with 18{,}928 conservatively classified leaves and 25{,}502 leaves carrying
+certified error bounds.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Measured recursive parent-predicted result on the Stanford bunny (balanced preset, $128^3$ reference grid, 12{,}000 validation samples, RADV Rembrandt; timings vary with shared-machine load).}
+\label{tab:recursive-results}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Metric & Value & Notes \\
+\midrule
+Core payload & 3573.2~KB & $2.29\times$ vs FP32 grid, $0.66\times$ vs OBJ; 3954.6~KB on disk with validation data \\
+Field payload & 1235.6~KB & 324.2~KB 16-bit coefficients + descriptors; octree/bounds 2335.2~KB \\
+Compression time & 5.67~s & Shared mesh/BVH/reference setup and validation included \\
+Volume SDF error & RMS 0.000967, max 0.006457 & Reference-grid subsample \\
+Surface error & mean 0.000899, RMS 0.001164, max 0.006015 & Limit 0.025; \textbf{SATISFIED} \\
+Normals / gradient & $10.75^\circ$ mean, grad dev 0.093 & Limit $35^\circ$; \textbf{SATISFIED} \\
+Topology & IoU 0.9887, thin recall 0.988, components 2/3 & Conservative reference component count 2 \\
+LODs & 5 & Depth cutoffs $\{0,3,4,5,6\}$; transition blend \textbf{SAFE} \\
+Ray-march time & 93.24~ms finest / 61.48~ms auto & Auto $480\times360$, 1~px target, average auto LOD 3.24; 4.52 march steps/pixel \\
+Traversal / traffic & 14.18 model evals, 16.15 traversal steps/pixel & Estimated 407.3~MB/frame, 4.58~GB/s \\
+Certified bounds & near 0.09127 / far 0.09984 & Valid but loose vs empirical leaf maxima 0.00495 / 0.00410; conservative target NOT met \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.32\textwidth]{figures/algorithms/recursive_render.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/recursive_diff.png}\hfill
+\includegraphics[width=0.32\textwidth]{figures/algorithms/recursive_lodmap.png}
+\caption{Recursive codec on the bunny: finest-LOD render (left), debug-mode signed difference versus the $128^3$ reference grid (middle) and automatic LOD map (right).}
+\label{fig:recursive-render}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod0.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod1.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod2.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod3.png}\hfill
+\includegraphics[width=0.19\textwidth]{figures/lod/recursive_lod4.png}
+\caption{Manual LOD progression 0--4 for the recursive asset. LOD~0 evaluates only the selected root model; higher LODs smoothly activate deeper quantized parent-predicted corrections.}
+\label{fig:recursive-lods}
+\end{figure}
+
+Table~\ref{tab:recursive-lods} gives the independent per-LOD validation progression. Surface RMS
+falls monotonically from 0.028705 at the root to 0.001164 at LOD~4; LOD~3--4 transition validation
+is marked safe (surface mean 0.00094, RMS 0.00122, max 0.00602, normal mean $10.71^\circ$, 0\%
+sign flips). Certified Lipschitz+covering bounds are deliberately conservative because path
+Lipschitz constants accumulate with depth; we explicitly separate them from empirical
+errors and states that the conservative refinement target is not met. Runtime rendering is slower
+than \texttt{hybrid} and \texttt{wavelet} because smooth octant blending can evaluate multiple
+children near midplanes and near-hit fallback re-evaluates the finest model. Full cross-codec
+comparisons and all limitations are discussed in Section~\ref{sec:discussion}.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Independent per-LOD validation of the recursive asset (12{,}000 surface samples).}
+\label{tab:recursive-lods}
+\begin{tabular}{@{}crrrr@{}}
+\toprule
+LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
+\midrule
+0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
+1 & 0.019980 & 0.078948 & 34.67 & 0.8350 \\
+2 & 0.009395 & 0.037253 & 25.26 & 0.9217 \\
+3 & 0.001347 & 0.006691 & 11.19 & 0.9870 \\
+4 & 0.001164 & 0.006015 & 10.75 & 0.9887 \\
+\bottomrule
+\end{tabular}
+\end{table}

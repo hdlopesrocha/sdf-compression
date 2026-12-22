@@ -1,0 +1,270 @@
+\subsubsection{Scope and Methodology}
+EHSC is an independent training strategy in \texttt{tools/neural\_sdf\_trainer/ehsc.py} that does not add or replace
+any of the twenty-four runtime codecs. It exports standard NEVS v1 / FLDD evaluator type-14 models and extends the
+format backward-compatibly with composite dictionary entries (kind 1), residual polynomial templates (kind 2) and
+compact local polynomial-template opcode 10. The C++ validator accepts these entries in the stored payload and the
+runtime deterministically lowers them into standard instructions for the bounded non-recursive GPU evaluator.
+
+\paragraph{Measured workflow.} The extended run used:
+\begin{verbatim}
+PYTHONPATH=tools python3 -m neural_sdf_trainer train-ehsc --input rabbit.obj \
+  --output-dir /tmp/ehsc_rabbit_more2 --profile balanced --population-per-strategy 1 \
+  --generations 5 --seed 42 --samples 1400 --validation-samples 800 --epochs 45 --hidden 32 \
+  --max-depth 6 --max-nodes 5200 --max-lods 6 --max-primitives 24 --max-dictionary 64 \
+  --max-instructions 512 --error-target 0.003 --probe-budget 160000 --near-probe-fraction 0.125 \
+  --time-limit 1800 --snapshot-interval 32 --root-opt-iters 1500
+\end{verbatim}
+Each exported profile was then validated with the C++/GPU validator using the balanced preset and 12{,}000
+validation samples:
+\begin{verbatim}
+./build/sdfc compress --input rabbit.obj --output <asset>.sdfc --preset balanced \
+  --algorithm ehsc --neural-model <profile>.nevs --validation-samples 12000 \
+  --no-spectral --no-discovery --shader-dir build/shaders
+\end{verbatim}
+Trainer metrics use the independent 800-sample validation set (never used for fitting). C++/GPU validation metrics
+are parsed from the measured compressor output; baseline rows come from the committed \texttt{assets/algorithms/comparison.json}
+on the same AMD RADV Rembrandt device. GPU ray timing for this extended run was not re-measured in the final shared
+session because the driver shader cache was invalidated and cold pipeline compilation exceeded available memory/time;
+an earlier 80{,}000-probe EHSC artifact with the same 4-primitive root family had measured 388/264~ms finest/auto GPU
+ray time versus 544/313~ms for the neural baseline. Core bytes, GPU validation metrics and all trainer statistics below
+are directly measured.
+
+\subsubsection{Training Run and Artifact}
+The extended run completed in 492.8~s on a shared machine. Exact serialized core bytes use
+$1024 + 4\,\text{FLDD words} + N(52+6L)$. The default selected (balanced) model has 353,388~B core
+(345.1~KiB): 172,052~B FLDD and 180,312~B octree/bounds,
+2049 nodes (1793 leaves, 256 subdivided), 2037 residual nodes,
+4 root primitives and 2044 instructions. The maximum\_accuracy full model has
+892,668~B core (871.7~KiB),
+5185 nodes and 435,364~B FLDD.
+
+\begin{table}[ht]\centering\small
+\caption{Extended training-run components and measured statistics (seed 42, rabbit.obj).}
+\begin{tabular}{@{}p{0.27\linewidth}p{0.68\linewidth}@{}}
+\toprule
+Quantity & Measured result \\
+\midrule
+Mesh/BVH + symmetry & 4.88~s mesh/BVH; 4.62~s symmetry discovery (both included in total) \\
+Adaptive refinement & 316.63~s; 159,968/160,000 exact probes used; 5185 nodes \\
+Near probes / dense surface & 20,000 near-surface exact probes; 48,000 free zero-level samples \\
+Source / feedback & 1,464 source samples; 64 adaptive feedback points (1 round) \\
+Mixed dataset strategies & uniform: 168, surface: 308, near: 392, high\_curvature: 140, thin: 112, sharp\_edge: 84, high\_error\_feedback: 70, csg\_intersection: 56, uncertain\_topology: 70 \\
+Neural scout & 16 inputs / 29 outputs / hidden 32; loss 0.0724 $\to$ 0.0127 in 0.77~s \\
+Neural guidance ablation & random 0.5880, neural 0.3209, delta 0.2671 \\
+Evolution & 9 strategies, population 1/strategy, 5 generations; 45 evaluations, 43 unique, 9 cache hits \\
+Symmetry / repetition & rabbit accepted mirror/rotation/repetition = 0/0/0 \\
+Composite dictionary & 0 entries applied, 0~B saved \\
+Residual templates & 3 templates, 14 nodes converted, 76~B saved \\
+Quantization & 16-bit pool; quantization-aware=True; effective bits=None \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Profiles and Hard Constraints}
+All six profiles selected candidates satisfying the hard guards (surface maximum $\le0.025$, surface RMS $\le0.02$,
+normal mean $\le35^\circ$, topology proxy $\le0.12$). \texttt{custom\_budget} was run without an additional
+\verb|--max-bytes| cap; its byte-budget path is unit-tested. Profile selection uses exact serialized bytes, error
+terms, normal/topology terms and GPU cost; no candidate with unmet hard guards is silently accepted.
+
+\begin{table}[ht]\centering\small
+\caption{EHSC profiles on the independent 800-sample trainer validation set.}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Profile & Feas. & Core KiB & Nodes & Prim. & Residual & Surf. RMS & Surf. max & Norm$^\circ$ & Topo. \\
+\midrule
+maximum\_accuracy & yes & 871.7 & 5185 & 4 & 5172 & 0.00106 & 0.00448 & 8.00 & 0.0000 \\
+high\_accuracy & yes & 871.7 & 5185 & 4 & 5172 & 0.00106 & 0.00448 & 8.00 & 0.0000 \\
+balanced & yes & 345.1 & 2049 & 4 & 2037 & 0.00194 & 0.00601 & 10.42 & 0.0000 \\
+high\_compression & yes & 130.1 & 769 & 4 & 757 & 0.00335 & 0.01371 & 14.15 & 0.0087 \\
+extreme\_compression & yes & 87.1 & 513 & 4 & 501 & 0.00467 & 0.01788 & 15.66 & 0.0104 \\
+custom\_budget & yes & 87.1 & 513 & 4 & 501 & 0.00467 & 0.01788 & 15.66 & 0.0104 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{C++/GPU Validation Results}
+The C++/GPU validation uses 12{,}000 surface samples and is authoritative for the reported feasibility.
+The four exported geometries are grouped below. The \texttt{maximum\_accuracy} full model validates a
+SAFE LOD transition blend; the compact profiles fall back to discrete LOD switching. Every rabbit profile
+reports compressed topology components 1 versus 2 reference components
+(the same 2/1 limitation as the committed neural baseline).
+
+\begin{table}[ht]\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Measured C++/GPU validation (preset balanced, 12{,}000 validation samples).}
+\begin{tabular}{@{}lrrrrrrrccc@{}}
+\toprule
+Profile(s) & Core KiB & File KiB & Surf. RMS & Surf. max & Norm$^\circ$ & IoU & Thin & Thr. & Trans. & Comp. \\
+\midrule
+maximum\_accuracy / high\_accuracy & 871.7 & 1253.1 & 0.00092 & 0.00588 & 8.47 & 0.9933 & 0.9930 & yes & safe & 2/1 \\
+balanced & 345.1 & 726.5 & 0.00169 & 0.00840 & 10.92 & 0.9860 & 0.9842 & yes & fallback & 2/1 \\
+high\_compression & 130.1 & 511.5 & 0.00292 & 0.01265 & 14.15 & 0.9743 & 0.9673 & yes & fallback & 2/1 \\
+extreme\_compression / custom\_budget & 87.1 & 468.5 & 0.00400 & 0.01828 & 15.84 & 0.9635 & 0.9535 & yes & fallback & 2/1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Baseline Comparison}
+The extended \texttt{maximum\_accuracy} profile trades bytes for geometric quality: its core payload is
+871.7~KiB (29.6\% smaller than \texttt{adaptive}, but larger than
+\texttt{neural\_evolutionary} and \texttt{symbol}), while its measured surface maximum is 0.00588
+versus 0.00903/0.00835/0.00587 for neural/symbol/adaptive, surface RMS is
+0.00092 versus 0.00112/0.00154/0.00112, normal mean is
+8.47$^\circ$ versus 9.45/9.87/7.56,
+IoU is 0.9933 versus 0.9910/0.9870/0.9898, and thin recall is 0.9930
+versus 0.9918/0.9824/0.9834. Thus it matches adaptive on surface maximum
+and beats all three on surface RMS, IoU and thin recall, while adaptive retains lower normal error.
+The compact profiles retain much smaller payloads: balanced is 345.1~KiB (26.8\% smaller than
+neural) at surface maximum 0.00840, high compression is 130.1~KiB (72.4\% smaller),
+and extreme is 87.1~KiB (81.5\% smaller, surface maximum 0.01828, margin 0.00672).
+All rows satisfy the measured geometry/normal thresholds. The GPU ray timing column is omitted because the extended run was not
+re-timed after the driver update; baseline times are from the committed comparison.
+
+\begin{table}[ht]\centering\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\caption{Measured rabbit.obj comparison (C++/GPU validation, balanced preset).}
+\resizebox{\linewidth}{!}{
+\begin{tabular}{@{}lrrrrrrrc@{}}
+\toprule
+Algorithm / model & Core KiB & File KiB & Surf. RMS & Surf. max & Norm$^\circ$ & IoU & Thin & Thr. \\
+\midrule
+EHSC maximum\_accuracy & 871.7 & 1253.1 & 0.00092 & 0.00588 & 8.47 & 0.9933 & 0.9930 & yes \\
+EHSC balanced & 345.1 & 726.5 & 0.00169 & 0.00840 & 10.92 & 0.9860 & 0.9842 & yes \\
+EHSC high\_compression & 130.1 & 511.5 & 0.00292 & 0.01265 & 14.15 & 0.9743 & 0.9673 & yes \\
+EHSC extreme/custom & 87.1 & 468.5 & 0.00400 & 0.01828 & 15.84 & 0.9635 & 0.9535 & yes \\
+neural\_evolutionary & 471.6 & 853.0 & 0.00112 & 0.00903 & 9.45 & 0.9910 & 0.9918 & yes \\
+symbol & 650.9 & 1031.8 & 0.00154 & 0.00835 & 9.87 & 0.9870 & 0.9824 & yes \\
+adaptive & 1239.0 & 1620.4 & 0.00112 & 0.00587 & 7.56 & 0.9898 & 0.9834 & yes \\
+predictive & 3256.6 & 3635.4 & 0.00030 & 0.00459 & 4.47 & 0.9999 & 0.9998 & yes \\
+block\_transform & 505.4 & 884.4 & 0.00053 & 0.00507 & 6.08 & 0.9964 & 0.9956 & yes \\
+lifting\_wavelet & 584.2 & 963.4 & 0.00067 & 0.00546 & 6.78 & 0.9955 & 0.9960 & yes \\
+wavelet & 1911.1 & 2290.7 & 0.00106 & 0.00645 & 5.35 & 0.9907 & 0.9908 & yes \\
+hybrid & 6753.2 & 7134.7 & 0.00151 & 0.01307 & 9.13 & 0.9898 & 0.9886 & yes \\
+analytical & 2.5 & 382.0 & 0.02870 & 0.12317 & 42.60 & 0.6900 & 0.7045 & no \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsubsection{Rate--Distortion Frontier and Progressive LODs}
+The extended refinement captured adaptive checkpoints every 32 splits and applied bottom-up
+rate--distortion subtree pruning. The frontier shows the trade-off between exact serialized bytes and
+independent trainer-validation error; progressive checkpoints from 513 nodes upward
+are feasible, and several pruning schedules also remain feasible before aggressive schedules cross the guard.
+The final selection used the full 5185-node model for maximum/high accuracy,
+the 2049-node checkpoint for balanced, the 769-node checkpoint for high
+compression and the 513-node checkpoint for extreme/custom compression.
+
+\begin{table}[ht]\centering\small
+\caption{Selected adaptive checkpoints and pruning variants (trainer validation; exact core bytes).}
+\begin{tabular}{@{}lrrrrrrc@{}}
+\toprule
+Candidate & Core KiB & Nodes & Surf. RMS & Surf. max & Norm$^\circ$ & Topo. & Guard \\
+\midrule
+fraction\_0.00 & 871.7 & 5185 & 0.00106 & 0.00448 & 8.00 & 0.0000 & yes \\
+snapshot\_nodes\_513 & 87.1 & 513 & 0.00467 & 0.01788 & 20.76 & 0.0104 & yes \\
+snapshot\_nodes\_769 & 130.1 & 769 & 0.00335 & 0.01371 & 16.85 & 0.0087 & yes \\
+snapshot\_nodes\_1025 & 173.1 & 1025 & 0.00293 & 0.01100 & 15.44 & 0.0052 & yes \\
+snapshot\_nodes\_1537 & 259.1 & 1537 & 0.00240 & 0.00950 & 14.60 & 0.0017 & yes \\
+snapshot\_nodes\_2049 & 345.1 & 2049 & 0.00194 & 0.00601 & 15.62 & 0.0000 & yes \\
+snapshot\_nodes\_2817 & 474.1 & 2817 & 0.00149 & 0.00589 & 13.61 & 0.0000 & yes \\
+snapshot\_nodes\_3585 & 603.1 & 3585 & 0.00127 & 0.00452 & 12.93 & 0.0000 & yes \\
+snapshot\_nodes\_4353 & 732.1 & 4353 & 0.00119 & 0.00452 & 12.25 & 0.0000 & yes \\
+snapshot\_nodes\_5121 & 861.1 & 5121 & 0.00107 & 0.00448 & 11.59 & 0.0000 & yes \\
+fraction\_0.08 & 801.9 & 4769 & 0.00119 & 0.00452 & 12.43 & 0.0000 & yes \\
+fraction\_0.16 & 732.0 & 4353 & 0.00130 & 0.00467 & 12.38 & 0.0000 & yes \\
+fraction\_0.42 & 504.9 & 3001 & 0.00172 & 0.00601 & 15.50 & 0.0000 & yes \\
+fraction\_0.65 & 304.8 & 1809 & 0.00251 & 0.01100 & 15.82 & 0.0052 & yes \\
+fraction\_0.80 & 174.6 & 1033 & 0.00352 & 0.01398 & 18.17 & 0.0070 & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Progressive LOD validation for the default selected (balanced) model is shown below using C++ per-LOD metrics and
+the standalone LOD exact byte sizes. Coarser LODs deliberately trade accuracy for payload size.
+
+\begin{table}[ht]\centering\small
+\caption{Progressive LODs of the default selected balanced model (C++/GPU validation; standalone LOD bytes).}
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+LOD & Cutoff & Nodes & Core KiB & Surf. RMS & Surf. max & Norm$^\circ$ & IoU \\
+\midrule
+0 & 0 & 1 & 1.5 & 0.02571 & 0.11552 & 29.87 & 0.7696 \\
+1 & 1 & 9 & 2.4 & 0.02523 & 0.11552 & 29.82 & 0.7751 \\
+2 & 2 & 73 & 11.1 & 0.01196 & 0.06927 & 26.14 & 0.8815 \\
+3 & 4 & 1201 & 167.5 & 0.00225 & 0.01379 & 12.45 & 0.9826 \\
+4 & 5 & 1857 & 258.5 & 0.00172 & 0.01071 & 11.02 & 0.9860 \\
+5 & 6 & 2049 & 285.1 & 0.00169 & 0.00840 & 10.92 & 0.9860 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Component Evidence and Ablation}
+\begin{itemize}[leftmargin=1.3em]
+  \item \textbf{Neural scout.} The 29-output training-time MLP reduced its proposal score from 0.5880
+  (random) to 0.3209 (neural), delta 0.2671. No network parameters are exported;
+  runtime evaluation is purely analytical.
+  \item \textbf{Sampling and probes.} The nine deterministic categories contained: uniform: 168, surface: 308, near: 392, high\_curvature: 140, thin: 112, sharp\_edge: 84, high\_error\_feedback: 70, csg\_intersection: 56, uncertain\_topology: 70. Feedback added
+  64 worst-error points (mean $|$ref$|$ 0.013). Refinement consumed
+  159,968 exact probes, including 20,000 distributed near-surface probes and
+  48,000 free zero-level constraints, adding 5{,}184 nodes.
+  \item \textbf{Composite dictionary and residual templates.} No composite root subtree met the byte-reduction/error
+  acceptance test on rabbit (0 applied, 0~B saved; the root is a flat
+  4-primitive smooth union selected by the simple-root rule). Residual templates were active:
+  3 templates reused by 14 nodes, saving 76~B.
+  Both mechanisms are covered by unit and C++/GPU integration tests.
+  \item \textbf{Symmetry, quantization and search.} Exact batched BVH symmetry found 0/0/0 accepted transforms on
+  asymmetric rabbit; on \texttt{symmetric\_blob.obj} it accepted 3 mirror planes and 14 rotations, with folded
+  candidates in the populations/archive (Section~\ref{sec:ehsc-symmetry}). All parameters use a 16-bit quantization-aware pool.
+  The 9 strategy populations completed 45 evaluations with 9 hash-cache hits.
+  \item \textbf{Runtime compatibility.} C++/GPU integration tests validate stored kind-1/kind-2 dictionary entries,
+  opcode 10, arbitrary rotation composition in runtime lowering, Python/GPU agreement and malformed payload rejection.
+\end{itemize}
+
+\paragraph{Secondary geometry check: \texttt{symmetric\_blob.obj}}
+A small EHSC run on \texttt{assets/symmetric\_blob.obj} (600/200 samples, 2 generations, 8{,}000 probes, max depth 4)
+completed in 24.4~s including 3.7~s symmetry discovery. It detected 3 mirror planes and 14 rotations/radial symmetries
+and produced folded candidates in the populations/archive. All six profiles were feasible. The selected model
+(217 nodes, 35,996~B trainer core) measured 35.2~KiB core, surface RMS 0.00129,
+surface maximum 0.00753, normal 3.26$^\circ$, IoU 0.9935, thin recall 0.9904, 1/1 topology components and a SAFE
+LOD transition blend (gradient max 0.582, sign flips 0.0\%) in C++/GPU validation. This demonstrates symmetry
+detection and transition-safe hierarchy on suitable geometry; composite dictionary acceptance remains covered by
+synthetic tests.
+
+\subsubsection{Limitations}
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Accuracy/core trade-off.} The extended \texttt{maximum\_accuracy} profile (871.7~KiB)
+  is larger than \texttt{neural\_evolutionary} (471.6~KiB) and \texttt{symbol} (650.9~KiB)
+  while \texttt{adaptive} remains more accurate on normal mean (7.56$^\circ$ vs 8.47$^\circ$). The compact profiles
+  retain lower accuracy (balanced surface RMS 0.00169 vs neural 0.00112).
+  \item \textbf{Validation authority.} Trainer hard guards use its independent 800-sample dataset and topology proxy;
+  the C++/GPU validator with 12{,}000 samples is stricter. In this run the trainer and C++ surface maxima differed
+  (full: 0.00588 vs 0.00448; balanced: 0.00840 vs 0.00601).
+  \item \textbf{Transition blending and topology.} The full profile validates a SAFE LOD transition blend (and the
+  symmetric blob run validates SAFE transition and 1/1 components). On rabbit the compressed component count is
+  1 versus 2 reference components for all profiles (matching the neural baseline),
+  and the compact profiles (balanced/high/extreme) fall back to discrete LOD switching because their transition
+  gradient maximum exceeds the validator limit.
+  \item \textbf{Conservative bounds.} The C++ report marks the conservative refinement target NOT MET
+  (near-surface empirical leaf bound 0.0394 vs target 0.004) while measured thresholds pass; EHSC's
+  local error descriptors remain empirical/conservative rather than certified.
+  \item \textbf{Conditional components and transforms.} On rabbit symmetry discovery accepted no transforms and
+  composite dictionary acceptance did not trigger; symmetry is exercised on \texttt{symmetric\_blob.obj} and composite
+  dictionary lowering/generation by synthetic unit/integration tests. Runtime lowering supports arbitrary finite
+  rotation quaternions with uniform positive scale and zero fold flags; folded or non-uniform-scale composite
+  references are rejected descriptively. The $8$-bit effective-quantization option and nonzero custom byte budgets
+  are unit-tested but not benchmarked here.
+  \item \textbf{Timing and shared-machine variance.} Training wall time was 493~s (dominated by
+  159,968 exact BVH probes). GPU ray timing for this extended run was not re-measured after the driver
+  shader cache was invalidated during the session; the earlier 80{,}000-probe 4-primitive-root artifact measured
+  388/264~ms finest/auto versus 544/313~ms for the neural baseline, but the larger 5{,}185-node extended full model
+  has higher traversal cost and should be timed separately on a warmed/capable device.
+\end{enumerate}
+
+\subsubsection{Artifact and Reproducibility Notes}
+The training output directory contains \texttt{model.nevs}/\texttt{model.json},
+\texttt{pareto/<profile>.nevs/.json}, \texttt{lods/lodN.nevs/.json},
+\texttt{training\_summary.json} (including the full candidate frontier) and \texttt{checkpoint.pkl}.
+A committed compact copy of the measured artifact lives under \texttt{models/rabbit\_ehsc/}
+(model NEVS/JSON, profile and LOD NEVS files and summary JSON). All reported EHSC numbers come from the measured
+training summary and C++/GPU validation logs on this device; no baselines or thresholds were modified. Design and format details are in Section~\ref{sec:ehsc}, \texttt{docs/ALGORITHMS.md}, \texttt{docs/FORMAT.md} and \texttt{docs/EHSC.md}.

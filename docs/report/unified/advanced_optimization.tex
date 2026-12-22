@@ -1,0 +1,406 @@
+\subsubsection{Existing Architecture and Baseline Implementation}
+The standalone trainer converts an OBJ mesh into a normalized domain, builds an exact triangle-BVH signed-distance reference, trains a coordinate neural proposal field, evolves hierarchical postfix expression trees and exports \texttt{.nevs}/JSON artifacts consumed by \texttt{NeuralEvolutionaryBuilder.cpp} and \texttt{shaders/common/neural\_field.glsl}. The relevant modules are:
+\begin{itemize}[leftmargin=1.3em]
+  \item \texttt{mesh.py}: OBJ loading, hole capping, normalized triangles, \texttt{TriangleBVH} exact closest-point/three-ray parity queries, deterministic dataset generation/caching.
+  \item \texttt{neural.py}: pure-NumPy coordinate MLP with Adam, optional Torch conversion, analytic input-gradient surface projection, and a synthetic-patch \texttt{PrimitiveTypeClassifier}.
+  \item \texttt{model.py}: primitive/dictionary/polynomial/operator expression nodes, spatial octree model, FLDD compiler/validator, NEVS writer, JSON serialization.
+  \item \texttt{evolution.py}: neural/random proposals, NSGA-II rank/crowding, fixed mutation operators, crossover, dictionary operations, bounded adaptive octree refinement with exact BVH probes and dense surface constraints, Pareto selection, LOD export and checkpointing.
+  \item \texttt{ehsc.py}: independent Evolved Hierarchical SDF Compression strategy that already contains some ideas (adaptive dataset sampling, quantization-aware helpers, structural hashing, composite dictionaries, residual templates, profile Pareto selection).
+\end{itemize}
+The current baseline objective vector has nine normalized minimization objectives: SDF RMS, surface maximum, normal mean angle, primitive count, expression complexity, dictionary bytes, serialized bytes, GPU evaluation cost and memory estimate. Figure~\ref{fig:baseline} summarizes the existing execution path. Training is deterministic for a fixed seed in the default baseline and the existing test suite covers the legacy trainer, EHSC strategy and C++/GPU FLDD integration.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=7mm and 9mm, every node/.style={font=\small},
+  box/.style={draw,rounded corners,fill=#1,align=center,minimum height=9mm,minimum width=25mm},
+  arr/.style={-{Latex[length=2mm]},thick}]
+\node[box=blue!8] (mesh) {OBJ mesh\\normalize + cap};
+\node[box=blue!8,right=of mesh] (bvh) {Exact BVH\\reference SDF};
+\node[box=green!10,right=of bvh] (data) {Multi-strategy\\dataset};
+\node[box=orange!10,right=of data] (nn) {Neural proposal\\field (MLP)};
+\node[box=red!8,below=of bvh] (props) {Neural / random\\proposals};
+\node[box=red!8,right=of props] (evolve) {NSGA-II structural\\evolution};
+\node[box=purple!9,right=of evolve] (refine) {Adaptive octree\\residual refinement};
+\node[box=gray!12,right=of refine] (export) {NEVS / FLDD 14\\Pareto + LODs};
+\draw[arr] (mesh)--(bvh); \draw[arr] (bvh)--(data); \draw[arr] (data)--(nn);
+\draw[arr] (data)|-(props); \draw[arr] (nn)|-(props); \draw[arr] (props)--(evolve);
+\draw[arr] (evolve)--(refine); \draw[arr] (refine)--(export);
+\draw[arr,dashed] (evolve.north) to[bend left=18] node[above,font=\scriptsize]{refit/residuals after structural change} (refine.north);
+\end{tikzpicture}
+\caption{Baseline standalone trainer pipeline inspected in the audit. The GPU runtime only consumes the final analytical artifact.}
+\label{fig:baseline}
+\end{figure}
+
+\subsubsection{Verified Limitations of the Baseline}
+Each suspected limitation was checked directly against source rather than assumed. Table~\ref{tab:audit} records the results and additional findings. These are correctness and search-quality defects that must be fixed before advanced algorithms are layered on top.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Source-level audit of the baseline neural-evolutionary trainer.}
+\label{tab:audit}
+\begin{tabular}{@{}p{0.5cm}p{4.1cm}p{10.8cm}@{}}
+\toprule
+\# & Finding & Evidence and consequence \\
+\midrule
+1 & Normal objective disabled & \texttt{\_prepare\_individual()} calls \texttt{evaluate\_metrics(..., compute\_normal=False)} so \texttt{normal\_mean\_deg} is 0 during evolution; normal quality is almost unselected and non-dominated fronts can let geometrically poor normals appear better than measured. \\
+2 & Classifier not integrated & \texttt{PrimitiveTypeClassifier} exists and is unit-tested, but \texttt{build\_neural\_proposals()} chooses primitive types with \texttt{rng.choice([0..7])}; classifier probabilities never enter proposal generation or mutation. \\
+3 & High-curvature proxy is sliver-based & \texttt{generate\_dataset()} weights triangles by longest-edge/perimeter ratio; this measures elongated triangulation, not surface curvature or dihedral variation. \\
+4 & Thin-feature proxy is offset-only & Strategy 4 samples small random normal offsets; no geometric thickness, narrow gap, cavity or ray-intersection test is performed. \\
+5 & Only strongest candidate refined & Final refinement targets \texttt{refine\_targets = [acc\_sorted[0]]}; other Pareto solutions (including compact and cost-balanced models) receive no adaptive residual refinement. \\
+6 & Checkpoint incomplete & Checkpoint stores population, history, seed, neural weights and metadata; it does not store RNG bit-generator state, Adam moments, evolutionary archives, bandit/optimizer state or dataset identity. Resume reinitializes RNG from seed and cannot reproduce uninterrupted continuation. \\
+7 & Configuration fields unused & \texttt{TrainConfig.param\_steps} is passed by CLI but never read; several other training controls are not wired to search. \\
+8 & No historical Pareto archive & Final Pareto front is computed only from the last population; non-dominated individuals lost in earlier generations disappear. \\
+9 & Size/cost are estimates; quantization ignored & \texttt{model\_stats()} uses hand formulas (24/16/10 parameter bytes, heuristic per-path cost); it does not compile FLDD or validate quantized trees. Root primitive parameters are evaluated in float64 while only local residual coefficients are half-quantized in fitting. \\
+10 & Dataset coverage gaps & Strategies cover uniform volume, surface, near-surface, sliver-weighted and random offset samples, but not explicit curvature, thickness, cavities, disconnected-component balance or mesh content-hash cache validation; cache key checks only filename, seed, count and root half-size. \\
+11 & LOD not in evolution & LOD cutoffs and metrics are computed only after evolution for the selected final model; no candidate is ranked by lower-LOD error/transition consistency. \\
+12 & Quantization not in fitness & Candidate fitness evaluates unquantized root/dictionary parameters; half-precision parameter rounding and its resulting error are not part of selection. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Additional source findings:
+\begin{itemize}[leftmargin=1.3em]
+  \item Memory/residual model changes invalidate all per-node bounds; bounds are rebuilt only at final export and are empirical, not certified. They must remain clearly labelled.
+  \item Dictionary merge/prune handles root tree references; local residual-node dictionary references would require consistent traversal across all node trees (documented extension point).
+  \item The visualization dashboard reads only population metrics/history and does not expose bandit, optimizer, archive, topology or per-LOD diagnostics.
+  \item The baseline evaluator is deterministic only when all search configuration is fixed; active learning, asynchronous dashboards and time limits naturally affect wall-clock truncation and must be recorded separately from deterministic generation budgets.
+\end{itemize}
+
+\subsubsection{Proposed Hybrid Evolutionary Architecture}
+The redesign separates independently configurable components behind small interfaces while keeping \texttt{TrainConfig} as the public configuration object and the existing CLI/export formats intact. Figure~\ref{fig:architecture} shows the control/data flow. Every component can be disabled to recover the reference NSGA-II baseline.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=6mm and 7mm, every node/.style={font=\scriptsize,align=center},
+  box/.style={draw,rounded corners,fill=#1,minimum height=9mm,minimum width=21mm},
+  arr/.style={-{Latex[length=2mm]},thick}]
+\node[box=blue!8] (data) {Dataset +\\active learning};
+\node[box=orange!10,right=of data] (neural) {Neural ensemble\\MLP/SIREN/hash\\multi-head + classifier};
+\node[box=green!10,right=of neural] (eval) {Multi-fidelity\\evaluator + cache};
+\node[box=red!8,below=of data] (init) {Classifier-guided\\proposals};
+\node[box=red!8,right=of init] (struct) {Structural optimizer\\NSGA-II/III, MOEA/D\\islands, novelty};
+\node[box=purple!9,right=of struct] (cont) {Continuous optimizer\\CMA-ES, DE, Adam,\\L-BFGS, hybrid};
+\node[box=yellow!18,right=of cont] (simpl) {Compression-aware\\simplification};
+\node[box=teal!10,below=of struct] (mut) {Adaptive mutation\\UCB1 / Thompson /\\contextual bandit};
+\node[box=teal!10,right=of mut] (qd) {Q-D archives\\MAP-Elites, novelty,\\historical Pareto};
+\node[box=teal!10,right=of qd] (lod) {Topology + LOD\\diagnostics};
+\node[box=gray!12,right=of lod] (export) {Quantized FLDD 14\\NEVS + checkpoints};
+\draw[arr] (data)--(neural); \draw[arr] (neural)--(eval);
+\draw[arr] (neural)|- (init); \draw[arr] (init)--(struct);
+\draw[arr] (struct)--(cont); \draw[arr] (cont)--(simpl);
+\draw[arr] (mut)--(struct); \draw[arr] (simpl)|-(qd); \draw[arr] (qd)--(lod); \draw[arr] (lod)--(export);
+\draw[arr,dashed] (eval)--(struct); \draw[arr,dashed] (struct)--(eval);
+\end{tikzpicture}
+\caption{Modular hybrid optimization architecture. Neural learning, generative operators, structural/Q-D search, continuous refinement, evaluation and diagnostics are decoupled and independently selectable.}
+\label{fig:architecture}
+\end{figure}
+
+\subsubsection{Neural Network Architecture Alternatives}
+The neural subsystem remains a training-time proposal field. We define an architecture registry with a common interface: feature/encoding, forward prediction, input-gradient prediction for surface projection, deterministic initialization, Adam training with separately logged loss components, state serialization and optional multi-head outputs. Implemented alternatives are:
+\begin{enumerate}[leftmargin=1.3em]
+  \item \textbf{MLP (reference):} existing featurized tanh MLP, retained unchanged as baseline.
+  \item \textbf{SIREN:} sinusoidal layers $h_{\ell+1}=\sin(\omega_0 W_\ell h_\ell+b_\ell)$ with frequency-aware first/hidden initialization, configurable width, depth and frequencies; analytic input gradient uses $\omega_0\cos(\cdot)$ chain rule.
+  \item \textbf{Multi-resolution hash encoding + MLP:} $L$ levels with grid resolutions $N_\ell=N_{\min}\gamma^\ell$, $F$ features per vertex, deterministic prime-table hash and trilinear interpolation; vectorized NumPy lookup and configurable table size/features/levels/base/growth.
+  \item \textbf{Neural ensemble:} independently initialized constituent models trained on bootstrap/noise-perturbed targets; prediction mean and variance/disagreement provide uncertainty for active learning without increasing runtime model size.
+\end{enumerate}
+Multi-head outputs optionally include SDF, normal, curvature, primitive-family logits, local feature embedding and uncertainty. Outputs guide proposal family selection and active sampling; they are never exported to the GPU runtime.
+
+\subsubsection{Improved Training Objectives}
+For points $x_i$ with exact reference SDF $d_i$, closest-surface normal $n_i$, proximity weights $w_i$, and prediction $f_\theta$, the trainer optimizes configurable weighted terms:
+\begin{align}
+ L_{\mathrm{SDF}} &= \frac{1}{N}\sum_i w_i \bigl(f_\theta(x_i)-d_i\bigr)^2, &
+ L_{\mathrm{normal}} &= \frac{1}{N}\sum_i v_i \bigl(1-\hat{\nabla f}(x_i)\cdot n_i\bigr), \\
+ L_{\mathrm{eikonal}} &= \frac{1}{N}\sum_i u_i \bigl(\|\nabla f(x_i)\|_2-s_i\bigr)^2, &
+ L_{\mathrm{curv}} &= \frac{1}{N}\sum_i q_i (\hat{\kappa}_\theta(x_i)-\kappa_i)^2,
+\end{align}
+where the eikonal target weighting $u_i$ is restricted to reliable near-surface regions and $s_i$ is the locally measured reference gradient magnitude (1 only where a true distance field applies). The implemented sign term is a margin hinge $L_{\mathrm{sign}}=\sum_i s_i\,\max(0,m_i - \operatorname{sign}(d_i)f_\theta(x_i))^2/\sum_i s_i$ over interior/exterior samples with $|d_i|>\epsilon$, and $L_{\mathrm{surface}}$ is a separate weighted mean squared SDF error on the near-zero band. Total loss $L=\sum_k \lambda_k L_k$ records every component separately, supports callback-based validation early stopping, and exports optimizer moments in state dictionaries.
+
+\paragraph{Solid-volume and surface co-fitting (gap fix).} Earlier training was surface-dominated: dataset importance weighting, an additional neural near-surface Gaussian and unweighted dense zero-level refinement points let candidates fit the visible shell while leaving interior holes or phantom exterior solids. Sampler version~3 now selects equal interior/exterior counts from oversampled uniform volume candidates, assigns 35\% of dataset weight mass to solid volume, preserves that balance in all neural architectures (no second near-surface multiplier), and refits local octree polynomials with weighted solid/probe/surface constraints. Dense surface mass is capped per child cell against local dataset/probe mass; sign-violating confident samples are upweighted with IRLS; a homogeneous-sign 27-point guard rejects extrapolated sign islands; and refinement rollback rejects candidates with worse solid/surface score or sign mismatch. \texttt{evaluate\_metrics} reports \texttt{volume\_rms}, interior/exterior RMS, \texttt{sign\_mismatch\_rate}, interior/exterior sign errors and \texttt{volume\_sign\_accuracy}, which enter the fit objective, scalar fitness, Pareto accuracy, custom-budget and multi-fidelity promotion decisions. EHSC uses the same balanced volume sampler and weight-capped dense surface refinement.
+
+\paragraph{Multi-generation learning and non-worsening improvement.} Offspring are now evaluated (through the same quantization-aware/multi-fidelity path as parents) \emph{before} NSGA-II/NSGA-III/MOEAD/island survivor selection; previously unevaluated children carried zero objectives and displaced real elites, so generation quality could regress and the mutation learner never received child outcomes. Each generation now retains guaranteed champion elites for balanced fitness, solid accuracy, fewest primitives, lowest error and smallest serialized bytes, so best-so-far error, accuracy, fitness, primitive/instruction counts and bytes are monotonic. Every generation adds an accuracy-directed challenger from the accuracy champion and a parsimony-directed challenger (simplification/primitive removal) from the fewest-shape candidate, always attempts semantics-preserving simplification on valid offspring, and records mutation rewards on evaluated offspring after selection. History includes the final selected generation (generation 0 initial plus generations 1..G), improvement flags, minimum primitive/size/instruction values and solid-volume/sign metrics; default time budget is 600~s so default 6-generation runs are not truncated.
+
+\subsubsection{Continuous Parameter Optimization}
+A tree parameter codec maps editable node/dictionary/operator parameters to a stable unconstrained vector $z$ and back without changing discrete primitive types or operator types. Positive dimensions use $s=\exp(z)$ with clipping to safe bounds; rotations optimize a tangent 3-vector mapped through exponential map and quaternion normalization; planes use offset/normal representation; amplitudes/biases/smooth radii/polynomial coefficients and fold parameters use guarded affine/log encodings. Decoding validates finiteness, bounds and minimum scales.
+\begin{itemize}[leftmargin=1.3em]
+  \item \textbf{CMA-ES:} sample $x_k=m+\sigma A z_k$, $z_k\sim\mathcal{N}(0,I)$, evaluate decoded tree on a bounded context set, rank-based recombination $m'=\sum_i w_i x_{i:\lambda}$, rank-$\mu$ covariance update with evolution-path step-size control and eigendecomposition; supports restarts with doubling population and deterministic seed.
+  \item \textbf{Differential Evolution:} DE/rand/1/bin and DE/best/1/bin with differential weight $F$, crossover $CR$, component bounds/clamping and population diversity measurement (mean pairwise distance / normalized standard deviation).
+  \item \textbf{Adam:} finite-difference or analytic gradient refinement with stable step sizes, validation of non-smooth kinks and configurable iterations.
+  \item \textbf{L-BFGS:} limited-memory two-loop recursion using central finite differences with configurable per-coordinate step and safety checks; optional PyTorch autograd backend is not required.
+  \item \textbf{Hybrid CMA-ES + L-BFGS:} global covariance search followed by local quasi-Newton polish, retaining the better decoded candidate and recording evaluations/cost.
+\end{itemize}
+The parameter optimizer runs only on promising candidates after cheap filtering, respects per-candidate budgets, and records optimizer name, iteration history, improvement and evaluation count for each accepted change.
+
+\subsubsection{Advanced Multi-Objective Optimization}
+\paragraph{NSGA-III}
+Given $M$ normalized objectives, we generate Das--Dennis reference points on the unit simplex, normalize by ideal/nadir points obtained from extreme points, project each solution to its nearest reference direction, and select survivors by niche counts with distance tie-breaking. It supports varying objective dimensionality.
+
+\paragraph{MOEA/D}
+Weighted-sum and Tchebycheff scalarizations
+\begin{equation}
+ g^{\mathrm{ws}}(x|\lambda)=\sum_m \lambda_m \tilde f_m(x),\qquad
+ g^{\mathrm{tch}}(x|\lambda,z^*)=\max_m \lambda_m |\tilde f_m(x)-z_m^*|
+\end{equation}
+use simplex weight vectors, nearest-neighborhood lists and bounded neighborhood replacement, with ideal-point updates and utility-based replacement history. Diversity maintenance prevents weight collapse.
+
+\paragraph{MAP-Elites}
+Behavior descriptors include primitive count, expression complexity, tree depth, symmetry/repetition flags, dictionary reuse, hierarchy complexity, GPU cost and geometric complexity. Configurable descriptor dimensions/resolutions map each valid individual into a cell; only the best valid individual per cell is retained. Archives enforce bounded capacity, support replacement, pruning, serialization and checkpoint recovery.
+
+\paragraph{Novelty Search}
+Structural distance combines normalized primitive-family histograms, tree edit/leaf-type differences, dictionary usage and scalar geometric descriptors. Novelty of $x$ is the mean distance to its $k$ nearest archive members:
+\begin{equation}
+ \rho(x)=\frac{1}{k}\sum_{j=1}^{k} d\bigl(b(x),b_j\bigr).
+\end{equation}
+Novelty is combined with constraint validity and Pareto quality so invalid or extremely inaccurate individuals cannot dominate selection.
+
+\paragraph{Island Model and Persistent Pareto Archive}
+Independent islands run configured structural/mutation/parameter strategies with ring migration of validated copies every $G_m$ generations. Dictionaries and expressions are deep-copied and reindexed on migration. A persistent historical archive retains non-dominated individuals across all generations with duplicate elimination, dominance checks, capacity/diversity pruning, hypervolume monitoring and coverage statistics.
+
+\subsubsection{Adaptive Mutation Learning}
+Each mutation operator is an action: parameter mutation, type change, operator change, primitive add/remove/split, subtree duplication, symmetry/repetition insertion, dictionary extract/reuse, and compression-aware simplification. Policies include fixed probabilities (baseline), UCB1, Thompson Sampling and contextual adaptive selection over context features such as primitive count, model size, rank, depth, dictionary usage, diversity and recent improvement. For UCB1:
+\begin{equation}
+ a_t=\arg\max_a \left[\bar r_a + c\sqrt{\frac{\ln N}{n_a}}\right],
+\end{equation}
+and Thompson Sampling samples success probability from posterior Beta distributions (or Gaussian for continuous rewards). Rewards combine normalized accuracy, size/GPU-cost reduction, archive/novelty improvement and penalties for invalid or over-budget offspring. Statistics (attempts, success, invalid, accepted, improvement frequency, average reward, time/evaluation cost) persist in checkpoints and expose in the dashboard. An exploration floor prevents premature abandonment.
+
+\subsubsection{Active Learning and Geometric Dataset Improvements}
+\paragraph{Curvature.} We construct mesh vertex adjacency, area-weighted vertex normals, face-to-face dihedral angles and discrete mean-curvature estimates (angle defect / cotangent Laplacian proxies). High-curvature sampling weights triangles by genuine normal variation rather than sliver edge ratios.
+
+\paragraph{Thin features and cavities.} Surface thickness is estimated by bounded ray-BVH intersection from slightly off-surface points along inward and outward normals, rejecting the originating triangle and recording nearest opposite-hit distance. Thin-feature samples are selected from low-thickness candidates; offset samples stay inside the measured thickness. Internal/cavity samples are produced via interior rays and constrained midpoints between nearby opposing fronts. Uncertain or low-parity-confidence regions are retained for extra exact reference queries.
+
+\paragraph{Active learning.} After candidate evaluation we identify high-residual samples, ensemble-disagreement positions, model-vs-reference disagreement, thin/cavity regions and poorly covered spatial cells, generate deterministic new positions, query the exact BVH reference and append them to the training cache. Validation and final test datasets are never modified. Dataset metadata includes a SHA-256 mesh content hash, normalization parameters, sampler version/configuration and deterministic sample-generation seeds.
+
+\subsubsection{Multi-Fidelity Evolution}
+Four stages trade cost against confidence:
+\begin{enumerate}[leftmargin=1.3em]
+  \item \textbf{Stage 1 (cheap):} deterministic small sample subset, exact SDF residual, structural validity and exact fast instruction/pool counts.
+  \item \textbf{Stage 2 (intermediate):} larger surface-focused subset, optional finite-difference normals on a small subset, complexity metrics and cached parameter optimizer pre-check.
+  \item \textbf{Stage 3 (exact):} full training set, normal evaluation, quantization-aware evaluation, topology proxy, LOD metrics and exact compiled serialization size.
+  \item \textbf{Stage 4 (final runtime verification):} compile/validate FLDD and NEVS, export candidate, import with C++/Vulkan runtime when available and compare CPU/GPU queries/timings.
+\end{enumerate}
+Promotion criteria use rank/error uncertainty margins and archive membership; cheap stages may not permanently reject an individual that is unusually compressible. Evaluation results are cached by genotype hash, quantized configuration, dataset hash and stage, with query counts and wall-clock statistics recorded.
+
+\subsubsection{Multi-LOD Learning}
+Each candidate supports LOD cutoffs derived from its hierarchy depth. We evaluate SDF RMS/max, surface displacement, normal error, active node/instruction count, estimated per-LOD bytes, evaluation cost and transition discrepancy on configured LOD subsets and compute
+\begin{equation}
+ L_{\mathrm{LOD}}=\sum_{\ell=0}^{K}w_\ell L_\ell,
+\end{equation}
+which enters scalar fitness as a configurable objective/constraint. Training exports and checks all LOD variants; refinement is applied to multiple distinct Pareto candidates rather than only the accuracy winner. Existing octree/NEVS LOD semantics are preserved.
+
+\subsubsection{Topology and Lipschitz Diagnostics}
+Voxelized signed occupancy on a bounded grid computes connected components, background/interior cavities, Euler-characteristic proxy on boundary faces, occupancy IoU against a reference occupancy grid, thin-feature sign agreement and sign-flip fractions. These are explicitly sampled empirical diagnostics, not formal topological certificates. Finite-difference gradient statistics provide an empirical Lipschitz/gradient-magnitude measure; any conservative bound remains labelled separately and empirical/fitted bounds are never presented as mathematical proof.
+
+\subsubsection{Compression-Aware Simplification and Quantization}
+Structural simplification identifies identical union/intersection children, zero additive polynomials, redundant wrappers, duplicate primitive instances/templates, repeated subtrees, dictionary-extractable structures and instruction-count reductions. A simplification is accepted only when exact compiled payload size or instruction cost improves without violating geometric constraints. Quantization-aware evaluation constructs the quantized tree matching FLDD 16/32-bit parameter rounding and measures actual compiled FLDD bytes plus octree/descriptor overhead; parameter-precision search is bounded and validated.
+
+\subsubsection{GPU Runtime Constraints and Integration}
+The runtime remains \texttt{NeuralEvolutionaryBuilder.cpp} + \texttt{neural\_field.glsl}; no Python, PyTorch, ONNX or neural inference is added to Vulkan. Expression/dictionary/traversal loops stay bounded by existing limits (96 instructions/node, stack depth 16, dictionary entries, max 16 ancestor levels). New trainer fields, caches and archive metadata are stored only in training checkpoints/JSON summaries and, when safe, optional model metadata; the NEVS/FLDD binary layout is unchanged so existing v1.6 assets remain loadable and new artifacts remain backward/forward compatible with the existing C++ importer.
+
+\subsubsection{Configuration, Presets and CLI}
+New independently selectable options follow existing CLI conventions:
+\begin{verbatim}
+--evolution nsga2|nsga3|moead
+--parameter-optimizer none|cmaes|differential-evolution|adam|lbfgs|hybrid
+--mutation-policy fixed|ucb1|thompson|contextual
+--diversity none|novelty|map-elites|islands
+--neural-architecture mlp|siren|hash-mlp|ensemble
+--evaluation single|multi-fidelity
+--active-learning --topology-loss --optimize-lods
+--preset baseline|accuracy|maximum_compression|balanced|maximum_quality_diversity|hybrid_advanced
+\end{verbatim}
+All parameters are serialized in checkpoints; presets turn on matched combinations while explicit flags override them. Baseline defaults remain the reference NSGA-II/fixed-mutation/single-fidelity configuration.
+
+\subsubsection{Implementation Status and Corrections}
+Phases~0--9 were implemented in controlled modules under \texttt{tools/neural\_sdf\_trainer/advanced/} while preserving the public \texttt{evolution.TrainConfig}/CLI/artifact API. Table~\ref{tab:audit-fixes} maps every audited limitation to its correction and test evidence. Defaults remain the NSGA-II/fixed-mutation/single-fidelity baseline; all experimental features are independently selectable and serialized in checkpoints.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Verified baseline limitations and implemented corrections.}
+\label{tab:audit-fixes}
+\begin{tabular}{@{}p{0.55cm}p{4.2cm}p{10.6cm}@{}}
+\toprule
+\# & Baseline issue & Correction (module; test evidence) \\
+\midrule
+1 & Normal objective zero & \texttt{evaluate\_metrics(\dots, compute\_normal=True)} in \texttt{\_prepare\_individual}; batched finite differences; normal metric enters objective and scalar fitness (test: normal nonzero; torus benchmark reports normal). \\
+2 & Classifier not used & \texttt{PrimitiveTypeClassifier} expanded with rotated/translated/scaled/noisy patches and \texttt{predict\_topk}; \texttt{build\_neural\_proposals} samples top-$k$ when confidence $\ge$ threshold and explores randomly otherwise (test forces classifier type and exploration). \\
+3 & Sliver curvature proxy & Mesh topology/area-weighted normals and dihedral-angle curvature per triangle replace edge-ratio weights; strategy 3 samples high-curvature faces (test compares spiky star vs sphere and curvature-stratified samples). \\
+4 & Offset-only thin features & Bounded ray-BVH inward/outward thickness estimator \texttt{surface\_thickness}; thin strategy ranks low-thickness candidates; offsets stay within measured thickness; interior/cavity stratum added (thin-shell test: median thickness $<0.08$). \\
+5 & Only one refined candidate & Final adaptive refinement targets multiple distinct Pareto solutions selected by accuracy/balance/compression/cost up to \texttt{refine-pareto-candidates}, with distributed probe budget (unit tests + refinement history in summaries). \\
+6 & Incomplete checkpoint & Versioned atomic checkpoint v2 stores RNG bit-generator state, neural Adam moments/state, CMA-ES/DE/L-BFGS/Adam state, archives (historical Pareto, MAP-Elites, novelty), islands, mutation bandit, active learner, evaluation cache metadata, config and dataset identity; incompatible resume rejected (deterministic continue-vs-resume test). \\
+7 & Unused configuration & \texttt{param\_steps} remains legacy; new continuous/search parameters are wired through \texttt{TrainConfig}, CLI flags and presets; validation rejects invalid choices/ranges. \\
+8 & No historical Pareto archive & \texttt{ParetoArchive} preserves non-dominated individuals across generations with duplicate elimination, capacity/crowding pruning, fixed-reference hypervolume history and coverage statistics (unit tests + benchmark archive columns). \\
+9 & Estimate-only size/cost & \texttt{exact\_model\_sizes()} compiles and validates FLDD and counts exact words/node records; quantized copies matching export precision are evaluated; \texttt{model\_stats()} uses exact compiled bytes and active-path instruction cost (tests compare exact FLDD bytes and quantized metrics). \\
+10 & Dataset coverage/cache gaps & Stratified dataset includes curvature, thin, balanced interior/exterior solid-volume and surface/near/uniform samples (35\% volume weight mass, sampler v3); cache metadata stores mesh SHA-256 content hash, normalization, sampler version/config and seeds; mismatches regenerate (tests cover curvature/thin/active updates and solid-volume balance). \\
+11 & LOD absent from evolution & \texttt{optimize\_lods} evaluates per-LOD errors, active node/instruction counts, standalone size estimates and transition discrepancy; weighted LOD objective enters selection and final exports include full diagnostics (tests + benchmark hybrid advanced). \\
+12 & Quantization absent from fitness & Quantization-aware evaluation is default; candidate metrics come from the quantized representation; quantization error is recorded and exact compiled bytes are used (tests compare quantized vs unquantized and exact size). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Implemented advanced modules, exposed options and verification status.}
+\label{tab:components}
+\begin{tabular}{@{}p{3.1cm}p{4.0cm}p{8.2cm}@{}}
+\toprule
+Module & Interface / option & Implemented functionality and tests \\
+\midrule
+\texttt{optimizers.py} & \texttt{--parameter-optimizer none|cmaes|differential-evolution|adam|lbfgs|hybrid} & Tree parameter codec (log scales, quaternion rotvec + normalization, bounds, structure preservation), CMA-ES covariance/step-size/restarts, DE rand/1/bin and best/1/bin with diversity, Adam finite-difference, L-BFGS two-loop with line search; analytical test convergence, non-smooth stability, real-tree fit. \\
+\texttt{nsga3.py}, \texttt{moead.py} & \texttt{--evolution nsga2|nsga3|moead} & Das-Dennis reference points, extreme-point normalization, association/niche survivor selection; simplex weights, weighted-sum/Tchebycheff scalarization, neighborhoods/replacement/state; decomposition and selection tests. \\
+\texttt{pareto.py}, \texttt{map\_elites.py}, \texttt{novelty.py}, \texttt{islands.py} & \texttt{--diversity none|novelty|map-elites|islands} & Persistent bounded Pareto archive with fixed-reference hypervolume/coverage; MAP-Elites cells/descriptors/capacity/serialization; structural+geometric novelty archive; ring island migration with validated deep copies; tests for all. \\
+\texttt{mutation.py}, \texttt{simplification.py} & \texttt{--mutation-policy fixed|ucb1|thompson|contextual}, \texttt{--simplify-candidates} & Twelve mutation arms with UCB1, Thompson Beta and LinUCB contextual selection, normalized reward, exploration floor and persisted statistics; algebraic simplification identities and dictionary pruning; unit and end-to-end adaptive mutation tests. \\
+\texttt{neural.py}, \texttt{neural\_architectures.py} & \texttt{--neural-architecture mlp|siren|hash-mlp|ensemble} & Existing MLP preserved; SIREN sine activations/frequencies; multi-resolution deterministic hash encoding + MLP; bootstrap ensemble with disagreement uncertainty; explicit SDF/normal/eikonal/sign/surface loss components and validation early stopping; finite-difference gradient checks and state round-trips. \\
+\texttt{mesh.py}, \texttt{active\_learning.py} & sampling defaults, \texttt{--active-learning} & Genuine dihedral curvature, BVH ray thickness, balanced interior/exterior solid-volume strata with 35\% weight mass, SHA-256 dataset cache identity; solid-volume/sign metrics and sign-guarded weighted refinement; active learner combines residual, near-surface, ensemble uncertainty, thin-feature and spatial-coverage scores, adds bounded exact BH samples to training only; tests. \\
+\texttt{evaluation.py}, \texttt{lod.py}, \texttt{topology.py} & \texttt{--evaluation single|multi-fidelity}, \texttt{--topology-loss}, \texttt{--optimize-lods} & Quantization-aware exact-size evaluation, deterministic stratified subsets, staged promotion/early rejection/cache; LOD weighted error/size/transition consistency; voxel components/cavities/Euler/IoU/thin sign diagnostics; unit tests and benchmark stage/cache statistics. \\
+\texttt{checkpoint.py}, \texttt{driver.py}, \texttt{visualize.py}, \texttt{benchmark.py} & \texttt{--preset ...}, all flags & Versioned atomic checkpoints with compatibility checks and deterministic continuation; modular driver preserving artifacts; extended dashboard controls/panels; comparative benchmark runner with synthetic shapes and C++/Vulkan import verification. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Final Comparative Benchmark Results}
+\label{sec:adv-results}
+All comparisons use the same deterministic budgets: population 4, 2 generations, 120 training and 48 validation samples, 3 neural epochs, hidden width 8, max depth 2, max 40 nodes, 3 LODs, 96 adaptive probes and bounded optimizer budgets (30 evaluations/candidate, population 6). Seeds 11 and 23 were run for every configuration. Every exported model passed FLDD validation and C++/Vulkan \texttt{sdfc inspect-neural} import verification: \textbf{132/132 successful runtime imports} across the main, controlled-shape and repository-asset suites. The benchmark deliberately uses a small budget to compare optimization mechanics under identical conditions; it is not a claim of universally superior final compression. Figure~\ref{fig:adv-bench} visualizes the main comparisons.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/advanced_benchmark_summary.png}
+\caption{Advanced optimizer benchmark. Top: torus main-suite median quantized SDF RMS and surface maximum across seeds 11 and 23 (error bars: sample standard deviation). Bottom left: controlled synthetic shape suite median SDF RMS for NSGA-II baseline vs hybrid advanced. Bottom right: repository rabbit/symmetric-blob asset suite. Small-budget results are mixed and reported without cherry-picking.}
+\label{fig:adv-bench}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\caption{Main comparative suite on torus (median $\pm$ sample standard deviation across seeds 11 and 23). Bytes are exact compiled quantized serialized payloads; wall times are CPU seconds on a shared host. HV history is monitored with a fixed reference box; values depend on objective dimension and are not directly comparable when optional LOD/topology objectives change dimensionality.}
+\label{tab:bench-main}
+\setlength{\tabcolsep}{3.2pt}
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}p{2.25cm}p{2.4cm}rrrrrr@{}}
+\toprule
+Experiment & Label & SDF RMS & Surface max & Normal & Bytes & Wall s & Archive \\
+\midrule
+\texttt{evo\_nsga2} & NSGA-II baseline & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.46 $\pm$ 0.06 & 6 \\
+\texttt{evo\_nsga3} & NSGA-III & 0.01467 $\pm$ 0.00264 & 0.04527 $\pm$ 0.01753 & 28.09 $\pm$ 2.51 & 5764 & 2.15 $\pm$ 0.24 & 6 \\
+\texttt{evo\_moead} & MOEA/D (Tchebycheff) & 0.01548 $\pm$ 0.00404 & 0.04188 $\pm$ 0.01596 & 31.64 $\pm$ 9.71 & 5684 & 1.52 $\pm$ 0.07 & 4 \\
+\texttt{evo\_nsga2\_mapelites} & NSGA-II + MAP-Elites & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.76 $\pm$ 0.03 & 6 \\
+\texttt{evo\_hybrid\_advanced} & Hybrid advanced & 0.01708 $\pm$ 0.00241 & 0.03766 $\pm$ 0.00275 & 27.00 $\pm$ 1.13 & 5684 & 1.91 $\pm$ 0.08 & 4 \\
+\texttt{param\_none} & None (random mutation only) & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 2.01 $\pm$ 0.68 & 6 \\
+\texttt{param\_cmaes} & CMA-ES & 0.01855 $\pm$ 0.00410 & 0.03970 $\pm$ 0.00558 & 29.96 $\pm$ 6.83 & 5764 & 2.85 $\pm$ 0.45 & 6 \\
+\texttt{param\_de} & Differential Evolution & 0.02198 $\pm$ 0.00728 & 0.03574 $\pm$ 0.00003 & 30.82 $\pm$ 12.64 & 5764 & 3.53 $\pm$ 0.54 & 5 \\
+\texttt{param\_lbfgs} & L-BFGS & 0.01861 $\pm$ 0.00115 & 0.04001 $\pm$ 0.00574 & 31.59 $\pm$ 1.58 & 5684 & 3.32 $\pm$ 0.92 & 4 \\
+\texttt{param\_hybrid} & CMA-ES + L-BFGS & 0.02072 $\pm$ 0.00511 & 0.04281 $\pm$ 0.00300 & 30.84 $\pm$ 5.01 & 5724 $\pm$ 57 & 1.63 $\pm$ 0.03 & 4 \\
+\texttt{mut\_fixed} & Fixed probabilities & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.55 $\pm$ 0.08 & 6 \\
+\texttt{mut\_ucb1} & UCB1 bandit & 0.01563 $\pm$ 0.00263 & 0.03881 $\pm$ 0.00615 & 29.74 $\pm$ 5.74 & 5764 $\pm$ 113 & 1.53 $\pm$ 0.21 & 5 \\
+\texttt{mut\_thompson} & Thompson Sampling & 0.01563 $\pm$ 0.00263 & 0.03881 $\pm$ 0.00615 & 29.74 $\pm$ 5.74 & 5764 $\pm$ 113 & 1.39 $\pm$ 0.05 & 5 \\
+\texttt{mut\_contextual} & Contextual LinUCB & 0.01563 $\pm$ 0.00263 & 0.03881 $\pm$ 0.00615 & 29.74 $\pm$ 5.74 & 5764 $\pm$ 113 & 1.48 $\pm$ 0.10 & 5 \\
+\texttt{neural\_mlp} & MLP baseline & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.50 $\pm$ 0.10 & 6 \\
+\texttt{neural\_siren} & SIREN & 0.01541 $\pm$ 0.00012 & 0.03768 $\pm$ 0.00447 & 28.56 $\pm$ 3.22 & 5764 & 1.46 $\pm$ 0.04 & 4 \\
+\texttt{neural\_hash\_mlp} & Hash encoding MLP & 0.02075 $\pm$ 0.00966 & 0.04921 $\pm$ 0.02846 & 30.34 $\pm$ 10.83 & 5804 $\pm$ 170 & 1.51 $\pm$ 0.18 & 4 \\
+\texttt{neural\_ensemble} & Neural ensemble & 0.01571 $\pm$ 0.00004 & 0.04765 $\pm$ 0.00557 & 29.24 $\pm$ 2.14 & 5684 & 1.23 $\pm$ 0.07 & 4 \\
+\texttt{eval\_single} & Single-fidelity & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.30 $\pm$ 0.11 & 6 \\
+\texttt{eval\_multifidelity} & Multi-fidelity & 0.01850 $\pm$ 0.00866 & 0.03409 $\pm$ 0.00918 & 30.13 $\pm$ 8.57 & 5684 & 1.24 $\pm$ 0.08 & 6 \\
+\texttt{eval\_active\_off} & Active learning off & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.26 $\pm$ 0.12 & 6 \\
+\texttt{eval\_active\_on} & Active learning on & 0.01324 $\pm$ 0.00032 & 0.04839 $\pm$ 0.00485 & 25.38 $\pm$ 0.86 & 5724 $\pm$ 57 & 1.51 $\pm$ 0.01 & 8 \\
+\texttt{div\_none} & Standard NSGA-II & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.30 $\pm$ 0.22 & 6 \\
+\texttt{div\_novelty} & Novelty search & 0.01543 $\pm$ 0.00394 & 0.04019 $\pm$ 0.01033 & 30.76 $\pm$ 8.14 & 5684 & 1.41 $\pm$ 0.04 & 6 \\
+\texttt{div\_mapelites} & MAP-Elites & 0.01129 $\pm$ 0.00214 & 0.03199 $\pm$ 0.00124 & 24.12 $\pm$ 3.10 & 5724 $\pm$ 57 & 1.38 $\pm$ 0.24 & 6 \\
+\texttt{div\_islands} & Island model & 0.01892 $\pm$ 0.00806 & 0.04041 $\pm$ 0.00024 & 30.28 $\pm$ 8.36 & 5684 & 1.34 $\pm$ 0.05 & 4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\caption{Solid-volume and occupancy-sign metrics (median across runs) verifying interior/exterior fitting in addition to zero-level surface error. Sign mismatch is over samples with $|d|>\max(0.002,0.02\cdot\text{root half})$; interior/exterior sign errors measure holes and phantom solids respectively.}
+\label{tab:bench-solid}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Experiment & Suite & Runs & SDF RMS & Volume RMS & Sign mismatch & Interior err & Exterior err \\
+\midrule
+NSGA-II baseline & torus & 2 & 0.01129 $\pm$ 0.00214 & 0.01389 $\pm$ 0.00379 & 0.0000 & 0.0000 & 0.0000 \\
+Hybrid advanced & torus & 2 & 0.01708 $\pm$ 0.00241 & 0.02457 $\pm$ 0.00643 & 0.0336 $\pm$ 0.0329 & 0.0606 $\pm$ 0.0857 & 0.0191 $\pm$ 0.0013 \\
+NSGA-II baseline & synthetic & 30 & 0.01470 $\pm$ 0.00458 & 0.01830 $\pm$ 0.00721 & 0.0000 $\pm$ 0.0227 & 0.0000 $\pm$ 0.0403 & 0.0000 $\pm$ 0.0171 \\
+Hybrid advanced & synthetic & 30 & 0.01578 $\pm$ 0.00753 & 0.02169 $\pm$ 0.01416 & 0.0052 $\pm$ 0.0347 & 0.0000 $\pm$ 0.0441 & 0.0000 $\pm$ 0.0330 \\
+NSGA-II baseline & assets & 4 & 0.01364 $\pm$ 0.00460 & 0.01639 $\pm$ 0.00715 & 0.0327 $\pm$ 0.0271 & 0.0278 $\pm$ 0.0447 & 0.0245 $\pm$ 0.0210 \\
+Hybrid advanced & assets & 4 & 0.01173 $\pm$ 0.00733 & 0.01536 $\pm$ 0.01203 & 0.0114 $\pm$ 0.0375 & 0.0233 $\pm$ 0.0292 & 0.0000 $\pm$ 0.0556 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Controlled synthetic-shape suite (15 shapes $\times$ 2 seeds = 30 runs per configuration) and repository-asset suite (rabbit.obj + symmetric\_blob.obj $\times$ 2 seeds = 4 runs per configuration). Medians $\pm$ standard deviation across all runs in that suite.}
+\label{tab:bench-shapes}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Experiment & Runs & SDF RMS & Surface max & Normal & Bytes & Wall s & LOD & Topology \\
+\midrule
+NSGA-II baseline & 30 & 0.01470 $\pm$ 0.00458 & 0.03565 $\pm$ 0.01860 & 25.33 $\pm$ 11.00 & 5684 $\pm$ 30 & 1.20 $\pm$ 0.31 & — & — \\
+Hybrid advanced & 30 & 0.01578 $\pm$ 0.00753 & 0.03489 $\pm$ 0.02031 & 26.24 $\pm$ 12.04 & 5684 $\pm$ 34 & 1.81 $\pm$ 0.49 & 0.0442 $\pm$ 0.0083 & 0.153 $\pm$ 0.064 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Repository asset suite medians $\pm$ standard deviation across rabbit.obj and symmetric\_blob.obj with seeds 11 and 23.}
+\label{tab:bench-assets}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Experiment & Runs & SDF RMS & Surface max & Normal & Bytes & Wall s \\
+\midrule
+NSGA-II baseline & 4 & 0.01364 $\pm$ 0.00460 & 0.04373 $\pm$ 0.00991 & 32.13 $\pm$ 11.20 & 5684 $\pm$ 40 & 6.54 $\pm$ 5.52 \\
+Hybrid advanced & 4 & 0.01173 $\pm$ 0.00733 & 0.02920 $\pm$ 0.01455 & 27.69 $\pm$ 17.93 & 5684 $\pm$ 40 & 6.64 $\pm$ 5.25 \\
+CMA-ES & 4 & 0.01453 $\pm$ 0.00793 & 0.03716 $\pm$ 0.01219 & 28.81 $\pm$ 15.71 & 5724 $\pm$ 77 & 5.10 $\pm$ 3.52 \\
+UCB1 bandit & 4 & 0.01339 $\pm$ 0.00343 & 0.03354 $\pm$ 0.00651 & 33.10 $\pm$ 12.78 & 5684 $\pm$ 40 & 5.07 $\pm$ 2.85 \\
+Multi-fidelity & 4 & 0.01128 $\pm$ 0.00162 & 0.03656 $\pm$ 0.00517 & 29.53 $\pm$ 8.38 & 5684 $\pm$ 40 & 5.63 $\pm$ 3.69 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Measured observations.} On the small-budget torus suite (2 generations, now with evaluated offspring and champion elites), NSGA-II baseline achieved median SDF RMS \ensuremath{0.01129}, volume RMS \ensuremath{0.01389}, sign mismatch \ensuremath{0.0000} and 1.5 primitives at 5724~B; hybrid advanced measured SDF RMS \ensuremath{0.01708}, volume RMS \ensuremath{0.02457}, sign mismatch \ensuremath{0.0336} at 5684~B (mixed small-budget results remain seed-sensitive). The lowest torus SDF RMS was NSGA-II baseline (\ensuremath{0.01129}), the lowest primitive median was MOEA/D (Tchebycheff) (1.0), and the lowest sign mismatch was NSGA-III (\ensuremath{0.0060}). Active learning measured median SDF RMS \ensuremath{0.01324} versus baseline \ensuremath{0.01129} (volume RMS \ensuremath{0.01711} vs \ensuremath{0.01389}), while multi-fidelity measured \ensuremath{0.01850} SDF RMS. SIREN measured torus SDF RMS \ensuremath{0.01541}; hash-MLP measured the largest neural sign mismatch (\ensuremath{0.0633}). Across all 15 controlled shapes, baseline/hybrid median SDF RMS were \ensuremath{0.01470}/\ensuremath{0.01578}, volume RMS \ensuremath{0.01830}/\ensuremath{0.02169}, sign mismatch \ensuremath{0.0000}/\ensuremath{0.0052} and median primitives 1.0/1.0. On repository assets, median SDF RMS was \ensuremath{0.01364} for baseline and \ensuremath{0.01173} for hybrid advanced, with volume RMS \ensuremath{0.01639} vs \ensuremath{0.01536} and sign mismatch \ensuremath{0.0327} vs \ensuremath{0.0114}. The benchmark still uses a deliberately tiny 2-generation budget for comparative mechanics; the monotonic multi-generation learning test verifies improvement across repeated generations.
+
+\subsubsection{Performance Profile and Engineering}
+Profiling a 6-individual, 3-generation balanced torus run (160 training samples, max depth 2, 40 nodes) showed 3.37~s training time dominated by exact triangle-BVH reference queries (1.52~s cumulative, including dataset generation and refinement probes), adaptive refinement (0.82~s), multi-fidelity/model evaluation (0.47~s, 46 stage evaluations) and continuous optimization (0.45~s, 12 optimizations / 406 objective calls). Based on this measurement we batched all finite-difference normal/gradient stubs into single evaluator calls, bounded archives/evaluation caches, cached parameter-optimizer contexts and exact serialized-size results, avoided neural retraining when active learning is disabled, and retained vectorized NumPy evaluation. Reference queries and exact BVH work remain the dominant cost; parallel candidate evaluation is intentionally not used for shared evolutionary state to preserve deterministic updates. GPU timings remain separate (measured only by the C++/Vulkan runtime), while the benchmark records structural GPU-cost estimates and performs runtime import verification. A manual stage-4 smoke test compressed a newly exported advanced trainer model into a \texttt{.sdfc} asset through \texttt{build/sdfc compress --algorithm neural\_evolutionary}, rendered it at manual LOD~1 and confirmed the existing Vulkan type-14 evaluator executes it without Python or neural inference (the tiny research model was intentionally unrefined and failed strict geometry thresholds, confirming honest validation rather than performance superiority).
+
+\subsubsection{Testing, Acceptance Criteria and Remaining Work}
+The standalone discovery suite now contains \textbf{48 tests} (9 legacy, 11 EHSC, 23 advanced, 5 Neural LOD Mimic), all passing locally, including deterministic uninterrupted-vs-checkpoint/resume continuation, optimizers on analytical functions, archives/bandits/neural/active-learning/multi-fidelity/LOD/topology/quantization tests, malformed inputs/budget exhaustion, dashboard payload and existing-rabbit-artifact compatibility. The complete C++/GPU suite (\textbf{227 passed, 0 failed}) was rerun after implementation and covers existing codecs, NEVS/FLDD compatibility, CPU/GPU evaluator agreement, runtime rendering and \texttt{train-neural} import; legacy trainer/EHSC suites pass unchanged. No commit or push was performed as requested.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Acceptance criteria evidence.}
+\label{tab:acceptance}
+\begin{tabular}{@{}p{0.55cm}p{5.2cm}p{9.8cm}@{}}
+\toprule
+\# & Criterion & Evidence / status \\
+\midrule
+1 & Existing workflows work & Legacy trainer tests 9/9, EHSC 11/11, C++ suite 227/227, existing rabbit artifact validates. \\
+2 & NEVS/FLDD compatibility & Binary layout unchanged; committed rabbit model loads/validates; advanced tiny models import via \texttt{sdfc inspect-neural} (132/132) and compress/render manually. \\
+3 & NSGA-II reference baseline & Default strategy remains NSGA-II; benchmark row and deterministic tests. \\
+4 & Continuous optimizers on real trees & \texttt{TreeParameterCodec} preserves structure; unit test fits a translated sphere and verifies all optimizers. \\
+5 & Valid non-dominated solutions & NSGA-II/III/MOEA-D tests and benchmark all produce validated non-dominated archives/selected models. \\
+6 & MAP-Elites structural diversity & Archive insertion/replacement/pruning/serialization tests and benchmark descriptor coverage. \\
+7 & Adaptive mutation rewards & Bandit exploration/update/state tests; end-to-end contextual/UCB benchmark records bandit attempts/rewards. \\
+8 & Classifier influences proposals & Forced high-confidence classifier test selects type; low-confidence explores; training integrates optional classifier. \\
+9 & Active learning & Unit tests verify bounded exact additions/hash change; benchmark active-on adds 16 samples. \\
+10 & Multi-fidelity cost/quality & Promotion/early-rejection/cache tests; benchmark logs stage counts, cache hits, early rejections. \\
+11 & Geometry/normal/LOD in decisions & Normal enabled; LOD objective dimension and topology diagnostics tested and present in hybrid benchmark. \\
+12 & Quantized serialized validation & Quantized evaluation + exact compiled FLDD/NEVS size tests; C++ runtime validates exported quantization. \\
+13 & Checkpoint continuation & v2 fields and deterministic continue-vs-resume test; incompatible config rejected. \\
+14 & Automated tests for new algorithms & 23 advanced tests in \texttt{test\_advanced.py}, including solid-volume weight/sign metrics, neural sign fidelity, refinement regression and monotonic multi-generation learning. \\
+15 & Existing tests pass & 48/48 trainer tests and 227/227 C++/GPU checks (current full run; including normal-aware Neural LOD Mimic and glass rendering checks). \\
+16 & Comparative benchmarks & \texttt{docs/neural\_evolution\_advanced\_benchmark.md/.json}, 132 runs, medians/std. \\
+17 & No unsupported claims & Mixed small-budget results and limitations reported explicitly; GPU timing not conflated with structural cost. \\
+18 & Runtime remains neural-free & Exported artifacts are analytical FLDD type-14; runtime import/render succeeds without Python/neural inference. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Known limitations and future work.} Topology diagnostics are voxelized empirical descriptors, not certified Betti numbers; Lipschitz values are sampled empirical estimates and remain distinct from conservative bounds. Quantization-aware and multi-fidelity promotion thresholds are heuristics requiring geometry-dependent tuning. GPU cost in Python is structural; hardware timing remains measured only in C++/Vulkan. Short-budget experiments do not establish universal superiority of any variant, and several neural/diversity configurations need longer budgets or tuned hyperparameters. Future work includes certified topology/persistence diagnostics, batched/parallel deterministic candidate evaluation with GPU-side reference caching, differentiable CSG relaxations for gradient training, richer repeated-pattern dictionary compression, hardware-in-the-loop neural architecture tuning and longer multi-seed benchmarks on the committed rabbit workflow.
