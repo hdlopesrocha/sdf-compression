@@ -280,9 +280,9 @@ if (fs.existsSync(curatedIndexPath)) {
       short: p.short || meta.short || String(p.slug).toUpperCase(),
       title: p.title || meta.title || p.slug,
       report: normalizeReportPath(p.report || meta.report || ''),
-      group: meta.group || 'Other problem classes',
-      problemClass: meta.problemClass || 'Research prototype',
-      comparison: meta.comparison || '',
+      group: p.group || meta.group || 'Other problem classes',
+      problemClass: p.problemClass || meta.problemClass || 'Research prototype',
+      comparison: p.comparison || meta.comparison || '',
       status: String(p.status || 'measured prototype').replace(/_/g, ' '),
       metrics: (p.metrics || []).map((m) => ({
         label: String(m.label || 'metric'),

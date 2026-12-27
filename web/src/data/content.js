@@ -1,5 +1,5 @@
 // Static explanatory content for the showcase. Measured metrics come from
-// assets/algorithms/comparison.json (synced into benchmark.generated.json);
+// assets/algorithms/comparison.json (single same-experiment 24-codec benchmark);
 // the tables and descriptions below mirror README.md / docs/*.md.
 
 export const REPO_URL = 'https://github.com/hdlopesrocha/sdf-compression'
@@ -675,5 +675,5 @@ export const DOC_LINKS = [
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Execution-aware compression design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
-  { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
+  { label: 'Comparison JSON (24-codec benchmark)', file: 'assets/algorithms/comparison.json' },
 ]

@@ -6,6 +6,7 @@ Inputs:  assets/prototypes/<slug>_results.json
          docs/report/figures/prototypes/*.png
 Outputs: docs/report/unified/prototype_results.tex
          docs/PROTOTYPE_RESULTS.md
+         assets/prototypes/index.json
 """
 from __future__ import annotations
 
@@ -52,6 +53,63 @@ META = {
                  "Continuous rigid/similarity motion with GPU timestamp/random-access evaluation"),
     "xdf": ("XDF", "Execution-Aware Predictive Cell Hierarchy", "../EXECUTION_AWARE_COMPRESSION.md",
             "State-carrying traversal, calibrated execution cost and compact cell layout"),
+}
+
+# Problem-class organization and one-line comparison question for each prototype.
+# Shared by the web showcase index and the merged comparison dataset.
+PROTOTYPE_INFO = {
+    "certified": (
+        "Certification & compiler", "Certified bounds",
+        "Interval, corrected-Lipschitz and Bernstein bounds versus dense error and certificate bytes.",
+    ),
+    "mesp": (
+        "Representation synthesis", "Program synthesis",
+        "Minimal executable programs versus target size and held-out field and surface error.",
+    ),
+    "gldcl": (
+        "Representation synthesis", "Language discovery",
+        "Discovered operator programs versus fixed vocabulary in bytes and held-out error.",
+    ),
+    "cpsr": (
+        "Hierarchical & runtime representation", "Paged runtime",
+        "Compiled paged bundles versus original runtime payload and upload bytes across 11 assets.",
+    ),
+    "hrrc": (
+        "Hierarchical & runtime representation", "Regional compression",
+        "Feature-guided regional portfolio versus baseline across fixed byte budgets.",
+    ),
+    "traversal": (
+        "Traversal & runtime policy", "Interval traversal",
+        "Hierarchy-first versus baseline sphere traversal: field evaluations, steps, agreement and PSNR.",
+    ),
+    "perceptual": (
+        "Perceptual & topology", "Perceptual allocation",
+        "Perceptual versus geometric allocation across multi-view and multi-material renders.",
+    ),
+    "compiler": (
+        "Certification & compiler", "Compiler & derivatives",
+        "Baseline versus optimized SDF-IR nodes, serialized bytes, equivalence and timing.",
+    ),
+    "runtime": (
+        "Traversal & runtime policy", "Runtime policy",
+        "Tensor-train direct versus cached GPU execution: latency, memory and break-even frames.",
+    ),
+    "self_refining": (
+        "Hierarchical & runtime representation", "Self-refining representation",
+        "Foundation plus staged detail: bytes versus field and surface RMS and on-demand coverage.",
+    ),
+    "topology": (
+        "Perceptual & topology", "Topology-aware compression",
+        "Topology-aware versus uniform refinement: exact Betti matches and semantic score.",
+    ),
+    "temporal": (
+        "Temporal motion", "Continuous-time motion",
+        "Rigid/similarity motion: storage, GPU timings, field and normal error with live clips.",
+    ),
+    "xdf": (
+        "Hierarchical & runtime representation", "Execution-aware hierarchy",
+        "State-carrying versus ancestor re-evaluation: model evaluations, timing, bytes and cost model.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -821,11 +879,17 @@ def write_index(items):
             {"path": p.relative_to(ROOT).as_posix(), "caption": cap}
             for _stem, p, cap in figures_of(data)
         ]
+        group, problem_class, comparison = PROTOTYPE_INFO.get(
+            slug, ("Other problem classes", title, blurb)
+        )
         protos.append({
             "slug": slug,
             "short": short,
             "title": title,
             "report": report,
+            "group": group,
+            "problemClass": problem_class,
+            "comparison": comparison,
             "algorithm": algorithm_of(data, title),
             "status": str(data.get("status", "measured prototype")).replace("_", " "),
             "description": str(data.get("description", "")).strip() or blurb,
@@ -838,6 +902,7 @@ def write_index(items):
     out = PROTO / "index.json"
     out.write_text(json.dumps({"prototypes": protos}, indent=2) + "\n")
     print(f"wrote {out} ({len(protos)} prototypes)")
+
 
 
 if __name__ == "__main__":

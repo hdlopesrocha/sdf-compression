@@ -33,8 +33,12 @@ TACP, MVT and XDF) with 63 generated figures, 212 reported metrics, raw JSON mea
 live Vulkan GPU motion clips rendered by `tools/report_prototypes/temporal/render_temporal_animation.py`.
 The web showcase keeps the original benchmark template: hero, unified viewer, algorithm frontier
 charts/table and results for the 24 production codecs, plus one compact problem-class comparison
-section for the 13 research prototypes (37 algorithms total). Full prototype investigations remain
-in the unified paper, `docs/PROTOTYPE_RESULTS.md` and `assets/prototypes/*_results.json`.
+section for the 13 research prototypes (37 algorithms total). `assets/algorithms/comparison.json`
+remains the single `sdfc compare` experiment for the 24 production codecs; the prototypes cover
+different problem classes and keep their own experiments and raw outputs under
+`assets/prototypes/*_results.json`, indexed by `assets/prototypes/index.json` and compared by
+problem class on the page. Full prototype investigations remain in the unified paper and
+`docs/PROTOTYPE_RESULTS.md`.
 See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md), the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md), and the execution-aware compression research/design report [`docs/EXECUTION_AWARE_COMPRESSION.md`](docs/EXECUTION_AWARE_COMPRESSION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
