@@ -1,0 +1,767 @@
+{
+  "report": "docs/report/sdf_compiler_architecture.tex",
+  "algorithm": "SDF-IR MVC prototype: typed hash-consed DAG, constant folding/algebraic/canonicalization/CSE/DCE passes, forward-mode derivative compilation, linear-program lowering and NumPy evaluator",
+  "status": "prototype_measured",
+  "metrics": {
+    "source_mesh": {
+      "path": "rabbit.obj",
+      "stats": {
+        "vertices": 35947,
+        "faces": 69451,
+        "bboxMin": [
+          -0.09469,
+          0.032987,
+          -0.061874
+        ],
+        "bboxMax": [
+          0.061009,
+          0.187321,
+          0.0588
+        ],
+        "bboxExtents": [
+          0.155699,
+          0.154334,
+          0.120674
+        ],
+        "centroid": [
+          -0.02676,
+          0.095216,
+          0.008947
+        ],
+        "bboxCenter": [
+          -0.01684,
+          0.110154,
+          -0.001537
+        ]
+      },
+      "role": "calibrates normalized domain [-0.5,0.5]^3 and rabbit-like component layout; not fit to mesh"
+    },
+    "model": {
+      "description": "rabbit-like analytical/hybrid SDF (ellipsoids, capsules, spheres, smooth/hard CSG, fold_x/rotate_y/translate transforms, cubic residual)",
+      "domain": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.5
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "components": [
+        "body ellipsoid (rotated)",
+        "head ellipsoid",
+        "eye-socket sphere (carved)",
+        "muzzle sphere",
+        "mirrored ear capsule",
+        "mirrored front/hind leg capsules",
+        "tail sphere",
+        "cubic polynomial residual",
+        "unreferenced dead branch",
+        "gradient node"
+      ],
+      "deadBranchNode": 46,
+      "residualTerms": 8,
+      "note": "model calibrated to normalized rabbit.obj bounds; not a mesh-fitted reconstruction"
+    },
+    "ir": {
+      "baseline_module_nodes": 48,
+      "baseline_module_reachable_nodes": 43,
+      "optimized_module_nodes": 246,
+      "optimized_module_reachable_nodes": 246,
+      "baseline_field_nodes": 42,
+      "optimized_field_nodes": 27,
+      "baseline_field_ir_bytes": 4601,
+      "optimized_field_ir_bytes": 3135,
+      "baseline_module_ir_bytes": 5264,
+      "optimized_module_ir_bytes": 24814,
+      "optimized_gradient_nodes": 242,
+      "optimized_gradient_ir_bytes": 24295,
+      "baseline_gradient_node_present": true,
+      "optimized_unresolved_gradient_nodes": 0,
+      "baseline_validation": {
+        "ok": true,
+        "errors": [],
+        "nodeCount": 48,
+        "reachableNodeCount": 43,
+        "typeCounts": {
+          "vec3": 14,
+          "scalar": 34
+        },
+        "opHistogram": {
+          "add": 3,
+          "capsule": 3,
+          "const": 6,
+          "coord": 1,
+          "ellipsoid": 3,
+          "fold_x": 3,
+          "gradient": 1,
+          "mul": 3,
+          "poly": 1,
+          "residual": 1,
+          "rotate_y": 1,
+          "smooth_subtract": 1,
+          "smooth_union": 7,
+          "sphere": 4,
+          "translate": 8,
+          "union": 2
+        },
+        "interned": false,
+        "uniqueDigests": 43
+      },
+      "optimized_validation": {
+        "ok": true,
+        "errors": [],
+        "nodeCount": 246,
+        "reachableNodeCount": 246,
+        "typeCounts": {
+          "vec3": 83,
+          "scalar": 163
+        },
+        "opHistogram": {
+          "add": 7,
+          "capsule": 3,
+          "clamp": 9,
+          "const": 15,
+          "coord": 1,
+          "div": 13,
+          "ellipsoid": 2,
+          "fold_x": 1,
+          "lt": 1,
+          "max": 10,
+          "mul": 33,
+          "poly": 4,
+          "residual": 1,
+          "rotate_y": 1,
+          "sign": 1,
+          "smooth_subtract": 1,
+          "smooth_union": 5,
+          "sphere": 3,
+          "sub": 16,
+          "translate": 5,
+          "union": 1,
+          "vadd": 10,
+          "vcomp": 25,
+          "vconst": 14,
+          "vdot": 3,
+          "vec3": 11,
+          "vlen": 10,
+          "vmul": 6,
+          "vscale": 24,
+          "vsub": 10
+        },
+        "interned": true,
+        "uniqueDigests": 246
+      }
+    },
+    "programs": {
+      "baseline_field_instructions": 42,
+      "optimized_field_instructions": 27,
+      "baseline_field_program_bytes": 1018,
+      "optimized_field_program_bytes": 794,
+      "optimized_gradient_instructions": 242,
+      "optimized_gradient_program_bytes": 4295,
+      "baseline_field_op_histogram": {
+        "add": 3,
+        "capsule": 3,
+        "const": 6,
+        "coord": 1,
+        "ellipsoid": 2,
+        "fold_x": 3,
+        "mul": 3,
+        "poly": 1,
+        "residual": 1,
+        "rotate_y": 1,
+        "smooth_subtract": 1,
+        "smooth_union": 6,
+        "sphere": 3,
+        "translate": 7,
+        "union": 1
+      },
+      "optimized_field_op_histogram": {
+        "capsule": 3,
+        "const": 1,
+        "coord": 1,
+        "ellipsoid": 2,
+        "fold_x": 1,
+        "mul": 1,
+        "poly": 1,
+        "residual": 1,
+        "rotate_y": 1,
+        "smooth_subtract": 1,
+        "smooth_union": 5,
+        "sphere": 3,
+        "translate": 5,
+        "union": 1
+      },
+      "optimized_gradient_op_histogram": {
+        "add": 7,
+        "capsule": 3,
+        "clamp": 9,
+        "const": 15,
+        "coord": 1,
+        "div": 13,
+        "ellipsoid": 2,
+        "fold_x": 1,
+        "lt": 1,
+        "max": 10,
+        "mul": 32,
+        "poly": 3,
+        "rotate_y": 1,
+        "sign": 1,
+        "smooth_subtract": 1,
+        "smooth_union": 4,
+        "sphere": 3,
+        "sub": 16,
+        "translate": 5,
+        "union": 1,
+        "vadd": 10,
+        "vcomp": 25,
+        "vconst": 14,
+        "vdot": 3,
+        "vec3": 11,
+        "vlen": 10,
+        "vmul": 6,
+        "vscale": 24,
+        "vsub": 10
+      },
+      "four_tap_effective_field_instructions": 108,
+      "four_tap_effective_field_program_bytes": 3176
+    },
+    "pass_pipeline": [
+      {
+        "pass": "validate",
+        "duration_ms": 0.128088,
+        "nodes_in": 48,
+        "nodes_out": 48,
+        "stats": {
+          "ok": true,
+          "nodeCount": 48,
+          "reachableNodeCount": 43,
+          "interned": false,
+          "uniqueDigests": 43
+        }
+      },
+      {
+        "pass": "constant_fold",
+        "duration_ms": 0.665079,
+        "nodes_in": 48,
+        "nodes_out": 48,
+        "stats": {
+          "nodes_before": 48,
+          "nodes_after": 48,
+          "folded_scalar_nodes": 9,
+          "folded_vector_nodes": 0,
+          "folded_total": 9
+        }
+      },
+      {
+        "pass": "algebraic_simplify",
+        "duration_ms": 0.673465,
+        "nodes_in": 48,
+        "nodes_out": 44,
+        "stats": {
+          "nodes_before": 48,
+          "nodes_after": 44,
+          "rewrites_total": 4,
+          "rewrite_breakdown": {
+            "add_zero_right": 1,
+            "mul_one_right": 1,
+            "union_idempotent": 2
+          }
+        }
+      },
+      {
+        "pass": "canonicalize",
+        "duration_ms": 0.645812,
+        "nodes_in": 44,
+        "nodes_out": 45,
+        "stats": {
+          "nodes_before": 44,
+          "nodes_after": 45,
+          "rewrites_total": 3,
+          "rewrite_breakdown": {
+            "mul_assoc_flattened": 0,
+            "poly_terms_combined": 1,
+            "poly_zero_terms_dropped": 1,
+            "smooth_k0_lowered": 1
+          }
+        }
+      },
+      {
+        "pass": "constant_fold",
+        "duration_ms": 0.486253,
+        "nodes_in": 45,
+        "nodes_out": 45,
+        "stats": {
+          "nodes_before": 45,
+          "nodes_after": 45,
+          "folded_scalar_nodes": 10,
+          "folded_vector_nodes": 0,
+          "folded_total": 10
+        }
+      },
+      {
+        "pass": "algebraic_simplify",
+        "duration_ms": 0.494839,
+        "nodes_in": 45,
+        "nodes_out": 45,
+        "stats": {
+          "nodes_before": 45,
+          "nodes_after": 45,
+          "rewrites_total": 0,
+          "rewrite_breakdown": {}
+        }
+      },
+      {
+        "pass": "canonicalize",
+        "duration_ms": 0.530138,
+        "nodes_in": 45,
+        "nodes_out": 46,
+        "stats": {
+          "nodes_before": 45,
+          "nodes_after": 46,
+          "rewrites_total": 0,
+          "rewrite_breakdown": {
+            "mul_assoc_flattened": 0,
+            "union_assoc_flattened": 0
+          }
+        }
+      },
+      {
+        "pass": "cse",
+        "duration_ms": 0.478487,
+        "nodes_in": 46,
+        "nodes_out": 37,
+        "stats": {
+          "nodes_before": 46,
+          "nodes_after": 37,
+          "merged_duplicate_nodes": 9,
+          "unique_structural_hashes": 37
+        }
+      },
+      {
+        "pass": "dce",
+        "duration_ms": 0.342133,
+        "nodes_in": 37,
+        "nodes_out": 28,
+        "stats": {
+          "nodes_before": 37,
+          "nodes_after": 28,
+          "dead_nodes_removed": 9
+        }
+      },
+      {
+        "pass": "derivative_compile",
+        "duration_ms": 2.923657,
+        "nodes_in": 28,
+        "nodes_out": 286,
+        "stats": {
+          "nodes_before": 28,
+          "nodes_after": 286,
+          "gradient_nodes_replaced": 1,
+          "generated_derivative_nodes": 259
+        }
+      },
+      {
+        "pass": "constant_fold",
+        "duration_ms": 2.998553,
+        "nodes_in": 286,
+        "nodes_out": 286,
+        "stats": {
+          "nodes_before": 286,
+          "nodes_after": 286,
+          "folded_scalar_nodes": 14,
+          "folded_vector_nodes": 18,
+          "folded_total": 32
+        }
+      },
+      {
+        "pass": "algebraic_simplify",
+        "duration_ms": 3.422104,
+        "nodes_in": 286,
+        "nodes_out": 298,
+        "stats": {
+          "nodes_before": 286,
+          "nodes_after": 298,
+          "rewrites_total": 56,
+          "rewrite_breakdown": {
+            "vadd_vec3_sparse": 16,
+            "vscale_combine": 6,
+            "vscale_const_vector": 19,
+            "vscale_vec3": 10,
+            "vsub_zero_right": 5
+          }
+        }
+      },
+      {
+        "pass": "canonicalize",
+        "duration_ms": 3.890331,
+        "nodes_in": 298,
+        "nodes_out": 298,
+        "stats": {
+          "nodes_before": 298,
+          "nodes_after": 298,
+          "rewrites_total": 2,
+          "rewrite_breakdown": {
+            "add_assoc_flattened": 0,
+            "mul_assoc_flattened": 2,
+            "union_assoc_flattened": 0
+          }
+        }
+      },
+      {
+        "pass": "constant_fold",
+        "duration_ms": 2.992571,
+        "nodes_in": 298,
+        "nodes_out": 297,
+        "stats": {
+          "nodes_before": 298,
+          "nodes_after": 297,
+          "folded_scalar_nodes": 15,
+          "folded_vector_nodes": 19,
+          "folded_total": 34
+        }
+      },
+      {
+        "pass": "algebraic_simplify",
+        "duration_ms": 3.051004,
+        "nodes_in": 297,
+        "nodes_out": 296,
+        "stats": {
+          "nodes_before": 297,
+          "nodes_after": 296,
+          "rewrites_total": 1,
+          "rewrite_breakdown": {
+            "vadd_zero_left": 1
+          }
+        }
+      },
+      {
+        "pass": "canonicalize",
+        "duration_ms": 3.323673,
+        "nodes_in": 296,
+        "nodes_out": 296,
+        "stats": {
+          "nodes_before": 296,
+          "nodes_after": 296,
+          "rewrites_total": 2,
+          "rewrite_breakdown": {
+            "add_assoc_flattened": 0,
+            "mul_assoc_flattened": 2,
+            "union_assoc_flattened": 0
+          }
+        }
+      },
+      {
+        "pass": "cse",
+        "duration_ms": 2.938305,
+        "nodes_in": 296,
+        "nodes_out": 296,
+        "stats": {
+          "nodes_before": 296,
+          "nodes_after": 296,
+          "merged_duplicate_nodes": 0,
+          "unique_structural_hashes": 296
+        }
+      },
+      {
+        "pass": "dce",
+        "duration_ms": 2.483995,
+        "nodes_in": 296,
+        "nodes_out": 246,
+        "stats": {
+          "nodes_before": 296,
+          "nodes_after": 246,
+          "dead_nodes_removed": 50
+        }
+      }
+    ],
+    "equivalence": {
+      "field": {
+        "samples": 100000,
+        "seed": 20261227,
+        "max_abs": 4.440892098500626e-16,
+        "rms": 3.1800961114038467e-17,
+        "mean_abs": 1.0996434010018667e-17,
+        "nonfinite_count": 0,
+        "optimized_field_min": -0.23677731916133193,
+        "optimized_field_max": 0.5784552502884531,
+        "inside_fraction": 0.09248
+      },
+      "surface": {
+        "rays_total": 512,
+        "rays_valid": 512,
+        "center_field": -0.19,
+        "t_max": 1.0,
+        "bisection_iterations": 55,
+        "surface_zero_residual_max_abs": 8.74747865288461e-17,
+        "surface_zero_residual_rms": 3.0610288103712234e-17,
+        "surface_points": 512,
+        "field_diff_max_abs": 5.80175217221833e-17,
+        "field_diff_rms": 1.419514536765698e-17,
+        "optimized_field_residual_max_abs": 8.74747865288461e-17,
+        "optimized_field_residual_rms": 3.0610288103712234e-17,
+        "displacement_mean": 2.628709302779383e-17,
+        "displacement_rms": 3.2309951917899745e-17,
+        "displacement_max": 9.612439691154137e-17,
+        "normal_angle_baseline_4tap_vs_optimized_analytic_deg": {
+          "valid_count": 512,
+          "nonfinite_count": 0,
+          "mean_deg": 6.135708046321922,
+          "median_deg": 3.609414404606614,
+          "p95_deg": 18.83159603861418,
+          "max_deg": 60.3045006079879,
+          "zero_deg_fraction": 0.0,
+          "dot_positive_fraction": 1.0
+        }
+      }
+    },
+    "derivative_validation": {
+      "reference": "central finite difference h=1e-5 on optimized field program; 4-tap is shader-matched tetrahedral e=0.03",
+      "random_points": 2048,
+      "surface_points": 512,
+      "analytic_vs_central_random": {
+        "angle": {
+          "valid_count": 2048,
+          "nonfinite_count": 0,
+          "mean_deg": 3.0866407453100254e-07,
+          "median_deg": 0.0,
+          "p95_deg": 1.2074182697257333e-06,
+          "max_deg": 0.00013415117934745217,
+          "zero_deg_fraction": 0.916015625,
+          "dot_positive_fraction": 1.0
+        },
+        "vector": {
+          "valid_count": 2048,
+          "nonfinite_count": 0,
+          "component_abs_mean": 1.489389544890227e-09,
+          "component_abs_max": 3.850702331220646e-06,
+          "l2_abs_mean": 3.1995298317564265e-09,
+          "l2_abs_max": 4.437579981140783e-06,
+          "l2_relative_mean": 3.3057026440563594e-09,
+          "l2_relative_p95": 3.6610880997793256e-09,
+          "l2_relative_max": 4.437648399541165e-06
+        }
+      },
+      "analytic_vs_central_surface": {
+        "angle": {
+          "valid_count": 512,
+          "nonfinite_count": 0,
+          "mean_deg": 2.7468503994398565e-07,
+          "median_deg": 0.0,
+          "p95_deg": 1.2074182697257333e-06,
+          "max_deg": 4.517745487845102e-06,
+          "zero_deg_fraction": 0.83984375,
+          "dot_positive_fraction": 1.0
+        },
+        "vector": {
+          "valid_count": 512,
+          "nonfinite_count": 0,
+          "component_abs_mean": 1.017339827824473e-09,
+          "component_abs_max": 5.343967307558373e-08,
+          "l2_abs_mean": 2.119936372565619e-09,
+          "l2_abs_max": 6.098148764775483e-08,
+          "l2_relative_mean": 2.4443333204833823e-09,
+          "l2_relative_p95": 7.42680085129125e-09,
+          "l2_relative_max": 8.091229555395564e-08
+        }
+      },
+      "four_tap_vs_central_random": {
+        "angle": {
+          "valid_count": 2048,
+          "nonfinite_count": 0,
+          "mean_deg": 3.778742039619497,
+          "median_deg": 2.0607737269675956,
+          "p95_deg": 13.200831479654324,
+          "max_deg": 48.47375876634418,
+          "zero_deg_fraction": 0.0,
+          "dot_positive_fraction": 1.0
+        },
+        "vector": {
+          "valid_count": 2048,
+          "nonfinite_count": 0,
+          "component_abs_mean": 0.03820983865408924,
+          "component_abs_max": 0.7469929920632568,
+          "l2_abs_mean": 0.07683045349018815,
+          "l2_abs_max": 0.8591940768317359,
+          "l2_relative_mean": 0.08141130165658045,
+          "l2_relative_p95": 0.2722584714214951,
+          "l2_relative_max": 1.8385316807342689
+        }
+      },
+      "four_tap_vs_central_surface": {
+        "angle": {
+          "valid_count": 512,
+          "nonfinite_count": 0,
+          "mean_deg": 6.135708031100838,
+          "median_deg": 3.6094144031995334,
+          "p95_deg": 18.831595731303675,
+          "max_deg": 60.30450060739245,
+          "zero_deg_fraction": 0.0,
+          "dot_positive_fraction": 1.0
+        },
+        "vector": {
+          "valid_count": 512,
+          "nonfinite_count": 0,
+          "component_abs_mean": 0.060472167807053896,
+          "component_abs_max": 0.5527467761186337,
+          "l2_abs_mean": 0.11741980426148967,
+          "l2_abs_max": 0.8954115462322938,
+          "l2_relative_mean": 0.12958235666891288,
+          "l2_relative_p95": 0.34735852066955,
+          "l2_relative_max": 0.8954290090515057
+        }
+      },
+      "four_tap_vs_analytic_random": {
+        "angle": {
+          "valid_count": 2048,
+          "nonfinite_count": 0,
+          "mean_deg": 3.7787420247025367,
+          "median_deg": 2.060773721893744,
+          "p95_deg": 13.200831482234806,
+          "max_deg": 48.473758763475665,
+          "zero_deg_fraction": 0.0,
+          "dot_positive_fraction": 1.0
+        }
+      },
+      "four_tap_vs_analytic_surface": {
+        "angle": {
+          "valid_count": 512,
+          "nonfinite_count": 0,
+          "mean_deg": 6.135708046321919,
+          "median_deg": 3.609414404606614,
+          "p95_deg": 18.83159603861418,
+          "max_deg": 60.3045006079879,
+          "zero_deg_fraction": 0.0,
+          "dot_positive_fraction": 1.0
+        }
+      }
+    },
+    "timing": {
+      "point_count": 100000,
+      "seed": 20261429,
+      "baseline_field": {
+        "repeats": 7,
+        "warmup": 2,
+        "median_ms": 55.645836,
+        "min_ms": 55.315385,
+        "mean_ms": 55.78923057142857,
+        "max_ms": 56.57149,
+        "samples_ms": [
+          55.315385,
+          55.686133,
+          55.645836,
+          56.272109,
+          55.505714,
+          55.527947,
+          56.57149
+        ]
+      },
+      "optimized_field": {
+        "repeats": 7,
+        "warmup": 2,
+        "median_ms": 48.819443,
+        "min_ms": 48.076393,
+        "mean_ms": 48.907383571428575,
+        "max_ms": 49.801567,
+        "samples_ms": [
+          48.53944,
+          48.333371,
+          49.801567,
+          48.819443,
+          49.341956,
+          49.439515,
+          48.076393
+        ]
+      },
+      "analytic_gradient": {
+        "repeats": 7,
+        "warmup": 2,
+        "median_ms": 207.629546,
+        "min_ms": 206.346389,
+        "mean_ms": 208.63430214285714,
+        "max_ms": 213.320508,
+        "samples_ms": [
+          206.346389,
+          207.11063,
+          209.590116,
+          207.629546,
+          207.06425,
+          209.378676,
+          213.320508
+        ]
+      },
+      "four_tap_gradient": {
+        "repeats": 7,
+        "warmup": 2,
+        "median_ms": 205.81581,
+        "min_ms": 204.351671,
+        "mean_ms": 205.97212414285715,
+        "max_ms": 207.529411,
+        "samples_ms": [
+          207.529411,
+          207.446651,
+          206.5743,
+          204.351671,
+          205.001462,
+          205.81581,
+          205.085564
+        ]
+      },
+      "field_speedup": 1.1398293913349238,
+      "gradient_speedup_vs_4tap": 0.9912645573091992
+    },
+    "compile": {
+      "build_model_ms": 0.757739,
+      "pass_pipeline_total_ms": 32.691931,
+      "pass_count": 18,
+      "derivative_compilation_ms": 2.923657
+    },
+    "environment": {
+      "python": "3.12.4",
+      "numpy": "2.5.3",
+      "matplotlib": "3.11.2",
+      "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+      "cpu_model": "AMD Ryzen 9 6900HX with Radeon Graphics",
+      "accelerator": "CPU NumPy only (prototype; no GPU/Vulkan execution)"
+    }
+  },
+  "notes": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/compiler/run_prototype.py",
+    "report": "docs/report/sdf_compiler_architecture.tex (MVC: typed hash-consed IR, pass manager, derivative compilation, lowering)",
+    "status_detail": "measured prototype run; no existing source/report/web files modified",
+    "ir_semantics": "typed immutable DAG; hash-consing via structural digests; deterministic JSON IR serialization and binary linear-program serialization",
+    "passes": "validate, constant_fold, algebraic_simplify, canonicalize, cse/hash-consing, dce, forward-mode derivative/gradient compilation",
+    "derivative_formula_notes": "analytic gradients generated as explicit arithmetic/vector IR nodes; hard min/max/union/subtract use active-branch weights; smooth union uses weights h,1-h from the polynomial smin definition; primitives include vectorized ellipsoid approximation gradient",
+    "model_note": "rabbit-like analytical/hybrid model with duplicate folds/head transforms, k=0 smooth seam, duplicate/zero polynomial terms, redundant algebra, dead branch and unresolved gradient node as frontend input",
+    "timing_note": "median of 7 timed evaluations after 2 warmups on the listed CPU; benchmark uses 100,000 random domain points",
+    "surface_extraction": "512 random rays from an interior point, first interior-to-exterior zero crossing refined by 55 bisection iterations",
+    "samples": {
+      "equivalence_field_points": 100000,
+      "derivative_random_points": 2048,
+      "surface_points": 512,
+      "timing_points": 100000
+    },
+    "runtime_sec": 6.678
+  },
+  "figures": [
+    "docs/report/figures/prototypes/compiler_pipeline_stats.png",
+    "docs/report/figures/prototypes/compiler_equivalence_error.png",
+    "docs/report/figures/prototypes/compiler_derivative_validation.png",
+    "docs/report/figures/prototypes/compiler_timing.png",
+    "docs/report/figures/prototypes/compiler_model_slice.png"
+  ],
+  "limitations": [
+    "Research prototype scope: Python/NumPy CPU implementation under tools/report_prototypes/compiler/; it does not modify or link the C++/Vulkan runtime and does not emit or read .sdfc v1.6 assets.",
+    "The representative model is a rabbit-like analytical/hybrid expression graph calibrated to the normalized rabbit.obj bounding box, not a fitted reconstruction of the Stanford bunny mesh; therefore mesh-surface error is not claimed.",
+    "Lowering targets a linear SSA register program with a NumPy vectorized interpreter, not FLDD type-14 bytecode or GLSL/SPIR-V; instruction/byte counts are prototype-specific and not directly comparable to GPU SASS/SPIR-V sizes.",
+    "Passes are exact algebraic rewrites except for floating-point reordering in associative add/mul/union canonicalization (measured field max/RMS difference is reported), and derivative rules are subgradient/branch-selected at hard CSG/abs/min/max/fold seams rather than globally differentiable certificates.",
+    "No e-graph equality saturation, representation selection/Pareto search, quantization, LOD hierarchy, content-addressed cache, or runtime shader JIT is implemented; the IR subset covers the prototype's analytical/hybrid nodes and derivative rules only.",
+    "Timing is CPU NumPy interpreter time on one machine and includes Python/NumPy dispatch overhead; GPU occupancy/register pressure outcomes are not measured and must not be inferred.",
+    "Derivative validation is empirical on sampled random and ray-found surface points against central finite differences (h=1e-5); it is not a formal proof, and hard CSG seams/medial axes have pointwise subgradient ambiguity.",
+    "The 4-tap reference matches the shader's fixed tetrahedral e=0.03 stencil; its larger angular error reflects the wide stencil on small features and is expected to be geometry/scale-dependent."
+  ]
+}

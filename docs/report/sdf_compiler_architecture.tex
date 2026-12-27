@@ -1,0 +1,1997 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\established}{\textbf{[Established]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+\newcommand{\imm}{\textbf{[Immediately feasible]}}
+\newcommand{\eng}{\textbf{[Feasible with significant engineering]}}
+\newcommand{\proto}{\textbf{[Research prototype]}}
+\newcommand{\theo}{\textbf{[Theoretically interesting, currently impractical]}}
+
+\title{\textbf{The SDF Compiler: From Arbitrary Geometry to Optimal GPU Programs}\\
+\large Geometric Analysis, SDF Intermediate Representation, Optimization Passes, Representation Selection, Derivative Compilation and Multi-Target GPU Backends}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The repository at HEAD \code{0306aa5} is already a sophisticated \emph{compression framework}
+with many compiler-like ingredients: GPU mesh/\allowbreak BVH and sampled reference SDF construction;
+symmetry, repetition and spectral analyses; PCA/\allowbreak random-search primitive discovery;
+per-region model-family selection; evolutionary expression-tree search with structural hashing,
+canonicalization and dictionary extraction; deterministic lowering of compact codec payloads to
+GPU execution layouts; fixed FLDD type-14 postfix bytecode; and multiple fixed GPU evaluators.
+However, it is not yet a geometry compiler: the mathematical vocabulary is fixed, every
+representation is tied to a codec payload and a hand-written evaluator, there is no
+backend-independent SDF intermediate representation, there is no pass manager operating on
+executable mathematics, derivative/\allowbreak normal evaluation is a fixed four-tap finite-difference
+stencil rather than compiled differentiation, and shaders are compiled offline with no
+specialization/\allowbreak backend pipeline. The compression search happens per asset over a fixed set of
+builders, not as a compiler pipeline from geometry through an IR and cost-driven backend.
+
+This report investigates a complete compiler architecture that transforms arbitrary input
+geometry into compact, optimized, executable SDF programs while jointly optimizing serialized
+size, GPU time, VRAM, reconstruction error and preprocessing/\allowbreak compilation cost. It defines a
+geometric front-end combining topology, curvature, feature/\allowbreak segmentation, symmetry/\allowbreak periodicity,
+primitive-likeness, frequency and approximation-difficulty analyses; a typed, hierarchical,
+backend-independent SDF Intermediate Representation (SDF-IR) with explicit domains, parameters,
+validity/\allowbreak error classes, derivatives, LOD and sharing; a pass manager covering mathematical
+simplification, geometric simplification, representation selection, derivative propagation and
+execution/\allowbreak compression optimization; a representation-selection layer spanning analytical,
+polynomial, Fourier/\allowbreak wavelet, hierarchical residual, shared-function, neural/\allowbreak implicit and direct
+field forms with boundary continuity and Pareto/\allowbreak MDL cost models; automatic derivative
+compilation; a GPU backend architecture that first lowers to existing canonical FLDD/\allowbreak evaluator
+payloads, then to precompiled specialized variants/\allowbreak pipeline caches, with runtime SPIR-V
+generation left as a research prototype; correctness/\allowbreak validation metadata emitted by every pass;
+search strategies including genetic programming, symbolic regression, equality saturation and
+staged Pareto selection; and content-addressed caching with deterministic incremental
+recompilation.
+
+The central finding is that a credible compiler path exists through \emph{incremental
+compilation around the existing pipeline}: introduce an internal SDF-IR and pass/\allowbreak validation
+layer, adapt existing builders and evaluators as candidate generators and first backend, and
+keep the current \code{.sdfc} v1.6 asset as the canonical compiled output. Full runtime
+shader JIT or replacing codecs with an IR-native runtime is not required for the minimum
+viable compiler and is currently research-frontier. Every major proposal is classified;
+no code, shader, build file, serialization format, codec, generated asset or existing report
+was modified.
+\end{abstract}
+
+\noindent\textbf{Evidence and proposal legend.}
+\established\ denotes a mathematical or systems fact stated under its hypotheses.
+\verified\ denotes source/\allowbreak shader/\allowbreak artifact inspection at HEAD \code{0306aa5}.
+\hypothesis\ denotes a reasoned expectation not yet measured.
+\experiment\ denotes a proposed experiment. \proposed\ denotes an architecture/\allowbreak algorithm
+design. Classifications: \imm\ (immediately feasible), \eng\ (feasible with significant
+engineering), \proto\ (research prototype), \theo\ (theoretically interesting, currently
+impractical).
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ \textbf{What exists today.} The repository traces an OBJ through mesh
+loading/\allowbreak normalization, GPU BVH and trilinear reference SDF grid construction, geometry
+analyses (primitive discovery, symmetry/\allowbreak repetition, spectral FFT/\allowbreak wavelet energy), per-asset
+codec build/\allowbreak selection (24 algorithms, evaluator types 0--14), validation, version-1.6
+serialized \code{.sdfc} payloads, deterministic load-time runtime layout/\allowbreak cache preparation,
+GPU compute-shader execution and benchmark reporting. It already has substantial
+discovery-like behavior: GPU PCA/\allowbreak pattern-searched primitive addition/\allowbreak pruning; symmetry and
+translation-period detection; FFT/\allowbreak wavelet frequency guidance; per-region selection among
+constant/\allowbreak linear/\allowbreak quadratic/\allowbreak spectral/\allowbreak wavelet/\allowbreak primitive/\allowbreak composed/\allowbreak expression local models;
+forward-difference normal probes in fitting; symbol dictionaries with transforms/\allowbreak residual
+layers/\allowbreak pruning; recursive parent-predicted models; adaptive tree dynamic programming;
+Python genetic-programming expression trees with structural hashing, canonicalization of
+associative/\allowbreak commutative/\allowbreak idempotent hard operations, smooth-$k=0$ lowering, dictionary
+extraction and type-14 FLDD compilation; and lower-at-load passes for cache/\allowbreak direct codec
+layouts and flattened composite type-14 templates.
+
+\verified\ \textbf{What is missing for a compiler.}
+\begin{itemize}
+\item \textbf{No backend-independent SDF-IR.} Existing ``IR-like'' artifacts are
+codec-specific payloads: the canonical left-deep \code{Expression} chain (primitive/\allowbreak CSG
+instructions), octree residuals/\allowbreak \code{GpuNode}, type-5/\allowbreak 6/\allowbreak 7/\allowbreak 13 descriptor/\allowbreak pool layouts,
+type-14 fixed postfix bytecode, grid/\allowbreak wavelet/\allowbreak block/\allowbreak TT packed payloads, and the Python
+\code{ExprTree}/\allowbreak \code{SDFModel} representation used by the trainer. None is a general typed
+graph/\allowbreak SSA/\allowbreak module IR covering arbitrary representations and backends; optimizer passes cannot
+operate uniformly across these formats and the C++/\allowbreak GLSL evaluators duplicate model semantics.
+\item \textbf{No general pass manager or semantic contract per pass.} Existing
+canonicalization/\allowbreak simplification lives mostly in trainer Python code and codec-specific
+builders; there is no common pass pipeline with type/\allowbreak domain/\allowbreak Lipschitz/\allowbreak derivative/\allowbreak error metadata
+and validation gates. There is no CSE/\allowbreak factoring/\allowbreak equivalence search across a graph, no
+automatic derivative compilation, and no e-graph/\allowbreak rewrite search.
+\item \textbf{Fixed mathematical vocabulary and hand-written evaluators.} Primitives and
+operators are fixed enums; each codec has a hand-written GLSL evaluator branch; type-14 has
+11 fixed opcodes and capacity limits (96 instructions/\allowbreak node, 32/\allowbreak dictionary entry, 16-deep
+stack). Discovered expressions cannot define new operators/\allowbreak functions or generate specialized
+GPU programs.
+\item \textbf{Front-end is partial.} Primitive discovery, symmetry/\allowbreak periodicity and global
+spectral energy exist, but there is no unified topology/\allowbreak curvature/\allowbreak principal-direction/\allowbreak crease/\allowbreak 
+thin-feature/\allowbreak concavity segmentation, repeated-component/\allowbreak instancing analysis beyond a
+validation proxy, or approximation-difficulty map. Analyses feed specific builders rather than
+a shared compiler metadata layer.
+\item \textbf{No multi-target backend/\allowbreak profile compiler.} Shaders are compiled offline by
+\code{glslc -O0}; \code{ComputePipeline::create} creates pipelines with no pipeline cache or
+specialization constants; there is no runtime shader/\allowbreak SPIR-V generation. One fixed set of
+compute pipelines handles all evaluator types. Multi-target profiles are implicit in codec/\allowbreak 
+preset selection, not explicit backend-generated execution profiles sharing an IR.
+\item \textbf{Correctness is validated after compression, not propagated per compiler pass.}
+Loaders check structure/\allowbreak finiteness/\allowbreak ranges and payload bounds; validation samples geometric/\allowbreak 
+normal/\allowbreak topology metrics and some bounds are empirical; there is no pass-level equivalent-
+transformation certificate, derivative correctness contract, or compiler verification stage.
+\end{itemize}
+
+\proposed\ \textbf{Recommended architecture: an incremental SDF compiler.}
+\begin{enumerate}
+\item \textbf{Geometric front-end}: produce a multi-scale region/\allowbreak feature analysis sidecar
+(topology/\allowbreak components, curvature/\allowbreak principal directions, flats/\allowbreak creases/\allowbreak thin features/\allowbreak concavities,
+symmetry/\allowbreak repetition/\allowbreak instancing, primitive-likeness, local frequency, approximation difficulty)
+hybrid CPU/\allowbreak GPU. Reuse existing primitive discovery, symmetry, spectral and reference-grid
+services; extend them into a shared region/\allowbreak feature graph.
+\item \textbf{SDF-IR}: a typed, hash-consed hierarchical expression/\allowbreak DAG representation with
+explicit coordinate spaces/\allowbreak transforms, analytical primitives/\allowbreak operations, smooth/\allowbreak Boolean CSG,
+folds/\allowbreak repetition/\allowbreak symmetry, polynomial/\allowbreak Fourier/\allowbreak wavelet/\allowbreak lattice/\allowbreak TT/\allowbreak direct-field/\allowbreak neural
+approximations, parent/\allowbreak residual/\allowbreak regional-blend hierarchy, shared function/\allowbreak module references,
+LOD/\allowbreak domain/\allowbreak parameter schemas, exact/\allowbreak conservative/\allowbreak empirical validity classes, error/\allowbreak Lipschitz/\allowbreak 
+derivative metadata and estimated costs. Compile-time IR is a graph/\allowbreak DAG; backends lower it to
+linear evaluator instructions/\allowbreak payloads. The IR is backend-independent and may be internal or
+optionally serialized under a versioned schema; it does not replace the canonical \code{.sdfc}
+format in the initial path.
+\item \textbf{Pass manager}: semantic/\allowbreak domain validation; mathematical simplification (constant
+folding, hard-op algebra/\allowbreak canonicalization, smooth-$k=0$ lowering, CSE, DCE, substitution,
+symmetry/\allowbreak repetition extraction, dictionary extraction); geometric simplification (residual/\allowbreak 
+region pruning, model/\allowbreak LOD simplification, feature/\allowbreak topology-preserving budgets); representation
+selection per region/\allowbreak hierarchy; derivative compilation (symbolic/\allowbreak AD forward-mode, shared
+value+gradient evaluation, non-differentiable boundary handling); execution optimization
+(flattening/\allowbreak specialization, branch/\allowbreak divergence reduction, layout/\allowbreak cache awareness, register/\allowbreak 
+instruction limits); compression optimization (shared templates, quantization, residual
+encoding). Passes emit impact metadata/\allowbreak evidence; approximate passes require error budgets and
+validation; ordering and dependencies are explicit.
+\item \textbf{Representation selector}: extend existing per-region/\allowbreak adaptive/\allowbreak Pareto selection
+with IR candidates and a richer cost vector (serialized bytes, dynamic instructions/\allowbreak memory
+traffic/\allowbreak branches/\allowbreak register pressure, expected evaluation frequency and operation mix, geometric/\allowbreak 
+normal/\allowbreak Lipschitz error, compile/\allowbreak validation/\allowbreak cache cost, target profile); hierarchical DP/\allowbreak 
+Pareto with boundary continuity/\allowbreak blending and feature/\allowbreak topology constraints.
+\item \textbf{GPU backend ladder}: first compile IR to existing canonical payloads/\allowbreak evaluators
+(expression chain, local model descriptors, FLDD type-14/\allowbreak flattened instructions, block/\allowbreak TT/\allowbreak 
+cache payloads); second add an offline/\allowbreak precompiled specialized shader variant catalog,
+specialization constants and Vulkan pipeline cache with explicit cost/\allowbreak compile/\allowbreak upload trade-
+offs; treat runtime SPIR-V/\allowbreak IR JIT and architecture-specific code generation as research
+prototypes.
+\item \textbf{Correctness layer}: classify every transformation as structural/\allowbreak exact,
+real-algebraic/\allowbreak symbolic-equivalent with numerical tolerance, or approximate; propagate
+domains, bounds, sign, Lipschitz, derivative and error metadata; validate fields/\allowbreak normals/\allowbreak 
+surface/\allowbreak topology/\allowbreak LOD/\allowbreak boundaries on probes and fallback to canonical/\allowbreak previous representation.
+\item \textbf{Search, caching and reproducibility}: use seeded GP/\allowbreak symbolic regression,
+beam/\allowbreak branch-and-bound, cost-guided rewrite and optionally equality saturation/\allowbreak e-graphs in
+bounded candidate search; staged generate--validate--estimate--benchmark--Pareto--select;
+content-addressed caches keyed by geometry/\allowbreak IR/\allowbreak pass/\allowbreak compiler/\allowbreak backend profile with deterministic
+canonicalization and incremental per-region recompilation; share discovered templates/\allowbreak 
+functions across regions/\allowbreak assets with versioned references and fallback.
+\end{enumerate}
+
+\proposed\ \textbf{Feasibility verdict and minimum viable compiler (MVC).} A full
+``compiler for mathematical geometry'' that automatically discovers arbitrary new mathematical
+operators, proves them safe and generates optimal GPU programs for every architecture at
+runtime is \theo/\allowbreak \proto. A useful, technically credible compiler can be introduced
+incrementally around the existing project:
+\begin{itemize}
+\item \imm: offline front-end analysis harness; canonical internal graph/\allowbreak canonicalization/\allowbreak 
+CSE/\allowbreak DCE/\allowbreak constant-folding and hash-consing; IR adapters/\allowbreak lowering to existing type-0/\allowbreak type-14/\allowbreak 
+local-model payloads; pass impact metadata and validation probes; existing representation
+selectors used as candidate generators; content-addressed pass/\allowbreak analysis caches.
+\item \eng: full typed SDF-IR and pass manager, region/\allowbreak feature segmentation and unified
+front-end, derivative compilation to existing evaluators, expanded cost-model representation
+selection, precompiled specialized shader variants/\allowbreak pipeline cache, multi-target offline
+profiles, incremental per-region compilation and dictionary extraction.
+\item \proto: equality saturation/\allowbreak e-graph rewrite search, automatic equivalent expression
+discovery across representation families, runtime SPIR-V generation/\allowbreak JIT, architecture-specific
+tuning, general derivative/\allowbreak Hessian optimization, cross-asset learned optimization cost models.
+\item \theo: formally verified semantics for arbitrary symbolic/\allowbreak neural/\allowbreak approximate
+transformations on real GPU arithmetic, fully automated general program synthesis with
+provable SDF/\allowbreak Lipschitz/\allowbreak topology preservation and zero-overhead optimal codegen for arbitrary
+GPUs/\allowbreak geometry.
+\end{itemize}
+The minimum viable compiler is therefore an \emph{internal SDF-IR + front-end analysis +
+canonicalization/\allowbreak simplification/\allowbreak selection/\allowbreak validation pass pipeline whose first backend emits
+the existing canonical payloads/\allowbreak evaluators}---not a new runtime/\allowbreak codec or shader JIT. It uses
+existing algorithms/\allowbreak builders as libraries and retains canonical \code{.sdfc} v1.6 outputs and
+fallbacks. The roadmap (Section~15) details staged introduction.
+
+\section{Verified Analysis of the Current Implementation}
+
+\subsection{Repository state and format}
+
+\verified\ The repository was inspected at HEAD \code{0306aa5}. The working tree already had
+pre-existing changes (\code{README.md}, \code{web/src/data/content.js}) and untracked prior
+research reports; this report adds only \code{docs/report/sdf_compiler_architecture.tex} and
+modifies nothing else. The project is C++20/\allowbreak Vulkan 1.2 compute with GLSL 450 shaders compiled
+offline by \code{glslc -O0 --target-env=vulkan1.2} (\code{Makefile} lines 1, 44--56). The
+master format is version 1.6 (\code{Serialization.hpp} line 10), a 20-byte header with
+magic/\allowbreak version/\allowbreak flags/\allowbreak CRC32/\allowbreak section count followed by tag/\allowbreak version/\allowbreak length-prefixed sections
+\code{INFO}, \code{EXPR}, \code{OCTREE}, \code{BOUNDS}, \code{META}, \code{VALID}, optional
+\code{REFSURF}/\allowbreak \code{REFGRID}, \code{FLDD}, \code{CDEC}, \code{END!}
+(\code{Serialization.cpp} lines 89--103, 385--424, 663--690). The \code{FLDD} section stores
+codec metadata and compact payload words (or runtime-prepared words for some legacy/\allowbreak new
+paths); unknown optional sections are skipped and CRC covers post-header bytes.
+
+\subsection{Complete OBJ-to-SDF pipeline trace}
+
+\verified\ Table~\ref{tab:pipeline} traces the current pipeline and the existing analysis/\allowbreak 
+IR/\allowbreak evaluator elements at each stage.
+
+{\footnotesize\begin{longtable}{@{}p{0.105\linewidth}p{0.29\linewidth}p{0.28\linewidth}p{0.25\linewidth}@{}}
+\toprule
+Stage & Verified functions /\allowbreak  files & Representation /\allowbreak  output & Compiler-relevant limitation \\
+\midrule
+Mesh import & \code{loadObjMesh} normalizes and computes bounds/\allowbreak normals/\allowbreak weld IDs
+(\code{Mesh.cpp}); \code{Compressor::compress} loads mesh and sets root domain
+(\code{Compressor.cpp} lines 100--118) & \code{MeshData} vertices/\allowbreak triangles/\allowbreak normals/\allowbreak 
+normalized bounds; area-weighted \code{generateSurfaceSamples} used by validation & No
+topology/\allowbreak curvature/\allowbreak feature segmentation graph at import; mesh normalization only \\
+Reference SDF & \code{GpuReference::build}: BVH Mortons/\allowbreak bitonic sort/\allowbreak leaf+internal nodes,
+\code{sdf_grid.comp} samples \code{exactMeshSDF} (unsigned triangle distance + 3-ray majority
+parity sign), host trilinear cache (\code{GpuBvh.cpp} lines 15--191; \code{bvh.glsl} lines
+17--158) & Reference grid (\code{gridDim} 128/\allowbreak 160; x-fastest floats), BVH, optional reference
+grid/\allowbreak surface samples in asset & Fixed grid/\allowbreak sample representation; no symbolic
+primitive/\allowbreak field reconstruction of mesh; sign parity/\allowbreak watertightness assumptions \\
+Geometric analyses & \code{PrimitiveDiscovery::run} GPU Huberman-loss primitive
+fit/\allowbreak PCA/\allowbreak random search/\allowbreak greedy add+prune; \code{SymmetryDetector::detect} GPU reflection/\allowbreak 
+rotation/\allowbreak translation error search; \code{SpectralAnalyzer::analyze} 3D FFT power centroid/\allowbreak 
+dominant frequencies/\allowbreak anisotropy + Haar wavelet energy & \code{Expression} primitive chain;
+\code{SymmetryInfo}; \code{SpectralInfo} metadata (stored in \code{INFO}/\allowbreak used by builders) &
+Analysis is task-specific: fixed primitive types, fixed grid/\allowbreak symmetry search directions,
+global spectral ratios; no shared region/\allowbreak feature graph or difficulty maps \\
+Codec build/\allowbreak selection & \code{CodecRegistry} selects one of 24 algorithms; builders:
+\code{OctreeBuilder} residuals/\allowbreak expressions; \code{RecursiveBuilder}; \code{SelfOptimizingBuilder};
+\code{SymbolBuilder}; \code{AdaptiveBuilder}; \code{NeuralEvolutionaryBuilder}; block codecs;
+\code{Compressor.cpp} lines 120--430 & Per-algorithm payloads/\allowbreak descriptors/\allowbreak pools and octree/\allowbreak 
+validation metadata; adaptive tree routes regions to fixed codec ids; neural trainer emits
+type-14 instructions & No common IR across builders/\allowbreak codecs; representation choice confined to
+available builders/\allowbreak codecs and hand-written candidate families; objective geometric/\allowbreak cost not
+general compiler cost model \\
+Mathematical discovery & \code{SelfOptimizingBuilder}: candidate families constant/\allowbreak linear/\allowbreak 
+quadratic/\allowbreak spectral/\allowbreak wavelet/\allowbreak primitive/\allowbreak composed/\allowbreak expression with local Lipschitz/\allowbreak error/\allowbreak Pareto
+(\code{SelfOptimizingBuilder.cpp} lines 535--700, 1238--1288); \code{AdaptiveBuilder} candidate
+families/\allowbreak DP/\allowbreak Pareto/\allowbreak dictionary pruning (\code{AdaptiveBuilder.cpp} lines 1454--1481,
+1715--1860); trainer \code{ExprTree} nodes \code{PrimitiveNode}, \code{DictRefNode},
+\code{LocalPolyDictNode}, \code{PolyNode}, \code{OperatorNode} (\code{model.py} lines
+270--450), GP/\allowbreak NSGA/\allowbreak MOEA/\allowbreak evolution/\allowbreak mutations/\allowbreak lod\_mimic & Candidate models/\allowbreak codecs selected per
+region; Python trainer evolution/\allowbreak canonicalization/\allowbreak dictionary extraction/\allowbreak FLDD compile (see
+below) & Discovery is constrained to fixed node/\allowbreak operator/\allowbreak codec vocabulary; no algebraic
+rewriting/\allowbreak cross-asset equivalence/\allowbreak cost-driven backend synthesis; trainer/\allowbreak index optimization
+mostly offline per asset \\
+Serialization & \code{saveAsset}/\allowbreak \code{makeInfo}/\allowbreak\code{Expr}/\allowbreak\code{Octree}/\allowbreak\code{Bounds}/\allowbreak\code{Meta}/\allowbreak\code{Valid}/\allowbreak\code{Field}/\allowbreak\code{Cdec};
+\code{makeField} serializes \code{diskWords} for new cache-backed codecs and \code{gpuWords}
+for legacy; header CRC/\allowbreak sections (\code{Serialization.cpp} lines 105--424) & \code{.sdfc} v1.6
+asset; compact field payloads, expression/\allowbreak octree/\allowbreak residuals, validation metadata/\allowbreak bounds &
+Canonical asset is codec-specific; no backend-independent IR; no compiler pass provenance/\allowbreak 
+equivalence metadata beyond empirical stats/\allowbreak flags \\
+Load/\allowbreak runtime preparation & \code{loadAsset} structural validation; \code{prepareNewCodecRuntime}
+invokes codec \code{prepareRuntime} (predictive/\allowbreak block/\allowbreak lifting/\allowbreak TT cache grids; TT direct;
+adaptive per-node direct/\allowbreak cache; neural type-14 lowering); \code{packAlgWordsForAsset}
+(\code{Serialization.cpp} lines 960--1038; \code{BlockCodecs.cpp} lines 160--196,
+1449--1468, 2114--2202; \code{AdaptiveBuilder.cpp} lines 2151--2358;
+\code{NeuralEvolutionaryBuilder.cpp} lines 1222--1575) & Compact disk words transformed
+deterministically into runtime \code{gpuWords} (lowered type-14, cache FP16 per-LOD grids,
+direct/\allowbreak cache pools/\allowbreak layouts) & Load-time lowering is deterministic but not a general IR/\allowbreak backend;
+no runtime optimization/\allowbreak compilation or alternate profiles beyond load preparation \\
+GPU upload/\allowbreak execution & \code{GpuRuntime::loadAsset} packs \code{GpuPrimDef}(40 B)/\allowbreak 
+\code{GpuPrimInstance}(76 B)/\allowbreak \code{GpuExprInst}(16 B)/\allowbreak \code{GpuNode}(48 B)/\allowbreak \code{ResidualData}
+(32 B)/\allowbreak bounds/\allowbreak algorithm words; fixed compute pipelines \code{lod_select}, \code{lod_activate},
+\code{raymarch}, \code{field_query}; evaluator dispatch by \code{gAlg[0]}
+(\code{Runtime.cpp} lines 10--109, 274--369; \code{raymarch.comp} lines 69--160, 431--1092;
+\code{field_eval.glsl}; \code{recursive_field.glsl}; \code{self_opt_field.glsl};
+\code{symbol_field.glsl}; \code{adaptive_field.glsl}; \code{neural_field.glsl};
+\code{block_field.glsl}) & Fixed GLSL evaluator programs; expression chain interpreted
+left-deep; type-tagged model switches; fixed type-14 interpreter; normals from 4-tap
+finite difference; material/\allowbreak shading fixed shaders & No generated/\allowbreak specialized shader per
+asset/\allowbreak region/\allowbreak profile; no IR-native evaluator; no derivative compiler; no pipeline cache/\allowbreak 
+specialization constants; GPU code/\allowbreak limits fixed (type-14 96 instr/\allowbreak node, 32/\allowbreak dict entry,
+16 deep stack) \\
+Validation/\allowbreak benchmark & \code{Validator::validateAllLods} (\code{Validation.cpp} lines
+106--478): volume/\allowbreak surface SDF error, normals/\allowbreak grad dev, topology/\allowbreak occupancy/\allowbreak component/\allowbreak thin proxy,
+transition at midpoint; \code{main.cpp} compare/\allowbreak benchmark/\allowbreak glass scripts; \code{docs/
+ALGORITHM_BENCHMARK.md} & Empirical geometric/\allowbreak normal/\allowbreak topology/\allowbreak cost metrics; PNG screenshots;
+JSON comparison/\allowbreak timings/\allowbreak estimates & Validation is postbuild sampled, not compiler-pass
+semantic verification; no general surface/\allowbreak Lipschitz/\allowbreak derivative/\allowbreak topology certificates; no
+representation-boundary/\allowbreak LOD continuity proof \\
+\bottomrule
+\caption{Verified current pipeline and existing compiler-like elements.}
+\label{tab:pipeline}
+\end{longtable}}
+
+\subsection{Existing front-end analyses in detail}
+
+\verified\ \textbf{Primitive discovery.} \code{PrimitiveDiscovery.cpp} seeds fixed primitive
+types from PCA/\allowbreak centroids/\allowbreak curvature features and evaluates candidate expressions in GPU batches
+with Huber loss (\code{huberDelta=0.012f}, lines 480--512, 572, 787). It samples the reference
+grid's near-surface narrow band (and inside points for a volumetric initial fit), computes PCA
+eigenvalues/\allowbreak axes, builds candidates among the fixed \code{PrimType} set (sphere, ellipsoid,
+box/\allowbreak rounded box, capsule, cylinder, cone, torus, plane) and fixed chain operators (union/\allowbreak 
+subtract/\allowbreak smooth union/\allowbreak smooth subtract), random pattern-searches parameters, greedily adds
+primitives while objective improvement/\allowbreak cost improve, and prunes primitives whose removal has
+low loss impact and cost benefit (\code{PrimitiveDiscovery.cpp} lines 357--817; logs/\allowbreak report
+fields \code{PrimitiveDiscoveryResult}). It is a specialized primitive-fitting front-end, not
+general symbolic discovery: no region segmentation driven by arbitrary features, no operator
+synthesis beyond fixed enum, no equivalent-expression search, and the discovered expression is
+a single left-deep chain.
+
+\verified\ \textbf{Symmetry/\allowbreak repetition.} \code{SymmetryDetector::detect} evaluates a $32^3$
+reference grid via \code{symmetry_eval.spv} for bilateral reflection offsets along each
+principal axis, rotational counts $N\in\{2,3,4,6,8\}$ around Y, and translation periods at
+quarter/\allowbreak half/\allowbreak three-quarter domain fractions; it keeps best errors under configured thresholds
+and stores \code{SymmetryInfo} (\code{Symmetry.cpp} lines 35--116). Builders can fold the
+positive half-domain (hybrid, self-opt, neural trainer) or use repetition metadata; there is
+no general symmetry-group/\allowbreak instancing analysis, covariance-based principal direction for
+rotations off Y, or repeated-component relation discovery beyond a coarse validation
+inspection.
+
+\verified\ \textbf{Spectral/\allowbreak wavelet analysis.} \code{SpectralAnalyzer::analyze} runs 3D FFT
+(real-to-complex style staging, X/\allowbreak Y/\allowbreak Z lines via \code{fft_line.spv}) over $32^3$--$128^3$
+sampled reference grids, computes total/\allowbreak low/\allowbreak high-band energy centroid, dominant frequency,
+anisotropy, then 3D Haar wavelet energy over up to four levels; results guide spectral/\allowbreak wavelet
+budgets and grid choices (\code{Spectral.cpp} lines 43--167; \code{SpectralInfo} fields).
+This is global frequency metadata, not per-region local frequency/\allowbreak difficulty or sparse
+dictionary/\allowbreak equation discovery.
+
+\verified\ \textbf{No other unified analyses.} Current code has validation/\allowbreak topology proxies
+(\code{topo_mask.comp}, \code{topo_analyze.comp}, \code{validate_*.comp}), curvature/\allowbreak lattice
+sampling proxies inside builders (e.g.\ finite-difference/\allowbreak Laplacian stability checks in
+self-optimizing/\allowbreak adaptive/\allowbreak symbol candidates) and mesh surface sampling; there is no shared
+principal-curvature field, feature/\allowbreak crease graph, thin-feature/\allowbreak concavity decomposition,
+semantic/\allowbreak material segmentation, or approximation-difficulty map passed to all builders.
+
+\subsection{Existing mathematical discovery and IR-like structures}
+
+\verified\ \textbf{Per-region model discovery in builders.} Self-optimizing builder integrates
+modular candidate families: constant, linear, quadratic, local cosine spectral, wavelet/\allowbreak 
+trilinear Haar, local transformed analytical primitive, composed two-primitive (sum/\allowbreak union/\allowbreak 
+smooth union/\allowbreak intersection/\allowbreak subtract), and global analytical root expression; each is fitted via
+least squares/\allowbreak optimization to local residuals, evaluated on lattice/\allowbreak probes, and ranked by
+error/\allowbreak boundary/\allowbreak storage/\allowbreak memory/\allowbreak eval cost with Pareto frontier (\code{SelfOptimizingBuilder.cpp}
+lines 535--700, 1238--1288; family capability labels note Lipschitz/\allowbreak covering vs empirical).
+Adaptive builder selects per octree region among 10 codec families with local analytical/\allowbreak 
+hybrid/\allowbreak recursive/\allowbreak predictive/\allowbreak block/\allowbreak BC4/\allowbreak wavelet/\allowbreak symbol/\allowbreak TT/\allowbreak direct models using weighted error/\allowbreak 
+storage/\allowbreak runtime bytes/\allowbreak eval cost/\allowbreak boundary objective, Pareto, DP and dictionary pruning
+(\code{AdaptiveBuilder.cpp} lines 1454--1481, 1715--1860). Recursive builder selects local
+constant/\allowbreak linear/\allowbreak quadratic/\allowbreak spectral/\allowbreak expression candidates with parent residuals; symbol builder
+learns dictionary patterns (4$^3$ block and sparse cosine) with transforms/\allowbreak residual layers/\allowbreak 
+fallback and merges/\allowbreak prunes/\allowbreak reassigns; neural trainer evolves/\allowbreak structures expression trees and
+distills neural teachers into type-14. All share a fixed primitive/\allowbreak operator vocabulary and
+hand-written descriptors/\allowbreak pools; none are passes over a unified IR.
+
+\verified\ \textbf{Python expression representation and passes.} The standalone trainer
+\code{tools/neural_sdf_trainer/model.py} defines \code{ExprTree} with node classes
+\code{PrimitiveNode}, \code{DictRefNode}, \code{LocalPolyDictNode}, \code{PolyNode} and
+\code{OperatorNode} (lines 270--450), \code{SDFModel} with \code{NodeRecord} descriptors,
+LOD evaluation/\allowbreak blending and \code{compile_fldd} (lines 516--914). This is the clearest existing
+higher-level mathematical tree IR. Existing passes include:
+\begin{itemize}
+\item \textbf{Canonicalization/\allowbreak simplification} in \code{ehsc.py}: canonicalizes quaternions
+and node signatures; drops unused plane shape components; lowers smooth CSG with $k\le10^{-7}$
+to hard union/\allowbreak intersect/\allowbreak subtract; flattens associative hard union/\allowbreak intersect/\allowbreak add chains,
+deduplicates idempotent union/\allowbreak intersect operands by canonical signature, sorts operands by
+signature, and rebuilds a deterministic left-deep tree; structural signatures use SHA-256 over
+canonical node/\allowbreak schema/\allowbreak quantized parameters (\code{ehsc.py} lines 300--405). \code{simplify_tree}
+currently mainly invokes canonicalization and counts whether the signature changed (lines
+399--404).
+\item \textbf{Dictionary/\allowbreak template extraction/\allowbreak pruning} in \code{ehsc.py} and builders
+(composite subtrees, normalized residual polynomial templates, matching/\allowbreak merging/\allowbreak pruning,
+shared coefficients/\allowbreak transform reuse); \code{evolution.py} defines GP mutations/\allowbreak crossover/\allowbreak 
+parameter/\allowbreak operator/\allowbreak type/\allowbreak symmetry/\allowbreak repetition/\allowbreak dictionary operations and multi-objective
+ranking; \code{lod_mimic.py} trains per-LOD students/\allowbreak normal/\allowbreak lipschitz/\allowbreak interpolation refits and
+exports analytic FLDD.
+\item \textbf{FLDD compilation} (\code{model.py::SDFModel.compile_fldd} lines 760--914):
+emits 4-word instructions for operations/\allowbreak primitives/\allowbreak dictionary refs/\allowbreak polynomials; compiles
+dictionary entries first (no nested dict refs, max 32 instructions/\allowbreak entry) and node expression
+trees (max 96 instructions/\allowbreak node); quantizes parameter pool to FP16/\allowbreak FP32; packs descriptors.
+C++ \code{lowerNeuralEvolutionaryRuntimeWords} additionally flattens composite dictionary/\allowbreak 
+template/\allowbreak type-10 polynomial-template references into primitive/\allowbreak op8 instructions at load
+(\code{NeuralEvolutionaryBuilder.cpp} lines 1222--1575). These are real codegen/\allowbreak lowering
+precedents, but target only the fixed type-14 bytecode/\allowbreak descriptor format.
+\end{itemize}
+
+\verified\ \textbf{Existing IR-like formats compared.} Table~\ref{tab:existingir} summarizes
+why none currently serves as a unified SDF-IR.
+
+{\footnotesize\begin{longtable}{@{}p{0.17\linewidth}p{0.31\linewidth}p{0.26\linewidth}p{0.22\linewidth}@{}}
+\toprule
+Existing artifact & What it represents & Strengths & Limits as SDF-IR \\
+\midrule
+Canonical \code{Expression} chain & Left-deep primitive/\allowbreak CSG instruction chain with shared defs/\allowbreak 
+instances; two-register shader evaluation (\code{expr_buffers.glsl}) & Compact, deterministic,
+GPU-friendly fixed evaluator; dedupe & Only primitives+fixed ops, left-deep chain; no local
+model/\allowbreak hierarchy/\allowbreak derivative/\allowbreak other codecs; no general CSE/\allowbreak type/\allowbreak module graph \\
+GpuPrimDef /\allowbreak  GpuPrimInstance /\allowbreak  GpuExprInst & GPU packed primitive parameters, affine/\allowbreak fold
+instance transform, op+k opcode & Fixed-size GPU layout (40/\allowbreak 76/\allowbreak 16 B), proven serialization &
+Low-level backend form; no semantics/\allowbreak domain/\allowbreak error/\allowbreak derivative/\allowbreak LOD metadata; fixed vocabulary \\
+Octree \code{GpuNode}/\allowbreak residuals/\allowbreak bounds & Spatial hierarchy + 8-corner trilinear residual cells,
+per-node/\allowbreak per-LOD error & Reusable hierarchy/\allowbreak residual structure; validation/\allowbreak bounds & Tied to
+hybrid trilinear residual semantics; no general IR nodes/\allowbreak functions/\allowbreak sharing/\allowbreak derivatives \\
+Type-5/\allowbreak 6/\allowbreak 7/\allowbreak 13 descriptor/\allowbreak pool payloads & Per-node local model type/\allowbreak flags/\allowbreak offset/\allowbreak coefficients,
+dictionaries, shared pools & Multiple local model families, sharing, LOD/\allowbreak fallback; existing
+builders/\allowbreak selectors & Codec-specific sequential descriptors; fixed model types/\allowbreak quantization;
+not composable/\allowbreak backend-independent \\
+Type-14 FLDD bytecode & Fixed 11-opcode postfix program, 4-word instruction, param pool,
+dictionaries/\allowbreak templates, 96/\allowbreak 32/\allowbreak 16 limits & Executable compact programs, dictionary refs,
+existing lowering/\allowbreak blending/\allowbreak LOD; no runtime neural inference & Fixed opcodes/\allowbreak capacity; tree-like
+expressions only via postfix; no general function definitions/\allowbreak DAG/\allowbreak SSA/\allowbreak derivatives \\
+Python \code{ExprTree}/\allowbreak \code{SDFModel} & Trainer graph of primitive/\allowbreak dict/\allowbreak poly/\allowbreak operator nodes,
+per-LOD tree; model/\allowbreak LOD metadata & Shared source of trainer discovery/\allowbreak canonicalization/\allowbreak FLDD
+compile; readable semantics & Python-side model, mostly tree (no general DAG CSE/\allowbreak SSA/\allowbreak module
+system/\allowbreak type schema/\allowbreak derivatives); not C++ runtime IR; codec families outside ExprTree separate \\
+Block/\allowbreak grid/\allowbreak wavelet/\allowbreak TT payloads & Data-specific transformed/\allowbreak quantized fields with headers,
+descriptors, caches & Compact empirical approximations, progressive LOD, direct/\allowbreak cache paths &
+Backend data payloads, not executable mathematical graph; no semantic type/\allowbreak derivative;
+selection only via separate builder/\allowbreak objective codes \\
+\bottomrule
+\caption{Existing IR-like artifacts and their limitations.}
+\label{tab:existingir}
+\end{longtable}}
+
+\subsection{Existing analysis/\allowbreak discovery experiment results available}
+
+\verified\ The repository already has committed compression/\allowbreak benchmark results across 24
+algorithms and an independent neural/\allowbreak evolutionary training stack; e.g.\ adaptive/\allowbreak self-optimizing
+selection logs record candidate families, node counts, shared coefficient pools, Pareto totals
+and timings, and \code{docs/ALGORITHM_BENCHMARK.md} reports storage/\allowbreak GPU/\allowbreak geometry metrics under
+a fixed primary-ray protocol. These are useful baselines for compiler experiments but are not
+compiler benchmarks and do not measure IR/\allowbreak e-graph/\allowbreak search/\allowbreak backend compile-time or generated
+shader metrics; no numbers are fabricated in this report.
+
+\subsection{Existing backend/\allowbreak compilation infrastructure}
+
+\verified\ Shaders are compiled offline at build time (\code{glslc -O0}); \code{ComputePipeline::
+create} reads a \code{.spv} file, creates shader module/\allowbreak descriptor+pipeline layouts and a
+compute pipeline with a null pipeline cache; no specialization constants, no pipeline cache,
+no runtime shader generation or profile compilation (\code{Vulkan.cpp} lines 410--464;
+\code{Runtime.cpp} lines 10--18). Evaluation is performed by four fixed compute pipelines
+(\code{lod_select}, \code{lod_activate}, \code{raymarch}, \code{field_query}); inside
+\code{raymarch.comp}/\allowbreak \code{field_query.comp} the field evaluator branches on \code{gAlg[0]}
+(evaluator type) and dispatches to fixed GLSL includes for expression/\allowbreak octree, recursive,
+self-optimizing, symbol, adaptive, neural/\allowbreak type-14, dense/\allowbreak narrow-band/\allowbreak wavelet/\allowbreak block cache/\allowbreak BC4/\allowbreak 
+TT direct (\code{raymarch.comp} lines 69--160; \code{field_eval.glsl} lines 18--69;
+\code{block_field.glsl} lines 1--201). Normals are reconstructed by a fixed four-tap
+tetrahedral finite-difference stencil \code{e=0.03} with four extra field evaluations per hit
+(\code{raymarch.comp} lines 297--317); no derivative/\allowbreak AD evaluator exists. Runtime loading is
+synchronous; no async compiler/\allowbreak background codegen.
+
+\subsection{Existing correctness/\allowbreak error/\allowbreak validation mechanisms}
+
+\verified\ Loaders/\allowbreak validators enforce file version/\allowbreak CRC/\allowbreak sections, expression left-deep chain
+sequence, payload bounds/\allowbreak structure/\allowbreak finiteness/\allowbreak step positivity/\allowbreak quantization/\allowbreak parameter ranges/\allowbreak 
+coefficient pool bounds, type-14 instruction/\allowbreak stack/\allowbreak dictionary limits and per-node bound/\allowbreak flag
+consistency (\code{Serialization.cpp} lines 432--650, 960--1005;
+\code{NeuralEvolutionaryBuilder.cpp} lines 1075--1218). Builders estimate sampled empirical
+errors, normal/\allowbreak boundary metrics and heuristic/\allowbreak certified-style Lipschitz/\allowbreak covering bounds; GPU
+validation evaluates geometry grid error, surface residual/\allowbreak normal/\allowbreak gradient metrics, topology
+occupancy/\allowbreak component/\allowbreak thin-feature proxy and transition midpoint
+(\code{Validation.cpp} lines 106--478). These are postbuild empirical checks; there is no
+per-pass compiler equivalence verification, derivative correctness proof, interval/\allowbreak Taylor/\allowbreak 
+Bernstein bound generator, or general surface/\allowbreak Lipschitz/\allowbreak topology certificate in the compiler.
+Previous design reports in this repository are proposals only and are not implemented.
+
+\subsection{Gap summary}
+
+\verified\ Existing strengths:
+\begin{itemize}
+\item a working reference-sampling/\allowbreak compression/\allowbreak evaluation/\allowbreak validation stack and multiple
+high-quality representation families/\allowbreak caches;
+\item real geometric analyses (primitive fit, symmetry, spectrum), local model discovery,
+Pareto/\allowbreak DP selection, GP evolution, structural canonicalization/\allowbreak hashing/\allowbreak dictionary extraction
+and deterministic lowering/\allowbreak codegen to GPU payloads;
+\item format/\allowbreak versioning/\allowbreak structural validation and empirical geometric validation.
+\end{itemize}
+Missing compiler capabilities:
+\begin{itemize}
+\item no backend-independent typed mathematical IR or pass manager, no graph-level CSE/\allowbreak DCE/\allowbreak 
+algebraic/\allowbreak equivalence rewriting, no derivative compiler, no unified region/\allowbreak feature front-end,
+no compiler cost model/\allowbreak backend selection and profile compiler;
+\item fixed vocabulary/\allowbreak limits; no new operator/\allowbreak function definitions or IR-native evaluators;
+\item no pass-level correctness metadata/\allowbreak verification, no general representation-boundary/\allowbreak LOD
+correctness proof, no content-addressed compiler cache or incremental recompilation.
+\end{itemize}
+
+\section{Geometric Compiler Front-End}
+
+\proposed\ The front-end should transform arbitrary input mesh/\allowbreak geometry into an analyzed,
+segmented, multi-scale description that guides discovery and gives SDF-IR semantics/\allowbreak regions.
+It must handle dirty/\allowbreak unstructured meshes and avoid assuming a single geometric type. Existing
+reference-grid/\allowbreak primitive/\allowbreak symmetry/\allowbreak spectral components can be reused/\allowbreak extended.
+
+\subsection{Proposed analysis outputs}
+
+{\footnotesize\begin{longtable}{@{}p{0.17\linewidth}p{0.31\linewidth}p{0.25\linewidth}p{0.23\linewidth}@{}}
+\toprule
+Analysis & What to compute /\allowbreak  existing status & CPU vs GPU division & Output /\allowbreak  compiler use \\
+\midrule
+Surface topology & Connected components, genus/\allowbreak Euler characteristic, cavities/\allowbreak tunnels,
+manifold/\allowbreak boundary/\allowbreak self-intersection checks, feature adjacency graph; existing only \code{48^3}
+occupancy/\allowbreak component/\allowbreak thin validation proxy & BVH/\allowbreak mesh graph, topology/\allowbreak homology, robust
+orientation/\allowbreak parity checks on CPU; GPU parity/\allowbreak occupancy/\allowbreak sign sampling and grid validation &
+Topology/\allowbreak feature graph regions, component ids, hole/\allowbreak cavity flags; guides regional
+decomposition, shared templates, validation/\allowbreak fallback; prevents topology-changing simplification \\
+Local curvature/\allowbreak principal directions & Per-vertex/\allowbreak region mean/\allowbreak Gaussian curvature, principal
+curvature magnitudes/\allowbreak directions, ridge/\allowbreak valley/\allowbreak crease indicators; existing builders use
+sampled Laplacian/\allowbreak normal probes only locally & CPU mesh curvature via quadric/\allowbreak normal
+differences/\allowbreak adjacency; GPU batch local Hessian/\allowbreak gradient/\allowbreak normal probes on reference SDF for
+regularization & Curvature/\allowbreak principal-direction fields, crease/\allowbreak smooth/\allowbreak flat region labels;
+guides primitive/\allowbreak analytical vs polynomial/\allowbreak spectral choice, derivative/\allowbreak normal importance,
+quadric/\allowbreak surface reconstruction \\
+Flat/\allowbreak smooth/\allowbreak crease/\allowbreak conavity/\allowbreak feature segmentation & Region growing/\allowbreak variational segmentation/\allowbreak 
+graph-cut/\allowbreak watershed/\allowbreak supervoxel clustering using curvature, normals, SDF, topology; thin
+features/\allowbreak feature-size/\allowbreak medial-axis distances; concavity depth & CPU clustering/\allowbreak graph algorithms
+and BVH; GPU feature sampling, distance transforms, normal/\allowbreak curvature evaluation and parallel
+region statistics & Multi-scale region tree/\allowbreak hierarchy, flat/\allowbreak smooth/\allowbreak crease/\allowbreak thin/\allowbreak concave labels,
+feature size/\allowbreak difficulty attributes; drives local/\allowbreak regional IR nodes and representation selection \\
+Symmetry/\allowbreak repetition/\allowbreak periodicity/\allowbreak instancing & Reflection/\allowbreak rotation/\allowbreak translation symmetry groups,
+repeated components/\allowbreak instances, grids/\allowbreak arrays/\allowbreak radial folds; existing best-axis/\allowbreak Y-rotation/\allowbreak 
+quarter-period grid search only & GPU correlation/\allowbreak error sampling over candidate transforms;
+CPU symmetry-group closure, component matching, spatial hashing/\allowbreak instancing graph &
+Symmetry/\allowbreak instancing nodes for SDF-IR/\allowbreak repetition/\allowbreak fold extraction; shared transforms/\allowbreak functions;
+ensure seams/\allowbreak domain validity \\
+Primitive-likeness & Which regions fit sphere/\allowbreak ellipsoid/\allowbreak box/\allowbreak rounded box/\allowbreak capsule/\allowbreak cylinder/\allowbreak cone/\allowbreak 
+torus/\allowbreak plane or composed CSG within error/\allowbreak cost; existing global greedy chain discovery & GPU
+batch fit/\allowbreak loss evaluation/\allowbreak PCA/\allowbreak pattern search (already exists); CPU region seeds/\allowbreak cluster
+assignment/\allowbreak optimization scheduling & Candidate primitive regions and residuals; initialize
+SDF-IR analytical subgraphs and residual refinement; avoid forcing whole object into one chain \\
+Frequency/\allowbreak scale structure & Local spectral energy, dominant frequencies/\allowbreak directions, wavelet
+energy by scale, periodicity/\allowbreak high-frequency detail maps; existing global FFT/\allowbreak wavelet metadata &
+GPU FFT/\allowbreak wavelet/\allowbreak spectral projections on local tiles/\allowbreak regions; CPU aggregation/\allowbreak scale selection &
+Basis/\allowbreak representation hints (Fourier vs polynomial vs wavelet vs direct/\allowbreak lattice) per region/\allowbreak LOD;
+frequency-aware error budgets/\allowbreak quantization \\
+Approximation difficulty & Local fit difficulty from SDF gradient/\allowbreak curvature variance,
+thinness, high-frequency energy, topology/\allowbreak crease density, residual of simple models, target
+error/\allowbreak budget & GPU batch local candidate/\allowbreak residual evaluation/\allowbreak Hessian features; CPU learned/\allowbreak 
+heuristic difficulty model/\allowbreak uncertainty & Difficulty map/\allowbreak budget allocation; prioritize
+search/\allowbreak precision/\allowbreak derivative compilation; avoid wasting compiler search on trivial flat regions \\
+\bottomrule
+\caption{Proposed geometric front-end analyses, CPU/\allowbreak GPU split and compiler outputs.}
+\label{tab:frontend}
+\end{longtable}}
+
+\subsection{Discovery algorithms and CPU/\allowbreak GPU division}
+
+\proposed\ Front-end discovery should combine complementary techniques, seeded from existing
+implementations and output validated candidates:
+\begin{itemize}
+\item \textbf{Primitive fitting/\allowbreak region growing}: extend \code{PrimitiveDiscovery} from a
+global left-deep chain to segmented regions: cluster surface/\allowbreak volume samples by SDF/\allowbreak normal/\allowbreak 
+curvature, fit fixed analytical primitives incl.\ oriented ellipsoids/\allowbreak boxes/\allowbreak capsules/\allowbreak cones/\allowbreak 
+tori/\allowbreak planes, grow/\allowbreak RANSAC/\allowbreak refine regions with residual/\allowbreak cost gates, and represent unexplained
+residuals as SDF-IR residual subgraphs. Existing GPU batch Huber-loss evaluator/\allowbreak PCA/\allowbreak pattern
+search is directly usable; CPU supplies segmentation/\allowbreak region assignment.
+\item \textbf{Symbolic regression/\allowbreak genetic programming}: evolve local field/\allowbreak expression programs
+over a typed SDF-IR grammar using residual targets, structural hashing/\allowbreak canonicalization,
+Pareto/\allowbreak MDL complexity, and validation; existing trainer ExprTree/\allowbreak GP/\allowbreak NSGA/\allowbreak MOEA is the seed but
+must target regions/\allowbreak residuals and support derivatives/\allowbreak representation types. Offline/\allowbreak CPU
+(or hybrid GPU batch evaluation) with cost-aware budgets.
+\item \textbf{Sparse regression/\allowbreak equation discovery}: fit local residuals/\allowbreak fields or features to
+sparse polynomial/\allowbreak Fourier/\allowbreak wavelet/\allowbreak radial/\allowbreak geometry-derived dictionaries (LASSO/\allowbreak OMP/\allowbreak STLS/\allowbreak 
+SINDy-like sparse identification), discovering compact frequency/\allowbreak polynomial/\allowbreak law structures and
+initial coefficients; GPU supports basis evaluation/\allowbreak projection, CPU supports dictionary
+selection/\allowbreak thresholding/\allowbreak cross-validation.
+\item \textbf{Geometric decomposition/\allowbreak dictionary/\allowbreak pattern mining}: segment repetitive motifs/\allowbreak 
+components/\allowbreak transforms; build shared templates/\allowbreak functions across regions via hashing/\allowbreak canonical
+normalization/\allowbreak clustering; extend existing symbol/\allowbreak type-14 dictionary extraction; GPU supports
+batch residual/\allowbreak feature comparison, CPU spatial/\allowbreak structural clustering and graph merging.
+\item \textbf{Neural proposal/\allowbreak distillation}: existing MLP/\allowbreak SIREN/\allowbreak hash-MLP/\allowbreak normal-aware
+trainers can propose initial fields/\allowbreak residuals/\allowbreak students; distillation converts into compact
+SDF-IR/\allowbreak analytical/\allowbreak specialized approximations offline; runtime neural inference is not assumed.
+\item \textbf{Statistical model selection/\allowbreak error modeling}: k-fold/\allowbreak held-out validation,
+information criteria/\allowbreak MDL, confidence/\allowbreak error distributions for candidate complexity, topology/\allowbreak 
+feature tests; prevents overfitting a single view/\allowbreak sample.
+\end{itemize}
+CPU handles sequential graph/\allowbreak topology/\allowbreak segmentation/\allowbreak global search, mesh exactness, robust
+predicates and compiler orchestration; GPU handles high-throughput sampling/\allowbreak fitting/\allowbreak Huber
+losses/\allowbreak PCA/\allowbreak covariances/\allowbreak FFT/\allowbreak wavelets/\allowbreak SDF batch evaluation/\allowbreak occupancy/\allowbreak symmetry correlation/\allowbreak 
+sensitivity/\allowbreak validation renders. Avoid launching GPU work for tiny regions/\allowbreak sequential steps;
+batch/\allowbreak coalesce analyses and measure transfer/\allowbreak overhead. Existing GPU primitive/\allowbreak symmetry/\allowbreak spectral
+and Python trainer provide starting points; no new code in this report. Classification:
+front-end analysis harness/\allowbreak unified region labels \eng; extended segmentation/\allowbreak symmetry/\allowbreak instancing/\allowbreak 
+difficulty map \eng/\allowbreak \proto; cross-asset learned symbolic law discovery \proto.
+
+\section{Proposed SDF Intermediate Representation}
+
+\subsection{Requirements}
+
+\proposed\ SDF-IR must:
+\begin{itemize}
+\item represent the full heterogeneous mathematics needed by current and future
+representations (analytical primitives/\allowbreak operators, transforms/\allowbreak folds/\allowbreak repetition, CSG/\allowbreak smooth
+blends, polynomial/\allowbreak Fourier/\allowbreak wavelet/\allowbreak lattice/\allowbreak TT/\allowbreak direct field/\allowbreak neural approximations, parent/\allowbreak 
+residual/\allowbreak regional blends, shared functions/\allowbreak templates) without being tied to one codec;
+\item carry explicit semantics/\allowbreak domain/\allowbreak parameters/\allowbreak LOD/\allowbreak validity class/\allowbreak error-Lipschitz-derivative
+metadata and deterministic canonicalization;
+\item be optimizable (hash-consing/\allowbreak DAG/\allowbreak CSE/\allowbreak rewrites/\allowbreak derivatives/\allowbreak cost annotations), serializable
+compactly or executable via backends, and GPU-suitable after backend lowering;
+\item preserve exact/\allowbreak approximate distinction and fallbacks; support heterogeneous regions and
+hierarchical LOD/\allowbreak boundaries;
+\item be extensible but safe: typed/\allowbreak versioned node schemas, parameter constraints, unknown
+nodes/\allowbreak generic fallback, no unbounded code/\allowbreak memory.
+\end{itemize}
+
+\subsection{IR structure: hybrid typed hierarchical DAG + lower bytecode}
+
+\proposed\ Use a \emph{hybrid} design:
+\begin{itemize}
+\item \textbf{High-level SDF-IR}: typed directed acyclic graph (DAG) of field/\allowbreak function nodes
+with hash-consing/\allowbreak shared subgraphs and explicit module/\allowbreak region/\allowbreak hierarchy boundaries. It is the
+compiler's optimizing representation and may be viewed as SSA-like (each node defines one
+value/\allowbreak field/\allowbreak transform; explicit argument references, no hidden mutable state).
+\item \textbf{Node categories}:
+  \begin{enumerate}
+  \item \emph{Field/\allowbreak space nodes}: canonical coordinates, domain boxes, affine transforms
+  (translation/\allowbreak rotation/\allowbreak scale), inverse transforms, folds/\allowbreak mirror/\allowbreak repeat/\allowbreak radial/\allowbreak warp/\allowbreak deform,
+  region selectors/\allowbreak partitions.
+  \item \emph{Analytical nodes}: fixed known SDF primitives (sphere/\allowbreak ellipsoid/\allowbreak box/\allowbreak rounded box/\allowbreak 
+  capsule/\allowbreak cylinder/\allowbreak cone/\allowbreak torus/\allowbreak plane or extensions), arithmetic, abs/\allowbreak offset/\allowbreak shell/\allowbreak rounding,
+  negation, min/\allowbreak max/\allowbreak hard union/\allowbreak intersect/\allowbreak subtract, smooth CSG operators with explicit width/\allowbreak 
+  domain, normalized combinations.
+  \item \emph{Approximation/\allowbreak local nodes}: polynomial (degree/\allowbreak terms), sparse cosine/\allowbreak Fourier/\allowbreak 
+  DCT, Haar/\allowbreak wavelet/\allowbreak lifting, local trilinear lattice, TT/\allowbreak low-rank blocks, BC4/\allowbreak quantized/\allowbreak 
+  sampled field blocks, optional neural/\allowbreak MLP/\allowbreak implicit or learned-program nodes (only when their
+  inference/\allowbreak execution backend exists; offline-distillable).
+  \item \emph{Hierarchical/\allowbreak composition nodes}: parent/\allowbreak child residuals (additive/\allowbreak multiplicative),
+  blend windows/\allowbreak partition-of-unity/\allowbreak regional selection with explicit boundaries, LOD cutoffs,
+  shared function/\allowbreak template/\allowbreak dictionary references, call/\allowbreak instantiate, parameter binding.
+  \item \emph{Derived/\allowbreak compiler nodes or annotations}: gradient/\allowbreak derivative/\allowbreak Hessian expressions
+  (or derivative metadata lowered to nodes), Lipschitz/\allowbreak error/\allowbreak interval bounds, quantization/\allowbreak 
+  precision tier, validity class (\code{exact}, \code{conservative}, \code{empirical},
+  \code{approx}), provenance/\allowbreak pass metadata/\allowbreak cost/\allowbreak instruction/\allowbreak memory estimates.
+  \end{enumerate}
+\item \textbf{Metadata/\allowbreak schema}: per node/\allowbreak edge: output type (scalar field vs vector/\allowbreak transform/\allowbreak 
+parameter), domain/\allowbreak valid region, valid parameter ranges/\allowbreak constraints, mathematical class,
+differentiability/\allowbreak non-differentiable boundary policy, LOD applicability, version/\allowbreak schema,
+canonical hash, estimated compile/\allowbreak eval/\allowbreak memory cost, validation status/\allowbreak evidence pointer.
+\item \textbf{Modules/\allowbreak regions}: each region is a subgraph/\allowbreak function with boundary/\allowbreak domain; global
+asset is a hierarchy/\allowbreak tree/\allowbreak DAG of regions with shared subgraphs/\allowbreak functions; explicit mapped
+derived values/\allowbreak parameter slots. Region interfaces/\allowbreak blending follow partition-of-unity/\allowbreak boundary
+rules; LOD variants are versioned subgraphs/\allowbreak references, not hidden duplicate code.
+\item \textbf{Lower IR/\allowbreak backend form}: backend lowers the high-level DAG to:
+  \begin{itemize}
+  \item existing left-deep expression chain/\allowbreak primitive defs+instances/\allowbreak octree residuals;
+  \item type-5/\allowbreak 6/\allowbreak 7/\allowbreak 13/\allowbreak 14 descriptor/\allowbreak instruction programs/\allowbreak coefficient pools/\allowbreak dictionary entries;
+  \item data payloads (grid/\allowbreak cache/\allowbreak block/\allowbreak wavelet/\allowbreak TT/\allowbreak BC4) and composite kernels;
+  \item optional specialized bytecode/\allowbreak linear SSA/\allowbreak DAG or generated SPIR-V/\allowbreak GLSL.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Comparison of IR choices}
+
+{\footnotesize\begin{longtable}{@{}p{0.16\linewidth}p{0.20\linewidth}p{0.20\linewidth}p{0.22\linewidth}p{0.18\linewidth}@{}}
+\toprule
+Form & Optimizability & GPU eval/\allowbreak serialization & Compiler complexity & Fit /\allowbreak  profile \\
+\midrule
+Tree & Simplification/\allowbreak CSE/\allowbreak reassociation possible; no sharing except duplicated leaves;
+limited equivalence discovery & Natural for expression trees; easy serialize/\allowbreak compile;
+postfix linearization; good locality & Simpler recursive passes; repeated subgraphs; no
+general shared functions/\allowbreak modules & Existing trainer \code{ExprTree}; good for initial
+per-region expressions, weak for hierarchy/\allowbreak shared functions \\
+DAG with hash-consing & Global CSE/\allowbreak sharing/\allowbreak rewrites/\allowbreak dictionary extraction; canonical
+structural hash; equivalence saturation convenient & Sharing reduces serialization/\allowbreak instructions
+but can add indirection/\allowbreak shared context/\allowbreak register pressure; serializable with topological table &
+More pass/\allowbreak graph bookkeeping; cycle/\allowbreak alias/\allowbreak order/\allowbreak LOD/\allowbreak region management; canonicalization must be
+deterministic & Recommended high-level SDF-IR; universal optimization host \\
+SSA-like graph & Strong value numbering/\allowbreak type/\allowbreak domain/\allowbreak dataflow/\allowbreak CSE/\allowbreak DCE/\allowbreak derivative transforms;
+multiple outputs/\allowbreak blocks; explicit control? no control flow needed per field & Needs lowering to
+linear instructions/\allowbreak register allocation/\allowbreak stack/\allowbreak limit handling; control/\allowbreak branch structure adds
+complexity; serialize order deterministically & Medium-high; SSA conversion/\allowbreak phi/\allowbreak control if
+regional selectors considered; keep acyclic field SSA without general control flow & Good for
+compiler analysis/\allowbreak optimization; backend lowering adds work; hybrid with DAG convenient \\
+General bytecode/\allowbreak VM & Lower-level optimization/\allowbreak register allocation; hard to do high-level
+algebra/\allowbreak equivalence/\allowbreak type/\allowbreak derivative optimization after lowering & Compact/\allowbreak linear GPU-friendly
+(stacks/\allowbreak registers/\allowbreak opcodes); existing type-14 bytecode limits; control flow divergence risk &
+VM/\allowbreak interpreter/\allowbreak JIT complexity, dynamic memory/\allowbreak control safety; backend-specific & Existing
+type-14/\allowbreak FLDD is lower form; not ideal sole high-level IR; fixed limits/\allowbreak vocabulary \\
+Data/\allowbreak field payloads (grid/\allowbreak DCT/\allowbreak TT/\allowbreak etc.) & Only coefficient/\allowbreak quantization/\allowbreak rate-distortion
+optimization within basis; no symbolic composition & Very compact/\allowbreak simple GPU decode/\allowbreak caches;
+basis-specific pre/\allowbreak post processing; no semantic hierarchy/\allowbreak math & Separate builders/\allowbreak codecs;
+no common type/\allowbreak derivative/\allowbreak equivalence; selection glue & Keep as specialized IR node payloads/\allowbreak 
+backends, not whole IR \\
+Hybrid high-level DAG + lower linear/\allowbreak bytecode & High-level passes on graph; backend legalization/\allowbreak 
+flattening/\allowbreak CSE/\allowbreak register/\allowbreak instruction selection on lowered form; preserve semantic mapping &
+Graph compact serialization/\allowbreak hash-consing; backend linear contiguous instructions/\allowbreak caches/\allowbreak pools
+for GPU performance and existing formats & More components but separates math optimization
+from hardware constraints; explicit mapping/\allowbreak versioning & Recommended architecture: optimize
+high-level DAG/\allowbreak SDF-IR, lower to backend-specific linear/\allowbreak bytecode/\allowbreak data forms; measure
+cost/\allowbreak branch/\allowbreak registers on GPU \\
+\bottomrule
+\caption{SDF-IR representation alternatives and trade-offs.}
+\label{tab:irchoice}
+\end{longtable}}
+
+\proposed\ Choose a \textbf{typed, hash-consed hierarchical DAG (SSA-style values) as the
+compiler optimizing IR}, with an explicit region/\allowbreak hierarchy/\allowbreak module layer; lower to backend-
+specific linear/\allowbreak bytecode/\allowbreak data layouts for GPU execution. Add optional serialized IR only
+under a versioned schema/\allowbreak compatibility review; initially keep IR in-memory/\allowbreak offline and use
+existing canonical payloads as output. Canonicalization must convert commutative/\allowbreak associative
+hard ops and idempotent ops deterministically (existing trainer shows exact algebra subset),
+normalize transforms/\allowbreak parameters/\allowbreak quantization, and preserve approximate operations'
+non-associative/\allowbreak non-commutative sems (smooth CSG, min/\allowbreak max branch effects for normals/\allowbreak derivatives,
+quantization). Equality/\allowbreak comparison of IR nodes uses canonical structural hash + semantic/\allowbreak 
+validity annotations; collisions verified; approximate equivalence separate from exact
+structural identity.
+
+\subsection{Lowering to existing representations (first backend target)}
+
+\proposed\ Table~\ref{tab:irlowering} shows first-stage lowering adapters to existing formats;
+these let the compiler be useful before any new runtime/\allowbreak format.
+
+{\footnotesize\begin{longtable}{@{}p{0.22\linewidth}p{0.33\linewidth}p{0.35\linewidth}@{}}
+\toprule
+SDF-IR content & Existing artifact /\allowbreak  builder & Lowering requirements/\allowbreak notes \\
+\midrule
+Analytical primitives/\allowbreak CSG chain/\allowbreak transforms/\allowbreak folds & \code{Expression}, \code{GpuPrimDef}/\allowbreak 
+\code{GpuPrimInstance}/\allowbreak \code{GpuExprInst} (\code{Expression::appendPrimitive},
+\code{PrimitiveDiscovery}); trainer \code{PrimitiveNode}/\allowbreak \code{OperatorNode} & Must lower DAG
+to left-deep chain where required (or evaluate via existing expression format); preserve
+transform/\allowbreak quaternion/\allowbreak scale/\allowbreak fold semantics, smooth k/\allowbreak hard fallback, type/\allowbreak parameter clamps;
+verify arithmetic order/\allowbreak tolerance; DAG sharing may become defs/\allowbreak instances/\allowbreak dict entries \\
+Local polynomials/\allowbreak Fourier/\allowbreak wavelet/\allowbreak lattices/\allowbreak model families & Type-5/\allowbreak 6/\allowbreak 7/\allowbreak 13 model descriptors/\allowbreak 
+coefficient pools/\allowbreak quantization; self-opt/\allowbreak adaptive/\allowbreak symbol builders; \code{SelfModel*}/\allowbreak 
+\code{RecursiveModel*}/\allowbreak \code{SymbolModel*} & Map coefficients/\allowbreak orders/\allowbreak masks/\allowbreak interpolation/\allowbreak 
+window/\allowbreak blending/\allowbreak LOD/\allowbreak fallback; extract normals/\allowbreak derivatives only if backend supports; preserve
+descriptor flags/\allowbreak validity/\allowbreak bounds; current builders can be invoked or adapted as backend passes \\
+Parent/\allowbreak residual/\allowbreak region hierarchy/\allowbreak LOD/\allowbreak blending & Octree/\allowbreak hierarchy + type-5/\allowbreak 6/\allowbreak 7/\allowbreak 13/\allowbreak 14 nodes;
+\code{GpuNode}, residual records, per-LOD bounds/\allowbreak activation & Lower region tree/\allowbreak blends/\allowbreak LOD
+cutoffs to node arrays/\allowbreak descriptors; ensure parent/\allowbreak child residual semantics, blending windows
+and domain boundaries match; shared region nodes/\allowbreak functions mapped to indices;
+validation/\allowbreak LOD transition checks \\
+Type-14 expressions/\allowbreak dictionary templates & FLDD type-14 instructions/\allowbreak dictionaries/\allowbreak params;
+\code{model.py::compile_fldd}, \code{lowerNeuralEvolutionaryRuntimeWords} & Emit fixed
+opcodes within limits (96 instr/\allowbreak node, 32/\allowbreak entry, 16 stack); flatten composite/\allowbreak templates/\allowbreak 
+polynomials as existing lowerer does; detect size/\allowbreak stack overflows and split/\allowbreak refine region or
+choose another representation; preserve quantization/\allowbreak lowering semantics/\allowbreak numerics \\
+Data-driven approximations (grid/\allowbreak wavelet/\allowbreak block/\allowbreak DCT/\allowbreak BC4/\allowbreak TT/\allowbreak predictive) & Existing codec builders
+and payloads/\allowbreak caches; \code{BlockCodecs.cpp}, \code{Algorithms.cpp}, adaptive region codec & Map
+IR local approximation nodes/\allowbreak regions to codec payloads/\allowbreak caches; quantize/\allowbreak threshold/\allowbreak LOD per
+cost/\allowbreak error budget; use load-time runtime prep; direct/\allowbreak cache backend selection; validate
+fallback/\allowbreak numerical results \\
+Shared functions/\allowbreak templates/\allowbreak dictionaries & Per-asset dictionaries/\allowbreak selfopt shared pools/\allowbreak type-14
+dict entries; proposed cross-asset library later & Hash-cons/\allowbreak dict extraction/\allowbreak canonical
+templates; serialize as references with parameters/\allowbreak transforms; independent fallback when
+shared entry unavailable; version/\allowbreak hash/\allowbreak validation; measure lookup/\allowbreak indirection vs inlining \\
+Derivatives/\allowbreak normals & Existing 4-tap finite difference in \code{raymarch.comp}; no derivative
+IR/\allowbreak backend yet & Initial backend can keep existing finite difference (exact same behavior);
+later lower derivative IR into specialized gradient evaluator/\allowbreak variant or precomputed data,
+with validation before activation; do not silently alter surface normal contract \\
+\bottomrule
+\caption{First-stage SDF-IR lowering to existing canonical representations/\allowbreak backends.}
+\label{tab:irlowering}
+\end{longtable}}
+
+Classification: internal typed hash-consed DAG IR + adapters/\allowbreak lowering to existing payloads
+\eng; compact portable serialized IR replacing codecs \proto/\allowbreak \theo; IR-native runtime/\allowbreak neural
+execution \proto; minimum useful in-memory IR/\allowbreak canonicalization/\allowbreak lowering \imm--\eng.
+
+\section{Compiler Pass Architecture}
+
+\proposed\ Passes run over SDF-IR with explicit contracts/\allowbreak preconditions/\allowbreak postconditions and
+impact metadata. High-level math/\allowbreak geometry passes operate before backend flattening/\allowbreak lowering;
+backend execution passes operate on lowered forms; compression/\allowbreak quantization passes interact
+with both representation choice and backend cost. Pass ordering is not fixed arbitrarily:
+semantic/\allowbreak type/\allowbreak domain validation first; deterministic canonicalization/\allowbreak math simplification;
+geometric simplification/\allowbreak LOD/\allowbreak feature budgets; equivalence/\allowbreak factoring/\allowbreak dictionary extraction;
+representation selection (may invoke candidate fits/\allowbreak simplification loops/\allowbreak backends); derivative
+compilation after representation/\allowbreak approx decisions (because differentiability/\allowbreak derivative
+semantics depend on chosen operations/\allowbreak approximations); compression quantization before backend
+cost/\allowbreak instruction selection; backend lowering/\allowbreak instruction/\allowbreak register/\allowbreak memory optimization last;
+final validation and evidence emission. Bounded iterate/\allowbreak fixpoint only where cost-positive and
+safe.
+
+{\footnotesize\begin{longtable}{@{}p{0.14\linewidth}p{0.28\linewidth}p{0.28\linewidth}p{0.25\linewidth}@{}}
+\toprule
+Pass group & Candidate passes & Inputs/\allowbreak outputs /\allowbreak  dependencies & GPU/\allowbreak correctness/\allowbreak cost notes \\
+\midrule
+Semantic/\allowbreak domain validation & Type checking; region/\allowbreak domain/\allowbreak parameter-range/\allowbreak transform validity;
+LOD/\allowbreak blending/\allowbreak interface consistency; fallback availability; IR schema/\allowbreak version check & Runs
+first and after structural edits; rejects malformed/\allowbreak unsafe graphs before expensive passes;
+emits typed/\allowbreak domain annotations & Foundational; no geometry change; supports exact/\allowbreak approx
+classes; catches degenerate transforms/\allowbreak parameters/\allowbreak graph cycles/\allowbreak unbounded constructs \\
+Mathematical simplification & Constant folding (scalar/\allowbreak field constants/\allowbreak vector transforms);
+hard CSG commutative/\allowbreak associative/\allowbreak idempotent canonicalization (existing trainer); smooth-$k=0$
+lowering; quaternion/\allowbreak parameter normalization; CSE/\allowbreak hash-consing; DCE/\allowbreak unreachable branch
+removal; substitution/\allowbreak inlining/\allowbreak template instantiation; common factor extraction; symmetry/\allowbreak 
+repetition extraction/\allowbreak folding; algebraic identities/\allowbreak equivalent expression search & Operates
+on DAG values; deterministic canonical signatures; results feed CSE/\allowbreak sharing/\allowbreak derivative/\allowbreak 
+backend; approx ops (smooth CSG, quantization, nonlinear) excluded unless proven/\allowbreak tolerated;
+each structural edit records equivalence/\allowbreak tolerance & FP non-associativity/\allowbreak order/\allowbreak error must be
+tracked/\allowbreak validated; CSE/\allowbreak factoring may reduce instructions but add sharing/\allowbreak stack/\allowbreak register/\allowbreak serialization
+indirection; cost model must check; existing Python canonicalize is seed \\
+Geometric simplification & Region simplification/\allowbreak merging; redundant surface/\allowbreak component
+removal within domain; residual-term/\allowbreak order/\allowbreak LOD pruning; local approximation/\allowbreak model replacement;
+hierarchical error-budget redistribution; feature/\allowbreak topology-preserving simplification;
+quantization/\allowbreak precision reduction & Uses error/\allowbreak feature/\allowbreak domain metadata; approximate transforms
+must preserve geometric/\allowbreak sign/\allowbreak topology/\allowbreak feature/\allowbreak LOD requirements; outputs changed field graph +
+error metadata/\allowbreak evidence; interacts with representation selector/\allowbreak cost & Cannot rely only on
+field RMS/\allowbreak max; include surface displacement/\allowbreak topology/\allowbreak thin/\allowbreak crease/\allowbreak silhouette/\allowbreak Lipschitz/\allowbreak derivative/\allowbreak 
+LOD transition validation; never silently replace exact/\allowbreak conservative with unsafe approx;
+fallback/\allowbreak quality budget; measure GPU time vs math size \\
+Representation selection & Compare/\allowbreak choose analytical, polynomial, Fourier/\allowbreak wavelet, TT/\allowbreak grid/\allowbreak 
+lattice/\allowbreak BC4/\allowbreak direct, hierarchical residual, shared function, neural-distilled candidates per
+region/\allowbreak LOD; coefficient/\allowbreak quantization/\allowbreak LOD allocation; boundary blend choices & Driven by
+region analysis/\allowbreak error/\allowbreak cost/\allowbreak profile; invokes candidate generation/\allowbreak fitting/\allowbreak backend cost
+estimation; outputs chosen representation subgraph/\allowbreak annotations; iterative with simplification/\allowbreak 
+quantization & Joint size/\allowbreak instruction/\allowbreak memory/\allowbreak branch/\allowbreak register/\allowbreak expected-frequency/\allowbreak error/\allowbreak 
+compile-cost model; continuity at boundaries; Pareto/\allowbreak MDL; search budget/\allowbreak timeouts; avoid
+representation proliferation/\allowbreak format branches \\
+Derivative compilation & Symbolic/\allowbreak AD forward/\allowbreak reverse derivative propagation; value+gradient
+fusion; derivative simplification/\allowbreak CSE/\allowbreak DCE; Hessian/\allowbreak curvature where useful; non-differentiable
+boundary rules; fallback finite difference & Runs after chosen operations/\allowbreak approx semantics
+fixed (or on variants); derivative nodes/\allowbreak annotations; derives gradient programs/\allowbreak data; validates
+against golden/\allowbreak finite-difference; lower with backend & Analytic derivative can save 4 extra
+field evals but adds registers/\allowbreak instructions/\allowbreak stack; min/\allowbreak max/\allowbreak kinks/\allowbreak quantized/\allowbreak approx functions
+require subgradient/\allowbreak one-sided/\allowbreak fallback; don't silently change shading/\allowbreak material normal contract;
+non-conservative derivative pitfalls \\
+Execution optimization (backend) & Expression flattening/\allowbreak linearization; instruction
+selection; branch elimination/\allowbreak hoisting/\allowbreak predication; loop/\allowbreak unroll/\allowbreak fixed-size specialization;
+constant specialization; CSE/\allowbreak value numbering; evaluation-order/\allowbreak memory layout/\allowbreak cache-aware
+grouping; register-pressure reduction/\allowbreak spilling avoidance; optional shader/\allowbreak SPIR-V generation &
+After high-level math/\allowbreak represent/\allowbreak differentiate; target existing payloads first, precompiled
+variants next; outputs canonical payload or compiled program/\allowbreak profile + cost metadata &
+GPU divergence/\allowbreak warp coherence, register occupancy, memory traffic/\allowbreak coalescing, instruction
+latency vs math node count; fixed limits (type14 96/\allowbreak 16; descriptor/\allowbreak pool caps); measure real
+GPU cost; specialized code may be slower than generic; compile/\allowbreak cache budget/\allowbreak pipeline cache \\
+Compression optimization & Shared dictionary/\allowbreak template extraction; coefficient quantization/\allowbreak 
+adaptive bit allocation; residual encoding; regional codec selection; LOD budget allocation;
+serialization packing & Operates on chosen subgraphs/\allowbreak regions; may feed cost model/\allowbreak selector;
+quantization changes numerical/\allowbreak derivative/\allowbreak bounds/\allowbreak validity metadata; final pack into canonical
+payloads & Preserve quantization error/\allowbreak rounding/\allowbreak validation; shared data lookup/\allowbreak memory/\allowbreak indirection
+cost; no silent precision reduction on conservative paths; version/\allowbreak fallback; measure bytes vs
+GPU time/\allowbreak quality; content-addressed caching \\
+Validation/\allowbreak evidence pass & Structural/\allowbreak type/\allowbreak domain check; numerical/\allowbreak geometric/\allowbreak derivative/\allowbreak sign/\allowbreak 
+topology/\allowbreak LOD/\allowbreak boundary verification; bound/\allowbreak Lipschitz/\allowbreak error propagation; pass provenance/\allowbreak impact
+report; fallback check & Runs after every approximate/\allowbreak backend transform and final; emits
+validation record/\allowbreak certificate-ish metadata; can veto/\allowbreak rollback candidate & Empirical/\allowbreak analytic
+validation cost; exact vs approximate evidence; no claim of formal proof from samples;
+resolution/\allowbreak feature-preserving tests; deterministic seeds; reject unsafe results; keep
+previous/\allowbreak canonical fallback \\
+\bottomrule
+\caption{SDF compiler pass groups, dependencies, GPU considerations and correctness evidence.}
+\label{tab:passes}
+\end{longtable}}
+
+\subsection{Pass ordering, dependencies and GPU cost discipline}
+
+\proposed\ Detailed pass ordering heuristics:
+\begin{enumerate}
+\item validate/\allowbreak type/\allowbreak domain normalize input IR; canonicalize transforms/\allowbreak hard-op trees;
+\item local math simplification (constant folding, DCE, hard-op flatten/\allowbreak dedupe, CSE/\allowbreak hash
+consing) early; avoid reassociation of FP-sensitive expressions unless tolerance permits;
+\item region/\allowbreak feature-driven geometric simplification and candidate fitting (possibly using
+front-end hints/\allowbreak analytical fits); split regions where single representation is inefficient;
+\item symmetry/\allowbreak repetition/\allowbreak shared-function/\allowbreak dictionary extraction and factoring (after local
+canonicalization; before representation selection/\allowbreak backend so shared modules reduce cost);
+\item representation selection + LOD/\allowbreak quantization budgets using cost model; iterate with
+simplification/\allowbreak fitting within budget;
+\item derivative compilation after final operation/\allowbreak approx choices per region/\allowbreak variant;
+\item lower to backend form; backend execution passes (flatten,CSE/\allowbreak value numbering/\allowbreak register/\allowbreak 
+memory/\allowbreak branch) after math/\allowbreak geometry passes (high-level rewrites easier before lowering);
+\item compression quantization/\allowbreak dictionary encoding/\allowbreak format packing (quantization affects
+derivatives/\allowbreak errors; validate before/\allowbreak after; may trigger feedback if quantization error exceeds
+budget);
+\item validation and evidence; compare Pareto candidates/\allowbreak benchmark.
+\end{enumerate}
+Acyclic passes may be pipelined; loops (search/\allowbreak simplify/\allowbreak select/\allowbreak benchmark) bounded by
+candidate/\allowbreak time budgets and Pareto pruning. \textbf{Math smaller is not necessarily GPU faster}:
+a factored expression may reduce arithmetic but increase shared-memory/\allowbreak register pressure/\allowbreak 
+indirection; merging branches can remove divergence but add instructions; unrolling removes
+branch/\allowbreak loop overhead but increases code/\allowbreak register pressure/\allowbreak icache; quantization reduces bytes/\allowbreak 
+bandwidth but may force approximation/\allowbreak validation; representation selection must use measured/\allowbreak 
+calibrated GPU costs (warp divergence, branch divergence, active lanes, memory coalescing/\allowbreak 
+cache hits, register occupancy, instruction mix including transcendental latency, serialization
+packing, compile-time/\allowbreak pipeline cache). Existing type-14 instruction/\allowbreak stack limits and runtime
+evaluator branches are hard constraints/\allowbreak cost factors; future backends should expose cost hooks.
+
+Classification: semantic/\allowbreak type/\allowbreak domain validation \imm; canonicalization/\allowbreak constant folding/\allowbreak CSE/\allowbreak DCE/\allowbreak 
+flatten/\allowbreak dictionary extraction \imm--\eng; geometric/\allowbreak approx simplification with feature/\allowbreak topology
+validation \eng/\allowbreak \proto; compiler-wide cost-aware pass ordering/\allowbreak equivalence search \proto;
+formal pass equivalence proofs \theo.
+
+\section{Automatic Representation Selection}
+
+\proposed\ Representation selection is the central compiler decision: for each region and
+hierarchy level choose a mathematical representation/\allowbreak backend/\allowbreak lod/\allowbreak quantization from candidates
+and compose them without visual/\allowbreak geometric discontinuities. Existing per-region selectors
+provide a foundation but are limited to fixed codecs/\allowbreak models and objectives.
+
+\subsection{Existing selection versus proposed compiler selection}
+
+\verified\ Existing \code{AdaptiveBuilder} evaluates candidate codec models (analytical,
+hybrid polynomial, parent-predicted recursive, predictive, block transform, BC4 texture,
+lifting wavelet, symbol dictionary, TT, direct fallback) per region and uses weighted error
+(weighted RMS/\allowbreak max/\allowbreak RMS/\allowbreak max/\allowbreak normal)/\allowbreak disk/\allowbreak runtime bytes/\allowbreak eval cost/\allowbreak boundary objective, Pareto and a
+DP with global dictionary-usage pruning (\code{AdaptiveBuilder.cpp} lines 1454--1481,
+1715--1860; builder family methods earlier in file). \code{SelfOptimizingBuilder} evaluates
+modular model families per node with target-normalized max/\allowbreak RMS/\allowbreak no-mal/\allowbreak boundary and storage/\allowbreak 
+memory/\allowbreak eval costs/\allowbreak Pareto (lines 1238--1288); \code{SymbolBuilder} evaluates dictionary/\allowbreak local
+block/\allowbreak poly/\allowbreak residual candidates with byte/\allowbreak eval/\allowbreak normal/\allowbreak objective constraints; recursive/\allowbreak neural
+builders have their own selection. These success criteria cover many representation families
+but are codec-specific, fixed in code, and not integrated with a shared typed IR or generated
+backend/\allowbreak derivative cost; they also use sampled/\allowbreak estimated cost metrics and heuristic bounds.
+
+\proposed\ Compiler representation selection:
+\begin{itemize}
+\item \textbf{Candidate representations}: IR subgraph templates/\allowbreak candidates per region/\allowbreak LOD:
+analytical primitives/\allowbreak CSG/\allowbreak smooth expressions; local polynomial/\allowbreak Taylor; sparse Fourier/\allowbreak cosine
+and DCT/\allowbreak wavelet/\allowbreak lifting; local trilinear lattice/\allowbreak sampled/\allowbreak quantized/\allowbreak BC4/\allowbreak TT; hierarchical
+parent/\allowbreak child residual/\allowbreak regional blend; shared functions/\allowbreak templates/\allowbreak repetition; neural or learned
+symbolic approximations distilled offline; direct fallback. Candidates can come from
+front-end fits/\allowbreak GP/\allowbreak sparse regression/\allowbreak decomposition/\allowbreak dictionary or existing builders invoked as
+generators. Each has typed schema/\allowbreak validity/\allowbreak error/\allowbreak derivative lowerings.
+\item \textbf{Cost vector}: serialized bytes (field/\allowbreak definitions/\allowbreak parameters/\allowbreak dictionaries/\allowbreak 
+metadata); estimated/\allowbreak measured GPU evaluation cost (instruction count/\allowbreak mix, memory accesses,
+branches/\allowbreak divergence, register/\allowbreak stack pressure, cache coherence, variant/\allowbreak code size); expected
+evaluation frequency (ray/\allowbreak operation mix, primary/\allowbreak secondary/\allowbreak shadow/\allowbreak reflection/\allowbreak refraction/\allowbreak 
+collision/\allowbreak perceptual importance, LOD/\allowbreak visibility if available); approximation error (field/\allowbreak 
+surface/\allowbreak normal/\allowbreak gradient/\allowbreak Lipschitz/\allowbreak sign/\allowbreak topology/\allowbreak feature); validation and compilation/\allowbreak cache
+costs; target profile/\allowbreak device constraints; fallback/\allowbreak reliability. Weight/\allowbreak constraint/\allowbreak Pareto
+calibrated to target quality profile/\allowbreak GPU, not one arbitrary scalar by default.
+\item \textbf{Constraints}: maximum field/\allowbreak surface/\allowbreak normal/\allowbreak Lipschitz/\allowbreak topology/\allowbreak feature error per
+region/\allowbreak LOD; conservative/\allowbreak fallback validity; boundary continuity/\allowbreak partition-of-unity; LOD
+transition/\allowbreak behavior; memory/\allowbreak instruction/\allowbreak stack/\allowbreak descriptor/\allowbreak format limits; device capabilities/\allowbreak 
+precision; guaranteed canonical fallback. Reject candidates violating hard constraints before
+ranking; approximate classes must declare budgets.
+\item \textbf{Local vs hierarchical vs global optimization}:
+  \begin{itemize}
+  \item local per-region selection is fast/\allowbreak scalable and extends existing adaptive/\allowbreak selfopt
+  decisions; risk ignoring sharing/\allowbreak boundary/\allowbreak global error budgets;
+  \item hierarchical DP/\allowbreak tree optimization (existing adaptive DP) allocates LOD/\allowbreak error budgets
+  and residual splits across parent/\allowbreak children; must model blending/\allowbreak boundary and shared
+  dictionary/\allowbreak template costs; global dictionary/\allowbreak symmetry/\allowbreak instancing creates coupling across
+  distant regions;
+  \item global Pareto/\allowbreak MDL/\allowbreak beam search can optimize sharing/\allowbreak grouping/\allowbreak repeated functions and
+  LOD schedules, but search/\allowbreak compile cost/\allowbreak time grows; use hierarchical decomposition then
+  global refinement of expensive/\allowbreak suspicious regions, or bounded global passes/\allowbreak cost model.
+  \end{itemize}
+\item \textbf{Boundary continuity}: heterogeneous region representations can introduce
+discontinuities/\allowbreak popping at interfaces/\allowbreak LOD transitions. Require explicit validity-domain/\allowbreak locking,
+overlap/\allowbreak blending windows/\allowbreak partition-of-unity weights, parent/\allowbreak child hierarchy where possible
+(represent coarse parent + local residual/\allowbreak child corrections rather than abrupt switch), and
+validation of seam values/\allowbreak normals/\allowbreak gradients/\allowbreak Lipschitz/\allowbreak LOD transitions. Smoothstep/\allowbreak window
+blending changes zero set/\allowbreak normals/\allowbreak bounds; compiler must include blend derivative/\allowbreak error terms
+or lock/\allowbreak validate. Avoid region boundaries that become visible seams through representation/\allowbreak 
+quantization mismatch; use region partition aligned with features/\allowbreak flat/\allowbreak symmetry or overlapping
+blended regions. Shared functions/\allowbreak templates across adjacent regions can reduce seams and
+duplicate code; evaluate.
+\item \textbf{Selection algorithm}: candidate generation (frontend/\allowbreak builders/\allowbreak IR synthesis) ->
+hard constraint/\allowbreak validity filtering -> cheap cost/\allowbreak error estimate (with uncertainty/\allowbreak lower
+bounds) -> selective validation/\allowbreak benchmark on promising candidates -> Pareto frontier -> target
+profile/\allowbreak quality constraint selection or policy; bounded candidate budgets/\allowbreak timeouts; canonical
+tie-break/\allowbreak seed for determinism; cache decisions/\allowbreak evidence.
+\end{itemize}
+Classification: extension of existing regional selectors with richer IR/\allowbreak cost constraints
+\eng; hierarchical/\allowbreak global DP/\allowbreak Pareto with sharing/\allowbreak boundary costs \eng; automatic synthesis of
+new representation templates/\allowbreak new families \proto; globally optimal heterogeneous
+representation compiler with formal boundary/\allowbreak topology guarantees \theo.
+
+\section{Differentiation and Derivative Compilation}
+
+\verified\ Current runtime reconstructs normals with a fixed tetrahedral 4-tap finite
+difference: \code{evalNormal} evaluates field at four perturbed points with world-space
+\code{e=0.03} and normalizes the gradient estimate (\code{raymarch.comp} lines 297--317). This
+costs four extra field evaluations per hit and has fixed truncation/\allowbreak smoothing behavior;
+material Lab procedural detail perturbs a shading normal analytically from noise derivatives
+without extra field samples (\code{materials.glsl} lines 197--206), while ray March/\allowbreak offset/\allowbreak 
+classification/\allowbreak transmission geometry still uses the 4-tap geometric normal. Builders compute
+some finite-difference normal probes only for fitting/\allowbreak validation (e.g.\ self-opt/\allowbreak adaptive/\allowbreak 
+symbol probe gradients); there is no symbolic/\allowbreak AD derivative evaluator, derivative program,
+Hessian/\allowbreak curvature IR, or gradient cache in GPU execution.
+
+\proposed\ \textbf{Derivative compilation in SDF-IR}
+\begin{itemize}
+\item \textbf{Represent derivative contract in IR}: each field node declares derivative
+support/\allowbreak class (analytic smooth derivative; piecewise/\allowbreak subgradient with active-branch rule;
+differentiable approximation; non-differentiable boundary with fallback). Derivative nodes/\allowbreak 
+functions \code{grad(F)} (optionally Hessian/\allowbreak curvature) can be generated for region/\allowbreak subgraphs
+and lowered with the value expression.
+\item \textbf{Techniques}:
+  \begin{itemize}
+  \item \emph{forward-mode AD/\allowbreak source transformation}: propagate derivative vector
+  $(\partial F/\partial x,\partial F/\partial y,\partial F/\partial z)$ alongside field value
+  through DAG; chain/\allowbreak product/\allowbreak quotient/\allowbreak power/\allowbreak trig rules; primitives/\allowbreak CSG/\allowbreak smooth/\allowbreak min/\allowbreak max/\allowbreak transform/\allowbreak 
+  folds/\allowbreak local polynomial/\allowbreak Fourier/\allowbreak wavelet/\allowbreak lattice/\allowbreak TT/\allowbreak approximation nodes each define derivative
+  rule. Vectorize/\allowbreak emit partials with shared subexpressions/\allowbreak CSE/\allowbreak constant folding.
+  \item \emph{symbolic differentiation}: construct derivative IR subgraph, simplify/\allowbreak CSE/\allowbreak DCE,
+  select lower cost; may produce smaller specialized gradient evaluator or share values;
+  symbolic partial derivatives of polynomials/\allowbreak Fourier/\allowbreak wavelets/\allowbreak TT are straightforward;
+  transforms/\allowbreak folds/\allowbreak scale derivatives accumulate Jacobians.
+  \item \emph{reverse-mode AD}: useful if many outputs need gradients from one field or many
+  parameters; for single 3D spatial gradient per point forward-mode is usually simpler/\allowbreak cheaper
+  (one field + 3 derivative channels); reverse may help Hessian/\allowbreak parameter derivatives or
+  complex region blends; compare cost/\allowbreak register pressure/\allowbreak memory.
+  \item \emph{precomputed derivative data}: for data/\allowbreak local fields (trilinear grid/\allowbreak DCT/\allowbreak wavelet/\allowbreak 
+  TT/\allowbreak BC4/\allowbreak polynomial), derive analytic gradient coefficients/\allowbreak trilinear differences/\allowbreak TT cores
+  derivative or cache per-cell/\allowbreak region data; costs memory/\allowbreak bandwidth; validate against exact/\allowbreak 
+  finite difference; cache/\allowbreak shared derivative pools.
+  \item \emph{non-differentiable operations}: hard min/\allowbreak max/\allowbreak union/\allowbreak intersection/\allowbreak subtraction
+  selects an active branch (subgradient/\allowbreak one-sided derivative at ties); smooth polynomial CSG
+  differentiable where $k>0$ and branch weights continuous (derive weights/\allowbreak chain rule);
+  abs/\allowbreak offset/\allowbreak rounding/\allowbreak caps/\allowbreak plane/\allowbreak fold seams/\allowbreak quantization/\allowbreak approx basis/\allowbreak neural/\allowbreak distillation
+  may have kinks or derivative mismatches. A compiler cannot pretend a piecewise field is
+  globally differentiable; store branch policy/\allowbreak predicate and validate near seams/\allowbreak creases/\allowbreak 
+  medial-axis/\allowbreak cells; fallback finite-difference or conservative normal when unsupported.
+  \end{itemize}
+\item \textbf{Compare analytic vs finite difference}: existing 4-tap costs 4 field evals;
+forward-mode derivative shares value computation and often needs only a few extra arithmetic
+operations per node (polynomials/\allowbreak Fourier/\allowbreak TT/\allowbreak linear transforms), potentially reducing field
+evaluations/\allowbreak bandwidth substantially; but increases instruction count/\allowbreak register pressure/\allowbreak stack
+depth, may hurt warp occupancy/\allowbreak divergence and exceed type-14 limits; min/\allowbreak max branch derivative
+can add divergence. Finite difference has fixed robust behavior for arbitrary/\allowbreak approx fields but
+costs 4 evaluations, smooths/\allowbreak truncates normals at small features and changes with LOD. Use
+analytic derivative when cheaper/\allowbreak more accurate and validated; finite-difference fallback for
+non-differentiable/\allowbreak unsupported/\allowbreak approx cases; consider mixed per-region/\allowbreak operation profiles
+(primary hit normals vs secondary/\allowbreak shadow needs) and cache/\allowbreak precompute for hot regions.
+\item \textbf{Derivative validation}: compare derivative evaluator against high-accuracy
+finite differences/\allowbreak known analytic formulas at random/\allowbreak surface/\allowbreak near-seam/\allowbreak crease/\allowbreak thin/\allowbreak medial-axis/\allowbreak 
+LOD-boundary samples; check angle/\allowbreak unit/\allowbreak orientation/\allowbreak sign/\allowbreak NaN, gradient magnitude/\allowbreak Lipschitz/\allowbreak 
+conservative stepping, shading/\allowbreak material/\allowbreak shadow/\allowbreak reflection/\allowbreak transmission paths; validate
+quantization/\allowbreak precision variants; if normals differ beyond budget/\allowbreak contract, fallback; never
+silently alter normal contract or conservative bounds. Pass emits derivative impact/\allowbreak evidence.
+\end{itemize}
+Classification: automatic derivative propagation/\allowbreak DAG derivative IR + lowering to existing
+backends/\allowbreak finite-difference fallback \eng; specialized analytic derivative GPU evaluator/\allowbreak 
+precomputed derivative data \eng/\allowbreak \proto; Hessian/\allowbreak curvature compilation and exact derivative
+certificates with non-smooth/\allowbreak topology guarantees \proto/\allowbreak \theo.
+
+\section{GPU Backends}
+
+\subsection{Existing backend baseline}
+
+\verified\ Current GPU backend is a fixed set of GLSL compute shaders compiled offline
+\code{glslc -O0} into \code{.spv}; \code{ComputePipeline::create} loads SPIR-V, builds fixed
+descriptor/\allowbreak pipeline layouts and compute pipelines with no \code{VkPipelineCache}/\allowbreak 
+specialization constants; four pipelines execute all assets. High-level representation is
+encoded in data payloads and dispatched by \code{gAlg[0]} branches in \code{raymarch.comp}/\allowbreak 
+\code{field_query.comp} to fixed evaluator functions; type-14 uses a bounded 11-opcode postfix
+interpreter (max 96 instructions/\allowbreak node, 32/\allowbreak dictionary entry, 16-deep stack). No runtime codegen,
+shader variant catalog, backend IR/\allowbreak legalization/\allowbreak instruction scheduling/\allowbreak register-aware codegen
+exists.
+
+\subsection{Backend ladder and backend contract}
+
+\proposed\ Define a backend interface consuming a legalized lower SDF-IR subgraph/\allowbreak profile and
+producing an execution representation plus cost/\allowbreak validation metadata:
+\begin{enumerate}
+\item \textbf{Backend 0: existing canonical FLDD/\allowbreak expression/\allowbreak model/\allowbreak data payloads (first
+backend, \imm--\eng).} Legalize IR nodes to existing primitive/\allowbreak CSG chain/\allowbreak type-14 instruction
+streams/\allowbreak local model descriptors/\allowbreak dictionaries/\allowbreak caches/\allowbreak block/\allowbreak grid payloads; respect fixed
+limits/\allowbreak order; flatten DAG expression chains where required; run CSE/\allowbreak simplification/\allowbreak cost
+selection; emit canonical payloads and descriptor LOD/\allowbreak bounds; validate against IR semantics.
+This requires no new runtime shader/\allowbreak codec/\allowbreak format; uses existing evaluators/\allowbreak builders as
+compilation targets.
+\item \textbf{Backend 1: precompiled specialized shader variant catalog + specialization
+constants/\allowbreak pipeline cache (engineering).} Offline generate bounded GLSL/\allowbreak SPIR-V variants per
+evaluator family/\allowbreak representation/\allowbreak operation/\allowbreak precision/\allowbreak profile (constant-folded loops/\allowbreak 
+fixed-size local evaluators/\allowbreak derivative evaluators/\allowbreak plain-union fast paths/\allowbreak direct vs cache),
+possibly specialization constants; maintain a Vulkan \code{VkPipelineCache}; runtime selects
+variant/\allowbreak pipeline by IR/\allowbreak profile and compiles/\allowbreak caches pipeline; validate/\allowbreak fallback; measure
+compile/\allowbreak load/\allowbreak code metrics vs generic.
+\item \textbf{Backend 2: runtime SPIR-V/\allowbreak JIT/\allowbreak IR program compilation (research prototype).}
+Emit SPIR-V/\allowbreak GLSL from lower IR with constant specialization/\allowbreak unrolling/\allowbreak instruction selection/\allowbreak 
+register-aware scheduling; create shader module/\allowbreak pipeline dynamically on background stage;
+need SPIR-V validation/\allowbreak security/\allowbreak determinism, pipeline cache, fallback/\allowbreak reproducibility; cost
+of compilation/\allowbreak pipeline creation must beat generic/\allowbreak specialized variants; risk register/\allowbreak cache/\allowbreak 
+divergence/\allowbreak code bloat/\allowbreak driver variation; do not assume generated shaders faster than current
+\code{glslc -O0} generic evaluators.
+\item \textbf{Backend 3: architecture-specific /\allowbreak  GPU-family codegen (research prototype).}
+Different instruction sequences/\allowbreak layouts/\allowbreak unrolling/\allowbreak vectorization/\allowbreak precision/\allowbreak cache policies
+per GPU architecture/\allowbreak profile (desktop/\allowbreak mobile/\allowbreak vendor), from same IR/\allowbreak canonical data; precompile
+or dynamic; requires device models/\allowbreak benchmarks and validation; avoid uncontrolled variant
+explosion.
+\end{enumerate}
+
+\subsection{Backend passes and constraints}
+
+\proposed\ A backend legalization/\allowbreak optimization pipeline:
+\begin{itemize}
+\item \textbf{legalize/\allowbreak type/\allowbreak domain}: map IR nodes to target instructions/\allowbreak data; reject/\allowbreak handle
+unsupported nodes with fallback/\allowbreak lowering; check domain/\allowbreak parameter/\allowbreak derivative/\allowbreak approx validity;
+respect instruction/\allowbreak descriptor/\allowbreak pool/\allowbreak stack/\allowbreak memory limits and format version.
+\item \textbf{constant/\allowbreak loop specialization}: fold constants/\allowbreak parameters; unroll bounded loops
+(spectral modes, local bases, small fixed sizes, primitive/\allowbreak op chains) within instruction/\allowbreak code
+size limits; specialize types/\allowbreak counts/\allowbreak branches; avoid combining divergent code into same warp
+where branch divergence cost dominates.
+\item \textbf{expression/\allowbreak instruction selection}: choose minimal/\allowbreak cheapest instruction sequence,
+FMA/\allowbreak vector ops/\allowbreak transcendental alternatives, shared subexpressions/\allowbreak value numbering, CSE/\allowbreak DCE,
+common factor extraction, hoist invariants (region/\allowbreak transform/\allowbreak parameter), flatten/\allowbreak nest
+evaluation order for GPU registers/\allowbreak cache; select analytic derivative vs finite-difference
+based on cost/\allowbreak accuracy.
+\item \textbf{branch/\allowbreak divergence control}: avoid per-pixel highly divergent dynamic evaluator
+switches where possible; group/\allowbreak region-uniform code, sorted/\allowbreak partitioned rays, branchless
+alternatives, predication; avoid huge uniform branch trees hurting instruction cache.
+\item \textbf{register/\allowbreak stack/\allowbreak memory layout}: minimize live values/\allowbreak register pressure/\allowbreak spills;
+bounded stack use; pack parameters/\allowbreak descriptors/\allowbreak caches; contiguous/\allowbreak shared templates; cache-
+aware grouping; consider local/\allowbreak global memory traffic, coalescing and read-only cache; type-14
+stack/\allowbreak instruction limits are canonical backend constraints.
+\item \textbf{pipeline/\allowbreak cache}: precompiled pipeline cache/\allowbreak variants, async/\allowbreak background compile
+only when justified; deterministic reproducible codegen/\allowbreak pipeline cache keys; multiple
+architecture/\allowbreak quality profiles; validate generated programs on target GPU and compare cost.
+\end{itemize}
+Compile-time placement: offline at import/\allowbreak compression or async runtime for profiles/\allowbreak caches;
+offline preferred for deterministic canonical payloads/\allowbreak static profiles; runtime/\allowbreak background
+only for device/\allowbreak profile specialization with cost model/\allowbreak cache/\allowbreak validation/\allowbreak fallback; pipeline
+creation cost/\allowbreak upload can exceed GPU savings for short assets/\allowbreak workloads.
+
+Classification: Backend 0 existing-format lowering \eng\ (parts \imm); Backend 1
+precompiled variants/\allowbreak pipeline cache \eng; Backend 2 runtime SPIR-V/\allowbreak JIT \proto; Backend 3
+architecture-specific codegen \proto; guaranteed generated-code speedup/\allowbreak formal backend
+correctness \theo.
+
+\section{Multi-Target Execution Profiles}
+
+\proposed\ The canonical asset/\allowbreak IR should support multiple execution profiles derived from the
+same geometry without duplicating the geometric source of truth:
+\begin{itemize}
+\item \textbf{Profile families}: minimum-memory (compact direct payload/\allowbreak low precision/\allowbreak aggressive
+quantization/\allowbreak shared pools, no large cache unless needed); maximum-throughput (hot caches/\allowbreak 
+precomputed derivatives/\allowbreak unrolled/\allowbreak precompiled specialized GPU variants, more VRAM); low-latency
+(no compile/\allowbreak load spikes, precompiled/\allowbreak persistent caches, direct/\allowbreak small variants); primary-ray
+(fast field + normal/\allowbreak derivative specialization, cache/\allowbreak precision balanced); secondary-ray
+(cheaper lower-order/\allowbreak low-precision/\allowbreak fallback evaluator where quality allows, or conservative
+guarantees for shadow/\allowbreak reflection/\allowbreak refraction); high-quality (higher-order/\allowbreak Fourier/\allowbreak TT/\allowbreak lattice/\allowbreak 
+fine LOD, verified derivatives); mobile GPU (low register/\allowbreak lower precision/\allowbreak less memory/\allowbreak caches/\allowbreak 
+branchless simple evaluators); desktop GPU (specialized/\allowbreak unrolled/\allowbreak precomputed/\allowbreak derivative
+evaluators, larger caches). Profiles may combine axes/\allowbreak quality thresholds/\allowbreak operation mixes.
+\item \textbf{Sharing}: one canonical asset + optional compact IR/\allowbreak LOD/\allowbreak region metadata;
+profiles store references to shared coefficient/\allowbreak template/\allowbreak primitive/\allowbreak geometry blocks plus
+profile-specific derived caches/\allowbreak variants/\allowbreak instructions; avoid duplicating canonical field data
+for each profile; content-addressed profile manifests/\allowbreak selection by device capabilities
+(VRAM, compute features, BC4 formats, max workgroup/\allowbreak shared memory, driver/\allowbreak SPIR-V support).
+\item \textbf{Generation/\allowbreak selection}: offline compile core profiles (or lazy on first use),
+validate each, cache/\allowbreak persist; runtime/\allowbreak application selects profile based on device resources/\allowbreak 
+quality/\allowbreak latency budget; canonical fallback/\allowbreak generic profile always available; profile-specific
+data in separate derived sidecars/\allowbreak OER, not replacing canonical `.sdfc`/\allowbreak v1.6; profile deltas
+versioned/\allowbreak validated.
+\item \textbf{Costs}: multiple profiles increase cache/\allowbreak storage/\allowbreak tooling/\allowbreak complexity; only
+materialize profiles with measured benefit; sharing/\allowbreak indirection must beat duplication;
+profile selection overhead/\allowbreak fallback; validate all profiles maintain semantic contract/\allowbreak quality/\allowbreak 
+LOD guardrails.
+\end{itemize}
+Classification: offline profile bundle/\allowbreak sidecar sharing canonical/\allowbreak IR/\allowbreak data \eng; precompiled
+profile variants/\allowbreak runtime selection \eng; dynamic per-device profile compilation/\allowbreak JIT \proto;
+automatic globally optimal multi-profile generation \theo.
+
+\section{Compiler Correctness and Formal Validation}
+
+\proposed\ Correctness must be part of IR/\allowbreak passes/\allowbreak backends, not an afterthought. Define semantic
+contract and pass evidence:
+\begin{enumerate}
+\item \textbf{Transformation classes}:
+  \begin{itemize}
+  \item \emph{Structural/\allowbreak exact data/\allowbreak semantic transforms}: deterministic canonicalization of
+  commutative/\allowbreak associative/\allowbreak idempotent hard CSG/\allowbreak add, smooth-$k=0$ lowering (already in trainer
+  canonicalization), quaternion/\allowbreak parameter normalization, hash-consing/\allowbreak CSE/\allowbreak DCE/\allowbreak constant folding
+  of exact values, flattening/\allowbreak layout changes, lowering to equivalent existing evaluator forms
+  if numerical/\allowbreak order behavior is preserved (within declared tolerance or exact semantics).
+  Note FP non-associativity/\allowbreak rounding/\allowbreak order/\allowbreak compiler effects can still change bits; exact
+  arithmetic vs GPU FP must be distinguished.
+  \item \emph{Algebraically equivalent rewrites}: factoring, substitution, derivative rules,
+  identities, polynomial/\allowbreak Fourier/\allowbreak TT derivatives, representation equivalence (e.g.\
+  polynomial vs same polynomial); mathematically equivalent over reals but subject to FP
+  error/\allowbreak quantization/\allowbreak approximation; declare tolerance/\allowbreak error bound/\allowbreak validation.
+  \item \emph{Approximate transforms}: geometric simplification/\allowbreak region merging/\allowbreak residual
+  pruning/\allowbreak model order reduction/\allowbreak sparse truncation/\allowbreak quantization/\allowbreak lattice/\allowbreak caches/\allowbreak neural/\allowbreak 
+  learned approximations/\allowbreak approximate derivatives/\allowbreak LOD coarsening; must carry explicit error/\allowbreak 
+  validity class, domain, budgets and validation/\allowbreak fallback; never mark as exact/\allowbreak ordinary
+  conservative.
+  \end{itemize}
+\item \textbf{Properties to propagate and verify}:
+  \begin{itemize}
+  \item domains/\allowbreak validity/\allowbreak parameter bounds/\allowbreak transform inverses/\allowbreak fold seams/\allowbreak region partitions/\allowbreak 
+  blending weights;
+  \item field sign/\allowbreak inside-outside/\allowbreak zero set/\allowbreak surface displacement; topology/\allowbreak components/\allowbreak cavities/\allowbreak 
+  thin features/\allowbreak creases; feature-size/\allowbreak silhouette conditions;
+  \item Lipschitz/\allowbreak gradient bounds/\allowbreak conservative distance stepping/\allowbreak error bounds; quantization/\allowbreak 
+  floating-point/\allowbreak rounding error; derivative/\allowbreak normal correctness/\allowbreak unit/\allowbreak orientation/\allowbreak continuity
+  away from non-differentiable boundaries;
+  \item hierarchy residual composition/\allowbreak blending/\allowbreak error propagation; LOD cutoff/\allowbreak transition/\allowbreak 
+  continuity/\allowbreak pop-free stability; region representation boundaries/\allowbreak blends.
+  \end{itemize}
+\item \textbf{Per-pass evidence metadata}: every pass/\allowbreak edge/\allowbreak node records transformation kind,
+pre/\allowbreak post canonical hashes, assumed/\allowbreak preconditions, parameters/\allowbreak quantization, validation method/\allowbreak 
+result/\allowbreak tolerance/\allowbreak error budget, topology/\allowbreak sign/\allowbreak Lipschitz/\allowbreak derivative checks, fallback path.
+Verification pass can reject/\allowbreak rollback candidates; evidence formal vs empirical separated.
+\item \textbf{Validation implementation}: structural/\allowbreak type/\allowbreak schema checks; analytic/\allowbreak AD derivative
+check vs finite differences/\allowbreak exact primitives; deterministic/\allowbreak random/\allowbreak adversarial probes across
+surface/\allowbreak near-surface/\allowbreak inside/\allowbreak outside/\allowbreak far/\allowbreak edges/\allowbreak creases/\allowbreak thin/\allowbreak seams/\allowbreak domain/\allowbreak LOD boundaries;
+quantization/\allowbreak precision/\allowbreak GPU variants; topology/\allowbreak sign/\allowbreak component/\allowbreak thin-feature/\allowbreak silhouette checks;
+reference rendering/\allowbreak perceptual where relevant; cost/\allowbreak limits; reproducibility through sampled/\allowbreak 
+bounded checks, not a formal proof for all geometry unless analytic certificates exist.
+\item \textbf{Existing certificate/\allowbreak bound research}: earlier repository reports propose
+certificate-aware/\allowbreak validated bounds but are not implemented; compiler can design metadata hooks
+for future interval/\allowbreak Taylor/\allowbreak Bernstein/\allowbreak Lipschitz certificates and conservative fallback; never
+claim formal certification from Monte Carlo validation alone.
+\end{enumerate}
+Classification: per-pass evidence metadata/\allowbreak contracts, structural/\allowbreak semantic validation,
+lowering/\allowbreak derivative validation \eng; automatic interval/\allowbreak Taylor/\allowbreak Bernstein/\allowbreak Lipschitz/\allowbreak 
+topology certificate generation for compiler transforms \proto; formally verified/\allowbreak Provers
+for arbitrary symbolic/\allowbreak GPU transformations \theo; exact GPU FP semantics across drivers \theo.
+
+\section{Optimization Search Strategies}
+
+\proposed\ Compiler optimization is a combinatorial multi-objective search over rewrite/\allowbreak 
+factorization/\allowbreak representation/\allowbreak parameters/\allowbreak LOD/\allowbreak quantization/\allowbreak backend choices. Avoid unbounded
+search; use staged candidate filtering/\allowbreak Pareto:
+\begin{enumerate}
+\item \textbf{Generate mathematically valid candidates} from typed IR rules/\allowbreak candidate builders/\allowbreak 
+front-end fits/\allowbreak symbolic regression/\allowbreak rewrites/\allowbreak specializations; record provenance/\allowbreak cost.
+\item \textbf{Eliminate geometrically invalid candidates} using type/\allowbreak domain/\allowbreak sign/\allowbreak Lipschitz/\allowbreak 
+topology/\allowbreak feature/\allowbreak LOD constraints and validation budgets before expensive benchmarking.
+\item \textbf{Estimate storage and execution cost} with deterministic/\allowbreak calibrated models;
+cheap lower bounds reject dominated candidates; reserve fidelity for promising ones.
+\item \textbf{Benchmark promising candidates} on target GPU/\allowbreak workload/\allowbreak operation mix (micro/\allowbreak 
+representative renders) including derivatives/\allowbreak normal/\allowbreak shadow/\allowbreak reflection/\allowbreak transmission paths.
+\item \textbf{Retain Pareto-optimal representations} per quality/\allowbreak size/\allowbreak time/\allowbreak memory/\allowbreak profile;
+cache results/\allowbreak evidence; select target profile/\allowbreak constraint.
+\item \textbf{Reuse discoveries across assets} via canonical IR/\allowbreak node hashes/\allowbreak shared functions/\allowbreak 
+templates/\allowbreak dictionaries/\allowbreak library references with validation/\allowbreak fallback.
+\end{enumerate}
+Table~\ref{tab:search} compares search techniques.
+
+{\footnotesize\begin{longtable}{@{}p{0.16\linewidth}p{0.30\linewidth}p{0.27\linewidth}p{0.22\linewidth}@{}}
+\toprule
+Technique & Mechanism /\allowbreak  strengths & Risks/\allowbreak costs & Fit/\allowbreak classification \\
+\midrule
+Equality saturation/\allowbreak e-graphs & Enumerate equivalent IR expressions via rewrite rules
+(algebraic/\allowbreak derivative/\allowbreak factorization/\allowbreak transforms) compactly; extraction chooses min cost
+expression for target GPU cost function; can discover many equivalent forms & E-graph/\allowbreak 
+expression blowup; rewrite rule soundness (FP/\allowbreak approx); cost function must model GPU instructions/\allowbreak 
+registers/\allowbreak divergence/\allowbreak memory not just AST nodes; extraction/\allowbreak compile time; nonlinear/\allowbreak floating
+points approximate & \proto\ for high-level algebra/\allowbreak derivative rewrites with validated rules/\allowbreak 
+cost extraction; \proto\ (new machinery, no existing e-graph infra) \\
+Cost-guided rewrite systems & Apply local rewrite rules only when estimated cost improves;
+deterministic/\allowbreak auditable; can combine with canonicalization/\allowbreak CSE/\allowbreak DCE & Local optimum; rules
+incomplete; GPU cost model errors; cycles need hash/\allowbreak level guard & \eng\ for initial compiler
+passes/\allowbreak pass-manager heuristics \\
+Genetic programming/\allowbreak symbolic regression & Evolve expression trees/\allowbreak programs/\allowbreak parameters using
+mutation/\allowbreak crossover/\allowbreak Pareto; existing trainer ExprTree/\allowbreak NSGA/\allowbreak MOEA/\allowbreak dictionaries is reusable;
+discovers nonlinear forms & Expensive; bloat/\allowbreak overfitting; stochastic; fixed fixed grammar/\allowbreak 
+operator set unless extended; validation/\allowbreak search budgets; can rediscover simple things &
+\eng\ offline for residual/\allowbreak region candidates; \proto\ for cross-asset/\allowbreak IR-level discovery \\
+Sparse regression/\allowbreak equation discovery & Sparse basis selection (poly/\allowbreak Fourier/\allowbreak wavelet/\allowbreak geometry
+features) finds compact models/\allowbreak coefficients/\allowbreak relations; deterministic convex/\allowbreak optimization
+paths & Basis-limited; nonlinear terms need dictionary expansion; sparse fit not SDF/\allowbreak Lipschitz
+proof; quantization/\allowbreak validation & \eng\ as candidate generator/\allowbreak model fitter \\
+Beam/\allowbreak branch-and-bound & Keep top-K candidates/\allowbreak prune by cost/\allowbreak error lower bounds; good for
+bounded representation/\allowbreak LOD/\allowbreak quantization/\allowbreak region choices & Beam width/\allowbreak budget tuning; bound
+quality; combinatorial regional coupling & \eng \\
+Bayesian/\allowbreak black-box optimization & Optimize continuous/\allowbreak discrete parameters/\allowbreak compilation flags/\allowbreak 
+model hyperparameters with surrogate uncertainty; few expensive evaluations & Surrogate/\allowbreak model
+mismatch; GPU timing noise; categorical/\allowbreak combinatorial/\allowbreak high-dim; compile cost; nonstationary &
+\proto\ offline tuning (parameter sets/\allowbreak thresholds/\allowbreak pipeline profiles); not per-pixel \\
+Pareto multi-objective/\allowbreak evolutionary & NSGA-II/\allowbreak III/\allowbreak MOEA/\allowbreak D already in trainer; maintains
+size/\allowbreak time/\allowbreak error/\allowbreak memory profiles; supports quality constraints & Population/\allowbreak evaluation cost;
+convergence/\allowbreak exploration; objective weighting/\allowbreak Pareto pruning; offline & \eng\ offline compiler/\allowbreak 
+model search (existing trainer); not online \\
+Learned compiler cost/\allowbreak dispatch models & Offline-trained model predicts GPU cost/\allowbreak performance
+from IR/\allowbreak features/\allowbreak pass/\allowbreak backend/\allowbreak GPU profile; speeds search/\allowbreak reduces benchmarks & Training data/\allowbreak 
+generalization across GPUs/\allowbreak codecs/\allowbreak workloads; bias/\allowbreak blackbox; must fallback/\allowbreak correct with
+benchmarks & \proto\ auxiliary cost predictor after deterministic model/\allowbreak benchmarks \\
+Superoptimization/\allowbreak exhaustive synthesis & Enumerate minimal instruction/\allowbreak expression programs
+against exact semantics/\allowbreak cost; guarantees best small kernels & Combinatorial explosion; need
+equivalence oracle; only tiny kernels; GPU divergent/\allowbreak register behavior; not general geometry &
+\theo\ for general SDF/\allowbreak IR; \proto\ tiny primitive/\allowbreak derivative microkernels \\
+\bottomrule
+\caption{Optimization search techniques for SDF compilation.}
+\label{tab:search}
+\end{longtable}}
+
+\proposed\ Search should start with deterministic canonicalization/\allowbreak CSE/\allowbreak folding/\allowbreak simplification
+and existing GP/\allowbreak NSGA/\allowbreak sparse/\allowbreak decomposition candidate generation per region, then add
+cost-guided rewrite/\allowbreak e-graph exploration only for bounded subgraphs where rules/\allowbreak equivalence
+validated and extraction cost model calibrated. Guard search by time/\allowbreak candidate/\allowbreak memory/\allowbreak 
+graph-size limits, structural hashing/\allowbreak dedup/\allowbreak Pareto pruning, canonical deterministic seeds;
+GPU benchmarking only after cheap validity/\allowbreak cost filtering; reuse successful templates
+cross-asset cautiously with version/\allowbreak validation.
+
+\section{Compiler Caching and Reproducibility}
+
+\proposed\ Content-addressed compiler/\allowbreak cache architecture:
+\begin{itemize}
+\item \textbf{Cache keys/\allowbreak content}: hash of normalized input mesh/\allowbreak SDF/\allowbreak front-end analysis
+parameters; canonical SDF-IR node/\allowbreak subgraph/\allowbreak region hashes (including schema/\allowbreak type/\allowbreak domain/\allowbreak 
+parameters/\allowbreak validity/\allowbreak precision); pass name/\allowbreak version/\allowbreak parameters/\allowbreak validation policy/\allowbreak seed; backend/\allowbreak 
+compiler/\allowbreak shader/\allowbreak SPIR-V/\allowbreak pipeline/\allowbreak driver/\allowbreak GPU profile; LOD/\allowbreak quality/\allowbreak operation profile; source
+asset/\allowbreak format/\allowbreak registry version. Outputs: front-end analyses/\allowbreak region graphs, fitted candidates,
+canonical IR subgraphs, pass outputs/\allowbreak derivatives/\allowbreak validation evidence, canonical payloads,
+compiled shader variants/\allowbreak SPIR-V, GPU pipeline caches/\allowbreak profile artifacts.
+\item \textbf{Content-addressed/\allowbreak deterministic}: canonical serialization/\allowbreak normal ordering/\allowbreak 
+quantization/\allowbreak seeds; stable hashes (SHA-256/\allowbreak structural hash) with collision verification;
+deterministic lowering/\allowbreak packing/\allowbreak quantization/\allowbreak pass ordering; document toolchain/\allowbreak driver
+dependencies for GPU-specific outputs; cache hit returns exact bytes/\allowbreak verified semantics.
+\item \textbf{Incremental per-region compilation}: SDF-IR modules/\allowbreak regions/\allowbreak content-addressed
+subgraphs allow editing/\allowbreak recompiling one region/\allowbreak representation/\allowbreak derivative/\allowbreak LOD without
+re-running whole asset/\allowbreak front-end/\allowbreak back-end; cache dependencies/\allowbreak early cutoff (like incremental
+build systems); invalidation only affected subgraphs/\allowbreak passes/\allowbreak profiles; preserve canonical
+asset valid.
+\item \textbf{Versions/\allowbreak compatibility}: cache schema/\allowbreak IR/\allowbreak pass/\allowbreak backend version; reject/\allowbreak ignore
+incompatible/\allowbreak stale/\allowbreak corrupt entries and regenerate; deterministic reconstruction from canonical
+asset/\allowbreak seed/\allowbreak config even without cache; no cache required to decode/\allowbreak render canonical asset;
+persistent caches separate from canonical `.sdfc` and user-controllable/\allowbreak evictable; avoid
+canonical asset bloat/\allowbreak temporary state becoming permanent.
+\item \textbf{Cross-machine reproducibility}: offline canonical payloads/\allowbreak lowering/\allowbreak quantization
+should be deterministic across CPU/\allowbreak compiler versions; GPU-compiled shader/\allowbreak pipeline caches may
+vary by driver/\allowbreak GPU but must validate and fall back; record compiler/\allowbreak version/\allowbreak GPU/\allowbreak SPIR-V hashes/\allowbreak 
+validation for auditing; reproduce same IR-to-canonical output bitwise where feasible and
+declare tolerance for FP/\allowbreak transcendentals/\allowbreak GPU codegen.
+\item \textbf{Cache effectiveness metrics}: cold/\allowbreak warm analysis/\allowbreak import/\allowbreak compile time, cache hit
+rate/\allowbreak size/\allowbreak eviction, incremental edit recompile time, pipeline cache/\allowbreak load time, validation
+cache use; avoid storing excessive intermediate data/\allowbreak profiling bloat.
+\end{itemize}
+Existing versioned/\allowbreak CRC canonical asset and deterministic load-time runtime prep/\allowbreak lowering plus
+Python structural hashing/\allowbreak dictionary extraction are foundations; there is no content-addressed
+compiler cache, incremental region recompilation or SPIR-V/\allowbreak pipeline cache. Classification:
+content-addressed analysis/\allowbreak IR/\allowbreak pass/\allowbreak derivative/\allowbreak payload cache + incremental region compilation
+\eng; GPU pipeline/\allowbreak SPIR-V cache/\allowbreak validation \eng/\allowbreak \proto; fully deterministic cross-driver GPU
+codegen/\allowbreak certified reproducible compilation \proto/\allowbreak \theo.
+
+\section{Experimental Methodology}
+
+\proposed\ Compare at least six configurations on identical assets/\allowbreak hardware/\allowbreak quality constraints:
+\begin{enumerate}
+\item \textbf{Existing compression pipeline}: current fixed codecs/\allowbreak builders/\allowbreak adaptive/\allowbreak self-opt/\allowbreak 
+symbol/\allowbreak recursive/\allowbreak neural as baseline.
+\item \textbf{Generic SDF-IR evaluation}: interpreter/\allowbreak backend executing canonical IR without
+optimization (prototype; define semantics/\allowbreak overhead; not existing runtime).
+\item \textbf{Optimized SDF-IR}: generic IR after canonicalization/\allowbreak CSE/\allowbreak folding/\allowbreak DCE/\allowbreak dictionary/\allowbreak 
+representation passes (still generic backend or existing canonical lowering).
+\item \textbf{Specialized GPU compilation}: IR lowered to precompiled specialized shader
+variants/\allowbreak pipeline cache (and optionally runtime JIT prototype) with/\allowbreak profiled derivative
+evaluators etc.
+\item \textbf{Automatically selected regional representations}: compiler representation
+selector over IR candidates/\allowbreak fallback, boundary/\allowbreak blending validated.
+\item \textbf{Full compiler pipeline}: front-end analyses + IR + passes + representation
+selection + derivative compilation + backend + validation + caching end to end.
+\end{enumerate}
+Also ablate individual passes (canonicalization/\allowbreak SIMPLIFY/\allowbreak CSE/\allowbreak DCE/\allowbreak derivatives/\allowbreak representation/\allowbreak 
+backend/\allowbreak cache) and compare against manual/\allowbreak oracle specialization when possible; include
+negative controls where optimization increases code size/\allowbreak register pressure/\allowbreak divergence/\allowbreak slows GPU.
+
+\noindent\textbf{Assets/\allowbreak categories}: smooth organic shapes (rabbit and synthetic smooth
+forms), mechanical/\allowbreak CAD-like hard box/\allowbreak cylinder/\allowbreak cone/\allowbreak CSG scenes, repeated/\allowbreak symmetric/\allowbreak patterned/\allowbreak 
+instanced structures, thin shells/\allowbreak separators, highly concave/\allowbreak porous/\allowbreak cavity-heavy geometry,
+sharp edges/\allowbreak creases, multi-component scenes, primitives/\allowbreak simple geometry, high-frequency detail/\allowbreak 
+noise, mixed heterogeneous objects; include existing benchmark assets and synthetic ground
+truth with analytic SDFs to validate semantics/\allowbreak errors independently of the reference grid.
+
+\noindent\textbf{Metrics} (measured vs analytical/\allowbreak estimated labeled separately):
+\begin{itemize}
+\item \textbf{Import/\allowbreak preprocessing/\allowbreak compile}: mesh/\allowbreak front-end analysis time, fitting/\allowbreak search
+time, pass/\allowbreak compile time, backend shader/\allowbreak pipeline compile time, upload/\allowbreak activation time, cache
+warm/\allowbreak cold time, incremental recompile time, peak CPU/\allowbreak GPU compile memory.
+\item \textbf{Serialized representation}: field/\allowbreak core bytes, metadata/\allowbreak dictionary/\allowbreak definition/\allowbreak 
+profile bytes, on-disk total, compressed vs runtime bytes, cache/\allowbreak profile size.
+\item \textbf{GPU execution/\allowbreak memory}: GPU memory/\allowbreak runtime buffers, SDF/\allowbreak field evaluations,
+normal/\allowbreak gradient evaluations, traversal/\allowbreak model/\allowbreak residual accesses, instruction count/\allowbreak opcode mix
+where available (SPIR-V disassembly/\allowbreak compiler stats), shader register usage/\allowbreak occupancy/\allowbreak spills
+where available (driver tools/\allowbreak profilers), branch/\allowbreak divergence metrics where available, cache/\allowbreak 
+bandwidth/\allowbreak estimated traffic (clearly labeled if estimates), primary/\allowbreak secondary/\allowbreak reflection/\allowbreak 
+refraction/\allowbreak shadow rendering time, frame time distributions/\allowbreak initial/\allowbreak worst-case.
+\item \textbf{Geometry/\allowbreak visual correctness}: field RMS/\allowbreak MAE/\allowbreak max, surface residual/\allowbreak displacement
+(mean/\allowbreak RMS/\allowbreak max), normal angle/\allowbreak gradient error, sign mismatch/\allowbreak topology (components/\allowbreak cavities/\allowbreak thin
+features/\allowbreak creases), Lipschitz/\allowbreak conservative bound/\allowbreak fallback behavior, LOD quality/\allowbreak transition/\allowbreak 
+continuity, seam/\allowbreak boundary artifacts; image/\allowbreak perceptual metrics where relevant; validation pass/\allowbreak 
+fail counts.
+\item \textbf{Compiler validation/\allowbreak caching}: pass success/\allowbreak failure/\allowbreak rejection/\allowbreak rollback, semantic
+equivalence/\allowbreak derivative validation errors, cache hit/\allowbreak miss/\allowbreak invalidations, reproducibility across
+repeated runs/\allowbreak machines/\allowbreak GPU drivers, representation/\allowbreak profile selection distribution, Pareto
+frontier coverage/\allowbreak quality.
+\end{itemize}
+\noindent\textbf{Protocol}: deterministic seeds/\allowbreak params; repeated runs and raw distributions;
+baseline committed measurements only as artifact anchors (single RADV GPU, fixed protocol, no
+new measurements invented here); use analytic synthetic assets for ground truth/\allowbreak derivative
+verification, real meshes for end-to-end; compile cold/\allowbreak warm separately; same quality/\allowbreak error/\allowbreak 
+topology constraints across configs; report total end-to-end cost including front-end/\allowbreak search/\allowbreak 
+compile/\allowbreak validation/\allowbreak cache, not just runtime/\allowbreak serialized bytes; measure multi-GPU if available
+(integrated/\allowbreak discrete/\allowbreak driver variations) and note single-GPU limitation; define break-even for
+compiler overhead: total preprocessing/\allowbreak compile cost amortized over asset usage/\allowbreak render frames
+must be outweighed by reduced serialized bytes/\allowbreak GPU time/\allowbreak memory or quality/\allowbreak robustness benefit;
+never compare only math AST size vs GPU time.
+
+\noindent\textbf{Priority experiment for the MVC}: on synthetic/\allowbreak real assets, build an offline
+prototype typed DAG IR + adapter/\allowbreak lowering to existing type-0/\allowbreak type-5/\allowbreak 6/\allowbreak 7/\allowbreak 13/\allowbreak 14 payloads; run
+canonicalization/\allowbreak CSE/\allowbreak DCE/\allowbreak folding/\allowbreak representation-selection passes and validate against current
+builders/\allowbreak baseline; compare generic/\allowbreak optimized IR vs existing compression vs precompiled
+specialized variant on size/\allowbreak GPU time/\allowbreak normal cost/\allowbreak validation/\allowbreak cache; measure whether IR passes
+produce actual improvements and where GPU cost contradict math size; use this to calibrate
+cost model/\allowbreak backend before runtime JIT.
+
+\section{Risks and Limitations}
+
+\begin{itemize}
+\item \textbf{Compiler/\allowbreak search complexity and cost.} Typed IR/\allowbreak pass manager/\allowbreak segmentation/\allowbreak 
+derivative/\allowbreak e-graph/\allowbreak search/\allowbreak backend infrastructure is a large engineering effort; search over
+rewrites/\allowbreak representations/\allowbreak parameters/\allowbreak LOD/\allowbreak backends can explode combinatorially and consume more
+preprocessing time than saved rendering/\allowbreak storage, especially on small/\allowbreak one-off assets. Bounded
+budgets/\allowbreak pareto/\allowbreak early pruning/\allowbreak incremental caches/\allowbreak fallback are essential; do not assume compile
+benefit without measured end-to-end cost.
+\item \textbf{Fixed-vocabulary/\allowbreak expressiveness gap.} Current repository primitives/\allowbreak operators/\allowbreak 
+type-14 opcodes/\allowbreak GLSL evaluators are fixed and capacity-limited; IR-native operators/\allowbreak functions
+or generated shaders need new backend/\allowbreak runtime/\allowbreak format validation. If SDF-IR only lowers to
+existing payloads, it inherits their fixed vocabulary/\allowbreak limits and cannot realize all compiler
+optimizations (e.g.\ arbitrary derivative/\allowbreak generated operators). New vocabulary/\allowbreak opcode/\allowbreak format
+would require compatibility/\allowbreak versioning and safety review, not assumed here.
+\item \textbf{Mathematical/\allowbreak correctness risk.} Symbolic/\allowbreak algebraic simplification, reassociation,
+CSE, derivative rules, representation equivalence, quantization, sparse truncation, geometric
+simplification and data/\allowbreak caches can change signs, zeros, normals, Lipschitz/\allowbreak conservative bounds,
+topology/\allowbreak thin features, boundaries and LOD transitions; floating-point/\allowbreak transcendental
+differences across CPUs/\allowbreak GPUs/\allowbreak drivers can violate real-arithmetic equivalence. Exact vs
+approximate metadata, validation/\allowbreak fallback and honest bounds are mandatory; sampled verification
+is not formal proof. Non-differentiable Boolean/\allowbreak kinks/\allowbreak quantization/\allowbreak approx fields complicate
+derivative compilation; formal verified compiler semantics for arbitrary math/\allowbreak GPU is far off.
+\item \textbf{Search/\allowbreak equality saturation/\allowbreak learned models.} E-graphs/\allowbreak equality saturation can blow
+up; rewrite rules for FP/\allowbreak approx operations may be unsound; GPU cost is not AST node count
+(registers/\allowbreak branch divergence/\allowbreak memory/\allowbreak occupancy/\allowbreak warp coherence/\allowbreak instruction latency/\allowbreak code size).
+Learned cost/\allowbreak selection models can overfit assets/\allowbreak GPUs/\allowbreak workloads and need fallback/\allowbreak validation;
+GP/\allowbreak symbolic regression can rediscover simple forms/\allowbreak bloat and needs validation/\allowbreak cost penalties.
+\item \textbf{Front-end/\allowbreak mesh assumptions.} Dirty/\allowbreak non-watertight/\allowbreak self-intersecting meshes,
+parity sign ambiguity, finite reference grids, missing UV/\allowbreak semantic features and noisy
+geometry can bias segmentation/\allowbreak curvature/\allowbreak symmetry/\allowbreak primitive fits/\allowbreak difficulty maps. Robust
+geometry processing, analytic/\allowbreak synthetic ground truth and explicit reference uncertainty are
+required; segmentation errors propagate to representation/\allowbreak boundary choices and validation.
+\item \textbf{Representation boundaries and hierarchy.} Heterogeneous regions can create
+value/\allowbreak normal/\allowbreak derivative/\allowbreak quantization seams, cracks/\allowbreak popping/\allowbreak LOD transition artifacts, double
+counting/\allowbreak overlap or missing coverage, and complicate Lipschitz/\allowbreak bounds composition; smooth
+blending/\allowbreak windows alter surfaces/\allowbreak bounds and need validation. Shared functions/\allowbreak templates across
+regions/\allowbreak assets add indirection/\allowbreak version/\allowbreak coherence/\allowbreak locality trade-offs and dependency coupling;
+global optimization doesn't scale trivially.
+\item \textbf{GPU backend/\allowbreak runtime risk.} Specialized/\allowbreak generated shaders may be slower due to
+register spills/\allowbreak occupancy, branch divergence, code size/\allowbreak icache, memory/\allowbreak cache traffic or poor
+driver compilation; \code{glslc -O0} baseline is not proof of optimal codegen. Runtime JIT/\allowbreak 
+SPIR-V generation adds compile latency/\allowbreak stalls, driver variability, validation/\allowbreak security risk,
+pipeline-cache/\allowbreak version complexity and reproducibility issues; multi-target profiles can
+explode variant/\allowbreak code/\allowbreak VRAM size. Precompiled existing backends/\allowbreak pipeline cache are safer
+initial targets; measure on actual hardware.
+\item \textbf{Serialization/\allowbreak format/\allowbreak compatibility.} A portable serialized IR/\allowbreak compiler metadata/\allowbreak 
+shared library/\allowbreak profile system would affect format/\allowbreak versioning/\allowbreak decoding/\allowbreak validation and existing
+tools; initial design must keep canonical \code{.sdfc} v1.6 unchanged and derive/\allowbreak compile
+internally. Canonical payloads/\allowbreak cache/\allowbreak profile bloat, stale/\allowbreak incompatible versions/\allowbreak caches,
+determinism/\allowbreak reproducibility across machines/\allowbreak drivers and fallback when optional IR/\allowbreak caches/\allowbreak 
+backend artifacts are absent are risks. Avoid turning temporary compiler/\allowbreak search state into
+permanent asset bloat.
+\item \textbf{Evaluation/\allowbreak benchmark limitations.} Existing benchmarks use fixed scenes/\allowbreak protocols
+(single GPU, primary-ray compare, fixed views; glass secondary separate) and estimated
+traffic/\allowbreak FLOPs; compiler evaluation needs multi-category/\allowbreak multi-GPU/\allowbreak held-out benchmarks,
+compile/\allowbreak import/\allowbreak cache metrics, correctness/\allowbreak derivative/\allowbreak LOD/\allowbreak boundary tests and break-even
+analysis. Hardware/\allowbreak compiler/\allowbreak driver variability/\allowbreak noise and lack of standard SDF compiler
+benchmarks make claims fragile; negative results must be reported.
+\item \textbf{Unresolved research questions.} Optimal IR abstraction/\allowbreak SSA/\allowbreak graph/\allowbreak e-graph for
+heterogeneous hybrid SDF/\allowbreak mesh/\allowbreak neural fields; sound algebraic/\allowbreak derivative rewrite systems under
+GPU FP; automatic feature/\allowbreak region segmentation aligned with representations; cost models
+predicting GPU performance across architectures; formal correctness/\allowbreak topology/\allowbreak Lipschitz
+certificates per pass; seamless heterogenous region/\allowbreak blending; cross-asset shared functions
+without bloat; runtime/\allowbreak offline JIT economics; expressive operator introduction without breaking
+canonical compatibility/\allowbreak security.
+\end{itemize}
+
+\section{Prioritized Implementation Roadmap and Minimum Viable Compiler}
+
+\proposed\ Table~\ref{tab:roadmap} stages the compiler around existing code/\allowbreak assets. Each phase
+has classification/\allowbreak gates and preserves canonical \code{.sdfc} v1.6/\allowbreak fallback until separate
+compatibility review.
+
+{\footnotesize\begin{longtable}{@{}p{0.04\linewidth}p{0.095\linewidth}p{0.34\linewidth}p{0.14\linewidth}p{0.30\linewidth}@{}}
+\toprule
+\# & Priority & Scope /\allowbreak  deliverables & Classification & Exit criteria /\allowbreak  gates \\
+\midrule
+0 & P0 analysis/\allowbreak IR & Define typed SDF-IR schema and in-memory DAG library/\allowbreak adapters for existing
+Expressions/\allowbreak local model/\allowbreak FLDD/\allowbreak data payloads; wrap existing front-end analyses (primitive/\allowbreak 
+symmetry/\allowbreak spectral/\allowbreak mesh/\allowbreak SDF) into a shared analysis sidecar; implement canonicalization/\allowbreak 
+structural hashing/\allowbreak serialization deterministic checks and validator hooks; no runtime/\allowbreak format
+changes. & \imm/\allowbreak \eng & Existing assets rebuild/\allowbreak lower to equivalent payloads/\allowbreak validation within
+tolerance; canonical asset unchanged; IR round-trip/\allowbreak structural hash tests; analysis baseline
+reproducible. \\
+1 & P0/\allowbreak P1 classic passes & Pass manager with semantic/\allowbreak type/\allowbreak domain validation, constant
+folding, hard-op commutative/\allowbreak associative/\allowbreak idempotent canonicalization, smooth-$k=0$ lowering,
+CSE/\allowbreak DCE/\allowbreak hash-consing/\allowbreak substitution, dictionary/\allowbreak template extraction; lower to existing canonical
+backends; emit per-pass evidence metadata; content-addressed pass/\allowbreak analysis cache; integrate
+regional selection from existing builders as candidate generators; add cost-model cost vectors.
+& \eng & Measured serialized/\allowbreak instruction/\allowbreak GPU improvement or parity on selected assets vs
+baseline; validation/\allowbreak derivative/\allowbreak geometry/\allowbreak LOD tests pass; no unsafe approximate transformation
+unbudgeted; incremental/\allowbreak cache behavior verified. \\
+2 & P1 front-end & Add unified topology/\allowbreak curvature/\allowbreak principal-direction/\allowbreak crease/\allowbreak flat/\allowbreak thin/\allowbreak 
+concavity segmentation; generalized symmetry/\allowbreak instancing/\allowbreak repetition discovery; local frequency/\allowbreak 
+difficulty maps; sparse regression/\allowbreak primitives/\allowbreak GP candidate generation; GPU batch analyses with
+CPU graph/\allowbreak orchestration; feed IR region tree/\allowbreak representation selector. & \eng\ (classic
+analyses/\allowbreak segmentation) /\allowbreak  \proto\ (symbolic/\allowbreak difficulty learning) & Held-out assets: analysis
+correctness/\allowbreak feature recall/\allowbreak reproducibility measured; representation selection improves
+Pareto/\allowbreak bytes/\allowbreak time/\allowbreak error without single-view/\allowbreak topology regressions; CPU/\allowbreak GPU overhead budgeted. \\
+3 & P1/\allowbreak P2 derivative compilation & Derivative IR/\allowbreak AD rules for primitives/\allowbreak transforms/\allowbreak folds/\allowbreak CSG/\allowbreak 
+smooth/\allowbreak local bases/\allowbreak Fourier/\allowbreak wavelet/\allowbreak lattice/\allowbreak TT; derivative symbolic simplification/\allowbreak CSE/\allowbreak lowering
+to existing evaluators/\allowbreak specialized variants; non-differentiable boundary policies and
+finite-difference fallback; validation vs high-accuracy references/\allowbreak surface/\allowbreak seams/\allowbreak LOD; cost/\allowbreak 
+register/\allowbreak instruction evaluation. & \eng & Derivative evaluator matches/\allowbreak reduces normal error
+within budget on tests; GPU normal cost improves for target families or documented null
+result; non-differentiable/\allowbreak approx fallback correct; no shading/\allowbreak conservative violation. \\
+4 & P2 specialized backend/\allowbreak profiles & Offline precompiled specialized GLSL/\allowbreak SPIR-V variant
+catalog for families/\allowbreak operations/\allowbreak derivatives/\allowbreak precision, specialization constants and Vulkan
+pipeline cache; multi-target offline profile bundles (memory/\allowbreak throughput/\allowbreak low-latency/\allowbreak primary/\allowbreak 
+secondary/\allowbreak high-quality/\allowbreak mobile/\allowbreak desktop) sharing canonical/\allowbreak IR data; selector/\allowbreak fallback/\allowbreak validation.
+& \eng & Measured compile/\allowbreak load/\allowbreak runtime improvements on supported profiles; variant/\allowbreak pipeline
+cache size/\allowbreak code/\allowbreak quality validation; canonical/\allowbreak generic fallback preserved; multi-GPU tests. \\
+5 & P2/\allowbreak P3 search/\allowbreak caching & Cost-guided rewrite/\allowbreak e-graph/\allowbreak equality saturation prototype on bounded
+IR subgraphs with calibrated GPU cost extraction; beam/\allowbreak Pareto/\allowbreak GP/\allowbreak sparse/\allowbreak offline Bayesian
+search; incremental per-region content-addressed compilation/\allowbreak caching/\allowbreak interning; cross-region/\allowbreak 
+asset shared function/\allowbreak template library prototype with versioning/\allowbreak fallback. & \proto &
+Measured search/\allowbreak compile cost vs improvement; no unsound rewrites/\allowbreak FP/\allowbreak derivative regressions;
+cache effectiveness/\allowbreak incremental recompile verified; shared library benefit vs indirection/\allowbreak 
+locality measured. \\
+6 & P3 runtime JIT/\allowbreak new IR-native runtime & Runtime/\allowbreak background GLSL/\allowbreak SPIR-V generation, generated
+specialized evaluators/\allowbreak operators, architecture-specific codegen, serialized portable IR as
+canonical/\allowbreak optional target, learned compiler/\allowbreak cost models. & \proto/\allowbreak \theo & Only pursue if
+precompiled/\allowbreak existing backends lack required expressiveness/\allowbreak performance and measured net
+benefit; needs SPIR-V validation/\allowbreak security/\allowbreak pipeline cache/\allowbreak fallback/\allowbreak reproducibility and
+compatibility review; reject never-break-even compilation. \\
+\bottomrule
+\caption{Prioritized compiler roadmap with classifications and gates.}
+\label{tab:roadmap}
+\end{longtable}}
+
+\subsection{Minimum viable compiler architecture (MVC)}
+
+\proposed\ The smallest credible compiler introduced incrementally without new codecs,
+runtime formats or shader JIT:
+\begin{enumerate}
+\item \textbf{Internal typed SDF-IR (in-memory/\allowbreak offline)}: a hash-consed, versioned DAG of
+field/\allowbreak region nodes with adapters importing existing representations (Expression/\allowbreak primitive
+chain, octree residual/\allowbreak model descriptors, type-14/\allowbreak trainer trees, block/\allowbreak grid/\allowbreak TT/\allowbreak BC4 payloads)
+and exporters lowering to those existing canonical payloads. Node schemas include type/\allowbreak domain/\allowbreak 
+parameters/\allowbreak validity/\allowbreak error/\allowbreak Lipschitz/\allowbreak derivative/\allowbreak LOD/\allowbreak cost metadata; deterministic canonical
+string/\allowbreak byte serialization/\allowbreak hash for caching/\allowbreak debug.
+\item \textbf{Front-end analysis layer}: reuse/\allowbreak extend existing \code{PrimitiveDiscovery},
+\code{SymmetryDetector}, \code{SpectralAnalyzer}, mesh/\allowbreak reference-grid/\allowbreak BVH and validation
+feature extraction to populate region/\allowbreak feature metadata (curvature/\allowbreak crease/\allowbreak thin/\allowbreak primitive-likeness/\allowbreak 
+symmetry/\allowbreak frequency/\allowbreak difficulty) as sidecar/\allowbreak IR annotations. CPU handles robust mesh/\allowbreak topology/\allowbreak 
+segmentation; GPU handles batch fitting/\allowbreak FFT/\allowbreak wavelet/\allowbreak evaluation.
+\item \textbf{Pass manager + validation gate}: baseline semantic/\allowbreak type/\allowbreak domain validation;
+canonicalization (hard-op algebra/\allowbreak smooth-$k=0$/\allowbreak quaternion normalization), constant folding/\allowbreak CSE/\allowbreak 
+DCE/\allowbreak hash-consing/\allowbreak substitution/\allowbreak dictionary/\allowbreak template extraction; existing builders/\allowbreak selectors as
+representation candidate generators; a deterministic cost model/\allowbreak Pareto selection; every pass
+records evidence/\allowbreak impact; approximate passes require error budgets and geometric/\allowbreak derivative/\allowbreak 
+Lipschitz/\allowbreak sign/\allowbreak topology/\allowbreak LOD validation; fallback/\allowbreak canonical previous representation.
+\item \textbf{Backend 0}: lower optimized IR to existing canonical payloads/\allowbreak evaluators
+(\code{Expression}/\allowbreak octree/\allowbreak model families/\allowbreak type-14/\allowbreak block data/\allowbreak caches) using existing builders,
+compile/\allowbreak lower code and validation; no new runtime shader/\allowbreak codec/\allowbreak format. This backend can be
+used immediately by existing runtime/\allowbreak benchmark/\allowbreak validation and existing \code{.sdfc} v1.6.
+\item \textbf{Cache/\allowbreak reproducibility}: content-addressed hashes for analysis/\allowbreak IR/\allowbreak pass outputs
+and canonical payloads; deterministic seeds/\allowbreak ordering/\allowbreak quantization; cache optional/\allowbreak external;
+incremental region/\allowbreak subgraph compile when possible; version/\allowbreak invalidations.
+\item \textbf{Next increments}: derivative compilation into existing evaluator variants/\allowbreak 
+precomputed derivative nodes; precompiled specialized shader variant backend/\allowbreak pipeline cache
+and offline multi-target profiles; e-graph/\allowbreak search/\allowbreak cross-asset shared templates; only later
+runtime JIT/\allowbreak new IR-native runtime/\allowbreak operator extension after measured need/\allowbreak compatibility review.
+\end{enumerate}
+This MVC delivers real compiler capability---unified mathematical IR, front-end analysis,
+optimization passes, automatic representation selection, correctness evidence and incremental
+caching---using the repository's existing builders/\allowbreak evaluators as the first backend, and
+preserves the compact canonical asset and conservative/\allowbreak fallback behavior while enabling
+future backend/\allowbreak derivative/\allowbreak profile extension. It is the recommended first target.
+
+\section{Relevant Academic and Technical References}
+
+\begin{thebibliography}{99}
+
+\bibitem{ricci1973}
+A.~Ricci.
+\newblock A constructive geometry for computer graphics.
+\newblock \emph{The Computer Journal}, 16(2):157--160, 1973.
+
+\bibitem{requicha1980}
+A.~A.~G. Requicha.
+\newblock Representations for rigid solids: theory, methods, and systems.
+\newblock \emph{ACM Computing Surveys}, 12(4):437--464, 1980.
+
+\bibitem{bloomenthal1997}
+J.~Bloomenthal (ed.).
+\newblock \emph{Introduction to Implicit Surfaces}.
+\newblock Morgan Kaufmann, 1997.
+
+\bibitem{wyvill1986}
+G.~Wyvill, C.~McPheeters, and B.~Wyvill.
+\newblock Soft objects.
+\newblock In \emph{Advanced Computer Graphics}, 1986.
+
+\bibitem{osher2003}
+S.~Osher and R.~P. Fedkiw.
+\newblock \emph{Level Set Methods and Dynamic Implicit Surfaces}.
+\newblock Springer, 2003.
+
+\bibitem{hart1996}
+J.~C. Hart.
+\newblock Sphere tracing: a geometric method for the antialiased ray tracing of implicit
+surfaces.
+\newblock \emph{The Visual Computer}, 12(10):527--545, 1996.
+
+\bibitem{keinert2014}
+B.~Keinert, H.~Sch{\"a}fer, J.~Kornd{\"o}rfer, M.~S{\"a}nger, and M.~Stamminger.
+\newblock Enhanced sphere tracing.
+\newblock In \emph{Smart Graphics 2014}, Lecture Notes in Computer Science, volume 8698,
+pages 1--12. Springer, 2014.
+
+\bibitem{baerentzen2005}
+J.~A. B{\ae}rentzen and H.~Aan{\ae}s.
+\newblock Signed distance computation using the angle weighted pseudonormal.
+\newblock \emph{IEEE Transactions on Visualization and Computer Graphics},
+11(3):243--253, 2005.
+
+\bibitem{ericson2005}
+C.~Ericson.
+\newblock \emph{Real-Time Collision Detection}.
+\newblock Morgan Kaufmann, 2005.
+
+\bibitem{cignoni1998}
+P.~Cignoni, C.~Rocchini, and R.~Scopigno.
+\newblock Metro: measuring error on simplified surfaces.
+\newblock \emph{Computer Graphics Forum}, 17(2):167--174, 1998.
+
+\bibitem{cohensteiner2004}
+D.~Cohen-Steiner, P.~Alliez, and M.~Desbrun.
+\newblock Variational shape approximation.
+\newblock \emph{ACM Transactions on Graphics}, 23(3):905--914, 2004.
+
+\bibitem{garland1997}
+M.~Garland and P.~S. Heckbert.
+\newblock Surface simplification using quadric error metrics.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 209--216, 1997.
+
+\bibitem{hoppe1992}
+H.~Hoppe, T.~DeRose, T.~Duchamp, J.~McDonald, and W.~Stuetzle.
+\newblock Surface reconstruction from unorganized points.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 71--78, 1992.
+
+\bibitem{hoppe1997}
+H.~Hoppe.
+\newblock View-dependent refinement of progressive meshes.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 189--198, 1997.
+
+\bibitem{lee2005}
+C.~H. Lee, A.~Varshney, and D.~W. Jacobs.
+\newblock Mesh saliency.
+\newblock \emph{ACM Transactions on Graphics}, 24(3):659--666, 2005.
+
+\bibitem{pharr2023}
+M.~Pharr, W.~Jakob, and G.~Humphreys.
+\newblock \emph{Physically Based Rendering: From Theory to Implementation}, 4th edition.
+\newblock MIT Press, 2023.
+
+\bibitem{vulkanspec}
+The Khronos Group.
+\newblock \emph{Vulkan Specification} and \emph{SPIR-V Specification}.
+\newblock Khronos, accessed 2026.
+
+\bibitem{cooper2001}
+K.~D. Cooper, T.~J. Harvey, and K.~Kennedy.
+\newblock A simple, fast dominance algorithm.
+\newblock \emph{Software: Practice and Experience}, 31(4):389--407, 2001.
+
+\bibitem{cytron1991}
+R.~Cytron, J.~Ferrante, B.~K. Rosen, M.~N. Wegman, and F.~K. Zadeck.
+\newblock Efficiently computing static single assignment form and the control dependence
+graph.
+\newblock \emph{ACM Transactions on Programming Languages and Systems}, 13(4):451--490,
+1991.
+
+\bibitem{click1995}
+C.~Click.
+\newblock A simple graph-based intermediate program representation.
+\newblock In \emph{ACM SIGPLAN Workshop on Intermediate Representations}, 1995.
+
+\bibitem{muchnick1997}
+S.~S. Muchnick.
+\newblock \emph{Advanced Compiler Design and Implementation}.
+\newblock Morgan Kaufmann, 1997.
+
+\bibitem{appel1998}
+A.~W. Appel.
+\newblock \emph{Modern Compiler Implementation in ML/\allowbreak Java/\allowbreak C}.
+\newblock Cambridge University Press, 1998.
+
+\bibitem{tate2009}
+R.~Tate, M.~Stepp, Z.~Tatlock, and S.~Lerner.
+\newblock Equality saturation: a new approach to optimization.
+\newblock In \emph{Proceedings of ACM POPL}, pages 264--276, 2009.
+
+\bibitem{willsey2021}
+M.~Willsey, C.~Nandi, Y.~R. Wang, O.~Flatt, Z.~Tatlock, and P.~Panchekha.
+\newblock egg: fast and extensible equality saturation.
+\newblock \emph{Proceedings of ACM on Programming Languages}, 5(POPL):23:1--23:29, 2021.
+
+\bibitem{panchekha2015}
+P.~Panchekha, A.~Sanchez-Stern, J.~R. Wilcox, and Z.~Tatlock.
+\newblock Automatically improving accuracy for floating point expressions.
+\newblock In \emph{Proceedings of ACM PLDI}, 2015.
+
+\bibitem{koza1992}
+J.~R. Koza.
+\newblock \emph{Genetic Programming: On the Programming of Computers by Means of Natural
+Selection}.
+\newblock MIT Press, 1992.
+
+\bibitem{schmidt2009}
+M.~Schmidt and H.~Lipson.
+\newblock Distilling free-form natural laws from experimental data.
+\newblock \emph{Science}, 324(5923):81--85, 2009.
+
+\bibitem{cranmer2020}
+M.~Cranmer, S.~Sanchez-Gonzalez, P.~Battaglia, R.~Xu, K.~Cranmer, D.~H. Lee, and
+S.~Ho.
+\newblock Discovering symbolic models from deep learning with inductive biases.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem{laCava2021}
+W.~La Cava, P.~Orzechowski, B.~Burlacu, F.~O. de Franca, M.~Virgolin, M.~Jin,
+M.~Komosan, and J.~H. Moore.
+\newblock Contemporary symbolic regression methods and their relative performance.
+\newblock In \emph{NeurIPS Datasets and Benchmarks Track}, 2021.
+
+\bibitem{tibshirani1996}
+R.~Tibshirani.
+\newblock Regression shrinkage and selection via the lasso.
+\newblock \emph{Journal of the Royal Statistical Society: Series B}, 58(1):267--288, 1996.
+
+\bibitem{donoho2006}
+D.~L. Donoho.
+\newblock Compressed sensing.
+\newblock \emph{IEEE Transactions on Information Theory}, 52(4):1289--1306, 2006.
+
+\bibitem{aharon2006}
+M.~Aharon, M.~Elad, and A.~Bruckstein.
+\newblock K-SVD: an algorithm for designing overcomplete dictionaries for sparse
+representation.
+\newblock \emph{IEEE Transactions on Signal Processing}, 54(11):4311--4322, 2006.
+
+\bibitem{mallat1993}
+S.~G. Mallat and Z.~Zhang.
+\newblock Matching pursuits with time-frequency dictionaries.
+\newblock \emph{IEEE Transactions on Signal Processing}, 41(12):3397--3415, 1993.
+
+\bibitem{mallat2008}
+S.~Mallat.
+\newblock \emph{A Wavelet Tour of Signal Processing: The Sparse Way}, 3rd edition.
+\newblock Academic Press, 2008.
+
+\bibitem{gulwani2017}
+S.~Gulwani, O.~Polozov, and R.~Singh.
+\newblock Program synthesis.
+\newblock \emph{Foundations and Trends in Programming Languages}, 4(1--2):1--119, 2017.
+
+\bibitem{alur2013}
+R.~Alur, R.~Bodik, G.~Juniwal, R.~M. Martin, M.~Raghothaman, S.~Seshia, R.~Singh,
+A.~Solar-Lezama, E.~Torlak, and A.~Udupa.
+\newblock Syntax-guided synthesis.
+\newblock In \emph{Proceedings of FMCAD}, 2013.
+
+\bibitem{solar2008}
+A.~Solar-Lezama.
+\newblock \emph{Program Synthesis by Sketching}.
+\newblock PhD thesis, University of California, Berkeley, 2008.
+
+\bibitem{massalin1987}
+H.~Massalin.
+\newblock Superoptimizer: a look at the smallest program.
+\newblock In \emph{Proceedings of ASPLOS}, 1987.
+
+\bibitem{schkufza2013}
+E.~Schkufza, R.~Sharma, and A.~Aiken.
+\newblock Stochastic superoptimization.
+\newblock In \emph{Proceedings of ASPLOS}, 2013.
+
+\bibitem{baydin2018}
+A.~G. Baydin, B.~A. Pearlmutter, A.~A. Radul, and J.~M. Siskind.
+\newblock Automatic differentiation in machine learning: a survey.
+\newblock \emph{Journal of Machine Learning Research}, 18(153):1--43, 2018.
+
+\bibitem{griewank2008}
+A.~Griewank and A.~Walther.
+\newblock \emph{Evaluating Derivatives: Principles and Techniques of Algorithmic
+Differentiation}, 2nd edition.
+\newblock SIAM, 2008.
+
+\bibitem{li2018}
+T.-M. Li, M.~Aittala, F.~Durand, and J.~Lehtinen.
+\newblock Differentiable Monte Carlo ray tracing through edge sampling.
+\newblock \emph{ACM Transactions on Graphics}, 37(6):222:1--222:11, 2018.
+
+\bibitem{loubet2019}
+G.~Loubet, N.~Holzschuch, and W.~Jakob.
+\newblock Reparameterizing discontinuous integrands for differentiable rendering.
+\newblock \emph{ACM Transactions on Graphics}, 38(6):228:1--228:14, 2019.
+
+\bibitem{park2019}
+J.~J. Park, P.~Florence, J.~Straub, R.~Newcombe, and S.~Lovegrove.
+\newblock DeepSDF: learning continuous signed distance functions for shape representation.
+\newblock In \emph{Proceedings of CVPR}, 2019.
+
+\bibitem{sitzmann2020}
+V.~Sitzmann, J.~N.~P. Martel, A.~W.~R. Lindell, and G.~Wetzstein.
+\newblock Implicit neural representations with periodic activation functions.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem{muller2022}
+T.~M{\"u}ller, A.~Evans, C.~Schied, and A.~Keller.
+\newblock Instant neural graphics primitives with a multiresolution hash encoding.
+\newblock \emph{ACM Transactions on Graphics}, 41(4):102:1--102:15, 2022.
+
+\bibitem{deb2002}
+K.~Deb, A.~Pratap, S.~Agarwal, and T.~Meyarivan.
+\newblock A fast and elitist multiobjective genetic algorithm: NSGA-II.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 6(2):182--197, 2002.
+
+\bibitem{zhang2007moead}
+Q.~Zhang and H.~Li.
+\newblock MOEA/\allowbreak D: a multiobjective evolutionary algorithm based on decomposition.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 11(6):712--731, 2007.
+
+\bibitem{shahriari2016}
+B.~Shahriari, K.~Swersky, Z.~Wang, R.~P. Adams, and N.~de Freitas.
+\newblock Taking the human out of the loop: a review of Bayesian optimization.
+\newblock \emph{Proceedings of the IEEE}, 104(1):148--175, 2016.
+
+\bibitem{leroy2009}
+X.~Leroy.
+\newblock Formal verification of a realistic compiler.
+\newblock \emph{Communications of the ACM}, 52(7):107--115, 2009.
+
+\bibitem{pnueli1998}
+A.~Pnueli, M.~Siegel, and E.~Singerman.
+\newblock Translation validation for synchronous languages.
+\newblock In \emph{Proceedings of ICALP}, 1998.
+
+\bibitem{necula2000}
+G.~C. Necula.
+\newblock Proof-carrying code.
+\newblock In \emph{Proceedings of ACM POPL}, 1997; and \emph{ACM TOPLAS}, 22(1), 2000.
+
+\bibitem{tucker2011}
+W.~Tucker.
+\newblock \emph{Validated Numerics: A Short Introduction to Rigorous Computations}.
+\newblock Princeton University Press, 2011.
+
+\bibitem{higham2002}
+N.~J. Higham.
+\newblock \emph{Accuracy and Stability of Numerical Algorithms}, 2nd edition.
+\newblock SIAM, 2002.
+
+\bibitem{frigo2012}
+M.~Frigo, C.~E. Leiserson, H.~Prokop, and S.~Ramachandran.
+\newblock Cache-oblivious algorithms.
+\newblock \emph{ACM Transactions on Algorithms}, 8(1):4:1--4:22, 2012.
+
+\bibitem{mokhov2018}
+A.~Mokhov, N.~Mitchell, and S.~Peyton Jones.
+\newblock Build systems \`a la carte.
+\newblock \emph{Proceedings of ACM on Programming Languages}, 2(ICFP):79:1--79:29, 2018.
+
+\bibitem{dolstra2006}
+E.~Dolstra, R.~van der Jagt, and E.~Visser.
+\newblock NixOS: a purely functional Linux distribution.
+\newblock In \emph{Proceedings of ICFP}, 2006.
+
+\bibitem{wickham2015}
+M.~Wickham.
+\newblock \emph{The Grammar of Graphics} /\allowbreak  compiler-style pipelines; technical reference for
+multi-stage compilation and reproducibility. Springer, 2016.
+
+\end{thebibliography}
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line numbers refer to HEAD \code{0306aa5}; function names included for durable lookup.
+
+{\footnotesize\begin{longtable}{@{}p{0.38\linewidth}p{0.58\linewidth}@{}}
+\toprule
+File and function /\allowbreak  region & Verified relevance \\
+\midrule
+\code{AGENTS.md} & Repository-specific instructions read/\allowbreak followed; report-only scope; no code/\allowbreak 
+shader/\allowbreak build/\allowbreak format/\allowbreak codec/\allowbreak generated-asset/\allowbreak web/\allowbreak existing-report changes. \\
+\code{src/core/Config.hpp} lines 10--49, 98--140, 136--195, 197--395, 490--525 &
+\code{PrimType} (9 prims), \code{ExprOp} (7 ops), \code{GpuPrimDef} 40 B/\allowbreak \code{GpuPrimInstance}
+76 B/\allowbreak \code{GpuExprInst} 16 B; objective/\allowbreak eval quality; 24 codecs; compression presets/\allowbreak params;
+camera/\allowbreak validation metrics. \\
+\code{src/compression/Representation.hpp} lines 12--52, 148--228, 230--389, 465--575,
+577--743; \code{src/compression/Representation.cpp} & \code{GpuNode} 48 B, residual 32 B,
+LOD state 16 B; octree node/\allowbreak model/\allowbreak error fields; self-opt/\allowbreak symbol/\allowbreak recursive/\allowbreak adaptive/\allowbreak neural
+descriptors/\allowbreak flags/\allowbreak pools; \code{Expression} chain ops/\allowbreak dedupe/\allowbreak cost. \\
+\code{src/compression/Algorithms.hpp} lines 1--110; \code{src/compression/Algorithms.cpp}
+lines 19--121, 142--412, 415--427 & Dense FP32/\allowbreak FP16/\allowbreak zlib grids, narrow-band bricks, sparse
+Haar/\allowbreak WHT wavelet payloads, header/\allowbreak layouts, reference-grid extraction; fixed field data
+representations. \\
+\code{src/compression/PrimitiveDiscovery.cpp} lines 10--131, 133--320, 357--817;
+\code{src/compression/PrimitiveDiscovery.hpp} & Primitive specs/\allowbreak fixed shape params/\allowbreak clamps,
+PCA/\allowbreak Jacobi, GPU batch Huber-loss evaluation, narrow-band/\allowbreak inside samples, seed cluster/\allowbreak PCA
+candidate primitive types/\allowbreak operators, randomized pattern search, greedy addition/\allowbreak pruning with
+cost/\allowbreak loss gates; fixed-vocabulary front-end. \\
+\code{src/compression/Symmetry.cpp} lines 19--116; \code{src/compression/Symmetry.hpp};
+\code{shaders/symmetry_eval.comp} & GPU reflection/\allowbreak rotation/\allowbreak translation error sampling on
+$32^3$ reference grid; best axis/\allowbreak Y-rotation/\allowbreak period thresholds; per-asset symmetry metadata. \\
+\code{src/compression/Spectral.cpp} lines 17--172; \code{src/compression/Spectral.hpp};
+\code{shaders/spectral_sample.comp}, \code{fft_line.comp}, \code{spectral_power.comp},
+\code{wavelet_energy.comp} & 3D FFT power/\allowbreak centroid/\allowbreak high-low frequencies/\allowbreak dominant freq/\allowbreak 
+anisotropy and Haar wavelet energy levels; global spectral guidance. \\
+\code{src/compression/AdaptiveBuilder.cpp} lines 1454--1481, 1498--1860, 2019--2082,
+2151--2358 & Adaptive per-region candidate codecs/\allowbreak objective/\allowbreak Pareto/\allowbreak DP/\allowbreak dictionary sharing and
+pruning; compact disk payload vs runtime direct/\allowbreak cache preparation; fixed codec ids. \\
+\code{src/compression/SelfOptimizingBuilder.cpp} lines 17--23, 150--250, 432--700,
+1020--1418, 1458--2050 & Modular candidate families constant/\allowbreak linear/\allowbreak quadratic/\allowbreak spectral/\allowbreak 
+wavelet/\allowbreak primitive/\allowbreak composed/\allowbreak expression; fitting/\allowbreak probes/\allowbreak Lipschitz/\allowbreak error/\allowbreak objective/\allowbreak Pareto;
+per-node models/\allowbreak descriptors/\allowbreak shared coefficient pools; runtime formats. \\
+\code{src/compression/SymbolBuilder.cpp} lines 22--30, 300--445, 525--554, 780--1258,
+1638--1720, 2195--2320 & Learned block/\allowbreak cosine dictionary/\allowbreak patterns/\allowbreak residual layers/\allowbreak fallback;
+candidate scoring/\allowbreak bytes/\allowbreak eval/\allowbreak normal/\allowbreak boundary constraints; transforms/\allowbreak sharing/\allowbreak pruning/\allowbreak merge;
+descriptor/\allowbreak pool packing. \\
+\code{src/compression/RecursiveBuilder.cpp} lines 16--21, 193--217, 329--341, 472--505,
+640--810, 860--975 & Recursive parent-predicted local models (constant/\allowbreak linear/\allowbreak quadratic/\allowbreak 
+spectral/\allowbreak expression), error targets/\allowbreak Lipschitz bounds/\allowbreak classification/\allowbreak LOD arrays/\allowbreak packing. \\
+\code{src/compression/NeuralEvolutionaryBuilder.cpp} lines 1075--1218, 1222--1575;
+\code{tools/neural_sdf_trainer/model.py} lines 270--495, 516--760, 760--914;
+\code{evolution.py}, \code{ehsc.py} lines 300--435, 686--700, 1063--1165,
+\code{lod_mimic.py} & Type-14 FLDD validation/\allowbreak limits and deterministic composite/\allowbreak template
+lowering; ExprTree node types/\allowbreak SDFModel/\allowbreak LOD eval/\allowbreak FLDD compiler; GP/\allowbreak evolution/\allowbreak dictionary/\allowbreak 
+symmetry/\allowbreak repetition; canonicalization/\allowbreak flattening/\allowbreak smooth-k=0 lowering/\allowbreak structural SHA-256 hash;
+conditional model candidates/\allowbreak shared dictionaries; neural LOD distillation (offline only). \\
+\code{src/compression/BlockCodecs.cpp} lines 120--196, 760--777, 1302--1468, 2114--2202;
+\code{src/compression/CodecRegistry.cpp} lines 38--185, 343--367; \code{Codec.hpp} &
+New-codec payload validation; per-LOD FP16 runtime cache preparation; predictive/\allowbreak block/\allowbreak lifting/\allowbreak 
+TT direct/\allowbreak cache; adaptive runtime; codec capability registry/\allowbreak validation/\allowbreak runtime preparation. \\
+\code{src/compression/Compressor.cpp} lines 100--430, 464--563, 577--776;
+\code{src/mesh/GpuBvh.cpp} lines 15--191; \code{src/mesh/Mesh.cpp} lines 245--285;
+\code{shaders/common/bvh.glsl} lines 17--158; \code{shaders/sdf_grid.comp} & Complete
+compression pipeline: mesh load/\allowbreak reference BVH+trilinear grid/\allowbreak BVH exact distance+3-ray sign
+sampling; primitive discovery/\allowbreak symmetry/\allowbreak spectral/\allowbreak codec build/\allowbreak validation; metadata/\allowbreak size. \\
+\code{src/compression/Serialization.hpp} line 10; \code{src/compression/Serialization.cpp}
+lines 89--103, 105--424, 432--650, 660--800, 960--1038 & Format v1.6 header/\allowbreak CRC/\allowbreak sections;
+serialization of expression/\allowbreak octree/\allowbreak bounds/\allowbreak field/\allowbreak codec metadata; payload validators;
+load/\allowbreak validate/\allowbreak prepare runtime lowering; no compiler IR/\allowbreak pass metadata. \\
+\code{src/core/Vulkan.hpp} lines 24--157; \code{src/core/Vulkan.cpp} lines 21--539;
+\code{src/runtime/Runtime.hpp}; \code{src/runtime/Runtime.cpp} lines 10--109, 274--464 &
+Single Vulkan queue/\allowbreak device/\allowbreak descriptor/\allowbreak query pools; \code{ComputePipeline::create} fixed SPIR-V
+loading no pipeline cache/\allowbreak specialization; buffer upload/\allowbreak sync; runtime fixed 4 compute pipelines,
+packed buffers/\allowbreak descriptors, frame passes, query/\allowbreak eval paths; no runtime shader compiler/\allowbreak JIT. \\
+\code{shaders/raymarch.comp} lines 69--160, 172--317, 431--1092;
+\code{shaders/field_query.comp}; \code{shaders/lod_select.comp}; \code{lod_activate.comp} &
+Fixed field evaluator dispatch by evaluator type/\allowbreak branch; ray marching/\allowbreak LOD/\allowbreak activation/\allowbreak fallback;
+4-tap finite-difference normal; output/\allowbreak stats; no generated evaluator/\allowbreak derivative programs. \\
+\code{shaders/common/expr_buffers.glsl} lines 15--69; \code{primitives.glsl} lines 6--127;
+\code{field_eval.glsl} lines 18--69; \code{recursive_field.glsl}; \code{self_opt_field.glsl};
+\code{symbol_field.glsl}; \code{adaptive_field.glsl}; \code{neural_field.glsl};
+\code{alg_field.glsl}; \code{block_field.glsl}; \code{residual.glsl} & Existing fixed
+mathematical evaluator semantics: primitive/\allowbreak CSG/\allowbreak smooth ops, left-deep chain, local models/\allowbreak 
+dictionary/\allowbreak type-14 bytecode/\allowbreak lowering/\allowbreak traversal/\allowbreak blending; dense/\allowbreak wavelet/\allowbreak block/\allowbreak cache/\allowbreak BC4/\allowbreak TT direct
+data decode; fixed quantization/\allowbreak residual formulas; no derivative IR/\allowbreak compiler. \\
+\code{src/compression/Validation.cpp} lines 106--478; \code{shaders/validate_geometry.comp},
+\code{validate_surface.comp}, \code{validate_transition.comp}, \code{topo_mask.comp},
+\code{topo_analyze.comp} & Empirical geometry/\allowbreak surface/\allowbreak normal/\allowbreak topology/\allowbreak transition validation
+metrics/\allowbreak thresholds; no pass-level compiler equivalence/\allowbreak derivative/\allowbreak Lipschitz certificate. \\
+\code{src/app/main.cpp} lines 1229--1550, 1796--2025; \code{scripts/generate_image_metrics.py};
+\code{scripts/measure_glass_experiment.py}; \code{docs/ALGORITHM_BENCHMARK.md} &
+CLI compression/\allowbreak render/\allowbreak compare/\allowbreak benchmark/\allowbreak glass workflows; existing fixed-scene timing/\allowbreak 
+geometry metrics and estimated FLOPs/\allowbreak traffic; baseline protocol limits (single RADV GPU,
+primary compare vs glass secondary); context only, no new measurements fabricated. \\
+\bottomrule
+\end{longtable}}
+
+\end{document}

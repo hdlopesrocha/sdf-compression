@@ -1,0 +1,1380 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.15cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black}
+\setlist[itemize]{leftmargin=1.35em}
+\setlist[enumerate]{leftmargin=1.55em}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.06}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\gap}{\textbf{[Gap]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+
+\title{\textbf{Design Report: Evolutionary Discovery of Minimal Executable SDF Representations}\\
+\large Hierarchical Mathematical Program Synthesis, Reusable Function Libraries, Symmetry, Neural Guidance and GPU Compilation}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report investigates a next generation of SDF compression in which an evolutionary system
+discovers compact, executable mathematical programs for arbitrary 3D geometry. The objective is not
+to train a large neural network; it is to find the smallest and fastest representation that meets
+strict geometric, normal, conservative-bound and LOD requirements. The report audits repository
+HEAD \code{0306aa5}, documents the already implemented EHSC/neural-evolutionary infrastructure and
+the reusable advanced trainer modules, identifies the limits of the current fixed grammar and
+shallow search, and specifies a hierarchical \emph{Minimal Executable SDF Program} (MESP) with a
+typed expression DAG, synthesized function atoms, reusable parameterized function libraries,
+extended symmetry/instancing, neural-guided discovery (training-time only), multiscale evolution,
+conservative bounds and a compilation pipeline to compact GPU execution structures. Existing
+measured results and source references are distinguished from hypotheses and proposed experiments;
+no source code, shader, codec, serialization format or benchmark result was modified for this study.
+\end{abstract}
+
+\noindent\textbf{Evidence legend.}
+\verified\ means directly checked in source, configuration, committed artifacts or documentation
+at HEAD \code{0306aa5}. \gap\ denotes a verified limitation or missing capability relative to the
+mission. \hypothesis\ denotes an expectation or design rationale not yet measured.
+\experiment\ labels a concrete proposed experiment. All numeric acceptance targets are proposals,
+not reported measurements.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+The repository already contains a serious evolutionary SDF pipeline. The current EHSC
+(\emph{Evolved Hierarchical SDF Compression}) trainer discovers analytical primitive/CSG roots,
+local quadratic octree residuals, exact canonicalized composite/residual dictionary templates,
+symmetry/repetition candidates, quantization-aware parameters and progressive LODs, and exports
+standard NEVS/FLDD type-14 assets that run without runtime neural inference. Its committed rabbit
+artifacts satisfy the C++/GPU validation thresholds across six profiles, from 87.1\,KiB
+\code{extreme_compression} to 871.7\,KiB \code{maximum_accuracy}. The repository also ships
+unused-in-EHSC advanced capabilities: NSGA-III, MOEA/D, CMA-ES, differential evolution,
+Adam/L-BFGS tree parameter optimization, Map-Elites, island models, novelty archives, active
+learning, multi-fidelity evaluation, SIREN/hash-MLP/ensemble neural teachers and topology/LOD
+diagnostics.
+
+However, the current representation and search still fall short of the mission:
+\begin{itemize}
+\item \textbf{Fixed grammar.} HEADS use only nine predefined analytical primitives, CSG/smooth
+operators, local quadratic polynomials, primitive/composite expression templates and polynomial
+templates. There are no trigonometric, RBF, Fourier/Fourier-local, wavelet, generalized implicit
+atoms, arbitrary coordinate warps, or compact-neural atoms, and no mechanism to invent a new
+mathematical function outside the predefined primitive list.
+\item \textbf{Shallow effective evolution.} In the committed extended rabbit run the EHSC pipeline
+evaluated only 45 candidates (9 strategies, 5 generations) because exact BVH probing dominated
+time; 159,968 exact probes and 316.6\,s of refinement produced a 5,185-node tree mostly composed
+of local quadratic residuals (5,172 residual nodes, 4 root primitives). The continuous
+optimizers and multi-fidelity/active-learning machinery in \code{advanced/} are not connected to
+EHSC.
+\item \textbf{Limited reuse.} Composite dictionary learning saved 0 bytes on rabbit (0 entries
+applied); residual templates converted only 14 nodes and saved 76\,B. Canonicalization is exact
+template/signature based, with no parameter-normalized approximate equivalence, hierarchical
+function calls, or approximate motif library.
+\item \textbf{Limited symmetry.} Detection searches axis-aligned mirrors, axis rotations around
+candidate centers and axial periods on surface samples. It lacks arbitrary-plane/axis symmetry,
+local/component instancing, approximate symmetry with residual correction, and symmetry/instance
+nodes in the executable expression graph; no symmetry transform was accepted on the asymmetric
+rabbit (but 3 mirrors and 14 rotations were found on \code{symmetric_blob.obj}).
+\item \textbf{Heuristic GPU cost.} ``Execution cost'' in EHSC is a structural estimate
+(instruction count, depth, dictionary references, residual nodes), not measured GPU time, register
+pressure, cache behavior or real traversal cost. The mission explicitly asks for
+hardware-dependent measured cost where possible.
+\item \textbf{Constrained GPU representation.} The runtime executes FLDD type-14 programs with a
+fixed bounded postfix stack (96 instructions/node, stack depth 16, 16/32-bit pooled parameters)
+and a closed opcode set; composite/residual template references are lowered inline at load, not
+executed as shared functions. Richer discovered functions need a new execution IR/compiler and
+evaluator path, while keeping type-14 assets backward compatible.
+\item \textbf{Incomplete robustness.} EHSC has strong tests and sampling, but the committed rabbit
+validation still shows a topology component mismatch (2 reference vs 1 compressed) for EHSC
+profiles and compact profiles falling back to discrete LOD transitions; sharp/thin/topology/cavity
+generalization needs a broader systematic acceptance suite.
+\end{itemize}
+
+\paragraph{Recommended direction.}
+Build a next-generation \textbf{MESP (Minimal Executable SDF Program)} layer on top of the existing
+trainer and validation infrastructure rather than replacing or duplicating it:
+\begin{enumerate}
+\item \textbf{Typed executable DAG with a richer, extensible math alphabet.} Keep the existing
+nine primitives/CSG/polynomial families as the fast, backward-compatible subset, and add
+polynomial/Chebyshev degree-1--4, Fourier/cosine, Haar/wavelet, RBF, generalized implicit atoms,
+bounded arithmetic/unary math, transforms/warps, symmetry/instancing and small compact-neural
+atoms as optional typed nodes. Represent the program as a hash-consed DAG with shared function
+definitions so common subexpressions and library calls are explicit.
+\item \textbf{Automatic discovery of new atoms, not just selection from a fixed dictionary.}
+Fit sparse basis combinations and local implicit functions to residuals; promote a fitted function
+to a parameterized library atom when it recurs or is cost-effective; permit function definitions
+composed from smaller library atoms with bounded call depth.
+\item \textbf{Hybrid evolutionary + continuous + neural-guided optimization.} Use multi-population
+grammar evolution, NSGA-III/MOEA-D/Pareto archive, islands/Map-Elites/novelty, mutation bandits,
+multi-fidelity evaluation and active sampling; reuse the existing CMA-ES/DE/Adam/L-BFGS
+\code{TreeParameterCodec} for continuous and quantization-aware parameter refinement; use neural
+SIREN/hash-MLP/ensemble teachers only to propose structures, parameters, uncertainty maps and
+active samples, never as required runtime inference.
+\item \textbf{True component/library and symmetry discovery.} Extract and retain parameterized
+function definitions only when exact byte savings plus runtime execution/cache savings amortize
+their definition cost and call overhead. Extend symmetry to arbitrary isometries, local instancing
+and approximate symmetry with explicit residual fallback.
+\item \textbf{Joint size/error/execution-cost/LOD objective with hardware calibration.} Treat
+serialized bytes, GPU runtime bytes, measured/calibrated execution cost, geometric/normal error,
+certified-bound quality and LOD quality as explicit objectives and hard constraints. Reject
+oversized expressions via instruction/register/parameter budgets and marginal-benefit tests.
+\item \textbf{Compile to compact GPU execution.} Lower the DAG to a typed SSA/MEIR instruction
+stream with CSE, constant folding, dead-code elimination, parameter quantization, register-aware
+scheduling and bounded library calls; target a portable extended evaluator plus an optional
+bounded specialized-kernel path, never an unbounded per-node shader explosion.
+\end{enumerate}
+
+\section{Verified Current Implementation and Reusable Infrastructure}
+
+\subsection{End-to-end repository pipeline and codecs}
+
+\verified\ The project normalizes an OBJ mesh into a bounded domain, builds a GPU triangle BVH and
+a $128^3$ GPU reference SDF grid with closest-point distance and three-ray majority parity, runs
+spectral/symmetry/primitive analysis, compresses with one of 24 registered algorithms, validates
+multiple LODs in GPU compute, serializes versioned CRC-protected \code{.sdfc} assets, and runtime
+ray-marches compressed fields on the GPU. The central registry is
+\code{src/compression/CodecRegistry.cpp} with representations in
+\code{src/compression/Representation.hpp} and formats in \code{docs/FORMAT.md}. Twenty-four
+algorithms include the original ten, block/multi-codec codecs and the neural-evolutionary family.
+
+\verified\ The evolutionary analytical runtime is FLDD evaluator type~14
+(\code{neural_evolutionary}, algorithm ID~16, plus its later neural-LOD-mimic variants IDs~17--23)
+with:
+\begin{itemize}
+\item a 16-word FLDD header, 12-word node descriptors, 4-word instructions, 8-word dictionary
+entries, and a shared 16/32-bit parameter pool;
+\item per-node kinds (absolute root expression, inherit, relative residual), bounded instruction
+ranges, bounding/error/Lipschitz/cost/storage metadata, decision/Pareto metadata and optional
+C1 residual window flags;
+\item a non-recursive GPU evaluator in \code{shaders/common/neural_field.glsl} with
+\code{kNeuralMaxInstr=96}, \code{kNeuralMaxStack=16}, a 64-lane shared value stack, up to 16
+ancestor steps, and opcodes for primitive, dictionary reference, union/intersect/subtract,
+smooth variants, additive combination and polynomial residual; the C++ builder validates the
+payload in \code{NeuralEvolutionaryBuilder.cpp} and the codec registry exposes it through
+\code{buildNeuralEvolutionaryAlgorithm}, \code{validateNeuralEvolutionaryPayload} and
+\code{prepareNeuralEvolutionaryRuntime};
+\item no neural inference at runtime. The runtime executes only analytical primitives, operators,
+polynomials and dictionary/parameter data; all neural networks are training-time artifacts.
+\end{itemize}
+
+\verified\ For EHSC composite dictionary kinds (kind~1 composite expressions, kind~2 residual
+polynomial templates) and opcode~10 references, the stored FLDD remains compact/backward
+compatible, while \code{lowerNeuralEvolutionaryRuntimeWords} deterministically expands/lowers
+opcode~10 and composite references into standard type-14 instructions before GPU upload. The
+runtime shader's instruction loop supports standard opcodes 0--9 after lowering; the dictionary
+leaf evaluation expects a primitive template (kind~0) at runtime. The lowered runtime stream can
+therefore be larger than the stored stream when composite references are used; its size and
+inline duplication are not part of the trainer's GPU cost objective.
+
+\subsection{Existing evolutionary and neural-discovery code}
+
+\verified\ Several distinct evolutionary/optimization components already exist:
+
+\begin{longtable}{p{0.25\linewidth}p{0.69\linewidth}}
+\toprule
+Location & Verified capability \\
+\midrule
+\code{tools/neural_sdf_trainer/mesh.py} &
+OBJ load/normalize, boundary-hole capping, triangle BVH with exact closest-point distance and
+three-ray majority parity, surface/near/curvature/thin datasets and deterministic dataset cache
+(\code{load_obj}, \code{TriangleBVH}, \code{generate_dataset}, \code{save_dataset}). \\
+\code{tools/neural_sdf_trainer/model.py} &
+Expression tree/node classes, nine primitive types (sphere, ellipsoid, box, rounded box, capsule,
+cylinder, cone, torus, plane), CSG/smooth/add/polynomial/dictionary nodes, \code{SDFModel}
+evaluation/blending/continuous LOD interpolation, FLDD compiler/validator, NEVS and JSON writer.
+Fixed opcodes 0--10; primitive/dict/poly parameter slots; 96 instructions/node; dictionary
+entries 1--32 instructions; 16/32-bit pool. \\
+\code{tools/neural_sdf_trainer/neural.py} &
+\code{NumpyMLP} coordinate MLP, deterministic 16-feature featurizer, primitive-family classifier,
+optional Torch backend for training; no export of neural weights to runtime. \\
+\code{tools/neural_sdf_trainer/evolution.py} &
+Legacy training API and shared helpers: \code{Individual}, \code{ReferenceEvaluator}, metric
+evaluation, adaptive cross-validation, primitive fitting, LOD vector/bounds finalization,
+Pareto helpers, dictionary pruning/merging and artifact export. \\
+\code{tools/neural_sdf_trainer/ehsc.py} &
+EHSC strategy: deterministic mixed dataset, neural geometry scout, symmetry detector, seeded
+cluster-union roots, multi-strategy structural evolution, continuous hill-climb polishing,
+composite dictionary extraction/cost pruning, residual polynomial template clustering, adaptive
+27-point/local-probe refinement with dense zero-level surface constraints, rate--distortion
+octree pruning, six-profile Pareto selection, standalone LOD and NEVS/JSON export. \\
+\code{tools/neural_sdf_trainer/advanced/neural_architectures.py} &
+Training-time MLP/SIREN/Hash-MLP/ensemble builders plus \code{train_advanced_neural_field};
+feature hashing, gradient/uncertainty support; not imported by \code{ehsc.py}. \\
+\code{tools/neural_sdf_trainer/advanced/optimizers.py} &
+\code{TreeParameterCodec}, CMA-ES, differential evolution, Adam and L-BFGS parameter optimizers,
+quantization/parameter optimization objective and hybrid optimization; not imported by
+\code{ehsc.py}. \\
+\code{tools/neural_sdf_trainer/advanced/nsga3.py, moead.py, pareto.py} &
+NSGA-III reference-point association/survivors, MOEA/D weight-vector neighborhoods/replacement,
+bounded historical Pareto archive with hypervolume/coverage and genotype signatures. \\
+\code{tools/neural_sdf_trainer/advanced/map_elites.py, islands.py, novelty.py, mutation.py} &
+Map-Elites archive, island migration, novelty/behavioral descriptors, UCB1/Thompson/contextual
+mutation bandits; not imported by \code{ehsc.py}. \\
+\code{tools/neural_sdf_trainer/advanced/active_learning.py, evaluation.py, simplification.py} &
+Active learner proposals, quantization-aware exact size accounting, multi-fidelity evaluator,
+candidate cache/fast screening, algebraic/compression-aware simplification; partial overlap with
+EHSC-local implementations. \\
+\code{tools/neural_sdf_trainer/lod_mimic.py} &
+Per-octree-LOD neural student distillation and multi-pass residual refits, warm-started from
+EHSC/neural hierarchy; exports analytical type-14 assets with no runtime neural inference. \\
+\code{tools/neural_sdf_trainer/advanced/driver.py, benchmark.py, synthetic.py} &
+Full advanced multi-strategy driver (NSGA-III, MOEA/D, islands, Map-Elites, novelty, active
+learning, parameter optimizers, neural architectures), comparative benchmark and synthetic shape
+suite; not integrated into the EHSC route. \\
+\code{src/compression/NeuralEvolutionaryBuilder.cpp} &
+NEVS parser/validator, built-in deterministic hierarchical builder, FLDD type-14 packer,
+composite/poly lowering on runtime upload, metadata/validation. \\
+\code{shaders/common/neural_field.glsl} &
+Bounded non-recursive type-14 evaluator: instruction stack, primitive/dict/poly evaluation,
+smooth octant blending, ancestor combination, LOD activation and residual window. \\
+\bottomrule
+\end{longtable}
+
+\verified\ The previous reports \code{docs/EXECUTION_AWARE_COMPRESSION.md} and
+\code{docs/report/intelligent_sdf_traversal.tex} are present in the working tree as design reports
+at this HEAD, not as implemented runtime features: there is no XDF codec/evaluator type~15, no
+measured-cost optimizer, and no simultaneous traversal/interval index in the source. This report
+builds on their conclusions (uniform compact executable cells, DAG/state-carrying evaluation,
+analytic gradients, measured execution cost, surface-aware traversal) without claiming they were
+implemented, and focuses on the new evolutionary mathematical-discovery layer.
+
+\subsection{Verified EHSC training pipeline and committed rabbit measurements}
+
+\verified\ The current EHSC pipeline (as implemented in \code{ehsc.py}) does the following:
+\begin{enumerate}
+\item Loads/caps the mesh and builds the exact triangle BVH; caches deterministic mixed training
+and independent validation datasets. The mixed sampler uses nine strata: uniform, surface,
+near-surface, curvature, thin, sharp edge, high-error feedback, CSG/intersection and uncertain
+topology; balanced solid-volume mass is preserved. A single adaptive feedback round selects up to
+64 worst-error training points and queries exact BVH distances.
+\item Detects symmetry/repetition using batched bitwise-parity-free surface-sample queries:
+mirror planes on the three coordinate axes through the origin, rotations of order 2/3/4/6 about
+X/Y/Z at origin/centroid/box-centre candidates, and three-axis translation periodicities derived
+from surface extents; accepted candidates are passed into mutations and metadata.
+\item Trains a 16-input, width-32, two-hidden-layer tanh multi-target geometry scout with 29
+outputs (SDF, normal, curvature, complexity, symmetry/repetition probabilities, expected error,
+subdivision probability, primitive-family probabilities, primitive centers/quaternions/dimensions)
+on deterministic targets; measures a neural-vs-random proposal ablation. The network is training
+only and is never exported for runtime evaluation.
+\item Builds seeded root candidates from greedy $k$-means ellipsoid smooth unions ($k=4,8,12,16$),
+neural projections and a compact two-primitive baseline; selects among near-best root candidates a
+simple expression preferred by the accuracy tolerance.
+\item Runs nine strategy populations (accuracy, primitive reduction, structural, dictionary,
+octree pruning, residual, quantization, symmetry, hybrid) for a small number of generations with
+mutations (parameter, primitive type, add/remove/merge/replace primitive, Boolean/smooth
+simplification, associative reorganization, composite dictionary reuse, symmetry/repetition fold),
+parameter hill-climb polishing, structural-hash deduplication and a bounded evaluation cache.
+\item Applies cost-aware composite dictionary extraction and residual polynomial template
+compression; runs error-driven adaptive octree refinement with 27-point local quadratic designs,
+dense free zero-level mesh samples, exact near-surface probes, sign-guard/IRLS fits, snapshot
+checkpoints and rate--distortion subtree pruning; selects candidates per profile against hard
+geometry/normal/topology guards; exports NEVS v1/FLDD type-14, profile archives and standalone LOD
+variants.
+\end{enumerate}
+
+\verified\ Committed artifact/trainer measurements and independent C++/GPU validation are reported
+separately in the repository and are not identical because of different validation sample sets
+(800-sample trainer validation vs 12{,}000-sample C++/GPU validation). From
+\code{docs/ehsc_benchmark.tex} and \code{models/rabbit_ehsc/training_summary.json}:
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+EHSC profile (rabbit) & Core KiB & Nodes & Root prims. & Residual nodes & Trainer surf.\ RMS & Trainer surf.\ max & C++ surf.\ RMS & C++ surf.\ max & C++ norm.$^\circ$ \\
+\midrule
+\code{maximum_accuracy} & 871.7 & 5185 & 4 & 5172 & 0.00106 & 0.00448 & 0.00092 & 0.00588 & 8.47 \\
+\code{balanced} & 345.1 & 2049 & 4 & 2037 & 0.00194 & 0.00601 & 0.00169 & 0.00840 & 10.92 \\
+\code{high_compression} & 130.1 & 769 & 4 & 757 & 0.00335 & 0.01371 & 0.00292 & 0.01265 & 14.15 \\
+\code{extreme_compression} & 87.1 & 513 & 4 & 501 & 0.00467 & 0.01788 & 0.00400 & 0.01828 & 15.84 \\
+\bottomrule
+\end{tabular}
+\caption{Verified EHSC rabbit profiles compiled from committed EHSC documentation/training
+summary. Exact core bytes use $1024 + 4\,\text{FLDD words} + N(52+6L)$; trainer validation and
+C++/GPU validation use different sample sets and are kept separate. All listed profiles satisfy
+measured geometry/normal thresholds; balanced/compact profiles report transition fallback to
+discrete LOD switching, while maximum accuracy reports a safe transition blend on the committed
+run. Topology components were reported 2/1 for the rabbit EHSC profiles.}
+\end{table}
+
+\verified\ The extended rabbit trainer run used 160{,}000 exact probes (159{,}968 used), 48,000
+free dense zero-level samples, 20,000 near-surface probes, 1,464 source samples plus 64 feedback
+points, 45 candidate evaluations (9 strategies, 5 generations, 43 unique, 9 cache hits), 492.8\,s
+total training, 316.6\,s adaptive refinement, a 0.77\,s neural scout (loss 0.0724 to 0.0127), a
+neural-guidance ablation delta of 0.2671 (random 0.5880 vs neural 0.3209), zero accepted symmetry
+transforms on rabbit, 0 composite dictionary entries applied (0\,B saved), and 3 residual templates
+used by 14 nodes saving 76\,B. The \code{symmetric_blob.obj} check detected 3 mirrors and 14
+rotations and produced a feasible 35.2\,KiB core model with surface RMS 0.00129, max 0.00753,
+normal 3.26$^\circ$, IoU 0.9935, thin recall 0.9904 and safe transition blend. The 9 original
+trainer tests plus 11 EHSC tests cover canonicalization/hashing/simplification, composite
+dictionary round-trip/pruning, structural mutations, residual templates/quantization, symmetry,
+neural scout/adaptive sampling, profile hard constraints, pruning/LOD/serialization, malformed
+payload rejection, tiny end-to-end training and edge geometries.
+
+\verified\ Current EHSC limitations visible in code and measurements:
+\begin{itemize}
+\item The root is weak relative to the residual tree. On rabbit, balanced LOD 0 surface RMS is
+0.02571 (4 primitives/7 instructions) while the full tree reaches 0.00169 with 2,049 nodes and
+2,037 residual nodes; maximum accuracy uses 5,185 nodes and 5,172 residual nodes. Almost all
+geometric fidelity is paid for by per-node descriptors/quadratic coefficients, not by the
+executable root expression.
+\item The search is effectively shallow. With one population member per strategy and five
+generations, the extended run evaluated 45 candidates; exact probe refinement dominates wall time.
+The rich advanced drivers (NSGA-III, MOEA/D, islands, Map-Elites, active learning, CMA-ES/L-BFGS)
+are present but not used by EHSC.
+\item The grammar and runtime are fixed: only nine primitives, CSG/smooth/add/polynomial
+operators, dictionary entries and quadratic residuals; no richer elementary functions or
+user-discovered atom definitions; composite dictionary entries are inlined during lowering, not
+shared callable functions; type-14 stack/instruction limits bound expression size.
+\item ``GPU cost'' in \code{gpu_cost_metrics}/\code{evaluate_model_ehsc} is a hand-designed
+structural score (instruction count, primitive/dictionary counts, depth, residual node count and
+traversal heuristic). It is not a hardware measurement of nanoseconds, cache traffic, divergence
+or register pressure, and it does not account for runtime lowering expansion.
+\item Symmetry is global axis-aligned exact-ish detection only; composite dictionary savings were
+zero on rabbit; conservative bounds in EHSC are local/empirical-style metadata, not a full
+certified interval/Lipschitz proof for every arbitrary discovered expression.
+\end{itemize}
+
+\section{Diagnosis: What Must Change for the New Mission}
+
+\paragraph{G1 --- Fixed primitive dictionary and basis grammar.}
+\gap\ The current representation cannot express a newly discovered function unless it is
+decomposed into the nine primitives, smooth/CSG operators and quadratic polynomials. Analytic
+trigonometric, radial, Fourier/cosine, wavelet, generalized superquadric, torus/curve-profile,
+rational/warp, radial-basis and compact neural functions are absent from the executable runtime.
+Any system that must discover \emph{arbitrary} reusable mathematical structures needs an
+extensible typed expression language, a basis-discovery mechanism and a promoted-atom library, not
+only a bigger static primitive enum.
+
+\paragraph{G2 --- Search depth, continuous optimization and cost.}
+\gap\ EHSC's structural mutations are useful and should be seed/reused, but only 45 evaluations
+in the extended rabbit run is far too few for discovering multi-level reusable functions. Real
+parameter optimization of discovered atoms (nonlinear scales, quaternions, RBF centers/bandwidths,
+frequency parameters, transform twists, neural atom weights) is mostly stochastic hill climb;
+CMA-ES/DE/Adam/L-BFGS and tree parameter codecs exist in \code{advanced/optimizers.py} but are not
+connected. There is no multi-fidelity pricing of exact BVH probes, no ensemble uncertainty-driven
+active sampling (only one 64-point feedback round), no behavioral diversity/island/MAP-Elites
+search, and no measured GPU execution term.
+
+\paragraph{G3 --- Library learning is exact-template only.}
+\gap\ Canonicalization/hashing and exact composite/residual template deduplication already exist
+and must not be reimplemented. Missing are parameter-normalized and approximate equivalence,
+hierarchical library functions that call smaller library functions, callable shared code at
+runtime, learned atom schemas, and break-even accounting for definition bytes plus runtime code
+duplication/cache/register cost. On rabbit the current composite dictionary never amortized; a
+useful library must find recurring motifs even when their parameters, orientations, scales or
+small shape perturbations differ.
+
+\paragraph{G4 --- Symmetry and repetition are narrow.}
+\gap\ Current detection covers axis-aligned planes through the origin, rotations around X/Y/Z
+axes at three center candidates, and axial translations. It does not fit arbitrary planes or
+axes, rotation groups, scales, local/subcomponent symmetries, arbitrary instancing transforms,
+or approximate symmetry with explicit asymmetric residual storage. Primitive fold flags are local
+to a primitive; there is no general expression-level symmetry/instance node.
+
+\paragraph{G5 --- Hierarchical evolution and LOD are not co-optimized.}
+\gap\ The octree is refined with local quadratic residuals after root evolution, using fixed
+probe budgets and split priorities; LOD cutoffs are derived from achieved depth. Root structure,
+mid-level function library, residual basis choice, spatially adaptive subdivision and LOD cutoffs
+are not jointly optimized under a projected screen-space/error/cost objective. Compact profiles
+fall back to discrete LOD transitions; no explicit continuity/Lipschitz safe bounds are optimized
+inside the evolutionary fitness.
+
+\paragraph{G6 --- GPU compilation is a fixed interpreter, not a discovery compiler.}
+\gap\ The runtime type-14 evaluator has instruction/stack limits and fixed opcodes; it cannot
+execute new math opcodes (trig/RBF/Fourier/small neural layer) or hierarchical function calls.
+Composite dictionary lowering expands references inline, potentially duplicating runtime code and
+parameters; there is no DAG/SSA compilation, CSE across nodes/functions, constant folding beyond
+simple tree simplification, register-aware scheduling, library code sharing or bounded
+asset-specialized kernel generation. The current 96-instruction/node and 16-stack limits are
+important safety constraints, but also prevent large evolved programs; a new compiler/IR layer is
+required to turn rich programs into compact GPU execution without per-node shader explosion.
+
+\paragraph{G7 --- Sampling and robustness.}
+\gap\ EHSC's mixed sampling, exact probes and dense zero-level samples are strong foundations,
+but feedback is only one small adaptive round; no ray-marching-aligned validation/training samples
+(near-tangent/grazing rays, primary hit/miss behavior), no uncertainty-guided ensemble sampling
+wired into the EHSC loop, no explicit gradient/Hessian constraints in residual fits beyond finite
+difference probes, and limited broad-shape benchmark evidence. Known topology mismatch and
+transition fallback on rabbit require explicit fallback/hard-constraint handling in the next
+architecture.
+
+\section{Mathematical Representation: Minimal Executable SDF Programs (MESP)}
+
+\subsection{Definition}
+
+A MESP representation is a bounded, typed, executable DAG program
+\begin{equation}
+  \mathcal{M} = \bigl(\mathcal{F}, \mathcal{E}_0, \{\mathcal{E}_v\}_{v\in\mathcal{T}},
+                   \mathcal{T}, \mathbf{q}, \mathbf{L}, \mathcal{B}\bigr),
+\end{equation}
+where $\mathcal{F}$ is the library of reusable function definitions (including built-in atoms),
+$\mathcal{E}_0$ is the root program, each $\mathcal{T}$ node stores a local residual program
+$\mathcal{E}_v$ relative to its ancestors, $\mathcal{T}$ is a spatial hierarchy with child cells,
+$\mathbf{q}$ is the quantized parameter pool, $\mathbf{L}$ is the LOD/progressive schedule and
+$\mathcal{B}$ stores conservative bounds/normal/safety metadata. Evaluation is
+\begin{equation}
+  \hat f_{\mathcal{M}}(x)
+  = \Phi_{\mathcal{E}_0}(x;\mathbf{q})
+  + \sum_{v\in\operatorname{path}_{\mathcal{T}}(x)}
+      \alpha_v(x)\,\Phi_{\mathcal{E}_v}\!\left(
+        \frac{x-c_v}{h_v};\mathbf{q}\right),
+  \label{eq:mesp-field}
+\end{equation}
+where $\alpha_v$ is a bounded partition-of-unity/blending/LOD weight with $\alpha_v\ge0$ and
+smooth support at cell boundaries, and $\Phi$ is the deterministic value computed by the DAG.
+The program returns a scalar field; its gradient/normal is obtained by forward-mode automatic
+differentiation of the same DAG (exact for analytic atoms, bounded/finite difference where an
+atom is declared empirical). Like all fitted fields in this repository, an arbitrary MESP is
+\emph{not assumed to be an exact signed distance function}; it carries a validity/bound class
+(analytical exact/1-Lipschitz primitive, conservative fitted estimator, or empirical-only
+approximation) and uses conservative stepping/fallback according to that class.
+
+\paragraph{DAG rather than pure postfix tree.}
+The current runtime encodes postfix expression trees per node. A DAG with explicit
+hash-consed/shared subexpressions and named function definitions enables (i) evaluating a shared
+function or subexpression once instead of duplicating bytes/instructions and work, (ii) library
+call extraction with parameter passing, (iii) cross-node/cross-region reuse, and (iv)
+deterministic structural hashing/canonicalization. Runtime evaluation remains non-recursive and
+bounded by a static call-graph depth/instruction budget; recursion is forbidden. The DAG may be
+inlined by the GPU compiler when cheaper.
+
+\subsection{Extensible typed atom and operator alphabet}
+
+The old nine primitives/CSG/polynomial subset is retained verbatim for compatibility and speed.
+The proposed design adds candidate node families, each with a scalar signature, parameter
+schema, derivative/gradient rule, conservative local error/Lipschitz rule, serialization encoding
+and GPU lowering template:
+
+\begin{longtable}{p{0.20\linewidth}p{0.37\linewidth}p{0.36\linewidth}}
+\toprule
+Family & Examples (proposed) & Role / GPU note \\
+\midrule
+Analytical primitives (existing) & sphere, ellipsoid, box, rounded box, capsule, cylinder, cone,
+torus, plane; smooth transforms/folds & Fast closed-form atoms; 1-Lipschitz variants available
+(e.g. conservative ellipsoid). Primary seed/root and fine-support atoms. \\
+Generalized implicit atoms & superellipsoid/superquadric, rounded/beveled polytopes, capsule
+chains/polyline, cone-capsule blends, bounded implicit polynomial degree 2--4, rational quadratic
+surfaces & New synthesized primitives fitted to clusters/regions; analytic gradient or local
+bound; compiled as fixed kernels or polynomial/SDF expressions. \\
+Polynomial / spectral / wavelet basis & monomial/Chebyshev/Legendre polynomials degree 1--4;
+tensor-product Fourier/cosine modes; sparse Haar/WHT/wavelet detail cells; energy-selected sparse
+masks & Local residual corrections at multiple scales; sparse coefficient pools; efficient
+recurrence/unrolled monomials; bounded conditioning via normalized local coordinates. \\
+Radial basis functions & Gaussian/compact support kernels $\phi(\|u-c_i\|/s_i)$ with learned
+centers/bandwidths/weights, limited $K$ & Smooth locally supported bumps/patches where polynomial
+degree is inadequate; distance/quadratic kernel needs sqrt/exp; radius bounded to limit cost. \\
+Trigonometric / transcendental atoms & bounded sin/cos of affine local coordinates, radial phase,
+tanh/sigmoid/log1p/rcp/sqrt/clamp, smooth abs/max/min & Surface waves, twists, periodic ridges,
+compact nonlinear activations; bounded argument ranges and proven Lipschitz constants;
+compile via native/approximate polynomial within error budget. \\
+Coordinate transforms and warps & affine/quaternion rotation, translation, anisotropic scale
+(conservative SDF correction), twist/bend/taper/radial fold, domain folds, reflection symmetry,
+periodic repetition/instancing & Enables smaller expressions for deformed/repeated shapes;
+chain rule for analytic gradients and Lipschitz/error bounds; avoid non-isometric distance
+distortion without conservative scaling. \\
+Composition operators & union/intersect/subtract, smooth min/max/tanh/smin variants, additive
+field combination, scaled/clipped sum, symmetry/instance group, let/shared reference/call & Typed
+arity; bounded blend radii; explicit derivative/Lipschitz propagation; no data-dependent
+loops/recursion. \\
+Compact neural atom (optional) & tiny fixed-width MLP/SIREN/RBF network local coordinate atom
+with bounded layer width/fan-in and explicit parameter byte budget & Only if an evolutionary
+candidate shows it is smaller/faster than an analytic/basis expansion at the same error;
+otherwise distilled into polynomial/RBF/Fourier/primitives. Never a large general network. \\
+\bottomrule
+\end{longtable}
+
+\proposed\ Add a typed \code{AtomDef} schema and generic \code{UserAtom} representation:
+$g(u;\theta,\tau)$ where $\tau$ is a call-site transform (center, rotation, scale, bias, fold,
+parameters) and $\theta$ is a parameter vector/group stored once in the library/pool. New atoms
+can be (a) discovered by parameterizing an existing math template with nonlinear parameters,
+(b) synthesized as a sparse linear combination of fitted basis functions, or (c) promoted from a
+repeated/normalized sub-DAG into a named function definition. Every new atom must provide (or
+empirically validate with conservative margin) value, gradient, Lipschitz/error bound rule and
+compiled evaluation plan. This removes the fixed-dictionary restriction without allowing
+unbounded arbitrary code at runtime.
+
+\subsection{Hierarchical weights, continuity and LOD}
+
+The hierarchy in \eqref{eq:mesp-field} is an executable residual octree:
+\begin{itemize}
+\item Root $\mathcal{E}_0$ discovers the coarse global shape (large features, topology, major
+bulges/voids). Internal nodes may also carry medium-scale expressions; leaves carry residual
+programs. Each non-root node approximates only the difference between the reference field and
+the inherited parent field on a local lattice/probe set.
+\item Spatial blend weights are partition-of-unity/smooth support functions (product smoothstep
+or C1 compact-support windows as already validated for type-14 Lipschitz variants). Boundary
+continuity and gradient smoothness enter both optimization and hard validation.
+\item A LOD $\ell$ activates the program/hierarchy up to a depth/level cutoff or region budget;
+$F_\ell$ is independently evaluable and serialized with its own exact byte count and
+validation metrics. LOD cutoffs become part of the genotype; evaluation precision (terms,
+coefficient layers, op approximation precision) remains independent of geometric LOD, matching
+the existing runtime operation-config design.
+\item A residual node can contain any allowed executable program (not merely quadratic
+polynomial), including a call to a shared local motif/library function with a local transform.
+Consequently a medium/fine region can be represented by an analytical/learned motif plus a small
+correction rather than a large quadratic tree.
+\end{itemize}
+
+\subsection{Quantization, normalization and safety metadata}
+
+\proposed\ Keep quantization-aware optimization but upgrade it to a schema:
+\begin{itemize}
+\item Store per-parameter-group quantization (8/12/16/32-bit integer/fixed point/half/float and
+shared scale/step), not only one global pool width. Quantize before final error evaluation so
+every reported metric describes the exact decoded asset.
+\item Normalize local coordinates into $[-1,1]^3$ with cell center/half-size; normalize
+rotations as unit quaternions with canonical sign; normalize scalar fields by local scale/amplitude
+where valid; canonicalize basis modes and library entries under the 48 cube axis
+permutations/reflections (and continuous rotations when the atom is rotation-equivariant).
+\item Store conservative bound metadata per program/node: local Lipschitz/derivative bound,
+interval/range bound (if derivable), empirical max/RMS error, conservative quantization error,
+validity class, and safe-march/fallback flag. For arbitrary fitted programs, derive certified
+bounds via interval/AD/coefficient norms where possible; otherwise explicitly mark empirical-only
+and retain a safe fallback path. Never let a candidate be treated as an exact SDF merely because
+it approximates sampled distances.
+\item Store estimated and (when available) measured GPU cost provenance for each program/LOD,
+including compiled instruction count/registers/cache footprint/library call overhead, so future
+optimizers can use real hardware feedback rather than FLOPs alone.
+\end{itemize}
+
+\section{Evolutionary Optimization Architecture}
+
+\subsection{Genotype, phenotype and evaluation}
+
+A population individual contains:
+\begin{enumerate}
+\item root expression DAG over the typed MESP grammar;
+\item spatial residual hierarchy with node programs, centers/half-sizes, split/merge status and
+boundary/window metadata (initially seedable from EHSC octree/refinement);
+\item shared function library definitions with parameter schemas/canonical signatures and
+call-sites/transforms;
+\item continuous parameter vectors for primitives/atoms/basis coefficients/transforms;
+\item quantization/precision schema;
+\item LOD levels/cutoffs and per-level evaluation budgets;
+\item symmetry/instancing group definitions and optional asymmetric correction references.
+\end{enumerate}
+Phenotype evaluation computes exact decoded field metrics on deterministic training/validation
+probe sets and validation/held-out geometry; compiles to the proposed MEIR byte stream to measure
+exact serialized bytes and runtime word expansion; invokes the cost estimator/measured GPU probe
+for execution cost; and produces a vector of objective and constraint values.
+
+\paragraph{Fitness vector (explicit, never collapsed prematurely).}
+For every candidate record at least:
+\begin{enumerate}
+\item \textbf{Serialized size} $B_{\mathrm{disk}}$: exact bytes including program instructions,
+parameter pool, library definitions and call-site transforms, hierarchy metadata, bounds/LOD
+metadata and entropy coding mode. Library definition bytes are included; shared use is accounted
+per-call explicitly.
+\item \textbf{GPU memory} $B_{\mathrm{gpu}}$: runtime lowered words/buffers, parameter pool,
+library storage, compiled code/metadata and per-LOD/persistent caches; report expansion ratio.
+\item \textbf{Measured/calibrated GPU execution cost} $C_{\mathrm{gpu}}$: predicted from
+device-calibrated features during search; measured by GPU timestamps on finalists/top candidates
+where possible (section below); separate primary/shadow/reflection budgets if applicable.
+\item \textbf{Geometric accuracy}: weighted volume SDF RMS/max, surface RMS/max and near-surface
+zero-level error; independent held-out validation as hard guard. Include sign/topology/thin-feature
+proxies and later authoritative GPU validation.
+\item \textbf{Normal/gradient accuracy}: normal angular error, gradient-magnitude deviation and
+analytic/AD gradient consistency; report surface-only normal metrics.
+\item \textbf{Conservative bound quality and safety}: certified/local Lipschitz+error bound
+looseness, interval coverage, sign-safety/zero-crossing classification validity, fraction of
+regions/tiers needing fallback; compare against empirical max/RMS separately.
+\item \textbf{LOD scalability}: per-LOD quality/size curve, monotonicity, transition continuity
+and boundary gradient smoothness, auto-LOD screen-space cost proxy at configured targets, and
+evaluator-precision sensitivity.
+\end{enumerate}
+Hard constraints (never silently violated): finite parameters; max surface/sdf error thresholds;
+max normal error; sign/topology/thin-feature guards; max bytes/GPU bytes; max instructions/depth/
+parameters/library entries/registers; valid gradient/bound metadata; deterministic reproducibility;
+optional profile-specific constraints. A profile with no feasible candidate must report
+infeasibility and select a geometry-feasible fallback explicitly, matching the existing EHSC
+profile semantics.
+
+\paragraph{Scalarized profiles vs Pareto archive.}
+Maintain an unbounded/bounded Pareto archive over $(B_{\mathrm{disk}}, B_{\mathrm{gpu}},
+C_{\mathrm{gpu}}, E_{\mathrm{rms}}, E_{\max}, E_{\mathrm{normal}}, B_{\mathrm{bound}},
+\mathrm{LOD})$. Use configurable scalar profiles (accuracy, balanced, compression, speed,
+memory, low-memory, custom byte budget and LOD target) to query/rank non-dominated candidates.
+Selection must never trade away a hard guard for a weighted score; bound/failure flags are
+first-class.
+
+\subsection{Evolutionary and continuous search components}
+
+The new trainer should reuse EHSC seeding/refinement and the existing \code{advanced/} modules,
+not reimplement them. Proposed coupled search:
+
+\begin{longtable}{p{0.24\linewidth}p{0.70\linewidth}}
+\toprule
+Component & Proposed role in MESP evolution \\
+\midrule
+Seeded initialization & EHSC greedy cluster unions + neural proposals + compact baseline; add
+basis-fit seeds (polynomial/Fourier/RBF/sparse fit on clusters), generalized-implicit atom
+seeds, and library-pattern seeds discovered from geometry segmentation. Preserve deterministic
+seeding and structural-hash deduplication. \\
+Grammar-guided GP / DAG evolution & Typed subtree/DAG mutation and crossover over the extended
+alphabet: add/remove/replace primitive or synthesized atom, fit/merge/split cluster, change
+operator/blend, add/remove trigonometric/RBF/Fourier/wavelet/polynomial basis mode, introduce/
+factorize library definition, transform/copy/instance, fold symmetry/period, add/remove residual
+node, change LOD level, simplify/constant-fold/dead-code. Respect type/schema constraints and
+caps; no invalid stack/DAG nodes. \\
+Continuous parameter optimization & Reuse \code{TreeParameterCodec} and CMA-ES, differential
+evolution, Adam and L-BFGS in \code{advanced/optimizers.py} (quantization-aware objective) on
+selected candidates: optimize primitive centers/axes/shape, quaternion, scale, amplitude/bias,
+smooth radii, basis coefficients/frequencies/RBF centers/bandwidths, transform/warp parameters,
+tiny neural-atom weights and residual coefficients. Seed from EHSC/root polish and use warm-start
+across generations/cache. \\
+Multi-objective selection & Reuse NSGA-III, MOEA/D, Pareto archive and crowding/diversity;
+consider a hybrid selection (NSGA-III on Pareto fronts for size/error/cost, MOEA/D for
+weighted-profile diversity) and explicit constraint-domination with infeasible archive. Include
+measured/predicted GPU cost and bound-quality objectives. \\
+Diversity and exploration & Reuse island model, Map-Elites behavioral archive (e.g., root
+primitive/atom counts, spectral frequency profile, symmetries, hierarchy depth, symmetry class,
+library usage pattern), novelty search, UCB1/Thompson/contextual mutation bandit and adaptive
+mutation scale from \code{advanced/mutation.py}; stall/restart and cross-island migration.
+Deduplicate by structural hash and evaluation-signature cache. \\
+Multi-fidelity evaluation & Fast screen on cached/subsampled representative probe sets or
+teacher surrogate; promote survivors to exact BVH/JS/GPU validation; reuse
+\code{advanced/evaluation.py} \code{MultiFidelityEvaluator}/cache concepts and EHSC exact byte
+accounting; stop spending expensive probes on dominated/unsafe structures. \\
+Active sampling & Use ensemble uncertainty/error maps (\code{active_learning.py}, neural
+ensemble variance, local residual magnitude, conservative bound/covering radius) to add
+information-dense samples near complex/thin/intersection/undetermined regions, including ray-like
+probe lines and normal/gradient constraints; replay cached labels across candidates. \\
+Simplification and compression pass & Reuse/extend \code{advanced/simplification.py} and EHSC
+simplification: algebraic identities, constant folding, dead code/parameter pruning, associative
+flattening, duplicate/commutative canonicalization, smooth-to-hard substitution when validated,
+approximate unary-function substitution within tolerance, common-subexpression/DAG sharing,
+library extraction/merge/prune, residual tree collapse and LOD pruning. Always re-evaluate
+decoded bytes/error/cost after simplification. \\
+Curriculum/multistage & Stage 0 global coarse shape/low-frequency samples (root, main topology);
+Stage 1 medium features/regions and reusable motifs (coarse residual, library discovery); Stage 2
+fine surface/thin/curvature/sharp residuals (local programs); Stage 3 quantization/LOD/library
+co-optimization and simplification. Each stage seeds/updates the next and preserves the Pareto
+archive; monitor validation metrics for overfitting and stop/rollback on regression. \\
+\bottomrule
+\end{longtable}
+
+\paragraph{Avoiding huge expressions (explicit anti-bloat mechanisms).}
+\proposed\ The optimizer must make minimality a structural property, not a post-hoc hope:
+\begin{itemize}
+\item Hard budgets on per-node/per-function instructions, total instructions, parameter slots,
+DAG/function depth, library entries, call depth, tree nodes and bytes; compile-time feasibility
+check before accepting a genotype (reject candidate whose lowered GPU program exceeds caps).
+\item Strong complexity/MDL terms in every objective: description length includes library
+definitions amortized over uses, call-site transforms, parameters and hierarchy metadata; add
+per-op costs and measured calibration; require positive marginal error improvement per byte/op
+when adding nodes.
+\item Lexicographic/constrained behavior where appropriate: minimize bytes or measured GPU cost
+subject to error/normal/bound/LOD constraints; multiple profiles expose size-vs-accuracy-vs-speed
+trade-offs instead of a single bloated winner.
+\item Mandatory simplification/compression after every mutation/parameter optimization and before
+final Pareto export; prune zero/low-benefit coefficients, nodes, library entries and residual
+cells; simplify identical/symmetric subtrees.
+\item Prefer a smaller function-library atom plus a small residual over duplicating a large
+expression. Keep the archive minimal: structurally identical/near-identical Pareto points
+collapse to the lowest byte/cost representative; preserve only explicit profiles.
+\item Reject candidates with excessive compile/runtime code size (instruction/register/stack
+budget) even if sampled accuracy is excellent; report rejected-as-bloated counts in metadata.
+\end{itemize}
+
+\subsection{Fitness/throughput strategy and avoiding local overfitting}
+
+\verified\ Exact triangle-BVH distance queries dominate EHSC wall time (159,968 probes; 316.6\,s
+refinement in the extended run). \hypothesis\ Multi-fidelity screening, cached probe tables,
+surrogate/teacher models, active sampling and island parallelism can cut exact queries per useful
+candidate by an order of magnitude and enable hundreds/thousands of structural evaluations rather
+than 45. \experiment\ Measure candidate evaluations per second at each fidelity tier, exact-probe
+budget saved vs final validation quality, and wall-clock time to a given Pareto target against the
+EHSC baseline. Do not assume more generations automatically help; track archive hypervolume,
+distinct structural hashes, strategy contribution and validation-set overfitting gap.
+
+\section{Discovering Reusable Mathematical Functions and Hierarchical Libraries}
+
+\verified\ Current EHSC already supports exact canonical template extraction/deduplication for
+composite expressions and residual polynomial templates, with cost-aware acceptance; on rabbit it
+accepted 0 composite entries and 3 residual templates (14 nodes, 76\,B saved). This existing
+functionality should be generalized rather than duplicated. \proposed\ Design the library as a
+first-class part of MESP:
+
+\paragraph{1. Canonicalization and exact equivalence.}
+Normalize every expression/sub-DAG under:
+\begin{itemize}
+\item local center/scale normalization (uniform scale/translation for local templates);
+\item quaternion canonical sign/unit norm and conversion to a canonical matrix when appropriate;
+\item commutative sorting and associative flattening of union/intersection/add/smooth operators;
+\item quantization of parameters before signature; exact byte/schema hash of node types,
+operators, masks and parameter values;
+\item cube symmetry group (48 signed-axis permutations/reflections) and optional continuous
+rotation/translation equivalence where the atom semantics supports it;
+\item basis canonicalization (mode ordering, normalized basis functions, sparse mask ordering,
+sign conventions) and function-call alpha-renaming of parameter names.
+\end{itemize}
+Hash-consing during evolution gives O(1) duplicate detection and stable structural IDs; dedupe
+subexpressions within one program and across library entries. Approximate equivalence detection
+uses parameter-normalized descriptors plus a deterministic sampled signature (e.g., values/normals
+at canonical local points and gradient/curvature statistics) and verification against an error
+threshold; accepted approximate merges must include residual/fallback capacity and be validated,
+never silently approximate a motif that fails the error budget.
+
+\paragraph{2. From repeated subexpressions to parameterized function definitions.}
+When a motif appears multiple times under different transforms/parameters, extract a function
+definition $f(\cdot;\theta)$ with:
+\begin{itemize}
+\item formal parameter schema (scalar/vector/quaternion/transform/symmetry flags/basis masks),
+default/quantized range and bounds;
+\item a body DAG over the MESP math alphabet (no recursion; bounded depth/size); body may call
+other library definitions up to a configured hierarchy depth; cycle/depth validation enforced;
+\item canonicalized definition bytes plus call-site parameter/transform bytes; exact accounting
+amortizes definition cost over calls and includes GPU call/indirection or inlining cost.
+\end{itemize}
+This realizes hierarchical dictionaries: small atoms combine into motifs, motifs combine into
+regional patterns, regional patterns combine into root/mid-level functions. Dictionary entries
+are retained only when total disk bytes and/or GPU memory/measured execution cost across all uses
+beat the best inline/alternative representation by a positive margin and hard constraints hold;
+unused entries are pruned and merged. Frequency-ordering and cache-locality ordering are used for
+GPU table placement.
+
+\paragraph{3. Promoting newly discovered functions.}
+For each local residual/region, basis discovery can yield a fitted function $g_\theta$ not
+present in the predefined dictionary. It becomes a candidate library atom when:
+\begin{itemize}
+\item it is reused/reconstructs a recurring pattern across cells, components or scales
+(exact/approx equivalence), or its definition/call representation is smaller than duplicating its
+tests/coefficients;
+\item its value/gradient/normal and conservative bound behavior validate on held-out samples and
+the exact/validation geometry;
+\item compiled runtime cost (instructions/registers/cache/call) stays within the evaluator's
+budget and is accounted in the break-even check.
+\end{itemize}
+Atoms that occur only once are inlined or represented as local sparse basis coefficients. For
+non-analytic pills/RBF/Fourier atoms, store a bounded `AtomDef` body and parameter schema plus
+analytic or conservative derivative/bound rule; never let a learned atom bypass validation.
+
+\paragraph{4. Safety/correctness of approximate reuse.}
+Approximate equivalence is allowed only with a declared error bound (per-use or global) and an
+asymmetric residual correction where needed; validate the full reconstructed parent/child field
+(not just preset signatures), check normals/gradients/sign/topology/thin features, and reject if
+an unrecognized local feature is erased by merging. The design must support fallback to exact
+inline expression or existing type-14 primitive/polynomial node when library verification fails.
+
+\section{Symmetry, Repetition and Instancing}
+
+\verified\ Current EHSC detector (global) works on exact surface samples with axis-aligned
+mirrors/rotations/translation periods and reports accepted candidates; \code{symmetric_blob} accepted 3
+mirrors and 14 rotations, rabbit accepted none. Primitive fold flags in the runtime support local
+mirror/repetition/radial folding inside primitive transforms. What is missing is a general
+symmetry/transform layer over expressions and local hierarchical structure, plus approximate and
+instanced symmetry.
+
+\proposed\ Extend detection and representation in four stages:
+
+\begin{enumerate}
+\item \textbf{Global isometry group discovery.} Candidate transformations from surface
+normal/position moments, principal axes and spectral/spherical-harmonic descriptors: arbitrary
+planes (normal via covariance/ICP/reflection correspondence), arbitrary rotation axes/orders
+(angle/axis from registration or SO(3) group voting), translation periods/lattices
+(autocorrelation/periodogram), and combinations. Validate with exact BVH/surface distance or dense
+point/surface matching; require error under tolerance and reject false symmetries on asymmetric or
+only-coincidentally-matching surfaces. Store the full transform group + provenance confidence.
+\item \textbf{Expression-level symmetry/fold nodes.} Add explicit syntax/semantics for applying
+a reflection/rotation/translation fold to a subprogram or entire root/hierarchy, not just a
+primitive-local flag. Runtime evaluation transforms query points into the canonical domain
+(isometric transforms preserve the 1-Lipschitz/distance property; apply fold before evaluation and
+transform gradient back). Non-uniform scale on an SDF requires a conservative distance scaling
+correction and explicit error bound; treat explicitly as a warped/conservative field, not an
+exact SDF. Validate fold boundaries and continuity/gradients across the mirror/rotation seam.
+\item \textbf{Approximate symmetry with residual fallback.} Accept approximate symmetry when
+residual correction is stored separately (e.g., a base symmetric field plus asymmetric residual
+program/field); retain only if total bytes/GPU cost/error beat the asymmetric representation.
+This prevents thin/asymmetric details from disappearing while still exploiting dominant symmetry.
+\item \textbf{Local and component instancing.} Segment disconnected/repeated components or
+surface patches (connectivity/curvature/signature clustering); detect component-to-component
+rigid/reflection/scale-normalized matches via registration/ICP and descriptors; represent repeated
+components as instances of a shared function definition with per-instance transforms and optional
+local deltas. For repeated local residuals, reuse library atoms via normalized structural hashing
+and approximate equivalence; avoid forcing global symmetry where geometry is only locally
+repeated.
+\end{enumerate}
+
+\paragraph{Cost model and selection.}
+Symmetry/instancing transformation overhead (call/transform operations, branch/boundary work,
+extra residual for approximation, loss of cache locality) is included in $B_{\mathrm{gpu}}$ and
+$C_{\mathrm{gpu}}$. A symmetry is accepted only if
+$\Delta\text{bytes}+\Delta\text{memory}+\Delta\text{cost} < 0$ at fixed error/bound constraints
+or if it unlocks LOD/accuracy gains with positive Pareto value. Validate on asymmetric/decoy
+meshes to ensure the detector rejects spurious symmetry; validate exact transforms/seed
+reproducibility and folded-gradient/normal behavior in GPU tests.
+
+\section{Neural Networks as Discovery Tools, Not Runtime Dependencies}
+
+\verified\ EHSC already uses a training-time neural geometry scout with 29 targets and reports a
+neural-vs-random proposal ablation (delta 0.2671 on the measured rabbit run); \code{neural.py}
+and \code{advanced/neural_architectures.py} provide MLP/SIREN/Hash-MLP/ensemble teachers;
+\code{neural_lod_mimic} demonstrates per-LOD neural distillation into analytical type-14
+residuals; no runtime neural inference is exported for these codecs. \proposed\ Generalize this
+into a teacher--student discovery loop:
+
+\begin{enumerate}
+\item \textbf{Teacher ensemble.} Train one or more multi-target geometry neural architectures
+(MLP baseline, SIREN/hash-MLP, ensemble) on the exact BVH dataset using existing advanced
+architectures and losses (SDF, surface, solid-volume balance, normal/gradient/eikonal, thin/
+curvature, uncertainty). Use ensemble disagreement, teacher gradients, curvature, normals and
+expected-error maps as discovery signals. The teacher is offline only; keep repository artifact
+metadata recording teacher type, training time and validation gap.
+\item \textbf{Teacher-guided proposals.} Use teacher projections/clustering to propose primitive/
+atom centers, axes, shape families, local frequency/RBF centers, symmetry candidates and
+subdivision priorities; use teacher gradient fields for normal-consistent fitting and parameter
+initialization. Also run a no-neural baseline and record the measurable neural-guidance delta
+(reuse EHSC ablation mechanism).
+\item \textbf{Distillation into executable math.} Distill teacher field/normal/curvature/
+uncertainty into MESP via:
+\begin{itemize}
+\item sparse basis regression over a rich local dictionary (Chebyshev/Fourier/RBF/wavelets/
+polynomials) with sparsity/error/bytes selection;
+\item nonlinear parameter optimization of primitives/atoms using teacher/global and exact BVH
+gradients (initialized from teacher, always verified on exact/validation data);
+\item symbolic/extraction proposals for new atoms or repeated motifs from teacher error/feature
+clusters, then library promotion as in Section~5;
+\item active sampling selecting points/regions with high teacher uncertainty or large residual
+error, validated against exact BVH/mesh metrics.
+\end{itemize}
+\item \textbf{Runtime selection.} The final asset uses MESP executable math with no required
+neural inference. A compact neural atom is permitted only as an optional typed atom when
+evolution proves it dominates analytic/basis alternatives on bytes + measured GPU cost + error;
+its width/depth/parameter count is budgeted and compiled by the same GPU pipeline. Never export a
+large general MLP/SIREN merely because it approximates training samples well.
+\item \textbf{Validation against overfit.} Teacher predictions are not ground truth for final
+acceptance; every selected program must pass exact mesh/reference-grid/GPU validation with hard
+thresholds and held-out synthetic shapes. Report teacher-vs-student error, active-sample gain and
+whether teacher guidance reduced time or Pareto frontier cost; allow disabling neural guidance.
+\end{enumerate}
+
+The existing EHSC scout and neural-LOD-mimic artifacts are strong precedents; the new contribution
+is using the teacher to discover richer executable atoms/libraries/structures and to select
+information-dense samples, not to duplicate the existing 29-output scout.
+
+\section{Hierarchical and Progressive Evolution}
+
+\verified\ Current EHSC exports depth-cutoff progressive LODs, standalone LOD variants, snapshot
+checkpoints and rate--distortion pruning; runtime LOD selection/activation/continuous interpolation
+are shared. However LOD cutoffs are derived from achieved depth, not evolved against projected
+screen-space cost, and residual subdivision uses fixed probe/priority mechanics. \proposed\
+co-evolve multiple scales:
+
+\begin{enumerate}
+\item \textbf{Macro/root stage.} Fit/evolve low-frequency global shape using far-field, broad
+surface and low-resolution volume samples; favor compact generalized implicit/CSG/composed
+functions that capture gross topology, cavities and large empty regions. Include topological sign
+and component/thin-feature samples from the start.
+\item \textbf{Mid-scale regional stage.} Subdivide only where root error/curvature/complexity
+exceeds budgets; co-evolve shared local motif library and medium residual expressions; regularize
+boundary continuity and normal/gradient agreement; allow instances/repeated motif calls.
+\item \textbf{Fine surface stage.} Adaptively refine near-surface/thin/sharp/high-curvature/
+intersection samples with fine residual expressions/basis; use local conservative error, projected
+error, curvature and marginal bytes/GPU cost to decide subdivision vs richer local expression
+vs simpler fallback; prunes redundant cells and coefficients.
+\item \textbf{Independent LOD optimization.} Encode level cutoff/budget decisions in the genome
+and optimize the size--error--GPU-cost curve; validate each LOD standalone (RMS/max/normal/IoU/
+thin/component/bounds) and require monotone quality/size across levels. Maintain transition-safe
+blending/window metadata (existing smoothstep/C1 compact-support approaches) and validate
+continuous interpolation/boundary continuity; if transition safety fails, mark discrete fallback
+explicitly as today, never claim safe blending.
+\item \textbf{Screen-space/operation-aware LOD objective.} Use camera-distance/pixel-error
+projection proxies (like the runtime SSE formula) as an additional LOD/loss term so coarse LODs
+spend detail where visible; keep geometric LOD and evaluation precision independent (precision/
+terms/compiled-node effort selected per operation/ray budget).
+\item \textbf{Per-level export.} Emit standalone LOD assets and exact per-LOD bytes/metrics
+(reuse EHSC exporters), plus full hierarchy for runtime \code{lod_select}/\code{lod_activate}.
+\end{enumerate}
+
+\paragraph{Continuing/shared functions across levels.} Library functions discovered at one level
+may be reused at coarser/finer levels if validated; hierarchy evolution must avoid duplicating
+the same motif at every cell. Conversely, forcing a coarse motif into a fine cell is allowed only
+if residual correction preserves accuracy and cost. The Pareto archive tracks root complexity vs
+residual node count and library reuse so the optimizer can choose where to spend bytes.
+
+\section{Training Data and Sampling}
+
+\verified\ Existing EHSC sampling is already strong: exact triangle-BVH SDF/parity, nine
+strategies (uniform balanced volume, surface, near-surface, curvature, thin, sharp edges,
+high-error feedback, CSG/intersection, uncertain topology), balanced 35\% solid-volume/65\%
+surface-ish importance in EHSC, dense free zero-level mesh samples in refinement, 27-point local
+quadratic probes, exact near-surface probes, independent validation dataset/cache and hard
+validation guards. \experiment\ Extend without replacing it:
+
+\begin{itemize}
+\item \textbf{Active/uncertainty sampling:} use ensemble/teacher uncertainty, current local error,
+conservative interval width/covering radius, residual magnitude and gradient disagreement to
+propose new points/points near sign flips and topology-critical regions; iterate in multiple
+feedback rounds within a budget; replay/cache exact BVH labels across all candidates/generations.
+\item \textbf{Gradient/normal/curvature supervision:} train/fit not only scalar SDF values but
+normals/gradients (finite-difference/analytic AD), curvature/Hessian diagnostics, eikonal/1-Lip
+constraints and interval bounds; include these in residual polynomial/basis fits and fitness so
+between-sample fields remain controlled.
+\item \textbf{Ray/render-aligned samples:} add deterministic camera/random ray samples with
+march-step probes, near-hit/grazing/tangent, thin occlusion, shadow/reflection/refraction-style
+ray segments and hit/miss labels; evaluate projected error and traversal/fallback safety on ray
+strips, not only point clouds.
+\item \textbf{Multi-resolution curriculum:} coarse/far-field points for root levels; dense
+surface/near/thin/curvature points for fine levels; successive refinement with error-driven
+active sampling and early-stopping; keep fixed random seeds, deterministic point IDs, dataset
+provenance/hashes and hold out an independent validation dataset with a distinct seed and
+geometry cases.
+\item \textbf{Anti-overfit guarantees:} explicit conservative Lipschitz/error bounds, dense
+between-sample checks (random/ray/topology/thin), independent validation thresholds, cross-shape
+tests, and a rule that a program cannot claim certified safety without a validated bound rule.
+Never treat training-sample RMS as the final quality metric; C++/GPU validation and held-out
+tests are authoritative.
+\item \textbf{Sample-efficient exact labels:} cache exact labels keyed by deterministic point/
+geometry/scene hash, batch exact BVH queries, subsample early generations, promote only promising
+lineages to full validation; report exact-query counts/time and accuracy gap.
+\end{itemize}
+
+\section{Robustness, Generalization and Failure Modes}
+
+\verified\ Existing tests cover synthetic sphere/box/rounded/thin/disconnected/symmetric/repeated/
+irregular shapes and rabbit; EHSC measured rabbit component mismatch 2/1 and transitions fallback
+on compact profiles; \code{symmetric_blob} validates symmetry and safe transition. \experiment\ Evaluate
+MESP on a broad, adversarial suite:
+\begin{itemize}
+\item smooth organic objects (rabbit/bunny, blobs, high-curvature organic surfaces);
+\item mechanical/CAD-like geometry: boxes, rounded boxes, cylinders, chamfers, bevels, holes,
+slots, thin walls, gears/teeth, repeated fasteners;
+\item sharp edges, planar intersections, high-curvature corners, narrow gaps/passages;
+\item thin plates/needles/ribbons and small disconnected features;
+\item multiple disconnected components, nested shells, cavities, tunnels (genus $>0$), deep
+concavities, self-intersections/overlaps, closely spaced parallel surfaces;
+\item repeated/periodic/instanced patterns and approximately symmetric geometry with asymmetric
+defects;
+\item high-frequency/noisy details, partial scans/open meshes; scaled/rotated/translated copies.
+\end{itemize}
+
+\paragraph{Possible failures and fallbacks.}
+A single low-order primitive/CSG expression cannot guarantee arbitrary topology or thin/cavity
+detail. The proposed hierarchy can represent arbitrary topology only by combining
+Boolean/CSG/implicit atoms with local residual programs/basis cells at sufficient depth and
+probe budget; no fixed-depth root-only guarantee is claimed. Reliable fallback layers:
+\begin{enumerate}
+\item retain/export existing type-14 analytical primitive/polynomial hierarchy and EHSC baseline
+for a candidate/region when rich atoms fail validation or exceed cost/compile budgets;
+\item fall back to local polynomial/sparse basis residual cells or existing adaptive/hybrid/grid
+codecs for regions where expression discovery stalls;
+\item explicitly mark empirical-only/bound-uncertain programs and use conservative fallback
+stepping; never silently relax hard validation thresholds; report infeasible profiles;
+\item use component/region-level hybrid composition and direct dense/narrow-band fallback for
+extreme topology/thin/narrow-band failures; include fallback bytes/cost in the objective.
+\end{enumerate}
+Also test all malformed-program validators (cycles, non-finite params, invalid library indices,
+stack underflow, excessive depth/instructions, quantization overflow, NaN/Inf) and determinism
+under fixed seeds/checkpoint resume.
+
+\section{GPU Compilation and Execution Pipeline}
+
+\verified\ The existing type-14 GPU path is fixed: bounded non-recursive postfix interpreter
+(96 instructions/node, stack 16), primitive/dictionary/polynomial opcodes, 16/32-bit pool,
+dictionary entries $\le$~32 instructions; composite/poly templates are lowered inline on upload.
+\proposed\ Define a new \textbf{MESP Execution IR (MEIR)} and compile extended programs into
+compact GPU execution structures while retaining a portable fallback and backward compatibility:
+
+\paragraph{MEIR compilation pipeline.}
+\begin{enumerate}
+\item \textbf{Validate and legalize} the DAG: typed arity/parameter checks, no recursion/cycles,
+bounded depth/instructions/library calls, finite parameters, valid transform/basis masks;
+convert function definitions to canonical call graph and parameter slots.
+\item \textbf{Canonical/hash-cons DAG and lower to SSA:} assign temporaries, merge identical
+subexpressions (CSE), factor repeated library calls, preserve function definitions unless inlining
+is cheaper; compute use/def liveness and call-graph costs.
+\item \textbf{Algebraic optimization:} constant fold, identity elimination, associative/commutative
+reordering, distribute/factor when reduces op count, strength-reduce (e.g., polynomial
+multiplications/fused multiply-add), smooth-to-hard simplification only under validated error
+bound, remove dead nodes/parameters/unreachable library entries.
+\item \textbf{Quantization/layout:} choose per-parameter-group bit width/step, pool packing and
+alignment, constant-inline vs parameter-slot, normalized unit/scale factors, decode instructions
+or bit-fetch patterns (avoid unaligned multiword random loads; prefer 32-bit aligned pools and
+vectorized loads where efficient).
+\item \textbf{Operation selection and bounded approximation:} map elementary ops to native GPU
+instructions; for expensive transcendendentals/trig/exp/tanh/sqrt, choose native if fast or
+bounded-degree polynomial/rational approximation whose induced error + quantization error enters
+the conservative bound and validation; never approximate beyond the ray/geometric error budget.
+\item \textbf{Register-aware scheduling and branch reduction:} allocate SSA temporaries to
+registers with liveness/occupancy constraints; bound register pressure/spills; use predication/
+select or unrolled small fixed branches; no data-dependent loops; shared stacks only where needed;
+split variant families/pipelines only when it reduces divergence/registers without code explosion;
+measure before adopting.
+\item \textbf{Library code sharing:} compile each retained user function definition once (or a
+bounded inline policy per call based on frequency/complexity); support bounded non-recursive call
+or equivalent code sections; shared parameter/body bytes counted once; compare call overhead vs
+inlining in cost model. Do not let lowering duplicate large library bodies into every use site.
+\item \textbf{Backend selection:} a portable extended interpreter/template kernel for broad Vulkan
+compatibility; optionally generate a bounded asset-level specialized SPIR-V compute kernel (one
+flat kernel for root/base plus one residual cell kernel/entry; \emph{not} per-node shaders) when
+the program exceeds interpreter practicality or profiling justifies it. Enforce maximum generated
+instruction/register/code size; validate SPIR-V/capability support; retain a portable fallback.
+\item \textbf{Compile/cache/load metadata:} deterministic compile output, hash-keyed pipeline
+cache, cold compile/load timings, runtime word bytes vs serialized disk bytes reported, fallback
+status and cap violations validated at asset load.
+\end{enumerate}
+
+\paragraph{Avoiding oversized generated code/shader explosion.}
+\proposed\ Cap program complexity first at the representation level (instructions/ops/depth/
+library entries/parameters). Compile to a fixed small set of execution backends/variants:
+portable bytecode interpreter with extended opcodes; optional asset-specific specialized kernel
+generated only for bounded programs; per-node/per-cell programs are represented as compact
+IDs/parameters/data tables rather than distinct shaders. Use shared library code/data rather than
+per-call inlining when large; split programs only at major independent evaluator families if
+register/occupancy profiling proves a win. Reject/fallback bloated candidates before GPU
+compile/load; report compile cost, instruction/register count and variant count in metadata.
+Aim for one/few pipeline variants per asset, not one shader per node or arbitrary per-region code.
+
+\paragraph{Format and runtime integration (proposed, not implemented here).}
+A new evaluator/field type after type~14 (e.g., proposed FLDD evaluator type~15 with a versioned
+MESP/MEIR payload section) can carry program DAG/library/parameter/bound/LOD metadata while all
+existing type-14 assets remain loadable and unchanged. Reuse the existing
+\code{diskWords}/\code{gpuWords} separation (compact disk program vs lowered runtime image),
+CRC/version/section validation, NEVS-style JSON/binary metadata, \code{CodecRegistry}, runtime
+buffer descriptors, validation shaders, LOD select/activate, editor debug views and compare
+harness. If a MESP program only uses the existing primitive/CSG/quadratic subset, export can
+lower to existing type-14 FLDD for compatibility; richer ops require the new evaluator. Until
+this evaluator/compiler exists, MESP evolutionary search can operate on CPU/Python prototypes and
+report feasibility/cost estimates, but no architectural or benchmark claim should assume GPU
+support.
+
+\paragraph{Interaction with earlier research.}
+The companion execution-aware report proposed compact page/cell layouts, state-carrying traversal,
+analytic gradients, tight local bounds and hardware-calibrated joint optimization; the
+intelligent-traversal report proposed surface-aware hierarchy-first ray traversal. MESP's MEIR
+compiler should emit code/parameter layouts compatible with those goals: scalar value+gradient
+evaluation (forward-mode AD from DAG), compact per-cell descriptors, conservative interval/Lipschitz
+metadata, analytic normal support, LOD state and operation-specific precision budgets. This report
+does not assume those proposals were implemented; they are integration interfaces for future work.
+
+\section{Benchmark Methodology and Proposed Experiments}
+
+\paragraph{Isolate effects.}
+Use controlled ablations on the same scenes, cameras, resolutions, validation samples and LOD
+configs:
+\begin{itemize}
+\item \textbf{A0 current EHSC/type-14 baseline} (existing committed rabbit profiles + synthetic
+suite).
+\item \textbf{A1 extended grammar/basis only:} same EHSC strategy/search/refinement, add new
+atom families (polynomial degree/Fourier/RBF/wavelet/generalized/warp) on CPU prototype; measure
+representational gain.
+\item \textbf{A2 extended search only:} same existing type-14 grammar/upper-bound, replace/augment
+EHSC's small strategy loop with the advanced optimizers, NSGA-III/MOEA-D/islands/Map-Elites,
+multi-fidelity/active sampling, continuous optimization; measure search gain.
+\item \textbf{A3 library/symmetry extensions only:} add parameterized/hierarchical/approx
+library and arbitrary/local/approx symmetry with residual fallback on fixed search; measure
+reuse/bytes/GPU memory/runtime call-overhead trade-off.
+\item \textbf{A4 neural discovery ablation:} no-neural vs EHSC scout vs teacher-ensemble-guided
+proposals/active sampling/distillation; training-time and final-program Pareto quality;
+runtime always no neural inference (unless testing a bounded neural atom).
+\item \textbf{A5 LOD/hierarchy evolution:} fixed depth cutoffs/post-hoc pruning vs co-evolved
+LOD/budget/screen-space objectives and per-level optimization; validate standalone LOD metrics,
+monotonicity, transition safety and auto-LOD cost.
+\item \textbf{A6 GPU compiler ablation:} CPU prototype/reference vs portable MEIR interpreter vs
+DAG/SSA CSE/constant-fold/quantized pool vs bounded specialized kernel; measure compile time,
+generated code bytes/registers/spills/occupancy, runtime words, cache behavior, GPU ray-march
+time and correctness.
+\item \textbf{A7 sampling/robustness:} fixed EHSC mixed/fixed-probe vs active/uncertainty/
+ray/gradient sampling; held-out generalization on rabbit + broad synthetic categories; report
+no false feature loss/topology failures.
+\end{itemize}
+
+\paragraph{Metrics.}
+Report for each algorithm/profile/scene:
+\begin{itemize}
+\item disk/serialized core bytes, stored/runtime field bytes, runtime lowering expansion, GPU
+asset buffers/peak memory, compile/load time, training wall time/phase breakdown, exact
+probe/query counts and cache hits;
+\item measured GPU ray-march time (cold-start first frame and warmed steady-state best-of/median
+batches with GPU timestamps, same device/driver/resolution/camera), per-operation/per-LOD timing,
+SDF evaluations/traversal steps/fallback rates when compatible;
+\item geometric accuracy: weighted volume SDF RMS/max, surface RMS/max, normal angle/gradient
+deviation, occupancy IoU/components/thin recall, ray hit/miss/depth/visibility diffs vs high-
+accuracy reference; LOD per-level metrics/monotonicity/transition safety; bound class/looseness/
+coverage/fallback fraction;
+\item search/evolution statistics: valid/invalid candidates, unique structural hashes,
+evaluations per fidelity, Pareto archive size/hypervolume/coverage, library entries/reuse/
+bytes saved/runtime call cost, symmetry accept/reject counts, mutation/strategy contributions,
+neural ablation delta, infeasible profile counts/reasons.
+\end{itemize}
+
+\paragraph{Proposed experiments (clearly labelled).}
+\experiment\ E1--E7 above; each should be deterministic with fixed seeds, report medians/IQR
+across seeds and repeated GPU batches, hold out independent validation geometry, and include
+negative/adversarial cases. \hypothesis\ Early expectations to test, not claimed results:
+\begin{itemize}
+\item Rich basis/atoms plus parameter optimization should reduce rabbit residual node count and
+core bytes at matched RMS/max/normal relative to EHSC by replacing thousands of quadratic nodes
+with compact shared/analytic/basis programs, if bounds/validation accept them.
+\item Multi-fidelity/Pareto search should produce materially more unique evaluated structures and
+better Pareto hypervolume per wall-clock minute than the current 45-candidate EHSC loop.
+\item Parameterized/hierarchical/approximate library reuse should help on repeated/symmetric/
+mechanical/instanced shapes even when exact composite dictionary reuse gave zero bytes on rabbit;
+rabbit may remain mostly asymmetric, so results must be reported per shape and not generalized.
+\item Arbitrary/approx symmetry + residual fallback should pay on perturbed symmetric/repeated
+shapes and never degrade accuracy; exact/asymmetric rabbit should often accept no symmetry.
+\item A small extended compiler + graph-level MESP evaluator should keep runtime bytes and GPU
+memory low and reduce per-evaluation work vs type-14 interpreter where new math/DAG sharing is
+used; measured GPU timestamps, not structural scores, decide.
+\item On highly complex sharp/thin/topology-rich geometry, expression discovery alone may fail or
+need deep residual fallback; hybrid fallback must remain available and honest.
+\end{itemize}
+
+\subsection{Proposed quantitative acceptance criteria (not measured)}
+
+These are proposed gates for an implementation phase; they must be refined after prototype
+measurement without weakening correctness invariants:
+\begin{enumerate}
+\item \textbf{Safety/generalization:} all existing 24 codecs and old assets unchanged/loadable;
+every selected profile satisfies existing hard geometry/normal/topology thresholds on independent
+validation; no increase in thin-feature loss or component mismatch relative to chosen baseline
+for the same scene/budget; deterministic rebuild; no malformed payload accepted; no runtime
+neural inference requirement; conservative/empirical bound labels consistent and fallback
+behavior validated on adversarial shapes.
+\item \textbf{Representation Pareto gain:} on the rabbit and a representative synthetic suite,
+MESP's Pareto frontier over (core bytes, geometric/normal error, measured GPU ray time, GPU memory,
+bound quality, LOD) strictly improves over EHSC/selected baselines at matched validation
+tolerance (for example, a proposed target of $\ge 20\%$ core-byte reduction at equal or better
+surface RMS/max/normal and no worse measured ray time, or $\ge 20\%$ measured GPU ray-time
+reduction at equal bytes/quality; two-metric and multi-metric dominance preferred over a single
+ratio). Any target failing should be reported, not hidden.
+\item \textbf{Library/symmetry efficiency:} every retained library entry or symmetry/instance
+transform has positive amortized savings (disk bytes + runtime bytes/execution cost) and passes
+accuracy/bound checks; exact/approx symmetry decoy tests reject false positives; on repetitive/
+symmetric shapes the result beats the no-library/no-symmetry ablation; on rabbit the result is
+at least as good as EHSC (no regression).
+\item \textbf{Hierarchical LOD:} each exported LOD improves monotonic quality/size trade-off,
+standalone validation passes, continuous/transition validation is safe or explicitly marked
+fallback with no worse quality than baseline; screen-space-aware co-evolution improves auto-LOD
+cost proxy/measured auto-LOD time without violating manual/full LOD quality.
+\item \textbf{Search efficiency and anti-bloat:} more unique structurally valid candidates
+evaluated per wall-clock minute than EHSC baseline; all accepted candidates respect hard
+instruction/depth/parameter/register/compile caps and compile/load budget; no profile selects an
+oversized expression when a smaller candidate meets the same constraints; exact probe counts/
+training time reported and improved via multi-fidelity/active sampling.
+\item \textbf{GPU compilation/cost:} compiled MEIR/GPU asset is correct vs CPU/reference evaluator
+within quantization/validation tolerance; runtime bytes/expansion reported; register/spill/local
+memory/occupancy/cache behavior measured where possible; measured GPU time is consistent with the
+calibrated cost model within a documented tolerance on held-out candidates; no per-node shader
+explosion and cold compile/load time remains within a practical asset budget.
+\item \textbf{Measurement completeness:} reported JSON/Markdown includes all the metrics above,
+including training-vs-runtime separation, cold/steady timing, exact sizes, memory, bound classes,
+library/symmetry counts, and explicit failure/infeasible cases.
+\end{enumerate}
+
+\section{Implementation Roadmap (Proposed)}
+
+\begin{enumerate}
+\item \textbf{Phase 0 --- Baseline audit and measurement hooks.} Preserve current codecs; add
+hooks/metadata needed for comparing EHSC/type-14 vs prototypes: exact byte/runtime-word
+accounting including lowering expansion, cost-feature extraction, independent validation metrics,
+library/symmetry/probe counts. Keep tests green.
+\item \textbf{Phase 1 --- MESP Python prototype representation and discovery.} Extend/clone the
+model layer with typed DAG/function definitions, richer atom/basis families (degree-4 polynomial/
+Chebyshev, Fourier/cosine, Haar/wavelet, RBF, generalized implicit, bounded unary/warp, optional
+tiny neural atom), AD/derivative and conservative-bound metadata, canonicalization/hash-consing,
+library extraction/approx equivalence; CPU reference evaluator and strict validator; unit tests
+for every atom/derivative/bound/canonical form.
+\item \textbf{Phase 2 --- Coupled search on CPU/NumPy.} Reuse EHSC seeding/dataset/symmetry and
+wire the existing \code{advanced/} optimizers (CMA-ES/DE/Adam/L-BFGS/TreeParameterCodec),
+NSGA-III/MOEA-D/Pareto archive, islands/Map-Elites/novelty/bandit, multi-fidelity evaluator,
+active learning, simplification; add MESP structure mutations/crossover/library/symmetry/
+hierarchy/LOD mutations; anti-bloat budgets; deterministic seeds/checkpointing. Implement
+curriculum stages and neural teacher variants.
+\item \textbf{Phase 3 --- Resource-aware objectives and sampling.} Build calibrated cost surrogate
+from structural features and microbenchmarks; integrate active/uncertainty/ray/topology samples;
+implement exact/approx symmetry and residual fallback; measure ablations E1--E7 CPU-side where
+GPU not yet needed; validate generalization on synthetic/mechanical/thin/cavity/repeated suite.
+\item \textbf{Phase 4 --- MEIR compiler and C++/GPU runtime.} Define versioned MESP/MEIR payload
+(new proposed evaluator type, not modifying current assets); implement DAG legalization/SSA/CSE/
+constant folding/DCE/quantization/register-aware code generation, portable extended evaluator,
+bounded optional specialized kernel path with fallback, validator/compiler tests, GPU-vs-Python
+agreement, malformed rejection, LOD/transition validation; integrate with registry/runtime/debug
+views and compare/benchmark tooling. Keep old assets/codecs intact and backward compatible.
+\item \textbf{Phase 5 --- Hardware calibration feedback loop.} Add C++/Vulkan candidate
+microbenchmark/profiling bridge (or offline exporter/runner) to measure top candidates on target
+devices; calibrate predicted-vs-measured GPU cost, register/occupancy/cache features; feed
+measured costs back into search/Pareto selection; record device/driver/model/version provenance.
+\item \textbf{Phase 6 --- Documentation, benchmark and web sync.} Follow \code{AGENTS.md} when
+code/features change: regenerate measurements/figures/reports, update web content/links/metadata
+and build \code{web/}; keep existing reports and assets intact. This research report itself
+modifies only the design document.
+\end{enumerate}
+
+\section{Risks and Correctness Requirements}
+
+\begin{longtable}{p{0.30\linewidth}p{0.64\linewidth}}
+\toprule
+Risk & Requirement / mitigation \\
+\midrule
+Expression/program bloat; unrenderable expressions with excellent sampled accuracy &
+Hard instruction/parameter/depth/node/byte/register caps checked at validation and compile;
+parsimony/MDL terms in all objectives; marginal benefit thresholds; mandatory simplification/
+DCE/CSE/prune; reject/fallback oversized genotype; track bloat rejections. \\
+Overfitting sampled points; between-sample errors / missed thin features &
+Independent validation split; conservative Lipschitz/interval bounds; dense surface/volume and ray
+samples; active uncertainty sampling; cross-shape adversarial tests; never trust trainer RMS
+alone; authoritative C++/GPU validation and topology/thin/IoU guards. \\
+Invalid or unsafe conservative bounds / treating approximate field as exact SDF &
+Explicit validity class per atom/program/node; derive interval/derivative/Lipschitz bounds;
+separate empirical vs certified values; validate bound rule on adversarial samples; fallback/
+safe stepping for empirical-only or uncertain programs; never skip safety checks for performance. \\
+Approximate symmetry/equivalence erases asymmetric features or wrong normals &
+Residual fallback correction; strict verification on full field/validation, decoy asymmetric
+shapes; conservative tolerance/bounds; transform/scale semantics (isometry vs warped SDF);
+failure fallback to asymmetric inline representation. \\
+Non-uniform scaling/warps break SDF metric; normals/ray steps wrong &
+Classify warped fields as conservative/approximate with scale-aware distance bound; analytic
+chain-rule gradients; validation of gradient/normal/Lipschitz; avoid claiming exact SDF. \\
+Library extraction misamortizes or runtime duplication explodes &
+Exact byte accounting for definition+call sites+transform params and measured/predicted runtime
+cost/call overhead; only retain positive savings; depth/call/entry caps; shared runtime code
+where possible; prune unused/duplicate entries; validate all call-site transforms/parameters. \\
+Search cost explosion / exact BVH probes dominate &
+Multi-fidelity screening, cached exact labels, active sampling, surrogate/teacher guidance,
+parallel islands, early rejection/rollback, budgeted generations/probes; report wall time and
+candidate throughput; stop gracefully with deterministic bounded status. \\
+GPU codegen explosion, register spills, cross-vendor incompatibility, cold compile stalls &
+Small closed backend variants + caps; prefer portable MEIR interpreter/template kernels; optional
+bounded specialized kernel only when verified; SPIR-V/capability validation and template
+fallback; cache compiled pipelines; test RADV + alternative/software Vulkan; report cold/steady
+load/compile/timing/memory. \\
+Topology/cavity/voxel limitations; arbitrary topology not guaranteed by root program &
+Hierarchical composition/residual refinement + hybrid fallback to existing type-14/polynomial/
+dense/narrow-band/adaptive representations; explicit failure reporting and profile infeasibility;
+topology/component/thin-feature validation as hard guards; no overclaim. \\
+Format/backward-compatibility break; old codecs/artifacts broken &
+Add new optional versioned evaluator/payload; preserve type-14/NEVS/legacy codecs and loader
+backward compatibility; validate all malformed cases; no changes to existing serialization in
+prototype stages; tests for old assets reading/writing unchanged. \\
+Determinism/reproducibility/dataset drift &
+Fixed seeds, deterministic sampler/tie-breaking/normalization, content-hash dataset cache,
+versioned artifacts/checkpoints/provenance, deterministic compilation order; checkpoint resume
+tests; document environment/device. \\
+\bottomrule
+\end{longtable}
+
+\section{Exact Source File and Function References}
+
+\verified\ Inspected at HEAD \code{0306aa5}; paths relative to repository root.
+
+\begin{longtable}{p{0.31\linewidth}p{0.63\linewidth}}
+\toprule
+File / location & Relevant verified functions/contents \\
+\midrule
+\path{tools/neural_sdf_trainer/model.py} &
+Primitive/opcode enums 15--48; node classes 269--449; \code{ExprTree}/stats/eval 450--513;
+\code{make_primitive} 505--513; \code{NodeRecord} 515--564; \code{SDFModel} evaluation/blending/
+interpolation 566--759; \code{compile_fldd} 760--915 (fixed 96 instructions/node, dict 1--32,
+12/4/8-word records, parameter slots); \code{validate_fldd} 916--990; \code{write_nevs} 991+;
+JSON import/export 1035--1084. Primitive SDFs 163--210; polynomials 223--268; folding 102--121;
+conservative ellipsoid/window 123--160. \\
+\path{tools/neural_sdf_trainer/ehsc.py} &
+\code{EHSCConfig}/profiles 54--139; quantization helpers 152--226; exact model sizes 229;
+root/model evaluation/metrics 243--662; hard constraints/objective 663--696; profile selection
+737--822; composite dictionary 824--1058; residual templates 1060--1168; mixed dataset
+1174--1308; feedback 1310--1341; symmetry 1343--1574; neural scout/proposals/ablation
+1576--1807; poly fit/refinement 1809--2237; RD pruning 2250--2417; mutation/structural fit/
+polish 2419--2985; cluster union/root candidates 2986--3163; evolution loop 3179--3330;
+prune-to-depth/export/evaluation 3330--3421; full train flow 3423--3908. \\
+\path{tools/neural_sdf_trainer/mesh.py} &
+\code{load_obj} 179; \code{TriangleBVH} 263; \code{generate_dataset} 655; \code{save_dataset}
+770; exact closest-point/parity dataset and caching. \\
+\path{tools/neural_sdf_trainer/neural.py} &
+\code{featurize} 9; \code{NumpyMLP} 23; training/model utilities; training-only neural guidance. \\
+\path{tools/neural_sdf_trainer/evolution.py} &
+\code{Individual} 174; \code{ReferenceEvaluator} 602; \code{evaluate_metrics} 642; shared
+helpers such as \code{fit_node_correction} 1567 and LOD/bounds/dictionary/Pareto utilities. \\
+\path{tools/neural_sdf_trainer/advanced/optimizers.py} &
+\code{TreeParameterCodec} 93; CMA-ES 331; differential evolution 445; Adam 535; L-BFGS 607;
+\code{ParameterOptimizationObjective} 753; \code{optimize_individual_parameters} 818. \\
+\path{tools/neural_sdf_trainer/advanced/neural_architectures.py} &
+\code{NumpySIREN} 150; \code{HashMLP} 196; \code{NeuralEnsemble} 306; advanced field training
+605--824; not imported by \code{ehsc.py}. \\
+\path{tools/neural_sdf_trainer/advanced/nsga3.py, moead.py, pareto.py, map_elites.py, islands.py, novelty.py, mutation.py} &
+NSGA-III reference-point association/survivors; MOEA/D weight vectors/neighborhood replacement;
+bounded Pareto archive/hypervolume/genotype signatures; Map-Elites behavior archive; island
+migration; novelty search; UCB1/Thompson/contextual mutation bandit -- existing modules available
+for integration. \\
+\path{tools/neural_sdf_trainer/advanced/active_learning.py, evaluation.py, simplification.py, lod.py} &
+Active learner (\code{ActiveLearner} 19); quantization/exact-size/multi-fidelity evaluator
+(19--238); compression-aware expression simplification (17--112); LOD size/evaluation (10--115). \\
+\path{tools/neural_sdf_trainer/lod_mimic.py} &
+Per-octree-LOD neural student training, warm-start/distillation, Lipschitz/eikonal/normal-aware
+refits and analytical type-14 export (extensive pipeline; runtime no neural inference). \\
+\path{docs/EHSC.md, docs/ehsc_benchmark.tex, docs/report/unified/ehsc_design.tex} &
+Verified EHSC design, CLI/options, component evidence, measured rabbit profiles/C++ validation/
+LOD table/ablation/\code{symmetric_blob} check and stated limitations. \\
+\path{src/compression/NeuralEvolutionaryBuilder.cpp} &
+Constants 22--28 (12-word descriptors, 8-word dictionaries, max 96 instructions/node, 32/dict,
+20k nodes, 512 dicts); NEVS load 50--150; built-in hierarchy 523--790; validation 862--1220;
+runtime lowering of kind-1/opcode-10 references 1222--1550; runtime prep 1551+.
+\code{validateNeuralEvolutionaryPayload} 1075+; \code{lowerNeuralEvolutionaryRuntimeWords}
+1222+. \\
+\path{src/compression/NeuralEvolutionaryBuilder.hpp} &
+Public NEVS/FLDD validation/build/prepare/lowering declarations 1--50. \\
+\path{src/compression/CodecRegistry.cpp} &
+Registry/evaluator type 14 wiring, codec aliases (\code{ehsc} alias 236), build/validate/runtime
+preparation dispatch, descriptions. \\
+\path{src/core/Config.hpp} &
+Compression algorithm enum IDs 0--23 (neural/evolutionary/LOD-mimic 16--23); \code{EvalQualityConfig}
+and operation configs 106--134; \code{CompressionConfig} neural/adaptive parameters 197--340. \\
+\path{shaders/common/neural_field.glsl} &
+\code{kNeuralMaxInstr=96}, \code{kNeuralMaxStack=16}, shared stack 9--11; primitive/dictionary/
+poly evaluation and op semantics 102--198; \code{neuralEvalInstructions} 159--198 (handles
+standard ops 0--9); \code{neuralModelValue} ancestor walk 200--235; \code{evalNeuralField}
+246--405; residual window/blending; no runtime neural inference. \\
+\path{src/app/main.cpp} &
+\code{cmdTrainEhsc} 2553--2606 invokes Python trainer with EHSC flags; \code{import-neural}
+2100--2400; compare/benchmark JSON/report fields including EHSC stats; CLI usage 2643--2664. \\
+\path{tools/neural_sdf_trainer/tests/test_ehsc.py, test_advanced.py, test_trainer.py} &
+11 EHSC tests at lines 136--610 (canonicalization, dictionary, mutations, residual templates,
+symmetry, neural scout/adaptive sampling, profiles/hard constraints, pruning/LOD/serialization,
+malformed payloads, tiny end-to-end, edge geometries); 23 advanced tests (optimizers, NSGA-III,
+MOEA/D, Pareto, Map-Elites, novelty, islands, bandit, simplification, architectures/ensemble,
+active learning, multi-fidelity, topology/LOD, checkpoints, benchmark); 9 legacy trainer tests. \\
+\path{assets/algorithms/comparison.json, docs/ALGORITHM_BENCHMARK.md} &
+Committed 24-codec baseline and GPU validation metrics for comparison (e.g.
+\code{neural_evolutionary} core 471.6 KiB, finest 618.76 ms; \code{neural_lod_mimic} 345.1 KiB,
+644.73 ms; etc.). \\
+\path{docs/EXECUTION_AWARE_COMPRESSION.md, docs/report/intelligent_sdf_traversal.tex} &
+Prior design reports at this working tree: execution-aware representation/cost-model findings
+and intelligent hierarchy-first conservative traversal proposal; not implemented in source at
+HEAD, used as design interface context only. \\
+\bottomrule
+\end{longtable}
+
+\section*{Closing Summary}
+\addcontentsline{toc}{section}{Closing Summary}
+The repository's evolutionary infrastructure is a solid foundation: EHSC already discovers
+analytical roots, residual octrees, exact composite/residual templates, quantization-aware
+parameters, progress LODs and hard-constraint profiles without runtime neural inference, and the
+trainer package ships advanced optimizers, multi-objective selectors, quality-diversity,
+active learning and neural teachers that can be integrated instead of reinvented. The next major
+evolution is to replace the fixed grammar and shallow effective search with \textbf{MESP}:
+a typed, hash-consed, hierarchical executable DAG whose atoms may be newly discovered functions
+and whose reusable definitions are shared only when bytes and measured GPU cost amortize;
+multi-objective evolution plus continuous/neural-guided active search optimizes disk size, GPU
+memory, measured execution cost, geometry/normal accuracy, conservative safety and LOD quality
+under anti-bloat budgets; and an extended compiler lowers the DAG to compact register-aware GPU
+execution without per-node shader explosion, while preserving existing codecs/assets and honest
+fallback for topology/thin/uncertain geometry.
+
+\end{document}

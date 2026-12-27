@@ -1,0 +1,1448 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black}
+\setlist[itemize]{leftmargin=1.4em}
+\setlist[enumerate]{leftmargin=1.6em}
+
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\title{\textbf{Design Report: Intelligent SDF Traversal and Conservative Empty-Space Skipping}\\
+\large Hierarchy-First Ray Traversal, Surface-Aware Spatial Classification, Adaptive Evaluator Tiers and GPU Policies}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report investigates how to reduce GPU rendering work in \code{sdf-compression} by making SDF
+traversal spatially intelligent: proving that whole regions cannot contribute to a ray, descending
+only into regions that may contain the zero isosurface, and selecting the cheapest sufficiently
+accurate evaluator in each relevant region. It verifies the current implementation at repository
+HEAD \code{0306aa5}, builds on the existing execution-aware compression study
+(\code{docs/EXECUTION_AWARE_COMPRESSION.md}) rather than repeating it, states the conservative
+mathematics required for safe skipping, compares spatial-hierarchy options for this Vulkan compute
+framework, and recommends a hybrid architecture that reuses the compression octree while adding a
+compact ray-oriented traversal/index layer and surface-aware evaluation policies. No source code,
+shaders, codecs, formats or benchmark data were modified for this report; all performance numbers
+quoted are existing committed measurements or explicitly labelled hypotheses/targets.
+\end{abstract}
+
+\noindent\textbf{Evidence legend.}
+\verified\ means checked directly against source/configuration or the committed benchmark JSON at
+HEAD \code{0306aa5}. \hypothesis\ means a reasoned design expectation not yet measured.
+\experiment\ means a concrete proposed experiment or ablation. Numeric acceptance targets are
+proposals, not reported results.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+The current GPU renderer is a \emph{point-field sphere tracer}, not a spatial hierarchy ray
+traverser. Every ray step evaluates the compressed field at one world point; that field evaluation
+descends from the octree root to the point's cell (or samples a grid/brick/block field), and ray
+advancement uses only the scalar distance returned at that point plus optional conservative
+fallback. Empty-space skipping exists only as the scalar step size $d$ itself (and, for some
+grid codecs, a coarse far-field proxy); there is no ray--box/interval traversal that proves an
+entire region can be skipped without evaluating its SDF. Consequently, rays pay the full
+evaluation/traversal cost even in large exterior or interior regions, and hierarchical/adaptive
+codecs spend most of their time in repeated point-location traversal and fallback rather than
+surface-local work.
+
+\paragraph{Verified facts at HEAD.}
+\begin{itemize}
+\item The runtime has no BVH/triangle acceleration structure bound to \code{raymarch.comp}; the
+GPU BVH built in \code{GpuBvh.cpp} is used to construct the reference SDF grid and parity sign
+during compression, not for rendering.
+\item The adaptive octree hierarchy is traversed \emph{per point query} by descending octants
+toward that point (or blending near midplanes); classification flags are applied mostly at leaves
+and clamp the returned value, and are not used to reject ray intervals before evaluation.
+\item The only per-ray spatial rejection in \code{marchRay} is the root AABB intersection and the
+step length. Conservative near-hit fallback and hard-coded bound thresholds currently dominate
+hierarchical codecs; the previous execution-aware report measured \code{fallbackHitFrac = 1.0}
+for \code{self_optimizing}, \code{symbol}, \code{adaptive} and all type-14 neural codecs, with
+large traversal-step counts and expensive normal reconstruction.
+\item \code{evalNormal} performs four full field evaluations per hit and omits their traversal and
+correction counters, so existing traversal statistics under-report real work.
+\item The four fastest compact codecs in the committed baseline (\code{block_transform},
+\code{tensor_train}, \code{lifting_wavelet}, \code{predictive}) achieve speed by expanding compact
+disk payloads into dense per-LOD FP16 runtime caches (up to 12\,MB for 128\textsuperscript{3}
+textures), not by sparse traversal.
+\end{itemize}
+
+\paragraph{Recommendation.}
+Adopt a \textbf{hybrid Surface-Aware Interval Traversal (SAIT)} architecture:
+\begin{enumerate}
+\item \textbf{Share the compression hierarchy.} Keep the existing compressed octree/pages and
+their models as the single geometry/evaluator representation, preserving all codecs, LOD and
+format semantics. Do not duplicate the full geometry hierarchy.
+\item \textbf{Add a compact traversal index derived from it.} Build a two-level acceleration
+structure: a small top-level \emph{interval BVH} over surface-capable coarse octree cells/pages,
+plus local \emph{interval octree} traversal inside those cells using existing child pointers and
+implicit AABBs. For non-octree grid/block codecs, expose equivalent coarse surface-capable
+bricks/intervals from their existing grid/brick metadata.
+\item \textbf{Store/derive conservative region certificates.} Each traversal region stores or
+derives an axis-aligned box, a conservative field interval $[F_{\min},F_{\max}]$, a local
+Lipschitz bound, and an error bound (separately for empirical vs certified codecs). Regions are
+classified as certified exterior/interior, potential surface, error/refinement required, or
+unknown; only certified conditions allow skipping.
+\item \textbf{Traverse hierarchy first, evaluate locally second.} Rays intersect the hierarchy
+front-to-back and skip certified non-surface intervals without calling the SDF. Potential-surface
+cells run local conservative sphere tracing/interval refinement using the cheapest evaluator tier
+whose bound meets the per-ray/operation error budget; if the local tracer exits the cell without
+a certified hit, traversal resumes at the cell exit distance.
+\item \textbf{Make evaluation precision independent of geometric LOD.} Geometric LOD selection
+keeps \code{lod_select}/\code{lod_activate}; per-ray traversal error budgets choose coarse/local/
+high-accuracy tiers, refine regions whose active approximation error is too high, and keep manual
+LOD caps authoritative. Tier switches occur only in certified-safe zones and preserve continuity.
+\item \textbf{Design for GPU execution.} Use compact cache-aligned traversal nodes, coherent
+front-to-back child order, bounded stack/shared-memory or stackless traversal, warp-coherent tiles,
+analytic model gradients, and separate per-ray-type policies; measure ray sorting/persistent
+queues/temporal reuse rather than assuming they help at this resolution.
+\end{enumerate}
+
+\paragraph{Expected benefit and honesty.}
+If conservative bounds are tight enough to certify most empty/far regions and the traversal index
+fits in cache, primary rays and shadow/secondary rays should execute far fewer SDF evaluations,
+especially for the large fraction of primary pixels that miss or travel through empty space.
+The main risk is bound looseness: loose certified bounds produce traversal overhead with no skip
+benefit. The architecture therefore treats certification quality as a first-class compression/
+build output and includes a quantitative abort/acceptance gate (Section~\ref{sec:acceptance}).
+
+\section{Verified Current Implementation}
+
+\subsection{Compression hierarchy and runtime data flow}
+
+\verified\ The runtime asset is a compressed field plus a hierarchy/LOD description, serialized in
+versioned \code{.sdfc} sections (\code{INFO}, \code{EXPR}, \code{OCTREE}, \code{BOUNDS},
+\code{META}, \code{VALID}, optional \code{REFSURF}/\code{REFGRID}, \code{FLDD}, \code{CDEC}).
+\code{GpuRuntime::loadAsset} uploads expression buffers, \code{GpuNode} records (48 bytes),
+residual records (32 bytes), per-node/per-LOD error bounds, LOD state, activation, and the
+algorithm word buffer \code{gAlg}. The runtime descriptor set in \code{raymarch.comp} binds
+expression buffers, nodes, residuals, bounds, LOD state, activation, parameters, pixels/pick/
+stats, an optional reference grid, the algorithm payload and render settings---there is no BVH
+binding (\code{src/runtime/Runtime.cpp:98-108}, \code{shaders/raymarch.comp:12-25}).
+
+\verified\ The GPU BVH in \code{src/mesh/GpuBvh.cpp} and \code{shaders/common/bvh.glsl} is used
+during compression to build the reference SDF grid: \code{bvhUnsignedDist} computes point-to-mesh
+distance and \code{bvhRayParityDir} computes parity inside/outside. It is not used by the
+interactive/rendered runtime. Its presence proves the codebase already has a GPU-friendly BVH
+implementation pattern, but it is not a runtime traversal structure.
+
+\verified\ The adaptive hierarchy is a flattened octree in \code{gNodes} with node records
+\code{centerHalf}, child/parent/residual/flags, and level/depth/explanation fields. Runtime
+evaluation in \code{evalRecursiveField}, \code{evalSelfOptField}, \code{evalSymbolField},
+\code{evalAdaptiveField} and \code{evalNeuralField} is a bounded iterative stack traversal that
+given a point $p$ chooses the octant containing $p$ (or branches over up to eight octants near
+node midplanes for smooth blending) and accumulates active models along the path to the point's
+leaf. This is \emph{point location/field evaluation}, not ray-interval traversal. The traversal
+never tests whether an octree cell's AABB intersects the ray; it only follows the ray's current
+sample point. \code{field_query.comp} uses the same point evaluators for collision/physics queries.
+
+\verified\ Non-octree codecs evaluate directly from their payload at a point:
+dense FP32/FP16 grids (\code{evalDenseGridAlg}), narrow-band bricks with a $32^3$ far-field proxy
+and sign bits (\code{evalNarrowBandAlg}), sparse Haar/Walsh wavelet detail cells
+(\code{evalWaveletAlg}), runtime-cached FP16 LOD grids or direct BC4/tensor-train blocks
+(\code{evalBlockCodecField}). They have hierarchical data (wavelet levels, brick occupancy,
+progressive LOD caches), but no ray-oriented spatial acceleration structure either. Their level
+information is used to choose values/coefficients at the queried point, not to reject ray
+segments.
+
+\subsection{How ray marching currently spends work}
+
+\verified\ \code{marchRay} intersects the root domain box once, then iterates up to
+\code{maxSteps}:
+\begin{enumerate}
+\item sample $p = r_o + r_d t$ and call \code{evalField(p, ...)} (the full compressed-field query);
+\item if $d < \epsilon$, perform near-hit fallback logic (which may evaluate full terms/precision
+or the finest hierarchy again) and accept or continue;
+\item advance $t$ by $d \cdot \text{stepScale}$, with conservative adjustments for
+\code{isSopt} types (moderately exact/Fallback-aware step formula), recursive type 5 (0.85
+scale), reduced terms/precision (0.65 scale), and transition activation (0.85 scale).
+\end{enumerate}
+There is no per-step ray-box traversal through children, no interval arithmetic over a region,
+and no skipping of an AABB based on a conservative value/error bound.
+
+\verified\ \code{raymarch.comp} treats evaluator types $6,7,13,14$ as \code{isSopt}. The condition
+\code{lastCert < 0 || lastCert > 0.05 || lastCert > 8*lastErr + 2e-4} triggers fallback flagging
+and, near hits, a full-quality/finest-hierarchy re-evaluation
+(\code{shaders/raymarch.comp:210-285}). Type 5 has a separate internal-node near-hit fallback.
+Classified inside/outside flags are enforced by clamping values at leaves inside the evaluator
+(e.g.\ \code{(flags \& 3u) == 1u/2u}) but do not prune traversal before evaluation.
+
+\verified\ \code{evalNormal} evaluates \code{evalField} four times at tetrahedral offsets with
+fixed world epsilon $0.03$, full terms and no reduced precision
+(\code{shaders/raymarch.comp:297-318}). It passes local \code{acc}/\code{oct} counters, not the
+ray's \code{r.resAcc}/\code{r.octSteps}, so the published traversal/correction counters do not
+include normal reconstruction. The previous execution-aware report documented this gap and the
+\code{fallbackHitFrac = 1.0} behavior; this report does not repeat the complete baseline table,
+only the traversal-relevant summary below.
+
+\subsection{Existing bounds, classification and LOD behavior}
+
+\verified\ \code{OCTREE} and \code{BOUNDS} store per-node/per-LOD error bounds and RMS errors.
+For hybrid/octree assets, leaf error bounds are computed by a GPU leaf-bounds pass with a safety
+margin and aggregated bottom-up (\code{src/compression/OctreeBuilder.cpp:493-524}); runtime
+\code{lod_select.comp} computes a screen-space error from \code{gErr[node*lodCount+lod]} and the
+node AABB center/half extent, with hysteresis and optional temporal transitions. \code{lod_activate}
+computes fractional activation weights along leaves/ancestors for smooth transitions and
+continuous LOD interpolation. These per-node/LOD bounds drive LOD selection, not ray-interval
+skipping.
+
+\verified\ For fitted/adaptive codecs, descriptors carry empirical error, a local Lipschitz
+estimate, a certified Lipschitz+covering bound, and class flags. The builders compute these
+conservatively:
+\begin{itemize}
+\item \code{AdaptiveBuilder.cpp:1908-2005}: classification uses the conservative sample extrema
+plus \code{certBound = empMax + (Lref + localLip) * (half/sqrt(3)) + ...}; flags mark certified
+inside/outside only if the sampled extrema lie beyond that margin.
+\item \code{RecursiveBuilder.cpp:764-790, 870-925}: certified bound uses accumulated path
+Lipschitz, local covering radius and empirical max; expression-root nodes are explicitly
+empirical-only; inside/outside classification flags are stored.
+\item \code{SelfOptimizingBuilder.cpp:1370-1470} and \code{SymbolBuilder.cpp:1673-1710}: similar
+Lipschitz+covering per-node bounds and class flags, with best-family-dependent additional terms.
+\item \code{NeuralEvolutionaryBuilder.cpp} imports per-node empirical/certified bounds, validates
+them and stores type-14 descriptors; the Lipschitz-constrained variants also audit an explicit
+descriptor Lipschitz bound.
+\end{itemize}
+Measured certified bounds are much looser than empirical errors (for example adaptive baseline
+certified near-surface bound $0.195$ vs empirical $0.00499$; symbol $0.256$ vs $0.0040$; recursive
+$0.091$ vs $0.00495$), which is why current stepping/fallback is conservative and why simple use
+of these global/path-Lipschitz bounds as spatial skip tests would usually fail to skip anything.
+This report therefore requires tighter \emph{local} intervals/derivative bounds for traversal
+Certification, not reuse of the loose path bounds as-is.
+
+\verified\ Existing baseline traversal indicators (from committed
+\code{assets/algorithms/comparison.json}, finest LOD, 640$\times$480 primary rays, camera distance
+2.2; the full table is in the previous execution-aware report):
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Algorithm & Surface RMS & Finest ms & Avg steps & Traversal/px & Corner/model/px & Fallback \\
+\midrule
+\code{none} & 0.000300 & 5.32 & 3.77 & 1.58 & 0.00 & 0.00 \\
+\code{block_transform} & 0.000526 & 14.16 & 3.77 & 1.58 & 0.00 & 0.00 \\
+\code{wavelet} & 0.001057 & 39.76 & 3.77 & 1.59 & 0.00 & 0.00 \\
+\code{hybrid} & 0.001511 & 28.78 & 3.80 & 10.29 & 8.74 & 0.00 \\
+\code{recursive} & 0.001164 & 93.24 & 4.52 & 16.15 & 14.18 & 0.00 \\
+\code{adaptive} & 0.001116 & 134.37 & 18.79 & 59.50 & 14.63 & 1.00 \\
+\code{symbol} & 0.001540 & 239.18 & 17.18 & 61.20 & 15.70 & 1.00 \\
+\code{neural_lod_mimic} & 0.001700 & 644.73 & 31.29 & 118.52 & 31.37 & 1.00 \\
+\code{neural_evolutionary} & 0.001121 & 618.76 & 36.11 & 148.51 & 36.78 & 1.00 \\
+\bottomrule
+\end{tabular}
+\caption{Verified baseline traversal indicators at HEAD (existing measurements; normal
+reconstruction is omitted from the counters).}
+\end{table}
+
+\verified\ The rendering benchmark reports \code{avgSteps}, \code{avgTraversalSteps},
+\code{avgCorrectionEvals}, \code{fallbackHitFrac}, \code{estTrafficMB} and GPU timestamps
+(\code{src/app/main.cpp:1764-2004, 2269-2275}); it does not report nodes rejected by spatial
+classification (none exists), interval tests, cold-start vs steady-state split, per-phase
+traversal vs evaluation time, or normal-evaluation work in the counts. The traffic estimate uses a
+fixed 48-byte node assumption and a model-byte heuristic, not measured cache-line traffic.
+
+\subsection{Findings from the previous execution-aware report}
+
+The companion report \code{docs/EXECUTION_AWARE_COMPRESSION.md} already established the following
+and this design builds on them:
+\begin{itemize}
+\item Compact disk codecs buy speed with dense runtime caches; compact hierarchical evaluators
+are slow because of repeated ancestor re-evaluation, ten-way family dispatch, loose bounds with
+100\% hit fallback, and four-tap normal reconstruction.
+\item State-carrying additive traversal, analytic model gradients, tighter local bounds, and a
+uniform GPU-friendly cell kernel are recommended for the representation/execution layer.
+\item Its proposed XDF representation (base program plus additive predictive cell pages) is
+compatible with this traversal design: page/level layout, compact cell records, and stored local
+error/Lipschitz fields are exactly what a conservative spatial traversal index consumes. This
+report does not duplicate that codec proposal; it defines the \emph{traversal} layer over existing
+(and future XDF) representations.
+\end{itemize}
+
+\section{Current Traversal Bottlenecks}
+
+\paragraph{B1 --- No hierarchy-first ray traversal (verified).}
+The current ``traversal steps'' counter counts octree nodes visited during \emph{point} field
+queries, not nodes rejected along a ray. Every march step performs a full point query; misses
+(about 85.5\% of primary pixels in the rabbit baseline) still march/evaluate until the root exit
+or step limit. Within the root AABB, large empty/exterior regions are not rejected as regions;
+the step is shortened only by the scalar distance/step formula. Narrow-band/wavelet/brick codecs
+also decode/evaluate at every sampled point; their metadata is not used as a ray interval
+accelerator.
+
+\paragraph{B2 --- Repeated point-location cost and redundant work (verified).}
+Hierarchical evaluators repeat root-to-leaf descent for every field evaluation and every normal
+tap. For adaptive/neural family evaluators, each visited node may walk ancestors again (the
+companion report identified $O(\mathrm{visited}\times\mathrm{depth})$ behavior via
+\code{adaptiveNodeAbsoluteValue} and \code{neuralModelValue}); a spatial traversal that visits
+fewer cells and carries inherited state avoids both repeated descent and ancestor chains.
+Traversal steps per pixel reach 60--204 for the slow hierarchical codecs versus 1.6 for direct
+grid/cache codecs, and normal reconstruction adds four uncounted full queries per hit.
+
+\paragraph{B3 --- Loose bounds and universal fallback (verified).}
+Current certified bounds are typically 20--50$\times$ larger than empirical errors because they
+accumulate path Lipschitz constants and covering radii. Consequently, near-hit fallback triggers
+on every hit for types 6/7/13/14, and safe spatial skipping based on those same bounds would be
+ineffective. Tight local interval/derivative bounds are a prerequisite for this traversal work,
+not an optional optimization.
+
+\paragraph{B4 --- Memory layout and hierarchy shape are evaluator-driven, not traversal-driven
+(verified; performance consequence partly hypothesis).}
+Nodes are 48-byte \code{GpuNode} records plus 32--64-byte model descriptors and coefficient pools;
+octree children are stored contiguously per parent, but there is no traversal-specific compact
+node/AABB layout, no cache-line grouping by spatial pages for ray coherence, and no per-child
+interval precomputation. \hypothesis\ A compact traversal index (tens of KB) with 2-child BVH
+nodes and implicit child AABBs will be far more cache-friendly than repeatedly walking
+48-byte nodes plus descriptors during every point query. This needs measurement because the
+rabbit octree is small enough to fit in cache in some cases; metadata/descriptor volume is the
+larger cost, and a separate index must not add more traffic than it saves.
+
+\paragraph{B5 --- Normal reconstruction and precision policy (verified).}
+Normals cost four full field evaluations per hit at fixed epsilon $0.03$; this interacts with
+traversal because a correct local interval/derivative representation can provide analytic
+gradients in the same traversal rather than four more hierarchy queries. Evaluation precision is
+currently a global per-operation config (\code{residualTerms}, \code{reducedPrecision},
+\code{stepScale}) with near-hit fallback, not a per-region, per-ray-distance choice with certified
+error budgets. Geometric LOD and evaluation precision are separate fields in the model, but the
+runtime does not use region error bounds to adapt evaluation effort locally along a ray.
+
+\paragraph{B6 --- Measurement blind spots (verified).}
+Counters omit normal work, do not split traversal from evaluation, do not count rejected/skipped
+regions (none exist), do not record cold-start vs warmed state, and use heuristic traffic. The
+proposed experiments require fixing these counters so traversal improvements are isolated from
+field/evaluator improvements.
+
+\section{Mathematical Foundations}
+
+\subsection{Exact SDF, approximate fields and error bounds}
+
+Let $D:\Omega\to\mathbb{R}$ be the reference signed distance field (SDF) with zero set
+$Z_D=\{x\in\Omega:D(x)=0\}$; for a true signed distance function it is 1-Lipschitz:
+\begin{equation}
+  |D(x)-D(y)|\le \|x-y\|_2 \qquad \forall x,y\in\Omega .
+\end{equation}
+Compressed runtime fields are generally \emph{not} exact SDFs. Let $F$ be the field actually
+evaluated by a codec at the current evaluation tier, and suppose on a region $R$ we have a
+certified error bound and Lipschitz bound
+\begin{equation}
+  |F(x)-D(x)|\le \varepsilon_R,\qquad |F(x)-F(y)|\le L_R\|x-y\|_2
+  \qquad\forall x,y\in R .
+  \label{eq:errlip}
+\end{equation}
+For a \emph{self-consistent} safety guarantee on the rendered field, also define $Z_F=\{F=0\}$;
+if $F$ has no certified relationship to $D$ (an empirical-only model), one may certify only
+$Z_F$ (the field actually rendered) using $L_R$, or treat the region as unknown for true-surface
+safety. Exact analytical primitives/CSG can have $\varepsilon_R=0$ and $L_R=1$ if validated as
+1-Lipschitz (some smooth operators or fitted primitives have $L_R>1$). SDFs are signed:
+$D>0$ outside/empty spatial exterior, $D<0$ interior solid volume (for opaque rendering, both
+signs contain no zero surface inside the region; sign matters for shading, solid classification
+and refraction).
+
+\subsection{Safe classification on a region}
+
+Let $R$ be a convex box (or union of boxes) with center $c$ and radius $r_R=\frac{\sqrt3}{2}
+\,\mathrm{diag}(R)$ (for a cube of half-size $h$, $r_R=\sqrt3 h$). From the Lipschitz bound:
+\begin{align}
+  \text{field interval:}\quad & F(R)\in [\,F(c)-L_R r_R,\; F(c)+L_R r_R\,], \\
+  \text{true-field interval using SDF 1-Lipschitz:}\quad
+    & D(R)\in [\,F(c)-(r_R+\varepsilon_R),\; F(c)+(r_R+\varepsilon_R)\,].
+\end{align}
+More generally, if interval arithmetic/derivative bounds give a tighter enclosure
+$[f_{\min},f_{\max}]\supseteq F(R)$, then conservative true-field enclosures are
+\begin{equation}
+  D(R)\subseteq [\,f_{\min}-\varepsilon_R,\; f_{\max}+\varepsilon_R\,].
+  \label{eq:interval}
+\end{equation}
+
+\paragraph{Safe skip conditions.}
+A region $R$ is \emph{certified surface-free for the evaluated field} if
+\begin{equation}
+  0 \notin [f_{\min},f_{\max}]
+  \quad\Longleftrightarrow\quad
+  f_{\min}>0 \;\lor\; f_{\max}<0 ,
+  \label{eq:skipF}
+\end{equation}
+and \emph{certified surface-free for the true SDF} (no true zero inside, assuming
+\eqref{eq:errlip}) if
+\begin{equation}
+  f_{\min}-\varepsilon_R>0
+  \quad\text{or}\quad
+  f_{\max}+\varepsilon_R<0 .
+  \label{eq:skipD}
+\end{equation}
+It is \emph{definitely exterior} (empty) if the lower bound is positive and
+\emph{definitely interior} if the upper bound is negative; the same conditions apply to
+\eqref{eq:interval}. If both conditions fail (the interval overlaps zero or its error-expanded
+interval overlaps zero), the region is \emph{potentially surface-containing} and must be
+descended/refined/evaluated. A safe traversal skip must require the stronger of the two
+appropriate to the rendering contract: to avoid missing a rendered surface, skip only when
+\eqref{eq:skipF} holds; to also guarantee no true-surface crossing is ignored, require
+\eqref{eq:skipD}. If $F$ is empirical-only and no certified $\varepsilon_R$ exists, the true-field
+condition is unavailable and the region is treated as \emph{unknown} for conservative spatial
+skipping unless a validation-certified bound has been established for that asset/LOD.
+
+\paragraph{Error too high for current LOD/evaluation.}
+Given a requested error tolerance $\tau>0$ (pixel/ray budget), define
+$E_R=\varepsilon_R + \text{approximation/truncation uncertainty}$ for the active LOD/evaluation
+tier. A region \emph{requires detail} if any of the following holds:
+\begin{itemize}
+\item $E_R>\tau$ (the field error alone exceeds the current budget; the region cannot be marched
+safely at this accuracy without refinement/evaluator upgrade);
+\item $[f_{\min}-E_R,f_{\max}+E_R]$ contains zero while \eqref{eq:skipF} is not satisfied (potential
+surface with insufficient accuracy);
+\item the interval width $f_{\max}-f_{\min}$ or estimated local variation over the ray's
+footprint exceeds the budget (subdivision/refinement needed before classifying).
+\end{itemize}
+If $E_R$ is too high but the field interval is separated from zero beyond $E_R$, one may still
+classify the region via the certified condition, with no SDF eval needed.
+
+\paragraph{Monotonicity/safety of hierarchical classification.}
+If a parent region $P$ contains a child $R\subset P$, any certified skip of $P$ implies a safe
+skip of $R$; conversely a child classified as potential surface must cause traversal to descend
+into it, even if the parent's loose bounds were inconclusive. Hierarchical intervals must be
+\emph{outer} bounds (monotone under subdivision) or be verified per cell; never prune a cell
+based only on sampled extrema without accounting for interpolation/model error and quantization.
+
+\subsection{Conservative interval construction}
+
+\verified\ Existing payloads store per-node error/Lipschitz metadata for fitted codecs, but the
+metadata is not a full interval enclosure for all family types and lacks a tight per-node
+$[f_{\min},f_{\max}]$. The following constructions give conservative per-cell bounds; the
+``proposed certification pass'' computes and validates them at build/preprocess time.
+
+\paragraph{Analytical primitives and CSG chains.}
+For exact primitives with known shape parameters, compute a conservative interval enclosure over
+the local box (e.g.\ sphere: center distance $\pm$ radius; box: slab distance interval; cone/torus
+via interval evaluation or center distance $\pm$ bounding radius with exact Lipschitz constant).
+For union/intersection/subtraction/smooth-min/max, combine child intervals with the operator's
+monotone interval extension and Lipschitz constant; smooth blending adds a conservative term
+from the blend radius $k$. Exact SDF primitives use $L=1$ (or a computed gradient bound) and
+$\varepsilon=$ model approximation error.
+
+\paragraph{Polynomial, spectral and wavelet cells.}
+For a local polynomial $F(u)=\sum_k c_k \phi_k(u)$, $u\in[-1,1]^3$, compute a bound directly by
+interval arithmetic or a derivative bound:
+\begin{equation}
+  F(R)\subseteq F(c)+[-r_u,r_u]\cdot\sup_{u\in[-1,1]^3}\|\nabla_u F(u)\|,
+  \qquad L_R\approx \sup\|\nabla_u F\|/h .
+\end{equation}
+For monomials, tensor-product cosines, wavelet/Haar cells, use interval bounds of each basis
+function on the box and sum with $|c_k|$ (plus quantization half-step/rounding error
+$\varepsilon_q$); or compute exact convex-hull/Bernstein bounds for tensor-product polynomials.
+For trilinear lattice cells, the value over the box is bounded by the minimum/maximum of the
+eight decoded corner values (the trilinear weights are nonnegative and sum to one); its
+derivative bound is obtained from edge differences divided by cell size. Quantization (FP16/FP32
+decode) contributes at most $\frac12$ step per coefficient or the actual FP16 rounding bound;
+this must be included. This is considerably tighter than a path-global Lipschitz/covering bound.
+
+\paragraph{Grid, narrow-band, wavelet, BC4 and tensor-train codecs.}
+Dense grids: trilinear cell min/max from the 8 decoded texels plus FP16 quantization half-ULP;
+for a brick, aggregate per-cell intervals and the far-field proxy bound (remember its built-in
+$0.95$ safety scale). Sparse wavelet: bound detail contribution by the $\ell_1$ sum of active
+mode coefficients times basis maxima plus quantization error; aggregate level bounds for LOD
+truncation. BC4: decoded endpoint/palette bounds plus interpolation/affine offset-scale rounding.
+Tensor-train: bound each core contraction using $\ell_1$/spectral norms over fixed rank caps plus
+quantization. For cached FP16 grids, use stored LOD grid cell intervals. In all cases, if a
+codec cannot provide a certified interval/error bound, classify conservatively (unknown/descend)
+rather than assuming empty.
+
+\paragraph{Fitted/adaptive/symbol/neural trees.}
+Use the descriptor's tight local model bounds (polynomial derivative bound, wavelet/cosine
+coefficient $\ell_1$ bound, primitive interval, instruction-tree Lipschitz from leaf primitives
+and operators), plus quantization error and the residual error bound relative to the inherited
+parent field. Because the model is an additive correction on an inherited field, intervals for
+the node's actual cell field combine parent interval and local correction interval (or evaluate a
+certified local interval of the stored model relative to the parent). The previous loose
+\code{certifiedBound} can remain as a global validation/fallback bound, but the traversal skip
+certificate must use the tighter local interval/derivative enclosure with a proven covering/
+quantization margin. For empirical-only roots, mark true-field certificate unavailable.
+
+\paragraph{Conservative rounding and FP semantics.}
+All interval endpoints, AABB vertices and error terms must be rounded \emph{outward} (add a small
+positive ULP/absolute safety margin) to avoid FP16/FP32 rounding turning a true zero-containing
+cell into a skipped one. Validate GPU classification against a high-precision CPU/reference
+check on adversarial boundary cases; use double/FP32 conservative preprocessing when storing
+compressed FP16 bounds, with a safety margin larger than the rounding error.
+
+\subsection{Ray--region intersection and interval clipping}
+
+For a ray $r(t)=o+t d$ and an AABB $[b_{\min},b_{\max}]$, the slab test returns $[t_0,t_1]$
+clipped to the active segment $[0,t_{\max}]$ (handle zero/parallel direction components with
+the standard robust formulation). For each region visited, the traversal interval is
+$[t_{\mathrm{in}},t_{\mathrm{out}}]=[t_0,t_1]\cap[t_{\mathrm{current}},t_{\max}]$.
+The region skip certificate is valid over the entire box/interval regardless of where the ray
+intersects it; if the cert is safe, set $t_{\mathrm{current}}=t_{\mathrm{out}}$ and continue.
+Never advance $t$ past a region whose certificate is potential/unknown without descending or
+performing local certified ray processing. For a convex region, a local hit inside the region
+must be found before $t_{\mathrm{out}}$; otherwise resume at $t_{\mathrm{out}}$ (not at an
+unverified distance).
+
+\section{Conservative Spatial Classification System}
+
+\subsection{State categories}
+
+We propose the following per-region classification labels (computed from active LOD/evaluator
+bounds and the query's error/operation policy):
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{0.21\linewidth}p{0.71\linewidth}}
+\toprule
+State & Safe semantics and action \\
+\midrule
+Certified exterior (empty) &
+$f_{\min}>\varepsilon$ (or for field-only safety, $f_{\min}>0$ with certified interval). No
+zero surface for the active/evaluated field; skip the ray interval without SDF evaluation for
+primary/opaque shadow rays. For secondary/refraction queries, interior/exterior may matter for
+medium sign, so use the sign as a valid witness if the query needs it. \\
+Certified interior &
+$f_{\max}<-\varepsilon$ (or $f_{\max}<0$ for field-only). No zero surface inside; skip for
+surface search; for opaque shadow rays, a certified interior segment can be treated as
+occluded/blocked (according to operation semantics); for transmission/refraction, continue
+medium traversal to find the exit boundary outside this region. \\
+Potential surface &
+Interval overlaps zero within certified error/uncertainty: $f_{\min}\le\varepsilon$ and
+$f_{\max}\ge-\varepsilon$ (or $0\in[f_{\min},f_{\max}]$ for field-only). Must descend/refine or
+run local certified marching; cannot be skipped. \\
+Needs detail / error too high &
+The active approximation error exceeds the per-ray/operation budget, or interval width is too
+large to classify, or the region's local model error is uncertified. Descend hierarchy or
+select a higher-accuracy evaluator tier (respecting LOD caps); if impossible, mark fallback. \\
+Unknown / empirical-only &
+No certified bound for true-surface safety (e.g.\ expression root or empirical-only model):
+treat as potential/uncertain for true-geometry skipping; may still use field-only certified
+interval if the rendering contract accepts the field approximation. Never skip on an
+unverified sample minimum/maximum. \\
+\bottomrule
+\end{tabular}
+\caption{Proposed conservative classification states. Only the certified conditions permit
+skipping; potential/unknown regions must be inspected.}
+\end{table}
+
+\subsection{Certification algorithm}
+
+\paragraph{Proposed algorithm (build/load-time certification pass).}
+For each node/cell at each active LOD (or a compact hierarchy-level aggregate when per-LOD
+storage is too large):
+\begin{enumerate}
+\item Evaluate/derive the local model's interval enclosure $[f_{\min},f_{\max}]$ over the cell
+box from coefficients/primitives/quantization (Section~4.3) using outward rounding; derive local
+derivative/Lipschitz bound $L_{\mathrm{cell}}$ and error bound $\varepsilon_{\mathrm{cell}}$
+relative to the true reference/validated field (or mark unknown).
+\item Aggregate child intervals for internal nodes: $f_{\min}=\min_i f_{\min,i}$,
+$f_{\max}=\max_i f_{\max,i}$, $L=\max_i L_i$, $\varepsilon=\max_i\varepsilon_i$ (or
+sum/max as justified by additive model error), preferably using tight local bounds rather than
+path-global Lipschitz.
+\item Add validation margins for sampled vs true extrema: if the interval was derived from
+lattice samples plus a proven remainder bound, include that remainder; otherwise widen by a
+certified covering/derivative bound or mark empirical/unknown. Keep both empirical and certified
+bounds separate as the existing format already does for fitted codecs.
+\item Repeat for every LOD/evaluation tier; include temporal blend bounds: for blend weight
+$w\in[0,1]$ between LODs $A,B$, use interval
+$[w f_{\min,A}+(1-w)f_{\min,B},\; w f_{\max,A}+(1-w)f_{\max,B}]$ and combined error
+$w\varepsilon_A+(1-w)\varepsilon_B$ (or interval union for conservative uncertainty).
+\item Validate on synthetic adversarial fields (thin slabs, tangent/grazing rays, disconnected
+components, intersecting surfaces, sharp edges) that no cell containing a reference zero is
+classified empty under the chosen contract. Store the per-node/level traversal certificate in a
+compact buffer/index; if no certified bound exists for an asset, classification is disabled/
+conservative (fall back to existing point marching for that asset).
+\end{enumerate}
+
+\paragraph{Query-time classification pseudocode.}
+\begin{verbatim}
+classify(R, LOD, tier, operationBudget):
+    [lo, hi, err, lip, certKind] = certificate(R, LOD, tier)
+    if not finite or certKind == UNKNOWN:
+        return UNKNOWN
+    budget = operationBudget.error(tier, distance, pixelFootprint)
+    if err > budget or (hi - lo) > budget.variationLimit:
+        # Still certify skip if interval is far from zero beyond err.
+        if lo > err: return CERTIFIED_EXTERIOR
+        if hi < -err: return CERTIFIED_INTERIOR
+        return NEEDS_DETAIL
+    if operation == TRUE_SURFACE_SAFE:
+        if lo > err: return CERTIFIED_EXTERIOR
+        if hi < -err: return CERTIFIED_INTERIOR
+    else: # field-only safety
+        if lo > 0: return CERTIFIED_EXTERIOR
+        if hi < 0: return CERTIFIED_INTERIOR
+    return POTENTIAL_SURFACE
+\end{verbatim}
+
+\paragraph{Thin-feature and safety guard.}
+Refinement must never prune a region whose interval overlaps zero at the active/error bound.
+Thin structures are preserved by requiring a minimum certified cell/feature thickness (derived
+from reference thin-feature samples and interval width) before allowing larger parent cells to
+represent them; if a parent interval bridges a gap between thin surfaces, its interval contains
+zero and forces descent. Additional checks: curvature/edge detectors and conservative interval
+width bounds; never merge cells only because their center/mean values are empty. Validate
+small-feature recall and silhouette behavior against the reference render/validation samples.
+
+\section{Spatial Hierarchy Comparison}
+
+\verified\ Current runtime spatial structures are: the compressed octree (\code{GpuNode} array,
+point-location traversal with sibling children contiguous), flat dense/sparse grids/bricks/
+wavelet levels (point evaluation, no ray traversal), and an offline-only GPU BVH over triangles
+used for reference SDF generation. There is no runtime BVH/k-d/interval hierarchy.
+
+\hypothesis\ No single structure is optimal for all ray types and codecs. A pure octree is simple
+and reuses compression data but has high per-level branching (8 children) and deeper paths; a
+top-level BVH over coarse cells reduces traversal depth/branching while keeping the octree for
+local refinement and LOD. A comparison of candidate structures follows.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{0.14\linewidth}p{0.11\linewidth}p{0.12\linewidth}p{0.13\linewidth}p{0.14\linewidth}p{0.12\linewidth}p{0.12\linewidth}}
+\toprule
+Structure & Traversal depth/branching & Node count/memory & GPU cache/divergence & Build/update cost & LOD / secondary suitability & Fit with this repo \\
+\midrule
+Conventional octree (current) &
+depth $D$ (5--8), 8-child tests per level; point-location descent &
+$\sim N$ nodes $\times$ (48\,B node + 32--64\,B descriptor + pools/bounds) &
+pointer-like child offsets; 8-way branching/divergence; sparse bounds loose &
+already built by compressor; no runtime build &
+direct LOD depth cutoffs; shared across rays easy; secondary same shape but costly &
+best reuse, but naive traversal too slow; add interval pruning/local index \\
+\addlinespace
+Sparse voxel octree (SVO) &
+depth $D$, sparse nodes; 8-child; can be paged &
+only occupied cells; page/bitmask overhead; often more compact than full octree &
+O(1) child lookup with masks; branchy; cache depends on paging &
+GPU build/sort; page tables; updates expensive &
+good dynamic sparse updates; LOD by depth &
+attractive if rebuilding from compressed pages; duplicates compression octree unless shared \\
+\addlinespace
+BVH (AABB) &
+balanced $\log_2 N$ depth, 2-child front-to-back; ordered children reduce tests &
+$2N$ internal/leaf nodes; 32\,B/node compact; can store only coarse cells/pages &
+high coherence, front-to-back; 2-child less divergence; SAH/Morton ordering; cache-friendly linear array &
+GPU LBVH/Morton + SAH build is feasible; rebuild for changed bounds/LOD &
+LOD via per-LOD bounds/refinement; excellent for primary/secondary; no native cell models &
+best top-level accelerator over compressed cells/pages; geometry stays in octree \\
+\addlinespace
+Interval hierarchy / interval tree &
+binary/ternary split by spatial intervals; box+interval bounds; front-to-back &
+similar to BVH; stores interval bounds per node; compact &
+very good early rejection with interval bounds; binary traversal; good locality &
+build from cell intervals/surface tiles; relies on tight bounds &
+good with LOD error bounds; good for surface search; sign/side intervals need care &
+strong complement: BVH nodes carry field interval/error certificates \\
+\addlinespace
+K-d tree &
+binary splits by axis; depth $\log_2$ leaves; tight boxes for elongated features &
+$2N$ nodes; 32\,B; leaf ranges; can group points/cells &
+good coherence; axis splits may create deeper trees on uneven distributions; build cost more serial &
+CPU/GPU construction possible; SAH-like split heuristic; dynamic updates hard &
+LOD boxes/bounds per node; works for primary/secondary; not aligned to octree pages &
+useful for thin/elongated geometry; alignment with existing octree pages is awkward; consider as optional top-level builder if surface tiles are very nonuniform \\
+\addlinespace
+Hierarchical distance-field structure (HEO/multires grid/bricks) &
+coarse-to-fine grid hierarchy; brick occupancy; depth by grid resolution &
+coarse grids/brick masks small; leaf payload dominates; compact if intervals/bounds stored &
+regular grids are cache-friendly; 3D texture/brick fetch; branch on occupancy/interval; good warp coherence for neighboring rays &
+built from reference field or compressed data; coarse pass fast; no pointer chasing if Morton &
+LOD natural (grid levels); secondary ray good; precision tied to grid/LOD &
+good for grid/wavelet/brick codecs and far-field; does not directly reuse adaptive octree models; can back top-level tiles \\
+\addlinespace
+Hybrid spatial hierarchy (recommended) &
+top-level binary interval BVH over coarse octree cells/pages + local interval octree/leaf &
+small top index (e.g.\ hundreds--thousands of cells) + shared existing nodes; total overhead modest &
+best locality/divergence balance; top levels fit cache/LDS; local octree only for potential cells; avoids full-hierarchy duplication &
+build top index from existing octree bounds/tiles at load or certification pass; incremental if needed &
+static hierarchy shared across LOD; bounds per LOD; works for all ray types &
+highest fit: preserves representation, adds only traversal acceleration; local evaluator tiers \\
+\addlinespace
+Compressed hierarchy with shared nodes &
+like octree/BVH but nodes/coeffs shared via templates/instances; traversal finds instance transforms &
+saves memory for symmetric/repeated/instanced geometry; indirection cost for transform/instance &
+good if shared nodes are cache-hot; extra transform/instance lookup; divergence for mixed families &
+build dedup already partly exists (symbol/neural dictionaries); sharing traversal nodes adds complexity &
+shared hierarchy across LOD/asset if transforms stable; secondary can reuse instance code &
+useful later for repeated geometry; not first traversal priority; must account indirection in cost model \\
+\addlinespace
+Ray-oriented structures (ray packet/bundle BVH, beam/ray-frustum culling, ray-sorted traversal) &
+group coherent rays by tile/direction; traverse shared node stack; fewer node loads for coherent bundles &
+same BVH + small per-tile grouping/queue buffers; extra compaction metadata &
+reduces duplicate node fetches for primary tile rays and coherent shadow bundles; predication/ballot overhead for incoherent secondary rays &
+extra queue/build pass; GPU atomics/compaction or tile-local grouping; may not pay at 640$\times$480 &
+good for primary tiles and shadow packets; poor for divergent glossy/diffuse secondary rays &
+promising optional layer after single-ray hybrid; benchmark overhead vs node-fetch savings \\
+\bottomrule
+\end{tabular}
+\caption{Qualitative comparison of spatial hierarchy options for the runtime. Node-count estimates
+are architectural, not measured for each option; all performance claims require the ablation
+benchmarks in Section~\ref{sec:methodology}.}
+\end{table}
+
+\paragraph{Why not a triangle BVH at runtime?}
+The compressed runtime represents a field, not a mesh; rebuilding a triangle BVH would require
+storing triangles/indices (duplicating compression) and would not solve inside/outside or
+truncated-field/LOD approximation. A spatial BVH over \emph{compressed cells/pages with
+conservative intervals} preserves the field representation and works with every codec that
+shares the octree/page structure.
+
+\paragraph{Why not pure footprint/hash hierarchy?}
+A 3D texture/grid hierarchy is excellent for grid/wavelet/brick codecs and far-field tiles, but
+for adaptive octree/model codecs the cells are nonuniform; using a fixed grid would either miss
+small leaves or require duplicating refinement information. A hybrid uses regular tile
+addressing only as an optional top-level mapping and the existing octree for local cells.
+
+\paragraph{Why not simply improve the existing octree traversal?}
+Improving point traversal (shorter/compact descriptors, ancestor state, fewer codec branches) is
+necessary but does not provide ray-interval empty-space rejection. Pure octree ray traversal can
+skip certified cells, but 8-way branching/depth and loose metadata remain; a top-level binary
+interval BVH over coarse octree cells gives better ray coherence and shallower traversal while
+retaining the octree for local adaptive detail. The two are complementary: the top index handles
+coarse ray filtering; the octree handles local refinement and LOD/reporting.
+
+\section{Ray Traversal Design}
+
+\subsection{Hierarchy-first, evaluate-locally algorithm}
+
+We propose replacing the single sphere-trace loop with a two-phase traversal per ray:
+\begin{enumerate}
+\item \textbf{Root/segment setup:} intersect the ray with the compressed-field domain; for
+secondary/collision queries also establish $[t_{\min},t_{\max}]$ from the operation (e.g.\
+max distance/shadows, current hit origin, medium entry/exit).
+\item \textbf{Hierarchy traversal (no SDF eval):} walk the top-level interval BVH (or coarse
+octree) front-to-back using AABB slab intersection and the per-node conservative interval
+classification. Push/follow only children intersecting the current ray segment. Maintain a
+bounded interval stack of $(node, t_{\mathrm{in}}, t_{\mathrm{out}})$ in front-to-back order.
+For each node at coarse level, classify using its certificate and the active LOD/error budget:
+certified exterior/interior $\to$ advance past its interval; unknown/potential/needs-detail
+$\to$ descend into its children (or into its local octree/leaf page).
+\item \textbf{Local evaluation/marching in candidate cells:} for a potential leaf/page, select
+the cheapest evaluator tier meeting the local error budget. Run conservative local sphere
+tracing/interval refinement restricted to $[t_{\mathrm{in}},t_{\mathrm{out}}]$:
+\begin{itemize}
+\item evaluate $F$ and its conservative lower bound $d_{\mathrm{lb}}$ on the safe side (for
+outside/positive $F$, $d_{\mathrm{lb}}=\max(F-\varepsilon_R,0)$; use sign-aware bound inside);
+\item if $d_{\mathrm{lb}}>0$, advance by $s=\gamma\, d_{\mathrm{lb}}/L_R$ with $\gamma<1$
+(e.g.\ 0.9--0.98) or exact division if the bound is certified, clipped to $t_{\mathrm{out}}$;
+\item if the local point is below a hit tolerance with certified bounds, refine to the required
+evaluator tier and test a certified hit/root bracket; if uncertain, descend/refine evaluator or
+fallback;
+\item if $t\ge t_{\mathrm{out}}$ without a hit, exit the cell and resume hierarchy traversal at
+$t_{\mathrm{out}}$; never jump into an unverified cell;
+\item for a local sign change/thin/grazing case where interval width/slope is insufficient,
+subdivide the interval (interval root isolation) or switch to a conservative small-step
+refinement; do not declare a miss while the field interval can still contain zero.
+\end{itemize}
+\item \textbf{Termination:} return the first certified hit for opaque primary/shadow rays;
+collect/continue through intervals for transparent/refractive rays according to their material
+policy; track step/interval/node budgets and fall back to current sphere tracing/full-quality
+marching when a policy budget expires.
+\end{enumerate}
+
+\paragraph{Relation to conventional sphere tracing.}
+Conventional sphere tracing evaluates the full field at every step everywhere. The proposed
+traversal evaluates it only in regions whose conservative certificate cannot exclude the zero
+surface; inside a potential region it still uses a sphere-tracing-like conservative advance, but
+with local bounds and clipped intervals. For a ray that misses the object, the hierarchy can
+certify exterior regions and skip the entire empty path without evaluating the field; for a ray
+that hits, it descends only along tiles/cells intersecting the ray and near the surface.
+
+\subsection{Multiple regions, entries/exits and inside/outside rays}
+
+\begin{itemize}
+\item A ray may cross many top-level cells and thin shells; the interval stack must process every
+intersected potential cell in increasing $t_{\mathrm{in}}$ and never drop overlapping intervals
+(important for thin surfaces and multiple nearby surfaces). A cell certified empty for the active
+field may be advanced past; a cell certified potential must be evaluated before passing its
+$t_{\mathrm{out}}$.
+\item \textbf{Starting inside an object} (secondary ray origin on/inside surface, refraction):
+interior cells contain no zero surface but must not be treated as opaque blockers for
+transmission. Traversal should skip interiors for surface search while carrying the medium/sign
+state from certified interior classification; the next potential-surface cell in the direction
+of travel is the exit interface. Signed classification must be consistent across cell boundaries
+(use interval overlap at boundaries + blending/tier continuity; never rely on a single sample sign
+near an interface).
+\item \textbf{Sign changes and boundary crossings:} if a cell interval contains zero at its
+boundary, mark the cell potential and refine; do not skip a boundary-touching cell. A certified
+interior region hit from outside without an earlier surface hit is a traversal inconsistency:
+treat the boundary segment as potential and evaluate/fallback rather than silently skipping
+(safety invariant: the transition from outside-certified to inside-certified must pass through a
+potential-surface cell whose local march finds the hit or refines).
+\item \textbf{Rays ending inside/at max distance:} return miss/stop according to operation
+semantics after processing all intervals within the max range; maintain correct `hit`/`steps`
+statistics.
+\end{itemize}
+
+\subsection{Safe conservative advancement and hit tests}
+
+For simple approximate fields with certified $(L_R,\varepsilon_R)$ on the current cell:
+\begin{itemize}
+\item If the field is certified positive on the local interval around the current point
+($F(p)-\varepsilon_R>0$), the true SDF is at least $d_{\mathrm{lb}}=F(p)-\varepsilon_R$; if $L_R$
+bounds the field gradient, the field zero distance is at least $(F(p)-\varepsilon_R)/L_R$ for
+monotone/lower-bound reasoning (or use $F(p)-L_R r$ enclosure to certify no zero within a step
+ball). A safe conservative step is
+$s = \gamma \min\big((F(p)-\varepsilon_R)/L_R,\; \ldots\big)$ clipped to the cell/interval exit,
+with $\gamma<1$ compensating for derivative bound tightness/rounding. For exact SDF
+($\varepsilon=0,L=1$), $\gamma\approx1$ with epsilon margin remains standard sphere tracing.
+\item If the point is near/inside the error band ($|F(p)|\le\varepsilon_R$ or interval contains
+zero), do not take a large step; refine the evaluator/LOD or use interval subdivision to bracket
+the zero, then use a certified hit tolerance.
+\item \textbf{Hit criterion:} a candidate hit is certified only when the refined interval/local
+root bracket and error bound satisfy $|F(p)|\le \epsilon_{\mathrm{hit}}$ and the field's error/root
+uncertainty is below $\epsilon_{\mathrm{hit}}$ (or the ray segment has a sign change bracket for
+an exact/interval-certified field). Otherwise flag an uncertain hit, refine evaluator tier and
+re-test; fallback is a last resort, not a routine path. Adaptive hit epsilon should scale with
+pixel footprint/distance and operation tolerance; preserve existing primary/secondary budgets.
+\item \textbf{Grazing angles and thin surfaces:} conservative interval tests keep cells
+potential whenever the interval overlaps zero; reduce step/refine near grazing hits; do not cull
+on small projected thickness alone. Local interval subdivision/root isolation handles near-tangent
+crossings without overshoot. Validate specifically with thin slabs/plates and grazing camera rays.
+\item \textbf{Multiple nearby surfaces:} do not accept a hit simply because $d$ is small at one
+sample if the interval bound/error can hide a nearer surface; evaluate front-to-back intervals;
+for opaque surfaces stop at the first certified hit; for transparent/material-lab paths continue
+with correct interval advancement and refraction/exit handling.
+\item \textbf{Overshoot prevention:} all step lengths must be derived from a certified lower
+bound on distance times an inverse Lipschitz bound, clipped to the current region's exit; never
+advance using an uncertified raw fitted field value when the cell certificate says error is
+significant. If a budget expires with no certificate, flag fallback and switch to a safe
+smaller-step/point-march path rather than skipping.
+\end{itemize}
+
+\subsection{Reusing information between adjacent regions and steps}
+
+\begin{itemize}
+\item Carry the current ray interval, last certified field cell path, accumulated LOD/activation
+weights, and sign/medium state across steps and region boundaries. Reuse the parent field
+state/analytic gradient (per the execution-aware additive representation) rather than re-descending
+from the root for every model evaluation.
+\item When moving from cell $A$ to adjacent cell $B$, retain $t_{\mathrm{out}}$ from $A$'s ray box
+and use it as $t_{\mathrm{in}}$ for $B$; avoid re-testing already processed intervals. Re-evaluate
+the certificate at $B$ for the current LOD/tier, because adjacent cells may use different
+coefficients/tiers; never carry a skip certificate or distance bound from $A$ into $B$ without
+checking the boundary overlap.
+\item Reuse the local evaluator's parent value/gradient as a predictor for the child cell (e.g.\
+Taylor/parent state), and reuse the top-level BVH traversal path; cache upper hierarchy nodes in
+fast memory rather than re-reading them for every field eval.
+\end{itemize}
+
+\subsection{Ray-type-specific traversal semantics}
+
+\begin{itemize}
+\item \textbf{Primary:} opaque first-hit search; full hierarchy-first traversal; high accuracy
+near surface; analytic normal in same traversal at hit; early exit at certified hit; largest
+per-ray evaluation budget, but background/far rays skip aggressively.
+\item \textbf{Shadows:} any-hit/occlusion search along a bounded segment; coarse evaluator/error
+budget; skip certified non-occluding regions; if a certified interior region lies on an opaque
+shadow segment, it can terminate as occluded (subject to sign/medium semantics); do not refine to
+pixel-quality normal; early exit on first certified hit/occluder. Transparent shadows may need
+transmittance integration; keep independent budget.
+\item \textbf{Reflections/refractions:} start at surface offset; primary-like traversal with
+operation-specific error/step budget (currently reflection/refraction configs have lower terms
+and step scales). Refraction must handle medium entry/exit and interior regions with sign-aware
+classification; collect/cross interfaces bounded by `refractionSteps`; use conservative intervals
+to find exit boundaries without evaluating deep interior field unnecessarily. For rough/glossy
+reflections, independent ray counts/sampling effort use cheaper tiers when variation is below
+noise budget.
+\item \textbf{Secondary diffuse:} coarse geometric LOD/evaluator, larger epsilon, smaller max
+depth/interval budget; results used in low-weight indirect terms; never reuse primary high-cost
+budgets blindly. If using stochastic rays, group/handle coherence separately.
+\item \textbf{Collision and field queries:} \code{field_query.comp} point queries use the same
+hierarchy certificates for point classification/lower-bound distance; return safe distance/sign
+where possible. Collision config uses tight epsilon and conservative bounds; physics config has
+its own step/epsilon. No normal reconstruction unless requested.
+\end{itemize}
+
+\section{Adaptive Evaluation Precision and LOD Policies}
+
+\subsection{Evaluator tiers}
+
+We propose a small ordered set of evaluator tiers per cell/region, each with a conservative error
+bound and cost:
+\begin{enumerate}[label=T\arabic*.,leftmargin=2.4em]
+\item \textbf{Far/coarse tier:} base analytical expression or coarse proxy/parent cell only; cheap
+(low coefficients/low precision); large certified error and Lipschitz bound; used where interval
+certificate proves no surface or where the operation error budget is loose and far from surface.
+\item \textbf{Local low-order tier:} low-order polynomial/trilinear/wavelet cell with reduced
+terms/precision (existing \code{residualTerms} 0/1 and \code{reducedPrecision} analogues); medium
+cost, medium bound; used while approaching a potential surface but still outside the hit band.
+\item \textbf{Local full tier:} full stored local model/coefficients at the active geometric LOD;
+accurate enough for final near-surface marching/hits; used near the surface or when the low tier
+bound exceeds budget.
+\item \textbf{Fallback/refinement tier:} full terms/full precision/finer hierarchy if the active
+LOD's certified error cannot satisfy the operation budget or a hit is uncertain; bounded and
+flagged (existing fallback semantics), used rarely, not on every hit.
+\end{enumerate}
+
+\paragraph{Selection rule.}
+For a candidate region/point and operation budget $\tau_{\mathrm{op}}$ (combining projected pixel
+error, ray footprint, hit epsilon, and operation policy), choose the lowest-cost tier $j$ whose
+certified error and interval classification satisfy the skip/advance/hit safety conditions with
+margin. If no tier meets the budget, descend/refine the hierarchy (if the LOD cap allows) or use
+the fallback tier and flag. Because tier bounds are stored/certified, switching tiers is
+deterministic and auditable. Cost model features include operation count/bytes/register impact
+from the companion execution-aware report; the traversal layer does not rely on theoretical FLOPs
+alone.
+
+\subsection{Independence from geometric LOD}
+
+\verified\ Geometric LOD is selected per leaf in \code{lod_select.comp} from per-node/LOD
+\code{gErr} and screen-space error, with hysteresis and optional activation/transitions;
+\code{lod_activate.comp} writes activation weights; manual/distance modes set LOD directly;
+continuous interpolation blends adjacent LODs. Evaluation terms/precision are separate operation
+config fields (\code{EvalQualityConfig}) and existing shader fallback uses them independently
+(\code{src/core/Config.hpp:106-133}, \code{shaders/raymarch.comp}).
+
+\paragraph{Proposed policy.}
+\begin{itemize}
+\item \textbf{Geometric LOD} controls which representation depth/models are active (existing
+mechanism preserved; manual/max/min LOD caps remain authoritative). It defines the base
+approximation/error budget for a region.
+\item \textbf{Traversal/evaluation precision budget} is independent: rays choose tier T1--T3
+based on distance/operation/pixel footprint and use tiers within the active LOD without changing
+the LOD selection. If a region's active LOD error is too high for the operation budget, mark
+\code{NEEDS_DETAIL}: either (a) refine locally up to a clearly reported cap if automatic LOD
+allows, or (b) if the user locked LOD (manual mode), keep the field as authored and use the
+appropriate fallback/error warning; never silently violate a manual LOD lock. Log/measure such
+degraded cases.
+\item \textbf{Coarse-to-fine along ray:} far intervals use coarse tier/certificate; as the ray
+approaches a potential surface or pixel footprint grows (near distance), activate finer tiers.
+\item \textbf{Continuity:} all tiers approximate the same field but truncation/precision changes
+the value; only switch tiers in certified safe zones (field interval away from zero or with
+bound <= hit budget), and blend across spatial boundaries/temporal LOD transitions where needed
+(existing smoothstep partition-of-unity/activation state can be reused). Do not switch to a
+coarser tier inside a potential-surface cell while relying on its value for hit certification
+without including the tier's full error bound; upgrade back to the finer tier at hit/root bracket.
+\item \textbf{Temporal LOD transitions:} if active field is a blend of adjacent LODs, the
+classification interval and error bound must cover the blend (convex combination/union of both
+tier/LOD bounds). Do not classify using only one endpoint during transition.
+\end{itemize}
+
+\subsection{Operation-policy table (proposed defaults, hypotheses)}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{0.15\linewidth}p{0.16\linewidth}p{0.18\linewidth}p{0.17\linewidth}p{0.23\linewidth}}
+\toprule
+Ray type & Geometric LOD & Evaluation tier/epsilon & Traversal budget & Early exit / semantics \\
+\midrule
+Primary opaque & auto/LOD-controlled (existing) & coarse far, full near hit; tight hit epsilon scaled to pixel/error & full hierarchy; max intervals/steps; skip certified empty/interior; normal via analytic gradient & first certified hit; collect all overlapping potential intervals until hit/miss; no fallback on all hits \\
+Shadow (opaque) & coarse allowed even if primary locked & coarse tier; larger epsilon / coarser terms; no normal. Transparent shadows need material-aware tier & any-hit; skip certified exterior; certified interior = occluded for opaque; bounded by light distance & first certified occluder/hit; early out; independent max steps \\
+Reflection & primary-like, potentially one level lower & medium/full near surface; roughness-dependent; normal from surface hit & bounded by ray length; skip empty intervals; reuse hierarchy; bounces limited by material config & first hit per bounce; terminate on max bounces/effort \\
+Refraction/transmission & medium & signed/medium-aware; full at interfaces & must process interior/exterior transitions; no skipping of potential boundary; entry/exit search & collect/cross interfaces; TIR/medium state; bounded by refraction config; handle interior early exits \\
+Diffuse secondary & coarse LOD allowed & coarse tier, larger epsilon, lower max terms & small interval/step budget; stochastic/coherent handling & approximate radiance; early termination \\
+Collision query & active LOD (or requested) & conservative distance/sign; tight epsilon config & point hierarchy lookup + local certificate; no sphere-loop skip until safe & return conservative distance/sign; fallback/flag if uncertified \\
+Physics query & active LOD/operation config & independent terms/epsilon/step config & point/hierarchy; safety bounds & consistent with collision; no render material dependence \\
+\bottomrule
+\end{tabular}
+\caption{Proposed ray-type policies. Runtime/operation configurations already exist for primary,
+secondary, reflection, refraction, shadow, collision and physics; the new fields are traversal
+tier/interval budgets and should be exposed as independent operation config.}
+\end{table}
+
+\section{GPU-Specific Execution Considerations}
+
+\subsection{Warp/wavefront coherence and divergence}
+
+\verified\ The current raymarch shader uses $8\times8$ workgroups and one invocation per pixel;
+all evaluator families live in the same shader and \code{gAlg[0]} / per-node codec branches
+diverge across lanes. Hierarchical traversal stacks live in shared memory per thread
+(\code{kRecStack=16}, 64 threads; four arrays in \code{recursive_field.glsl}) and evaluator
+functions include many loops/branches.
+
+\hypothesis\ Spatial hierarchy traversal will improve warp coherence because adjacent primary
+rays in a tile cross the same top-level cells and early-out intervals; binary BVH nodes/front-to-
+back ordering reduce child tests and divergence compared with 8-child point-location descent.
+However, coarse interval classification introduces new branches and mixed codec evaluators still
+diverge. Proposed guidelines:
+\begin{itemize}
+\item Use 2D screen tiles / local workgroups aligned with pixel tiles; keep each workgroup on
+spatially coherent rays (already $8\times8$, consider $16\times16$/tile sweep and measure).
+\item Traverse top-level BVH front-to-back; test near child first; use predicated/select-based
+operations for AABB/classification where cheap; avoid nested divergent loops per node if a
+small fixed test set can be unrolled.
+\item Process primary rays as one pass; consider separate shader/pipeline variants for ray types
+or evaluator families (per the companion report's uniform kernel idea) to reduce register
+pressure; avoid duplicating geometry buffers.
+\item For secondary/glass rays, test ray sorting/grouping or per-pixel multi-ray processing;
+only adopt if measured traversal/eval savings exceed queue/atomic/sort cost (current benchmark
+resolution is small).
+\end{itemize}
+
+\subsection{Stackless vs bounded-stack and compact node descriptors}
+
+\begin{itemize}
+\item \textbf{Stackless traversal} (parent pointers/restart) trades stack memory for extra node
+loads and cannot skip efficiently on a binary BVH without revisiting; for small BVH depth
+($\sim$10--20) a small fixed stack is likely cheaper. Use a per-lane fixed stack of node index +
+$t_{\mathrm{in}}$ (and optionally $t_{\mathrm{out}}$) with bounded depth; overflow triggers a
+conservative fallback or explicit traversal restart, never an unsafe skip. Keep stack memory
+compact (e.g.\ 8--16 entries per lane in registers/private or padded LDS with bank-conflict-free
+stride) and measure shared-memory usage versus occupancy. Existing 16-entry LDS stacks are
+already significant; reuse/overlap storage with evaluator traversal state where lifetimes do not
+conflict.
+\item \textbf{Compact nodes:} top-level interval BVH nodes can be 32\,B aligned (quantized
+FP16/UNORM AABB + child index/leaf range + conservative bound metadata); use outward-rounded
+AABB quantization with margin, verify against exact boxes. Store traversal index separate from
+the 48\,B \code{GpuNode} + descriptors; only load descriptor/evaluator data for candidate cells.
+Order nodes in breadth-first/Morton/SAH layout so sibling/subtree walks are cache-local; keep
+top levels (< few KB) resident in L1/cache or load to shared memory once per workgroup if it
+does not hurt occupancy.
+\item \textbf{Prefetching:} portable GLSL has no explicit prefetch; approximate by loading the
+next child node early/coherent order and caching upper levels. Do not add speculative loads of
+large descriptors (they consume bandwidth/cache) until the cell is classified potential. Measure
+with cache-sensitive working-set experiments.
+\item \textbf{Register pressure/occupancy:} traversal adds AABB tests, interval stack, bounds and
+policy state. Split traversal/classification and evaluator code into tight helper functions;
+specialize per evaluator family/ray type if register spills/occupancy degrade. Report compiler
+register/spill stats and occupancy in future benchmarks.
+\end{itemize}
+
+\subsection{Atomics, work distribution, ray reuse and temporal coherence}
+
+\begin{itemize}
+\item \textbf{Atomics:} keep atomics only for final per-pixel stats/hit accumulation; never add
+per-step/per-node atomics in the hot loop. Persistent work queues/ray compaction require atomics
+and extra buffers; \hypothesis\ they are likely excessive for 640$\times$480 primary rays on the
+target RADV integrated GPU, but worth testing for glass 8+8 secondary rays or larger future
+resolutions. Proposed experiment compares fused traversal vs tile/queue grouping.
+\item \textbf{Adjacent rays/tile sharing:} the practical first reuse is spatial coherence of
+top-level BVH nodes (cache/shared-memory node cache) and identical traversal order, not
+cross-ray result merging. A tile-level frustum/AABB cull could skip top-level nodes not touched
+by any ray in a tile; evaluate overhead vs node tests; do not assume benefit for small tiles.
+\item \textbf{Temporal reprojection/previous-frame traversal:} caching previous frame's top-level
+tile/leaf per pixel could warm-start static-camera frames, but camera movement, LOD/transition
+changes, asset reload, animation, and secondary-ray origin changes invalidate it. Any reuse must
+re-validate the current ray's interval/classification/bounds against the current active LOD;
+reuse only as an acceleration hint, never as a skip certificate. Since the benchmark measures
+steady-state static-camera frames and deterministic output is required, treat temporal caching
+as a low-priority experiment with explicit invalidation tests (camera move, LOD transition,
+frame resize, asset change).
+\item \textbf{Stereo/shared visibility:} could share top-level hierarchy/visibility between
+views, but stereo is not part of the current renderer; not a first implementation target.
+\item \textbf{Separate traversal strategies:} primary/shadow/reflection/refraction/diffuse/
+collision have distinct budgets (Section~8); implement shared hierarchy data and modular policy
+parameters; avoid duplicating full index per ray type.
+\end{itemize}
+
+\subsection{Target-device caveats}
+
+\verified\ Baseline hardware is \code{AMD Radeon Graphics (RADV REMBRANDT)}; all timings in the
+previously committed baseline are on that device. \hypothesis\ Integrated GPU cache/bandwidth and
+shared-memory limits favor a small cache-resident top BVH and simple uniform arithmetic; a large
+per-ray stack or many divergent descriptors will hurt disproportionately. Keep a portable
+fallback (no subgroup/vendor extensions required), test at least RADV and a software/other
+Vulkan device for correctness, and record device name/driver with all timings; do not tune only
+to the rabbit scene.
+
+\section{Benchmark Methodology}
+
+\label{sec:methodology}
+
+\subsection{Isolating traversal from compression and evaluation}
+
+\experiment\ Build four controlled configurations on identical input scenes and fixed
+geometric LOD/accuracy targets:
+\begin{enumerate}
+\item \textbf{A0 --- current baseline:} existing point-march/evaluator code.
+\item \textbf{A1 --- traversal-only ablation:} same compressed payload, same evaluator formulas,
+same LOD policy, but add hierarchy-first traversal + conservative classification/skip + local
+march (no evaluator tier/analytic-gradient changes). Measures pure traversal/empty-space gain.
+\item \textbf{A2 --- traversal + evaluation-precision ablation:} A1 plus tier switching and/or
+analytic-gradient normal (but keep representation/compression identical). Measures precision
+and normal gains separately.
+\item \textbf{A3 --- representation/execution-aware integration:} optional addition of the
+companion execution-aware representation/compiled evaluator changes; compare against A2 with
+identical traversal to separate compression-representation effects.
+\end{enumerate}
+Also include \textbf{A0-full} reference point-march at full quality and a high-accuracy dense
+reference render (\code{none} or CPU/high-sample) for visibility/error ground truth. Keep payload
+bytes, LODs, camera, resolution, operation configs and scene fixed across A0/A1/A2 unless the
+experiment explicitly tests combined effects.
+
+\subsection{Metrics}
+
+For every configuration/ray type, record:
+\begin{itemize}
+\item \textbf{Traversal:} nodes/regions visited, AABB tests, nodes rejected by reason
+(aabb-miss, certified exterior, certified interior, error/needs-detail, unknown, budget),
+maximum stack depth, overflows/fallbacks; average and worst-case nodes per ray.
+\item \textbf{Field evaluation:} SDF evaluations per ray (split march/local/normal/shadow/
+reflection/refraction/query), field calls per pixel, terms/coefficients touched, fallback
+reason counts/rate (not just a single hit fraction), normal evaluations and cost.
+\item \textbf{Steps:} average and worst-case ray-march steps and interval/local iterations;
+convergence/hit/miss statistics.
+\item \textbf{Time:} GPU timestamps for traversal/classification, field eval/march, normal,
+shadows/reflections/refraction, LOD select/activate, and total frame; cold-start first frame vs
+steady-state warmed batches. Separate build/certification/load-time/index-build cost.
+\item \textbf{Memory:} disk payload bytes, runtime payload bytes, GPU asset buffer bytes, new
+traversal-index bytes and expansion ratio, peak device memory, shared memory/register usage and
+occupancy where obtainable.
+\item \textbf{Correctness/quality:} surface/volume SDF RMS/max, normal error, IoU, components,
+thin-feature recall, transition safety, per-scene false-miss/false-hit counts and depth/silhouette
+differences versus reference; LOD monotonicity and interpolation continuity; deterministic
+repeatability.
+\end{itemize}
+Fix the current counter omissions (normal eval counters, split phase timers, rejection counters)
+before interpreting traversal results; include statistics in JSON and report.
+
+\subsection{Test scenes and experiments}
+
+\experiment\ Test at multiple resolutions (e.g.\ $128^3$ reference grid, maybe $64^3$/validation
+case), at least the default rabbit plus synthetic fields:
+\begin{enumerate}
+\item large empty region / flat plane or sphere in a large box (empty-space skip stress);
+\item smooth curved sphere/ellipsoid/torus;
+\item sharp box/rounded-box and dense CSG intersections/multi-sphere union;
+\item thin slab/plate and thin features (silhouette/thin recall);
+\item disconnected components, narrow gap/passage, closely spaced surfaces;
+\item complex organic rabbit, multiple camera distances/angles;
+\item all LOD levels and continuous interpolation midpoint;
+\item primary, shadow, reflection, refraction/glass 8+8, diffuse (where available), collision
+and physics queries;
+\item cold-start (first frame after upload) vs steady-state (best-of/median after warm-up);
+\item adversarial bounds cases (tangent/grazing rays, near-zero boundaries, FP16 rounding,
+manual LOD locks, temporal transition states).
+\end{enumerate}
+Report distributions/medians/IQR plus best-of batch as appropriate; preserve existing benchmark
+methodology conventions (GPU timestamps, warm-up, 5-frame batches) and state them explicitly.
+Proposed hypotheses to test:
+\begin{itemize}
+\item \textbf{H1 (empty-space):} for primary rays, the fraction of SDF evals eliminated scales
+with certified empty path length; non-hit pixels should show the largest reduction.
+\item \textbf{H2 (hierarchy):} top-level interval BVH reduces traversal overhead and divergence
+versus pure octree interval traversal while preserving the same skip set.
+\item \textbf{H3 (evaluation):} local tier selection reduces far-field coefficient/term work
+without changing hit/normal accuracy; analytic gradients reduce normal cost versus 4-tap.
+\item \textbf{H4 (bounds):} tighter local intervals (not path-global Lipschitz) are necessary for
+skip rate; measure skip rate vs bound tightness.
+\item \textbf{H5 (GPU):} shared-memory/register/stack choices change occupancy and can erase
+traversal gains; measure before adopting ray sorting/queues/temporal reuse.
+\end{itemize}
+
+\section{Architecture Recommendation}
+
+\paragraph{Recommended architecture: hybrid SAIT over shared compressed octree/pages.}
+The strongest fit for this repository is not a replacement hierarchy that duplicates geometry,
+nor merely micro-optimizing the existing point traversal. It is:
+\begin{enumerate}
+\item \textbf{One geometry representation:} keep existing \code{OCTREE}/\code{FLDD}/descriptor/
+coefficient data and all codec/LOD semantics; do not copy models into a second geometry tree.
+\item \textbf{Derived compact traversal index:} build at load/certification time (or store
+optionally in a future asset metadata section; initially derive at load to avoid format changes)
+a small top-level interval BVH over coarse cells/pages (e.g.\ a chosen octree depth/frontier or
+surface-capable bricks) and use existing octree child pointers/implicit AABBs for local
+descent. Each index node stores AABB (conservative, outward-rounded, possibly FP16-quantized
+with margin), child/leaf references, and/or conservative interval/error/Lipschitz certificates
+tightened per cell/LOD. Share traversal index across all ray types.
+\item \textbf{Certification pass:} compute tight local field intervals/derivative bounds per
+cell at each LOD/tier from the representation (analytical/interval arithmetic, coefficient
+bounds, trilinear/grid min-max, quantization margins) and validate against reference/adversarial
+cases; keep empirical vs certified fields separate and mark unknown cells unsafe to skip.
+Existing global loose bounds remain validation/fallback metadata, not the skip certificate.
+\item \textbf{Hierarchy-first ray traversal:} front-to-back interval BVH/octree traversal,
+certified skip, local conservative sphere-tracing/interval root isolation inside potential cells,
+sign/medium-aware handling for interior/refraction/secondary rays, clipping to cell exits, and
+safe fallback on budget/certificate failure.
+\item \textbf{Evaluator tiers and operation policies:} choose cheapest tier meeting local error
+budget; keep geometric LOD via existing \code{lod_select}/\code{lod_activate} independent from
+precision tiers; per-operation traversal/precision budgets for primary, shadow, reflection,
+refraction, diffuse, collision/physics; preserve manual LOD and existing transition mechanics.
+\item \textbf{Integration with execution-aware representation:} the companion XDF/page-cell
+layout already provides compact cells/pages and local error/Lipschitz metadata; the traversal
+index can be derived directly from those pages without duplicating coefficients, and analytic
+gradients from local models feed both normals and local advancement. For grid/wavelet/brick
+codecs, provide a coarse surface-tile interval layer from their existing grid/brick/level data
+or mark them via their far-field proxies; they are already fast in the baseline, so adopt SAIT
+where it improves hierarchical/empty-space cases without regressing them.
+\end{enumerate}
+
+\paragraph{What not to do.}
+\begin{itemize}
+\item Do not build a separate runtime triangle BVH or duplicate full field models per ray type;
+that increases memory/load time and bypasses the compressed representation.
+\item Do not use loose global/path Lipschitz bounds as the primary skip certificate; they produce
+almost no skips (verified empirical vs certified gap).
+\item Do not skip on sampled means/minima without a certified remainder/error bound, especially
+for empirical-only codecs; unknown must mean inspect, not empty.
+\item Do not add per-step atomics, large persistent queues, heavy ray sorting, or per-ray-type
+duplicated hierarchies before measuring their overhead on the target device.
+\item Do not change codec/serialization behavior as part of this traversal report; the index can
+be derived at load first, with optional format metadata only if profiling proves load-time build
+cost is significant.
+\end{itemize}
+
+\section{Implementation Roadmap}
+
+\paragraph{Phase 0 --- instrumentation and safe baselines.}
+Fix normal-evaluation counters and split traversal/evaluation/normal timers in
+\code{raymarch.comp}/\code{Runtime.cpp}/\code{src/app/main.cpp}; add fallback reason categories;
+add per-phase counters and cold/warm timing; build synthetic traversal test scenes and reference
+renders; add unit tests for AABB/interval math and counter consistency. No payload/format change.
+
+\paragraph{Phase 1 --- local conservative certificates.}
+Implement a certification tool/pass for existing representations (per node/LOD/tier):
+interval bounds, local gradient/Lipschitz bounds, quantization/remainder margins, sign/class flags;
+validate on synthetic and bunny against reference grid and thin-feature cases; measure bound
+tightness and skip potential. Mark codecs/cells without certified true-surface bounds as unknown.
+Keep certificates in a temporary buffer/builder output first.
+
+\paragraph{Phase 2 --- traversal prototype.}
+Derive top-level interval BVH/frontier from existing octree (or surface-capable coarse bricks);
+implement hierarchy-first ray traversal + local interval/sphere tracing + certified skip + cell
+exit resumption in a prototype shader path; test with primary rays on synthetic empty/large
+scenes and bunny. Compare: (i) current point march, (ii) pure octree ray-interval traversal,
+(iii) BVH+octree hybrid, (iv) stack variants. Add debug modes/metadata counters (skipped cells,
+interval classifications). No codec/serialization change.
+
+\paragraph{Phase 3 --- adaptive precision and operation policies.}
+Implement tier selection, near-hit refinement, analytic-gradient normals (or integrate the
+companion execution-aware analytic derivative path), certified temporal/LOD blend intervals,
+manual LOD cap handling, and independent traversal/precision budgets for primary/shadow/
+reflection/refraction/diffuse/collision/physics. Verify continuity across tiers/LOD/regions and
+grazing/thin/multi-surface cases.
+
+\paragraph{Phase 4 --- GPU optimization.}
+Compact/quantize traversal nodes with outward rounding, optimize stack/shared memory/register
+usage, evaluate shared-memory top-node cache, warp/subgroup early-out where portable, ray-type
+shader variants, and proposed experiments for ray sorting/queues/temporal hints; only adopt
+measured wins. Measure occupancy/spills, cold-start/steady-state, memory expansion.
+
+\paragraph{Phase 5 --- integration and optional metadata.}
+Integrate into runtime and all applicable codecs/tests; if load-time BVH/certification is too
+expensive, add an optional backward-compatible metadata/index section in a future format version
+with validation/versioning, keeping old assets loadable and fallback behavior unchanged. Update
+debug modes/inspector to show skip reason/classification bounds/LOD/tier.
+
+\paragraph{Phase 6 --- documentation, benchmark, sync.}
+Update algorithm/runtime/format docs and benchmark scripts/JSON/reports; if any web-showcase
+metadata or screenshots are affected, follow \code{AGENTS.md} and rebuild the web showcase in the
+same change. Keep all existing codecs, LODs, validation, and member workloads intact.
+
+\section{Risks and Correctness Requirements}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{0.30\linewidth}p{0.62\linewidth}}
+\toprule
+Risk & Required mitigation / correctness condition \\
+\midrule
+False empty skip / missed thin or grazing surface &
+Only skip cells with certified interval conditions including error margins; unknown or
+empirical-only cells cannot be skipped; outward-rounded AABBs/bounds with safety margin; never
+prune a cell whose interval overlaps zero; dedicated thin/grazing/disconnected tests and 0
+false-miss acceptance check. \\
+Loose bounds make traversal slower than point march &
+Measure skip rate/bound tightness and traversal overhead; local interval/derivative bounds rather
+than global path Lipschitz; keep fallback to current point march for codecs/regions where skips
+do not pay; cost-model gate per scene/asset. \\
+LOD/temporal transition errors &
+Classification uses active LOD/evaluation tier bounds; temporal blend uses convex/union bounds
+of both LODs; never classify using one endpoint during transition; preserve manual LOD lock and
+existing \code{lod_select}/\code{lod_activate}; validate transition continuity. \\
+Interior/refraction sign bugs &
+Maintain sign/medium state separately from surface-search skip; handle certified interior as
+no-zero but not opaque blocker for transmission; boundary potential handling; validate glass/
+refraction/inside-origin and collision/physics tests. \\
+Evaluator tier discontinuities &
+Switch tiers only where bound permits or include tier error in hit/advance margin; blend at
+spatial/temporal boundaries if needed; upgrade tier at hits; validate normal/depth continuity. \\
+FP16/FP32 rounding and cross-vendor differences &
+Outward rounding/margins; validate CPU reference vs GPU classification; portable arithmetic/
+fallback; test RADV and alternative/software Vulkan device; conservative handling of NaN/Inf/
+denormals. \\
+GPU performance regression / resource pressure &
+Compact index/node layout; bounded stacks; measure shared memory/registers/occupancy; avoid
+per-step atomics/heavy queues by default; enable features via policy only after measured wins;
+regression thresholds for non-hierarchical codecs. \\
+Format/backward compatibility / scope creep &
+Initial index derived at load with no codec/format changes; if optional metadata is added later,
+backward-compatible versioned sections, validation, old assets still load; no new codec or
+serialization change in this study; preserve all existing LOD behavior. \\
+Bound certification overestimated/correlated errors &
+Use conservative interval/derivative derivation, separate empirical/certified bounds, explicit
+validation across frames/LODs; do not claim exact SDF for learned/fitted fields; fallback when
+uncertainty exceeds budget. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Quantitative Acceptance Criteria (Proposed)}
+
+\label{sec:acceptance}
+All thresholds below are proposed design acceptance criteria to be tested by the experiments in
+Section~\ref{sec:methodology}; they are not measured results. They should be refined after
+Phase~1 bound-tightness measurement, but should retain the mandatory correctness invariants.
+
+\begin{enumerate}
+\item \textbf{Correctness (mandatory, non-negotiable):} zero false-empty skips and zero missed
+surfaces on the synthetic/thin/grazing/multi-surface/transition test suite; fixed geometric
+error/normal/IoU/thin-recall metrics within existing validation tolerances for the same payload
+and LOD; deterministic repeatable output for identical inputs/config; valid handling of manual
+LOD locks, LOD transitions, inside/refraction rays and collision/physics queries. Any regression
+blocks adoption.
+\item \textbf{Empty-space evaluation reduction (primary):} on scenes with large empty regions and
+on rabbit primary rendering, reduce SDF field evaluations per pixel by at least $2\times$ for
+non-hit/background rays and by at least $30\%$ overall at fixed quality/camera/resolution, with
+no increase in ray steps that causes a net time regression.
+\item \textbf{Hierarchy efficiency:} for equivalent certification, top-level interval BVH+hierarchy
+traversal visits at most the same number of potential cells as pure octree interval traversal and
+at most $0.5\times$ average traversal-node visits per ray on rabbit/large-empty scenes; worst-case
+bounded stack/intervals respected.
+\item \textbf{GPU rendering time:} at fixed payload/LOD/quality, primary-ray ray-march time
+improves by at least $25\%$ on hierarchical codecs (\code{adaptive}, \code{symbol},
+\code{self_optimizing}, \code{recursive}, type-14 neural) and does not regress by more than
+$5$--$10\%$ on dense/grid/cache codecs in the worst case; include cold-start and steady-state.
+Secondary-ray policies improve or match their corresponding operation budgets without quality
+regression.
+\item \textbf{Traversal overhead:} classification/traversal cost stays below the time saved by
+avoided SDF evaluations on target scenes; if traversal overhead exceeds $15\%$ of a codec's
+current ray time without net skip benefit, that codec retains the existing path/fallback.
+\item \textbf{Memory:} derived traversal index adds no more than a small bounded overhead
+(e.g.\ target $\le$ a few hundred KB for rabbit, or $\le 10\%$ of runtime asset buffers) and does
+not require dense per-LOD runtime caches; report exact index bytes/ratios. No format change in
+initial phases.
+\item \textbf{Precision/normal:} far-field tier selection reduces coefficient/term work without
+changing reference quality; analytic-gradient normals reduce normal reconstruction work/counter
+cost versus four full traversals and preserve or improve normal error/continuity at the same
+validation settings.
+\item \textbf{Measurement quality:} all new counters (nodes rejected by reason, SDF evals split
+by ray type and phase, normal work, traversal/eval timing, cold/steady state) are reported in
+JSON/report; cost/benefit evidence is available before enabling any optional GPU technique.
+\end{enumerate}
+
+\section{Exact Source File and Function References}
+
+\verified\ The following references were inspected at HEAD \code{0306aa5}; line numbers refer to
+the current files and are provided for audit. Paths are relative to the repository root.
+
+\begin{longtable}{p{0.30\linewidth}p{0.65\linewidth}}
+\toprule
+File / location & Relevant functions/contents \\
+\midrule
+\endhead
+\code{src/mesh/GpuBvh.hpp, src/mesh/GpuBvh.cpp} &
+Offline GPU BVH build/use for reference SDF grid; \code{GpuReference::build}, \code{downloadGrid},
+\code{sampleGridCPU}; not bound in runtime raymarch. \\
+\code{shaders/common/bvh.glsl} &
+\code{bvhUnsignedDist} (point-to-mesh distance), \code{bvhRayParityDir} (mesh parity), slab
+intersection \code{rayAabb}; shared-stack traversal; reference/validation only. \\
+\code{shaders/bvh_prepare.comp, bvh_leaf.comp, bvh_internal.comp, sdf_grid.comp} &
+GPU BVH construction and reference SDF grid generation. \\
+\code{src/compression/OctreeBuilder.cpp} &
+LOD threshold spacing \code{133-163}; leaf error bounds/aggregation \code{493-524}; tree/node/
+bounds output \code{538-587}; GPU-bound leaf bounds shader \code{leaf_error_bounds.comp}. \\
+\code{src/compression/RecursiveBuilder.cpp} &
+Model fitting/classification/certified bound \code{740-800, 870-925}; per-node descriptor packing
+with local Lip/cert/empirical/class flags. \\
+\code{src/compression/AdaptiveBuilder.cpp} &
+Candidate/Pareto/objective \code{1403-1480}; DP \code{1672-1760}; LOD/bounds/classification
+\code{1908-2010}; descriptor packing \code{2019-2101}. \\
+\code{src/compression/SelfOptimizingBuilder.cpp} &
+Model commit/bounds/certification \code{1370-1470}; bounds aggregation/word packing
+\code{1846-1999}. \\
+\code{src/compression/SymbolBuilder.cpp} &
+Certified/empirical/classification bounds \code{1673-1710}; bounds aggregation/packing
+\code{2129-2274}. \\
+\code{src/compression/NeuralEvolutionaryBuilder.cpp} &
+Imported/built-in NEVS bounds/descriptor validation and loading \code{90-130}, \code{680-710},
+\code{930-965}, \code{1200-1220}; type-14 FLDD packing/lowering. \\
+\code{src/compression/Compressor.cpp} &
+Root bounds population for grid/analytical assets \code{510-525}; stage timing/validation/size
+accounting, metadata. \\
+\code{src/compression/Validation.cpp} &
+Per-LOD validation shader dispatch, surface/volume/normal/topology/transition checks; LOD cutoff
+lookup \code{170-180, 310-320}; bounds/transition validation. \\
+\code{src/core/Config.hpp} &
+\code{EvalQualityConfig} \code{106-116}; \code{OperationEvalConfigs} defaults \code{118-133} (primary,
+secondary, reflection, refraction, shadow, collision, physics); \code{RuntimeConfig} \code{166-195};
+\code{CompressionConfig} algorithm/model parameters \code{197-...}. \\
+\code{src/compression/Representation.hpp} &
+\code{GpuNode} (48\,B), \code{ResidualData} (32\,B), \code{GpuLodState} (16\,B) \code{6-38};
+\code{OctreeNode/OctreeData} bounds \code{168-186}; \code{AlgorithmData} diskWords/gpuWords
+\code{207-226}. \\
+\code{src/runtime/Runtime.hpp} &
+\code{RuntimeParams} (656\,B), \code{FrameStats} counters \code{37-56}; GPU buffer members and runtime
+state \code{113-175}. \\
+\code{src/runtime/Runtime.cpp} &
+\code{loadAsset}/\code{packAlgWordsForAsset} upload \code{46-109}; render passes
+\code{lod_select/lod_activate/raymarch} and GPU timestamps \code{274-365}; stats extraction
+\code{344-358}; \code{gpuMemoryBytes}/\code{gpuAssetMemoryBytes} \code{421-440}; query dispatch. \\
+\code{shaders/lod_select.comp} &
+Screen-space error via per-node/LOD \code{gErr} \code{12-25}; auto/manual/distance modes,
+hysteresis, transitions/continuous interpolation \code{46-126}. \\
+\code{shaders/lod_activate.comp} &
+Depth-cutoff activation and propagation of fractional weights \code{1-55}. \\
+\code{shaders/common/field_eval.glsl} &
+\code{evalCompressedGlobal} point field evaluation across all evaluator types \code{18-68}. \\
+\code{shaders/raymarch.comp} &
+\code{evalField} dispatch incl.\ point-path+LOD/type branches \code{69-160}; \code{marchRay}
+root box only / sampling / fallback / conservative stepping \code{172-295}; \code{evalNormal}
+four full evals \code{297-318}; main ray generation/pixel stats \code{444-1091}. \\
+\code{shaders/common/recursive_field.glsl} &
+\code{recModelValue} polynomial/spectral/expression \code{35-108}; shared-memory stack \code{118-125};
+\code{evalRecursiveField} point/octant traversal with maxVisited 160/classification clamp
+\code{132-275}. \\
+\code{shaders/common/adaptive_field.glsl} &
+Family switch/trilinear/cosine/BC4/TT evaluation \code{1-165}; \code{adaptiveNodeAbsoluteValue}
+ancestor-chain evaluation \code{236-264}; \code{evalAdaptiveField} stack traversal maxVisited 192,
+midplane blending, leaf classification clamp \code{273-426}. \\
+\code{shaders/common/neural_field.glsl} &
+Primitive/poly/instruction evaluation \code{1-198}; \code{neuralModelValue} ancestor walk
+\code{200-235}; \code{evalNeuralField} stack traversal maxVisited 160, activation/blending,
+classification clamps \code{246-405}. \\
+\code{shaders/common/self_opt_field.glsl} &
+Model evaluation \code{97-233}; \code{evalSelfOptField} stack traversal maxVisited 160,
+classification/sign clamps \code{235-397}. \\
+\code{shaders/common/symbol_field.glsl} &
+Dictionary/cosine/residual evaluation \code{1-243}; \code{evalSymbolField} stack traversal
+maxVisited 160, classification/sign clamps \code{246-407}. \\
+\code{shaders/common/alg_field.glsl, block_field.glsl, residual.glsl} &
+Dense/narrow-band/wavelet point evaluators; runtime cache grid/BC4/tensor-train evaluators;
+\code{evalResidual} trilinear cell value terms \code{1-71}; no ray-interval traversal. \\
+\code{shaders/field_query.comp} &
+Point query entry point using same evaluator dispatch/LOD state \code{1-132}. \\
+\code{shaders/common/types.glsl} &
+\code{GpuNode}, \code{ResidualData}, \code{GpuLodState}, \code{ExprView}, primitives/ops,
+stack/depth constants \code{1-130}. \\
+\code{src/app/main.cpp} &
+Benchmark render/profile metrics and JSON/report fields \code{700-850}, \code{1764-2004},
+\code{2024-2300}; traffic heuristic \code{2000-2003}; benchmark camera/resolution setup \code{1915-1965}. \\
+\code{assets/algorithms/comparison.json} &
+Committed baseline measurements (24 algorithms, GPU asset buffers, traversal/correction/fallback
+counters, render times) used in Section~2; generated by \code{sdfc compare}. \\
+\path{docs/EXECUTION_AWARE_COMPRESSION.md} &
+Prior verified baseline/bottleneck report and execution-aware representation recommendations;
+foundation for not repeating existing analysis. \\
+\bottomrule
+\end{longtable}
+
+\section*{Closing Summary}
+\addcontentsline{toc}{section}{Closing Summary}
+The current renderer has no spatial ray skipping: it sphere-traces a point-evaluated compressed
+field and counts point-evaluation tree descent as ``traversal.'' The highest-leverage next step
+is to add conservative local interval/error/Lipschitz certificates and traverse a compact
+surface-aware interval hierarchy first, evaluating the cheapest acceptable local evaluator only
+in regions that can actually contain the zero isosurface. Sharing the compression octree/pages
+and adding a small top-level interval BVH avoids duplicating geometry while fitting the existing
+format, LOD, validation and descriptor architecture. Correctness depends on rigorous conservative
+classification (especially for fitted/empirical fields), active-LOD/temporal bounds, interior/
+refraction handling and thin/grazing safety; performance depends on bound tightness and GPU
+cache/register/stack efficiency, both of which must be measured with the ablation methodology
+above before committing codec or format changes.
+
+\end{document}

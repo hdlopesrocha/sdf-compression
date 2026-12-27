@@ -1,0 +1,1467 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.15cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black}
+\setlist[itemize]{leftmargin=1.35em}
+\setlist[enumerate]{leftmargin=1.55em}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.05}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\gap}{\textbf{[Gap]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+
+\title{\textbf{Design Report: Topology-Aware SDF Compression}\\
+\large Preserving Connected Components, Cavities, Tunnels, Thin Structures and Progressive LOD Identity in Executable Distance Fields}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A compressed signed distance field with low RMS error can still be geometrically wrong in the
+way that matters most: a small approximation can merge two components, close a tunnel, remove a
+cavity, break a bridge, or erase a thin wall. This report audits the repository at HEAD
+\code{0306aa5}, documents exactly which topology information is currently retained, measured and
+enforced, establishes the mathematics and limits of topology-aware quality metrics (components,
+cavities, Betti numbers, Euler characteristic, thin-feature and persistence measures), and
+proposes a practical topology-aware architecture. The recommendation is not to add expensive
+topology computation to every ray evaluation nor to duplicate geometry with a mesh/occupancy
+copy. Instead, topology should be an offline analysis and constraint layer integrated into
+building, refinement, evolutionary discovery, validation and LOD policy: compute compact
+topology profiles and protected-feature constraints from exact reference geometry, use them to
+prioritise topology-critical sampling/subdivision/residual fits, enforce calibrated topology
+guards in profiles, and validate at adaptive resolution with explicit empirical-versus-certified
+status. Runtime data remains compact and cache-friendly; topology constraints are enforced
+offline, with only conservative sign/interval flags or a tiny protected-region mask available
+to LOD selection and safe traversal when justified. All measured facts are separated from
+hypotheses and proposed experiments; no source, shader, codec, format or benchmark data was
+modified for this study.
+\end{abstract}
+
+\noindent\textbf{Evidence legend.}
+\verified\ means checked directly against source/configuration, committed artifacts or
+documentation at HEAD \code{0306aa5}. \gap\ denotes a verified missing capability or unchecked
+risk. \hypothesis\ denotes a reasoned expectation not yet measured. \experiment\ labels a
+proposed experiment. Quantitative acceptance targets are proposals, not reported results.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ The current C++/GPU validator already computes a lightweight topology check on every
+LOD: a $48^3$ occupancy grid from the reference grid and compressed field, connected-component
+counts via 144 steps of 6-neighbor label propagation, occupancy IoU, global sign-mismatch
+fraction, and a thin-feature recall proxy based on $\pm2$-voxel neighbor emptiness. The advanced
+Python trainer has a second, low-resolution ($12^3$ default) empirical diagnostic that also
+counts cavities and an Euler-characteristic proxy.
+
+\verified\ These checks are informative but not a topology guarantee and are not consistently
+enforced:
+\begin{itemize}
+\item Component mismatch is written into the threshold report but does not make
+\code{thresholdSatisfied} false. In the committed comparison, \code{recursive} reports
+components $2/3$ and \code{neural\_evolutionary} reports $2/1$, yet both say ``measured
+thresholds SATISFIED''; only \code{analytical} fails overall, due to its geometry/normal error.
+IoU and thin recall are not threshold gates at all.
+\item The C++ voxel test is $48^3$ and does not compute cavities, Betti numbers, handles,
+Euler characteristic, surface-component connectivity, or persistence. Components are counted on
+6-connected occupied solid voxels using fixed 144 iterations without convergence verification;
+tortuous/long/labyrinthine components can require more propagation steps, and 6- versus
+26-connectivity changes diagonal/thin connectivity.
+\item The reference occupancy mask comes from trilinear sampling of the $128^3$ reference grid
+at $48^3$ centers, not exact mesh/BVH queries at the topology grid. Sub-voxel thin sheets,
+tiny holes/tunnels, narrow gaps and small cavities can vanish or merge in the reference mask
+itself. The thin-recall proxy only examines reference occupied voxels whose $\pm2$ voxel neighbor
+along one of three axes is empty or outside; it is not a calibrated thin-feature/thickness
+metric.
+\item The Python advanced topology module explicitly marks its output empirical and
+uncertified, runs by default at $12^3$, and is not used by the committed EHSC training flow
+(EHSC uses a scalar sign/thin proxy instead). No persistent homology/biography exists in the
+repository. The current benchmark exports per-LOD IoU but not per-LOD component/cavity/Betti
+metrics (the C++ validator computes component counts/ thin recall per LOD, but the comparison
+JSON only carries the finest summary; topology is otherwise reported only as aggregate).
+\item Runtime rendering never receives topology metadata and never computes topology; it
+evaluates a scalar compressed field with optional conservative sign-classification clamps and
+bounds. Offline validation is therefore the only place topology is currently observed, and its
+representations are mostly implicit in the zero set.
+\item Existing measured rabbit results already exhibit topology failure: the EHSC benchmark
+notes compressed components $1$ versus $2$ reference for its profiles, and the baseline
+\code{neural\_evolutionary} codec reports $2/1$ while the bunny reference occupancy has two
+components. RMS/normal improvements did not prevent component disappearance.
+\end{itemize}
+
+\paragraph{Recommended approach.}
+Adopt a \textbf{Topology-Aware Compression Policy (TACP)} layer around the existing compression,
+evolutionary and validation pipeline:
+\begin{enumerate}
+\item \textbf{Offline topology profile.} Extract compact topology descriptors from exact/reference
+geometry and from candidate compressed fields: component labels/sizes/centroids, cavity/tunnel/
+handle features, Betti numbers and Euler characteristic where well-defined, persistence pairs
+and robust feature importances, thin-thickness/gap features, and sign-confidence. Keep these
+offline/build-time and provenance-tagged, not in per-ray runtime data.
+\item \textbf{Topology-critical sampling and refinement.} Build deterministic strata plus active
+sampling around narrow passages, thin bridges/walls, small components, cavities/tunnels, gaps,
+near-contacts and uncertain sign regions; use exact BVH probes and local high-resolution
+occupancy checks to localize reference-vs-compressed topology discrepancies. Feed these into
+adaptive octree subdivision, residual fitting and evolutionary objectives.
+\item \textbf{Conservative implicit topology constraints.} Preserve topology primarily through
+the scalar SDF and protected spatial regions: interval/sign-margin constraints in local fits,
+conservative sign classification using validated error/Lipschitz bounds, protected-cell masks
+for thin walls/gaps/components/cavities, and explicit separation/continuity constraints where
+needed. Store explicit structural metadata only when it gives a better guarantee/cost than
+implicit field protection (e.g., a compact feature table/protected mask for LOD policy or
+validation), never a redundant mesh or full topology grid.
+\item \textbf{Calibrated validation levels.} Clearly separate empirical sampled topology
+estimates, adaptive multi-resolution estimates with confidence, and mathematically certified
+local sign/occupancy statements available from interval/error/Lipschitz bounds. Do not claim
+topology preservation where the validator cannot support it; report resolution sensitivity and
+false-positive/false-negative detection rates on an adversarial suite.
+\item \textbf{Topology-policy LOD.} Give each feature a policy (\emph{strict/protected} versus
+\emph{may disappear when visually irrelevant}) with a minimum resolvable depth/thickness and
+projected-visibility threshold. Preserve protected features at coarser LODs or keep their cells
+active; validate every adjacent LOD pair and temporal interpolation sample for sign flips,
+component/cavity/tunnel changes, thin-feature loss and ghost bridges; fall back to discrete
+switching if blending is not topology-safe.
+\item \textbf{Neural/evolutionary integration.} Use topology-critical samples, solid-volume
+balance, soft occupancy/sign/persistence-inspired losses, component/cavity/thin constraints and
+adaptive active learning as training-time objectives/guards; the exported asset still runs only
+the compact implicit field with no neural/topology inference at runtime.
+\item \textbf{No runtime topology tax.} Keep topology computation, homology/persistence and
+validation offline. The ray marcher keeps only scalar fields plus existing compact conservative
+sign/error/Lipschitz/classification data; if protected-region masks are needed, represent them
+as compact per-node flags or short ranges used in LOD selection/activation, not per-pixel
+topology processing.
+\end{enumerate}
+
+\section{Verified Repository Baseline}
+
+\subsection{Compression, validation and serialization pipeline}
+
+\verified\ The repository converts a mesh into a normalized domain, builds a GPU triangle BVH
+and $128^3$ reference SDF grid (closest point + 3-ray parity sign), analyses spectral/symmetry
+and primitive candidates, compresses with one of 24 registered codecs, validates per-LOD
+geometry/normal/topology, serializes versioned sections (\code{INFO}, \code{EXPR},
+\code{OCTREE}, \code{BOUNDS}, \code{META}, \code{VALID}, optional reference sections,
+\code{FLDD}, optional \code{CDEC}), and renders through the Vulkan compute runtime. All codecs
+represent the field implicitly as scalar functions at runtime; none serializes a mesh copy,
+component table, Betti/persistence data or topology mask for the renderer.
+
+\verified\ The validator is instantiated with \code{topoN=48} and
+\code{kTopoIterations=144} (\code{src/compression/Validation.hpp:36-43},
+\code{Validation.cpp:44-90}). \code{Validator::validateAllLods} runs, per LOD:
+\begin{enumerate}
+\item \code{validate_geometry.comp}: sampled reference-vs-compressed SDF error over a
+strided subset of reference grid points (SDF mean/RMS/max).
+\item \code{validate_surface.comp}: surface sample displacement and finite-difference normal/
+gradient deviation over uploaded surface samples.
+\item \code{topo_mask.comp}: for each of $N^3=48^3$ voxel centers, trilinearly sample the
+reference grid and evaluate the compressed field at the active LOD cutoff; mark reference and
+compressed occupancy by $\mathrm{value}<0$.
+\item \code{topo_analyze.comp}: per-voxel reference occupancy $r$, compressed occupancy $c$,
+both/either/sign mismatch, and a ``thin'' flag if the reference occupied voxel has an empty or
+out-of-bounds reference neighbor two voxels away along $x$, $y$ or $z$; reduce to per-group
+partial sums.
+\item \code{topo_label_init.spv}: initialize each occupied voxel's label to its linear voxel
+index and empty voxels to $-1$; \code{topo_label_step.comp} runs 144 iterations of synchronous
+6-neighbor minimum-label propagation using ping-pong A/B buffers; \code{topo_count_comp.comp}
+counts occupied voxels whose label equals their own index (label roots) to produce component
+counts.
+\item Summary metrics: \code{signMismatchFrac}, \code{occupancyIoU},
+\code{refComponents}/\code{compComponents}, \code{missingComponents}, \code{extraComponents},
+\code{thinFeatureRecall}. These live in \code{ValidationMetrics} (\code{src/core/Config.hpp}).
+\end{enumerate}
+
+\verified\ \code{Validator::validateAllLods} runs a transition test only between the last two
+LODs (previous vs finest): \code{validate_transition.comp} evaluates the midpoint field on
+surface samples, measures displacement/normal/gradient deviation and counts a sign flip when the
+two adjacent cutoff fields have opposite signs and both magnitudes exceed $0.01$; it marks
+blending safe/unsafe using thresholds (\code{grad max <= 2.2}, etc.) and reports a discrete
+fallback when unsafe. It does not check topology (components/cavities/tunnels) during the
+transition, doesn't sample every adjacent LOD pair, and doesn't run the topology-grid test on
+the blended field.
+
+\verified\ Threshold logic in \code{Validation.cpp} (final block around lines 369--430) adds
+only \code{surfaceMaxDisp > geometryErrorThreshold} and \code{normalMeanDeg >
+normalErrorThresholdDeg} to the hard \code{problems} list. A component count mismatch is
+appended to the report text only; occupancy IoU, thin recall, cavities, sign mismatch and LOD
+topology are not checked. \code{thresholdSatisfied = problems.empty()}. This explains the
+committed baseline: \code{recursive} (components 2/3) and \code{neural\_evolutionary} (2/1)
+are marked thresholds SATISFIED, while \code{analytical} (2/5) is UNSATISFIED due to geometry/
+normal failure; many codecs have IoU $<1$ and thin recall below 1 yet pass.
+
+\verified\ Relevant committed experiment metrics (from \code{assets/algorithms/comparison.json}
+and \code{docs/ALGORITHM_BENCHMARK.md}; finest LOD):
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Algorithm & Core KiB & Surf.\ RMS & Surf.\ max & Normal$^\circ$ & IoU & Components ref/comp & Thin recall \\
+\midrule
+\code{none} & 8193.1 & 0.000300 & 0.004590 & 4.47 & 1.0000 & 2/2 & 1.0000 \\
+\code{recursive} & 3573.2 & 0.001164 & 0.006015 & 10.75 & 0.9887 & 2/3 & 0.9880 \\
+\code{self_optimizing} & 4070.8 & 0.000922 & 0.006015 & 8.69 & 0.9930 & 2/2 & 0.9920 \\
+\code{symbol} & 650.9 & 0.001540 & 0.008353 & 9.87 & 0.9870 & 2/2 & 0.9824 \\
+\code{analytical} & 2.5 & 0.028705 & 0.123166 & 42.60 & 0.6900 & 2/5 & 0.7045 \\
+\code{hybrid} & 6753.2 & 0.001511 & 0.013071 & 9.13 & 0.9898 & 2/2 & 0.9886 \\
+\code{block_transform} & 505.4 & 0.000526 & 0.005066 & 6.08 & 0.9964 & 2/2 & 0.9956 \\
+\code{tensor_train} & 579.7 & 0.000430 & 0.005133 & 5.44 & 0.9984 & 2/2 & 0.9986 \\
+\code{adaptive} & 1239.0 & 0.001116 & 0.005866 & 7.56 & 0.9898 & 2/2 & 0.9834 \\
+\code{neural_evolutionary} & 471.6 & 0.001121 & 0.009030 & 9.45 & 0.9910 & 2/1 & 0.9918 \\
+\code{neural_lod_mimic_normal} & 345.1 & 0.001477 & 0.006808 & 9.63 & 1.0000 & 2/2 & 0.9896 \\
+\code{neural_lod_mimic_lipschitz} & 345.1 & 0.004779 & 0.017240 & 12.70 & 0.9884 & 2/2 & 0.8542 \\
+\bottomrule
+\end{tabular}
+\caption{Verified committed topology indicators on rabbit. Reference occupancy has two solid
+components; EHSC/neural-evolutionary diagnostics report a 2/1 mismatch, recursive 2/3, and
+analytical 2/5 while geometry/normal thresholds still govern \code{thresholdSatisfied}. The
+current metric does not measure cavities, tunnels, Betti numbers or persistence.}
+\end{table}
+
+\verified\ The EHSC trainer documentation/benchmark additionally reports that its exported
+rabbit profiles have compressed topology components 1 versus 2 reference, even though geometry/
+normal thresholds are satisfied and transition validation reports safe for one profile and
+fallback for compact profiles. This is a concrete observed topology failure not caught by the
+current success criteria.
+
+\subsection{Current topology-related validation in the Python trainer}
+
+\verified\ \code{tools/neural_sdf_trainer/advanced/topology.py} provides a separate empirical
+topology module:
+\begin{itemize}
+\item \code{occupancy_grid(model, root_half, res=12)} evaluates a model on a regular
+$12^3$ default grid and thresholds $F\le0$.
+\item \code{topology_from_occupancy} uses 6-connected foreground components, counts cavities as
+empty 6-connected components not touching the padded boundary, and computes an Euler
+characteristic proxy from exposed voxel boundary faces (V-E+F). It does not compute Betti
+numbers separately, handles no connectivity-sensitivity analysis, marks itself empirical and
+uncertified, and defaults to a very coarse resolution.
+\item \code{topology_diagnostics} optionally compares against a low-resolution reference
+occupancy, computes occupancy IoU, sign agreement/flips, component/cavity deltas and a weighted
+\code{topology_discrepancy} score. It is only used by the optional advanced multi-fidelity
+driver when \code{topology_loss} is enabled (default false in base configs, true in some
+presets); the committed EHSC flow (\code{ehsc.py}) uses its own simpler sample-based
+\code{topology_proxy} (sign mismatch plus thin max error) instead (see
+\code{ehsc.py:529-547, 610-647, 671-696}).
+\end{itemize}
+
+\verified\ Sampling is topology-relevant in several places but not topology-complete:
+\code{mesh.py} supports balanced interior/exterior solid volume sampling
+(\code{\_sample\_balanced\_volume}), surface, near-surface, dihedral-curvature weighted, and
+``thin'' samples selected via bounded two-sided normal-ray BVH thickness
+(\code{TriangleBVH.surface\_thickness}), plus cached dataset generation and balanced importance
+weights. EHSC adds high-error feedback (one bounded round), CSG/intersection and uncertain
+topology strata, dense zero-level surface samples and near-surface probes. None of these
+explicitly enumerates cavities, tunnels/handles, narrow necks, component interiors/centroids,
+or active topology-mismatch regions; \code{surface\_thickness} is explicitly not a certified
+thickness (returns \code{max\_dist} when no opposite ray hit is found).
+
+\verified\ Existing tests include synthetic geometry with expected component counts (sphere,
+box, thin slab, disconnected spheres, repeated row, torus, etc.) in \code{tests/run_tests.py}
+and \code{tools/neural_sdf_trainer/advanced/synthetic.py}; trainer tests check two-component
+spheres and shell cavity diagnostics at low resolution. These tests validate selected codecs
+and simple topologies, but do not contain a systematic Betti/persistence/interlocking/nested/
+adversarial topology suite, and the C++ threshold logic still lets component mismatches pass
+for non-thresholded codecs.
+
+\verified\ The prior design reports \code{docs/EXECUTION_AWARE_COMPRESSION.md},
+\code{docs/report/intelligent_sdf_traversal.tex} and
+\code{docs/report/evolutionary_minimal_sdf.tex} are present in the working tree as design
+studies at this HEAD and are not implemented as runtime features. This report builds on their
+conservative interval/Lipschitz/local-error, traversal-classification and evolutionary-objective
+principles, but treats them as proposed interfaces rather than existing capabilities.
+
+\section{Diagnosis: What Is Retained, Lost or Unmeasured}
+
+\paragraph{What exists and should be reused.}
+\verified\ Existing strengths are: (i) the offline reference pipeline (exact triangle BVH,
+majority parity, surface/normal/curvature/thin sample strata, balanced solid volume); (ii) the
+GPU validator's occupancy/component/IoU/thin screen and transition smearing/sign-flip screen;
+(iii) empirical Python component/cavity/Euler diagnostics as a seed for a richer topology
+suite; (iv) descriptor classification flags in adaptive/recursive/self-optimizing/symbol/neural
+codecs; (v) conservative/empirical bounds and safe fallback in the representation/runtime; (vi)
+the central validation/compare/benchmark/report infrastructure and synthetic test generator;
+(vii) EHSC's multi-objective hard constraints/profiles and q-aware refinement. All should be
+extended, not replaced or duplicated.
+
+\paragraph{Key gaps.}
+\begin{longtable}{p{0.22\linewidth}p{0.72\linewidth}}
+\toprule
+Gap & Verified details / consequence \\
+\midrule
+Topology not thresholded &
+Component count mismatch is report-only; IoU, thin recall, sign mismatch, cavities/tunnels are
+not in the hard \code{problems} list. A representation can pass ``thresholds'' with a missing
+component (\code{neural\_evolutionary} 2/1) or an extra component (\code{recursive} 2/3). \\
+No cavities/tunnels/Betti/persistence in C++ validation &
+GPU topology masks only count connected occupied voxels and a thin heuristic; no background/
+cavity components, Betti/H1/H2, Euler, genus, feature matching, persistence diagrams or
+homology. Python module has coarse $12^3$ cavity/Euler proxy only and is uncertified. \\
+Resolution/aliasing and sampling bias &
+$48^3$ centers sampled from $128^3$ trilinearly interpolated grid cannot resolve sub-voxel holes,
+thin walls, narrow gaps or small components; the thin flag only checks $\pm2$ voxels along three
+axes; a missing feature in the reference mask is invisible. Reference itself is an interpolated
+grid, not exact mesh sign at topology probes. \\
+Component labeling reliability &
+Fixed 144 iterations of 6-neighbor minimum propagation may not converge on long/winding
+components (grid Manhattan path can exceed 144; thin/winding paths can be much longer); no
+convergence check, no 18/26-connectivity sensitivity, no union-find. Label roots can overcount
+or discretization can merge diagonal features. \\
+Metrics collapse distinct failures &
+IoU averages volume errors; a missing tiny component or filled tiny tunnel changes IoU almost
+not at all. Component counts alone do not match which component disappeared/merged/split, nor
+whether component sizes, nesting, cavities or handles changed. Thin recall has no precision/
+false-positive or bridge/connectivity check. \\
+LOD/transition topology unchecked &
+Validator computes finest-level topology metrics; per-LOD topology components/thin are generated
+internally but comparison JSON does not carry them; transition check only last LOD pair and only
+surface-sample geometry/normals/sign-flips, not topology-grid components/cavities/tunnels or
+all adjacent interpolation alphas. Coarse LODs legitimately simplify; without feature policy a
+small feature disappears accidentally, or linear field blending temporarily creates ghost
+sheets/bridges/components. \\
+No topology-driven sampling/refinement &
+Existing curvature/thin/uncertain strata are local point heuristics; no explicit cavity/tunnel
+interior, narrow-neck, inter-component gap, boundary-loop or persistent critical-point sampling,
+and no active loop driven by detected topology mismatch regions. \\
+Bounds not a topology certificate &
+Fitted fields are not assumed exact SDFs; certified Lipschitz+covering bounds are often loose
+(measured examples: adaptive $0.195$ vs empirical $0.005$, symbol $0.256$ vs $0.004$,
+recursive $0.091$ vs $0.005$). Without tight local interval/sign bounds the validator cannot
+mathematically certify sign/structure; current outputs are empirical sampled estimates. \\
+Explicit metadata absent &
+No compact topology/profile/certificate/sign-interval metadata is serialized for policy/validation/
+LOD. Runtime has no topology awareness; prior design reports for XDF/traversal are unimplemented.
+Properly bounded explicit metadata (feature/persistence/protected-cell hints) has not been used. \\
+Evolutionary/neural constraints weak &
+EHSC's \code{topology_proxy} is a small-sample sign/thin error, not voxel topology; advanced
+topology loss is coarse $12^3$ empirical and optional; training sampling/refinement fit RMS and
+sign margins but do not enforce component/cavity/tunnel/thin-network constraints or persistence.
+\code{mixed/skeleton/Lipschitz/NLM} variants add Lipschitz/normal constraints yet still show
+rabbit 2/1 topology mismatch in EHSC and baseline neural-evolutionary. \\
+Symmetry/fold topology risk &
+Reflection/symmetry folding and repetition primitive flags can duplicate/merge structure;
+candidate symmetry acceptance is based on sampled surface distance error, not explicitly on
+reference topology preservation; approximate symmetry or fold boundary artifacts can change
+component/handle counts. \\
+Hardware/validation overhead and guarantees &
+Full persistence/homology and high-resolution validation can be expensive; current fast GPU
+screen exists but low-fidelity. Need multi-fidelity/adaptive validation separated from runtime,
+with explicit errors/limits and no false certification claims. \\
+\bottomrule
+\end{longtable}
+
+\section{Mathematical Foundations}
+
+\subsection{Sets, fields and topology}
+
+Let $\Omega\subset\mathbb{R}^3$ be the normalized cubic domain, $D:\Omega\to\mathbb{R}$ the
+reference signed distance function of the processed mesh (positive outside, negative inside, zero
+on the surface), and $F:\Omega\to\mathbb{R}$ the compressed runtime field at a fixed geometric
+LOD and evaluation precision. The solid object is $S_D=\{x\in\Omega:D(x)\le0\}$ (with
+conventions at the zero level), its complement/cavities are components of
+$\Omega\setminus S_D$ (especially bounded cavities not connected to $\partial\Omega$), and the
+zero surface is $\Sigma_D=\{x:D(x)=0\}$. Its compressed analogue is $S_F,\Sigma_F$.
+
+For a true SDF, $D$ is 1-Lipschitz in the interior of the domain and satisfies
+$|\nabla D|=1$ almost everywhere; a compressed field $F$ is generally only an approximation.
+Even when $F$ has small $\|F-D\|_\infty$ or surface displacement, $S_D$ and $S_F$ can have
+different topology because a small change of level can cross a critical point (saddle/birth/
+death of a component, handle or cavity). Conversely, a large local error away from a narrow
+feature may preserve topology. Topology preservation is therefore a \emph{feature- and
+scale-sensitive} problem, not implied by global RMS or maximum surface displacement.
+
+\subsection{Safe classification and certified statements}
+
+Suppose on a region/cell $R$ we have a certified error bound $\varepsilon_R$ and a
+Lipschitz/derivative bound $L_R$ for the compressed model or a conservative interval enclosure
+$F(R)\subseteq[f_{\min},f_{\max}]$ with outward rounding and quantization margin. Then:
+\begin{itemize}
+\item \textbf{Certified empty (exterior) region:} if $f_{\min}>\varepsilon_R$ (or $f_{\min}>0$
+for field-only safety), then $D(x)\ge f_{\min}-\varepsilon_R>0$ for all $x\in R$; no true surface
+or solid interior lies in $R$. A certified exterior voxel/cell can be skipped safely.
+\item \textbf{Certified solid (interior) region:} if $f_{\max}<-\varepsilon_R$, then $D(x)\le
+f_{\max}+\varepsilon_R<0$ on $R$; the region is guaranteed solid, never empty/cavity. For
+field-only safety, $f_{\max}<0$ suffices.
+\item \textbf{Potential surface/uncertain region:} if $0\in[f_{\min}-\varepsilon_R,
+f_{\max}+\varepsilon_R]$ (equivalently, the interval cannot exclude zero), no safe topological
+statement can be made from that cell; it must be refined/subdivided or evaluated at a
+higher-accuracy tier. It may contain a surface crossing, a thin feature, a bridging gap, or a
+cavity wall.
+\item \textbf{Certified gap/no-bridge between two regions:} a positive lower bound
+$D(x)>\varepsilon_R$ throughout a connecting region or along an interval between two solid
+components proves no surface/solid bridge exists there; if a reference mesh has a thin bridge in
+that region, the bound must contain surface points and can never certify it empty. Conversely
+certifying absence of a tunnel requires a solid region fully separating the complement;
+certifying existence/identity of a tunnel requires a global argument over the whole domain,
+not one cell.
+\end{itemize}
+
+In the SDF setting, if $F$ approximates an exact 1-Lipschitz $D$ with
+$|F-D|\le\varepsilon_R$, then at a point $p$:
+\begin{equation}
+  |D(x)-F(p)|\le L_R\|x-p\|+\varepsilon_R,\qquad
+  |D(x)-F(p)|\le \|x-p\|+\varepsilon_R
+  \label{eq:topo-bounds}
+\end{equation}
+(the latter using the 1-Lipschitz property of a true SDF). Thus a ball/box of radius $r$ around
+$p$ is certified empty/free of surface when $|F(p)|>r+\varepsilon_R$ (sign-aware), or using
+the field's own zero set when $|F(p)|>L_R r$. For arbitrary fitted/learned fields without a
+validated $\varepsilon_R,L_R$, only empirical sampled statements are possible; they must not be
+reported as proofs. Certified topology is a property of the \emph{whole domain partition}:
+every cell/region must be classified (with no unresolved uncertain cells containing possible
+surface), and the boundary conditions of the domain must be accounted for. Any remaining
+uncertain cells leave a hole in the guarantee.
+
+\paragraph{Resolution/implicit issue.}
+A true SDF zero surface can contain sub-cell features even if sample values happen to be
+positive/negative at grid points. Certified voxel classification alone at a fixed grid resolution
+only proves statements about the field at those cells if the bound covers the whole cell; with
+cell-wise certified bounds, thin features whose interval crosses zero stay uncertain and force
+adaptive subdivision rather than being silently dropped. Without cell-wide bounds (only point
+samples), a small feature can pass between samples.
+
+\subsection{Feature persistence and topology metrics}
+
+For a compactly supported/closed domain, the solid $S_D$ has homology groups with Betti numbers
+$\beta_0$ (connected components), $\beta_1$ (independent tunnels/handles), $\beta_2$ (enclosed
+cavities) under appropriate boundary conditions; for a 3D closed orientable boundary surface
+$\Sigma$, $\chi(\Sigma)=2-2g$ for connected genus $g$, while for a solid with boundary one has
+the corresponding Euler characteristic $\chi=\beta_0-\beta_1+\beta_2$ (modulo boundary
+components/open surfaces). Be careful defining which object is measured:
+\begin{itemize}
+\item solid foreground $S$ components/cavities/tunnels: $\beta_0(S)$ components,
+$\beta_1(S)$ tunnels, $\beta_2(S)$ cavities (bounded complement components for a solid);
+\item boundary surface $\Sigma=\partial S$ components/handles/genus and boundary components;
+a hollow shell has one connected solid component, two boundary surface components, one cavity
+($\beta_2=1$), zero tunnels ($\beta_1=0$);
+\item ambient domain/far-field components and boundary intersection (clamp/truncate domain to
+include a padded empty border so background is connected and cavities are bounded).
+\end{itemize}
+
+\paragraph{Persistent homology.}
+For a filtration $S_t$ (e.g., sublevel sets $\{D\le t\}$ for $t$ decreasing/increasing, or
+occupancy filtration by smoothing/distance threshold), persistent homology tracks birth/death of
+homology classes in dimensions 0,1,2. A component born at a local minimum dies when it merges
+at a saddle; a tunnel is born/dies as loops appear/vanish; a cavity is born/dies in dimension 2.
+The persistence (death$-$birth) measures feature robustness/scale. Compare reference and
+compressed persistence diagrams with bottleneck or Wasserstein distances, weighted by feature
+scale/visibility; robust high-persistence classes correspond to real structural features,
+whereas low-persistence pairs may be sampling/noise artifacts. Persistent homology is defined
+for a filtered cubical/complex on voxel occupancy or distance thresholds; computing it at high
+resolution is expensive and sensitive to discretization, so it should be used at selected
+resolutions/features and explicitly labeled empirical unless a certified complex is used.
+Persistent homology does not provide a local pointwise guarantee and cannot by itself prove
+absence of sub-voxel features without resolution coverage/uncertainty analysis.
+
+\paragraph{Thin features and thickness.}
+A ``thin'' feature is not captured by a single occupancy fraction; define local thickness via
+the medial axis/inscribed ball radius (or two-sided ray/BVH gap measurement), minimum separation
+between opposing surfaces, and component/feature volume/length. Preserve metrics such as
+thickness-weighted recall/precision, feature survival across LOD, and bridge/gap continuity;
+distinguish a thin solid wall from a narrow free gap (their SDF signs differ) and from a
+near-contact that must not merge.
+
+\section{Topology Metrics Beyond RMS and Maximum Surface Error}
+
+The report recommends a layered metric suite; no single metric is sufficient.
+
+\begin{longtable}{p{0.19\linewidth}p{0.33\linewidth}p{0.42\linewidth}}
+\toprule
+Metric & Definition / computation & Limitations and use \\
+\midrule
+Connected components &
+Count/identity of solid components of $S$ (6/26-connected voxels or extracted boundary mesh),
+with sizes, centroids, volumes, containment, matched reference-vs-compressed via component
+bipartite matching. Also count boundary-surface components separately. &
+Resolution can merge/split thin gaps; 6 vs 26 connectivity changes result; count alone misses
+which component changed and size/nesting; component labels on voxel grid can be misleading for
+thin shells. Need multi-resolution/local exact checks and match sizes/containment. \\
+Cavities &
+Number/locations/volumes of bounded complement components not touching domain boundary; matched
+reference-vs-compressed; cavity walls/thickness. &
+Requires padded closed domain; a tiny tunnel connecting a cavity to outside turns $\beta_2$
+into $\beta_1$ or removes it; resolution can close/open neck; empty-grid components are
+sensitive to domain boundary; match cavity volumes/centers, not count only. \\
+Tunnels/handles &
+$\beta_1$ loops (homology) or genus of boundary; component-wise tunnel features and persistence;
+ray/loop probes through holes; local bridge tests. &
+Betti numbers/loops unstable under voxel discretization; need cubical complex/mesh extraction;
+connectivity of thin walls can be misclassified; static count alone doesn't locate feature;
+persistence/geometry matching helps. \\
+Betti numbers $\beta_0,\beta_1,\beta_2$ and Euler characteristic &
+Compute homology of cubical complex of occupied voxels or extracted surface mesh; $\chi =
+\beta_0-\beta_1+\beta_2$ checks consistency. Report tuples and per-LOD deltas; do not rely on
+Euler alone (errors can cancel). &
+Requires careful boundary/background handling and resolution/connectivity definition; expensive
+at high res; voxel-based Betti may be noise-dominated at $48^3$; exact mesh ground truth for
+synthetic CSG; empirical uncertainty must be reported. \\
+Persistent homology &
+Filtration (sublevel/superlevel/occupancy-threshold); persistence diagrams for H0/H1/H2;
+bottleneck/Wasserstein distance, matched persistence features, feature survival/lifetime. &
+Computationally heavier; discretization/noise produces low-persistence pairs; thresholding and
+matching choices affect distance; no local proof; useful to prioritize sampling/refinement and
+distinguish robust features from artifacts; label empirical. \\
+Thin-feature survival &
+Distribution of local thickness (medial-axis or two-sided ray/BVH thickness) of surface features;
+recall/precision of thin components/walls/bridges; minimum gap thickness between surfaces;
+bridging/merging error. &
+Current thin-recall is only reference occupied voxel with $\pm2$ empty neighbor along three axes
+and compressed occupancy at same voxel; no precision, no true wall/gap thickness, no diagonal/
+bridge connectivity. Need thickness-based sampling and multi-axis/geodesic checks; exact BVH
+thickness is bounded/not certified; label resolution limits. \\
+Sign / inside-outside consistency &
+Voxel sign mismatch fraction, false-positive/false-negative volume fraction, sign flips near
+zero, confidence-weighted mismatch (using reference ray-parity confidence and uncertainty),
+component-level sign agreement, sign consistency across LODs/interpolation. &
+Global fraction hides small valuable components; reference parity itself can be uncertain near
+thin/open/non-manifold areas; report confidence/exclusions; classify confident vs uncertain
+reference samples. \\
+Surface connectivity/manifoldness/boundaries &
+Extracted zero-set surface components, non-manifold/self-intersection/duplicate sheet checks,
+boundary crossing/domain clipping, normals orientation, surface area/perimeter changes. &
+Marching cubes/mesh extraction expensive/ambiguous; boundary/open meshes need explicit handling;
+voxel extraction can create phantom handles/sheets at low res; use as higher-fidelity validation
+on finalists, not every candidate. \\
+Feature matching/LOD survival &
+Match reference features (components/cavities/tunnels/thin walls/bridges) to each compressed LOD
+and to blended adjacent LODs at several alphas; record born/died/persisted feature IDs,
+policy-allowed disappearance, visibility/thickness at disappearance, ghost features. &
+Feature tracking itself needs tolerance/registration and consistent extraction; ambiguity near
+topological transitions; must define strict vs allowed policy; empirical except certified cells. \\
+\bottomrule
+\end{longtable}
+
+\paragraph{What should be measured by default vs high-fidelity.}
+\verified\ Default GPU validation ($48^3$) is fast and suited to broad screening but insufficient
+for final topology claims. \proposed\ Use a two-tier validation: fast multi-resolution occupancy/
+sign/component/cavity/IoU/thin screen on GPU or CPU for every candidate/LOD (with higher or
+locally refined resolution near surface/thin/uncertain regions and explicit sensitivity across
+at least two resolutions), plus high-fidelity exact/cubical homology, extracted-surface
+components/cavities/tunnels, thickness/persistence feature matching and transition tests for
+finalists/profiles and all benchmark scenes. Report both and never average away discrete
+topology failures into IoU.
+
+\section{Topology-Aware Adaptive Sampling}
+
+\verified\ Existing sampling has good foundations (\code{mesh.py} generation + EHSC extensions):
+balanced interior/exterior solid volume, area-weighted surface, near-surface, dihedral
+curvature, thin features via bounded two-sided normal BVH thickness, sharp/intersection/high-error
+feedback, dense zero-level surface constraints and independent validation. Missing explicit
+topology sampling; current \code{active_learning.py} (advanced) uses coarse $6^3$ occupancy
+density/thin bonus, not topology mismatch localization.
+
+\proposed\ Build a topology-aware sampling hierarchy around exact BVH/mesh queries:
+
+\begin{enumerate}
+\item \textbf{Stratified base coverage.} Keep existing balanced solid/surface/near/curvature/
+thin strata; add strata for component interiors/outside gaps, cavity interiors, tunnel/handle
+critical necks, narrow passages, near-contact gaps, small-component neighborhoods, thin walls
+and bridge segments, boundary/surface-critical features, uncertain sign/parity regions.
+Oversample small-feature strata and maintain solid-volume balance; store stratum, confidence,
+local thickness/separation, reference sign, and feature ID if available.
+\item \textbf{Exact thickness/gap probes.} Use \code{TriangleBVH.ray\_hits} / thickness along
+inward/outward normals and multiple directions (not only one normal) to estimate local wall
+thickness and gap width; detect near-contact surfaces by bounded ray/ball searches; mark
+samples at midpoints of narrow gaps and bridge centers; measure actual distance to opposite
+surface rather than returning an uncertified max-distance; preserve whether a sample is solid,
+free gap or opposing wall.
+\item \textbf{Feature/critical-point sampling.} Identify reference topology features from
+high-resolution field/mesh diagnostics: component centroids and extremes, cavity centers/walls,
+tunnel/neck cross-sections, thin bridge axes, medial-axis/curvature extrema, saddle-like
+near-zero regions, surface boundary segments. Sample around them with both signs and safe
+margins; include pairs of samples forming path/bridge/separation constraints (must stay
+connected / must stay separated).
+\item \textbf{Active topology-mismatch feedback.} During candidate evaluation/validation,
+localize topology discrepancies (voxels/components/cavities/tunnels/thin features where
+compressed occupancy/sign differs, components split/merged, cavity/tunnel born/died, thin
+features absent). Map mismatch voxels/regions back to the mesh/domain and sample exact BVH
+labels, gradients/normals, nearby interior/exterior points and opposite-side wall probes with
+higher density around the failing feature. Use coarse multiresolution screening and refine only
+local ambiguous regions; avoid spending exact queries uniformly in large easy regions.
+\item \textbf{Active uncertainty/teacher guidance.} Use reference parity confidence, local
+gradient gap, ensemble/teacher uncertainty (if available), interval/Lipschitz bound width, and
+topology persistence/thinness score to prioritise new samples. Deterministic sampling with fixed
+seeds/ids and cached exact labels; preserve independent validation topology set (different
+seed/held-out features/shapes) so adaptive sampling does not self-confirm on the same points.
+\item \textbf{Constraints in fitting.} Include sign-margin/interval constraints at confident
+samples, paired separation/connection constraints across thin gaps/bridges, gradient/normal/
+Lipschitz constraints and cavity/thin objectives in local residual fits, refinement priority and
+evolutionary fitness; reject fits that reduce error but violate sign/interval safety margins
+in protected regions.
+\end{enumerate}
+
+\paragraph{Sampling budget and anti-overfit.}
+\experiment\ Measure topology-feature recall/precision on a held-out suite versus sample count
+and query budget, comparing uniform/curvature/thin existing sampling with topology-guided
+sampling; track exact BVH probe counts, train-vs-validation topology gap, and whether added
+samples fix feature loss without bloating the model. Use multi-fidelity exact probing/caching.
+
+\section{Topology-Preserving Compression Architecture}
+
+\subsection{Principle: topology primarily implicit, constraints offline}
+
+\proposed\ Preserve topology through the scalar field itself using spatially localized
+representation capacity and constraints, not by storing a parallel topology graph or mesh at
+runtime. The field remains the single source of truth; topology is measured and protected
+offline.
+
+\paragraph{A. Topology profile and protected feature map (offline).}
+At build time compute a reference \code{TopologyProfile} (and per-candidate comparison):
+\begin{itemize}
+\item domain/background conventions and input manifold/open-boundary status (reuse/warn on
+mesh capping, non-manifold/self-intersection checks, parity confidence);
+\item connected components (solid and surface), cavities, tunnels/handles, Betti tuple
+$(\beta_0,\beta_1,\beta_2)$ and Euler characteristic where well-defined, with feature
+locations/sizes/thicknesses and persistence values;
+\item thin features/thickness/gaps/narrow passages/bridges and their minimum scale, component
+membership, visibility-relevant size;
+\item persistent homology diagrams/feature intervals at chosen resolution threshold, labeled
+empirical/estimated with resolution and sampling metadata; robust features prioritized over
+low-persistence noise;
+\item reference uncertainty/confidence map especially near thin/open/intersection regions.
+\end{itemize}
+Store compactly with metadata during build/validation; do not serialize the full profile/grid
+into runtime hot buffers. If needed for runtime LOD policy, serialize only small per-feature
+critical-depth/thickness/importance summaries or a sparse protected-node mask.
+
+\paragraph{B. Topology-aware hierarchy/subdivision.}
+Extend existing adaptive octree/evolutionary refinement (not replace):
+\begin{itemize}
+\item subdivide cells whose conservative interval/error contains zero or which intersect
+protected topology features (components, cavity/tunnel walls, thin bridges/gaps) even when
+their surface RMS contribution is small; use topology-aware priority combining projected error,
+local interval width/Lipschitz margin, curvature/thinness, component/cavity/tunnel proximity,
+persistence importance and marginal bytes/cost;
+\item protect narrow gaps between components/surfaces: ensure cells spanning a gap carry sign
+information and do not get merged by coarse parent/residual smoothing; use protected gap cells
+or separation constraints;
+\item protect thin bridges/walls and small components: keep minimum cell resolution sufficient
+to represent thickness/connectivity; never prune/simplify a protected feature unless policy
+allows it;
+\item component-aware hierarchy: seed region decomposition/roots with component/cavity/tunnel
+features; bias representation families (analytical primitives/basis/residuals) in protected
+regions; allow compact explicit feature seeds where they help (e.g. CSG cavity subtraction,
+tunnel-safe shell, thin bridge primitive) but validate reconstructed field rather than trusting
+semantic labels;
+\item symmetry/folding: validate reference-vs-candidate topology on symmetric/folded candidates;
+reject folding if symmetry is approximate in a topology-changing way or protect asymmetric
+residual corrections; ensure fold boundaries/seams do not create/remove components, holes or
+cavities; validate with the same topology metrics.
+\end{itemize}
+
+\paragraph{C. Topology-critical residual fitting and conservative sign constraints.}
+For fitted/local/evolutionary models:
+\begin{itemize}
+\item enforce sign/margin consistency at confident reference samples (inside $F(p)\le-\eta$,
+outside $F(p)\ge+\eta$ with margin reflecting error bound/quantization) and in protected
+cells; include gradient/Lipschitz/interval consistency so between-sample values cannot silently
+cross zero and create/delete features; reject fits that regress topology even if RMS improves
+(reuse EHSC sign-guard/IRLS and hard-constraint ideas, strengthened to topology-specific
+checks);
+\item in protected gap cells, enforce a certified positive margin (or explicit separation
+margin) to prevent bridges between surfaces; in protected solid/thin cells, enforce negative
+sign/margin along bridge paths to prevent breaks; for cavity interiors, enforce positive margin
+inside and solid margin on walls to prevent filling cavities, and vice versa;
+\item keep smooth/C1 blending windows and conservative Lipschitz bounds; avoid blending across
+protected topology boundaries in ways that create temporary ghost sheets; use interval/error
+bounds to decide safe step/fallback;
+\item quantization-aware: always evaluate decoded quantized values; ensure quantization does
+not flip signs at protected/thin samples or collapse thin gaps; increase local precision or
+protect cells when it would.
+\end{itemize}
+
+\paragraph{D. When explicit structural metadata is justified.}
+\proposed\ Add explicit topology metadata only in these cases:
+\begin{itemize}
+\item \textbf{Offline validation/build reports/JSON metadata} for auditability, feature matching
+and benchmark/false-positive/negative analysis;
+\item \textbf{Compact protected-feature/policy metadata} (e.g., feature ID, type, critical LOD
+depth, protected region list/tight bounds/thickness threshold) if it improves LOD policy or
+allows sparse activation/fallback without dense geometry; few bytes per feature, optional
+versioned metadata, not per-ray;
+\item \textbf{Optional compact region classification certificate} (sign/interval bounds/
+protected mask) for safe runtime skipping/stepping/LOD classification if certified; never store
+a full occupancy grid or mesh; never rely on cached topology labels that can drift if field/
+compression changes;
+\item \textbf{Fallback/debug topology profile} for validation only; the runtime asset remains
+the compressed implicit field. Do not store redundant geometric structure that could be
+reconstructed from the field; require a measured byte/runtime benefit and validation on decode.
+\end{itemize}
+
+\paragraph{E. Component/cavity/tunnel-safe representation choices.}
+For shapes/codes where simple low-order roots smooth away features (analytical, primitive-only,
+aggressive compression), either prefer topology-preserving local/grid/adaptive fallback or add
+protected hierarchy/features. For CSG/primitive discoveries, explicit smooth Boolean radii and
+primitive fitting can close narrow gaps/merge components; topology-aware fitting must check
+that smooth unions/distances do not collapse protected gaps/cavities; reduce smoothing radius/
+adjust parameters or add separating primitives/residuals; validate candidate topology after
+every smooth-op parameter update, not only final RMS. For LOD/neural/evolutionary models
+trained against dense surface samples, add cavity/tunnel/small-component/thin-gap samples and
+constraints; topology checks in candidate selection prevent metric gaming.
+
+\section{Neural and Evolutionary Topology Objectives}
+
+\verified\ Existing EHSC and neural-LOD-mimic pipelines already include sign/topology proxies,
+balanced solid/surface sampling, sign-guarding in residual fit, Lipschitz/eikonal/normal
+constraints, candidate hard constraints and profile selection. Existing advanced modules
+provide multi-fidelity evaluation, active learning and optional empirical topology diagnostics.
+The main gaps are explicit component/cavity/tunnel/thin-network/persistence objectives and
+topology-enforced candidate acceptance.
+
+\proposed\ Integrate topology without making nightly training intractable:
+\begin{enumerate}
+\item \textbf{Topology-critical dataset and active loop.} Add the sampling strata of Section~6
+(cavities, tunnels/necks, small components, thin bridges/gaps, near-contacts, uncertain sign,
+thickness minima); use adaptive active sampling around topology discrepancy regions; cache
+exact labels; keep independent topology validation split (different shapes/seeds/features).
+\item \textbf{Sign/occupancy and separation/connection losses.}
+\begin{itemize}
+\item \textbf{Solid-volume/sign margin loss:} weighted hinge penalties for confident inside
+samples ($\hat f+\eta>0$) and outside samples ($\hat f-\eta<0$), with error-scaled margin and
+uncertainty/confidence weighting; ensure balanced solid volume (especially cavity interiors and
+small components) does not get swamped by surface samples;
+\item \textbf{Soft occupancy/IoU/Dice loss:} differentiable occupancy probability
+$p_\sigma=\sigma(-F/\tau)$ at sampled/regular points/active voxels; compare to reference
+occupancy; multi-threshold/soft-boundary; emphasize thin/cavity/component regions;
+\item \textbf{Separation/connection constraints:} paired/chain samples across a protected gap
+must remain positive with margin (no bridge), along a thin bridge/component path must remain
+negative/connected; cavity interior positive; component interior negative; enforce with
+hard-penalty/constrained fit or post-fit rejection;
+\item \textbf{Thin-feature loss:} thickness-weighted errors/occupancy recall on thin walls and
+narrow passages; penalize loss of thin feature signs/connectivity; penalize false-positive thin
+sheets/bridges;
+\item \textbf{Persistence/Euler/Betti-inspired objectives:} evaluate coarse-grid cubical
+homology/persistence diagnostics for finalists/periodic validation; where differentiable
+persistence approximations are available/researched, use as a soft training signal on
+low-resolution/selected regions; otherwise use computed feature match/persistence distance as
+a candidate objective/constraint rather than per-gradient backprop (keep training practical).
+\item \textbf{Normal/gradient/Lipschitz constraints:} keep existing eikonal/normal/1-Lipschitz
+penalties so the field slope does not inflate/collapse near thin/cavity features; use interval/
+local error margin to avoid overfitting point samples.
+\end{itemize}
+\item \textbf{Evolutionary selection and hard guards.}
+Extend EHSC/evolutionary fitness with topology vector terms (component/cavity/Betti/thin/
+persistence) plus hard constraints (no missing protected feature at finest LOD/profile;
+component/cavity/tunnel policy; thin-feature recall; sign mismatch on confident/topology-critical
+samples; bound consistency). Prioritize candidate evaluation via multi-fidelity topology
+proxies (coarse occupancy/sign/labeling first) then high-fidelity check for survivors/profiles;
+cache topology digests by decoded model hash; avoid full homology per mutation. Include topology
+ablation data in trainer output; keep all runtime outputs analytical type-14/asset with no
+neural/topology inference.
+\item \textbf{Neural teacher guidance.} Use neural scouts/ensembles to predict uncertainty,
+thickness/medial-axis/curvature/symmetry/error maps for topology sampling/proposals; distill
+into constrained executable fields; always verify on exact reference topology, because neural
+predictions are not topology certificates and the networks are training-only.
+\item \textbf{Generalization/adversarial tests.} Include topology-diverse shapes and
+near-critical perturbed variants in training/validation objective; hold out shape families to
+detect overfitting; report failure cases and fallback decisions.
+\end{enumerate}
+
+\paragraph{Training vs runtime guarantees.}
+\verified\ Training-time constraints, hard guards and empirical diagnostics do not guarantee
+runtime topology by themselves; only a validated interval/sign proof on the final exported
+field (or an explicit fallback policy) can support a certificate. Report objective improvements
+and empirical topology metrics separately from certificate level.
+
+\section{Topology-Policy LOD Strategy}
+
+\verified\ Geometric LOD in the current system selects per-leaf LOD by screen-space error using
+per-node/LOD error bounds with hysteresis; activation blends/smooth transitions; continuous
+interpolation linearly mixes adjacent LOD fields; the validator tests only the last adjacent pair
+for surface/normal/gradient deviation and sign flips on surface samples. Coarse LODs can change
+topology; no feature policy or topology-transition gate exists.
+
+\proposed\ Define an explicit per-feature topology policy and LOD behavior:
+
+\begin{longtable}{p{0.20\linewidth}p{0.30\linewidth}p{0.42\linewidth}}
+\toprule
+Feature class & Policy / minimum representation & LOD and transition behavior \\
+\midrule
+Primary components & Strict/protected at all LODs; minimum cells/depth to separate each
+component and its separating gap; component-aware sampling/refinement. &
+Never disappear or merge/split silently. Coarsest LOD keeps protected nodes active or falls
+back to a representation that preserves separation. LOD selection cannot drop below feature's
+critical depth. Failed preservation = infeasible profile, not accepted. \\
+Major cavities / tunnels / handles & Strict or policy-controlled; minimum wall/neck depth and
+thickness; persistence/volume/length importance; protected wall/neck cells. &
+Preserved through all LODs when visible/significant or policy-strict. If permitted to vanish,
+require projected feature size/length/contrast under explicit screen-space threshold and clean
+discrete disappearance; validate pre/post topology match and no ghost intermediate. \\
+Thin walls/bridges / small connected features & Strict when identity-defining; compute local
+thickness/gap and persistence; protect thin path/wall cells and occupancy sign margin. &
+Do not let coarse root/smoothing/subdivision drop them. If permitted to disappear only below
+screen-space thickness threshold, transition at a validated LOD with feature flagged; never
+break a bridge into two components accidentally or merge a narrow gap. \\
+Small disconnected components & Preserve when policy-strict or above visibility/volume
+threshold; component-aware sampling and refinement. & Main profile should preserve all
+reference components (the current rabbit EHSC mismatch 2/1 motivates enforcing this).
+if a sub-threshold dust component is allowed to vanish, require visibility/importance policy
+and record feature transition; do not silently remove it due to RMS averaging. \\
+Asymmetric/noise micro-details & May coarsen/simplify under persistence/visibility threshold. &
+Allowed to disappear only when below explicit screen/thickness/persistence threshold, with clean
+transition and no creation of phantom handles/cavities/sheets; validate. \\
+Domain boundaries / open boundaries & Track input boundary/capping status and domain clipping;
+include padded boundary in topology domain conventions. &
+Keep background connected/padding clear; do not count domain clip as feature loss; validate
+open/non-manifold source warnings and fallback. \\
+\bottomrule
+\end{longtable}
+
+\paragraph{Topology-safe LOD construction.}
+\begin{itemize}
+\item Compute each protected feature's minimum required cell depth (from thickness/gap/wall
+width and local interval/error margin); derive per-node/LOD topology protection flags or a
+\emph{topology-safe cutoff} so geometric LOD selection cannot coarsen below required resolution
+for protected features; keep existing geometric LOD behavior for non-protected regions and
+keep evaluation precision (terms/precision/operation config) independent.
+\item Add a joint LOD objective: size/error/cost plus feature survival/label quality, not only
+depth-uniform cutoffs; allow protected cells to remain active at coarse LOD (sparse
+protected-node mask) when full-detail representation is too large, or choose fallback codec;
+report budget/feasibility.
+\item \textbf{Transition validation:} test every adjacent LOD pair and interpolation
+$\alpha\in\{0,0.25,0.5,0.75,1\}$ for sign/interval, occupancy/component/cavity/Betti, thin/
+bridge, feature matching and ghost features, at multi-resolution/local protected regions; use
+conservative safe stepping and interval-safety fallback. If unsafe, disable temporal blending
+for that asset/feature or use discrete switching; never enable interpolation based only on
+surface-sample sign flips. For features allowed to disappear, verify disappearance is monotone/
+clean near the permitted LOD threshold.
+\item \textbf{Policy metadata:} feature ID/type/minimum depth/thickness/visibility threshold/
+allowed LOD transitions; compact per-asset offline/policy table; runtime LOD selector consults
+only small flags/table if needed; no per-ray topology computation.
+\end{itemize}
+
+\section{Validation, Certificates and Guarantees}
+
+\verified\ Current C++ validation is empirical sampled occupancy/component/IoU/thin plus
+surface/normal/transition checks; Python advanced diagnostics are coarse empirical; EHSC
+geometry/normal thresholds and texture/color? no separate topology threshold; component
+mismatch report-only. Bounds are separate empirical/certified metadata; certified bounds
+measured loose; classification flags exist in some codecs but not a full-domain proof.
+
+\proposed\ Introduce explicit validation status levels and a multi-tier validator:
+
+\begin{longtable}{p{0.16\linewidth}p{0.36\linewidth}p{0.38\linewidth}}
+\toprule
+Tier / claim & Method & What it can/cannot guarantee \\
+\midrule
+T0 empirical point/sample diagnostics &
+Current mixed samples + EHSC sign/thin proxy + curvature/thin/uncertain sample metrics. &
+Checks sampled values/normals/signs; cannot detect between-sample topology changes or guarantee
+anything; fast for training/candidate screening; always label empirical. \\
+T1 broad voxel occupancy screen (GPU) &
+Improved $N^3$/adaptive occupancy on reference and compressed fields; component labeling with
+convergence (or union-find/connected component shader), multi-connectivity sensitivity,
+cavities/background components, local thin masks, occupancy IoU/sign error, feature delta
+lists; multiple resolutions; check all LODs and transitions. &
+Empirical estimate at grid resolution; detects gross component/cavity/thin changes and
+localizes discrepancies; can miss sub-voxel features or suffer aliasing/connectivity artifacts;
+report resolution/confidence and reference ambiguity. \\
+T2 high-fidelity topology validation (finalists/profiles) &
+Exact/reference adaptive BVH sign/occupancy at local topology regions + higher-resolution local
+grids/cubical complex/homology (Betti/H0-H2/Euler) and extracted-boundary mesh analysis;
+persistence diagrams/bottleneck/Wasserstein and feature matching; thickness/gap exact rays;
+transition grid and all alphas; multi-resolution sensitivity/synthetic ground-truth detector
+accuracy. &
+Strong empirical verification and feature-level matching at stated resolution/sample coverage;
+still not a mathematical proof if reference/compressed fields are sampled without interval
+bounds; measures false-positive/negative detection using analytic/synthetic truth. Label
+method/resolution/uncertainty. \\
+T3 local certified sign/occupancy guarantees &
+Per-cell interval enclosures + certified error/Lipschitz/quantization bounds for the compressed
+field (analytical primitives/exact or validated fitted models); conservative inside/outside/
+potential classification; adaptive subdivision of all zero-containing/uncertain cells; signed
+margin/separation inequalities for protected features; boundary conventions. &
+Mathematically certifies sign/occupancy of fully resolved cells and could certify no-bridge/
+solid intervals over covered regions; cannot certify topology of uncertain/unresolved cells;
+requires full-domain partition and reliable bounds; expensive/limited to exact/verified models.
+Report certificate coverage and unresolved cells, never extrapolate to full topology if
+uncertainty remains. \\
+\bottomrule
+\end{longtable}
+
+\paragraph{Practical validation changes.}
+\begin{itemize}
+\item Fix threshold policy: separate geometry/normal/topology status and enforce topology in
+\code{thresholdSatisfied} for profiles that require topology (e.g., component mismatch,
+IoU/thin/feature loss, cavity/tunnel mismatch must fail strict profile); never report a 2/1
+component failure as topology-satisfied. Profiles can explicitly declare topology policy
+strict/relaxed and report feasibility/fallback honestly.
+\item Improve reference and compressed masks: derive reference sign/occupancy from exact
+mesh/BVH or adaptive exact probes at topology-critical/high-resolution regions rather than
+only $128^3$ trilinear grid; track parity confidence/ambiguous reference points; use padded domain
+and consistent connectivity; report \code{none} baseline vs exact reference to quantify baseline
+error.
+\item Component labeling: use deterministic convergent connected components (union-find or
+iterative with convergence/iteration bound exceeded flag; at least label-convergence check),
+compute 6/26 connectivity sensitivity, pad boundaries; do not silently accept unconverged
+labels. Compute cavities/background components and component matching (sizes/centroids/
+containment/volume overlap); add cubical Betti/Euler/homology and persistence at selected
+resolution for finalists; surface extraction checks (components, non-manifold/self-intersection).
+\item Thin/thickness/gap validation: replace/augment current $\pm2$ voxel thin recall with
+thickness/gap measures from exact BVH/reference samples, recall+precision, bridge/separation
+checks, and localizing which sampled regions/topology features fail; distinguish solid wall
+vs empty gap.
+\item LOD/transition: evaluate topology metrics for every LOD and every adjacent pair/blend
+alpha, including feature survival/clean disappearance; check no topology change from
+interpolation where policy requires preservation; test final exported decoded/quantized asset.
+\item Honesty/provenance: record validation tier, grid resolution(s), connectivity, sampling
+confidence, coverage/fraction certified vs empirical, detected feature list/deltas,
+false-positive/false-negative calibration on synthetic ground-truth cases, validation time.
+Use language carefully: ``topology preserved on validation sample/grid at resolution X'' only;
+``certified'' only for T3 covered cells/regions.
+\end{itemize}
+
+\paragraph{What can be mathematically guaranteed.}
+Only T3-type local statements follow from interval/error bounds on covered cells (sign/
+occupancy, certified separation/gap inequalities, certified surface-free/solid-free cells).
+Global topology (full Betti tuple/persistence) can be certified only if every cell of a
+complete domain partition is certified and the cubical complex/boundary conditions are properly
+specified; any unresolved cell containing or possibly containing a surface breaks a formal
+global guarantee. Fitted/learned/hybrid fields without a sound error/Lipschitz bound can only
+be empirically validated. Sampling alone can never prove that no sub-resolution feature exists.
+The report requires these distinctions be explicit in assets/reports and not hidden.
+
+\section{GPU Runtime Implications}
+
+\verified\ Runtime ray marching evaluates scalar compressed fields and uses per-descriptor
+empirical/certified bounds, classification clamping (some codecs), LOD state/activation and
+fallback; no topology metadata or homology is used; offline validation is separate. Prior
+unimplemented design reports proposed conservative traversal/classification and uniform
+executable cells; this report treats those as future-compatible interfaces.
+
+\proposed\ Keep topology computation offline and runtime topology data minimal:
+\begin{itemize}
+\item \textbf{No per-ray topology processing:} never run component labeling, persistence,
+homology, high-res occupancy or topology metrics in \code{raymarch.comp}/\code{field_query.comp};
+they cannot fit a per-pixel shader budget and are unnecessary if online constraints/validation
+are done at build time.
+\item \textbf{Optional compact runtime topology data:} only small per-node flags or a bitmask/
+range list for protected cells/features and their minimum/allowed LOD; per-node classification
+bounds (conservative interval/sign) can reuse existing descriptor/bound buffers or a compact
+side table; ensure binary alignment/cache-friendly representation; no dense $48^3+$ grids, no
+reference mesh or persistence diagram in the GPU hot path unless explicitly loaded for debug/
+validation only. Prefer no additional format change initially: derive protected masks offline
+at load/build or store optional versioned metadata later only if proven cost-effective.
+\item \textbf{Where runtime topology helps safely:} conservative inside/outside/surface
+classification can (i) prevent erroneous skipping when the field's interval could contain
+zero (\"uncertain => evaluate/refine\"), (ii) support region classification/empty-space
+skipping and safe stepping in future traversal architectures, (iii) enforce protected cell
+activation/coarse-LOD bypass for features that must persist, and (iv) preserve sign-safe
+blending/fallback. Runtime still evaluates the scalar SDF; topology labels are never used to
+override field sign unless interval-certified at the needed cell/point.
+\item \textbf{Memory/perf budget:} measure added buffer bytes, cache misses, branches/register
+pressure, occupancy and ray time; target negligible overhead (protected mask tiny relative to
+asset; optional flags fit existing descriptors/word padding or bitset). Keep offline validation
+time separate from rendering timing; report cold/warm GPU loading/compile if new buffers/shader
+paths appear.
+\item \textbf{Per-operation safety:} secondary/refraction/shadow rays need inside/outside and
+interface-crossing semantics; topology-protected gaps/cavities/thin walls should remain safe
+under conservative step margins/fallback; avoid clamping away thin features or skipping
+potential cells; validate glass/refraction/collision query paths where topology changes
+(components/cavities/tunnels) can be visible or physically relevant.
+\end{itemize}
+
+\section{Adaptive Sampling and Topology-Aware Data Generation (Detailed Algorithm)}
+
+\proposed\ A practical deterministic algorithm combining existing and new sampling:
+\begin{enumerate}
+\item \textbf{Reference analysis.} Load mesh/BVH; record watertightness, boundary loops, capping
+and non-manifold/self-intersection reports; compute high-resolution occupancy/topology profile
+on a padded domain with local refinement around surface/uncertain regions; extract components,
+cavities, tunnel/handle critical regions, thin/gap feature candidates and persistence features
+with confidence/scale metadata. Use exact BVH queries to resolve reference sign/thickness where
+ambiguity remains.
+\item \textbf{Base strata} (existing + extended): balanced solid volume; surface; near-surface;
+curvature; thin wall/feature; sharp edges/intersections/uncertain; cavity interior; small
+component interior/surface; tunnel/neck cross-section; narrow-gap midpoint/opposing walls;
+bridge/loop connectivity path; boundary regions. Ensure each stratum has minimum sample count
+and topology-feature-weighted allocation; keep volume/surface weights balanced.
+\item \textbf{Candidate training and multi-fidelity checks.} Integrate topology constraints in
+local fits/candidate objectives; use cheap topology proxies (sign margins on topology-critical
+samples, coarse occupancy/homology screen) for screening; evaluate topology profile/feature
+match on survivors; rollback/reject mutations that lose protected features (even if RMS
+improves).
+\item \textbf{Active topology feedback rounds.} For each round, compare candidate topology
+profile to reference; extract mismatch localization (which voxel/feature/region); add exact
+BVH samples around the mismatch (dense near misses, paired gap/bridge samples, cavity/thin
+probes); retrain/refit/refine protected regions; repeat within probe/time budget; log
+detected/fixed/new failures. Use held-out independent topology validation to prevent overfit;
+stop when topology policy satisfied/feasible or budget exhausted (report infeasible).
+\item \textbf{Feature-aware refinement and LOD.} Map persistent/thin protected features to cells/
+depth; ensure subdivision/residual allocation and LOD cutoff policy respect them; validate
+per-LOD/transition topology; mark allowed disappearances with visibility/policy; fallback/
+flag if impossible.
+\end{enumerate}
+
+\section{Benchmark Methodology and Proposed Experiments}
+
+\paragraph{Controlled comparison design.}
+\experiment\ Run all existing codecs (24) plus topology-aware variants/model policies on the
+same normalized reference domains, cameras, resolutions, validation samples and LOD policies.
+Isolate effects with ablations:
+\begin{itemize}
+\item A0 current validation/training baseline (existing EHSC/type-14/grid/block/hybrid/etc.);
+\item A1 improved reference/topology validation only (no compression change): quantify how
+much apparent preservation changes when reference/validation becomes exact/multi-resolution/
+homology/feature-matched; report detector false negatives/positives;
+\item A2 topology-aware sampling only; A3 topology-aware constraints/objective only; A4 full
+TACP (sampling+constraints+validation+LOD policy); compare bytes/accuracy/render cost/topology;
+\item A5 LOD policy variants (strict vs visible-feature drop allowed; continuous vs discrete
+transitions); A6 runtime protected-mask/classification overhead ablation (offline-only vs
+compact mask vs no runtime metadata);
+\item A7 adversarial perturbation study: perturb reference/compression by small controlled
+amounts across critical features; measure topology change rates and whether validation detects
+them; compare metric variants.
+\end{itemize}
+
+\paragraph{Metrics to report.}
+Separate measured facts from detector estimates; per scene/shape/LOD/operation:
+\begin{itemize}
+\item storage/GPU: serialized core/file bytes, runtime words/GPU buffers, memory, build/
+validation time, rendering time (cold/steady GPU timestamps), training wall time;
+\item geometry/normal: SDF/surface RMS/max, normal/gradient error, IoU at multiple resolutions;
+\item topology: component counts + matched components (missing/extra/merged/split, sizes/
+volumes/centroids/containment), cavities/tunnels/handles and matched features, Betti tuple/
+Euler characteristic/genus where applicable, persistence diagram distance/feature survival,
+thin-wall/thin-gap recall/precision/thickness error, sign mismatch/false-positive/false-negative
+volume with confidence, surface extraction manifold/boundary checks, per-LOD and transition
+topology, certificate coverage/unresolved fraction; validation detector false-positive/false-
+negative rates on known synthetic/adversarial cases; resolution sensitivity (e.g., $48^3$ vs
+higher/local refinement vs exact/high-res ground truth);
+\item search/evolution: topology-constrained candidate acceptance/rejection, active samples
+added by topology category, probes/time, profile feasibility, protected feature counts/bytes,
+size/error/render cost Pareto shifts.
+\end{itemize}
+Repeat with independent validation seeds/shapes; report medians/IQR and best-of GPU batches;
+report failure cases explicitly. No result is claimed in this report beyond the committed
+baseline table and verified source behavior.
+
+\paragraph{Proposed quantitative acceptance criteria (not measured).}
+\begin{enumerate}
+\item \textbf{No false topology success:} strict topology profiles fail if any protected
+component/cavity/tunnel/thin feature is missing/changed; no component mismatch reported as
+SATISFIED; thresholds gate geometry, normal and topology separately. For the rabbit/reference,
+EHSC/neural-evolutionary 2/1 component mismatch must be fixed or explicitly marked
+topology-infeasible/fallback (proposed strict profile target: components 2/2; cavities/tunnels/
+thin metrics within policy).
+\item \textbf{Detector calibration:} on synthetic/analytic ground-truth shapes and adversarial
+near-critical perturbations, the high-fidelity validator detects topology changes with
+documented recall/false-positive rates at stated resolution; multi-resolution/reference-aware
+validation shows quantified sensitivity; `none` baseline against exact reference measures
+baseline detector error.
+\item \textbf{Topology preservation at matched quality:} on the test suite (components,
+cavities, multiple tunnels, nested, thin bridges, interlocking, mechanical, organic,
+adversarial), a topology-strict topology-aware representation preserves protected features
+(0 missed protected components/cavities/tunnels/thin bridges) while satisfying geometry/normal
+thresholds; non-protected/coarsened LODs follow explicit feature policy and record allowed
+transitions; any feature loss is bounded/reported and justified by policy/visibility.
+\item \textbf{LOD/transition safety:} all protected features survive every LOD required by
+policy; monotonic quality/size trade-off; all adjacent LOD transitions and interpolation alphas
+pass topology/sign validation or explicitly disable blending; no ghost components/bridges/
+cavities; validate per-LOD standalone exports and runtime LOD selection/activation.
+\item \textbf{Practical overhead:} topology-guided build/validation stays within a defined
+offline budget (multi-fidelity/active; report added build/validation time and probe counts);
+runtime rendering time/memory overhead from topology metadata is negligible (proposed target:
+no measurable ray-march regression beyond noise for offline-only, and at most a small bounded
+asset-buffer increase if compact protection flags are used); no new per-ray topology/homology
+work.
+\item \textbf{Generalization/fallback:} tests across smooth/mechanical/organic/thin/disconnected/
+nested/cavity/tunnel/interlocked/adversarial shapes meet hard geometry/normal/topology policy;
+when infeasible, the system selects a documented fallback (denser/protected/alternative codec)
+or reports profile infeasibility rather than leaking a bad topology; deterministic/dataset
+caching/versioning and malformed-result checks pass.
+\item \textbf{Measurement completeness:} all metrics (including per-LOD/transition topology,
+certified-vs-empirical status, validator resolution/confidence, false positives/negatives)
+emitted in JSON/reports; no conflation of empirical IoU/components with a topological proof.
+\end{enumerate}
+
+\section{Test Geometry Suite}
+
+\verified\ Existing synthetic generation covers sphere, ellipsoid, box, rounded box, capsule,
+cylinder, torus, intersecting primitives, repeated structures, symmetric geometry, thin shell,
+narrow passage/waisted tube, cavity, disconnected components and high-curvature star; unit/integration
+tests add thin slab, disconnected spheres, repeated row, etc. Missing systematic coverage of
+multi-tunnel/Betti, interlocking, nested alternating shells/components, mechanical multi-hole
+solids and adversarial resolution-limit cases.
+
+\proposed\ Build a closed-manifold, analytically known test suite where ground-truth topology
+is known (plus meshed approximations) and include explicit $\beta_0,\beta_1,\beta_2$/cavity/
+component/thin expectations:
+\begin{longtable}{p{0.24\linewidth}p{0.36\linewidth}p{0.32\linewidth}}
+\toprule
+Shape / class & Construction / topology ground truth & Topology risk tested \\
+\midrule
+Sphere & single solid ball: $\beta_0=1,\beta_1=0,\beta_2=0$ & baseline smooth, tiny perturbations \\
+Torus & solid torus: one component, one tunnel ($\beta_1=1$), no cavity; boundary genus 1 &
+tunnel closure/opening, smooth blending thickening \\
+Multiple disconnected spheres & 2+ separated balls (different radii, tiny one) &
+component merging/splitting, small-component disappearance, sampling imbalance \\
+Hollow object / cavity & thick spherical/cubic shell (outer solid minus inner void): solid
+component 1, cavity 1, tunnel 0; nested shells with alternating materials/voids &
+cavity filling, wall thinning/breaking, nested containment, cavity wall LOD loss \\
+Multiple tunnels & block/plate with 1/2/3 through-holes; double torus/chain torus; genus 2--3
+mechanical bracket & tunnel closure/extra handles, handle count/Betti1, hole resolution \\
+Thin bridges / narrow passages & two lobes/blobs connected by thin cylinder; waisted tube/
+auditorium narrow neck; multiple bridges; bridge of controlled radius & bridge break/merge
+under error/LOD, thin-feature sampling/thickness, component split \\
+Thin walls/plates & thin slab/shell, thin-walled box, thin fin, needle; wall thickness around
+and below reference grid/voxel size & thin wall erasure, cavity wall break, false surface; resolution
+adversarial \\
+Interlocking components & two linked solid rings (interlocked torus pair; separate solid
+components $\beta_0=2$, each a tube, linked in space), chain links, puzzle pieces, near-contact
+interlocking & false merging/breaking, link entanglement, near-contact gap bridging, component
+separation under LOD, topology identity vs physical overlap \\
+Nested cavities & concentric nested shells with gaps; cavity-within-cavity; solid island inside
+cavity (component inside cavity) & nested component/cavity counting, separation, containment \\
+Mechanical objects & box with holes/slots/chamfers/thin ribs/bolts/gears; repeated holes/
+fasteners; sharp edges/intersections & sharp/thin feature erasure, hole closing, repeated
+component layout, smooth-union merging \\
+Organic/complex & rabbit/bunny (reference occupancy currently 2 components; EHSC mismatch
+2/1 must be fixed), symmetric blob, organic high-curvature, multi-component scans, noisy
+surface & component identity, fine appendages, curvature/thin sampling, small feature drop \\
+Closely spaced surfaces & two parallel plates/shells with narrow gap; near-touching spheres;
+concentric shells; gap just above/below approximation error & false bridge (gap closed) / false
+cavity/tunnel creation; separation margin; error threshold crossing \\
+Cavities/tunnels with thin walls & cavity shell with a tunnel connecting cavity to exterior;
+thin-walled tunnel; perforated hollow shell & cavity $\leftrightarrow$ tunnel transitions,
+wall break merges cavity/exterior, resolution aliasing \\
+Adversarial near-limit features & tiny hole/tunnel/cavity/component radius near voxel/error
+size; thin bridge radius just above/below resolution; near-tangent intersections; two components
+separated by gap near max error; perturbed symmetric/folded shapes & detector false positives/
+negatives, sampling blindness, threshold sensitivity; ground-truth topology flips checked
+across small perturbations and resolutions \\
+Boundary/open/non-manifold cases & open mesh with boundary loop (processed with capping),
+non-manifold edge/self-intersection, disconnected shells touching at a point & input preprocessing
+topology accounting, sign confidence, fallback/warning; do not claim closed-topology metrics
+without handling boundaries \\
+\bottomrule
+\end{longtable}
+
+For each shape store: generation parameters/known analytic SDF where possible, exact reference
+mesh/BVH, high-resolution reference occupancy and topology ground truth, provenance/preprocessing
+notes, camera/material render views if relevant, and perturbation sweep definitions.
+
+\section{Architecture Recommendation (Smallest and Fastest Practical Solution)}
+
+\paragraph{Recommendation: offline Topology-Aware Compression Policy (TACP), not runtime topology.}
+The strongest practical cost/benefit is to keep the representation implicit and the renderer
+unchanged, and integrate a lightweight offline topology policy/data layer into the existing
+build/evolution/validation pipeline:
+
+\begin{enumerate}
+\item \textbf{Reuse existing SDF hierarchy/codecs.} No new codec or serialization change is
+required for the first version; enhance training/refinement/selection of existing codecs
+(hybrid/recursive/self-optimizing/symbol/adaptive/neural/evolutionary/grid/block) with
+topology-aware sampling, constraints and profiles. Later, optional compact protected-feature/
+feature-certificate metadata can be added backward-compatibly if proven useful for LOD policy/
+validation; do not create a parallel geometry representation.
+\item \textbf{Compute reference TopologyProfile offline} from exact mesh/BVH + high-resolution
+local sampling: components/cavities/tunnels/Betti/Euler/persistence/thin-gap features/confidence,
+with explicit empirical vs certified labels and resolution metadata. This is the source of
+truth for topology constraints/validation.
+\item \textbf{Topology-guided build:} topology-critical sampling (Section~6), topology-aware
+refinement priorities/residual sign/interval constraints/protected cells, component/cavity/
+tunnel/thin constraints in evolutionary/neural objectives and hard profile constraints;
+protected-feature masks/minimum-depth policy for LOD. Preserve existing geometry/normal
+thresholds and LOD mechanics.
+\item \textbf{Two-tier validation:} fast multi-resolution GPU/CPU occupancy screen (improved
+reference mask, convergent component labeling, cavities, thin recall/precision, local
+refinement, per-LOD/transition) plus high-fidelity finalist validation (exact/cubical homology,
+persistence/feature matching, extracted surface checks, multi-resolution sensitivity); report
+detector calibration/false positives-negatives; gate strict profiles on topology (fix current
+report-only behavior).
+\item \textbf{Topology-policy LOD:} per-feature strict vs allowed-disappearance policy with
+minimum feature depth/thickness and screen-space visibility threshold; protected nodes kept at
+coarse LOD or fallback; validate every adjacent LOD/alpha and disable blending if topology
+unsafe; preserve independent geometric LOD and evaluation precision.
+\item \textbf{Runtime:} no topology inference; optionally reuse existing compact conservative
+classification/bounds and a tiny protected-node flag/feature-depth table for LOD activation/
+safe traversal/fallback; otherwise zero runtime change. Keep all topology data offline except
+minimal policy flags; separate validation time from rendering.
+\item \textbf{Fallback/decision policy:} if topology constraints cannot be met at a given
+size/cost/LOD, refine/protect or choose a topology-capable fallback representation (e.g.
+adaptive residual/grid/local codec) and report profile infeasibility honestly; never mark
+topology preserved based on RMS/normal thresholds alone.
+\end{enumerate}
+
+\paragraph{Alternatives considered.}
+\begin{itemize}
+\item \emph{Explicit topology graph/mesh stored in asset}: rejected as default due to size,
+redundancy, sync drift with field/quantization, and runtime complexity; only justified for
+compact protected-feature policy/validation metadata.
+\item \emph{Add topology/homology to every shader evaluation}: rejected/overkill; expensive
+and unrelated to local ray evaluation; offline constraints/validated field are the right
+place. Conservative sign/interval classification is the only runtime-facing derivative and
+should be compact/shared with future traversal work.
+\item \emph{Uniform high-resolution validation for every candidate/step}: too slow for
+evolutionary loops; use multi-fidelity coarse screening/local adaptive refinement + finalist
+high-fidelity validation and caching.
+\item \emph{Only adding a Betti penalty to EHSC fitness}: insufficient without improved
+sampling, conservative sign/interval constraints, protected refinement/LOD policy and enforced
+validation; Betti alone is derivative-free/high-variance and can be gamed by changing resolution.
+\end{itemize}
+
+\section{Implementation Roadmap (Proposed, Not Implemented Here)}
+
+\begin{enumerate}
+\item \textbf{Phase 0 --- Correctness baseline \& validation truth.} Add exact/high-resolution
+reference topology checks, resolution sensitivity, exact mesh/BVH sign for ambiguous points,
+convergent component labeling (union-find or convergence-flagged), 6/26 connectivity,
+cavities/background components, component matching (sizes/centroids/containment), thin/thickness
+and false-positive/negative metrics; fix thresholds to gate topology for strict profiles and
+export per-LOD topology diagnostics; quantify detector calibration on existing + new synthetic/
+adversarial shapes; include `none` baseline vs exact topology. No compression change first.
+\item \textbf{Phase 1 --- Test geometry and metrics suite.} Add analytic/synthetic shapes
+(sphere, torus, disconnected pairs, cavity/shell, nested shells/islands, multi-tunnel/genus,
+thin bridge/narrow passage, thin slab/wall, interlocking rings/links, mechanical holes/ribs,
+closely spaced surfaces/near-contact, adversarial small/perturbed features) with known topology
+ground truth and reference files/generators; add Betti/Euler/cavity/tunnel/thin/persistence
+metrics and feature matching; unit tests for metrics on analytic/known shapes and error cases.
+\item \textbf{Phase 2 --- Adaptive topology sampling.} Extend \code{mesh.py}/\code{ActiveLearner}
+strata and \code{ehsc.py} sampling with cavity/tunnel/neck/component/thin-gap/bridge/uncertain
+strata, two-sided/multi-direction thickness/gap BVH probes, topology-mismatch feedback points;
+add deterministic tests/caching/independent validation split; measure topology-feature recall
+vs budget.
+\item \textbf{Phase 3 --- Topology-aware compression/refinement/evolution.} Add reference
+TopologyProfile and protected feature map; topology-aware subdivision priority/residual sign/
+margin/interval constraints/protected cells/smooth-op gap checks/symmetry topology validation;
+extend EHSC/evolutionary objectives/profiles/hard guards with component/cavity/Betti/thin/
+persistence constraints at multi-fidelity; implement rollback/rejection for topology regressions;
+add coarse topology-loss support and adaptive feedback loops; ensure quantization/decoded fields
+validated.
+\item \textbf{Phase 4 --- LOD policy and transition protection.} Implement feature policy table
+(strict vs visibility-threshold disappearance), minimum required depth/protected-node mask/
+topology-safe LOD cutoffs in build and optional runtime metadata; validate all LODs/adjacent
+pairs/alpha blends for topology/sign/thin/ghost features; disable/fallback when unsafe; test
+LOD exports/runtime selection/interpolation/collision/refraction paths.
+\item \textbf{Phase 5 --- High-fidelity validation/homology.} Implement cubical homology/Betti/
+Euler and persistent homology/persistence-distance/feature matching on GPU/CPU as appropriate
+(selected resolution/adaptive regions), extracted surface component/manifold checks; integrate
+T1/T2/T3 certificate levels into asset metadata/reports; report empirical vs certified coverage
+and detector false-positive/false-negative calibration; keep CPU/GPU validation time budgeted/
+cached; optional future T3 interval-certified proofs where sound bounds exist.
+\item \textbf{Phase 6 --- GPU/runtime minimal metadata (if justified).} Add compact protected-
+node flags/feature-depth table/conservative classification bits only if shown to improve LOD/
+safety with negligible memory/runtime cost; measure ray time/cache/register impact; preserve
+all existing assets/codecs/formats or use backward-compatible optional versioned metadata;
+reuse prior/conservative traversal design if implemented later.
+\item \textbf{Phase 7 --- Benchmark/docs/web sync.} Regenerate comparison/validation metrics
+and reports on the full test suite including topology columns/status; update docs/report and,
+per \code{AGENTS.md}, update/rebuild the web showcase when code/user-facing features change.
+\end{enumerate}
+
+\section{Risks, Limitations and Correctness Requirements}
+
+\begin{longtable}{p{0.30\linewidth}p{0.64\linewidth}}
+\toprule
+Risk / limitation & Mitigation / requirement \\
+\midrule
+False confidence from low-resolution/sampled validation &
+Never call sampled IoU/component counts a proof; report resolution/connectivity/reference method
+and confidence; multi-resolution/local refinement; explicit T0/T1/T2/T3 status; test detector
+against analytic/adversarial cases; require all protected strict profiles to pass high-fidelity
+validation. \\
+Unresolved/sub-voxel features, aliasing, resolution limit &
+Use adaptive/local exact BVH probes and thin/gap/thickness queries; test features across
+resolutions/perturbations; fail/flag uncertain rather than claiming preservation; report minimum
+resolvable feature scale and test adversarial sub-limit features separately. \\
+Reference topology itself uncertain (mesh capping, open/non-manifold, self-intersection, parity) &
+Audit input preprocessing/boundary status; use exact mesh/BVH and confidence/parity checks;
+handle open/boundary cases explicitly; pad domain; report input-topology limitations separately
+from compression error; validate reference against analytic shapes where known. \\
+Voxel connectivity/labeling artifacts &
+Convergent component labels (union-find or iteration/convergence flag), consistent 6/26
+connectivity definition and sensitivity, padded domain/cavity background handling; cross-check
+with surface extraction/cubical complex at selected resolution; don't silently merge/split
+diagonal thin features. \\
+Metric gaming/averaging away small features &
+Component/feature matching with size/volume/containment, per-feature recall/precision, hard
+constraints for protected features, thin/gap measures; never use global RMS/IoU as sole
+topology acceptance; report worst-case/feature-level failures, not only average. \\
+Topology/accuracy trade-off/bloat &
+Topology constraints may require more bytes/nodes or higher LOD; make strict vs relaxed policy
+explicit; Pareto/profile budget; topology-aware refinement only where needed; protected-cell
+sparse masks; report size/time costs; allow fallback representation or infeasible profile rather
+than hidden failure. \\
+Training-time overfitting / active sampling circularity &
+Separate topology training feedback from independent topology validation (different seeds/
+holdout shapes/feature perturbations); verify final asset with authoritative validator; report
+detector false positives/negatives; do not fit validation topology landscape directly. \\
+Non-differentiable/discrete topology in evolution/neural training &
+Use combination of hard sample/sign/separation/connection constraints, soft occupancy/IoU/thin
+losses, coarse-grid differentiable proxies where valid, feature-level/homology diagnostics on
+finalists; avoid expensive/non-smooth full homology in inner mutation loop; use multi-fidelity/
+cache; do not rely on a single proxy (EHSC sign/thin proxy failed to catch 2/1 rabbit). \\
+Certified bound looseness / exactness assumptions &
+Keep empirical vs certified separate; only claim local sign certification when bounds actually
+cover cell/region and quantization/model error; tight local interval/derivative bounds needed;
+uncertain regions must refine or remain unresolved; never treat fitted/learned fields as exact
+SDFs; retain safe fallback. \\
+Global topology certification complexity/cost &
+Possible only with complete certified partition and boundary conditions; computationally
+expensive; provide optional high-fidelity validation for finalists not every mutation; report
+unresolved fraction/coverage; do not promise global homology proof from partial/local checks. \\
+LOD identity changes/ghost topology &
+Explicit per-feature strict/allowed-disappearance policy with visibility/thickness threshold;
+minimum depth/protected masks; validate every adjacent LOD/alpha/feature survival; disable
+interpolation or fallback to discrete switching when topology-unsafe; verify no ghost sheets/
+bridges/cavity merges; make policy/transition logs explicit. \\
+Symmetry/folding and repeated structures &
+Validate topology on folded/symmetric candidates with exact/high-res checks; reject approximate
+folds that merge/split features; preserve asymmetric residual corrections; ensure fold seams
+don't create cavities/connections; test interlocking/repeated/nested shapes. \\
+Runtime overhead / format drift / compatibility &
+Keep topology computation offline; no per-ray homology/labels; any compact runtime flags/
+metadata optional, versioned, validated, tiny/cache-friendly, backward compatible; measure GPU
+memory/time/occupancy; no full topology grid/mesh stored in runtime assets; avoid stale explicit
+metadata by deriving/validating at load rather than trusting cached labels. \\
+Implementation/validation cost &
+Use multi-fidelity/adaptive/local checks/caching; budget validation/training time; profile
+detector runtime; prioritize exact topology checks near surface/uncertain/protected features;
+report actual costs; gradual roadmap/phases with tests; do not block all compression on full
+homology of every candidate. \\
+\bottomrule
+\end{longtable}
+
+\section{Exact Source File and Function References}
+
+\verified\ Inspected at HEAD \code{0306aa5}; paths relative to repository root.
+
+\begin{longtable}{p{0.31\linewidth}p{0.63\linewidth}}
+\toprule
+File / location & Relevant verified contents/functions \\
+\midrule
+\path{src/core/Config.hpp} &
+\code{ObjectiveWeights} including topology weight; \code{CompressionConfig} geometry/normal
+thresholds \code{374-375}, presets \code{400-445}; \code{ValidationMetrics} fields (geometry,
+normal, \code{signMismatchFrac}, \code{occupancyIoU}, component counts, \code{missingComponents},
+\code{extraComponents}, \code{thinFeatureRecall}, transition/threshold report) \code{505-530}. \\
+\path{src/compression/Validation.hpp} &
+\code{ValidationMetrics} result API, \code{TransitionValidation}; \code{Validator::init},
+\code{validateAllLods}; \code{topoN=48}, \code{kTopoIterations=144}; topology/validation GPU
+buffer/pipeline members. \\
+\path{src/compression/Validation.cpp} &
+\code{Validator::init} allocations/bindings \code{44-99}; \code{validateAllLods} geometry \
+\code{150-185}, surface \code{185-230}, topology mask/analyze/label loop/count and metric
+aggregation \code{237-307}; transition validation only last two LODs \code{310-365}; threshold
+checks geometry/normal only, topology report-only, \code{thresholdSatisfied = problems.empty()}
+\code{369-431}; bound summaries/classification reporting; validation timing/log. \\
+\path{shaders/topo_mask.comp} &
+Sampled occupancy masks: reference grid trilinear sample vs compressed field at active cutoff;
+occupancy \code{value<0} for $48^3$ centers. \\
+\path{shaders/topo_analyze.comp} &
+Per-voxel bool ref/comp/both/either/mismatch; thin flag checking $\pm2$ reference neighbor along
+x/y/z outside/empty; per-voxel thin-preserved; reductions to 7 partial metrics. \\
+\path{shaders/topo_label_init.comp, topo_label_step.comp, topo_count_comp.comp} &
+Label initialization (occupied voxel index, empty -1); synchronous 6-neighbor minimum-label
+propagation between A/B grid buffers; component root count via label==index and occupied mask. \\
+\path{shaders/validate_geometry.comp, validate_surface.comp, validate_transition.comp} &
+Volume SDF error sampling; surface displacement/normal/gradient finite differences; transition
+midpoint field check with geometry/normal and sign-flip flag (no topology count). \\
+\path{shaders/common/field_eval.glsl} &
+\code{evalCompressedGlobal} point evaluation across all evaluator types and LOD cutoff used by
+validation/topology/transition shaders. \\
+\path{src/compression/Compressor.cpp} &
+\code{Validator::validateAllLods(..., includeTopology=true)} call around \code{490-500};
+per-LOD validation report text includes topology IoU/components/thin; metadata threshold
+report; compression flow/offset/codec dispatch; topology weights in compression config. \\
+\path{src/compression/OctreeBuilder.cpp} &
+Geometry/topology weight influence on refinement target around \code{195-202}; octree/subdivision,
+residual fitting and error-bound aggregation (no explicit topology constraints). \\
+\path{src/compression/RecursiveBuilder.cpp, SelfOptimizingBuilder.cpp, SymbolBuilder.cpp, AdaptiveBuilder.cpp, NeuralEvolutionaryBuilder.cpp} &
+Classification/certified/empirical bound metadata and class flags per codec; adaptive bounds/
+classification \code{1908-2010}; recursive bounds/class \code{740-800, 870-925}; selfopt
+\code{1370-1470}; symbol \code{1673-1710}; neural type-14 metadata/validation. \\
+\path{shaders/common/recursive_field.glsl, adaptive_field.glsl, self_opt_field.glsl, symbol_field.glsl, neural_field.glsl} &
+Runtime evaluators with optional classification sign clamps (types 5/6/7/13/14) and bounded/
+fallback evaluation; no topology/homology computation or topology-dependent traversal. \\
+\path{src/app/main.cpp, Interactive.cpp} &
+Compare/benchmark JSON fields exporting finest IoU/components/thin but per-LOD JSON only IoU/
+surface/normal/render; \code{validate} CLI optional \code{--topology} prints topology; editor
+displays IoU/components/thin and topology weight; no per-LOD topology export in compare JSON. \\
+\path{tools/neural_sdf_trainer/advanced/topology.py} &
+\code{\_components} 6-connected BFS/union; \code{\_surface\_euler} exposed voxel faces V-E+F;
+\code{occupancy\_grid} default $12^3$; \code{topology\_from\_occupancy} components/cavities/Euler
+proxy; \code{reference\_occupancy\_grid}; \code{topology\_diagnostics} IoU/sign/thin/component/
+cavity deltas and weighted \code{topology\_discrepancy}, explicitly empirical \code{certified=False}. \\
+\path{tools/neural_sdf_trainer/mesh.py} &
+\code{load\_obj} 179 (normalize/cap boundary loops); \code{\_compute\_mesh\_curvature} 212;
+\code{TriangleBVH} 263 (closest-point, ray hits, \code{\_ray\_inside}, \code{surface\_thickness}
+470 with bounded ray hits and uncertified \code{max\_dist} fallback); \code{signed\_distance} 537;
+\code{\_sample\_balanced\_volume} 577; \code{\_balance\_dataset\_weights} 626; \code{generate\_dataset}
+655 (surface/near/curvature/thin strata, dataset cache); boundary cap/thin feature comments. \\
+\path{tools/neural_sdf_trainer/advanced/active_learning.py} &
+\code{ActiveLearner} 19: error/uncertainty/low-density coarse $6^3$ occupancy/thin/ray-thickness
+sampling for active dataset augmentation. \\
+\path{tools/neural_sdf_trainer/advanced/evaluation.py} &
+\code{MultiFidelityEvaluator} 173 and staged evaluation 258-320 (optional topology at stage 3,
+updates topology metrics/discrepancy); \code{subset\_dataset} preserves surface/thin/cavity
+representative strata; exact compiled size/quantization helpers. \\
+\path{tools/neural_sdf_trainer/advanced/synthetic.py} &
+\code{make\_synthetic\_shapes} 220--260: sphere/ellipsoid/box/rounded box/capsule/cylinder/
+torus/intersecting/repeated/symmetric/\code{thin\_shell}/\code{narrow\_passage}/cavity/disconnected/high\_curvature meshes; no interlocking/nested/adversarial limit suite. \\
+\path{tools/neural_sdf_trainer/ehsc.py} &
+\code{EHSCConfig} \code{hard\_topology\_proxy} 84; \code{topology\_proxy} sign/thin metrics
+529-547, 610-647, hard constraint 671-696; \code{generate\_ehsc\_dataset} 1174 (9 strata including
+thin/sharp/intersection/uncertain/feedback); \code{adaptive\_feedback\_points} 1310; weighted
+poly fit/sign guard/refinement 1826--2237; mutation/simplification/library/dictionary; adaptive
+refinement 1952; prune/LOD/export/profile selection; training flow 3423--3908; EHSC report
+notes topology proxy validated by C++/GPU and conservative bounds empirical/local. \\
+\path{tools/neural_sdf_trainer/evolution.py} &
+\code{TrainConfig} topology/LOD flags (topology\_loss/objective, grid\_res, weight) and dataset/
+sampling config; topology objective weighted fitness around \code{890-1000}; candidate
+evaluation topology diagnostics \code{1930-2000}; shared helpers. \\
+\path{tools/neural_sdf_trainer/advanced/config.py, driver.py, benchmark.py} &
+Topology loss/grid/objective config options; optional stages/advanced driver wiring;
+benchmark notes topology diagnostics are empirical voxel descriptors not formal certificates. \\
+\path{tests/run_tests.py, docs/TESTING.md} &
+Synthetic topology checks for recursive/self\_optimizing/symbol (expected component counts,
+IoU/thin thresholds), validate --topology smoke tests; current threshold tests mostly
+geometry/normal with some manual component equality assertions for synthetic cases; documented
+topology validation limitation in technical report (sampled $48^3$ occupancy, 144 iterations,
+sub-voxel/thin misclassification risk). \\
+\path{assets/algorithms/comparison.json, docs/ALGORITHM_BENCHMARK.md, docs/report/unified/ehsc_design.tex, docs/EHSC.md, docs/ehsc_benchmark.tex} &
+Committed baseline topology metrics/table (finite components/IoU/thin; e.g. \code{neural_evolutionary}
+2/1, recursive 2/3, analytical 2/5; EHSC rabbit profiles 2/1), validation notes/limitations,
+and design/measurement context. \\
+\path{docs/EXECUTION_AWARE_COMPRESSION.md, docs/report/intelligent_sdf_traversal.tex, docs/report/evolutionary_minimal_sdf.tex} &
+Prior working-tree design reports (not implemented at HEAD): conservative local interval/
+error/Lipschitz bounds, surface-aware classification/traversal, execution-cost objectives and
+minimal executable programs---design interfaces relevant to topology-aware constraints/metadata
+but not existing topology features. \\
+\bottomrule
+\end{longtable}
+
+\section*{Closing Summary}
+\addcontentsline{toc}{section}{Closing Summary}
+The most important topology risk is not numeric RMS error but \emph{silent structural identity
+change}: a small field perturbation can split/merge components, close/open a tunnel, erase or
+fill a cavity, break a thin bridge, or create a near-contact bridge, and the current repository
+does not fail a strict topology check for such changes (rabbit already shows EHSC/neural 2/1
+component mismatch while geometry/normal thresholds pass). The existing validation is a coarse
+$48^3$ empirical occupancy screen with unresolved reference/resolution/connectivity limitations;
+it does not measure cavities, tunnels/Betti, persistence or thickness and does not gate
+topology. The recommended practical solution is the offline \textbf{Topology-Aware Compression
+Policy} layer: unified multi-resolution topology metrics and reference profile, topology-
+critical adaptive sampling, topology-aware subdivision/residual/evolutionary constraints over
+the existing implicit SDF, calibrated two-tier empirical/high-fidelity validation with honest
+certified-vs-estimated labels, and explicit feature-policy LOD/transition checks---while keeping
+runtime ray evaluation free of topology/homology overhead and preserving all existing codec,
+format, validation and LOD architecture except for backward-compatible optional protection flags
+where proven necessary.
+
+\end{document}

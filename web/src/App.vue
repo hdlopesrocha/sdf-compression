@@ -1,11 +1,13 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import benchmarkData from './data/benchmark.generated.json'
+import prototypesData from './data/prototypes.generated.json'
 import SiteHeader from './components/SiteHeader.vue'
 import HeroSection from './components/HeroSection.vue'
 import LodHierarchySection from './components/LodHierarchySection.vue'
 import AlgorithmSection from './components/AlgorithmSection.vue'
 import ResultsSection from './components/ResultsSection.vue'
+import PrototypeResultsSection from './components/PrototypeResultsSection.vue'
 import PipelineSection from './components/PipelineSection.vue'
 import MaterialLabSection from './components/MaterialLabSection.vue'
 import RuntimeSection from './components/RuntimeSection.vue'
@@ -15,6 +17,7 @@ import SiteFooter from './components/SiteFooter.vue'
 // The benchmark JSON is generated from assets/algorithms/comparison.json by
 // scripts/sync-assets.mjs before every dev/build run and bundled at compile time.
 const benchmark = ref(benchmarkData)
+const prototypes = ref(prototypesData.prototypes ?? [])
 
 let deepLinkTimer = 0
 
@@ -58,6 +61,7 @@ onBeforeUnmount(() => window.clearTimeout(deepLinkTimer))
       <LodHierarchySection :benchmark="benchmark" />
       <AlgorithmSection :benchmark="benchmark" />
       <ResultsSection :benchmark="benchmark" />
+      <PrototypeResultsSection :prototypes="prototypes" />
       <PipelineSection />
       <MaterialLabSection />
       <RuntimeSection />

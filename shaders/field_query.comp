@@ -11,6 +11,7 @@ layout(local_size_x = 64) in;
 
 layout(std430, binding = 5) readonly buffer Activation { float gActivation[]; };
 layout(std430, binding = 6) readonly buffer Params { RuntimeParams gP; };
+#include "common/motion.glsl"
 layout(std430, binding = 7) readonly buffer Points { vec4 gPoints[]; };
 layout(std430, binding = 8) writeonly buffer OutValues { float gOut[]; };
 layout(std430, binding = 10) readonly buffer LodStates { GpuLodState gState[]; };
@@ -29,6 +30,7 @@ layout(push_constant, std430) uniform PC {
 } pc;
 
 vec3 foldWorld(vec3 p) {
+    p = inverseMotionPoint(p);
     if (gP.symFlags.x != 0) {
         float sd = dot(p, gP.symPlane.xyz) - gP.symPlane.w;
         if (sd < 0.0) p -= 2.0 * sd * gP.symPlane.xyz;
@@ -52,6 +54,7 @@ void main() {
     uint gid = gl_GlobalInvocationID.x;
     if (int(gid) >= pc.count) return;
     vec3 p = foldWorld(gPoints[gid].xyz);
+    float mscale = motionWorldScale();
     ExprView v;
     v.opOffset = 0; v.opCount = int(gP.extra.x);
     v.instOffset = 0; v.instCount = int(gP.extra.y);
@@ -62,27 +65,27 @@ void main() {
     bool reduced = A.z > 0.5;
     if (gAlg[0] == 5u) {
         int leafTmp; float magTmp; float errTmp; int accTmp = 0; int octTmp = 0;
-        gOut[gid] = evalRecursiveField(v, p, -1, terms, reduced, leafTmp, magTmp, errTmp, accTmp, octTmp);
+        gOut[gid] = evalRecursiveField(v, p, -1, terms, reduced, leafTmp, magTmp, errTmp, accTmp, octTmp) * mscale;
         return;
     }
     if (gAlg[0] == 6u) {
         int leafTmp; float magTmp; float empTmp; float certTmp; float lipTmp; int accTmp = 0; int octTmp = 0;
-        gOut[gid] = evalSelfOptField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp);
+        gOut[gid] = evalSelfOptField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp) * mscale;
         return;
     }
     if (gAlg[0] == 7u) {
         int leafTmp; float magTmp; float empTmp; float certTmp; float lipTmp; int accTmp = 0; int octTmp = 0;
-        gOut[gid] = evalSymbolField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp);
+        gOut[gid] = evalSymbolField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp) * mscale;
         return;
     }
     if (gAlg[0] == 13u) {
         int leafTmp; float magTmp; float empTmp; float certTmp; float lipTmp; int accTmp = 0; int octTmp = 0;
-        gOut[gid] = evalAdaptiveField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp);
+        gOut[gid] = evalAdaptiveField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp) * mscale;
         return;
     }
     if (gAlg[0] == 14u) {
         int leafTmp; float magTmp; float empTmp; float certTmp; float lipTmp; int accTmp = 0; int octTmp = 0;
-        gOut[gid] = evalNeuralField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp);
+        gOut[gid] = evalNeuralField(v, p, -1, terms, reduced, leafTmp, magTmp, empTmp, certTmp, lipTmp, accTmp, octTmp) * mscale;
         return;
     }
     if (gAlg[0] != 0u) {
@@ -103,10 +106,10 @@ void main() {
                 float dp = evalAlgField(p, pc);
                 dg = mix(dp, dg, clamp(gState[0].transition, 0.0, 1.0));
             }
-            gOut[gid] = dg;
+            gOut[gid] = dg * mscale;
             return;
         }
-        gOut[gid] = evalAlgField(p, 0);
+        gOut[gid] = evalAlgField(p, 0) * mscale;
         return;
     }
     float d = evalExpression(v, p);
@@ -128,5 +131,5 @@ void main() {
             cur = n.cp.x + oct;
         }
     }
-    gOut[gid] = d;
+    gOut[gid] = d * mscale;
 }

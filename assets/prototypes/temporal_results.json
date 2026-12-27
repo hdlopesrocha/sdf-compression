@@ -1,0 +1,1213 @@
+{
+  "report": "docs/report/temporal_sdf_compression.tex",
+  "algorithm": "temporal_rigid_similarity_motion_gpu_prototype_v0",
+  "status": "measured_gpu_prototype_with_modeled_storage_baseline",
+  "metrics": {
+    "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+    "runtime_params_bytes": 720,
+    "runtime_params_baseline_bytes": 656,
+    "runtime_params_motion_abi_delta_bytes": 64,
+    "sidecars": {
+      "rigid": {
+        "enabled": true,
+        "time": 0.0,
+        "frequency": 0.5,
+        "phase": 0.0,
+        "translate": [
+          0.12,
+          0.0,
+          0.0
+        ],
+        "rotate_axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "rotate_deg": 30.0,
+        "scale_amp": 0.0,
+        "file_bytes": 185
+      },
+      "similarity": {
+        "enabled": true,
+        "time": 0.0,
+        "frequency": 0.5,
+        "phase": 0.0,
+        "translate": [
+          0.12,
+          0.0,
+          0.0
+        ],
+        "rotate_axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "rotate_deg": 30.0,
+        "scale_amp": 0.08,
+        "file_bytes": 191
+      }
+    },
+    "storage": {
+      "rabbit_hybrid": {
+        "asset_path": "rabbit.sdfc",
+        "core_bytes_from_actual_file_size": 15821616,
+        "k_independent_frames": 6,
+        "modeled_baseline_k_core_bytes": 94929696,
+        "modeled_baseline_note": "MODELED storage: K * actual static asset file size; independent frame assets were not generated/measured.",
+        "motion_sidecar_bytes": {
+          "rigid": 185,
+          "similarity": 191
+        },
+        "total_with_rigid_sidecar_bytes": 15821801,
+        "total_with_similarity_sidecar_bytes": 15821807,
+        "sidecar_only_reduction_vs_modeled_k_core": {
+          "rigid": 513133.49189189187,
+          "similarity": 497014.1151832461
+        },
+        "total_with_motion_reduction_vs_modeled_k_core": {
+          "rigid": 5.999929843637902,
+          "similarity": 5.999927568323896
+        }
+      },
+      "analytical_primitive": {
+        "asset_path": "assets/algorithms/analytical.sdfc",
+        "core_bytes_from_actual_file_size": 391188,
+        "k_independent_frames": 6,
+        "modeled_baseline_k_core_bytes": 2347128,
+        "modeled_baseline_note": "MODELED storage: K * actual static asset file size; independent frame assets were not generated/measured.",
+        "motion_sidecar_bytes": {
+          "rigid": 185,
+          "similarity": 191
+        },
+        "total_with_rigid_sidecar_bytes": 391373,
+        "total_with_similarity_sidecar_bytes": 391379,
+        "sidecar_only_reduction_vs_modeled_k_core": {
+          "rigid": 12687.178378378378,
+          "similarity": 12288.62827225131
+        },
+        "total_with_motion_reduction_vs_modeled_k_core": {
+          "rigid": 5.997163830923442,
+          "similarity": 5.99707189195128
+        }
+      }
+    },
+    "gpu_timings": {
+      "rabbit_hybrid": {
+        "resolution": "640x480",
+        "profile_batches": 3,
+        "profile_frames": 5,
+        "camera": "yaw=35 pitch=18 distance=2.2 fov=45",
+        "material": "neutral",
+        "sky": "gradient",
+        "eval_effort": 1,
+        "static_baseline": {
+          "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+          "best_march_ms": 9.3367,
+          "best_total_ms": 9.7555,
+          "hit_rate": 0.144974,
+          "avg_steps": 3.7864,
+          "avg_residual_accesses": 8.1882,
+          "avg_traversal_steps": 10.2354,
+          "avg_lod": 3.2938,
+          "min_lod": 0,
+          "max_lod": 4,
+          "fallback_hit_frac": 0.0,
+          "render_single_total_ms": 9.41,
+          "render_select_ms": 0.19,
+          "render_activate_ms": 0.16,
+          "render_march_ms": 9.05,
+          "gpu_asset_kb": 15300.8,
+          "gpu_total_kb": 17700.8,
+          "render_settings_bytes": 528,
+          "wall_s": 0.6469953060150146,
+          "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5"
+        },
+        "rigid": {
+          "0.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.3279,
+            "best_total_ms": 9.745,
+            "hit_rate": 0.144974,
+            "avg_steps": 3.7864,
+            "avg_residual_accesses": 8.1882,
+            "avg_traversal_steps": 10.2354,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 9.41,
+            "render_select_ms": 0.19,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 9.06,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.5443980693817139,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.000000"
+          },
+          "0.25": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.5802,
+            "best_total_ms": 9.9347,
+            "hit_rate": 0.164486,
+            "avg_steps": 4.0467,
+            "avg_residual_accesses": 9.233,
+            "avg_traversal_steps": 11.4821,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 10.27,
+            "render_select_ms": 0.2,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 9.92,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.4730985164642334,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.250000"
+          },
+          "0.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.8663,
+            "best_total_ms": 10.2066,
+            "hit_rate": 0.167803,
+            "avg_steps": 4.2079,
+            "avg_residual_accesses": 9.6665,
+            "avg_traversal_steps": 12.0049,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 10.17,
+            "render_select_ms": 0.18,
+            "render_activate_ms": 0.15,
+            "render_march_ms": 9.83,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.48810315132141113,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.500000"
+          },
+          "0.75": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.7008,
+            "best_total_ms": 10.0923,
+            "hit_rate": 0.164486,
+            "avg_steps": 4.0467,
+            "avg_residual_accesses": 9.233,
+            "avg_traversal_steps": 11.4821,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 9.87,
+            "render_select_ms": 0.2,
+            "render_activate_ms": 0.15,
+            "render_march_ms": 9.52,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.47670912742614746,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.750000"
+          },
+          "1.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.2715,
+            "best_total_ms": 9.6589,
+            "hit_rate": 0.144974,
+            "avg_steps": 3.7864,
+            "avg_residual_accesses": 8.1882,
+            "avg_traversal_steps": 10.2354,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 9.44,
+            "render_select_ms": 0.19,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 9.09,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.47505974769592285,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 1.000000"
+          },
+          "1.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 8.6345,
+            "best_total_ms": 9.0056,
+            "hit_rate": 0.109521,
+            "avg_steps": 3.6565,
+            "avg_residual_accesses": 7.2319,
+            "avg_traversal_steps": 9.132,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 8.94,
+            "render_select_ms": 0.19,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 8.59,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.4621086120605469,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 1.500000"
+          }
+        },
+        "similarity": {
+          "0.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.1538,
+            "best_total_ms": 9.4958,
+            "hit_rate": 0.144974,
+            "avg_steps": 3.7864,
+            "avg_residual_accesses": 8.1882,
+            "avg_traversal_steps": 10.2354,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 9.44,
+            "render_select_ms": 0.2,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 9.08,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.485337495803833,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.000000"
+          },
+          "0.25": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 10.8297,
+            "best_total_ms": 11.2366,
+            "hit_rate": 0.184551,
+            "avg_steps": 4.5721,
+            "avg_residual_accesses": 10.4016,
+            "avg_traversal_steps": 12.9269,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 10.91,
+            "render_select_ms": 0.19,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 10.56,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.4976475238800049,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.250000"
+          },
+          "0.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 11.3661,
+            "best_total_ms": 11.7472,
+            "hit_rate": 0.197415,
+            "avg_steps": 4.9923,
+            "avg_residual_accesses": 11.6131,
+            "avg_traversal_steps": 14.419,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 11.67,
+            "render_select_ms": 0.2,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 11.32,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.5115211009979248,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.500000"
+          },
+          "0.75": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 10.6071,
+            "best_total_ms": 10.9934,
+            "hit_rate": 0.184551,
+            "avg_steps": 4.5721,
+            "avg_residual_accesses": 10.4016,
+            "avg_traversal_steps": 12.9269,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 10.93,
+            "render_select_ms": 0.2,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 10.57,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.4988541603088379,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.750000"
+          },
+          "1.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.2527,
+            "best_total_ms": 9.6465,
+            "hit_rate": 0.144974,
+            "avg_steps": 3.7864,
+            "avg_residual_accesses": 8.1882,
+            "avg_traversal_steps": 10.2354,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 9.95,
+            "render_select_ms": 0.19,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 9.6,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.4794323444366455,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 1.000000"
+          },
+          "1.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.3235,
+            "best_total_ms": 7.6658,
+            "hit_rate": 0.092409,
+            "avg_steps": 3.0643,
+            "avg_residual_accesses": 6.1526,
+            "avg_traversal_steps": 7.7664,
+            "avg_lod": 3.2938,
+            "min_lod": 0,
+            "max_lod": 4,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.91,
+            "render_select_ms": 0.2,
+            "render_activate_ms": 0.16,
+            "render_march_ms": 7.55,
+            "gpu_asset_kb": 15300.8,
+            "gpu_total_kb": 17700.8,
+            "render_settings_bytes": 528,
+            "wall_s": 0.4380648136138916,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/rabbit.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 1.500000"
+          }
+        }
+      },
+      "analytical_primitive": {
+        "resolution": "640x480",
+        "profile_batches": 3,
+        "profile_frames": 5,
+        "camera": "yaw=35 pitch=18 distance=2.2 fov=45",
+        "material": "neutral",
+        "sky": "gradient",
+        "eval_effort": 1,
+        "static_baseline": {
+          "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+          "best_march_ms": 7.5344,
+          "best_total_ms": 7.5413,
+          "hit_rate": 0.149938,
+          "avg_steps": 4.1018,
+          "avg_residual_accesses": 0.0,
+          "avg_traversal_steps": 1.7466,
+          "avg_lod": 0.0,
+          "min_lod": 0,
+          "max_lod": 0,
+          "fallback_hit_frac": 0.0,
+          "render_single_total_ms": 7.57,
+          "render_select_ms": 0.0,
+          "render_activate_ms": 0.0,
+          "render_march_ms": 7.56,
+          "gpu_asset_kb": 2.9,
+          "gpu_total_kb": 2402.9,
+          "render_settings_bytes": 528,
+          "wall_s": 0.2550191879272461,
+          "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5"
+        },
+        "rigid": {
+          "0.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.8867,
+            "best_total_ms": 7.8986,
+            "hit_rate": 0.149938,
+            "avg_steps": 4.1018,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.7466,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.54,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.53,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.2588996887207031,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.000000"
+          },
+          "0.25": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.6843,
+            "best_total_ms": 7.6913,
+            "hit_rate": 0.170462,
+            "avg_steps": 4.3328,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.9145,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.87,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.86,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.256274938583374,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.250000"
+          },
+          "0.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 8.0837,
+            "best_total_ms": 8.0955,
+            "hit_rate": 0.174684,
+            "avg_steps": 4.4745,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.9891,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.79,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.78,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.26608848571777344,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.500000"
+          },
+          "0.75": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.9677,
+            "best_total_ms": 7.9793,
+            "hit_rate": 0.170462,
+            "avg_steps": 4.3328,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.9145,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.74,
+            "render_select_ms": 0.0,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.73,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.2616701126098633,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 0.750000"
+          },
+          "1.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.5487,
+            "best_total_ms": 7.5558,
+            "hit_rate": 0.149938,
+            "avg_steps": 4.1018,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.7466,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.53,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.52,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.25673341751098633,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 1.000000"
+          },
+          "1.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.2197,
+            "best_total_ms": 7.2313,
+            "hit_rate": 0.118151,
+            "avg_steps": 3.8883,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.4942,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.01,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.0,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.24460840225219727,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_rigid.motion --motion-t 1.500000"
+          }
+        },
+        "similarity": {
+          "0.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.8672,
+            "best_total_ms": 7.8789,
+            "hit_rate": 0.149938,
+            "avg_steps": 4.1018,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.7466,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.69,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.68,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.2557950019836426,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.000000"
+          },
+          "0.25": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 8.5014,
+            "best_total_ms": 8.5084,
+            "hit_rate": 0.191029,
+            "avg_steps": 4.8925,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 2.148,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 8.66,
+            "render_select_ms": 0.0,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 8.65,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.2738535404205322,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.250000"
+          },
+          "0.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 9.4203,
+            "best_total_ms": 9.4306,
+            "hit_rate": 0.205052,
+            "avg_steps": 5.3105,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 2.386,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 9.07,
+            "render_select_ms": 0.0,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 9.06,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.2891111373901367,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.500000"
+          },
+          "0.75": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 8.7942,
+            "best_total_ms": 8.8058,
+            "hit_rate": 0.191029,
+            "avg_steps": 4.8925,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 2.148,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 8.51,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 8.5,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.2812342643737793,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 0.750000"
+          },
+          "1.00": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 7.8535,
+            "best_total_ms": 7.8652,
+            "hit_rate": 0.149938,
+            "avg_steps": 4.1018,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.7466,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 7.54,
+            "render_select_ms": 0.0,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 7.53,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.25862574577331543,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 1.000000"
+          },
+          "1.50": {
+            "gpu_device": "AMD Radeon Graphics (RADV REMBRANDT)",
+            "best_march_ms": 6.2509,
+            "best_total_ms": 6.2578,
+            "hit_rate": 0.099893,
+            "avg_steps": 3.2498,
+            "avg_residual_accesses": 0.0,
+            "avg_traversal_steps": 1.2937,
+            "avg_lod": 0.0,
+            "min_lod": 0,
+            "max_lod": 0,
+            "fallback_hit_frac": 0.0,
+            "render_single_total_ms": 6.25,
+            "render_select_ms": 0.01,
+            "render_activate_ms": 0.0,
+            "render_march_ms": 6.24,
+            "gpu_asset_kb": 2.9,
+            "gpu_total_kb": 2402.9,
+            "render_settings_bytes": 528,
+            "wall_s": 0.23664426803588867,
+            "command": "/home/hdlrocha/sdf-compression/build/sdfc render --asset /home/hdlrocha/sdf-compression/assets/algorithms/analytical.sdfc --width 640 --height 480 --yaw 35 --pitch 18 --distance 2.2 --fov 45 --material neutral --sky gradient --eval-effort 1 --profile-batches 3 --profile-frames 5 --motion-sidecar /home/hdlrocha/sdf-compression/assets/prototypes/temporal_similarity.motion --motion-t 1.500000"
+          }
+        }
+      }
+    },
+    "validation": {
+      "sidecar_vs_cli_pixel_identical": true,
+      "field_vs_transformed_reference": {
+        "rabbit_hybrid": {
+          "rigid": {
+            "0.00": {
+              "osc": 0.0,
+              "scale": 1.0,
+              "angle_deg": 0.0,
+              "translation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.25": {
+              "osc": 0.7071067811865475,
+              "scale": 1.0,
+              "angle_deg": 21.213203435596423,
+              "translation": [
+                0.0848528137423857,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 9.999999999992654e-07,
+              "mean_abs_error": 1.562499999998852e-08,
+              "rms_error": 1.2499999999990817e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.50": {
+              "osc": 1.0,
+              "scale": 1.0,
+              "angle_deg": 29.999999999999996,
+              "translation": [
+                0.12,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.75": {
+              "osc": 0.7071067811865476,
+              "scale": 1.0,
+              "angle_deg": 21.213203435596427,
+              "translation": [
+                0.08485281374238571,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 9.999999999992654e-07,
+              "mean_abs_error": 1.562499999998852e-08,
+              "rms_error": 1.2499999999990817e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.00": {
+              "osc": 1.2246467991473532e-16,
+              "scale": 1.0,
+              "angle_deg": 3.673940397442059e-15,
+              "translation": [
+                1.4695761589768237e-17,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.50": {
+              "osc": -1.0,
+              "scale": 1.0,
+              "angle_deg": -29.999999999999996,
+              "translation": [
+                -0.12,
+                -0.0,
+                -0.0
+              ],
+              "max_abs_error": 1.0000000000287557e-06,
+              "mean_abs_error": 6.250000000092987e-08,
+              "rms_error": 2.5000000000371947e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            }
+          },
+          "similarity": {
+            "0.00": {
+              "osc": 0.0,
+              "scale": 1.0,
+              "angle_deg": 0.0,
+              "translation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.25": {
+              "osc": 0.7071067811865475,
+              "scale": 1.0565685424949238,
+              "angle_deg": 21.213203435596423,
+              "translation": [
+                0.0848528137423857,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 9.150056731743739e-07,
+              "mean_abs_error": 3.4756867227327457e-07,
+              "rms_error": 4.3385846243041103e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.50": {
+              "osc": 1.0,
+              "scale": 1.08,
+              "angle_deg": 29.999999999999996,
+              "translation": [
+                0.12,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 9.600000000081765e-07,
+              "mean_abs_error": 3.775000000035315e-07,
+              "rms_error": 4.662617290770048e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.75": {
+              "osc": 0.7071067811865476,
+              "scale": 1.0565685424949238,
+              "angle_deg": 21.213203435596427,
+              "translation": [
+                0.08485281374238571,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 9.150056731743739e-07,
+              "mean_abs_error": 3.4756867227327457e-07,
+              "rms_error": 4.3385846243041103e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.00": {
+              "osc": 1.2246467991473532e-16,
+              "scale": 1.0,
+              "angle_deg": 3.673940397442059e-15,
+              "translation": [
+                1.4695761589768237e-17,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.50": {
+              "osc": -1.0,
+              "scale": 0.92,
+              "angle_deg": -29.999999999999996,
+              "translation": [
+                -0.12,
+                -0.0,
+                -0.0
+              ],
+              "max_abs_error": 9.599999999942987e-07,
+              "mean_abs_error": 3.400000000017484e-07,
+              "rms_error": 4.0570925550110564e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            }
+          }
+        },
+        "analytical_primitive": {
+          "rigid": {
+            "0.00": {
+              "osc": 0.0,
+              "scale": 1.0,
+              "angle_deg": 0.0,
+              "translation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.25": {
+              "osc": 0.7071067811865475,
+              "scale": 1.0,
+              "angle_deg": 21.213203435596423,
+              "translation": [
+                0.0848528137423857,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 1.000000000001e-06,
+              "mean_abs_error": 4.6875000000033327e-08,
+              "rms_error": 2.165063509462636e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.50": {
+              "osc": 1.0,
+              "scale": 1.0,
+              "angle_deg": 29.999999999999996,
+              "translation": [
+                0.12,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 1.000000000001e-06,
+              "mean_abs_error": 3.124999999959757e-08,
+              "rms_error": 1.7677669529436041e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.75": {
+              "osc": 0.7071067811865476,
+              "scale": 1.0,
+              "angle_deg": 21.213203435596427,
+              "translation": [
+                0.08485281374238571,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 1.000000000001e-06,
+              "mean_abs_error": 4.6875000000033327e-08,
+              "rms_error": 2.165063509462636e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.00": {
+              "osc": 1.2246467991473532e-16,
+              "scale": 1.0,
+              "angle_deg": 3.673940397442059e-15,
+              "translation": [
+                1.4695761589768237e-17,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.50": {
+              "osc": -1.0,
+              "scale": 1.0,
+              "angle_deg": -29.999999999999996,
+              "translation": [
+                -0.12,
+                -0.0,
+                -0.0
+              ],
+              "max_abs_error": 1.0000000000287557e-06,
+              "mean_abs_error": 7.812500000002392e-08,
+              "rms_error": 2.795084971875593e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            }
+          },
+          "similarity": {
+            "0.00": {
+              "osc": 0.0,
+              "scale": 1.0,
+              "angle_deg": 0.0,
+              "translation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.25": {
+              "osc": 0.7071067811865475,
+              "scale": 1.0565685424949238,
+              "angle_deg": 21.213203435596423,
+              "translation": [
+                0.0848528137423857,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 9.961422340349496e-07,
+              "mean_abs_error": 3.510442176327534e-07,
+              "rms_error": 4.292159905341956e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.50": {
+              "osc": 1.0,
+              "scale": 1.08,
+              "angle_deg": 29.999999999999996,
+              "translation": [
+                0.12,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 1.0800000000421583e-06,
+              "mean_abs_error": 3.3125000000192235e-07,
+              "rms_error": 4.200000000018483e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "0.75": {
+              "osc": 0.7071067811865476,
+              "scale": 1.0565685424949238,
+              "angle_deg": 21.213203435596427,
+              "translation": [
+                0.08485281374238571,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 9.961422340349496e-07,
+              "mean_abs_error": 3.510442176327534e-07,
+              "rms_error": 4.292159905341956e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.00": {
+              "osc": 1.2246467991473532e-16,
+              "scale": 1.0,
+              "angle_deg": 3.673940397442059e-15,
+              "translation": [
+                1.4695761589768237e-17,
+                0.0,
+                0.0
+              ],
+              "max_abs_error": 0.0,
+              "mean_abs_error": 0.0,
+              "rms_error": 0.0,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            },
+            "1.50": {
+              "osc": -1.0,
+              "scale": 0.92,
+              "angle_deg": -29.999999999999996,
+              "translation": [
+                -0.12,
+                -0.0,
+                -0.0
+              ],
+              "max_abs_error": 8.399999999984809e-07,
+              "mean_abs_error": 2.918750000063846e-07,
+              "rms_error": 3.545772130355898e-07,
+              "sign_mismatch_count": 0,
+              "n_points": 64
+            }
+          }
+        }
+      },
+      "normal_vs_transformed_reference": {
+        "rabbit_hybrid": {
+          "rigid": {
+            "0.50": {
+              "n_points_used": 20,
+              "mean_deg": 1.4232975999771202,
+              "median_deg": 0.4182409354216202,
+              "max_deg": 11.811764377436116,
+              "rms_deg": 3.0541638257294808,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            },
+            "0.75": {
+              "n_points_used": 20,
+              "mean_deg": 0.6887377013453183,
+              "median_deg": 0.3524166721544318,
+              "max_deg": 3.8786961923806422,
+              "rms_deg": 1.2621961060791078,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            }
+          },
+          "similarity": {
+            "0.50": {
+              "n_points_used": 20,
+              "mean_deg": 1.3786907271859064,
+              "median_deg": 0.40740709742751985,
+              "max_deg": 10.37668511045424,
+              "rms_deg": 2.750650831815508,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            },
+            "0.75": {
+              "n_points_used": 20,
+              "mean_deg": 0.47709513542390847,
+              "median_deg": 0.14313533545876395,
+              "max_deg": 3.2273913321084997,
+              "rms_deg": 0.8962854569322565,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            }
+          }
+        },
+        "analytical_primitive": {
+          "rigid": {
+            "0.50": {
+              "n_points_used": 20,
+              "mean_deg": 0.5650474490719403,
+              "median_deg": 0.017872625003409533,
+              "max_deg": 5.37012176882232,
+              "rms_deg": 1.432294321418343,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            },
+            "0.75": {
+              "n_points_used": 20,
+              "mean_deg": 0.21196290478139712,
+              "median_deg": 0.009231743486550054,
+              "max_deg": 1.4262611514181747,
+              "rms_deg": 0.4410549709151985,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            }
+          },
+          "similarity": {
+            "0.50": {
+              "n_points_used": 20,
+              "mean_deg": 0.46691607400292623,
+              "median_deg": 0.012300932335062546,
+              "max_deg": 2.373320192304994,
+              "rms_deg": 0.8881800616904909,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            },
+            "0.75": {
+              "n_points_used": 20,
+              "mean_deg": 0.29639215680678327,
+              "median_deg": 0.00835320533673885,
+              "max_deg": 2.245092929923538,
+              "rms_deg": 0.6571132860894368,
+              "note": "finite-difference GPU motion-field normal vs R * static local gradient at inverse-transformed points"
+            }
+          }
+        }
+      },
+      "identity_pixel_checks": {
+        "motion_t0": {
+          "max_abs_pixel_diff_vs_static": 0,
+          "changed_pixel_fraction": 0.0
+        },
+        "motion_t1_identity": {
+          "max_abs_pixel_diff_vs_static": 0,
+          "changed_pixel_fraction": 0.0
+        }
+      }
+    },
+    "random_access": {
+      "description": "Each timestamp is a direct closed-form query; no sequential frame decode or state.",
+      "shuffled_timestamp_order": [
+        1.5,
+        0.75,
+        0.25,
+        0.5
+      ],
+      "canonical_timestamp_order": [
+        0.25,
+        0.5,
+        0.75,
+        1.5
+      ],
+      "render_sha256_canonical": {
+        "0.25": "a81118f57f8eef65fc1f3bb70be3f0e7a752005c2bb256744326f7858a32d869",
+        "0.50": "ac495d8a634f2253ca453fa1158b1376e5c6f2db8b9a7bf198b53371cd38a761",
+        "0.75": "a81118f57f8eef65fc1f3bb70be3f0e7a752005c2bb256744326f7858a32d869",
+        "1.50": "b656a47f7f382bd316bccdb1ea8d52228c0508242a1a85d2bdcf23de291c1010"
+      },
+      "render_sha256_shuffled": {
+        "1.50": "b656a47f7f382bd316bccdb1ea8d52228c0508242a1a85d2bdcf23de291c1010",
+        "0.75": "a81118f57f8eef65fc1f3bb70be3f0e7a752005c2bb256744326f7858a32d869",
+        "0.25": "a81118f57f8eef65fc1f3bb70be3f0e7a752005c2bb256744326f7858a32d869",
+        "0.50": "ac495d8a634f2253ca453fa1158b1376e5c6f2db8b9a7bf198b53371cd38a761"
+      },
+      "shuffled_render_pixel_identical": true,
+      "query_reverse_order_max_abs_diff": 0.0
+    }
+  },
+  "notes": [
+    "Runtime measured on GPU via existing Vulkan timestamp queries using build/sdfc render --profile-batches 3 --profile-frames 5 at 640x480, material=neutral, sky=gradient, eval-effort=1.",
+    "Motion sidecars are separate text config files (not .sdfc serialization); motion is a closed-form 0.5 Hz oscillator evaluated at timestamp t and uploaded through RuntimeParams.",
+    "RuntimeParams ABI extended from 656 to 720 bytes (+64 B measured via static_assert): timestamp t, world scale s(t), active flag, and three inverse-similarity affine rows applied in raymarch.comp and field_query.comp before static field evaluation.",
+    "Storage baseline for K independent static frames is MODELED as K * actual static asset file size; no K independent frame assets were generated. Sidecar bytes, asset file bytes, GPU memory and GPU timings are measured.",
+    "Static mode without motion and motion at identity timestamps t=0 and t=1 (osc=0) match the baseline static render with max abs pixel diff 0 (pre-change baseline also matched after patch).",
+    "Field validation compares GPU query with motion against GPU query of the same asset at explicitly CPU inverse-transformed points times world scale s; normal validation compares finite-difference GPU motion gradients with forward-rotated static gradients (uniform scale does not rotate normals).",
+    "Random-access validation renders/queries timestamps in reordered sequences and checks bit-identical PNG hashes / query values."
+  ],
+  "figures": [
+    "docs/report/figures/prototypes/temporal_storyboard_rabbit.png",
+    "docs/report/figures/prototypes/temporal_storyboard_analytical.png",
+    "docs/report/figures/prototypes/temporal_rigid_vs_similarity.png",
+    "docs/report/figures/prototypes/temporal_gpu_timing.png",
+    "docs/report/figures/prototypes/temporal_field_normal_error.png"
+  ],
+  "limitations": [
+    "Prototype applies one global rigid/similarity transform around the asset root center to the whole static field; no per-instance/articulated hierarchy, skinning, non-rigid deformation, temporal residual, or topology events.",
+    "Trajectory is a single sinusoidal oscillator (translation/rotation/uniform scale); spline/Fourier/spline-keyframe authoring and offline motion fitting are not implemented.",
+    "Motion is exact for rigid/similarity transforms of the compressed field, so residual/field approximation error relative to the original mesh is unchanged up to the uniform world scale; no new approximation error is introduced. General non-rigid motion would require conservative bounds and residual validation.",
+    "The motion sidecar is an optional separate config file; .sdfc serialization format and existing 24 algorithm payload semantics are untouched. No asset embeds motion metadata, and temporal LOD/motion-aware LOD error terms are not implemented.",
+    "Validation uses the same GPU evaluator for static baseline and motion field (with explicit CPU inverse transform), and finite-difference normals; it does not compare to a separately reconstructed mesh-refit sequence at every frame.",
+    "Performance timings are best-of-three 5-frame best GPU raymarch durations on the local AMD RADV device; first-time shader pipeline compilation can be slow and is excluded by warmup."
+  ]
+}

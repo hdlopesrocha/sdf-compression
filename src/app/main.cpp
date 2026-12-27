@@ -72,6 +72,54 @@ CameraState parseCamera(const Args& a) {
     return c;
 }
 
+bool parseVec3Text(const std::string& s, Vec3& out);
+
+// Optional continuous-time motion sidecar (separate from the .sdfc asset format):
+// simple key=value configuration file, one per line, '#' comments allowed:
+//   enabled=true
+//   time=0.0
+//   frequency=0.5
+//   phase=0.0
+//   translate=0.12,0.0,0.0
+//   rotate_axis=0.0,1.0,0.0
+//   rotate_deg=30.0
+//   scale_amp=0.0
+bool loadMotionSidecar(const std::string& path, RuntimeConfig& rc, std::string& err) {
+    std::ifstream f(path);
+    if (!f) { err = "cannot open motion sidecar " + path; return false; }
+    auto trim = [](std::string v) {
+        size_t a = v.find_first_not_of(" \t\r\n");
+        size_t b = v.find_last_not_of(" \t\r\n");
+        return a == std::string::npos ? std::string() : v.substr(a, b - a + 1);
+    };
+    rc.motionEnabled = true;
+    std::string line;
+    int lineNo = 0;
+    while (std::getline(f, line)) {
+        ++lineNo;
+        auto hash = line.find('#');
+        if (hash != std::string::npos) line = line.substr(0, hash);
+        line = trim(line);
+        if (line.empty()) continue;
+        auto eq = line.find('=');
+        if (eq == std::string::npos) { err = "motion sidecar line " + std::to_string(lineNo) + ": expected key=value"; return false; }
+        std::string key = trim(line.substr(0, eq));
+        std::string val = trim(line.substr(eq + 1));
+        try {
+            if (key == "enabled") rc.motionEnabled = (val == "1" || val == "true" || val == "on");
+            else if (key == "time") rc.motionTime = std::stof(val);
+            else if (key == "frequency") rc.motionFrequency = std::stof(val);
+            else if (key == "phase") rc.motionPhase = std::stof(val);
+            else if (key == "translate") { if (!parseVec3Text(val, rc.motionTranslate)) { err = "motion sidecar line " + std::to_string(lineNo) + ": bad translate"; return false; } }
+            else if (key == "rotate_axis") { if (!parseVec3Text(val, rc.motionRotateAxis)) { err = "motion sidecar line " + std::to_string(lineNo) + ": bad rotate_axis"; return false; } }
+            else if (key == "rotate_deg") rc.motionRotateDeg = std::stof(val);
+            else if (key == "scale_amp") rc.motionScaleAmp = std::stof(val);
+            else { err = "motion sidecar line " + std::to_string(lineNo) + ": unknown key '" + key + "'"; return false; }
+        } catch (...) { err = "motion sidecar line " + std::to_string(lineNo) + ": invalid numeric value"; return false; }
+    }
+    return true;
+}
+
 void configureRuntimeFromArgs(RuntimeConfig& rc, const Args& a) {
     rc.debugMode = a.geti("debug", 1);
     rc.useOrtho = a.has("ortho");
@@ -92,6 +140,25 @@ void configureRuntimeFromArgs(RuntimeConfig& rc, const Args& a) {
         rc.lodTime = a.getf("lod-time", 0.0f);
     }
     if (a.has("lod-interpolate")) rc.useLodInterpolation = true;
+    // Optional continuous-time rigid/similarity motion (separate sidecar and/or CLI).
+    if (a.has("motion-sidecar")) {
+        std::string motErr;
+        if (!loadMotionSidecar(a.get("motion-sidecar"), rc, motErr)) {
+            LOGE("render/query: %s", motErr.c_str());
+        }
+    }
+    if (a.has("motion")) rc.motionEnabled = true;
+    if (a.has("motion-t")) { rc.motionEnabled = true; rc.motionTime = a.getf("motion-t", 0.0f); }
+    if (a.has("motion-frequency")) { rc.motionFrequency = a.getf("motion-frequency", rc.motionFrequency); }
+    if (a.has("motion-phase")) { rc.motionPhase = a.getf("motion-phase", rc.motionPhase); }
+    if (a.has("motion-translate")) {
+        if (!parseVec3Text(a.get("motion-translate"), rc.motionTranslate)) LOGE("render/query: --motion-translate expects x,y,z");
+    }
+    if (a.has("motion-rotate-axis")) {
+        if (!parseVec3Text(a.get("motion-rotate-axis"), rc.motionRotateAxis)) LOGE("render/query: --motion-rotate-axis expects x,y,z");
+    }
+    if (a.has("motion-rotate-deg")) rc.motionRotateDeg = a.getf("motion-rotate-deg", rc.motionRotateDeg);
+    if (a.has("motion-scale")) rc.motionScaleAmp = a.getf("motion-scale", rc.motionScaleAmp);
     rc.symmetryEnabled = !a.has("no-symmetry-runtime");
     if (a.has("eval-terms")) rc.operations.primary.residualTerms = a.geti("eval-terms", 2);
     if (a.has("eval-steps")) rc.operations.primary.maxSteps = a.geti("eval-steps", 192);
@@ -2629,6 +2696,7 @@ void printUsage() {
     printf("              [--refraction-steps 0..8] [--reflection-steps 0..32] [--max-secondary-steps N]\n");
     printf("              [--no-material-detail] [--no-transmission] [--no-reflection]\n");
     printf("              [--reference-asset none.sdfc] [--skeleton-overlay skeleton.overlay] [--profile-batches N --profile-frames F]\n              [--tile-bands N (split slow still renders into N horizontal GPU submissions; not for profiling)]\n");
+    printf("              [--motion | --motion-sidecar FILE] [--motion-t T] [--motion-frequency F] [--motion-phase P]\n              [--motion-translate x,y,z] [--motion-rotate-axis x,y,z] [--motion-rotate-deg D] [--motion-scale A]\n");
     printf("  sdfc animate --asset rabbit.sdfc --out lod.mp4 [--width W] [--height H] [--fps F]\n");
     printf("               [--lod-seconds S] [--hold S] [--crf Q] [--pingpong] [--material ...] [--sky ...] [--eval-effort 0..3]\n              [--skeleton-overlay skeleton.overlay] [--tile-bands N]\n");
     printf("               Renders the continuous LOD interpolation L0->L1->...->LN (1 s per transition by default) to MP4 via ffmpeg;\n");
@@ -2636,6 +2704,7 @@ void printUsage() {
     printf("  sdfc info <asset.sdfc>\n");
     printf("  sdfc validate <asset.sdfc> [--topology] [--mesh file.obj]\n");
     printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L] [--lod-time SECONDS]\n");
+    printf("               [--motion | --motion-sidecar FILE] [--motion-t T] [--motion-frequency F] [--motion-phase P]\n               [--motion-translate x,y,z] [--motion-rotate-axis x,y,z] [--motion-rotate-deg D] [--motion-scale A]\n");
     printf("  sdfc view [--asset rabbit.sdfc] [--input rabbit.obj] [--preset ...] [--compare-dir assets/algorithms]\n");
     printf("            [--compare-view single|split|wipe] [--compare-a name] [--compare-b name] [--frames N]\n");
     printf("            [--lod auto|manual|distance] [--manual-lod L] [--target-px P]\n");

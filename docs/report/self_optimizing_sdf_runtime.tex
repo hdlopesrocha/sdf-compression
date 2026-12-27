@@ -1,0 +1,2008 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\established}{\textbf{[Established]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+\newcommand{\imm}{\textbf{[Immediately feasible]}}
+\newcommand{\eng}{\textbf{[Feasible with significant engineering]}}
+\newcommand{\proto}{\textbf{[Research prototype]}}
+\newcommand{\theo}{\textbf{[Theoretically interesting, currently impractical]}}
+
+\title{\textbf{Self-Optimizing SDFs: Runtime Learning, Adaptive Compilation and Autonomous GPU Execution}\\
+\large Canonical Assets, Derived GPU Execution Representations, Profiling, Safe Activation and Runtime Optimization Policies}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The repository at HEAD \code{0306aa5} already separates a compact serialized field payload from
+a GPU-ready runtime representation at load time: codecs serialize compact disk words and
+deterministically prepare direct, lowered, or per-LOD FP16 cache layouts for generic
+compute-shader evaluators. It also has hierarchical residual/LOD activation, per-operation
+evaluation quality settings, dictionary/coefficient sharing, a small set of aggregate frame
+counters and GPU timestamps. It does \emph{not} have runtime shader compilation or
+specialization constants, Vulkan pipeline caches, sustained per-region/expression profiling,
+background optimization, versioned execution-representation swapping, persistent optimization
+profiles, or multi-asset runtime sharing. All runtime pipelines are compiled offline from fixed
+GLSL into SPIR-V and created synchronously; GPU buffers are recreated at asset load and remain
+static; every render frame submits a one-time command buffer and waits for queue idle.
+
+This report investigates an architecture where compressed SDF assets progressively optimize
+their GPU execution according to observed workloads while keeping an immutable, compact,
+portable canonical representation. The proposed three-layer model separates:
+(A) the canonical serialized asset (source of truth, no session dependence, no irreversible
+runtime edits);
+(B) an optimized execution representation (OER) derived for a specific GPU, driver, precision,
+quality and workload (caches, reorganized layouts, lowered/specialized evaluators, precompiled
+variants, shared tables);
+(C) runtime intelligence (low-overhead profiling, a net-benefit cost model, policy/scheduler,
+validation and safe activation with fallback).
+A practical route is an offline/precompiled specialization catalog, lazy selective caches and
+layout transformations, deterministic cost-model decisions, external persistent profiles and
+pipeline caches, with optional online bandit selection among finite variants and with runtime
+SPIR-V generation, background GPU compilation and fully autonomous self-rewriting treated as
+research frontiers. The conclusion is that an asset can become \emph{faster through use} in a
+bounded, measurable, rollback-safe way, especially for compact codecs whose primary-ray cost is
+one to two orders of magnitude above dense-grid baselines (as shown by committed comparison
+artifacts), but runtime optimization must be held to explicit break-even, memory, validation and
+latency budgets. A practical first experiment---starting from a compact tensor-train canonical
+asset, comparing static direct execution with an existing prepared per-LOD cache, and using a
+simple cost-model/hot-usage trigger to build, validate and safely activate the cache
+representation at a frame boundary---can demonstrate real improvement without a complete
+runtime-learning system. This report is research/architecture only; no C++, shaders, formats,
+codecs or generated assets were modified.
+\end{abstract}
+
+\noindent\textbf{Evidence and proposal legend.}
+\established\ denotes a mathematical or systems fact stated under its hypotheses.
+\verified\ denotes a source, shader or artifact check at HEAD \code{0306aa5}.
+\hypothesis\ denotes a reasoned expectation not yet measured.
+\experiment\ denotes a proposed experiment. \proposed\ denotes an architectural or algorithmic
+design. Proposal classifications are: \imm, \eng, \proto, and \theo. No proposed runtime
+machinery is implemented in the repository.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ \textbf{Current architecture in one view.} Compression loads/normalizes an OBJ mesh,
+builds a BVH and sampled reference SDF grid, selects a codec, builds compact on-disk payloads
+plus optional validation metadata, and writes a version-1.6 \code{.sdfc} file. On load,
+codec-specific validators and \code{prepare*Runtime} functions deterministically decode compact
+disk words into the layout expected by the fixed GPU shaders (direct data, lowered type-14
+instructions, or per-LOD FP16 cache grids). \code{GpuRuntime::loadAsset} packs primitives/
+instances/expression instructions/octree nodes/residuals/error bounds/algorithm words into
+device-local storage buffers, creates host-visible LOD/state/parameter/output buffers, and binds
+fixed descriptor sets. \code{renderFrame} executes exactly four compute pipelines per frame:
+LOD selection, LOD activation, ray marching/field evaluation, and (outside the frame loop)
+field queries. Every submission uses a single command buffer and waits for queue idle.
+
+\verified\ \textbf{What does not exist today.}
+\begin{itemize}
+\item No runtime shader generation, expression-to-SPIR-V compilation, specialization constants,
+shader variants, pipeline cache (\code{vkCreateComputePipelines} is called with
+\code{VK_NULL_HANDLE}), or background compiler. All shaders are compiled offline by
+\code{glslc} and loaded at runtime initialization.
+\item No persistent runtime optimization profile or cache. Every load reconstructs runtime
+payloads and GPU buffers from the canonical asset; \code{gpuWords}/caches are deterministic
+load-time transformations, not learned session state.
+\item No sustained profiling of per-node/region/expression/cache/branch behavior. Existing
+GPU statistics are aggregate per-frame counters for hits, steps, residual/traversal counts,
+fallbacks and reflection/transmission/shadow/material events plus four pass timestamps; no
+per-region access histogram, cache hit/miss counter, instruction/opcode histogram, warp
+divergence metric, memory traffic counter, or profiling budget.
+\item No mutable GPU execution representation, versioned activation, double buffering, or
+asynchronous upload/compile/rollback. \code{loadAsset} destroys/recreates buffers synchronously;
+\code{updateLodDescriptors} rewrites descriptor sets each frame; there is no resource handle
+versioning, fence/timeline retirement, or hot-swappable evaluator.
+\item No automatic optimization discovery/policy or multi-asset shared runtime library.
+\end{itemize}
+
+\verified\ \textbf{Existing optimization building blocks.} The load-time preparation pipeline is
+already a successful precedent for canonical-to-runtime specialization: compact block-transform,
+lifting-wavelet and tensor-train payloads are decoded into per-LOD FP16 grids for a fast cache
+evaluator; tensor-train has both direct contraction and cache paths; type-14 dictionaries/
+composite templates are lowered (\code{lowerNeuralEvolutionaryRuntimeWords}) into executable
+instructions; adaptive regions mix direct and cached codecs. Runtime also already has
+hierarchical LOD activation, per-operation evaluation quality configurations, symmetry/mirror
+skips, shared coefficient pools, dictionary transforms and a bounded traversal stack. The
+missing layer is \emph{observation-driven, versioned runtime selection/generation of derived
+execution representations}, not the basic ability to prepare a different GPU layout.
+
+\verified\ \textbf{Why the opportunity is real.} Committed benchmark artifacts show the cost
+spread that runtime optimization could target: dense FP32/FP16 baselines are fastest on the
+primary-ray workload (about 5.32--6.00 ms) despite using 4--8 MB GPU memory, while many compact
+codecs have much smaller serialized assets but far slower execution (for example recursive
+93.24 ms, self-optimizing 202.19 ms, symbol 239.18 ms, adaptive 134.37 ms, neural variants
+619--645 ms under the committed basic protocol). Cache-backed codecs already trade disk
+compactness for large runtime caches (block-transform 505.4 KB core vs 12,288 KB runtime field;
+tensor-train 579.7 KB vs 8,192 KB). Glass/secondary-ray workloads amplify differences further
+(committed glass 8+8 timings range from tens to thousands of milliseconds). These are committed
+measurements on one RADV GPU, not universal hardware claims, but they establish substantial
+headroom for selectively materializing faster execution forms where workload reuse justifies
+the memory/compile/upload cost.
+
+\proposed\ \textbf{Three-layer architecture.}
+\begin{enumerate}
+\item \textbf{Canonical representation (A)}: existing \code{.sdfc} v1.6 payload, immutable and
+portable; compact disk words, strict validation, deterministic reconstruction, independent LOD,
+no session state, no irreversible runtime edits.
+\item \textbf{Optimized execution representation (B)}: derived GPU-specific layouts/programs
+built from the canonical asset for the active device/profile: direct/lowered instruction
+programs, hot-region caches, reorganized node/descriptor/pool buffers, precompiled specialized
+shader variants, precomputed coefficients/derivatives, shared runtime tables, traversal
+acceleration data. Same canonical asset may yield different OERs on different GPUs or workload
+classes; every OER has a version/hash/fallback to canonical execution.
+\item \textbf{Runtime intelligence (C)}: bounded profiling, a net-benefit cost model, policy and
+scheduler that proposes/validates/uploads/activates OER candidates at safe boundaries and can
+persist validated profiles outside the canonical asset. It uses generic render workload
+observations, not application-specific semantics, and has deterministic rule/cost-model
+fallbacks.
+\end{enumerate}
+
+\proposed\ \textbf{Feasibility classifications.}
+\begin{itemize}
+\item \imm: extending existing frame counters/timestamps into a bounded profiling mode; using
+existing per-operation quality/LOD controls; persistent Vulkan pipeline cache plumbing; offline
+precompiled specialized variants for existing evaluator families; external profile metadata.
+\item \eng: three-layer loader/data model with immutable canonical asset and derived OER;
+cost-model-driven adaptive policy for cache/LOD/layout/evaluator selection; selective hot-region
+or hot-LOD materialization using existing cache/decoder machinery; double-buffered
+descriptor/buffer activation and rollback; validation gates; external persistent profiles;
+shared pipeline/evaluator variant library.
+\item \proto: background GPU compilation/upload on a secondary queue; runtime SPIR-V/expression
+specialization; dynamic node/field compaction/relocation during rendering; cross-asset shared
+GPU execution library and residency manager; online bandit/learning policies; predictive
+precompilation/prefetching under uncertain workloads.
+\item \theo: an arbitrary compressed asset that generates fully general, provably semantically
+equivalent specialized GPU programs at runtime for all codecs with zero stalls/overhead and
+guaranteed speedup independent of GPU/workload; per-pixel CPU-style memoization of arbitrary
+continuous SDF/expression results; fully autonomous ML-driven compiler without models or
+fallback.
+\end{itemize}
+
+\proposed\ \textbf{Practical first implementation experiment.} Start with one canonical
+\code{tensor_train} asset, which already supports both compact direct contraction and a prepared
+per-LOD FP16 cache. Benchmark static direct, static cache, profiling-only, and a simple
+host-side cost-model policy that measures frame/counter workload, checks memory and break-even,
+uses existing \code{prepareTensorTrainRuntime} to build the cache OER off the render path,
+validates it against the direct canonical evaluator, uploads to separate buffers, activates it
+at a frame boundary, and retains the direct representation for rollback. Measure initial frame,
+steady-state frame, upload/activation spikes, memory, evaluations, geometric error/validation,
+and break-even; also test persistence across restart. This exercises the three layers, safe
+activation, correctness validation and measurable payoff without any runtime SPIR-V compiler or
+ML.
+
+\section{Verified Analysis of the Current Repository}
+
+\subsection{Repository state and scope}
+
+\verified\ The repository was inspected at HEAD \code{0306aa5}. The working tree already had
+pre-existing changes (\code{README.md}, \code{web/src/data/content.js}) and untracked prior
+report files; this report adds only \code{docs/report/self_optimizing_sdf_runtime.tex} and leaves
+all of them untouched. The project is C++20/Vulkan 1.2 compute with GLSL 450 shaders compiled by
+\code{glslc -O0 --target-env=vulkan1.2} in the \code{Makefile}; the master asset format is
+version 1.6 (\code{src/compression/Serialization.hpp} line 10). No code, shader, build file,
+format, codec, generated asset or existing report was modified.
+
+\subsection{Complete lifecycle trace}
+
+\verified\ Table~\ref{tab:lifecycle} traces the actual path from OBJ input to rendered output and
+identifies what is currently static, deterministic load-time preparation, or runtime mutable.
+
+{\footnotesize\begin{longtable}{@{}p{0.105\linewidth}p{0.27\linewidth}p{0.27\linewidth}p{0.27\linewidth}@{}}
+\toprule
+Stage & Verified implementation & Data/format produced & Runtime changeability \\
+\midrule
+OBJ load/normalize & \code{Compressor::compress} loads \code{loadObjMesh} and sets normalized
+domain/root (\code{Compressor.cpp} lines 100--118); mesh bounds/surface samples in
+\code{Mesh.cpp} & \code{MeshData}, reference bounds, triangle buffers & Offline; canonical
+context only \\
+Reference SDF & \code{GpuReference::build} (BVH + \code{sdf_grid.comp}) computes exact
+unsigned triangle distance + 3-ray parity grid, downloaded to host
+(\code{GpuBvh.cpp} lines 26--191; \code{bvh.glsl} lines 17--158) & Reference grid/triangles;
+optional \code{REFGRID}/\code{REFSURF} asset sections & Compression/validation-time only;
+runtime can optionally bind embedded reference grid \\
+Codec build & Codec registry + per-algorithm builders produce compact disk payloads and
+descriptors (\code{Compressor.cpp} lines 120--430; \code{CodecRegistry.cpp} lines 145--185;
+builders in \code{AdaptiveBuilder.cpp}, \code{SelfOptimizingBuilder.cpp}, etc.) & Expression/
+octree/residuals, \code{AlgorithmData::diskWords}, metadata, bounds & Offline compression;
+canonical asset fixed \\
+Serialization & \code{saveAsset}: 20-byte header (magic/version/flags/CRC32/section count) +
+length-prefixed sections \code{INFO}, \code{EXPR}, \code{OCTREE}, \code{BOUNDS}, \code{META},
+\code{VALID}, optional \code{REFSURF}/\code{REFGRID}, \code{FLDD}, \code{CDEC}, \code{END!}
+(\code{Serialization.cpp} lines 89--103, 385--424) & Version-1.6 \code{.sdfc} binary; compact
+on-disk payload in \code{FLDD}; CRC covers bytes after header & Immutable canonical source of
+truth; no runtime session dependence \\
+Load/validate & \code{loadAsset}: header/CRC/section parsing; codec payload validators;
+\code{prepareNewCodecRuntime} invokes codec \code{prepareRuntime} (\code{Serialization.cpp}
+lines 663--800, 960--1038; \code{CodecRegistry.cpp} lines 343--367) & Validated
+\code{CompressedAsset}; compact disk words plus deterministically prepared runtime \code{gpuWords}
+& Load-time deterministic transformation of canonical asset \\
+Runtime preparation & \code{preparePredictiveRuntime}, \code{prepareBlockTransformRuntime},
+\code{prepareLiftingWaveletRuntime}, \code{prepareTensorTrainRuntime},
+\code{prepareAdaptiveRuntime}, \code{prepareNeuralEvolutionaryRuntime}, and
+\code{lowerNeuralEvolutionaryRuntimeWords} (\code{BlockCodecs.cpp}, \code{AdaptiveBuilder.cpp}
+lines 2151--2358, \code{NeuralEvolutionaryBuilder.cpp} lines 1222--1575) & Direct layouts,
+decoded FP16 per-LOD cache grids, lowered FLDD instructions, runtime descriptors/pools. Existing
+implementation proves canonical-to-runtime derivation & Deterministic currently; not
+runtime-adaptive or versioned across sessions \\
+GPU upload/load & \code{GpuRuntime::loadAsset}: pack expression buffers, \code{packGpuNodes},
+copy residuals/bounds, \code{packAlgWordsForAsset}, allocate device-local buffers; host-visible
+LOD state/activation/params/query/render settings; bind descriptor sets
+(\code{Runtime.cpp} lines 46--109; \code{Algorithms.cpp} lines 41--52) & GPU buffers and
+descriptors; \code{gpuMemoryBytes}/\code{gpuAssetMemoryBytes} sum allocations & All buffers
+destroyed/recreated synchronously on asset load; no in-place mutation or version swap \\
+Per-frame setup & \code{Runtime.cpp::buildParams} packs camera/projection (perspective/ortho,
+off-axis tile), LOD modes/depths, per-operation eval configs, symmetry flags; copies
+\code{RuntimeParams}; clears stats/pick; ensures render targets
+(\code{Runtime.cpp} lines 135--262, 274--369) & Host-visible \code{RuntimeParams}/LOD state;
+descriptor sets refreshed every frame by \code{updateLodDescriptors} & Camera/operation/LOD
+state mutable each frame; asset buffers immutable during frame \\
+LOD selection/activation & \code{lod_select.comp} chooses leaf LODs from stored error bounds,
+distance/FOV/target pixel error, hysteresis/transitions; \code{lod_activate.comp} builds active
+node bitset by LOD depth (\code{lod_select.comp} lines 12--120; \code{lod_activate.comp}
+lines 18--47) & \code{GpuLodState[]}, \code{gActivation[]} device buffers & Mutable per frame
+from parameters/overrides; no runtime learning/history beyond hysteresis state \\
+Field/ray march/shade & \code{raymarch.comp::main} generates rays, calls \code{marchRay} and
+\code{evalField}; evaluator dispatch by \code{gAlg[0]} to expression/octree residual path or
+types 5/6/7/13/14 or \code{evalAlgField} for dense/narrow-band/wavelet/block caches/TT/BC4;
+normals from 4-tap tetrahedral finite difference; shading/Material Lab path; writes pixels/pick
+and atomic stats (\code{raymarch.comp} lines 69--160, 172--317, 431--1092;
+\code{field_eval.glsl} lines 18--68; \code{block_field.glsl} lines 15--200) & Frame pixels/pick,
+counters; fixed shader code and static asset buffers read during frame & Parameters/LOD/quality
+vary; shaders/evaluator programs/buffers not changed at runtime \\
+Field query & \code{GpuRuntime::evaluateQueries} creates temporary point/output buffers,
+dispatches \code{field_query.comp} using selected operation config (0..6), reads values
+(\code{Runtime.cpp} lines 439--464; \code{field_query.comp} lines 51--131) & Temporary query
+buffers destroyed/recreated; values returned & Mutable query points/op config; evaluator code/
+asset representation fixed \\
+Output/benchmark & Pixels converted/written to PNG (8-bit RGBA); \code{FrameStats} reports
+hits/steps/residual/octree/fallback/secondary counters + pass timestamps; comparison writes
+report/images/JSON (\code{main.cpp} lines 1190--1550, 1796--2025; \code{Png.cpp}) & Screenshots,
+metrics, benchmark JSON; no feedback into canonical asset or future load & Static across
+sessions; no persistence of GPU optimization state \\
+\bottomrule
+\caption{Verified lifecycle from OBJ to rendered output and current runtime mutability limits.}
+\label{tab:lifecycle}
+\end{longtable}}
+
+\subsection{Format, representation and evaluator taxonomy}
+
+\verified\ The \code{.sdfc} v1.6 format is extensible/versioned: a 20-byte header contains magic,
+version, flags, CRC32 and section count; section headers carry tag/version/length; loaders reject
+newer major versions and unknown required-section versions but skip unknown optional sections;
+all bytes after the header are CRC-protected (\code{Serialization.cpp} lines 89--103, 663--690;
+\code{Serialization.hpp} lines 7--10). \code{FLDD} stores codec metadata plus payload words;
+\code{CDEC} stores optional codec metadata/capability stats; \code{META} carries statistics;
+\code{OCTREE}/residuals/bounds/expression sections store hierarchy and validation data. Newer
+cache-backed codecs serialize compact \code{diskWords} and reconstruct runtime
+\code{gpuWords} on load (\code{makeField}, \code{Serialization.cpp} lines 315--343; load
+transformation lines 989--1005). This is already a two-representation (disk vs runtime) design,
+but both representations are fixed at compression/load time; there is no third adaptive runtime
+state.
+
+\verified\ Table~\ref{tab:evaluators} classifies all implemented field paths. There is no
+runtime neural inference and no per-asset compiled GLSL/SPIR-V evaluator: every field executes
+through a small fixed set of generic compute shaders with switches on evaluator type/data
+descriptors. ``Compiled expression'' in type 0 is a left-deep data instruction chain evaluated by
+a loop in \code{expr_buffers.glsl} (two accumulator registers, no stack); type 14 is a bounded
+postfix bytecode interpreter. This distinction matters: expression flattening/lowering/specialized
+programs are potential derived OERs, not current runtime features.
+
+{\footnotesize\begin{longtable}{@{}p{0.08\linewidth}p{0.23\linewidth}p{0.35\linewidth}p{0.26\linewidth}@{}}
+\toprule
+Type & Codec / data form & Actual execution path / layout & Runtime specialization status \\
+\midrule
+0 & Hybrid/Analytical expression + octree residuals & \code{expr_buffers.glsl::evalExpression}
+walks left-deep primitive/CSG instruction chain using \code{GpuPrimDef} (40 B),
+\code{GpuPrimInstance} (76 B), \code{GpuExprInst} (16 B); \code{field_eval.glsl} adds path
+residuals from \code{ResidualData} (32 B) across \code{GpuNode} hierarchy & Generic interpreted
+chain; primitive defs/instances deduplicated; no shader generation/unrolling \\
+1/2 & Dense FP32 / FP16 (incl. zlib-on-disk Deflate16) & \code{evalDenseGridAlg} trilinear
+lookup of packed floats/halves in \code{gAlg}; \code{Deflate16} inflates to FP16 grid at load &
+Generic memory-bound evaluator; no per-region specialization \\
+3 & Narrow-band sparse FP16 bricks + signs + coarse far proxy & \code{evalNarrowBandAlg} brick
+lookup/trilinear decode/proxy & Generic branchy evaluator; cache-like direct data \\
+4 & Sparse Haar/WHT wavelet levels & \code{evalWaveletAlg}/\code{evalWaveletLevel} bitset/prefix/
+signed-byte coefficient decode + trilinear & Generic branchy decode; LOD by cutoff \\
+5 & Recursive parent-predicted local models & \code{recursive_field.glsl::recModelValue}
+switch on constant/linear/quadratic/spectral/expression; bounded traversal + smooth blending;
+8-word node descriptors + quantized pool & Generic type-tagged evaluator; per-node model types/
+descriptors; no compiled variants \\
+6 & Self-optimizing model families & \code{self_opt_field.glsl::soModelValue} supports constant/
+linear/quadratic/spectral/primitive/wavelet/composed/expression local models; 10-word node
+descriptors + shared canonical coefficient pool & Generic type-tagged evaluator; shared coeff
+pool/transform reuse already in payload \\
+7 & Learned symbol dictionary + residuals/fallbacks & \code{symbol_field.glsl} decodes 12-word
+node descriptors, 8-word dictionary entries, 4$^3$/cosine block patterns, transforms, residual
+layers, local block/poly fallback; traversal blends absolute models & Generic dictionary
+evaluator; per-asset dictionary/transform sharing \\
+8 & Predictive causal block codec & Runtime preparation reconstructs per-LOD FP16 grid cache;
+\code{block_field.glsl::evalBlockCacheField} trilinear cache lookup (\code{kRuntimeCacheFlag}) &
+Load-time full-grid cache; no direct evaluator path \\
+9 & Block transform DCT/Haar/lifting & Runtime prep decodes sparse coefficient blocks into
+per-LOD FP16 grid cache; same \code{evalBlockCacheField} & Load-time full-grid cache \\
+10 & GPU BC4 texture & Direct buffer-backed BC4 block decode
+(\code{block_field.glsl::evalBC4DirectField}) with per-texel palette; runtime format capability
+fallback at compression/load & Direct evaluator; no cache; hardware-format capability fallback
+at compression \\
+11 & Lifting wavelet blocks & Runtime prep decodes blocks into per-LOD FP16 grid cache;
+\code{evalBlockCacheField} & Load-time full-grid cache \\
+12 & Tensor-train & Direct path \code{evalTTDirectField}/\code{blkTTVoxel} contracts TT cores
+per sample (nested rank loops); optional cache prep rebuilds per-LOD FP16 grid and uses
+\code{evalBlockCacheField} (\code{BlockCodecs.cpp} lines 2114--2202; \code{block_field.glsl}
+lines 138--200) & Both direct and full-cache modes exist; mode selected at load, not runtime \\
+13 & Adaptive multi-codec tree & \code{adaptive_field.glsl} per-node 16-word descriptors/type-
+tagged evaluation of analytical/hybrid/recursive/predictive/block/BC4/wavelet/symbol/TT/direct
+models; runtime prep decodes compact per-node payloads into direct/cache pools
+(\code{AdaptiveBuilder.cpp} lines 2151--2358) & Mixed direct/cached local models; precomputed at
+load; no runtime policy \\
+14 & Neural-evolutionary/LOD-mimic analytical FLDD & Fixed 11-opcode postfix interpreter
+(\code{neural_field.glsl}, 4-word instructions, max 96 instructions/node, stack 16, 16/32-bit
+parameter pool); \code{lowerNeuralEvolutionaryRuntimeWords} flattens composite
+dictionary/template instructions into primitive/opcode instructions at load; trainer exports
+instructions offline, runtime never neural inference (\code{NeuralEvolutionaryBuilder.cpp} lines
+1222--1575) & Fixed bytecode + lowering; no runtime JIT or per-asset shader compilation \\
+\bottomrule
+\caption{Verified evaluator taxonomy and current specialization/data representations.}
+\label{tab:evaluators}
+\end{longtable}}
+
+\subsection{GPU memory layout and resource management}
+
+\verified\ Current GPU data is all fixed-layout storage buffers bound through a small set of
+hand-written \code{DescriptorLayout}/descriptor sets. Key exposed layouts include
+\code{GpuPrimDef} 40 B, \code{GpuPrimInstance} 76 B, \code{GpuExprInst} 16 B
+(\code{Config.hpp} lines 26--49), \code{GpuNode} 48 B, \code{ResidualData} 32 B,
+\code{GpuLodState} 16 B (\code{Representation.hpp} lines 12--52; \code{types.glsl} lines 4--40),
+\code{RuntimeParams} 656 B (\code{Runtime.hpp} lines 10--35), and render-only
+\code{RenderSettingsGpu} 528 B (\code{RenderSettings.hpp} lines 95--123). Type-specific payloads
+use packed descriptors/words with codec-specific pools/offsets (e.g.\ type 14: 12-word node
+descriptors, 8-word dictionary entries, 4-word instructions, parameter pool; type 13: 16-word
+node descriptors, 32-word dictionary entries, per-node payload pool; types 8/9/11/12 cache:
+16-word header + per-LOD packed FP16 grids; see \code{Algorithms.hpp} lines 1--70,
+\code{BlockCodecs.cpp} lines 160--196, \code{AdaptiveBuilder.cpp} lines 2019--2082,
+\code{Representation.hpp} lines 527--575, \code{NeuralEvolutionaryBuilder.cpp} lines
+1075--1218).
+
+\verified\ \textbf{Resource management today.}
+\begin{itemize}
+\item \code{VulkanContext} selects one physical device/one compute+graphics queue family
+(\code{Vulkan.cpp} lines 80--188), creates one command pool and one descriptor pool
+(4096 storage-buffer descriptors, 1024 UBO, 2048 sets max; lines 190--207), and one timestamp
+query pool (lines 209--212).
+\item \code{GpuBuffer} allocates individual \code{VkBuffer}/device memory per creation, maps
+host-visible buffers for the whole lifetime, and implements upload/download via temporary
+staging buffers plus a one-time command buffer and \code{vkQueueWaitIdle}
+(\code{Vulkan.cpp} lines 292--386). There is no suballocator, residency manager, eviction,
+memory-pressure handling, or per-buffer usage tracking.
+\item \code{GpuRuntime::loadAsset} destroys/recreates all asset and runtime buffers, copies
+packed data, allocates LOD state/activation buffers, and binds descriptors (\code{Runtime.cpp}
+lines 46--109). \code{ensureRenderTargets} recreates pixel/pick/stats buffers when resolution
+grows and rewrites raymarch descriptors (\code{Runtime.cpp} lines 135--152).
+\code{updateLodDescriptors} rewrites descriptor sets every frame (\code{Runtime.cpp} lines
+154--162).
+\item \code{renderFrame} writes host-visible params, clears stats/pick, begins one command
+buffer, dispatches LOD-select, LOD-activate and raymarch, and calls
+\code{endSingleTime} $\rightarrow$ \code{vkQueueSubmit} + \code{vkQueueWaitIdle}
+(\code{Runtime.cpp} lines 274--369; \code{Vulkan.cpp} lines 244--269). There is no per-frame
+command buffer ring, fence/timeline semaphore, secondary queue, or asynchronous transfer
+overlap; \code{beginSingleTime}/\code{endSingleTime} is used everywhere including uploads,
+downloads and queries.
+\item Memory accounting is simply the sum of buffer \code{allocatedSize}
+(\code{gpuMemoryBytes}/\code{gpuAssetMemoryBytes}, \code{Runtime.cpp} lines 423--437), not a
+budget-enforcing allocator. No buffer is modified after load except host-visible
+params/LOD/activation/render settings/output buffers.
+\item GPU shader resources are constructed by \code{ComputePipeline::create}: it reads a
+precompiled \code{.spv} file, creates a shader module, descriptor set layout/pipeline layout and
+compute pipeline by calling \code{vkCreateComputePipelines} with a null pipeline-cache handle;
+module handles are retained but pipelines are fixed, there is no
+\code{VkPipelineCache}, specialization info, shader introspection or hot reload
+(\code{Vulkan.cpp} lines 410--464; \code{Vulkan.hpp} lines 103--120).
+\item Existing instrumentation is limited to GPU timestamps (4 slots per frame at
+\code{Runtime.cpp} lines 303--338), aggregate 16-word \code{gStats} atomics in
+\code{raymarch.comp} (lines 1086--1091 and Material Lab counters lines 511--520), and readback
+of \code{FrameStats}/LOD state. A generic \code{GpuProfiler} timestamp utility exists
+(\code{Vulkan.cpp} lines 519--539) but runtime only uses its own 4 timing slots; no hardware
+counters, cache-miss/divergence stats, or per-region/expression tracking.
+\end{itemize}
+
+\subsection{Existing caching, specialization and sharing opportunities}
+
+\verified\ Several existing mechanisms are natural foundations for a runtime OER:
+\begin{itemize}
+\item \textbf{Load-time runtime preparation/caches}: cache-backed codecs decode compact disk
+blocks/sparse coefficients into per-LOD FP16 grids (\code{BlockCodecs.cpp}:
+\code{buildCacheRuntimeWords} lines 160--196, predictive prep lines 760--777, transform prep
+lines 1449--1465, TT prep lines 2114--2202); adaptive prep converts compact per-node payloads
+into direct/cached runtime pools (\code{AdaptiveBuilder.cpp} lines 2151--2358); neural prep
+lowers/flattens composite type-14 instructions (\code{NeuralEvolutionaryBuilder.cpp} lines
+1222--1575). This is already canonical $\to$ derived runtime translation, with validation
+(\code{validateCacheRuntimeWords}, codec payload validators).
+\item \textbf{Per-operation evaluation quality}: \code{EvalQualityConfig} separately controls
+terms, primitive cull budget, reduced precision, step scale, max steps, epsilon, shadow steps
+and sampling effort for primary/secondary/reflection/refraction/shadow/collision/physics
+(\code{Config.hpp} lines 106--140; \code{Runtime.cpp} lines 242--255); shaders gate
+shadow/reflection/refraction on effort/quality (\code{material_lab.glsl} lines 62--77,
+291--312, 574--606). This is policy-controlled execution cost, but static per call, not
+historically optimized.
+\item \textbf{Hierarchy/LOD activation}: \code{raymarch.comp} switches active residual/model sets
+per LOD via \code{gActivation} and per-node error bounds; \code{lod_select.comp} uses
+hysteresis/transitions and per-node LOD limits; \code{Runtime.cpp} supports manual/auto/distance/
+continuous LOD. This is existing data selection at runtime, but selection is only geometric
+screen-space LOD, with no cost/workload adaptation or layout change.
+\item \textbf{Sharing/reuse inside canonical data}: expression definition/instance dedupe
+(\code{Expression::dedupe}, \code{Representation.cpp}); shared coefficient pools in
+self-optimizing builder (\code{selfOptSharedNodes}/canonicalization in
+\code{SelfOptimizingBuilder.cpp} lines 1853--1946); learned symbol dictionary and 48 signed-axis
+transforms (\code{SymbolBuilder.cpp}); type-14 dictionary entries/templates and parameter pools
+(\code{model.py} export; \code{neural_field.glsl}); symmetry/mirror skipping and world folding
+(\code{Symmetry.cpp}; \code{raymarch.comp} lines 39--60). All sharing is per-asset and loaded
+statically; no cross-asset/global runtime sharing.
+\item \textbf{Fixed normal reconstruction}: \code{evalNormal} performs four extra field
+evaluations per hit with a fixed tetrahedral stencil \code{e=0.03} (\code{raymarch.comp} lines
+297--317), and Material Lab shading may also evaluate procedural detail (no extra field samples;
+noise-derived gradients) and secondary rays. The 4-tap normal is a large fraction of field
+evaluation cost on hits and a natural candidate for precomputed/certified derivative caches or
+specialized normal evaluators, but must preserve the exact/validated normal contract.
+\end{itemize}
+
+\subsection{Benchmark infrastructure and committed baseline evidence}
+
+\verified\ Existing benchmark coverage provides an anchor for runtime optimization experiments but
+also exposes limitations. \code{sdfc compare} compresses all algorithms, loads each into
+\code{GpuRuntime}, renders a 640$\times$480 primary-ray workload at one fixed camera
+(yaw 35$^\circ$, pitch 18$^\circ$, distance 2.2, FOV 45$^\circ$, sampling effort 1, finest LOD,
+neutral opaque material), measures GPU timestamp batches (best of three 5-frame batches), auto
+LOD at 480$\times$360 target 1 px, fixed LOD sensitivity grid, and writes basic/diff/LOD-map
+images and reports (\code{main.cpp} lines 1796--2025; \code{docs/ALGORITHM_BENCHMARK.md} lines
+5--11, 98--161). A separate glass script renders material=glass, 8 reflection + 8 refraction
+steps, effort 2, storing timings/counters and PNGs \code{scripts/measure_glass_experiment.py}
+lines 23--118. \code{scripts/generate_image_metrics.py} computes per-image render time and
+estimated FLOPs, not actual instruction/hardware-counter cost; traffic/bandwidth columns are
+estimates from decisions and record sizes, not hardware counters. No test profiles per-region
+execution statistics, cache hit rates, branch divergence, or persistent/adaptive runtime
+behavior.
+
+\verified\ Table~\ref{tab:baseline} quotes a selection of committed comparison artifacts (HEAD
+\code{0306aa5}, RADV device, rounded) to ground the cost/memory opportunity. These values are
+measurements from committed artifacts, not new claims; they vary with hardware and workload and
+should be re-measured for any proposed runtime optimization.
+
+{\footnotesize\begin{longtable}{@{}p{0.17\linewidth}rrrrrr@{}}
+\toprule
+Algorithm & Core KB & Runtime field KB & GPU asset MB & Basic ms & Glass 8+8 ms & Avg steps \\
+\midrule
+none (FP32 grid) & 8193.1 & 8192.1 & 8.00 & 5.32 & 23.63 & 3.77 \\
+uniform16 & 4097.1 & 4096.1 & 4.00 & 6.00 & 18.28 & 3.77 \\
+deflate16 & 3182.5 & 4096.1 & 4.00 & 5.35 & 18.02 & 3.77 \\
+predictive & 3256.6 & 8192.1 & 8.00 & 10.89 & 19.96 & 3.77 \\
+\code{block_transform} & 505.4 & 12288.1 & 12.00 & 14.16 & 19.44 & 3.77 \\
+\code{tensor_train} & 579.7 & 8192.1 & 8.00 & 13.68 & 22.98 & 3.77 \\
+recursive & 3573.2 & 1235.6 & 3.66 & 93.24 & 391.27 & 4.52 \\
+\code{self_optimizing} & 4070.8 & 1691.5 & 4.15 & 202.19 & 595.82 & 8.36 \\
+symbol & 650.9 & 435.1 & 0.74 & 239.18 & 404.02 & 17.18 \\
+hybrid & 6753.2 & 0.0 & 6.94 & 28.78 & 98.09 & 3.80 \\
+adaptive & 1239.0 & 1027.9 & 1.55 & 134.37 & 232.69 & 18.79 \\
+\code{neural_evolutionary} & 471.6 & 229.9 & 0.47 & 618.76 & 1636.48 & 36.11 \\
+\bottomrule
+\caption{Committed comparison artifacts showing storage, derived runtime cache/memory and GPU
+time trade-offs. ``Runtime field KB'' is field payload including prepared caches (separate
+expression/octree sections not counted for hybrid); GPU asset MB is temporary runtime buffer
+accounting; timings are from the committed single-GPU benchmark protocol, not new results.}
+\label{tab:baseline}
+\end{longtable}}
+
+\verified\ \textbf{Gap summary.} The repository has:
+\begin{itemize}
+\item a stable compact canonical format and deterministic load-time translation to GPU layouts
+(already a two-layer split);
+\item rich fixed evaluator families, per-asset sharing/dictionaries, hierarchical LODs and
+runtime quality controls;
+\item extensive aggregate counters and timing hooks;
+\end{itemize}
+but lacks runtime profiling granularity, optimization discovery/policy, OER versioning and
+swap, persistent learning, shader specialization/JIT, background execution, and multi-asset
+runtime sharing. All proposals below preserve the canonical asset and fixed fallback path.
+
+\section{Three-Layer Architecture}
+
+\subsection{Layer A: canonical representation}
+
+\proposed\ \textbf{Definition.} The canonical representation is the persistent, portable source
+of truth: the existing \code{.sdfc} v1.6 file (header/CRC/sections and codec compact payload)
+plus any optional future static metadata (bounds/certificates/profiles) that does not depend on
+rendering sessions. It must satisfy:
+\begin{itemize}
+\item \textbf{Compact serialized storage}: keep compact disk words offload; runtime cache grids/
+lowered layouts may be large but must not be required in the canonical file. Existing
+\code{diskWords} vs \code{gpuWords} separation, BC4/block/wavelet/TT/adaptive/neural preparation
+fit this requirement.
+\item \textbf{Stable geometric semantics}: fixed codec/evaluator meanings, deterministic
+decoding from bytes, validated payload structure/quantization/bounds/LOD descriptors, CRC
+integrity, versioned registry/semantics.
+\item \textbf{Reproducible decoding}: any conforming runtime can reconstruct canonical field
+values/evaluation from the asset and its versioned decoder alone; runtime optimization state is
+never needed to decode/render correctly.
+\item \textbf{Independent LOD control}: LOD depths, per-node bounds, activation semantics and
+operation quality remain explicit; runtime optimization cannot collapse or alter LOD semantics
+silently.
+\item \textbf{No session dependency/irreversible edits}: no writes to \code{.sdfc} at runtime;
+persistent optimization knowledge lives in separate profiles/caches keyed by canonical hash and
+environment; rollback to canonical runtime prep always possible.
+\end{itemize}
+Current \code{.sdfc} already mostly satisfies this (compact disk payload, deterministic
+\code{prepareRuntime}, no runtime write path). The layer split adds an explicit contract that
+runtime caches/compiled variants/profiles are derived artifacts, not canonical content.
+
+\subsection{Layer B: optimized execution representation}
+
+\proposed\ An optimized execution representation (OER) is any GPU/device/profile-specific derived
+form capable of evaluating the same canonical geometry/LOD/fallback semantics:
+\begin{itemize}
+\item \textbf{Paylout/data OER}: prepared direct payload, decoded per-LOD FP16 cache grids,
+packed persistent sampler/descriptor arrays, hot/cold node/descriptor/coefficient arrays,
+reordered GPU-only copies, duplicated small hot templates, precomputed shared tables,
+precomputed derivatives/normals where validated, traversal acceleration data.
+\item \textbf{Program OER}: existing generic evaluator selected with explicit configuration,
+precompiled specialized shader variants (per evaluator family/operation/precision), lowered/
+flattened/constant-folded expression or type-14 instruction programs, shared subexpression
+tables, specialized normal/derivative evaluator programs.
+\item \textbf{Resource OER}: selected buffer allocation/page layout/VRAM residency, pipeline
+variant/cache, descriptor set layout/version, persistent profile metadata (hot regions,
+usage/benefit history, validation hash).
+\end{itemize}
+An OER must be tagged with:
+\begin{itemize}
+\item canonical asset identity/version (content hash/CRC/format version, codec payload hash/
+registry version) and LOD/config scope;
+\item generation context (GPU vendor/device/driver/API/extensions, precision/precision tier,
+shader/compiler hash, evaluation quality/profile, memory budget, workload class);
+\item generator/validator version, checksum, validation/equivalence class and error budget;
+\item fallback reference to canonical execution path or prior OER.
+\end{itemize}
+The same canonical asset may produce different OERs on different GPUs (e.g.\ BC4 support/format
+fallback is already a static precedent; cache size/format or specialization choices can differ),
+different quality/performance profiles, or different workload regimes. OER generation must be
+deterministic given its key and inputs, or reproducible via recorded seed/config if stochastic
+figures are used; non-deterministic optimization must never change canonical semantics.
+
+\subsection{Layer C: runtime intelligence}
+
+\proposed\ The runtime-intelligence layer contains:
+\begin{enumerate}
+\item \textbf{Observer/profiler}: minimal counters/histograms/timers collected in bounded
+sampling mode; raw stats normalized per frame/pixel/ray/operation and associated with generic
+workload descriptors (camera movement/view changes, resolution, operation mix, LOD distribution,
+frame timing, memory pressure), without requiring application-specific camera semantics.
+\item \textbf{Cost model}: estimates per-candidate saved execution cost (primary/secondary
+evaluations, normal evaluations, memory traffic/latency, branch/divergence proxies), memory
+overhead, compilation/upload/validation cost, error/risk penalty, expected lifetime/break-even,
+confidence and fallback benefit.
+\item \textbf{Policy/scheduler}: chooses no-op, switch among precompiled/prepared variants,
+materialize a selective/full cache, reorder hot/cold data, prefetch/build profile, precompile
+candidate, or rollback. Starts deterministic rule/cost-model-based; bandits/ML only where
+decisions are hard to model and guardrailed.
+\item \textbf{Validator/safety controller}: checks structural validity, numerical/geometric
+equivalence/bounds, LOD/fallback behavior, memory/descriptor budgets and version compatibility
+before activation; maintains active/retired versions and rollback; can enforce a profiling
+budget and pause optimization under latency/VRAM pressure.
+\end{enumerate}
+The layer is optional and can be disabled so canonical runtime behavior remains the default.
+It does not store hidden state in the canonical asset; persistent state is written to an
+external profile/cache.
+
+\subsection{Runtime mutability boundary and invariants}
+
+\proposed\ Table~\ref{tab:mutability} states what can realistically change while rendering
+without rebuilding the original asset, and what would require new infrastructure/format/runtime
+work.
+
+{\footnotesize\begin{longtable}{@{}p{0.25\linewidth}p{0.34\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Item & Runtime-changeable with current architecture & Required for stronger runtime change \\
+\midrule
+Canonical \code{.sdfc} bytes & No (must remain immutable) & None; never modify at runtime \\
+Existing evaluator selection/quality/LOD state & Yes: \code{RuntimeParams}, LOD/override state,
+per-operation terms/steps/effort/reduced precision already variables & Policy history/cost model
+and safe activation if optimizing automatically \\
+Buffer contents/layout of derived data & Only via new buffer creation/replacement and
+synchronization; current runtime recreates at load only & Host/GPU memory manager, versioned OER
+buffers, async upload, descriptor double-buffering, retirement \\
+GPU shader/pipeline variant & No new compilation currently; selection only among preloaded
+pipelines (only fixed four exist) & Precompiled variant catalog, specialization constants,
+pipeline cache, or runtime SPIR-V compile + pipeline creation \\
+Node/descriptor/coefficient ordering & No; payload loaded as-is & Derived GPU layout copy with
+index remap; safe swap/validation \\
+Per-region/expression statistics & No sustained mechanism; only aggregate counters/timestamps &
+Sampled counters/histograms, buffered readback, profiling budget \\
+Persistent cache/profile & No; loads fresh every time & External profile/pipeline-cache sidecar
+keyed by canonical/GPU/shader versions; validation/eviction \\
+Multi-asset shared GPU library & No; single \code{GpuRuntime}/asset buffers & Multi-asset
+buffer/resource manager, shared library/version resolution, residency \\
+\bottomrule
+\caption{Runtime change boundary: current capabilities vs required infrastructure.}
+\label{tab:mutability}
+\end{longtable}}
+
+\section{Runtime Profiling Strategy}
+
+\subsection{Existing instrumentation and its limits}
+
+\verified\ Current GPU instrumentation consists of:
+\begin{itemize}
+\item 4 timestamp slots per frame around LOD-select/activate/raymarch
+(\code{Runtime.cpp} lines 303--338; \code{Vulkan.cpp} timestamp query helpers lines 271--290);
+timings exposed in \code{FrameStats} (\code{Runtime.hpp} lines 37--65).
+\item 16 atomic \code{gStats}-slot counters: hit count, total steps, converged, residual
+accesses, octree traversal steps, fallback hits, reflection/transmission/shadow/material/
+blended/transmission-bounce counters (\code{raymarch.comp} lines 1086--1091, 511--520);
+read and divided by pixels into FrameStats in \code{Runtime.cpp} lines 343--363.
+\item Host-visible LOD-state buffer and activation buffer; host can compute LOD distribution
+(\code{lodDistribution}, lines 407--421), overrides, etc.
+\item Codec metadata statistics produced at compression/validation (candidate counts, node
+counts, shared coefficients, etc.) and benchmark tool summaries; not runtime-adaptive feedback.
+\end{itemize}
+There are no per-node/region/expression counters, no opcode/model-family breakdown, no cache hit/
+miss or memory traffic counters, no branch divergence/active-lane metrics, no normal-evaluation
+counts (only total residual/model accesses; normals add four field evals per hit implicitly),
+no per-operation separate timers, no temporal history or sampling budget, and no GPU hardware
+performance counters. These are important limitations: an optimizer cannot target a hot/expensive
+region/expression from aggregate frame counters alone.
+
+\subsection{Minimum useful information and profiling tiers}
+
+\proposed\ Use a tiered design: start with cheap, generic signals; collect granular data only
+when a decision needs it, for bounded frames, with selective sampling.
+
+{\footnotesize\begin{longtable}{@{}p{0.12\linewidth}p{0.42\linewidth}p{0.38\linewidth}@{}}
+\toprule
+Tier & Collected information & Use / overhead \\
+\midrule
+T0: host/frame context & Frame time/timestamps, resolution, camera projection/delta/recent view
+change (generic), active operation types, LOD selected/transition distribution, hit rate, avg/
+max steps, fallback counts, reflection/transmission/shadow ray/step counts, memory budget/
+pressure, active OER version & Cheap: already mostly available or one host readback; chooses
+whether to profile/optimize, detects stable vs rapidly changing workload, pause/guardrails \\
+T1: coarse device histograms & Sampled pixel counters per spatial tile/frustum bin, LOD/depth
+bucket, evaluator/model family/type, opcode/model-type bucket, normal/shadow/reflection/
+transmission evaluation buckets, per-evaluator field-eval/steps, active node depth/count
+histograms, cache/direct hit markers if new & Modest: one/few counters per sampled pixel or
+per workgroup reduction; identifies hot regions/families, expensive model types, workload
+regimes; does not need per-node global atomics \\
+T2: targeted per-node/region/expression profiling & Per-node/region access counts for selected
+subtrees/regions or top-K reporting, per-expression/instruction-block counts, cache hit/miss and
+bytes/loads for candidate cache, per-operation timings, branch/active-lane samples & Higher
+overhead/synchronization; enable only for bounded epochs/sampled pixels/selected regions;
+device-local histograms + periodic readback; drives selective cache/layout/specialization \\
+T3: deep/hardware metrics (optional) & GPU hardware counters for cache/bandwidth/occupancy/
+divergence/stalls, per-instruction sampling, trace of hot spatial blocks & Platform/vendor
+specific, not assumed universally available; for offline experiments/lab validation, not
+required for production policy \\
+\bottomrule
+\caption{Tiered runtime profiling: minimum information vs overhead and decision role.}
+\label{tab:profiling}
+\end{longtable}}
+
+\proposed\ Minimum information required for useful first-order decisions:
+\begin{itemize}
+\item workload persistence (similar camera/view/LOD/operation mix over frames) and frame time;
+\item which evaluator families/regions/LODs are accessed most and whether cost is dominated by
+field evals, normals, secondary rays, traversal, or cache/decode;
+\item current/OER memory use and peak budget;
+\item enough confidence that an optimization's expected saved time over expected lifetime
+exceeds compile/upload/validation overhead (Section 5).
+\end{itemize}
+Per-region/node histograms and expression/opcode histograms are needed to decide selective
+caches/specialization/sharing; hardware counters are optional diagnostics, not required for a
+first useful policy.
+
+\subsection{Counting mechanisms and overhead control}
+
+\proposed\ \textbf{GPU instrumentation techniques.}
+\begin{itemize}
+\item \textbf{Sampling}: enable counters only for a fraction of pixels/frames (e.g.\
+stride/checkerboard/hash) or use per-workgroup representative lanes; scale estimates by
+sampling factor. This bounds atomic traffic and is essential for per-region/expression counts.
+\item \textbf{Workgroup reduction}: accumulate in shared memory (`atomicAdd` on shared or
+per-lane arrays), then a single global atomic per counter per workgroup; avoid per-pixel global
+atomics on the main path. Existing shared-memory traversal stacks show shaders already use LDS
+for per-invocation/workgroup structures.
+\item \textbf{Compact/bin counters}: for node/region histograms use bucketed IDs/top-K bins/
+hierarchical counters rather than dense per-node arrays when node counts are large (baseline
+octree has tens of thousands of nodes/leaves); use hierarchical traversal counters at internal
+nodes/roots and sparse top-K lists. If per-node arrays are used, double-buffer and read back at
+safe intervals; compact/limit.
+\item \textbf{Asynchronous readback}: device-local counter buffers copied to host-visible
+staging via transfer commands at a safe frame boundary/fence, not an immediate
+\code{vkQueueWaitIdle} inside the render loop where possible; current one-time wait helper
+would cause stalls if used synchronously every frame. Double-buffer counters and sample every
+$K$ frames/epochs to amortize readback.
+\item \textbf{Selective enablement/budgets}: profiling off by default; policy enables T1 or T2
+for bounded epochs with an explicit overhead budget (measure and cap). Counter saturation/
+overflow must be detected; overflow resets/downweights; instrumentation must not alter field
+values, LOD selection or shading results except declared ordering-neutral counter writes.
+\end{itemize}
+\textbf{Overhead measurement}: run identical workloads with profiling off vs on (each tier),
+measure frame time/GPU pass timestamps/step/eval counts and variance; reject/adjust tiers whose
+measured overhead exceeds a configured budget (propose relative/absolute budgets tuned per
+application; do not assume zero cost). Memory of profiler buffers must be part of the VRAM
+budget and profile metadata.
+
+\subsection{Distinguishing useful from negligible optimization targets}
+
+\proposed\ Define workload-normalized measures:
+\begin{itemize}
+\item region/node \emph{access frequency} per frame/pixel and \emph{cost per access}
+(estimated instruction/opcode/model-family cost/measured pass time); product is potential
+savings; require confidence intervals/minimum sample counts.
+\item \textbf{Frequently accessed cheap}: e.g.\ dense trilinear grid or simple constant/linear
+model; optimization may save little per eval and overhead/cache memory may dominate; usually
+keep as-is.
+\item \textbf{Rarely accessed expensive}: e.g.\ expensive neural/spectral/primitive expression
+region visited only off-screen/rarely; per-eval cost high but total savings low; avoid per-asset
+compile/cache unless worst-case latency or stable future use justifies; maybe precompute only
+when usage threshold crossed or use fallback.
+\item \textbf{Frequently evaluated shared expressions}: repeated expression template/transform/
+operator across many regions/assets; compile/share/inline/cache decoded template coefficients
+has high reuse; watch lookup/indirection and duplicate memory.
+\item \textbf{Viewpoint-sensitive cost}: region/LOD/side effect active only from some angles or
+materials (e.g.\ glass/reflection paths, far LOD); policy must distinguish stable workload from
+one-off camera stops; require estimated remaining lifetime or hysteresis before expensive OER,
+keep precompiled/prepared fallback.
+\item \textbf{Negligible impact}: low frequency$\times$cost relative to budget/certification
+cost; do nothing and avoid profiling bloat.
+\end{itemize}
+Use normalizations per frame/pixel/ray/operation and temporal smoothing (exponential moving
+average/window statistics); never make global decisions from a single frame or select
+optimization merely because a region is frequently accessed if its saved cost is tiny (prompt
+warns against assuming hot regions should always get memory/precision).
+
+\section{Autonomous Optimization Discovery}
+
+\subsection{Candidate optimization catalog}
+
+\proposed\ Table~\ref{tab:catalog} lists runtime OER optimizations fitting current
+representations and estimates (qualitative; measurements required) of benefit/costs/risk. Each
+is an action the policy can choose independently or combine.
+
+{\footnotesize\begin{longtable}{@{}p{0.13\linewidth}p{0.27\linewidth}p{0.20\linewidth}p{0.21\linewidth}p{0.15\linewidth}@{}}
+\toprule
+Optimization & Candidate mechanism / current precedent & Expected benefit / cost & Risk / validation & Classification \\
+\midrule
+Selective hot-region/LOD cache materialization & Decode compact blocks/models for hot regions or
+one/few LODs into cache grids/tables; reuse \code{buildCacheRuntimeWords}/codec decoders; keep
+compact areas direct & Large latency reduction where compact decode/traversal dominates;
+memory grows with cached subset; upload/decode cost & Cache quality/precision error; VRAM
+budget; activation/rollback; validate field/normals/LOD & \eng \\
+Full prepared cache switch & Existing TT direct vs full FP16 per-LOD cache; predictive/block/
+lifting caches already exist & Simple first step; proven data layouts; 8--12 MB/full-grid cache,
+load-time cost; may be overkill for cold assets & Same numeric/validation/fallback; memory budget
+& \imm/\eng \\
+Precompiled specialized evaluator variants & Per evaluator family/type/LOD/operation/reduced-
+precision shader variants packed offline; select at runtime; specialization constants/pipeline
+cache & Avoids runtime compile; faster specialized code/loops; code/pipeline-cache size,
+selection overhead & Compiler/toolchain variant validation; GPU/device compatibility; fallback
+generic & \eng \\
+Expression/type-14 lowering/simplification & Offline or derived OER flattening, constant folding,
+DCE, CSE, algebraic simplification, fixed loop/size specialization, register-pressure-aware
+codegen; precedent \code{lowerNeuralEvolutionaryRuntimeWords} & Reduces interpreted control/
+decode work and instructions; compile complexity; potential code size/FP differences & Preserve
+algebraic/SDF/sign/Lipschitz semantics, FP tolerance, LOD/fallback; validate & \eng\
+(static/offline) / \proto\ (dynamic) \\
+Derivative/normal precomputation & Cache/approximate normals or derivative coefficients for hot
+regions or specialized normal evaluator reducing 4-tap evals & Saves 4 field evals per hit if
+reused, or cheaper derivative; extra per-region data/memory, accuracy risk & Must preserve
+normal correctness/Lipschitz/gradient, smoothness; validate vs reference normals & \eng\
+(precompute/specialized) / \proto\ (approximate) \\
+Hot/cold layout and locality & GPU-only reorder nodes/descriptors/coeff pools/templates by
+access correlation, duplicate small hot data, group by evaluator family/active LOD & Better cache
+lines/traversal/coherence; copy/upload/remap cost, memory duplication & Semantic ID mapping;
+preserve hierarchy/child indices/descriptors; validate & \eng \\
+Shared runtime dictionary/expression library & Compile/reference repeated templates/transforms/
+ops; per-asset or cross-asset shared OER library & Reuse across regions/assets, reduced code/
+decode; lookup/indirection/sync/memory & Versioning/reference integrity; fallback if library
+missing; locality trade-off & \eng/\proto \\
+Runtime quality/LOD policy & Adapt per-operation terms/steps/effort or LOD selection based on
+workload/cost while respecting quality constraints & Immediate, low memory; saves evals on
+expensive secondary paths; risk visual/geometric regression & Must respect quality/geometric/
+conservative constraints, transitions; measure image/geometry & \imm/\eng \\
+Prefetch/prewarm/predictive speculation & Preload/populate predicted hot data/variant before
+needed; pipeline prewarming & Hides upload/compile latency; may waste work on sudden changes &
+Cancel/discard on change; bounded memory/compile queue; fallback & \proto \\
+Dynamic background compile/upload & Secondary queue/host worker builds specialized program/cache
+while rendering active OER & Enables deeper specialization without frame stalls; sync/queue/
+pipeline-cache/driver risk & Need robust fences/versioning/validation; descriptor lifetime;
+driver thread safety & \proto \\
+GPU data compaction/relocation & Dynamically repack/compact cold/hot buffers, evict/decode
+caches, change residency & Bounds VRAM/increases locality; relocation cost/pointer updates/
+fragmentation & Safe-boundary only, no dangling descriptors; validate & \proto \\
+\bottomrule
+\caption{Candidate runtime optimization catalog, costs, risks and feasibility.}
+\label{tab:catalog}
+\end{longtable}}
+
+\subsection{Profitability, net benefit and break-even}
+
+\proposed\ An optimization $o$ should be considered only if its expected net benefit over the
+expected workload lifetime is positive with uncertainty margin:
+\begin{align}
+\mathrm{Net}(o, t_0) ={}&
+\mathbb{E}\!\left[\int_{t_0}^{t_0+T} \big(C_{\mathrm{base}}(t) -
+C_{\mathrm{OER}}(t)\big)\,dt\right]
+- C_{\mathrm{generate}}(o) - C_{\mathrm{compile}}(o) \notag\\
+&- C_{\mathrm{upload}}(o) - C_{\mathrm{validate}}(o)
+ - C_{\mathrm{mem}}(o) - C_{\mathrm{ops}}(o)
+ - C_{\mathrm{risk}}(o),
+\label{eq:netbenefit}
+\end{align}
+where $C(t)$ includes GPU frame time/energy proxy (primary and secondary paths weighted by
+actual mix), $C_{\mathrm{generate/compile/upload/validate}}$ are measured/modeled consumption
+and latency costs, $C_{\mathrm{mem}}$ is memory opportunity/VRAM cost, $C_{\mathrm{ops}}$ is
+profiling/policy overhead, and $C_{\mathrm{risk}}$ penalizes error/validation/fallback risk.
+For a stable per-frame saving $\Delta$ and one-time overhead $C_0$, the break-even frame/time is
+\begin{equation}
+T_{\mathrm{break\text{-}even}} = \frac{C_0}{\Delta}
+\quad\text{or}\quad
+N_{\mathrm{frames}} = \frac{C_0}{\Delta_{\mathrm{frame}}},
+\end{equation}
+with uncertainty margins/hysteresis: an action should require expected lifetime $T$ (or
+confidence) to exceed break-even by a safety factor, and future usable value should be
+discounted; if the workload changes too rapidly or memory pressure is high, defer/reject. A
+candidate that never recovers its own overhead under realistic workloads must be rejected even
+if it is ``smarter'' in principle. Costs should use measured GPU timings/real counters where
+possible; estimated instruction/FLOP counts can guide early screening but cannot alone justify
+activation.
+
+\subsection{Decision examples and caveats}
+
+\proposed\ \begin{itemize}
+\item A compact model tree visited every frame with high model/traversal cost and moderate memory
+can justify a hot-region cache/layout specialization; a dense grid already fast at 4--8 MB
+(e.g.\ committed dense baseline 5--6 ms) has little headroom from code specialization and may
+lose more from indirection/upload; optimize only if measured.
+\item Normal evaluation occurs on every primary hit and adds four field evals; on high-hit-rate
+assets/views precomputed/specialized normals may pay off, but on low-hit-rate/far views or
+memory-tight scenes the extra cache may cost more and normals must be validated. Do not cache
+if normal data is larger/costlier than recomputation.
+\item Shared expressions/templates with many instances benefit from compiled/shared evaluation;
+a unique expression used once per frame benefits little from a dictionary lookup or JIT.
+\item Hot regions should not automatically get more memory/precision: if a region is hot but
+cheap (trilinear/constant/simple primitive), extra VRAM/code adds cost without meaningful
+savings; if it is expensive but rarely active (e.g.\ glass/reflection path or rare view), the
+expected lifetime/break-even may not justify dedicated OER.
+\item Memory budget and frame deadlines are hard constraints: choose actions maximizing net
+benefit under $\sum \text{memory} \le B_{\mathrm{VRAM}}$, per-frame upload/validation deadlines,
+and fallback reserve; eviction/rejection are valid policies.
+\end{itemize}
+
+\section{GPU Compilation and Specialization}
+
+\subsection{Current compilation and Vulkan pipeline facts}
+
+\verified\ Current shaders are compiled offline at project build time by \code{glslc}
+(\code{Makefile} lines 44--56) into \code{build/shaders/*.spv}. \code{ComputePipeline::create}
+reads SPIR-V from disk, creates a shader module and descriptor/pipeline layouts, and calls
+\code{vkCreateComputePipelines} with no pipeline cache; the shader module is destroyed in
+\code{ComputePipeline::destroy} (\code{Vulkan.cpp} lines 421--464). \code{GpuRuntime::init}
+creates four fixed pipelines: \code{lod_select}, \code{lod_activate}, \code{raymarch},
+\code{field_query} with static descriptor bindings (\code{Runtime.cpp} lines 10--18). There are
+no specialization constants, no per-asset GLSL/SPIR-V, no shader hot reload, no pipeline cache
+object, no compiler/JIT library in the build, no secondary compute queue, and no asynchronous
+compilation. Evaluator type dispatch happens inside \code{raymarch.comp}/\code{field_query.comp}
+via runtime branches on \code{gAlg[0]} and codec/model descriptors; this fixed switch supports
+many codecs but limits instruction-level specialization per asset/region.
+
+\subsection{Precompiled variants, specialization constants and pipeline cache}
+
+\proposed\ \textbf{Precompiled specialization variants} are the lowest-risk route:
+\begin{itemize}
+\item Generate a bounded catalog of shader variants offline from the same canonical shader
+sources for known evaluator families (e.g.\ expression/octree vs recursive/selfopt/symbol/
+adaptive/type-14/block-cache/BC4/TT-direct), common LOD/operation/precision configurations,
+and fast-path predicates (single primitive chain, plain union, fixed instruction counts within
+buckets, cache vs direct). Variants share source and are validated at build time; runtime loads/
+selects only precompiled SPIR-V and creates pipelines/performs descriptor binding.
+\item Add Vulkan specialization constants to a smaller set of general shaders for key constants
+(e.g.\ evaluator family, max model terms, LOD count, stack/loop bounds, reduced precision, plain
+union/branch flags); create specialized pipeline objects at load/init using a
+\code{VkSpecializationInfo} and a persistent \code{VkPipelineCache}. This gives compile-time
+constant folding/unrolling without a runtime compiler. Creation cost and pipeline cache size
+must be measured; avoid one pipeline per asset/region/unbounded combination.
+\item Pipeline cache persistence: pass a \code{VkPipelineCache} to
+\code{vkCreateComputePipelines}, save/load cache data keyed by driver/GPU/shader hash; this is
+immediate/engineering Vulkan plumbing and reduces pipeline creation latency, though not shader
+source/IR generation. Validate cache compatibility per Vulkan rules/driver; fall back to empty
+cache on corruption.
+\item Variant selection cost-model: predict/measure variant benefit; select existing pipeline
+(+ specialization constants) at frame/asset boundary or via small dispatcher; keep generic
+fallback pipeline. Variant explosion must be capped by code size, startup time, pipeline cache
+memory and instruction-cache pressure.
+\end{itemize}
+
+\subsection{Expression-to-SPIR-V JIT and IR specialization}
+
+\proposed\ True runtime compilation of per-asset expressions/type-14 programs into specialized
+SPIR-V is possible in principle but requires substantial new machinery:
+\begin{itemize}
+\item an IR for field programs (expressions, type-14 postfix, local models, blending/LOD),
+constant propagation/folding, DCE, CSE, algebraic simplification, loop/arity specialization,
+vectorization/register-pressure-aware lowering, and SPIR-V code generation/validation;
+\item shader module/pipeline creation for generated programs, matching descriptor layouts and
+push-constant/parameter layouts, pipeline cache and resource lifetime management; validation of
+generated code (SPIR-V validation layer/static checks) and deterministic fallback;
+\item performance-risk: driver compilation/optimization may take milliseconds to hundreds of
+milliseconds per pipeline; JIT code may be slower than expected due register pressure, cache
+misses, branch divergence, or lack of driver optimization for generated patterns; current
+\code{glslc -O0} baseline is not a rigorous indicator of optimal compiled code; per-asset/
+per-region unbounded variants risk pipeline cache/memory/context explosion.
+\end{itemize}
+A pragmatic intermediate is \textbf{derived-IR specialization without new SPIR-V}: canonical
+codecs already have fixed generic evaluators and packed instruction/data layouts. Offline or
+background preprocessing can flatten/constant-fold/simplify/lower expressions into existing
+instruction programs/caches/layouts (e.g.\ type-14 composite template lowering already exists;
+expression defs/instances dedup/shared; fixed-size evaluator descriptors/specialized data
+layouts) and select precompiled shader specializations. This captures much of the benefit with
+far less risk. Classification: precompiled variant catalog/pipeline cache \imm--\eng; static
+IR simplification/lowering into existing instruction/data forms \eng; dynamic expression-to-
+SPIR-V JIT/background compile \proto; general arbitrary per-asset optimal shader generator with
+proven speedup \theo.
+
+\subsection{Multiple execution variants per region and cost comparison}
+
+\proposed\ Rather than one shader per region, maintain a small catalog of execution variants
+per evaluator family/use case:
+\begin{itemize}
+\item compact/general fallback evaluator (canonical semantics, always available);
+\item fast primary-ray evaluator for frequent/stable camera views (specialized terms/precision
+within declared bounds, unrolled common path, hot cache);
+\item low-cost secondary/shadow/reflection evaluator matching existing per-operation configs;
+\item specialized normal/derivative evaluator (compute gradients directly or from cached
+coefficients where validated).
+\end{itemize}
+Selection can be per asset/region/LOD/operation at a frame boundary, with a small variant table
+and fallback. Avoid per-pixel dispatch between many huge shader permutations; group rays by
+operation (primary vs secondary) and coherent regions where possible. Compare costs:
+shader compilation/pipeline creation (offline or runtime), pipeline upload/cache, descriptor
+setup, instruction-cache pressure, register/occupancy changes vs per-frame saved evaluations.
+Do not assume JIT/specialization is faster; benchmark against generic baseline and current
+\code{glslc -O0} shaders.
+
+\section{Shared Computation and Caching}
+
+\subsection{Existing sharing mechanisms}
+
+\verified\ Current per-asset sharing includes: primitive definition/instance deduplication
+(\code{Expression::dedupe}, \code{Representation.cpp}); symbol dictionary entries with 48
+signed-axis/permutation transforms and usage/pruning in \code{SymbolBuilder.cpp}; canonical
+shared coefficient pools in self-optimizing builder (\code{selfOptSharedNodes}/
+\code{selfOptSharedBytesSaved}, \code{SelfOptimizingBuilder.cpp} lines 1853--1946); type-14
+dictionary entries and polynomial/primitive templates with runtime lowering
+(\code{neural_field.glsl} lines 112--135, \code{NeuralEvolutionaryBuilder.cpp} lines
+1222--1575); adaptive regions with shared dictionary/transforms; symmetry/mirror skipping and
+folding. These are static, per-asset DATA sharing and traversal sharing, not runtime CPU-style
+function memoization.
+
+\subsection{GPU execution constraints and memoization pitfalls}
+
+\established/verified\ GPU work executes in SIMD warps/workgroups, has small shared-memory
+capacity (current traversal stack arrays are sized for 64 threads $\times$ 16 stack entries in
+shared memory; \code{recursive_field.glsl} lines 118--125), and inner shader functions are
+inlined/executed per lane. A global software cache for arbitrary field/expression values would
+require hashing/coordinate keys, global memory atomics/locks or read-modify-write races,
+coherence/visibility barriers, cache lookup/branch divergence and must store float/precision-keyed
+results; the lookup and traffic can easily exceed recomputing a few scalar operations. Per-pixel
+result caching is generally counterproductive when consecutive rays/points differ; spatial/
+temporal coherence at region/tile/LOD level is more promising (node/coefficient/template reuse,
+decoded data caches). Any cache must have coherent scoping (per frame/asset/version), bounded
+size/eviction and correctness validation; cached derived values must not silently change
+precision/semantics.
+
+\subsection{Options comparison}
+
+{\footnotesize\begin{longtable}{@{}p{0.16\linewidth}p{0.34\linewidth}p{0.24\linewidth}p{0.18\linewidth}@{}}
+\toprule
+Sharing strategy & How it works / GPU implications & When beneficial / costs & Classification \\
+\midrule
+Recompute every time & Existing generic evaluators; no cache lookup; cheap arithmetic operations
+stay in registers & Best for simple/constant/trilinear/local primitive math and incoherent
+access; no memory overhead & Baseline/imm \\
+Global GPU cache & Keyed map in global buffer, atomics/coherence/lookup per evaluation or
+region; persist across frames/rays & Rarely beneficial for continuous per-pixel SDF samples;
+can help large repeated expensive expressions if updates infrequent and hit rate high; memory/
+sync/race risk high & \proto/\theo\ for per-sample; \eng\ for region/asset data caches \\
+Per-workgroup cache & Shared-memory staging of decoded coefficients/templates/transforms or
+small per-region constants reused by threads in a tile & Coherent tile/ray pixels, same node/
+region/template; limited shared memory/occupancy; no global coherence & \proto \\
+Per-region/asset data cache & Materialized decoded grids/coefficient pools/templates/normals for
+regions/LODs in device buffers; existing codec cache model & High reuse, exact/validated data,
+straightforward indexing; memory/upload cost; good fit for current data structures & \imm/\eng \\
+Compile shared expressions into specialized programs & Inline/unroll/specialize shared template/
+transform/operator evaluation; static or runtime generated variants & Eliminates interpreter/
+decode overhead/shared lookup; code growth/compile cost; shared source across regions/assets &
+\eng\ (precompiled/offline) / \proto\ (dynamic) \\
+Shared runtime expression library & Cross-region/asset IDs/functions/tables with versioning and
+residency; precompiled programs + shared data/coeff pool & Large savings with many assets/
+repeated geometry; loader/lookup/VRAM/design complexity, locality/eviction & \proto \\
+\bottomrule
+\caption{Shared-computation options on GPU.}
+\label{tab:sharing}
+\end{longtable}}
+
+\proposed\ \textbf{Runtime expression dictionary.} A bounded runtime dictionary of frequently
+reused mathematical templates/transform blocks/operator sequences could be built offline from
+canonical assets or by the runtime observer (hash canonical expression/template subtrees + parameter
+schema; count usage/frequency/cost; compile/lower reusable entries into compact executable
+blocks; instances reference entry ID + parameters). Benefits: dedupe decode/compile/instruction
+footprint across regions/assets; but GPU lookup/indirection and shared memory/cache pressure
+must be measured. Start with per-asset static/offline canonical dictionary sharing (existing
+symbol/type-14 dictionaries extended) and precompiled shared evaluator functions; add cross-
+asset runtime dictionary only after profiling shows repeated high-cost expressions and
+indirection stays cheap. Cache invalidation must include canonical/template/parameter versions.
+
+\section{Adaptive GPU Memory Layout}
+
+\subsection{Current layout characteristics}
+
+\verified\ Current GPU memory is organized as flat storage buffers matching canonical structures:
+primitive defs/instances/ops, octree nodes (48 B each; children indexed by
+\code{firstChild+octant}), residual records, error-bound arrays, LOD state/activation,
+host-visible params/pixels/pick/stats, reference grid, and algorithm payload (including dense
+FP16 cache grids for cache-backed codecs and packed descriptor/pool words). Children are
+contiguous per octree node, spatial hierarchy traversal assumes node index/layout; coefficient
+pools are shared/offset-addressed; descriptor sets bind whole buffers with offsets within
+payloads. All device buffers are created at load; no hot/cold partition, padding/alignment
+control beyond struct packing, per-LOD separation, compaction, relocation or duplication. Some
+codecs already duplicate/expand data for speed: block-transform/lifting/TT/predictive runtime
+FP16 caches are much larger than compact disk payloads (e.g.\ committed 12,288 KB runtime vs
+~505--584 KB core for block/lifting; 8,192 KB vs ~580 KB for tensor-train), demonstrating an
+explicit storage-vs-speed trade-off already present at load time.
+
+\subsection{Proposed execution-oriented layout}
+
+\proposed\ An OER may reorganize only GPU-side derived copies while canonical asset stays
+unchanged:
+\begin{itemize}
+\item \textbf{Hot/cold separation}: separate frequently accessed nodes/descriptors/coefficient
+blocks/templates into compact hot arrays/pages; leave cold LODs/far regions/fallback data in
+cold/compressed/staged storage; map canonical/semantic node IDs to layout indices explicitly.
+\item \textbf{Access-correlation clustering}: cluster nodes/regions by co-access in ray tiles/
+traversal paths/LOD/evaluator family/operation, not only spatial index; reorder child groups/
+descriptor arrays/coefficient pools for cache-line/coalescing locality; group rays/regions by
+evaluator type where coherent. Keep spatial order when ray coherence dominates; do not reorder
+blindly.
+\item \textbf{Compact hot layouts}: bit-pack hot descriptors/fields/metadata, precompute
+child/record offsets, store single-precision values where valid, align hot data to cache lines,
+avoid unnecessary indirection/pointer chasing; keep cold data optional.
+\item \textbf{Selective caches/LOD materialization}: cache only accessed LODs/regions/blocks;
+evict unused cache layers; separate hot cache pages from canonical compact data; lazy upload.
+\item \textbf{Controlled duplication}: duplicate small frequently reused templates/coefficient
+blocks/descriptor headers to avoid indirection/random access when memory budget permits;
+duplicate code/shared program tables for locality only with measured benefit.
+\item \textbf{Page/residency management}: allocate device-local memory pages/chunks with
+explicit VRAM budget/high-watermark, reserve fallback/canonical memory, track residency/
+eviction candidates; possible memory-pressure behavior falls back to canonical execution rather
+than thrash.
+\end{itemize}
+
+\subsection{Costs, relocation and budgets}
+
+\proposed\ Reorganization costs copying/remapping/upload, descriptor rewrite, index translation
+and potential loss of existing spatial locality; dynamic compaction/relocation risks fragmentation,
+dangling references and frame stalls. Only derivate OER versions may be reorganized; canonical
+index/ID mapping and semantic bounds/LOD descriptors must stay coherent. If hierarchy traversal
+is rewritten for a layout, specialized evaluator code must be precompiled/validated. Explicit
+memory budgets: OER plus baseline plus profiler plus fallback $\le$ configured VRAM budget;
+duplicate data per byte must be justified by measured bandwidth/cache/time savings. Classification:
+hot/cold split/derived layout with explicit budget \eng; selective per-LOD/hot-region cache
+\eng; dynamic compaction/relocation/residency demonstrated with real workloads \proto; general
+automatic memory manager with zero stalls \proto/\theo.
+
+\section{Predictive Runtime Optimization}
+
+\proposed\ The runtime can observe generic rendering workload signals without requiring
+application-specific scene/camera semantics:
+\begin{itemize}
+\item per-render call camera projection/orientation changes (already passed as
+\code{CameraState}/\code{RuntimeParams}; compute view-matrix/direction deltas/tiles),
+resolution/viewport changes, frame delta/settle count;
+\item operation mix (primary/secondary/reflection/refraction/shadow/collision/physics), material/
+lighting/render setting changes, LOD selected/transitioning distribution, fallback/hit/step
+counters;
+\item GPU/CPU pass timings, active OER version, memory pressure, per-region/ray-direction tile
+histograms from profiling.
+\end{itemize}
+Predictions and speculative actions:
+\begin{itemize}
+\item \textbf{Temporal reuse}: if camera/workload remains similar over a window, assume hot
+regions/LODs/variants remain hot and build/prefetch a selective cache or specialized OER in the
+background; reuse profiling/statistics with decay rather than re-profiling every frame.
+\item \textbf{Ray/spatial distribution prediction}: use ray-direction/screen-tile histograms and
+recently accessed neighboring regions to prefetch/queue hot data; predict next-frame visible
+region/LOD set assuming smooth motion; speculative prewarm data buffers/pipeline variants.
+\item \textbf{LOD transition prediction}: anticipate adjacent LOD activation from camera
+distance/velocity/hysteresis to prefetch/prepare caches/descriptors before transitions, avoiding
+stalls/popping; existing LOD state transitions/continuous interpolation provide signals.
+\item \textbf{Repeated-task persistence}: repeated renders with same camera/resolution/operation
+profile justify persistent OER/profile caches; stable UI/animation workloads amortize compile/
+upload costs; offline/repeated batch rendering benefits from persistence.
+\end{itemize}
+\textbf{Abrupt changes}: on large viewpoint/workload jump, cancel/postpone speculative OER
+generation, keep active OER/canonical fallback, decay old predictions, and re-profile; never
+gate rendering on prediction. Keep prediction confidence/error stats; only speculative actions
+with positive expected value under change probability; budget speculative upload/memory. No
+access to application-specific semantics required; camera pose only used as a generic numeric
+workload signal. Classification: temporal reuse/cache warming/pipeline prewarming based on
+generic signals \eng; ray/tile-based prefetching and speculative cache preparation \proto;
+learning general future workload/appearance semantics \proto/\theo.
+
+\section{Safe Asynchronous Activation}
+
+\subsection{Current synchronous architecture}
+
+\verified\ Current runtime has no asynchronous lifecycle: one queue, one command pool, one-time
+command buffers, \code{submitAndWait} waits for queue idle on every upload/download/query/frame
+(\code{Vulkan.cpp} lines 244--290); descriptor updates are immediate
+(\code{DescriptorWriter::bufferInfo/image/storageImage} calls \code{vkUpdateDescriptorSets});
+\code{loadAsset} destroys/recreates all buffers and descriptor sets; \code{renderFrame} writes
+host-visible params, submits a command buffer and waits; \code{updateLodDescriptors} rewrites
+descriptor sets every frame. There is no fence/timeline semaphore, double-buffered GPU work,
+versioned resource handle, background thread/queue, or rollback state. Any runtime OER must
+therefore first establish safe resource lifetimes and activation boundaries.
+
+\subsection{Versioned lifecycle}
+
+\proposed\ Extend the three-layer architecture with immutable, versioned OER slots:
+\begin{enumerate}
+\item \textbf{Active render path}: render frames using active OER version $V$ plus canonical
+fallback; all buffers/descriptors/pipelines for $V$ remain valid/read-only for the frame(s) in
+flight.
+\item \textbf{Observe/profile}: runtime intelligence collects bounded stats for $V$; canonical
+asset unchanged.
+\item \textbf{Select/prepare candidate}: cost model chooses action; background/host worker
+generates candidate OER $V'$ from canonical asset/cache/derived IR into separate scratch
+buffers/structures (not referenced by active renderer).
+\item \textbf{Validate}: structural/schema/bounds/CRC checks; deterministic numerical/geometric
+validation vs canonical/active on probes, all LODs/operations, normals/sign/fallback; memory/
+descriptor/pipeline limits; error budgets for approximate changes; reject or retry if failed.
+\item \textbf{Upload/stage}: copy candidate data to GPU via staging buffers/elements in bounded
+chunks; pipeline creation compiled/cached; ensure transfers complete before use.
+\item \textbf{Activate at safe boundary}: only between frames/after GPU completion of previous
+frame work; versioned descriptor set/buffer handle/active index switches atomically for next
+frame; render loop takes a consistent slot.
+\item \textbf{Retire}: keep old version $V$ until all GPU commands referencing it complete
+(fence/timeline/idle), then recycle memory; retain fallback/canonical slot as needed.
+\item \textbf{Rollback/failure}: if validation/upload/activation fails or later rendering
+validation detects mismatch/stall/memory pressure, keep current version and switch back
+immediately; never leave partially written buffers visible.
+\end{enumerate}
+
+\subsection{Synchronization, descriptors and memory}
+\proposed\ Key engineering requirements:
+\begin{itemize}
+\item \textbf{Double buffering}: at least two OER versions/slot states; per-frame command
+buffers with fences/timeline semaphores instead of \code{vkQueueWaitIdle} every frame; render
+graph submits only completed active version; wait on fences before reusing staging/slot
+memory/retiring old version.
+\item \textbf{Descriptor management}: descriptor pool has fixed capacities (2048 sets/4096
+storage buffer descriptors currently); candidate descriptor sets must be preallocated/reserved
+or pool resized with validation; never update descriptor set/buffer in use by pending commands
+unless per-frame duplicate sets; bind new descriptor set for next frame; handle bindings/offsets
+for variable-size candidate layouts.
+\item \textbf{Incremental upload}: chunk large caches/uploads across frames using transfer
+budget; avoid multi-frame frame spikes; or perform during idle/async queue; staging buffers
+reused; barriers make transfers visible before activation. If background GPU queue not
+available, host worker can prepare CPU-side data/SPIR-V and a dedicated upload budget; do not
+claim overlap without actual queue support.
+\item \textbf{Pipeline creation}: \code{VkPipelineCache} can reduce compile cost; pipeline
+creation/descriptor layout creation must happen on valid thread/synchronized with device;
+pipeline caches/driver thread safety; precompiled variants preferred; pipeline/module
+destruction after all submissions referencing it complete; module lifetime (current code
+destroys module only after pipeline creation? it keeps module until destroy; pipeline only needs
+module at creation; still manage old pipelines safely).
+\item \textbf{Memory budget/reservation}: reserve canonical/baseline + active OER + candidate
+scratch + persistent profiles within configured VRAM; reject candidate before upload if budget
+insufficient; evict cache/retire old; handle allocation failure gracefully with canonical
+fallback.
+\item \textbf{Failure detection}: GPU device-lost/out-of-memory/validation-layer errors,
+corrupted profile/pipeline cache, checksum mismatch, validation numeric mismatch, stalled
+background task; policy logs reason, discards candidate, disables optimization for asset/session
+if repeated.
+\end{itemize}
+\textbf{Guarantees}: no partially generated/invalid geometry ever becomes active; every frame
+uses one consistent validated OER; active canonical/baseline fallback always available.
+Classification: versioned double-buffered data OER + safe activation/rollback \eng; incremental
+upload/descriptor/pipeline lifetime/reclamation framework \eng; background GPU compile/secondary
+queue/overlapped transfer \proto; strict zero-frame-stall guarantee under arbitrary workloads/
+drivers \proto/\theo\ (requires real-time scheduling/driver guarantees beyond app control).
+
+\section{Mathematical Correctness and Validation}
+
+\subsection{Geometric/semantic contract}
+
+\established\ Runtime optimization must preserve the canonical field contract at every active
+LOD and operation:
+\begin{itemize}
+\item \textbf{Parameter/domain semantics}: same primitive shapes/CSG/smooth ops/folds/primitive
+types, local coordinate transforms, quantization steps/precision contract; no changed parameter
+ranges or signs.
+\item \textbf{Value and sign}: field values within declared tolerance/bounds on valid domain;
+inside/outside sign consistency and zero-level set/surface displacement acceptable; no
+spurious/disappearing surfaces or collapse of thin features where exact/validated
+representation is required.
+\item \textbf{Lipschitz/conservative traversal}: preserve or conservatively update Lipschitz/
+error bound metadata used for stepping, fallback and LOD selection; never replace a
+conservative bound/evaluator with an approximate one without an explicit classified budget and
+fallback. Existing per-operation \code{conservativeFallback} and error-bound fields must remain
+honest (previous research notes bound/certification caveats; runtime must not inflate trust).
+\item \textbf{Gradient/normal}: normal computation contract and orientation; if derivative
+precomputation/approximation changes normals, validate angle/error/shading and fallback where
+needed; fixed 4-tap stencil behavior is current reference.
+\item \textbf{Hierarchy/LOD}: parent/child residual semantics, smooth blending windows/transitions,
+per-LOD bounds, activation/cutoffs and independent evaluation-quality/LOD controls; runtime OER
+cannot silently drop active LODs or alter cutoffs/bounds.
+\item \textbf{Quantization/numerical}: precision/reduced-precision/half-quantization and
+floating-point order changes must stay within declared tolerance; validate GPU vs CPU/reference
+and across device/shader variant.
+\end{itemize}
+
+\subsection{Exact vs approximate transformations}
+
+\proposed\ Classify every runtime OER transformation and require corresponding evidence:
+\begin{itemize}
+\item \textbf{Structural/semantically exact (data movement/layout)}: buffer duplication,
+hot/cold array reorder, descriptor/index remap preserving semantic IDs, alignment/padding,
+lossless caching of already-decoded values identical to canonical runtime path, precomputed
+tables with bit-identical values, pipeline cache caching same SPIR-V/variant. No new geometry
+error; validate index mapping/hierarchy/traversal/results and lifecycle.
+\item \textbf{Algebraically equivalent symbolic transformations}: flattening/unrolling/constant
+folding/DCE/CSE/algebraic simplification/loop specialization/strength reduction. Real-arithmetic
+equivalence does not guarantee identical floating-point results (non-associativity, FMA/rounding,
+transcendental approximations, compiler optimizations). Require declared numerical tolerance,
+safe bounds/fallback, preservation of sign/Lipschitz/derivative behavior where claimed, and
+validation; if equivalence relies on real algebra only, treat as approximation unless proven
+bitwise/sufficiently bounded. Existing \code{lowerNeuralEvolutionaryRuntimeWords} is a concrete
+lowering precedent requiring preservation tests.
+\item \textbf{Approximate/performance transforms}: lower-precision caches, quantized
+coefficients/normals, skipped terms/steps/instructions, lower-order models, alternative codec/
+evaluator families, reduced sampling effort, approximate derivative caches. Must carry explicit
+approximation label/error budget/validation class; never mark empirical approximation as exact/
+certified; never bypass conservative stepping/fallback where required; reject if geometry/
+visual/normal/topology/Lipschitz constraints fail.
+\end{itemize}
+
+\subsection{Validation gates and error budgets}
+
+\proposed\ Before activating any candidate OER:
+\begin{enumerate}
+\item \textbf{Structural validation}: version/CRC/header/descriptor/pool bounds/finiteness/
+quantization/limits/LOD indices/fallback references equal what loaders already validate; reject
+corrupt/incomplete candidates.
+\item \textbf{Numerical equivalence/error}: evaluate canonical/baseline and candidate on
+deterministic and random probes (surface/near-surface/inside/outside/far-field, thin/crease/
+seam/edge cases, all LODs/cutoffs/transitions, operation configs/reduced precision, extreme
+parameters); compare field values, gradients/normals, signs, bounds/Lipschitz metadata, error
+against declared tolerance/error budgets. For approximate transforms estimate maximum/RMS
+surface/normal/visual or geometric error, validate held-out; fail if budget exceeded.
+\item \textbf{Runtime/behavioral validation}: LOD activation/transition continuity/smoothness,
+fallback behavior always reachable, conservative-stepping/Lipschitz metadata unchanged or
+revalidated, no numeric NaN/Inf, no frame-time/memory regression beyond allowed threshold after
+warm-up; monitor active OER continuously in a low-overhead mode for divergences, fallback to
+canonical on anomaly.
+\item \textbf{Certificates/bounds}: prior/concurrent certificate research in this repository is
+not implemented; if future certificates exist, use them to approve only transformations within
+proven bounds/assumptions; absent them, rely on explicit empirical validation/error budgets and
+preserve fallback. Never claim mathematical safety for arbitrary runtime specialization from
+sampling alone.
+\end{enumerate}
+Classification: validation harness for OER variants \eng; exact equivalence/compiler proof
+obligations \proto/\theo; certified conservative approval for arbitrary approximate runtime
+specializations \proto\ (requires certificate machinery not present).
+
+\section{Persistent Learning Architecture}
+
+\verified\ Current persistence is canonical only: deterministic load from \code{.sdfc} version
+1.6 + codec registry; runtime creates all buffers/pipelines fresh every process/load; no on-disk
+GPU cache/profile (no pipeline cache file, no saved runtime cache)\,. \code{CDEC}/\code{META}
+store compression statistics but are not runtime learned state. Compression/generated assets
+are not written at runtime. The canonical asset must remain independent of GPU/session.
+
+\proposed\ \textbf{External persistent profile/cache design.}
+\begin{itemize}
+\item Keep canonical \code{.sdfc} immutable; store persistent optimization knowledge in an
+external profile/cache file or directory (user cache, application data, or explicit profile
+sidecar), not embedded/mutated into canonical asset by default.
+\item Profile contents: canonical asset content hash/size/format/registry version; codec/
+payload version; GPU vendor/device/driver/API/extension capabilities; shader/pipeline/compiler
+hash; render/quality profile/operation settings; selected OER descriptors/hot-region map/cache
+blobs/derived layout variants; validation signature/tolerances/error budget; aggregated workload
+statistics/usage counts with decay/timestamps; measured timing/benefit history; pipeline cache
+blob; schema/version/generator version.
+\item \textbf{Deterministic reconstruction}: canonical decoding always possible without profile;
+profile only accelerates first/next session; given same canonical + environment, regeneration
+should be deterministic and verifiable (same semantic hashes/validation), or record seed/config
+for stochastic learning; profile load validates schema/hash/canonical identity/device compat.
+\item \textbf{Invalidation/compatibility}: invalidate/re-generate if asset/codec/compiler/shader/
+driver/GPU/format/quality profile/operation assumptions change or profile corrupt; ignore unknown
+newer profile versions and fallback; don't trust profile across devices without validation.
+\item \textbf{Eviction/quota/expiry}: profiles/cache blobs/pipeline caches consume disk; impose
+size/quota/eviction policy, compress/dedupe, avoid permanent accumulation of stale temporary
+profiling data; distinguish frequently reused assets vs one-off; no asset bloat; privacy/user
+control and deterministic deletion.
+\item \textbf{Pipeline cache}: optional Vulkan \code{VkPipelineCache} blob keyed by driver/device/
+shader/pipeline state can persist compile/memory artifacts; validate per driver; combine with
+profile but keep separate from canonical asset. Current Vulkan code passes null cache and has no
+persistence.
+\item \textbf{Warm-start workflow}: first session baseline $\to$ profile/profile-to-OER build/
+validate/activate $\to$ save profile; next session load/validate profile OER (re-upload derived
+buffers; no canonical decode work beyond verification) $\to$ measure time-to-first-optimized-
+frame/saved compile-upload; if validation fails regenerate from canonical.
+\end{itemize}
+Classification: external profile schema/cache with validation/eviction \eng; Vulkan pipeline
+cache persistence \imm/\eng; cross-session guaranteed warm-start savings on all hardware/workloads
+\proto\ (hardware/driver/workload dependent); storing adaptive/learned runtime state inside the
+canonical asset \theo/undesirable (portability/determinism/size risk).
+
+\section{Multi-Asset Optimization}
+
+\verified\ Current \code{GpuRuntime} manages one loaded asset at a time (single \code{assetRef},
+one set of field buffers/descriptors; loading another asset destroys/recreates buffers; runtime
+does not keep a shared GPU library). Compression/trainer dictionaries are per-asset; canonical
+assets are standalone. Benchmark compares algorithms separately (one asset loaded per run).
+There is no shared GPU evaluator program table, shared coefficient/expression library across
+assets, multi-asset residency manager, or cross-asset optimization profile.
+
+\proposed\ \textbf{Shared runtime execution library.}
+\begin{itemize}
+\item \textbf{Shared program/code cache}: cross-asset library of precompiled specialized
+evaluator variants/pipeline cache/shared expression/operator programs keyed by canonical schema/
+version/GPU. Many assets using the same evaluator families/types share pipeline/shader variant
+cache load/compile cost; canonical assets retain fallback/default generic path if library
+unavailable.
+\item \textbf{Shared mathematical dictionary}: cross-asset dictionary/library of canonicalized
+reusable templates/expressions/transforms/parameters, with stable IDs/versions/provenance;
+assets reference library entries via optional derived OER/profile references, not replacing
+self-contained canonical representation; if missing/mismatched, fall back to asset-local
+canonical representation. Existing per-asset symbol/type-14 dictionaries are the local analog.
+\item \textbf{Shared GPU data/residency}: for applications rendering multiple assets together,
+manage shared buffers for common templates/primitives/programs and co-schedule co-accessed
+assets; shared residency/cluster assets by execution similarity; avoid duplicate uploads for
+shared data if lookup/indirection does not cost more. Requires allocator/residency/descriptor
+architecture beyond current single-asset runtime.
+\item \textbf{Grouping/asset selection}: group assets by evaluator family/shared templates/
+workload similarity to decide shared library/compiled variants; avoid forcing unrelated assets
+into shared variants that hurt register/cache/locality; per-asset OER can still select local
+specialization.
+\end{itemize}
+\textbf{Trade-offs}: sharing reduces storage/compile/upload/VRAM when reuse high, but adds
+loader/library resolution, indirection, global synchronization/coherence, version/coupling, and
+locality/divergence risk; duplicating small hot data may beat shared random access. Cache
+eviction/residency across assets can thrash if budgets uncontrolled. Measure share rate,
+lookup/indirection cost, memory savings, frame time, compile/load time and correctness.
+Classification: shared pipeline/shader variant cache \eng; shared runtime expression/operator
+library with optional references/fallback \proto; shared GPU data/residency manager across
+assets \proto; universal cross-asset optimal runtime compiler/memory system \theo.
+
+\section{Optimization Policy Comparison}
+
+\proposed\ Table~\ref{tab:policy} compares candidate decision mechanisms.
+
+{\footnotesize\begin{longtable}{@{}p{0.14\linewidth}p{0.27\linewidth}p{0.24\linewidth}p{0.27\linewidth}@{}}
+\toprule
+Policy & Strengths / mechanism & Costs/risks & Fit to this repository \\
+\midrule
+Rule-based thresholds & Deterministic conditions on frame time, memory, cache-backed vs direct,
+counts, camera change; immediate fallback; easy debug/audit & Brittle if thresholds uncalibrated;
+may miss interactions; needs tuning; no uncertainty handling & \imm/\eng\ for guardrails, enable/
+disable profiling, memory cap, obvious cache/variant switches \\
+Deterministic cost model & Estimates saved time/memory/compile/upload/validation from counters/
+static descriptors; net-benefit/break-even with confidence; deterministic, explainable & Model
+error if hardware/workload shifts; requires calibration/measurement; still far simpler than RL &
+\eng\ primary policy for cache/layout/variant/LOD decisions; recommended first \\
+Online profiling + cost model & Uses measured runtime counters/timing to update model; adapts to
+GPU/workload; bounded profiling; hysteresis & Profiling overhead/noise; readback stalls; model
+drift; needs validation/rollback & \eng\ (core of proposed runtime intelligence) \\
+Multi-armed bandit & Treat finite variants as arms; UCB/Thompson/epsilon explore known variants
+using observed frame time; handles noisy GPU timings/unknown best variant; regret bounds with
+stationary assumptions & Exploration can hurt frame time; nonstationary/contextual workload;
+needs safe arm/fallback and reward design; variance/shared GPU noise & \proto\ (small catalog
+of validated precompiled/prepared variants; guardrails) \\
+Bayesian optimization & Optimize a few continuous/compile parameters with costly evaluations;
+uncertainty modeling; offline/rare decisions & Overhead/complexity; not suited per-frame online;
+high-dimensional/categorical unbounded space; noisy timings & \proto/\theo\ for offline tuning
+of thresholds/compile options, not runtime hot path \\
+Reinforcement learning & Could learn policies for stateful workload/scheduling/cache decisions;
+simulation/offline training; sequential decisions & Sample inefficiency/offline sim mismatch,
+safety/exploration/black-box, nondeterminism, reward tuning, unpredictable fault behavior; not
+justified for few decisions & \theo\ unless rich repeated workload data + safety wrapper;
+avoid initially \\
+Evolutionary optimization & Existing trainer uses NSGA/MOEA/D for offline compression; could
+evolve offline-specialized programs/schedules/profiles; Pareto multi-objective & Expensive,
+offline not per-frame; evaluating candidates requires benchmark harness; code evolution
+correctness risk & \imm/\eng\ for offline variant/compiler/profile search; \theo\ online per
+asset/frame \\
+Offline-trained policy / supervised model & Learn cost/threshold/selection model from offline
+benchmarks across GPUs/workloads; use as fast heuristic inside rule/cost framework & Dataset/
+distribution shift; hardware/model updates; explainability; must fallback; training cost &
+\proto\ (auxiliary predictor, not sole authority); avoid ML for novelty \\
+\bottomrule
+\caption{Runtime optimization policy comparison.}
+\label{tab:policy}
+\end{longtable}}
+
+\proposed\ Recommendation: use a \textbf{deterministic cost model + rule-based safety
+guardrails} as the primary policy. It maps measured/estimated benefits and costs to actions and
+makes break-even/rollback explicit; this is sufficient for most cache/layout/variant/LOD
+decisions. Use a small, guarded \textbf{multi-armed bandit} only to choose among a finite
+catalog of already validated, semantically equivalent/precompiled variants whose relative speed
+is noisy or workload-dependent; always include a known-safe fallback arm and constrain
+exploration/frame-time insult. Use offline evolutionary/NSGA search or supervised cost models
+only to tune offline schedules/profiles/compile options across a benchmark corpus, not to make
+unbounded online decisions. Avoid RL/Bayesian hot-path complexity unless experiments show
+clear benefit over the cost model.
+
+\section{Experimental Methodology}
+
+\subsection{Configurations and workloads}
+
+\proposed\ Compare at least the following configurations under identical scene rendering:
+\begin{enumerate}
+\item \textbf{Static canonical execution}: existing baseline codec/OER with no profiling/
+runtime optimization.
+\item \textbf{Manual specialization}: offline-selected best prepared cache/specialized
+variant/layout for the workload (oracle upper bound).
+\item \textbf{Runtime profiling without optimization}: instrumentation/readback overhead only,
+same canonical execution.
+\item \textbf{Profiling-driven specialization}: cost-model/policy selects existing prepared
+caches/precompiled variants/layout based on observed workload.
+\item \textbf{Adaptive memory layout}: hot/cold/access-correlated derived layout.
+\item \textbf{Persistent optimization profile}: save/load/validate/reuse across process restart.
+\item \textbf{Combined autonomous optimization}: profiling + policy + selective specialization+
+layout + persistence + rollback.
+\end{enumerate}
+Workloads:
+\begin{itemize}
+\item stable camera/static view (high reuse; best case for caches/precompilation);
+\item slow orbit/incremental camera movement (temporal coherence, LOD transitions/prediction);
+\item rapid viewpoint changes/cuts and oscillating camera (tests speculation/churn/fallback);
+\item unpredictable access patterns/views with many assets/materials/glass/reflection/shadow/
+refraction/secondary rays and varying resolution/quality/operation loads;
+\item primary-only, secondary/reflection/refraction/shadow/collision/physics query workloads
+using existing operation configs and Material Lab/glass paths;
+\item multiple asset sizes/geometry classes (dense/compact/hierarchical/cache-backed/type-14);
+\item multiple GPUs/drivers if available (discrete/integrated, RADV/proprietary; existing
+committed baseline is one RADV GPU).
+\end{itemize}
+
+\subsection{Metrics}
+
+\proposed\ Report all of the following, distinguishing measured hardware timings from estimated/
+modeled values:
+\begin{itemize}
+\item \textbf{Latency}: initial frame/load time, first optimized frame, steady-state median/mean
+frame time, worst-case frame time/tail/99th percentile, frame-time spikes during optimization/
+activation, LOD transition/upsampling behavior, per-pass timings.
+\item \textbf{Startup/overhead}: profiling overhead (profiling-on minus off), compile/shader
+pipeline time, prepare/decode time, GPU upload/copy time, validation time, activation time,
+persistent load/validation time, policy CPU time.
+\item \textbf{Memory}: VRAM peak/steady/baseline/active/candidate/scratch/profiler/cache,
+allocated bytes, fragmentation/turnover, persistent disk profile/pipeline cache bytes, host
+memory peak.
+\item \textbf{Execution work}: SDF field evaluations per pixel/frame, normal evaluations,
+secondary/reflection/refraction/shadow counts/steps, traversal/model/residual accesses, fallback
+hits/rate, instruction/program execution proxies, cache hit/miss/hit rate (when instrumented),
+branch divergence samples, estimated bytes/traffic (clearly labeled estimates; hardware counters
+if available).
+\item \textbf{Correctness/quality}: geometric/field RMS/max/surface/normal/topology/LOD
+transition metrics, sign/surface displacement, visual/image metrics (if relevant), error budget
+compliance, validation pass/fail/failure cause, fallback/rollback counts, canonical-vs-OER
+semantic/probe diffs.
+\item \textbf{Adaptation/persistence}: frames/time to optimization, break-even frames/time,
+time to first optimized frame, hit rate of predicted hot data/variants, profile reuse/restart
+benefit, invalidation/regeneration rate, workload change response/recovery.
+\item \textbf{Cross-GPU/conditions}: results per GPU/driver/API/precision, variance across runs
+(seeds/thermal/shared load), device compatibility/fallback frequency.
+\end{itemize}
+
+\subsection{Protocol and explicit break-even conditions}
+
+\proposed\ Use controlled warm-up, fixed resolution/scene/render configs, repeated randomized
+order/seed runs, raw distributions/confidence intervals and cold/warm cache phases. Do not treat
+estimated FLOPs/traffic as measured counters; keep metric definitions consistent with existing
+benchmark caveats. For each optimization, measure/record:
+\begin{equation}
+\text{Break-even time} = \frac{C_{\mathrm{prepare}}+C_{\mathrm{compile}}+
+C_{\mathrm{upload}}+C_{\mathrm{validate}}+C_{\mathrm{activation}}+\Delta C_{\mathrm{mem/cache}}}
+{\text{measured saved frame time (or worst-case estimate)}},
+\end{equation}
+including possibly lower net saved time under realistic contention. Accept an optimization only
+if it recovers cost on the intended workload/lifetime with margin and improves the selected
+Pareto objective without violating memory/latency/quality constraints; otherwise reject it.
+Evaluate both average and worst-case behavior; an optimization that never recovers cost, only
+helps one sampled frame, causes frame spikes, or fails validation must be rejected. Persist only
+profiles that remain beneficial across sessions/conditions; report negative results.
+
+\subsection{Experiments}
+
+\begin{enumerate}
+\item E1: profiling overhead/accuracy study across tiers/Workloads; tune sampling/readback;
+measure frame-time interference and counter stability.
+\item E2: static canonical vs manual specialization vs profiling-only; establish headroom and
+profiling cost per codec/workload.
+\item E3: cost-model/rule-driven specialization (cache/variant/operation/LOD) and break-even
+sweep; sensitivity to thresholds/workload stability/GPU.
+\item E4: adaptive layout/hot-cold/duplication study; verify memory/locality trade-off and
+regression cases.
+\item E5: persistence/warm-start study across restarts; profile/pipeline cache validation,
+invalidation, disk/load overhead and robustness to driver/asset changes.
+\item E6: combined autonomous policy with abrupt camera/workload changes, memory pressure,
+failure injection/rollback; worst-case frames/fallback.
+\item E7: multi-asset shared library/pipeline/residency prototype if reached; sharing vs
+duplication/locality trade-off.
+\item E8: cross-GPU validation; reproduce/compare against committed baseline (single RADV
+reference) with caveats.
+\end{enumerate}
+
+\section{Risks and Limitations}
+
+\begin{itemize}
+\item \textbf{No guarantee of speedup; overhead can exceed gains.} Runtime profiling/readback,
+compilation, upload, validation and metadata can cost more than saved execution, especially for
+short/one-off captures, fast dense grids, or simple evaluator paths. Speculation can waste work
+on abrupt camera/workload changes. Strict break-even/overhead budgets and default-off fallback
+are required.
+\item \textbf{Frame-time spikes and deadlines.} Pipeline creation, buffer upload/relocation,
+allocation, descriptor updates, validation readbacks and synchronous queue waits can cause
+stalls. Current \code{vkQueueWaitIdle}-based architecture makes naive background/online work
+particularly risky; safe chunked/async/double-buffered activation is significant engineering and
+still not guaranteed zero-stall across drivers.
+\item \textbf{GPU/Vulkan driver complexity.} Pipeline caches, shader module/pipeline lifetime,
+descriptor pool capacities, queue submission/fences, memory budget/eviction, thread safety,
+validation layers, device-loss/out-of-memory handling and driver-specific compile behavior are
+error-prone. Current pooled descriptor allocation throws if exhausted; descriptor updates while
+commands in flight are unsafe; buffer destruction/recreation must wait for GPU completion.
+\item \textbf{Correctness and numerical divergence.} Reordering operations/lowering/simplifying
+expressions or using lower precision/approximate caches/normals can change floating-point
+values, signs, normals, Lipschitz/conservative bounds, LOD transitions or topology; transcendental
+GPU behavior differs across drivers. Approximate transformations must have explicit error
+budgets/validation/rollback; exact transformation claims require care; runtime must never mark
+empirical approximations as certified or bypass conservative fallback/stepping.
+\item \textbf{Memory growth/thrashing.} Caches, duplicated hot data, profile blobs, pipeline
+caches, profiler histograms and multiple OER versions can grow VRAM/disk unpredictably or thrash
+if budgets/eviction/residency are poor. Full prepared caches for cache-backed codecs are already
+much larger than compact payloads (8--12 MB vs ~0.5 MB for some codecs); selective/evictable
+memory with hard budgets and fallback is required. Dynamic compaction/relocation can fragment or
+stall.
+\item \textbf{Sharing/locality trade-offs.} Shared dictionaries/programs/data across regions or
+assets can save storage/compile/memory or hurt due to indirection, synchronization, random
+access, cache-line waste and version/eviction complexity; cross-asset libraries require
+multi-asset resource infrastructure not present. Hot-region data duplication/locality may
+increase storage/memory more than it saves.
+\item \textbf{Profiling overhead/representativeness.} Sampling/atomic counters perturb timing
+and can bias selection; per-region/node histograms can explode memory/atomics; host readback
+stalls; profiling only stable views may miss transitions/secondary workloads; a single RADV GPU
+baseline does not represent all GPUs; hardware counters are optional/platform-specific. The
+minimum useful data and confidence/uncertainty are critical.
+\item \textbf{Policy/ML risks.} Overfitting thresholds to one scene/GPU, exploration/regression
+from bandits, black-box RL instability/nondeterminism, stale profiles, and self-reinforcing
+cache choices can degrade performance; deterministic cost-model guardrails, bounded catalog,
+held-out/multi-GPU tests and rollback are essential. Machine learning is not justified unless
+simpler cost models fail measured cases.
+\item \textbf{Persistence/versioning/security.} External profiles/pipeline caches can be stale/
+corrupt/incompatible after asset/codec/compiler/driver/GPU updates, leak information or bloat
+disk; canonical asset must remain standalone and self-validating; profiles need hashing/version/
+validation/quota/privacy/determinism. Runtime-generated SPIR-V/IR would add compiler/security/
+sandbox/validation risk and should stay optional/offline-first.
+\item \textbf{Testing/reproducibility.} GPU timing noise/shared machine load, nondeterministic
+policy/M trial scheduling, driver compilation variability and different thermal states make
+speedup claims fragile; repeated runs, confidence intervals, raw artifacts, deterministic
+policy replay and clear separation of measured vs estimated counts are required. No measurements
+in this report are fabricated; proposed experiments must supply real data.
+\item \textbf{Scope limitations.} Repository currently lacks profiling granularity, runtime
+compile, pipeline cache, versioned buffers/activation, persistent profiles, multi-asset runtime,
+and heterogeneous GPU test infrastructure. The proposed architecture requires substantial new
+infrastructure; canonical asset/format must remain untouched unless separately reviewed/extended.
+\end{itemize}
+
+\section{Prioritized Implementation Roadmap}
+
+\proposed\ Table~\ref{tab:roadmap} orders work by risk/benefit, preserving canonical asset and
+offline fallback. Each phase has explicit classifications and gates.
+
+{\footnotesize\begin{longtable}{@{}p{0.04\linewidth}p{0.10\linewidth}p{0.33\linewidth}p{0.15\linewidth}p{0.29\linewidth}@{}}
+\toprule
+\# & Priority & Scope / deliverables & Classification & Exit criteria / safeguards \\
+\midrule
+0 & P0 baseline & Build external experiment harness measuring static canonical, manual prepared
+cache, profiling-only overhead, and one concrete cache/representation switch (tensor-train
+direct vs prepared cache); record memory/upload/validation/break-even; no runtime production
+change. & \imm/\eng & Reproducible measured baseline; canonical assets unchanged; real
+break-even data; clear measured vs estimated reporting. \\
+1 & P0/P1 safe runtime foundations & Replace/supplement synchronous one-time helper path as
+needed for versioned data buffers, fences/pipeline cache, descriptor allocation budget, double-
+buffered OER slots, external profile sidecar schema/key/validation; keep generic fallback.
+& \eng & No partial/invalid geometry activation; old canonical path works; descriptor/memory
+budget enforced; tests cover rollback/corruption/version mismatch. \\
+2 & P1 profiling/core intelligence & Add bounded sampled profiling tiers/counters/histograms
+(host-visible double-buffered readback, budget control) and deterministic cost-model/rule policy;
+start with 1--2 codecs (cache-backed/TT/direct) and generic workload signals. & \eng\ (profiling
+core), \imm\ (basic T0 counters) & Measured profiling overhead within budget; policy accurately
+predicts cache/variant break-even in experiments; no policy-induced regression without fallback. \\
+3 & P1 selective OER + activation & Implement selective/full cache materialization/prepared
+variant selection and derived hot/cold layout for one codec; validate numerical/geometric/LOD
+criteria; activate at frame boundary with rollback/retirement; optional persistence/warm-start.
+& \eng & Measurable steady-state improvement/break-even on target workloads; worst-case frame
+spikes bounded; validation passes held-out assets/LODs/operations; persistence validated/
+invalidated. \\
+4 & P2 precompiled specialization/pipeline cache & Offline catalog of evaluator-family/LOD/
+operation/precision shader specializations and specialization constants/pipeline cache
+integration; selector/cost model; no per-asset runtime JIT yet. & \imm\ (pipeline cache) /
+\eng\ (variants) & Measured compile/load/steady-state benefit on supported families; code/
+pipeline-cache memory bounded; generic fallback preserved; cross-driver validation. \\
+5 & P2 derivative/shared/layout extensions & Specialized normal/derivative evaluators or
+precomputed normals for hot regions with validation; shared runtime expression/template tables;
+hot/cold/access-cluster layout and controlled duplication for multi-region/asset workloads.
+& \eng/\proto & Measured net benefit per byte/eval; normal/geometric error within budget;
+no locality/regression failures; explicit memory budgets. \\
+6 & P3 predictive/async/multi-asset & Background host/GPU compilation/upload on secondary queue
+(if available), speculative prefetch/prewarm under stable workload, gradual compaction/
+relocation, shared cross-asset runtime library/pipeline/residency prototype. & \proto & Cancellation/
+rollback under sudden changes; no frame stalls beyond budget; shared-library correctness/
+versioning/fallback; multi-GPU tests. \\
+7 & P3 autonomous policy/compiler frontier & Bandit/learned policy over guarded finite variants,
+runtime SPIR-V/IR JIT for general codecs, fully automatic layout/compiler co-optimization, exact
+semantic-equivalence certification. & \proto/\theo & Only pursue after cost model/precompiled
+catalog saturates and with safety/verification/real measured benefits; avoid novelty-driven ML/
+JIT; reject never-break-even optimizations. \\
+\bottomrule
+\caption{Prioritized roadmap with classification and gates.}
+\label{tab:roadmap}
+\end{longtable}}
+
+\subsection{Practical first implementation experiment}
+
+\proposed\ \textbf{Experiment name:} \emph{Usage-triggered direct-to-cache execution
+specialization for a compact tensor-train SDF asset.}
+
+\noindent\textbf{Why this experiment.} Tensor-train (evaluator type 12) is the clearest existing
+minimal case where two semantically related OERs already exist and can be constructed without a
+runtime shader compiler:
+\begin{itemize}
+\item \emph{Direct OER}: canonical compact tensor-train payload evaluated directly by
+\code{evalTTDirectField}/\code{blkTTVoxel} (nested rank contraction per sample; no full-grid
+cache; runtime data roughly compact payload size; likely lower memory, potentially slower
+evaluation --- measure).
+\item \emph{Cache OER}: existing deterministic runtime preparation
+\code{prepareTensorTrainRuntimeFromDisk} / \code{buildCacheRuntimeWords} decodes compact
+blocks into per-LOD FP16 grids (\code{BlockCodecs.cpp} lines 2114--2202;
+\code{block_field.glsl} lines 15--53,192--200), significantly larger GPU memory (committed
+default cache runtime field 8192 KB vs 580 KB core) but simpler trilinear lookup per field
+evaluation.
+\end{itemize}
+The experiment implements only a bounded runtime policy and safe activation around existing
+codecs; it does not need new codecs, shader generation or cross-asset sharing. It directly tests
+whether an asset can become faster through use in a measurable, canonical-preserving way.
+
+\noindent\textbf{Setup.}
+\begin{enumerate}
+\item Create one or more canonical tensor-train assets (e.g.\ existing asset/preset with
+\code{tensorRuntimeMode=direct} baseline and disk compact payload); keep canonical bytes fixed.
+\item Build a benchmark harness driving existing \code{GpuRuntime} with stable camera, slow
+orbit, rapid viewpoint changes, primary/secondary/glass workloads and multiple resolutions;
+record static direct, static cache (existing load-time cache), and profiling-only baselines.
+\item Add a minimal OER manager: canonical direct OER active initially; host-side cost model
+uses generic frame/workload counters (frame time, hit/step/field eval estimates, operation mix,
+camera/view change, memory budget)---or first experiment can start with deterministic after-$N$
+frames trigger and memory check before adding profiling policy---to decide when expected saved
+time over expected remaining usage exceeds prepare+upload+validation cost.
+\item On trigger, invoke existing runtime preparation for the cache OER from canonical disk
+payload into scratch buffers; upload to separate device-local/OER slot in bounded chunks; run
+structural validation + numerical/geometric comparison against active direct OER on surface/
+volume/normal/LOD probes with declared tolerance/error budget; if pass, activate cache OER at a
+frame boundary via versioned descriptor/buffer slot (double-buffer); retain direct OER for
+instant rollback; retire old version only after GPU work completes.
+\item Optionally persist a validated optimization profile (canonical hash, cache/derived data or
+key, GPU/driver/shader version, validation result, measured break-even) externally; on next
+session validate and warm-start cache OER or regenerate.
+\item Include controls: random/never-trigger, static cache, static direct, forced rollback,
+memory-pressure rejection, rapid-camera-change workload; also test small/medium/large assets to
+measure sensitivity.
+\end{enumerate}
+
+\noindent\textbf{Measurements and decision criteria.}
+Record initial frame/load, frames/time to activation, prepare/upload/validation/activation
+overhead, steady-state frame time, worst-case frame time/spikes, VRAM peak/steady,
+SDF/normal evaluation counts (or estimates), fallback/rollback, geometric/visual validation
+error, persistent load/warm-start time and disk profile size. Compute measured break-even
+frames/time; success for the prototype requires on target stable/reused workloads:
+\begin{itemize}
+\item measurable steady-state frame-time reduction versus static direct (e.g.\ reported with
+confidence intervals across repeated runs; exact threshold chosen from baseline measurement,
+not fabricated here) with negative/neutral result accepted for cold/rapidly-changing workloads;
+\item positive net benefit after prepare/upload/validation/activation costs within the measured
+usage lifetime (or explicit deferred trigger until break-even confidence); memory within
+configured budget; worst-case activation/frame spikes bounded by chosen budget;
+\item geometric/normal/LOD/canonical validation passes/failure count zero in controlled tests;
+rollback works; canonical asset unchanged and still decodes independently without profile.
+\end{itemize}
+This experiment is feasible with significant engineering (runtime buffer versioning/activation
+and harness) but small compared with a general compiler; it demonstrates the core value
+proposition---\emph{canonical compactness plus workload-adaptive faster execution}---and yields
+real break-even/memory data for deciding whether to invest in selective hot-region caches,
+precompiled variants, layouts, persistence and broader runtime intelligence.
+
+\section{Relevant Academic and Technical References}
+
+\begin{thebibliography}{99}
+
+\bibitem{vulkanspec}
+The Khronos Group.
+\newblock \emph{Vulkan Specification} (Vulkan 1.2/1.3): pipeline caches, specialization
+constants, shader modules, compute pipelines, descriptors, synchronization, memory.
+\newblock Khronos, accessed 2026.
+
+\bibitem{spirvspec}
+The Khronos Group.
+\newblock \emph{SPIR-V Specification}.
+\newblock Khronos, accessed 2026.
+
+\bibitem{sellers2016}
+G.~Sellers and J.~M. Kessenich.
+\newblock \emph{Vulkan Programming Guide: The Official Guide to Learning Vulkan}.
+\newblock Addison-Wesley, 2016.
+
+\bibitem{pharr2023}
+M.~Pharr, W.~Jakob, and G.~Humphreys.
+\newblock \emph{Physically Based Rendering: From Theory to Implementation}, 4th edition.
+\newblock MIT Press, 2023.
+
+\bibitem{hart1996}
+J.~C. Hart.
+\newblock Sphere tracing: a geometric method for the antialiased ray tracing of implicit
+surfaces.
+\newblock \emph{The Visual Computer}, 12(10):527--545, 1996.
+
+\bibitem{keinert2014}
+B.~Keinert, H.~Sch{\"a}fer, J.~Kornd{\"o}rfer, M.~S{\"a}nger, and M.~Stamminger.
+\newblock Enhanced sphere tracing.
+\newblock In \emph{Smart Graphics 2014}, Lecture Notes in Computer Science, volume 8698,
+pages 1--12. Springer, 2014.
+
+\bibitem{luebke2002}
+D.~Luebke, M.~Reddy, J.~D. Cohen, A.~Varshney, R.~Watson, and R.~Huebner.
+\newblock \emph{Level of Detail for 3D Graphics}.
+\newblock Morgan Kaufmann, 2002.
+
+\bibitem{hoppe1997}
+H.~Hoppe.
+\newblock View-dependent refinement of progressive meshes.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 189--198, 1997.
+
+\bibitem{cignoni1998}
+P.~Cignoni, C.~Rocchini, and R.~Scopigno.
+\newblock Metro: measuring error on simplified surfaces.
+\newblock \emph{Computer Graphics Forum}, 17(2):167--174, 1998.
+
+\bibitem{baerentzen2005}
+J.~A. B{\ae}rentzen and K.~Aan{\ae}s.
+\newblock Signed distance computation using the angle weighted pseudonormal.
+\newblock \emph{IEEE Transactions on Visualization and Computer Graphics},
+11(3):243--253, 2005.
+
+\bibitem{frigo2012}
+M.~Frigo, C.~E. Leiserson, H.~Prokop, and S.~Ramachandran.
+\newblock Cache-oblivious algorithms.
+\newblock \emph{ACM Transactions on Algorithms}, 8(1):4:1--4:22, 2012 (conference version 1999).
+
+\bibitem{bender2000}
+M.~A. Bender, E.~D. Demaine, and M.~Farach-Colton.
+\newblock Cache-oblivious B-trees.
+\newblock In \emph{Proceedings of IEEE FOCS}, 2000.
+
+\bibitem{laine2010}
+S.~Laine and T.~Karras.
+\newblock Efficient sparse voxel octrees.
+\newblock In \emph{Proceedings of ACM SIGGRAPH Symposium on Interactive 3D Graphics and
+Games}, 2010.
+
+\bibitem{crassin2011}
+C.~Crassin, F.~Neyret, M.~Sainz, S.~Green, and E.~Eisemann.
+\newblock Gigavoxels: ray-guided streaming for efficient and detailed voxel rendering.
+\newblock In \emph{Proceedings of ACM SIGGRAPH Symposium on Interactive 3D Graphics and
+Games}, 2011.
+
+\bibitem{mittal2014}
+S.~Mittal.
+\newblock A survey of techniques for managing and leveraging caches in GPUs.
+\newblock \emph{Journal of Circuits, Systems and Computers}, 23(8), 2014.
+
+\bibitem{fung2011}
+W.~W.~L. Fung and T.~M. Aamodt.
+\newblock Thread block compaction for efficient SIMT control flow.
+\newblock In \emph{Proceedings of IEEE HPCA}, 2011.
+
+\bibitem{holzle1994}
+U.~H{\"o}lzle and D.~Ungar.
+\newblock Optimizing dynamically-dispatched calls with run-time type feedback.
+\newblock In \emph{Proceedings of ACM PLDI}, 1994.
+
+\bibitem{futamura1971}
+Y.~Futamura.
+\newblock Partial evaluation of computation process---an approach to a compiler-compiler.
+\newblock \emph{Systems, Computers, Controls}, 2(5):45--50, 1971.
+
+\bibitem{jones1993}
+N.~D. Jones, C.~K. Gomard, and P.~Sestoft.
+\newblock \emph{Partial Evaluation and Automatic Program Generation}.
+\newblock Prentice Hall, 1993.
+
+\bibitem{sitthi2011}
+P.~Sitthi-Amorn, N.~Modly, W.~Weimer, and J.~Lawrence.
+\newblock Genetic programming for shader simplification.
+\newblock \emph{ACM Transactions on Graphics}, 30(6):152:1--152:11, 2011.
+
+\bibitem{pellacini2005}
+F.~Pellacini.
+\newblock User-configurable automatic shader simplification.
+\newblock \emph{ACM Transactions on Graphics}, 24(3):445--452, 2005.
+
+\bibitem{jacob2014}
+P.~Jacob.
+\newblock \emph{ShaderX} / GPU architecture notes; see also Vulkan/SPIR-V shader
+specialization practices. Technical materials, accessed 2026.
+
+\bibitem{deb2002}
+K.~Deb, A.~Pratap, S.~Agarwal, and T.~Meyarivan.
+\newblock A fast and elitist multiobjective genetic algorithm: NSGA-II.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 6(2):182--197, 2002.
+
+\bibitem{zhang2007moead}
+Q.~Zhang and H.~Li.
+\newblock MOEA/D: a multiobjective evolutionary algorithm based on decomposition.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 11(6):712--731, 2007.
+
+\bibitem{auer2002}
+P.~Auer, N.~Cesa-Bianchi, and P.~Fischer.
+\newblock Finite-time analysis of the multiarmed bandit problem.
+\newblock \emph{Machine Learning}, 47:235--256, 2002.
+
+\bibitem{sutton2018}
+R.~S. Sutton and A.~G. Barto.
+\newblock \emph{Reinforcement Learning: An Introduction}, 2nd edition.
+\newblock MIT Press, 2018.
+
+\bibitem{shahriari2016}
+B.~Shahriari, K.~Swersky, Z.~Wang, R.~P. Adams, and N.~de Freitas.
+\newblock Taking the human out of the loop: a review of Bayesian optimization.
+\newblock \emph{Proceedings of the IEEE}, 104(1):148--175, 2016.
+
+\bibitem{tucker2011}
+W.~Tucker.
+\newblock \emph{Validated Numerics: A Short Introduction to Rigorous Computations}.
+\newblock Princeton University Press, 2011.
+
+\bibitem{higham2002}
+N.~J. Higham.
+\newblock \emph{Accuracy and Stability of Numerical Algorithms}, 2nd edition.
+\newblock SIAM, 2002.
+
+\bibitem{makino2003}
+K.~Makino and M.~Berz.
+\newblock Taylor models and other validated functional inclusion methods.
+\newblock \emph{International Journal of Pure and Applied Mathematics}, 4(4):379--456,
+2003.
+
+\end{thebibliography}
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line numbers refer to HEAD \code{0306aa5}; function names are included for durable lookup.
+
+{\footnotesize\begin{longtable}{@{}p{0.29\linewidth}p{0.67\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\
+\midrule
+\code{AGENTS.md} & Read; repository-specific instructions followed; report-only, no code/
+shader/format/web/generated-asset modifications. \\
+\code{src/core/Config.hpp} lines 10--49, 98--140, 136--195, 197--395, 490--525 &
+GPU struct layouts (\code{GpuPrimDef} 40 B, \code{GpuPrimInstance} 76 B, \code{GpuExprInst}
+16 B); \code{ObjectiveWeights}; per-operation \code{EvalQualityConfig}; codec enum; runtime LOD/
+camera/quality config (\code{RuntimeConfig}); compression parameters/presets; validation
+metrics. \\
+\code{src/compression/Serialization.hpp} line 10; \code{src/compression/Serialization.cpp}
+lines 89--103, 185--193, 315--345, 385--424, 432--650, 663--800, 895--1038 &
+Format v1.6 header/CRC/sections; \code{BOUNDS}/\code{FLDD} serialization (\code{diskWords} vs
+\code{gpuWords}); save/load; payload validation; runtime preparation invocation; per-node bounds
+population. \\
+\code{src/compression/Representation.hpp} lines 12--52, 148--228, 230--389, 465--575,
+577--743; \code{shaders/common/types.glsl} lines 4--40 & \code{GpuNode} 48 B,
+\code{ResidualData} 32 B, \code{Stats}, \code{GpuLodState} 16 B; \code{AlgorithmData}
+gpuWords/diskWords; evaluator descriptor structures; \code{CompressedAsset} metadata. \\
+\code{src/compression/Codec.hpp} lines 33--102; \code{src/compression/CodecRegistry.cpp}
+lines 38--185, 343--367 & Codec capabilities (\code{progressiveLods}, \code{usesRuntimeCache},
+\code{directGpuDecode}, \code{supportsEntropyCoding}, \code{supportsAdaptiveMix}); new-codec
+adapter/validators/runtime preparation; evaluator type capability classification. \\
+\code{src/compression/Algorithms.cpp} lines 19--121, 142--249, 261--412, 415--427;
+\code{src/compression/Algorithms.hpp} lines 1--105 & Dense FP16/FP32/zlib grids, narrow-band
+bricks, sparse Haar/WHT wavelet, reference grid extraction; 16-word payload headers;
+\code{packAlgWordsForAsset} (type-14 lowering). \\
+\code{src/compression/BlockCodecs.cpp} lines 120--196, 224--250, 760--777, 1302--1468,
+1723--1730, 2114--2202; \code{src/compression/CodecRegistry.cpp} lines 122--138 &
+Type 8/9/11/12 payload validation and runtime preparation; \code{buildCacheRuntimeWords}
+per-LOD FP16 cache; predictive/block/lifting cache-only paths; TT direct vs cache runtime;
+BC4 capability fallback. \\
+\code{src/compression/AdaptiveBuilder.cpp} lines 2019--2082, 2151--2358, 2360--2440 &
+Adaptive compact disk payload vs runtime direct/cache pool preparation; mixed per-region codecs;
+runtime-prepared marker; payload validation. \\
+\code{src/compression/NeuralEvolutionaryBuilder.cpp} lines 1075--1218, 1222--1575 &
+Type-14 FLDD validation/limits; deterministic lowering of composite dictionary/template
+instructions into primitive/opcode instructions; runtime preparation; no runtime neural
+inference. \\
+\code{src/compression/Compressor.cpp} lines 100--430, 464--563, 577--776 &
+OBJ load, reference BVH/grid build, codec selection/build, validation, metadata/size accounting;
+canonical asset construction. \\
+\code{src/compression/BlockCodecs.cpp} lines 1302--1468; \code{shaders/common/block_field.glsl}
+lines 1--201; \code{shaders/common/alg_field.glsl} lines 180--255; \code{shaders/common/field_eval.glsl}
+lines 18--69 & Runtime evaluator cache/direct paths: FP16 cache trilinear,
+BC4 direct, TT direct contraction vs cache; wavelet brick/level decode; evaluator dispatch. \\
+\code{src/compression/AdaptiveBuilder.cpp} lines 791--870, 1454--1481, 1498--2010;
+\code{SelfOptimizingBuilder.cpp} lines 432--533, 1384--1418, 1458--1570, 1853--2050;
+\code{SymbolBuilder.cpp} lines 1200--1257, 1638--1683, 2195--2320 & Existing per-region
+model/metrics/objective/Pareto selection, shared coefficient pool/dictionary/transform reuse,
+bounds/packed descriptor layouts (offline; not runtime adaptive). \\
+\code{src/runtime/Runtime.hpp} lines 10--138; \code{src/runtime/Runtime.cpp} lines 10--162,
+164--262, 264--369, 371--464 & \code{RuntimeParams} 656 B; frame stats; fixed pipelines/buffers;
+\code{loadAsset} destruction/recreation and descriptors; \code{updateLodDescriptors};
+\code{ensureRenderTargets}; \code{setReferenceGrid}; buildParams camera/LOD/operation configs;
+synchronous one-command-buffer frame loop; memory accounting; queries; override/LOD inspection. \\
+\code{src/core/Vulkan.hpp} lines 24--157; \code{src/core/Vulkan.cpp} lines 21--235, 237--386,
+388--464, 466--539 & Device/queue/command/descriptor/query pools; single queue and
+\code{vkQueueWaitIdle} upload/download/submit; descriptor layout/writer; \code{readSpirv},
+\code{ComputePipeline::create} (no pipeline cache/specialization info); buffer allocate/map/
+destroy; GPU timestamp query helpers; \code{GpuProfiler} utility. \\
+\code{shaders/raymarch.comp} lines 1--160, 172--317, 431--519, 521--1092 &
+Descriptor/error/LOD/activation bindings; fixed evaluator dispatch and fallback logic; ray
+march; material lab/shading; normals (4-tap finite difference); debug modes; output/stats
+atomics; no per-region/expression profiling or dynamic program selection. \\
+\code{shaders/lod_select.comp} lines 1--120; \code{shaders/lod_activate.comp} lines 1--47;
+\code{shaders/field_query.comp} lines 1--132 & LOD selection by stored error bound/distance/
+FOV/hysteresis/transitions; activation by depth; query dispatch; all fixed evaluator code. \\
+\code{shaders/common/recursive_field.glsl} lines 1--275; \code{self_opt_field.glsl} lines
+1--399; \code{symbol_field.glsl} lines 1--409; \code{adaptive_field.glsl} lines 1--428;
+\code{neural_field.glsl} lines 1--407; \code{expr_buffers.glsl} lines 15--69 &
+Fixed type-tagged/bytecode evaluators; shared traversal stacks/shared memory; per-asset
+dictionary/coefficient/template sharing already; no JIT/global memoization. \\
+\code{src/app/main.cpp} lines 58--270, 685--841, 843--987, 1229--1550, 1796--2025;
+\code{scripts/measure_glass_experiment.py} lines 23--118; \code{scripts/generate_image_metrics.py} lines 1--43, 137--176, 192--392 & CLI render/camera/material/LOD
+options, tiling, animation, benchmark/compare timing/report/images, glass experiment,
+per-image estimated FLOPs/timing (not hardware counters/image metrics). \\
+\code{docs/ALGORITHM_BENCHMARK.md} lines 5--11, 13--44, 98--161, 380--406;
+\code{docs/BENCHMARK.md} lines 5--97 & Committed baseline measurements/conditions (single RADV
+GPU, primary-ray compare vs glass secondary experiment); notes that FLOPs/traffic are
+estimates, GPU timestamp protocol, cache-vs-disk memory trade-offs, existing limitations. \\
+\bottomrule
+\end{longtable}}
+
+\end{document}

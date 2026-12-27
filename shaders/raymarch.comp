@@ -13,6 +13,7 @@ layout(std430, binding = 5) readonly buffer ErrorBounds { float gErr[]; };
 layout(std430, binding = 6) readonly buffer LodStates { GpuLodState gLodState[]; };
 layout(std430, binding = 7) readonly buffer Activation { float gActivation[]; };
 layout(std430, binding = 8) readonly buffer Params { RuntimeParams gP; };
+#include "common/motion.glsl"
 layout(std430, binding = 9) writeonly buffer Pixels { uint gPixels[]; };
 layout(std430, binding = 10) writeonly buffer Pick { uint gPick[]; };
 layout(std430, binding = 11) buffer Stats { uint gStats[]; };
@@ -37,6 +38,8 @@ struct MarchResult {
 };
 
 vec3 foldWorld(vec3 p, out bool foldedFlag) {
+    // Apply the exact inverse similarity motion before any static field lookup.
+    p = inverseMotionPoint(p);
     bool folded = false;
     if (gP.symFlags.x != 0) {
         float sd = dot(p, gP.symPlane.xyz) - gP.symPlane.w;
@@ -71,6 +74,7 @@ float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduc
                 out float errBoundOut, out float certErrOut, out float lipOut) {
     bool foldedFlag;
     vec3 p = foldWorld(pOrig, foldedFlag);
+    float mscale = motionWorldScale();
     errBoundOut = 0.0; certErrOut = 0.0; lipOut = 0.0;
     if (gAlg[0] == 5u) {
         float errBound = 0.0; float rm = 0.0;
@@ -78,35 +82,35 @@ float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduc
         float d = evalRecursiveField(v, p, recCut, terms, reduced, leafOut, rm, errBound, resAcc, octSteps);
         resMag = rm;
         errBoundOut = errBound; certErrOut = errBound; lipOut = 1.0;
-        return d;
+        return d * mscale;
     }
     if (gAlg[0] == 6u) {
         int soCut = useResiduals ? -1 : 0;
         float emp = 0.0, cert = -1.0, lip = 1.0;
         float d = evalSelfOptField(v, p, soCut, terms, reduced, leafOut, resMag, emp, cert, lip, resAcc, octSteps);
         errBoundOut = emp; certErrOut = cert; lipOut = lip;
-        return d;
+        return d * mscale;
     }
     if (gAlg[0] == 7u) {
         int syCut = useResiduals ? -1 : 0;
         float emp = 0.0, cert = -1.0, lip = 1.0;
         float d = evalSymbolField(v, p, syCut, terms, reduced, leafOut, resMag, emp, cert, lip, resAcc, octSteps);
         errBoundOut = emp; certErrOut = cert; lipOut = lip;
-        return d;
+        return d * mscale;
     }
     if (gAlg[0] == 13u) {
         int adCut = useResiduals ? -1 : 0;
         float emp = 0.0, cert = -1.0, lip = 1.0;
         float d = evalAdaptiveField(v, p, adCut, terms, reduced, leafOut, resMag, emp, cert, lip, resAcc, octSteps);
         errBoundOut = emp; certErrOut = cert; lipOut = lip;
-        return d;
+        return d * mscale;
     }
     if (gAlg[0] == 14u) {
         int ndCut = useResiduals ? -1 : 0;
         float emp = 0.0, cert = -1.0, lip = 1.0;
         float d = evalNeuralField(v, p, ndCut, terms, reduced, leafOut, resMag, emp, cert, lip, resAcc, octSteps);
         errBoundOut = emp; certErrOut = cert; lipOut = lip;
-        return d;
+        return d * mscale;
     }
     if (gAlg[0] != 0u) {
         // Alternative grid-based compressed field (dense FP32/FP16, narrow-band, wavelet, block codecs)
@@ -127,14 +131,14 @@ float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduc
                 dg = mix(dp, dg, clamp(st.transition, 0.0, 1.0));
             }
         }
-        return dg;
+        return dg * mscale;
     }
     float d = evalExpression(v, p);
     leafOut = -1;
     resMag = 0.0;
-    if (!useResiduals) return d;
+    if (!useResiduals) return d * mscale;
     vec3 rel = abs(p - gP.rootCenterHalf.xyz);
-    if (any(greaterThan(rel, vec3(gP.rootCenterHalf.w)))) return d;
+    if (any(greaterThan(rel, vec3(gP.rootCenterHalf.w)))) return d * mscale;
     int cur = 0;
     float resSum = 0.0;
     for (int i = 0; i < 12 && cur >= 0; ++i) {
@@ -156,7 +160,7 @@ float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduc
         cur = n.cp.x + oct;
     }
     resMag = resSum;
-    return d;
+    return d * mscale;
 }
 
 bool intersectBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax, out float t0, out float t1) {
@@ -175,7 +179,13 @@ MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals
     vec3 rc = gP.rootCenterHalf.xyz;
     float rh = gP.rootCenterHalf.w;
     float t0, t1;
-    if (!intersectBox(ro, rd, rc - vec3(rh), rc + vec3(rh), t0, t1)) return r;
+    // Intersect the world ray with the moving asset AABB in local space. For a
+    // similarity transform local ray distance u maps to world distance t = s*u.
+    vec3 roLocal = inverseMotionPoint(ro);
+    vec3 rdLocal = inverseMotionDirection(rd);
+    if (!intersectBox(roLocal, rdLocal, rc - vec3(rh), rc + vec3(rh), t0, t1)) return r;
+    float mscale = motionWorldScale();
+    t0 *= mscale; t1 *= mscale;
     float tStart = max(t0, 0.0);
     float tEnd = t1;
     if (tMaxLimit > 0.0) tEnd = min(tEnd, tMaxLimit);
@@ -240,21 +250,22 @@ MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals
                     bool foldedTmp;
                     vec3 pf = foldWorld(p, foldedTmp);
                     float fullErr = 0.0;
-                    dfull = evalRecursiveField(v, pf, int(gAlg[7]), 2, false, fullLeaf, fullMag, fullErr, r.resAcc, r.octSteps);
+                    dfull = evalRecursiveField(v, pf, int(gAlg[7]), 2, false, fullLeaf, fullMag, fullErr, r.resAcc, r.octSteps) * motionWorldScale();
                     r.fallbackUsed = true;
                 } else if (isSopt) {
                     bool foldedTmp;
                     vec3 pf = foldWorld(p, foldedTmp);
                     float femp = 0.0, fcert = -1.0, flip = 1.0;
                     int cut = soptGeomFallback ? int(gAlg[7]) : -1;
+                    float fbScale = motionWorldScale();
                     if (gAlg[0] == 6u)
-                        dfull = evalSelfOptField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
+                        dfull = evalSelfOptField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps) * fbScale;
                     else if (gAlg[0] == 7u)
-                        dfull = evalSymbolField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
+                        dfull = evalSymbolField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps) * fbScale;
                     else if (gAlg[0] == 13u)
-                        dfull = evalAdaptiveField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
+                        dfull = evalAdaptiveField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps) * fbScale;
                     else
-                        dfull = evalNeuralField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps);
+                        dfull = evalNeuralField(v, pf, cut, 2, false, fullLeaf, fullMag, femp, fcert, flip, r.resAcc, r.octSteps) * fbScale;
                     lastErr = femp; lastCert = fcert; lastLip = flip;
                     r.fallbackUsed = true;
                 } else {

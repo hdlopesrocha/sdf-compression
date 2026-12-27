@@ -1,0 +1,753 @@
+# SDF Compression — Research Prototype Algorithms: Measured Results
+
+This index mirrors the Research Prototype section of the unified paper and the live web showcase. Each entry is an implemented, runnable prototype for a design report that proposed a missing algorithm/runtime layer beyond the 24 production codecs. Values are measured by the scripts under `tools/report_prototypes/<slug>/`; `assets/prototypes/<slug>_results.json` holds the raw measurements. Offline/CPU prototype timings are labelled as such and are not GPU benchmark claims.
+
+## CASL — Certificate-Aware SDF Layer
+
+- **Report source:** [`certified_sdf_compression.tex`](report/certified_sdf_compression.tex)
+- **Algorithm:** CASL prototype: interval subdivision, Bernstein polynomial enclosures, Lipschitz covering (legacy vs corrected covering radius), rabbit reference-grid local models and committed-asset covering audit
+- **Status:** success
+- **Method:** Interval/Lipschitz certificate generation and audit for local SDF models
+- All interval bounds use outward rounding via math.nextafter; Bernstein bounds add an explicit float64 forward-error pad.
+- Certificates bound the exported FP32/16-bit quantized stored model (decoded coefficients) relative to the stated reference; quantization budget is separately measured as an audit of the raw fit.
+- The legacy Lipschitz formula reproduces stored rabbit certBounds to ~1.3e-4 relative error (FP16-stored totalLip explains the residual), confirming the source-level audit.
+- Raising r_cov to the true 5^3 covering radius doubles the covering term; stored rabbit certBounds increase by a median of ~90.6% (recursive) and ~93.9% (self-optimizing).
+- Bernstein enclosures on rabbit cells are near-exact on these quadratic/trilinear models; interval arithmetic and Lipschitz covering are much looser, illustrating the tightness/cost trade-off.
+- On the tested smooth synthetic and rabbit fits the legacy half-radius bound happened not to fall below the dense-sampled error (0 violations); its unsoundness is demonstrated by the Lipschitz adversarial witness (legacy bound 0.2166 vs actual 0.4330) and by the median 90.6-93.9% relative correction to committed rabbit node certBounds.
+- uniform16 FP16-vs-FP32 rabbit grid: measured max vertex error 2.4414e-4 (analytic half-ULP display bound 3.8107e-4), sampled trilinear max 2.1008e-4; per-block vertex certificates dominate sampled errors after outward padding.
+- No sound-method bound fell below its dense-sampled error; legacy covering also had zero dense-sample violations on smooth fits, so the covering bug is an invalid worst-case guarantee rather than a frequently observed smooth-field mismatch.
+
+| Metric | Value |
+|---|---:|
+| Synthetic cells audited | 256 |
+| Synthetic interval bound / dense error (median) | 14.7444 |
+| Synthetic corrected Lipschitz / dense (median) | 15.7398 |
+| Synthetic Bernstein / dense (median) | 1 |
+| Rabbit surface-band blocks audited | 48 |
+| Rabbit interval bound / dense (median) | 19.9703 |
+| Rabbit Bernstein bound / dense (median) | 1 |
+| Rabbit interval generation (ms/block, median) | 0.9416 |
+| Rabbit Bernstein generation (ms/block, median) | 4.6546 |
+| Certificate record bytes (runtime/indexed/full) | 16/24/48 |
+| Prototype total runtime (s) | 5.2721 |
+
+![certified tightness](report/figures/prototypes/certified_tightness.png)
+
+*certified tightness*
+
+![certified covering audit](report/figures/prototypes/certified_covering_audit.png)
+
+*certified covering audit*
+
+**Limitations / scope:** Dense sampled errors (17^3 synthetic, 21^3 rabbit) are high-resolution empirical references, not exact global maxima; certificates remain sound upper bounds over the full cell under the stated assumptions. Certificates cover real-valued stored models; no GPU binary32/transcendental or shader evaluation proof is provided (CPU float64 prototype). Interval subdivision is naive/centered-poor and deliberately loose; Taylor models, branch-and-bound and spectral/wavelet/type-14 AST abstract interpretation were not implemented. Only degree-2 local polynomial fits on a 5^3 lattice are certified; parent/residual composition, LOD blending, sign/topology/normal guarantees and adaptive/symbol/type-14 assets are out of scope. Rabbit tests use a surface-band subset of aligned grid cells, not all octree cells; the committed recursive/self-optimizing audit checks stored descriptors/metadata and covering-term correction, not re-evaluation of the full compressed field. Lref in the covering formula is the builder's global grid-difference bound; better local/trilinear derivative bounds could tighten it. Prototype timings are Python/NumPy wall-clock measurements on the reported CPU and are not comparable to optimized C++/GPU times.
+
+Code/results: [`tools/report_prototypes/certified/`](../tools/report_prototypes/certified/) · [`assets/prototypes/certified_results.json`](../assets/prototypes/certified_results.json)
+
+## MESP — Minimal Executable SDF Programs
+
+- **Report source:** [`evolutionary_minimal_sdf.tex`](report/evolutionary_minimal_sdf.tex)
+- **Algorithm:** MESP Python prototype (typed hash-consed executable SDF DAG, bounded deterministic evolution + linear polynomial variable projection)
+- **Status:** ok
+- **Method:** Typed hash-consed minimal executable SDF program search
+- All numbers are measured by tools/report_prototypes/mesp/run_mesp.py in this run; runtime printed in metrics.runtime_sec.
+- Analytic target is a known composed SDF program (primitive/CSG/transform/polynomial) with deterministic independent volume and Newton-projected surface/normal held-out sets.
+- Rabbit reference field is decoded from the committed 128^3 dense FP32 grid in assets/algorithms/none.sdfc; 12000 RSFC surface samples/normals are split into train/val/held-out (3000 held out).
+- The MESP search has no access to target structure: it sees weighted training samples only, and polynomial residual coefficients are solved by weighted linear least squares for each candidate structure.
+- Hash-consing is active in the compiler/interning builder; the best programs themselves are mostly tree-like, while duplicate shared subexpressions would be interned once.
+- The dense grid baseline uses trilinear interpolation of the decoded none.sdfc grid; prior codec rows come from assets/algorithms/comparison.json and are not re-benchmarked on GPU in this CPU-only prototype.
+- The target analytic program compiles to 9 nodes / 288 B; the evolved fit is a different 6-node / 316 B program with lower error than degree-1/2/4 global polynomial baselines.
+
+| Metric | Value |
+|---|---:|
+| Analytic target program bytes | 288 |
+| Analytic discovered MESP bytes | 316 |
+| Analytic discovered nodes / params | 6 nodes / 56 params |
+| Analytic field RMS | 0.0119 |
+| Analytic surface RMS | 0.0112 |
+| Analytic normal mean (deg) | 9.108 |
+| Rabbit discovered MESP bytes | 316 |
+| Rabbit discovered nodes / params | 6 nodes / 56 params |
+| Rabbit field RMS | 0.0398 |
+| Rabbit surface RMS | 0.0212 |
+| Rabbit normal mean (deg) | 35.4209 |
+| Rabbit eval cost (us/point) | 1.1216 |
+| Search runtime (s) | 63.0135 |
+
+![mesp analytic fit](report/figures/prototypes/mesp_analytic_fit.png)
+
+*mesp analytic fit*
+
+![mesp convergence](report/figures/prototypes/mesp_convergence.png)
+
+*mesp convergence*
+
+![mesp rabbit fit](report/figures/prototypes/mesp_rabbit_fit.png)
+
+*mesp rabbit fit*
+
+![mesp comparison](report/figures/prototypes/mesp_comparison.png)
+
+*mesp comparison*
+
+**Limitations / scope:** Python/CPU NumPy prototype only; no GPU runtime, shader, type-14 lowering or C++ integration was implemented or benchmarked. Rabbit fit is a single global root program without spatial residual octree/hierarchy and without a discovered function library, Fourier/RBF atoms, or symmetry/instancing nodes; realistic rabbit geometry therefore remains much less accurate than multi-megabyte/multi-kilobyte hierarchy codecs despite tiny program bytes. Polynomial residual nodes are root-level and solved linearly; general nested/discovered atom libraries and neural-guided proposals are not implemented in this prototype. Evaluation timing is Python/NumPy batch timing on CPU, not GPU shader time; only relative order-of-magnitude comparison is meaningful. Normals are analytic forward-mode derivatives for MESP programs and finite differences for the trilinear grid baseline; reference rabbit normals come from committed RSFC samples. Search is deterministic and bounded (small populations/generations) to fit the runtime budget; reported held-out numbers may improve with larger search or residual hierarchies, which is future work. Best programs use non-unit anisotropic transform scales (e.g., rabbit scale components ~0.81-1.04), so they are conservative warped-field approximations, not exact 1-Lipschitz SDF programs; their analytic gradients were validated against finite differences but not certified as distance gradients. The compiled MESP1 payload is a prototype DAG byte stream (CRC32-validated, f32 parameter pool) and is not an implemented .sdfc format extension.
+
+Code/results: [`tools/report_prototypes/mesp/`](../tools/report_prototypes/mesp/) · [`assets/prototypes/mesp_results.json`](../assets/prototypes/mesp_results.json)
+
+## GLDCL — Geometric Language Discovery and Compilation
+
+- **Report source:** [`geometric_language_discovery.tex`](report/geometric_language_discovery.tex)
+- **Algorithm:** GLDCL prototype: typed bounded-warp operator discovery, Levenberg-Marquardt parameter fit, validation and compilation to a fused SDF operator; fixed-vocabulary CSG slice-union baseline
+- **Status:** completed
+- **Method:** Typed operator discovery, compilation and held-out validation
+- All numbers are measured by tools/report_prototypes/gldcl/run_prototype.py; no hand-entered measurements.
+- Synthetic analytic reference shapes are used (no rabbit data needed); reference field and gradients are analytic.
+- The discovered warp operator is selected from a bounded typed grammar of warp bodies + rounded-box primitive; the cubic twist body is recovered from field samples without seeing the reference formula, with errors at numerical precision (serialized FP32 quantization accounts for the ~1e-8 held-out field RMSE).
+- A second discovered operator (LSE smooth union) is selected over the fixed polynomial smooth union and hard union on held-out validation; it recovers the reference blend and is 1-Lipschitz, but pays new-operator definition bytes (+57.9%) while CPU NumPy eval time is comparable, illustrating a real byte/accuracy/validity trade-off.
+- Evaluation times are CPU NumPy batch timings on the same protocol (50k points, 7 repeats, median), not GPU ray timings.
+- Repository byte layouts (40 B primitive def, 76 B instance, 16 B expression instruction) are used for the fixed-vocabulary baseline; discovered operator bytes are emitted by the prototype's deterministic serializer (definition + instance blobs with SHA-256).
+- Class B validity for the warp: conservative-boundable with a derived 1/L step scale for safe tracing, not an exact Euclidean SDF. LSE smooth union is class A (conservative 1-Lipschitz smooth implicit field).
+- Boundary/domain proof is limited to the sampled/bounded query box; validation is empirical except for the analytic derivative and Jacobian bound.
+
+| Metric | Value |
+|---|---:|
+| Discovered operator family | twist_deg3 |
+| Compiled definition bytes | 454 |
+| Compiled instance bytes | 44 |
+| Shared two-asset bytes | 542 |
+| Held-out field RMSE | 9.006e-09 |
+| Held-out surface projection RMS | 7.975e-09 |
+| Held-out normal mean (deg) | 1.376e-06 |
+| Sign agreement | 1 |
+| AD vs FD max abs error | 1.166e-07 |
+| Shape B definition reused byte-identical | true |
+| Shape B shared two-asset bytes | 542 |
+| LSE smooth-union held-out field RMSE | 3.961e-10 |
+| LSE smooth-union recovered k | 0.22 |
+| LSE smooth-union definition bytes | 158 |
+| LSE smooth-union pair-B field RMSE | 3.185e-09 |
+| Prototype total runtime (s) | 30.0841 |
+
+![gldcl candidate discovery](report/figures/prototypes/gldcl_candidate_discovery.png)
+
+*gldcl candidate discovery*
+
+![gldcl field comparison](report/figures/prototypes/gldcl_field_comparison.png)
+
+*gldcl field comparison*
+
+![gldcl validation](report/figures/prototypes/gldcl_validation.png)
+
+*gldcl validation*
+
+![gldcl cost comparison](report/figures/prototypes/gldcl_cost_comparison.png)
+
+*gldcl cost comparison*
+
+![gldcl smooth union](report/figures/prototypes/gldcl_smooth_union.png)
+
+*gldcl smooth union*
+
+**Limitations / scope:** Two discovered operator families: bounded twist warp fused with rounded box, and LSE smooth union; one reuse shape per operator. No rabbit mesh reference field, GPU shader compilation, SPIR-V/pipeline timing or full type-14 asset serialization was run; bytes and timings are CPU prototype proxies. The reference shapes are generated by formulas inside the candidate grammars (exact recovery is possible); this tests discovery/validation/compilation mechanics rather than unconstrained symbolic-regression expressiveness on organic meshes. The conservative Lipschitz bound is derived for the bounded query box and sampled rays; finite validation cannot prove global topology safety or absence of all singularities. Fixed-vocabulary slice baselines use oracle slice rotations from the reference twist profile to be favorable; their field/CSG seam artifacts and stair-step normals are inherent to the hard-union baseline. Smooth-union operands are fixed to the reference sphere primitives to isolate blend-operator discovery; optimizing operands would absorb part of the poly-smin residual error. The LSE smooth-union operator increases single-asset bytes by 162 B (+57.9%) versus the existing polynomial smooth op; its measured CPU NumPy evaluation time is comparable (~0.18 us/sample), and periodic/GPU scalar exp/log cost was not isolated; its benefit is accuracy/validity, and storage overhead only amortizes if the definition is shared or replaces many repeated blends. Evaluation timing excludes discovery/compile time (which is reported separately) and uses a single CPU machine, so it is not a GPU runtime claim. No bend/local-displacement operator or evolutionary multi-asset vocabulary outer loop was implemented in this prototype.
+
+Code/results: [`tools/report_prototypes/gldcl/`](../tools/report_prototypes/gldcl/) · [`assets/prototypes/gldcl_results.json`](../assets/prototypes/gldcl_results.json)
+
+## CPSR — Compiled Paged SDF Runtime
+
+- **Report source:** [`gpu_native_sdf_architecture.tex`](report/gpu_native_sdf_architecture.tex)
+- **Algorithm:** CPSR offline compiler/prototype (Python CPU): SDFC -> page-local compiled bundle, metadata/payload lowering, deterministic upload plan, equivalence validation
+- **Status:** validated_cpu_prototype_metadata_exact_field_equivalent_no_gpu_benchmark
+- **Method:** Offline page-local compiler and reconstructed-page verification
+- Offline compiler is implemented in Python under tools/report_prototypes/cpsr/ and emits real serialized CPSR bundles (magic CPSR0001, 512 B header, 80 B directory entries, 256 B page alignment, 16 B packed hot nodes, 8 B instruction records, 40 B adaptive/neural descriptors, 24 B recursive descriptors, 32 B transform/TT block descriptors, page-local coefficient/payload streams).
+- All metadata comparisons are exact against the original .sdfc payload decoder semantics: node coordinates/depth/flags/center/half/explanation, parent/child topology, cold primitiveCount/residualIndex, per-node per-LOD error bounds and raw RMS half values, descriptors, coefficients, payload words, instructions/parameters, expression defs/instances/ops, dictionary-free assumptions verified for selected assets.
+- Field validation compares a CPU reimplementation of the existing GLSL/CPU decoder semantics with a CPSR evaluator reconstructed strictly from unpacked CPSR bytes; every tested sample across all tested LODs matched bit-for-bit (max |Δ| = 0.0 in host double arithmetic).
+- Measured bundle sizes include page directory/alignment padding and a CPU cold sidecar; GPU upload bytes exclude the cold sidecar. Existing runtime upload bytes are computed from Runtime.cpp loadAsset's 9 uploaded asset/system buffers (alg, padded defs/insts/ops, 48 B nodes, residuals, error bounds, lodState, activation).
+- No GPU implementation or GPU timing was built or measured; all timestamps are CPU wall times in this Python prototype. Expected runtime speedups from the architecture report remain hypotheses and are not claimed here.
+
+| Metric | Value |
+|---|---:|
+| Existing assets compiled | 11 |
+| Original runtime payload bytes (total) | 45,699,120 |
+| CPSR compiled bundle bytes (total) | 27,362,816 |
+| Total payload reduction (%) | 40.124 |
+| Original runtime upload bytes (total) | 49,096,268 |
+| CPSR upload bytes (total) | 26,926,324 |
+| Total upload reduction (%) | 45.1561 |
+| All metadata exact | true |
+| Verified metadata items | 9,964,534 |
+| Field validation samples / max abs diff | 1984 / 0.0 |
+| Compile + pack time (ms, total) | 893.63 |
+| Original per-buffer uploads -> CPSR batches | 9 -> 1 |
+| CPSR queue waits per buffer | 0 |
+| Block-transform bundle KB (vs 12288.1 runtime KB) | 453.8 |
+| Tensor-train bundle KB (vs 8192.1 runtime KB) | 527.8 |
+| Recursive bundle KB (vs 1235.6 runtime KB) | 2559.5 |
+| Neural-evolutionary bundle KB (vs 229.9 runtime KB) | 351.5 |
+| Adaptive bundle KB (vs 1027.9 runtime KB) | 1039.8 |
+
+![cpsr bundle bytes](report/figures/prototypes/cpsr_bundle_bytes.png)
+
+*cpsr bundle bytes*
+
+![cpsr composition](report/figures/prototypes/cpsr_composition.png)
+
+*cpsr composition*
+
+![cpsr validation timing](report/figures/prototypes/cpsr_validation_timing.png)
+
+*cpsr validation timing*
+
+**Limitations / scope:** Prototype only lowers the representative existing assets tested here (dense FP32/FP16/Deflate16, narrowband, wavelet, DCT block_transform, cache-mode tensor_train, recursive, adaptive, neural_evolutionary type14, direct BC4). It does not compile hybrid/analytical-only, self_optimizing, symbol, predictive, lifting_wavelet, adaptive dictionaries/symbol/TT/local lifting/block-transform payloads, neural dictionary templates/composite opcode 10, Haar/lifting block_transform, or non-cache TT direct runtime assets. CPSR field evaluators are Python CPU reference implementations of the existing shader formulas (host float64 arithmetic), not GPU shaders. They establish data/metadata equivalence and executable page-local decoding semantics, not GPU performance or ray-march behavior. Sampled wavelet pages are level-local coefficient/descriptor pages rather than spatial tiles, so the wavelet bundle does not yet provide spatial page streaming granularity. Tree pages use spatial Morton chunk paging with contiguous sibling chunks and cross-page child references; the 16 B node format omits residualIndex/primitiveCount from the hot record (kept in cold sidecar) and omits original residual payload support because the selected tree assets carry no residuals. Hybrid residuals would require an additional residual reference field/page format. The transfer/upload plan is a deterministic descriptor calculation (1 batch/1 transfer region/1 arena binding, cold sidecar CPU-only); no Vulkan command buffer, staging ring, descriptor set or GPU page decode was executed. Validation covers 64 deterministic points per asset across all tested LODs plus exhaustive metadata decoding; it is not an exhaustive dense ray/continuity test or a full normal/topology validation run. Some sampled block/TT assets were validated exhaustively at descriptor/stream-word level and at field-sample level rather than storing full decoded cache grids. Only files under the new tools/report_prototypes/cpsr/ directory, assets/prototypes/cpsr_results.json and docs/report/figures/prototypes/cpsr_*.png are created; existing source, report and web files are intentionally untouched per task scope.
+
+Code/results: [`tools/report_prototypes/cpsr/`](../tools/report_prototypes/cpsr/) · [`assets/prototypes/cpsr_results.json`](../assets/prototypes/cpsr_results.json)
+
+## HRRC — Heterogeneous Regional Representation Compiler
+
+- **Report source:** [`heterogeneous_sdf_representation.tex`](report/heterogeneous_sdf_representation.tex)
+- **Algorithm:** HRRC
+- **Status:** ok
+- **Method:** Feature-guided regional portfolio, Pareto selection and shared-dictionary planning
+- All numbers are measured from decoded assets/algorithms/none.sdfc rabbit data (128^3 FP32 grid + 12,000 reference surface samples); no synthetic data.
+- Selected hierarchies are serialized to a real header+descriptor+FP16-coefficient byte stream, deserialized, and evaluated from the decoded records.
+- HRRC evaluates a feature-conditioned 3-candidate portfolio per region and retains a 5-objective Pareto frontier; baseline evaluates all 6 families and greedily splits by value error only.
+- Serialized bytes include a 64-byte global header and a 16-byte region descriptor per leaf plus FP16 coefficients.
+- Selection objective weights and abstract evaluation-cost counts are prototype-defined and documented in RESULTS.md.
+
+| Metric | Value |
+|---|---:|
+| Representative budget bytes | 65,536 |
+| HRRC 32 KiB surface RMS | 2.918e-03 |
+| Baseline 32 KiB surface RMS | 3.184e-03 |
+| HRRC 32 KiB boundary RMS | 5.013e-03 |
+| HRRC 64 KiB surface RMS | 2.281e-03 |
+| Baseline 64 KiB surface RMS | 2.277e-03 |
+| HRRC candidate evaluations | 14,043 |
+| Baseline candidate evaluations | 28,086 |
+| HRRC candidate-eval time (s) | 0.1252 |
+| Baseline candidate-eval time (s) | 0.5651 |
+| Mean Pareto frontier per region | 2.9064 |
+| Octree regions | 4,681 |
+| Feature/probe build time (s) | 0.5096 |
+
+![hrrc error map](report/figures/prototypes/hrrc_error_map.png)
+
+*hrrc error map*
+
+![hrrc region map](report/figures/prototypes/hrrc_region_map.png)
+
+*hrrc region map*
+
+![hrrc pareto](report/figures/prototypes/hrrc_pareto.png)
+
+*hrrc pareto*
+
+![hrrc features](report/figures/prototypes/hrrc_features.png)
+
+*hrrc features*
+
+![hrrc model mix](report/figures/prototypes/hrrc_model_mix.png)
+
+*hrrc model mix*
+
+**Limitations / scope:** Python CPU prototype; evaluation cost is an abstract operation count, not a measured GPU latency. Candidate fitting uses uniform 5^3 probes per region, not near-surface weighting or multi-fidelity staged probes. Normal errors are measured against the 12,000 reference surface mesh normals; reference grid-gradient normal discretization floor is reported. Boundary error is measured on 2x2 samples per internal leaf face; it is an empirical seam mismatch, not a certified conservative bound. Sphere primitive is a local analytic sphere only; no CSG graph, shared dictionary, tensor-train, or parent residual family is implemented. Quantization is uniform FP16 per coefficient; no entropy coding, deduplication, or byte-level compression is applied. Budgets are limited to the achievable depth-4 octree byte range; max depth is fixed at 4 with 3,961 non-root regions.
+
+Code/results: [`tools/report_prototypes/hrrc/`](../tools/report_prototypes/hrrc/) · [`assets/prototypes/hrrc_results.json`](../assets/prototypes/hrrc_results.json)
+
+## SAIT — Surface-Aware Interval Traversal
+
+- **Report source:** [`intelligent_sdf_traversal.tex`](report/intelligent_sdf_traversal.tex)
+- **Algorithm:** CPU Python prototype: adaptive conservative octree (min/max trilinear-cell intervals) hierarchy-first empty-space skipping traversal vs full-field sphere tracing baseline
+- **Status:** measured_complete
+- **Method:** Conservative octree interval classification and hierarchy-first ray traversal
+- All values are real measurements produced by tools/report_prototypes/traversal/run_prototype.py.
+- CPU prototype only: single-threaded Python scalar ray tracing over the decoded 128^3 FP32 rabbit reference grid from assets/algorithms/none.sdfc; not a GPU/Vulkan runtime benchmark.
+- CPU trace timing is the median CPU process time (time.process_time) of 3 complete single-thread runs of each tracer (individual run times are stored in timing_runs_sec); the octree build time is reported separately.
+- Octree nodes store AABB bounds, depth, conservative field interval [f_min, f_max] from all grid samples of overlapping trilinear cells, and a class label (certified exterior / certified interior / potential surface).  Homogeneous nodes become leaves; potential nodes subdivide to max depth 6.
+- Hierarchy-first traversal walks the octree front-to-back with slab tests, skips certified empty/interior nodes by advancing the ray interval without field evaluation, and runs clipped local sphere tracing only in potential leaves.
+- Figure captions are stored in tools/report_prototypes/traversal/RESULTS.md; all figures include explicit 'CPU prototype' labels.
+- Reproduction command: python3 tools/report_prototypes/traversal/run_prototype.py (optional args: width height max_depth timing_repeats; used 640 480 6 3).
+
+| Metric | Value |
+|---|---:|
+| Hit-mask agreement (%) | 99.9997 |
+| Rendered-frame PSNR (dB) | 61.2476 |
+| Baseline field evaluations | 1,158,507 |
+| Hierarchy-first field evaluations | 648,673 |
+| Field-eval reduction (%) | 44.0078 |
+| Avg steps/pixel (baseline) | 3.7712 |
+| Avg steps/pixel (hierarchy-first) | 2.1116 |
+| Root-box miss eval reduction (%) | 76.9356 |
+| Octree nodes / leaves | 28185 / 24662 |
+| Conservative samples / violations | 60000 / 0 |
+| CPU trace time baseline (s) | 2.6932 |
+| CPU trace time hierarchy-first (s) | 5.3836 |
+| CPU time ratio hierarchy/base | 1.999 |
+| AABB slab tests | 11,211,872 |
+
+![renders](report/figures/prototypes/traversal_cpu_renders.png)
+
+*renders*
+
+![difference](report/figures/prototypes/traversal_cpu_difference.png)
+
+*difference*
+
+![work maps](report/figures/prototypes/traversal_cpu_work_maps.png)
+
+*work maps*
+
+![octree](report/figures/prototypes/traversal_cpu_octree.png)
+
+*octree*
+
+![metrics](report/figures/prototypes/traversal_cpu_metrics.png)
+
+*metrics*
+
+**Limitations / scope:** CPU Python prototype only; timing is single-threaded Python 3.12 scalar tracing, not comparable in absolute terms to GPU Vulkan shader timings. Decoded reference field is the uncompressed 128^3 FP32 grid from none.sdfc with trilinear interpolation; no compressed codec, LOD switching, secondary rays, shadows or normals-by-traversal are exercised. The octree is built from conservative per-node min/max sample intervals (exact for trilinear cell corner bounds) at max depth 6; deeper octrees or tighter interval/derivative bounds would change traversal counts and work reduction. Local sphere tracing inside potential leaves uses the same standard d*0.85 step as the baseline and clips stepping to leaf boundaries; it assumes the trilinear field behaves like a conservative distance field, as the production dense-grid march does. The presented timing includes only primary-ray tracing; the octree build time and CPU render shading are reported separately and excluded from trace time. In this interpreted Python prototype, hierarchy-first traversal is slower in CPU time than the baseline sphere trace despite 44% fewer field evaluations, because millions of per-node AABB slab tests and classifications in Python dominate; a compiled/GPU implementation is not benchmarked here. Interior-region skipping is implemented and certified, but primary rays from the outside camera hit the surface before crossing certified interior leaves, so the measured interior-skip count is 0. Primary camera rays originate outside the root box; inside-origin/refraction and secondary-ray semantics of the report were not benchmarked.
+
+Code/results: [`tools/report_prototypes/traversal/`](../tools/report_prototypes/traversal/) · [`assets/prototypes/traversal_results.json`](../assets/prototypes/traversal_results.json)
+
+## PRDL — Perceptual Rate-Distortion Layer
+
+- **Report source:** [`perceptual_sdf_compression.tex`](report/perceptual_sdf_compression.tex)
+- **Algorithm:** Offline PRDL prototype: multi-view / multi-material / held-out glass evaluation of existing sdfc codecs through build/sdfc render; display-referred image metrics (MSE/PSNR, SSIM, L1, Sobel gradient, silhouette IoU) + structural importance maps (silhouette band, edge energy, local contrast); perceptual quality score; geometric-only ranking vs measured perceptual ranking; perceptual-weighted rate-distortion codec selection (lambda sweep + equal-byte-budget selection + constrained minimum-bytes selection) compared against geometric-only RD allocation.
+- **Status:** measured_complete
+- **Method:** Multi-view/image/perceptual error measurement and perceptual allocation
+- All numeric values are measured by tools/report_prototypes/perceptual/run_perceptual_prototype.py from the existing build/sdfc render CLI, rendered PNG pixels, and assets/algorithms/comparison.json; no values are synthetic or hand-entered.
+- Images are 320x240 8-bit tone-mapped sRGB display-referred PNGs; metrics are computed on those display values, not on linear HDR radiance.
+- Reference is assets/algorithms/none.sdfc (dense FP32 128^3 grid, not the source mesh); candidate assets are rendered at their finest LOD with --lod manual --manual-lod (lods-1).
+- Conditions: neutral (photosphere, effort 1, primary rays), stone (effort 2, shadows), metal (effort 2, traced reflections + shadows), glass (held-out transmissive condition, 2 views, effort 2 default 8/4 reflection/refraction steps).
+- Structural importance is a view/condition-dependent proxy from the reference render (Sobel edge energy 0.40 + 4px silhouette band 0.30 + local contrast 0.20 + 0.10 floor); it is a heuristic, not a calibrated human-perception model.
+- PQS is a heuristic bounded composite of SSIM, masked PSNR, silhouette IoU, relative gradient error and importance-weighted L1; raw metrics are reported alongside it.
+- Geometric-only ranking uses surfaceRms from comparison.json; the perceptual ranking uses measured multi-view mean PQS.
+- Perceptual RD selection compares geometric-only vs perceptual-weighted selection at equal lambda sweeps, equal byte budgets, and a geometric floor constraint (surfaceRms <= 0.0009, normalMeanDeg <= 12).
+
+| Metric | Value |
+|---|---:|
+| Rendered images / view-condition pairs | 312 |
+| Reference visibility fraction (mean) | 0.162 |
+| Geometric-RMS vs perceptual-PQS Spearman | -0.9339 |
+| Candidate codecs ranked | 11 |
+| Block transform mean perceptual quality (PQS) | 0.8633 |
+| Block transform mask PSNR (dB) | 33.1424 |
+| Block transform core (KB) | 505.3613 |
+| Block transform mean GPU ms | 16.7385 |
+| Tensor-train mean perceptual quality (PQS) | 0.8717 |
+| Neural LOD Lipschitz-interp mean PQS | 0.7582 |
+| Neural LOD Lipschitz-interp core (KB) | 345.1055 |
+| Visual comparison lambda | 3 |
+| Geometric RD pick at visual lambda | neural_lod_mimic_lipschitz_interp |
+| Perceptual RD pick at visual lambda | block_transform |
+| Largest rank disagreement | neural_lod_mimic_lipschitz_interp (10 -> 7) |
+
+![multiview reference](report/figures/prototypes/perceptual_multiview_reference.png)
+
+*multiview reference*
+
+![importance maps](report/figures/prototypes/perceptual_importance_maps.png)
+
+*importance maps*
+
+![codec renders and errors](report/figures/prototypes/perceptual_codec_renders.png)
+
+*codec renders and errors*
+
+![error importance maps](report/figures/prototypes/perceptual_error_importance.png)
+
+*error importance maps*
+
+![ranking comparison](report/figures/prototypes/perceptual_ranking_comparison.png)
+
+*ranking comparison*
+
+![view metrics heatmap](report/figures/prototypes/perceptual_view_metrics_heatmap.png)
+
+*view metrics heatmap*
+
+![rd allocation](report/figures/prototypes/perceptual_rd_allocation.png)
+
+*rd allocation*
+
+![selected comparison](report/figures/prototypes/perceptual_selected_comparison.png)
+
+*selected comparison*
+
+**Limitations / scope:** Heuristic perceptual proxy (PQS/SSIM/PSNR/gradient/IoU) is not human-validated; SSIM and PSNR are known to be imperfect for synthetic SDF renders, specular highlights and glass. Reference is the 128^3 FP32 trilinear grid none.sdfc rendered by the same ray marcher, not a high-resolution mesh or analytic ground truth; reference bias is possible, especially at silhouettes and grazing views. Finite camera/condition sampling: 6 views x 3 primary/shading conditions + 2 held-out glass views at 320x240; no adaptive worst-case viewpoint search, lighting sweep or temporal/LOD-transition flicker measurement. Structural importance maps are 2D screen-space proxies per view/condition and are not baked per-volume regions; multi-view screen-space visibility envelope is not a 3D visibility guarantee. Perceptual quality score weights (0.30/0.20/0.20/0.15/0.15) and importance weights are fixed heuristics chosen for this prototype, not tuned/calibrated; ranking can change with alternative weights. Only 10 existing codecs are evaluated; no new codec/format/runtime metadata is implemented, and no actual bitstream is modified. Selection is among pre-existing assets. Single hardware/driver/configuration (AMD Radeon integrated RADV, Vulkan timestamps, 320x240); GPU timings are noisy and only indicative; offline rendering cost is reported separately from online runtime cost. Glass uses bounded default secondary steps (reflection 8 / refraction 4) and effort 2; fallback/absorption behavior and higher-fidelity secondary paths are not exhaustively swept.
+
+Code/results: [`tools/report_prototypes/perceptual/`](../tools/report_prototypes/perceptual/) · [`assets/prototypes/perceptual_results.json`](../assets/prototypes/perceptual_results.json)
+
+## SDF-IR — SDF Compiler IR, Passes and Derivatives
+
+- **Report source:** [`sdf_compiler_architecture.tex`](report/sdf_compiler_architecture.tex)
+- **Algorithm:** SDF-IR MVC prototype: typed hash-consed DAG, constant folding/algebraic/canonicalization/CSE/DCE passes, forward-mode derivative compilation, linear-program lowering and NumPy evaluator
+- **Status:** prototype_measured
+- **Method:** Typed SDF-IR, canonicalization/CSE/DCE/folding and derivative compilation
+- command: PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/compiler/run_prototype.py
+- report: docs/report/sdf_compiler_architecture.tex (MVC: typed hash-consed IR, pass manager, derivative compilation, lowering)
+- status_detail: measured prototype run; no existing source/report/web files modified
+- ir_semantics: typed immutable DAG; hash-consing via structural digests; deterministic JSON IR serialization and binary linear-program serialization
+- passes: validate, constant_fold, algebraic_simplify, canonicalize, cse/hash-consing, dce, forward-mode derivative/gradient compilation
+- derivative_formula_notes: analytic gradients generated as explicit arithmetic/vector IR nodes; hard min/max/union/subtract use active-branch weights; smooth union uses weights h,1-h from the polynomial smin definition; primitives include vectorized ellipsoid approximation gradient
+- model_note: rabbit-like analytical/hybrid model with duplicate folds/head transforms, k=0 smooth seam, duplicate/zero polynomial terms, redundant algebra, dead branch and unresolved gradient node as frontend input
+- timing_note: median of 7 timed evaluations after 2 warmups on the listed CPU; benchmark uses 100,000 random domain points
+
+| Metric | Value |
+|---|---:|
+| Baseline field IR nodes | 42 |
+| Optimized field IR nodes | 27 |
+| Field IR bytes baseline -> optimized | 4601 -> 3135 |
+| Field instructions baseline -> optimized | 42 -> 27 |
+| Field program bytes baseline -> optimized | 1018 -> 794 |
+| Compiled gradient IR nodes | 242 |
+| Compiled gradient program instructions | 242 |
+| Compiled gradient program bytes | 4,295 |
+| 4-tap effective field instructions | 108 |
+| Field equivalence max abs error | 4.441e-16 |
+| Field equivalence RMS error | 3.180e-17 |
+| Surface zero residual max abs | 8.747e-17 |
+| Analytic vs central gradient mean angle (deg) | 2.747e-07 |
+| 4-tap vs central surface normal mean (deg) | 6.1357 |
+| 4-tap vs central surface normal max (deg) | 60.3045 |
+| Field eval speedup optimized/baseline | 1.1398 |
+| Analytic gradient speedup vs 4-tap | 0.9913 |
+| Pass pipeline compile time (ms) | 32.6919 |
+| Derivative compile time (ms) | 2.9237 |
+
+![compiler pipeline stats](report/figures/prototypes/compiler_pipeline_stats.png)
+
+*compiler pipeline stats*
+
+![compiler equivalence error](report/figures/prototypes/compiler_equivalence_error.png)
+
+*compiler equivalence error*
+
+![compiler derivative validation](report/figures/prototypes/compiler_derivative_validation.png)
+
+*compiler derivative validation*
+
+![compiler timing](report/figures/prototypes/compiler_timing.png)
+
+*compiler timing*
+
+![compiler model slice](report/figures/prototypes/compiler_model_slice.png)
+
+*compiler model slice*
+
+**Limitations / scope:** Research prototype scope: Python/NumPy CPU implementation under tools/report_prototypes/compiler/; it does not modify or link the C++/Vulkan runtime and does not emit or read .sdfc v1.6 assets. The representative model is a rabbit-like analytical/hybrid expression graph calibrated to the normalized rabbit.obj bounding box, not a fitted reconstruction of the Stanford bunny mesh; therefore mesh-surface error is not claimed. Lowering targets a linear SSA register program with a NumPy vectorized interpreter, not FLDD type-14 bytecode or GLSL/SPIR-V; instruction/byte counts are prototype-specific and not directly comparable to GPU SASS/SPIR-V sizes. Passes are exact algebraic rewrites except for floating-point reordering in associative add/mul/union canonicalization (measured field max/RMS difference is reported), and derivative rules are subgradient/branch-selected at hard CSG/abs/min/max/fold seams rather than globally differentiable certificates. No e-graph equality saturation, representation selection/Pareto search, quantization, LOD hierarchy, content-addressed cache, or runtime shader JIT is implemented; the IR subset covers the prototype's analytical/hybrid nodes and derivative rules only. Timing is CPU NumPy interpreter time on one machine and includes Python/NumPy dispatch overhead; GPU occupancy/register pressure outcomes are not measured and must not be inferred. Derivative validation is empirical on sampled random and ray-found surface points against central finite differences (h=1e-5); it is not a formal proof, and hard CSG seams/medial axes have pointwise subgradient ambiguity. The 4-tap reference matches the shader's fixed tetrahedral e=0.03 stencil; its larger angular error reflects the wide stencil on small features and is expected to be geometry/scale-dependent.
+
+Code/results: [`tools/report_prototypes/compiler/`](../tools/report_prototypes/compiler/) · [`assets/prototypes/compiler_results.json`](../assets/prototypes/compiler_results.json)
+
+## OER — Self-Optimizing Runtime Policy
+
+- **Report source:** [`self_optimizing_sdf_runtime.tex`](report/self_optimizing_sdf_runtime.tex)
+- **Algorithm:** tensor_train (evaluator type 12): canonical direct TT contraction OER vs prepared per-LOD FP16 cache OER
+- **Status:** ok
+- **Method:** Optimized execution representation policy and tensor-train direct/cache A/B
+- All GPU timing and memory figures were parsed from actual runs of build/sdfc on the GPU reported in metrics.hardware_gpu: `AMD Radeon Graphics (RADV REMBRANDT) (type=1, api=1.4.318, timestamps=1)`.
+- The recorded run used the clean HEAD snapshot binary listed in metrics.binary (built from git HEAD with the repository Makefile) because the shared working-tree build/ was concurrently being modified by other prototype work; run_prototype.py defaults to build/sdfc + build/shaders on a clean checkout and accepts --bin/--shader-dir.
+- Visual validation: neutral renders are essentially identical between direct and cache (max channel diff <= 1/255); the glass transmission workload shows rare ray-path divergence from FP16 cache quantization (0.41% pixels >2/255, max diff 174/255), so a production activation gate should validate material/secondary paths too.
+- The CLI supports tensor-train runtime mode only at compression/load time via --tensor-runtime cache|direct; there is no in-engine hot-swap/OER activation command, so the policy is implemented host-side as an offline break-even selector and the update overhead is reported as measured host preparation/cold-start plus per-frame non-march pass overhead.
+- Direct and cache assets were generated with identical compression settings (preset balanced, tensor_train, validation samples 12000) and differ only in --tensor-runtime; their serialized .sdfc file sizes are identical.
+- Cache OER trades ~7.2 MiB of extra GPU asset memory for a large ray-march saving on the measured workloads (both neutral and glass transmission). The host prepare delta is small relative to frame savings, so break-even occurs after only a few frames on stable workloads; short sessions, frequent changes or budgets below ~8 MiB correctly select direct.
+- The one-time overhead C0 uses max(host prepare delta, tiny-render cold-start delta) from real process timings; it excludes an explicit validation pass because the CLI has no separable validation timing and cache runtime structural validation is embedded in loadAsset.
+
+| Metric | Value |
+|---|---:|
+| Measured GPU | AMD Radeon Graphics (RADV REMBRANDT) (type=1, api=1.4.318, timestamps=1) |
+| Direct GPU asset (MiB) | 0.9439 |
+| Cache GPU asset (MiB) | 8.0015 |
+| GPU asset overhead (MiB) | 7.0575 |
+| Direct runtime field (KB) | 965.2 |
+| Cache runtime field (KB) | 8192.1 |
+| Serialized TT file bytes (direct/cache) | 981367 / 981367 |
+| One-time prepare/cold overhead (ms) | 98.3964 |
+| Neutral LOD1 640x480 direct (ms) | 14.3943 |
+| Neutral LOD1 640x480 cache (ms) | 4.5459 |
+| Neutral LOD1 640x480 speedup | 3.1664 |
+| Break-even frames (640x480, safety 1.25) | 12.4889 |
+| Neutral LOD1 320x240 direct / cache (ms) | 4.8564 / 1.2126 |
+| Neutral auto 480x360 direct / cache (ms) | 9.1677 / 2.7655 |
+| Glass auto 320x240 direct / cache (ms) | 25.4081 / 4.7361 |
+| Glass auto 320x240 speedup | 5.3648 |
+| Random-query 1024 max abs diff | 2.410e-04 |
+| Random-query 1024 RMS diff | 6.703e-05 |
+| Visual equiv 640x480 max channel diff | 1 |
+
+![runtime break even](report/figures/prototypes/runtime_break_even.png)
+
+*runtime break even*
+
+![runtime profile timing](report/figures/prototypes/runtime_profile_timing.png)
+
+*runtime profile timing*
+
+![runtime memory storage](report/figures/prototypes/runtime_memory_storage.png)
+
+*runtime memory storage*
+
+![runtime threshold sweeps](report/figures/prototypes/runtime_threshold_sweeps.png)
+
+*runtime threshold sweeps*
+
+![runtime storyboard](report/figures/prototypes/runtime_storyboard.png)
+
+*runtime storyboard*
+
+**Limitations / scope:** Single GPU/driver (RADV/REMBRANDT) and one canonical tensor-train rabbit asset; results are not universal hardware claims. GPU timings are timestamp measurements from --profile-batches (best of 3 batches of 5 frames after warm-up) on a shared machine; transient load can cause run-to-run variation. Host prepare/cold-start timings are subprocess wall-time medians and include process startup, file load and Vulkan/shader initialization; only the direct-vs-cache delta is used. No in-engine runtime OER manager, buffer versioning, double-buffered activation, validation gate, persistence profile or rollback are implemented or timed; the policy is a host-side deterministic decision script. No pure per-evaluation random-access microbenchmark: `sdfc query` timing is CLI process-wall based (if available) and includes printing/upload/readback; it is not a hardware counter measurement. Policy threshold sweeps assume the measured per-frame saving stays constant over the session; real workloads with mixed camera/material/LOD changes would require periodic re-profiling and invalidating/changing conditions is represented only by the change_period_frames sweep parameter. No energy, thermal or multi-asset sharing measurements; validation cost is not separated from loadAsset. FP16 cache quantization is not bit-exact vs direct FP32 dequantized cores: random query SDF values differ slightly (max ~2e-4 in this run) and glass refractive pixels can diverge on rare paths despite near-identical neutral renders.
+
+Code/results: [`tools/report_prototypes/runtime/`](../tools/report_prototypes/runtime/) · [`assets/prototypes/runtime_results.json`](../assets/prototypes/runtime_results.json)
+
+## SRHP — Self-Refining Hierarchical Program
+
+- **Report source:** [`self_refining_sdf_architecture.tex`](report/self_refining_sdf_architecture.tex)
+- **Algorithm:** SRHP prototype: foundation + deterministic hierarchical predictor + sparse residual pages
+- **Status:** completed
+- **Method:** Compact foundation plus deterministic staged refinement plan
+- reproduce: python3 tools/report_prototypes/self_refining/run_self_refining.py
+- runtime_sec: 7.098788783994678
+- design_summary: Compact 16^3 FP16 foundation + deterministic Catmull-Rom predictor + sparse 4^3 INT8 residual pages, with staged budgets and lazy on-demand block materialization; all measurements are real outputs of this run.
+- web_sync_note: Task explicitly scoped this work to new files only (tools/report_prototypes/self_refining/, assets/prototypes/, docs/report/figures/prototypes/); existing source/report/web files were not modified.
+
+| Metric | Value |
+|---|---:|
+| Foundation zlib bytes | 7,212 |
+| Foundation linear field RMS | 5.488e-03 |
+| Foundation cubic field RMS | 3.947e-03 |
+| 5% detail payload bytes | 118,127 |
+| 5% detail surface RMS | 1.276e-03 |
+| 10% detail payload bytes | 228,769 |
+| 10% detail surface RMS | 1.254e-05 |
+| Full INT8 payload bytes | 2,145,710 |
+| Full INT8 field RMS | 1.534e-05 |
+| Full INT8 surface RMS | 1.254e-05 |
+| Full INT8 normal mean (deg) | 0.0552 |
+| Full INT8 IoU | 0.9998 |
+| Full INT16 payload bytes | 4,363,646 |
+| On-demand surface encoded bytes | 172,052 |
+| On-demand surface decoded cache bytes | 788,756 |
+| On-demand blocks materialized (12k queries) | 2,409 |
+| On-demand block nodes generated | 154,176 |
+| Full plan block node generations | 2,097,152 |
+| Lazy-vs-full max abs diff | 5.399e-09 |
+
+![self refining refinement frontier](report/figures/prototypes/self_refining_refinement_frontier.png)
+
+*self refining refinement frontier*
+
+![refinement frontier](report/figures/prototypes/self_refining_refinement_frontier.png)
+
+*refinement frontier*
+
+![self refining value slices](report/figures/prototypes/self_refining_value_slices.png)
+
+*self refining value slices*
+
+![value slices](report/figures/prototypes/self_refining_value_slices.png)
+
+*value slices*
+
+![self refining on demand](report/figures/prototypes/self_refining_on_demand.png)
+
+*self refining on demand*
+
+![on demand](report/figures/prototypes/self_refining_on_demand.png)
+
+*on demand*
+
+![self refining external comparison](report/figures/prototypes/self_refining_external_comparison.png)
+
+*self refining external comparison*
+
+![external comparison](report/figures/prototypes/self_refining_external_comparison.png)
+
+*external comparison*
+
+**Limitations / scope:** CPU NumPy prototype on a single 128^3 rabbit grid; not a GPU implementation, shader, codec change or serialization format change. Refinement pages are encoded at compile time from the reference grid and then materialized on demand; this is stored sparse residual pages plus a deterministic functional predictor, not fully procedural/generative detail with zero stored residual information. Metrics are prototypes: field errors at lattice nodes, surface errors vs the reference grid (not the original mesh) at the 12,000 REFSURF positions, and normal errors from central-difference gradients. Other definitions (e.g. meshes, ray hits, topology components, thin-feature recall) are not evaluated. No topology certificate, component/cavity check, conservative Lipschitz/omission envelope, or ray-marching safety guarantee is implemented; the module does not run ray marching. On-demand workloads evaluate sampled query points (REFSURF surface positions and deterministic uniform points), not a rendered camera frame or actual ray requests; surface queries are best-case localized and uniform queries touch many blocks. Priority orders are computed offline from reference residual energy and surface-band occupancy; no online visibility, multi-view, temporal, or memory-pressure eviction policy is simulated. CLI timing is Python/NumPy wall time on CPU and includes Python overhead; it is not comparable to external GPU ray-time figures. External codec values from assets/algorithms/comparison.json use a different validation/rendering pipeline and are contextual comparisons only, not numerically identical measurements. Payload byte comparisons use zlib level 6 over prototype sections (headers included) vs raw dense values or external stored/core bytes; byte accounting conventions differ slightly. Per task scope, no existing source, report, or web files were modified and no GitHub Pages publish was performed.
+
+Code/results: [`tools/report_prototypes/self_refining/`](../tools/report_prototypes/self_refining/) · [`assets/prototypes/self_refining_results.json`](../assets/prototypes/self_refining_results.json)
+
+## TACP — Topology-Aware Compression Policy
+
+- **Report source:** [`topology_aware_sdf_compression.tex`](report/topology_aware_sdf_compression.tex)
+- **Algorithm:** TACP offline topology metric suite + dyadic adaptive-octree topology-aware sampling/refinement prototype
+- **Status:** completed
+- **Method:** Topology metrics, topology-aware sampling and protected-feature analysis
+- Provenance: metrics.synthetic_analytic_shapes, metrics.rabbit_decoded_grids, metrics.sampling_refinement and metrics.runtime_overhead_estimator are measured/computed by this prototype; metrics.committed_codec_artifact_analysis is derived only from the committed assets/algorithms/comparison.json.
+- Synthetic analytic suite: all 7 shapes match expected (beta0,beta1,beta2) at 64^3; resolution failures at 16^3: R=16:thin_bridge.
+- Rabbit decoded grids: native 128^3 reference occupancy has 1 component (6- and 26-connected) and 1 single-voxel cavity; at 48^3 trilinear validator sampling it has 6-connected components 2 (second component size 2 voxels) but 26-connected 1, matching the committed componentsRef=2 as a resolution/connectivity sensitivity artifact; rabbit.obj face connectivity is 1.
+- Rabbit uniform16 is occupancy-identical to none at 48/64/128 (IoU 1.0, thinRecall 1.0, sign mismatch 0); native SDF difference RMS/max = 5.60e-5 / 2.44e-4 world units.
+- Sampling/refinement prototype: topology-aware exact Betti matches 5/7 at 127 leaves, 7/7 at 414 and 1023 leaves; uniform 2/7, 4/7, 5/7; curvature 2/7, 2/7, 5/7. Mean semantic protected-feature score at 1023 leaves: topology-aware 0.960, curvature 0.836, uniform 0.485.
+- Committed 24-codec artifact: 3 component mismatches, 2 marked thresholdSatisfied despite mismatch, 16 marked thresholdSatisfied despite IoU<1, 19 despite thinRecall<1, zero cavity/Betti/Euler/signMismatch fields, 7 entries with per-LOD thinRecall and zero with per-LOD component/cavity/Betti fields.
+- Runtime estimator is pure CPU Python wall-clock (slope ~1.75e-6 s/voxel; rabbit 128^3 measured ~3.69 s) and byte accounting is deterministic; no GPU timing or overhead claims are made.
+
+| Metric | Value |
+|---|---:|
+| Synthetic shapes with exact topology | 7 / 7 |
+| Topology-aware 414-leaf exact topology rate | 1 |
+| Uniform 414-leaf exact topology rate | 0.5714 |
+| Topology-aware 1023-leaf exact topology rate | 1 |
+| Uniform 1023-leaf exact topology rate | 0.7143 |
+| Topology-aware 414-leaf semantic score | 0.9453 |
+| Uniform 414-leaf semantic score | 0.4407 |
+| Topology-aware 414-leaf occupancy IoU | 0.6812 |
+| Uniform 414-leaf occupancy IoU | 0.3863 |
+| Topology-aware 414-leaf thin recall | 0.7888 |
+| Uniform 414-leaf thin recall | 0.3968 |
+| Topology-aware 414-leaf sign mismatch | 0.0153 |
+| Uniform 414-leaf sign mismatch | 0.0249 |
+| Sampling oracle queries at 414 leaves | 473 |
+| Committed codecs with exact components | 21 |
+| Committed codecs with component mismatch | 3 |
+| Committed codecs with IoU below 1 | 17 |
+| Committed codecs with cavity/Betti metrics | 0 |
+| Python topology time (128^3, s) | 3.6482 |
+| Feature table 4 entries (bytes) | 256 |
+
+![topology rabbit slices](report/figures/prototypes/topology_rabbit_slices.png)
+
+*topology rabbit slices*
+
+![topology synthetic slices](report/figures/prototypes/topology_synthetic_slices.png)
+
+*topology synthetic slices*
+
+![topology metric table](report/figures/prototypes/topology_metric_table.png)
+
+*topology metric table*
+
+![topology resolution sensitivity](report/figures/prototypes/topology_resolution_sensitivity.png)
+
+*topology resolution sensitivity*
+
+![topology sampling budget](report/figures/prototypes/topology_sampling_budget.png)
+
+*topology sampling budget*
+
+![topology sampling features](report/figures/prototypes/topology_sampling_features.png)
+
+*topology sampling features*
+
+![topology codec artifact](report/figures/prototypes/topology_codec_artifact.png)
+
+*topology codec artifact*
+
+![topology runtime overhead](report/figures/prototypes/topology_runtime_overhead.png)
+
+*topology runtime overhead*
+
+**Limitations / scope:** Voxel-grid topology metrics are empirical estimates at the stated resolution; they are not mathematical certificates and are sensitive to resolution/connectivity and reference sampling. The adaptive-octree prototype uses exact analytic SDF oracle samples and piecewise-constant leaf reconstruction on a dyadic 64^3 evaluation grid; it is not a polished surface-fitted codec and does not optimize bytes/RMS jointly. The offline reference profile (32^3 analytic oracle queries per shape) is counted separately from leaf-sampling queries; uniform sampling does not use it while curvature and topology-aware strategies share it. Thin-feature proxy recall follows the repository's +/-2-voxel axis heuristic; semantic thin/gap/cavity metrics are shape-specific analytic regions. Committed codec topology fields are taken from assets/algorithms/comparison.json and are distinct from prototype measurements; the comparison artifact contains no cavity/Betti/Euler fields and no per-LOD component/cavity/Betti fields. Runtime numbers are CPU Python wall-clock measurements/estimators only; no GPU timings are fabricated or claimed.
+
+Code/results: [`tools/report_prototypes/topology/`](../tools/report_prototypes/topology/) · [`assets/prototypes/topology_results.json`](../assets/prototypes/topology_results.json)
+
+## MVT — Continuous-Time Temporal SDF Runtime
+
+- **Report source:** [`temporal_sdf_compression.tex`](report/temporal_sdf_compression.tex)
+- **Algorithm:** temporal_rigid_similarity_motion_gpu_prototype_v0
+- **Status:** measured_gpu_prototype_with_modeled_storage_baseline
+- **Method:** Continuous rigid/similarity motion with GPU timestamp/random-access evaluation
+- Runtime measured on GPU via existing Vulkan timestamp queries using build/sdfc render --profile-batches 3 --profile-frames 5 at 640x480, material=neutral, sky=gradient, eval-effort=1.
+- Motion sidecars are separate text config files (not .sdfc serialization); motion is a closed-form 0.5 Hz oscillator evaluated at timestamp t and uploaded through RuntimeParams.
+- RuntimeParams ABI extended from 656 to 720 bytes (+64 B measured via static_assert): timestamp t, world scale s(t), active flag, and three inverse-similarity affine rows applied in raymarch.comp and field_query.comp before static field evaluation.
+- Storage baseline for K independent static frames is MODELED as K * actual static asset file size; no K independent frame assets were generated. Sidecar bytes, asset file bytes, GPU memory and GPU timings are measured.
+- Static mode without motion and motion at identity timestamps t=0 and t=1 (osc=0) match the baseline static render with max abs pixel diff 0 (pre-change baseline also matched after patch).
+- Field validation compares GPU query with motion against GPU query of the same asset at explicitly CPU inverse-transformed points times world scale s; normal validation compares finite-difference GPU motion gradients with forward-rotated static gradients (uniform scale does not rotate normals).
+- Random-access validation renders/queries timestamps in reordered sequences and checks bit-identical PNG hashes / query values.
+
+| Metric | Value |
+|---|---:|
+| Measured GPU | AMD Radeon Graphics (RADV REMBRANDT) |
+| RuntimeParams ABI bytes baseline -> motion (+delta) | 656 -> 720 (+64 B) |
+| Motion sidecar bytes (rigid / similarity) | 185 / 191 |
+| Rabbit hybrid asset file bytes | 15,821,616 |
+| Modeled independent-frame count K | 6 |
+| Modeled K-frame baseline bytes (rabbit) | 94,929,696 |
+| Core + rigid sidecar bytes (rabbit) | 15,821,801 |
+| Modeled K-frame storage reduction factor (rabbit, rigid) | 5.9999 |
+| Rabbit hybrid static GPU (ms) | 9.3367 |
+| Rabbit hybrid rigid t=0.25 / 0.50 / 0.75 (ms) | 9.5802 / 9.8663 / 9.7008 |
+| Rabbit hybrid similarity t=0.50 (ms) | 11.3661 |
+| Analytical primitive static / rigid t=0.50 (ms) | 7.5344 / 8.0837 |
+| Field max abs error vs transformed reference | 1.080e-06 |
+| Field RMS error max | 4.663e-07 |
+| Sign mismatches across validation points/timestamps | 0 |
+| Normal mean angular error max (deg) | 1.4233 |
+| Sidecar vs CLI render pixel-identical | true |
+| Identity t=0/t=1 max pixel diff | 0 |
+| Shuffled timestamp render pixel-identical | true |
+| Reverse-order query max abs diff | 0 |
+
+![temporal storyboard rabbit](report/figures/prototypes/temporal_storyboard_rabbit.png)
+
+*temporal storyboard rabbit*
+
+![temporal storyboard analytical](report/figures/prototypes/temporal_storyboard_analytical.png)
+
+*temporal storyboard analytical*
+
+![temporal rigid vs similarity](report/figures/prototypes/temporal_rigid_vs_similarity.png)
+
+*temporal rigid vs similarity*
+
+![temporal gpu timing](report/figures/prototypes/temporal_gpu_timing.png)
+
+*temporal gpu timing*
+
+![temporal field normal error](report/figures/prototypes/temporal_field_normal_error.png)
+
+*temporal field normal error*
+
+**Limitations / scope:** Prototype applies one global rigid/similarity transform around the asset root center to the whole static field; no per-instance/articulated hierarchy, skinning, non-rigid deformation, temporal residual, or topology events. Trajectory is a single sinusoidal oscillator (translation/rotation/uniform scale); spline/Fourier/spline-keyframe authoring and offline motion fitting are not implemented. Motion is exact for rigid/similarity transforms of the compressed field, so residual/field approximation error relative to the original mesh is unchanged up to the uniform world scale; no new approximation error is introduced. General non-rigid motion would require conservative bounds and residual validation. The motion sidecar is an optional separate config file; .sdfc serialization format and existing 24 algorithm payload semantics are untouched. No asset embeds motion metadata, and temporal LOD/motion-aware LOD error terms are not implemented. Validation uses the same GPU evaluator for static baseline and motion field (with explicit CPU inverse transform), and finite-difference normals; it does not compare to a separately reconstructed mesh-refit sequence at every frame. Performance timings are best-of-three 5-frame best GPU raymarch durations on the local AMD RADV device; first-time shader pipeline compilation can be slow and is excluded by warmup.
+
+Code/results: [`tools/report_prototypes/temporal/`](../tools/report_prototypes/temporal/) · [`assets/prototypes/temporal_results.json`](../assets/prototypes/temporal_results.json)
+
+## XDF — Execution-Aware Predictive Cell Hierarchy
+
+- **Report source:** [`EXECUTION_AWARE_COMPRESSION.md`](EXECUTION_AWARE_COMPRESSION.md)
+- **Algorithm:** XDF offline/CPU prototype: sparse parent-predictive local quadratic cell hierarchy, state-carrying traversal, calibrated execution-cost model, compact page/cell byte accounting
+- **Status:** completed_prototype
+- **Method:** State-carrying traversal, calibrated execution cost and compact cell layout
+- This is a standalone CPU/offline Python/NumPy prototype under tools/report_prototypes/xdf/; it does not modify or ship a GPU codec/shader and does not replace assets/algorithms/comparison.json.
+- The rabbit reference grid is decoded directly from the existing none.sdfc FLDD dense 128^3 FP32 payload; all field accuracy numbers compare against its trilinear interpolation.
+- State-carrying traversal evaluates each correction on the root->leaf path once and passes inherited state; ancestor re-evaluation mimics adaptive_field.glsl by recomputing absolute values via ancestor chains for every visited node.
+- Cost-model kernel timings are measured CPU/offline NumPy timings; adaptive/self-optimizing hand evalCost values are parsed from the actual encoded FLDD descriptors in assets/algorithms/adaptive.sdfc and self_optimizing.sdfc, and GPU ray times are quoted from assets/algorithms/comparison.json and labelled GPU.
+- Compact XDF byte accounting uses a concrete page layout (32-B global header, per-level 16-B header + sparse presence bitset, 4x4x4 cell pages with 16-B header + 8-B presence mask + 8-B page directory entry, 12-B cell record, 4-B-aligned int16 coefficient pool) and reports both raw runtime bytes and a zlib-compressed prototype stream.
+- The model-selection experiment uses fixed leaves of the built hierarchy with const/linear/quadratic correction candidates and the source speed-preset weights/target error; selection differs slightly because measured CPU cost ratios differ from hand constants.
+
+| Metric | Value |
+|---|---:|
+| Coarse hierarchy nodes / leaves | 20433 / 17879 |
+| Random query RMS vs dense grid | 5.674e-04 |
+| Surface-band RMS vs dense grid | 9.564e-04 |
+| State-carrying model evals (5k queries) | 26,965 |
+| Ancestor re-eval model evals (5k queries) | 87,262 |
+| Model-eval reduction factor | 3.2361 |
+| Query-tree speedup (5k queries) | 1.997 |
+| Max field difference state vs ancestor | 0 |
+| Analytic-gradient speedup vs 4-tap | 2.6195 |
+| Analytic normal mean error (deg) | 4.3249 |
+| Kernel cost-model fit R2 | 0.9842 |
+| Traversal cost-model fit R2 | 0.992 |
+| Compact XDF payload (zlib bytes) | 537,266 |
+| Quantized query RMS vs dense | 5.674e-04 |
+| Prototype runtime (s) | 6.3754 |
+
+![xdf traversal](report/figures/prototypes/xdf_traversal.png)
+
+*xdf traversal*
+
+![xdf cost model](report/figures/prototypes/xdf_cost_model.png)
+
+*xdf cost model*
+
+![xdf byte accounting](report/figures/prototypes/xdf_byte_accounting.png)
+
+*xdf byte accounting*
+
+![xdf selection](report/figures/prototypes/xdf_selection.png)
+
+*xdf selection*
+
+**Limitations / scope:** CPU/offline Python/NumPy timings do not measure GPU latency, warp divergence, register pressure, cache coalescing or hardware texture sampling; calibrated weights are an offline surrogate, not a RADV GPU calibration. The prototype hierarchy uses one canonical quadratic model family for traversal experiments and only fit-sample validation (27 fit points + 64 validation points per cell) for build error; it does not implement certified conservative bounds, sign classification, smooth midplane C1 blending, temporal LOD activation, or all XDF XIR/SPIR-V specialization paths. The ray marcher is a simple sphere tracer on the reference grid, not the repository GPU renderer; hit mask agreement is against dense trilinear marching with the same camera/eps/steps, not against repo GPU render baselines. The calibrated kernel microbenchmarks use synthetic coefficients in cache-resident NumPy arrays and Python/NumPy overhead; per-node cost mapping for existing adaptive/self_optimizing families not directly microbenchmarked (primitive/expression/composed/BC4/predictive details) is approximate proxy mapping and covers <4% of adaptive nodes and <0.2% of self_optimizing nodes. Compact byte accounting is a prototype serialization layout estimate; it does not include a full FLDD/CDEC container, CRC, loader validation, cold sections, or GPU SPIR-V payload metadata. Selection experiment uses one rabbit grid, one fixed hierarchy, one target error (0.004) and one objective preset (speed weights); results should be re-validated on multiple scenes, depths, tolerances, GPUs and actual renderer timings.
+
+Code/results: [`tools/report_prototypes/xdf/`](../tools/report_prototypes/xdf/) · [`assets/prototypes/xdf_results.json`](../assets/prototypes/xdf_results.json)
+

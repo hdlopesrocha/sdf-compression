@@ -1,0 +1,9 @@
+# sdfc temporal motion sidecar v0 (separate from .sdfc; rigid + uniform scale)
+enabled=true
+time=0.0
+frequency=0.5
+phase=0.0
+translate=0.12,0,0
+rotate_axis=0,1,0
+rotate_deg=30
+scale_amp=0.08

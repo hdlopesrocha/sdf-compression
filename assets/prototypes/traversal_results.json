@@ -1,0 +1,233 @@
+{
+  "report": "docs/report/intelligent_sdf_traversal.tex",
+  "algorithm": "CPU Python prototype: adaptive conservative octree (min/max trilinear-cell intervals) hierarchy-first empty-space skipping traversal vs full-field sphere tracing baseline",
+  "status": "measured_complete",
+  "metrics": {
+    "resolution": {
+      "width": 640,
+      "height": 480,
+      "pixels": 307200
+    },
+    "camera": {
+      "yaw_deg": 35.0,
+      "pitch_deg": 18.0,
+      "distance": 2.2,
+      "fov_deg": 45.0,
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "position": [
+        1.2001079362470324,
+        0.6798373876248843,
+        1.7139317570265924
+      ],
+      "primary_rays": true
+    },
+    "field": {
+      "asset": "assets/algorithms/none.sdfc",
+      "algorithm": "NoCompression dense FP32 SDF grid",
+      "algorithm_id": 2,
+      "evaluator_type": 1,
+      "grid_dim": 128,
+      "grid_min": [
+        -0.6200000047683716,
+        -0.6200000047683716,
+        -0.6200000047683716
+      ],
+      "grid_max": [
+        0.6200000047683716,
+        0.6200000047683716,
+        0.6200000047683716
+      ],
+      "value_min": -0.25594058632850647,
+      "value_max": 0.7804378867149353,
+      "negative_fraction": 0.10245418548583984,
+      "interpolation": "trilinear (FP64 arithmetic over decoded FP32 samples)"
+    },
+    "tracing_settings": {
+      "max_steps": 192,
+      "step_scale": 0.85,
+      "hit_epsilon": 0.00015,
+      "max_octree_depth": 6,
+      "octree_classification_margin_eps_hit": 0.00015
+    },
+    "octree": {
+      "max_depth": 6,
+      "node_count": 28185,
+      "internal_count": 3523,
+      "leaf_count": 24662,
+      "total_exterior_nodes": 6957,
+      "total_interior_nodes": 4139,
+      "total_potential_internal_nodes": 3523,
+      "total_potential_leaf_nodes": 13566,
+      "leaf_exterior": 6957,
+      "leaf_interior": 4139,
+      "leaf_potential": 13566,
+      "depth_histogram": {
+        "0": 1,
+        "1": 8,
+        "2": 64,
+        "3": 304,
+        "4": 1184,
+        "5": 4920,
+        "6": 21704
+      },
+      "leaf_side_length": 0.019375000149011612,
+      "root_bounds_min": [
+        -0.6200000047683716,
+        -0.6200000047683716,
+        -0.6200000047683716
+      ],
+      "root_bounds_max": [
+        0.6200000047683716,
+        0.6200000047683716,
+        0.6200000047683716
+      ],
+      "classification_margin_eps_hit": 0.00015,
+      "conservative_interval_basis": "min/max over all grid samples of trilinear cells overlapping node AABB; trilinear extrema occur at cell corners",
+      "build_time_sec": 1.025425132997043,
+      "estimated_bytes": 2480280
+    },
+    "baseline_sphere_trace": {
+      "total_pixels": 307200,
+      "hit_pixels": 44663,
+      "hit_rate_all_pixels": 0.14538736979166667,
+      "hit_rate_root_intersecting_rays": 0.25358118197457546,
+      "root_box_intersecting_rays": 176129,
+      "root_box_miss_rays": 131071,
+      "miss_pixels_inside_root_box": 131466,
+      "budget_exhausted_rays": 4,
+      "total_march_steps": 1158507,
+      "total_field_evaluations": 1158507,
+      "avg_march_steps_all_pixels": 3.771181640625,
+      "avg_march_steps_root_intersecting_rays": 6.577605050843416,
+      "avg_march_steps_hit_rays": 10.891050757898036,
+      "avg_march_steps_miss_rays_inside_root": 5.112196309311913,
+      "avg_field_evaluations_all_pixels": 3.771181640625,
+      "avg_field_evaluations_root_intersecting_rays": 6.577605050843416,
+      "avg_field_evaluations_hit_rays": 10.891050757898036,
+      "cpu_trace_time_sec": 2.6932066530000007,
+      "wall_trace_time_sec": 2.7070881859981455,
+      "cpu_trace_ms_per_frame": 2693.2066530000006,
+      "field_evaluations_per_sec": 430158.9700550913,
+      "timing_runs_sec": [
+        2.706757933,
+        2.6932066530000007,
+        1.8176944469999992
+      ]
+    },
+    "hierarchy_first_traversal": {
+      "total_pixels": 307200,
+      "hit_pixels": 44662,
+      "hit_rate_all_pixels": 0.14538411458333333,
+      "hit_rate_root_intersecting_rays": 0.2535755043178579,
+      "root_box_intersecting_rays": 176129,
+      "root_box_miss_rays": 131071,
+      "miss_pixels_inside_root_box": 131467,
+      "budget_exhausted_rays": 6,
+      "total_march_steps": 648673,
+      "total_field_evaluations": 648673,
+      "avg_march_steps_all_pixels": 2.1115657552083333,
+      "avg_march_steps_root_intersecting_rays": 3.682942615923556,
+      "avg_march_steps_hit_rays": 11.053289149612645,
+      "avg_march_steps_miss_rays_inside_root": 1.1790867670213818,
+      "avg_field_evaluations_all_pixels": 2.1115657552083333,
+      "avg_field_evaluations_root_intersecting_rays": 3.682942615923556,
+      "avg_field_evaluations_hit_rays": 11.053289149612645,
+      "cpu_trace_time_sec": 5.383600467000001,
+      "wall_trace_time_sec": 5.760003882998717,
+      "cpu_trace_ms_per_frame": 5383.600467000001,
+      "field_evaluations_per_sec": 120490.55348296891,
+      "aabb_tests": 11211872,
+      "nodes_classified": 2740639,
+      "classified_exterior": 1193948,
+      "classified_interior": 0,
+      "classified_potential_internal": 1363084,
+      "classified_potential_leaf": 183607,
+      "certified_exterior_skips": 1193948,
+      "certified_interior_skips": 0,
+      "certified_region_skips_total": 1193948,
+      "ray_interval_advances_over_skipped_nodes": 1193948,
+      "aabb_candidates_culled": 8088859,
+      "potential_leaf_entries": 183607,
+      "avg_nodes_visited_all_pixels": 8.921350911458333,
+      "avg_nodes_visited_root_intersecting_rays": 15.56040742864605,
+      "avg_potential_leaf_entries_root_intersecting_rays": 1.0424575169336112,
+      "avg_nodes_visited_hit_rays": 21.846245130088217,
+      "avg_nodes_visited_miss_rays_inside_root": 13.424981173982825,
+      "timing_runs_sec": [
+        5.7013853139999995,
+        5.383600467000001,
+        5.359556854000001
+      ]
+    },
+    "comparison": {
+      "field_eval_reduction_pct": 44.0078480319929,
+      "step_reduction_pct": 44.0078480319929,
+      "field_eval_ratio_hierarchy_over_baseline": 0.559921519680071,
+      "avg_steps_all_pixels_ratio": 0.559921519680071,
+      "avg_steps_root_rays_ratio": 0.559921519680071,
+      "avg_steps_hit_rays_ratio": 1.0148964866036416,
+      "cpu_speedup": 0.5002612414328703,
+      "cpu_time_ratio_hierarchy_over_baseline": 1.9989555799600942,
+      "cpu_time_reduction_pct": -99.89555799600942,
+      "hit_mask_mismatch_pixels": 1,
+      "hit_mask_mismatch_pct": 0.0003255208333333333,
+      "hit_mask_agreement_pct": 99.99967447916667,
+      "hit_mask_baseline_only_pixels": 1,
+      "hit_mask_hierarchy_only_pixels": 0,
+      "both_hit_pixels": 44662,
+      "mean_abs_hit_t_diff": 4.159116834677854e-05,
+      "max_abs_hit_t_diff": 0.00012689280905897604,
+      "render_max_abs_diff": 0.5391459614038467,
+      "render_mse": 7.503071195683933e-07,
+      "render_psnr_db": 61.24760932565433
+    },
+    "work_breakdown": {
+      "baseline_field_evals_hit_rays": 486427,
+      "hierarchy_field_evals_hit_rays": 493662,
+      "hit_ray_field_eval_reduction_pct": -1.4873763175152765,
+      "baseline_field_evals_root_box_miss_rays": 672080,
+      "hierarchy_field_evals_root_box_miss_rays": 155011,
+      "root_box_miss_ray_field_eval_reduction_pct": 76.93563266277825,
+      "baseline_field_evals_background_root_miss_rays": 0,
+      "hierarchy_field_evals_background_root_miss_rays": 0
+    },
+    "conservative_validation": {
+      "samples": 60000,
+      "leaves_sampled_from": 11096,
+      "violations": 0,
+      "min_margin_to_eps_threshold": 0.00319518337171209,
+      "seed": 20261227,
+      "criterion": "exterior leaf samples must have F>0; interior leaf samples must have F<0"
+    }
+  },
+  "notes": [
+    "All values are real measurements produced by tools/report_prototypes/traversal/run_prototype.py.",
+    "CPU prototype only: single-threaded Python scalar ray tracing over the decoded 128^3 FP32 rabbit reference grid from assets/algorithms/none.sdfc; not a GPU/Vulkan runtime benchmark.",
+    "CPU trace timing is the median CPU process time (time.process_time) of 3 complete single-thread runs of each tracer (individual run times are stored in timing_runs_sec); the octree build time is reported separately.",
+    "Octree nodes store AABB bounds, depth, conservative field interval [f_min, f_max] from all grid samples of overlapping trilinear cells, and a class label (certified exterior / certified interior / potential surface).  Homogeneous nodes become leaves; potential nodes subdivide to max depth 6.",
+    "Hierarchy-first traversal walks the octree front-to-back with slab tests, skips certified empty/interior nodes by advancing the ray interval without field evaluation, and runs clipped local sphere tracing only in potential leaves.",
+    "Figure captions are stored in tools/report_prototypes/traversal/RESULTS.md; all figures include explicit 'CPU prototype' labels.",
+    "Reproduction command: python3 tools/report_prototypes/traversal/run_prototype.py (optional args: width height max_depth timing_repeats; used 640 480 6 3)."
+  ],
+  "figures": {
+    "renders": "docs/report/figures/prototypes/traversal_cpu_renders.png",
+    "difference": "docs/report/figures/prototypes/traversal_cpu_difference.png",
+    "work_maps": "docs/report/figures/prototypes/traversal_cpu_work_maps.png",
+    "octree": "docs/report/figures/prototypes/traversal_cpu_octree.png",
+    "metrics": "docs/report/figures/prototypes/traversal_cpu_metrics.png"
+  },
+  "limitations": [
+    "CPU Python prototype only; timing is single-threaded Python 3.12 scalar tracing, not comparable in absolute terms to GPU Vulkan shader timings.",
+    "Decoded reference field is the uncompressed 128^3 FP32 grid from none.sdfc with trilinear interpolation; no compressed codec, LOD switching, secondary rays, shadows or normals-by-traversal are exercised.",
+    "The octree is built from conservative per-node min/max sample intervals (exact for trilinear cell corner bounds) at max depth 6; deeper octrees or tighter interval/derivative bounds would change traversal counts and work reduction.",
+    "Local sphere tracing inside potential leaves uses the same standard d*0.85 step as the baseline and clips stepping to leaf boundaries; it assumes the trilinear field behaves like a conservative distance field, as the production dense-grid march does.",
+    "The presented timing includes only primary-ray tracing; the octree build time and CPU render shading are reported separately and excluded from trace time.",
+    "In this interpreted Python prototype, hierarchy-first traversal is slower in CPU time than the baseline sphere trace despite 44% fewer field evaluations, because millions of per-node AABB slab tests and classifications in Python dominate; a compiled/GPU implementation is not benchmarked here.",
+    "Interior-region skipping is implemented and certified, but primary rays from the outside camera hit the surface before crossing certified interior leaves, so the measured interior-skip count is 0.",
+    "Primary camera rays originate outside the root box; inside-origin/refraction and secondary-ray semantics of the report were not benchmarked."
+  ]
+}

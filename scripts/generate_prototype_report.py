@@ -1,0 +1,789 @@
+#!/usr/bin/env python3
+"""Aggregate measured research-prototype results into the unified paper and a
+Markdown results index.
+
+Inputs:  assets/prototypes/<slug>_results.json
+         docs/report/figures/prototypes/*.png
+Outputs: docs/report/unified/prototype_results.tex
+         docs/PROTOTYPE_RESULTS.md
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROTO = ROOT / "assets" / "prototypes"
+FIG = ROOT / "docs" / "report" / "figures" / "prototypes"
+TEX_OUT = ROOT / "docs" / "report" / "unified" / "prototype_results.tex"
+MD_OUT = ROOT / "docs" / "PROTOTYPE_RESULTS.md"
+
+ORDER = [
+    "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
+    "perceptual", "compiler", "runtime", "self_refining", "topology",
+    "temporal", "xdf",
+]
+META = {
+    "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
+                  "Interval/Lipschitz certificate generation and audit for local SDF models"),
+    "mesp": ("MESP", "Minimal Executable SDF Programs", "evolutionary_minimal_sdf.tex",
+             "Typed hash-consed minimal executable SDF program search"),
+    "gldcl": ("GLDCL", "Geometric Language Discovery and Compilation", "geometric_language_discovery.tex",
+              "Typed operator discovery, compilation and held-out validation"),
+    "cpsr": ("CPSR", "Compiled Paged SDF Runtime", "gpu_native_sdf_architecture.tex",
+             "Offline page-local compiler and reconstructed-page verification"),
+    "hrrc": ("HRRC", "Heterogeneous Regional Representation Compiler", "heterogeneous_sdf_representation.tex",
+             "Feature-guided regional portfolio, Pareto selection and shared-dictionary planning"),
+    "traversal": ("SAIT", "Surface-Aware Interval Traversal", "intelligent_sdf_traversal.tex",
+                  "Conservative octree interval classification and hierarchy-first ray traversal"),
+    "perceptual": ("PRDL", "Perceptual Rate-Distortion Layer", "perceptual_sdf_compression.tex",
+                   "Multi-view/image/perceptual error measurement and perceptual allocation"),
+    "compiler": ("SDF-IR", "SDF Compiler IR, Passes and Derivatives", "sdf_compiler_architecture.tex",
+                 "Typed SDF-IR, canonicalization/CSE/DCE/folding and derivative compilation"),
+    "runtime": ("OER", "Self-Optimizing Runtime Policy", "self_optimizing_sdf_runtime.tex",
+                "Optimized execution representation policy and tensor-train direct/cache A/B"),
+    "self_refining": ("SRHP", "Self-Refining Hierarchical Program", "self_refining_sdf_architecture.tex",
+                      "Compact foundation plus deterministic staged refinement plan"),
+    "topology": ("TACP", "Topology-Aware Compression Policy", "topology_aware_sdf_compression.tex",
+                 "Topology metrics, topology-aware sampling and protected-feature analysis"),
+    "temporal": ("MVT", "Continuous-Time Temporal SDF Runtime", "temporal_sdf_compression.tex",
+                 "Continuous rigid/similarity motion with GPU timestamp/random-access evaluation"),
+    "xdf": ("XDF", "Execution-Aware Predictive Cell Hierarchy", "../EXECUTION_AWARE_COMPRESSION.md",
+            "State-carrying traversal, calibrated execution cost and compact cell layout"),
+}
+
+# Curated metric keys per prototype (substring matches, first 10 unique leaves).
+PREFERRED = {
+    "certified": ["covering", "tight", "certificate", "bound", "false", "runtime", "verification", "overhead", "samples", "seconds"],
+    "mesp": ["analytic", "rabbit", "node", "bytes", "error", "rms", "time", "seconds", "program", "eval"],
+    "gldcl": ["shape_a", "shape_b", "reuse", "bytes", "error", "rms", "time", "seconds", "cost", "validation"],
+    "cpsr": ["bytes", "page", "packed", "instruction", "node", "reduc", "exact", "valid", "runtime", "time"],
+    "hrrc": ["bytes", "error", "rms", "region", "model", "pareto", "budget", "time", "seconds", "improve"],
+    "traversal": ["eval", "step", "reduc", "agreement", "psnr", "hit", "node", "skip", "time", "seconds", "valid"],
+    "perceptual": ["view", "psnr", "ssim", "error", "rank", "correl", "bytes", "time", "seconds", "perceptual"],
+    "compiler": ["node", "instruction", "bytes", "reduc", "error", "rms", "derivative", "eval", "time", "seconds"],
+    "runtime": ["bytes", "ms", "memory", "direct", "cache", "speed", "ratio", "break", "policy", "gpu"],
+    "self_refining": ["foundation", "stage", "byte", "error", "rms", "memory", "on_demand", "time", "seconds", "reduction"],
+    "topology": ["component", "cavit", "tunnel", "euler", "betti", "recall", "sampling", "error", "time", "seconds"],
+    "temporal": ["bytes", "motion", "frame", "ms", "time", "error", "normal", "seek", "memory", "gpu", "random"],
+    "xdf": ["eval", "step", "reduc", "cost", "bytes", "region", "time", "seconds", "node", "traversal"],
+}
+
+
+def tex(s: str) -> str:
+    import unicodedata
+
+    s = " ".join(str(s).replace("\r", " ").replace("\n", " ").split())
+    # Common scientific glyphs produced by measured-result JSON/Markdown notes.
+    for a, b in {
+        "±": r"$\pm$", "×": r"$\times$", "→": r"$\to$", "←": r"$\leftarrow$",
+        "–": "--", "—": "---", "°": r"$^\circ$", "µ": r"$\mu$",
+        "≤": r"$\le$", "≥": r"$\ge$", "≈": r"$\approx$", "≠": r"$\ne$",
+        "−": "-", "²": r"$^2$", "³": r"$^3$", "Δ": r"$\Delta$",
+        "σ": r"$\sigma$", "λ": r"$\lambda$", "ε": r"$\epsilon$",
+        "θ": r"$\theta$", "ϕ": r"$\phi$", "φ": r"$\phi$", "α": r"$\alpha$",
+        "β": r"$\beta$", "γ": r"$\gamma$", "ρ": r"$\rho$", "τ": r"$\tau$",
+        "…": r"\ldots{}", "∞": r"$\infty$", "∼": r"$\sim$",
+    }.items():
+        s = s.replace(a, b)
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+    rep = {
+        "\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$",
+        "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}",
+        "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
+    }
+    return "".join(rep.get(c, c) for c in s)
+
+
+def fmt_value(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return f"{v:,}"
+    if isinstance(v, float):
+        if not math.isfinite(v):
+            return str(v)
+        a = abs(v)
+        if a >= 1000:
+            return f"{v:.1f}"
+        if a >= 10:
+            return f"{v:.4f}".rstrip("0").rstrip(".")
+        if a >= 0.01:
+            return f"{v:.4f}".rstrip("0").rstrip(".")
+        if a == 0:
+            return "0"
+        return f"{v:.3e}"
+    return str(v)
+
+
+def flatten_metrics(obj, prefix="", out=None, depth=0):
+    if out is None:
+        out = []
+    if len(out) >= 200 or depth > 5:
+        return out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            key = f"{prefix} / {k}" if prefix else str(k)
+            if isinstance(v, dict):
+                flatten_metrics(v, key, out, depth + 1)
+            elif isinstance(v, list):
+                continue
+            elif v is not None:
+                if isinstance(v, str) and len(v) > 160:
+                    continue
+                out.append((key.replace("_", " "), fmt_value(v), key))
+    return out
+
+
+def select_metrics(slug, all_metrics, limit=12):
+    prefs = PREFERRED.get(slug)
+    if not prefs:
+        return [(k, v) for k, v, _raw in all_metrics[:limit]]
+    chosen = []
+    used = set()
+    for pref in prefs:
+        for label, val, raw in all_metrics:
+            if raw in used:
+                continue
+            if pref.lower() in raw.lower():
+                used.add(raw)
+                chosen.append((label, val))
+                if len(chosen) >= limit:
+                    return chosen
+    for label, val, raw in all_metrics:
+        if raw not in used:
+            chosen.append((label, val))
+            used.add(raw)
+            if len(chosen) >= limit:
+                break
+    return chosen
+
+
+def gp(data, path, default=None):
+    cur = data
+    for part in path.split("."):
+        if isinstance(cur, dict):
+            if part not in cur:
+                return default
+            cur = cur[part]
+        elif isinstance(cur, list):
+            try:
+                cur = cur[int(part)]
+            except Exception:
+                return default
+        else:
+            return default
+    return cur
+
+
+def curate_metrics(slug, data):
+    """Return curated measured key/value pairs; fall back to flattened leaves."""
+    m = data.get("metrics", {})
+    if slug == "temporal" and not m:
+        # The temporal prototype writes its measurement blocks at the JSON top level.
+        m = {k: v for k, v in data.items() if k not in ("notes", "limitations", "figures", "report", "algorithm", "status")}
+    out = []
+
+    def add(label, path_or_value, fmt=True):
+        if callable(path_or_value):
+            v = path_or_value()
+        elif isinstance(path_or_value, str) and ("." in path_or_value or path_or_value in m):
+            v = gp(m, path_or_value, None)
+        else:
+            v = path_or_value
+        if v is None:
+            return
+        if isinstance(v, (list, dict)):
+            v = json.dumps(v)[:120]
+        out.append((label, fmt_value(v) if fmt and not isinstance(v, str) else str(v)))
+
+    if slug == "certified":
+        add("Synthetic cells audited", "synthetic_methods.interval_subdiv.cells")
+        add("Synthetic interval bound / dense error (median)", "synthetic_methods.interval_subdiv.ratio_bound_over_dense_actual.median")
+        add("Synthetic corrected Lipschitz / dense (median)", "synthetic_methods.lipschitz_corrected.ratio_bound_over_dense_actual.median")
+        add("Synthetic Bernstein / dense (median)", "synthetic_methods.bernstein.ratio_bound_over_dense_actual.median")
+        add("Rabbit surface-band blocks audited", "rabbit_methods.interval_subcell.cells")
+        add("Rabbit interval bound / dense (median)", "rabbit_methods.interval_subcell.ratio_bound_over_dense_actual.median")
+        add("Rabbit Bernstein bound / dense (median)", "rabbit_methods.bernstein.ratio_bound_over_dense_actual.median")
+        add("Covering-radius underbound factor", "asset_audit.source_constants.RecursiveBuilder.cpp.factor_true_over_used")
+        add("Rabbit interval generation (ms/block, median)", "rabbit_methods.interval_subcell.generation_ms.median_per_cell")
+        add("Rabbit Bernstein generation (ms/block, median)", "rabbit_methods.bernstein.generation_ms.median_per_cell")
+        add("Certificate record bytes (runtime/indexed/full)", lambda: f"{gp(m,'certificate_overhead.record_class_bytes.runtime')}/{gp(m,'certificate_overhead.record_class_bytes.indexed')}/{gp(m,'certificate_overhead.record_class_bytes.full')}")
+        add("Prototype total runtime (s)", "runtime_seconds.total")
+    elif slug == "mesp":
+        add("Analytic target program bytes", "analytic.target_serialized_bytes")
+        add("Analytic discovered MESP bytes", "analytic.mesp.bytes")
+        add("Analytic discovered nodes / params", lambda: f"{gp(m,'analytic.mesp.nodes')} nodes / {gp(m,'analytic.mesp.params')} params")
+        add("Analytic field RMS", "analytic.mesp.metrics.field_rms")
+        add("Analytic surface RMS", "analytic.mesp.metrics.surface_rms")
+        add("Analytic normal mean (deg)", "analytic.mesp.metrics.normal_mean_deg")
+        add("Rabbit discovered MESP bytes", "rabbit.mesp.bytes")
+        add("Rabbit discovered nodes / params", lambda: f"{gp(m,'rabbit.mesp.nodes')} nodes / {gp(m,'rabbit.mesp.params')} params")
+        add("Rabbit field RMS", "rabbit.mesp.metrics.field_rms")
+        add("Rabbit surface RMS", "rabbit.mesp.metrics.surface_rms")
+        add("Rabbit normal mean (deg)", "rabbit.mesp.metrics.normal_mean_deg")
+        add("Rabbit eval cost (us/point)", "rabbit.mesp.metrics.eval_us_per_point")
+        add("Search runtime (s)", "runtime_sec")
+    elif slug == "gldcl":
+        add("Discovered operator family", "discovery_shape_a.selected_family")
+        add("Compiled definition bytes", "compiled_shape_a.definition_bytes")
+        add("Compiled instance bytes", "compiled_shape_a.instance_bytes")
+        add("Shared two-asset bytes", "compiled_shape_a.two_asset_shared_bytes")
+        add("Held-out field RMSE", "validation_shape_a.field_and_surface.field.field_rmse")
+        add("Held-out surface projection RMS", "validation_shape_a.field_and_surface.surface.surface_proj_rms")
+        add("Held-out normal mean (deg)", "validation_shape_a.field_and_surface.surface.normal_mean_deg")
+        add("Sign agreement", "validation_shape_a.field_and_surface.sign.sign_agreement")
+        add("AD vs FD max abs error", "validation_shape_a.field_and_surface.derivative.ad_vs_fd_max_abs")
+        add("Shape B definition reused byte-identical", "reuse_shape_b.definition_reused_byte_identical")
+        add("Shape B shared two-asset bytes", "reuse_shape_b.shared_bytes_two_assets")
+        add("LSE smooth-union held-out field RMSE", "smooth_union_operator.validation_pair_a.field.field_rmse")
+        add("LSE smooth-union recovered k", "smooth_union_operator.validation_pair_a.precision.k_recovered_double")
+        add("LSE smooth-union definition bytes", "smooth_union_operator.operator.definition_bytes")
+        add("LSE smooth-union pair-B field RMSE", "smooth_union_operator.reuse_pair_b.validation.field.field_rmse")
+        add("Prototype total runtime (s)", "runtime_seconds.total")
+    elif slug == "hrrc":
+        budgets = m.get("budgets") or []
+        def be(budget):
+            for b in budgets:
+                if int(b.get("budget_bytes", -1)) == int(budget):
+                    return b
+            return None
+        b32, b64 = be(32768), be(65536)
+        add("Representative budget bytes", "representative_budget")
+        add("HRRC 32 KiB surface RMS", lambda: gp(b32, "hrrc.surface.value_rms") if b32 else None)
+        add("Baseline 32 KiB surface RMS", lambda: gp(b32, "baseline.surface.value_rms") if b32 else None)
+        add("HRRC 32 KiB boundary RMS", lambda: gp(b32, "hrrc.boundary.value_rms") if b32 else None)
+        add("HRRC 64 KiB surface RMS", lambda: gp(b64, "hrrc.surface.value_rms") if b64 else None)
+        add("Baseline 64 KiB surface RMS", lambda: gp(b64, "baseline.surface.value_rms") if b64 else None)
+        add("HRRC candidate evaluations", "prototype.hrrc_candidates_evaluated")
+        add("Baseline candidate evaluations", "prototype.baseline_candidates_evaluated")
+        add("HRRC candidate-eval time (s)", "prototype.timing_s.hrrc_candidate_eval")
+        add("Baseline candidate-eval time (s)", "prototype.timing_s.baseline_candidate_eval")
+        add("Mean Pareto frontier per region", "prototype.hrrc_mean_pareto_frontier_per_region")
+        add("Octree regions", "prototype.octree_nodes_total")
+        add("Feature/probe build time (s)", "prototype.timing_s.node_probe_and_feature_build")
+    elif slug == "perceptual":
+        cands = m.get("candidates", {})
+        def pick(name, path):
+            return gp(cands, f"{name}.{path}") if isinstance(cands, dict) and name in cands else None
+        add("Rendered images / view-condition pairs", "runtime.render_count")
+        add("Reference visibility fraction (mean)", "reference.visibility_and_importance.multi_view.screen_space_visibility_mean_fraction")
+        add("Geometric-RMS vs perceptual-PQS Spearman", "ranking.spearman.surfaceRms_vs_mean_pqs")
+        add("Candidate codecs ranked", lambda: len(cands) if isinstance(cands, dict) else None)
+        add("Block transform mean perceptual quality (PQS)", lambda: pick("block_transform", "perceptual.mean_pqs"))
+        add("Block transform mask PSNR (dB)", lambda: pick("block_transform", "perceptual.mean_psnr_mask_db"))
+        add("Block transform core (KB)", lambda: pick("block_transform", "storage.coreKB"))
+        add("Block transform mean GPU ms", lambda: pick("block_transform", "runtime.measured_gpu_ms_mean"))
+        add("Tensor-train mean perceptual quality (PQS)", lambda: pick("tensor_train", "perceptual.mean_pqs"))
+        add("Neural LOD Lipschitz-interp mean PQS", lambda: pick("neural_lod_mimic_lipschitz_interp", "perceptual.mean_pqs"))
+        add("Neural LOD Lipschitz-interp core (KB)", lambda: pick("neural_lod_mimic_lipschitz_interp", "storage.coreKB"))
+        add("Visual comparison lambda", "selection.visual_comparison_lambda")
+        add("Geometric RD pick at visual lambda", "selection.visual_geometric_pick")
+        add("Perceptual RD pick at visual lambda", "selection.visual_perceptual_pick")
+        add("Largest rank disagreement", lambda: (gp(m, "ranking.largest_disagreements.0.candidate", "n/a") + f" ({gp(m,'ranking.largest_disagreements.0.geometric_rank')} -> {gp(m,'ranking.largest_disagreements.0.perceptual_rank')})") if gp(m, "ranking.largest_disagreements") else None)
+    elif slug == "xdf":
+        pq = "traversal.state_carrying_vs_ancestor_reeval.point_queries"
+        add("Coarse hierarchy nodes / leaves", lambda: f"{gp(m,'hierarchy.nodes')} / {gp(m,'hierarchy.leaves')}")
+        add("Random query RMS vs dense grid", "hierarchy.accuracy_float.random_query_rms_vs_dense")
+        add("Surface-band RMS vs dense grid", "hierarchy.accuracy_float.surface_band_rms_vs_dense")
+        add("State-carrying model evals (5k queries)", f"{pq}.5000.state.counters.model_evals")
+        add("Ancestor re-eval model evals (5k queries)", f"{pq}.5000.ancestor.counters.model_evals")
+        add("Model-eval reduction factor", f"{pq}.5000.model_eval_reduction")
+        add("Query-tree speedup (5k queries)", f"{pq}.5000.time_speedup")
+        add("Max field difference state vs ancestor", f"{pq}.5000.max_value_diff")
+        add("Analytic-gradient speedup vs 4-tap", "traversal.state_carrying_vs_ancestor_reeval.analytic_gradient_normal.speedup")
+        add("Analytic normal mean error (deg)", "traversal.state_carrying_vs_ancestor_reeval.analytic_gradient_normal.normal_error_vs_dense_deg_mean")
+        add("Kernel cost-model fit R2", "execution_cost_model.cost_model_fit.op_fit_r2")
+        add("Traversal cost-model fit R2", "execution_cost_model.cost_model_fit.traversal_model.r2")
+        add("Compact XDF payload (zlib bytes)", "compact_byte_accounting.xdf_proto.zlib_bytes")
+        add("Quantized query RMS vs dense", "compact_byte_accounting.xdf_proto.accuracy_quantized.query_rms")
+        add("Prototype runtime (s)", lambda: data.get("runtime_sec"))
+    elif slug == "compiler":
+        add("Baseline field IR nodes", "ir.baseline_field_nodes")
+        add("Optimized field IR nodes", "ir.optimized_field_nodes")
+        add("Field IR bytes baseline -> optimized", lambda: f"{gp(m,'ir.baseline_field_ir_bytes')} -> {gp(m,'ir.optimized_field_ir_bytes')}")
+        add("Field instructions baseline -> optimized", lambda: f"{gp(m,'programs.baseline_field_instructions')} -> {gp(m,'programs.optimized_field_instructions')}")
+        add("Field program bytes baseline -> optimized", lambda: f"{gp(m,'programs.baseline_field_program_bytes')} -> {gp(m,'programs.optimized_field_program_bytes')}")
+        add("Compiled gradient IR nodes", "ir.optimized_gradient_nodes")
+        add("Compiled gradient program instructions", "programs.optimized_gradient_instructions")
+        add("Compiled gradient program bytes", "programs.optimized_gradient_program_bytes")
+        add("4-tap effective field instructions", "programs.four_tap_effective_field_instructions")
+        add("Field equivalence max abs error", "equivalence.field.max_abs")
+        add("Field equivalence RMS error", "equivalence.field.rms")
+        add("Surface zero residual max abs", "equivalence.surface.surface_zero_residual_max_abs")
+        add("Analytic vs central gradient mean angle (deg)", "derivative_validation.analytic_vs_central_surface.angle.mean_deg")
+        add("4-tap vs central surface normal mean (deg)", "derivative_validation.four_tap_vs_central_surface.angle.mean_deg")
+        add("4-tap vs central surface normal max (deg)", "derivative_validation.four_tap_vs_central_surface.angle.max_deg")
+        add("Field eval speedup optimized/baseline", "timing.field_speedup")
+        add("Analytic gradient speedup vs 4-tap", "timing.gradient_speedup_vs_4tap")
+        add("Pass pipeline compile time (ms)", "compile.pass_pipeline_total_ms")
+        add("Derivative compile time (ms)", "compile.derivative_compilation_ms")
+        add("Prototype total runtime (s)", "environment.runtime_sec")
+    elif slug == "topology":
+        shapes = gp(m, "synthetic_analytic_shapes.shapes", {}) or {}
+        exact = sum(1 for v in shapes.values() if isinstance(v, dict) and v.get("topology_exact_match"))
+        agg = gp(m, "sampling_refinement.aggregate", {}) or {}
+        def top(strategy, budget, key):
+            return gp(agg, f"{strategy}.{budget}.{key}")
+        add("Synthetic shapes with exact topology", lambda: f"{exact} / {len(shapes)}")
+        add("Topology-aware 414-leaf exact topology rate", lambda: top("topology_aware", "414", "topology_exact_rate"))
+        add("Uniform 414-leaf exact topology rate", lambda: top("uniform", "414", "topology_exact_rate"))
+        add("Topology-aware 1023-leaf exact topology rate", lambda: top("topology_aware", "1023", "topology_exact_rate"))
+        add("Uniform 1023-leaf exact topology rate", lambda: top("uniform", "1023", "topology_exact_rate"))
+        add("Topology-aware 414-leaf semantic score", lambda: top("topology_aware", "414", "mean_semantic_score"))
+        add("Uniform 414-leaf semantic score", lambda: top("uniform", "414", "mean_semantic_score"))
+        add("Topology-aware 414-leaf occupancy IoU", lambda: top("topology_aware", "414", "mean_occupancy_iou"))
+        add("Uniform 414-leaf occupancy IoU", lambda: top("uniform", "414", "mean_occupancy_iou"))
+        add("Topology-aware 414-leaf thin recall", lambda: top("topology_aware", "414", "mean_thin_recall"))
+        add("Uniform 414-leaf thin recall", lambda: top("uniform", "414", "mean_thin_recall"))
+        add("Topology-aware 414-leaf sign mismatch", lambda: top("topology_aware", "414", "mean_sign_mismatch_fraction"))
+        add("Uniform 414-leaf sign mismatch", lambda: top("uniform", "414", "mean_sign_mismatch_fraction"))
+        add("Sampling oracle queries at 414 leaves", lambda: top("topology_aware", "414", "mean_oracle_queries_leaf_sampling"))
+        add("Committed codecs with exact components", "committed_codec_artifact_analysis.summary.n_exact_component_match")
+        add("Committed codecs with component mismatch", "committed_codec_artifact_analysis.summary.n_component_mismatch")
+        add("Committed codecs with IoU below 1", "committed_codec_artifact_analysis.summary.n_iou_below1")
+        add("Committed codecs with cavity/Betti metrics", "committed_codec_artifact_analysis.summary.n_with_cavity_metric")
+        add("Python topology time (128^3, s)", "runtime_overhead_estimator.measured_rabbit_none_128_sec")
+        add("Feature table 4 entries (bytes)", "runtime_overhead_estimator.byte_accounting.estimated_feature_table_bytes.4_features")
+        add("Dense 48^3 protected bitset (bytes)", "runtime_overhead_estimator.byte_accounting.dense_protected_bitset_bytes.48^3")
+    elif slug == "cpsr":
+        s = m.get("summary", {})
+        up = m.get("upload_plan_summary", {})
+        assets = m.get("assets", {})
+        def asset(name, path):
+            return gp(assets, f"{name}.{path}") if isinstance(assets, dict) else None
+        def pct(a, b):
+            try:
+                return (1.0 - float(a) / float(b)) * 100.0
+            except Exception:
+                return None
+        add("Existing assets compiled", "summary.assets_processed")
+        add("Original runtime payload bytes (total)", "summary.total_original_runtime_field_payload_bytes")
+        add("CPSR compiled bundle bytes (total)", "summary.total_cpsr_bundle_bytes")
+        add("Total payload reduction (%)", lambda: pct(gp(s, "total_cpsr_bundle_bytes"), gp(s, "total_original_runtime_field_payload_bytes")))
+        add("Original runtime upload bytes (total)", "summary.total_original_runtime_upload_bytes")
+        add("CPSR upload bytes (total)", "summary.total_cpsr_upload_bytes")
+        add("Total upload reduction (%)", lambda: pct(gp(s, "total_cpsr_upload_bytes"), gp(s, "total_original_runtime_upload_bytes")))
+        add("All metadata exact", "summary.all_metadata_exact")
+        add("Verified metadata items", "summary.total_verified_metadata_items")
+        add("Field validation samples / max abs diff", lambda: f"{gp(s,'total_field_samples_scored')} / {gp(s,'max_field_abs_diff')}")
+        add("Compile + pack time (ms, total)", "summary.total_compile_pack_ms")
+        add("Original per-buffer uploads -> CPSR batches", lambda: f"{gp(up,'original_per_buffer_uploads')} -> {gp(up,'cpsr_batches')}")
+        add("CPSR queue waits per buffer", "upload_plan_summary.queue_waits_per_buffer")
+        add("Block-transform bundle KB (vs 12288.1 runtime KB)", lambda: round(asset("block_transform", "bundle.bundle_bytes") / 1024.0, 1) if asset("block_transform", "bundle.bundle_bytes") is not None else None)
+        add("Tensor-train bundle KB (vs 8192.1 runtime KB)", lambda: round(asset("tensor_train", "bundle.bundle_bytes") / 1024.0, 1) if asset("tensor_train", "bundle.bundle_bytes") is not None else None)
+        add("Recursive bundle KB (vs 1235.6 runtime KB)", lambda: round(asset("recursive", "bundle.bundle_bytes") / 1024.0, 1) if asset("recursive", "bundle.bundle_bytes") is not None else None)
+        add("Neural-evolutionary bundle KB (vs 229.9 runtime KB)", lambda: round(asset("neural_evolutionary", "bundle.bundle_bytes") / 1024.0, 1) if asset("neural_evolutionary", "bundle.bundle_bytes") is not None else None)
+        add("Adaptive bundle KB (vs 1027.9 runtime KB)", lambda: round(asset("adaptive", "bundle.bundle_bytes") / 1024.0, 1) if asset("adaptive", "bundle.bundle_bytes") is not None else None)
+    elif slug == "temporal":
+        storage = m.get("storage", {}) if isinstance(m, dict) else {}
+        gpu = m.get("gpu_timings", {}) if isinstance(m, dict) else {}
+        val = m.get("validation", {}) if isinstance(m, dict) else {}
+        ra = m.get("random_access", {}) if isinstance(m, dict) else {}
+        def fld(asset, scenario, t, field):
+            return gp(m, f"validation.field_vs_transformed_reference.{asset}.{scenario}.{t}.{field}")
+        def max_field(field):
+            vals = []
+            fv = gp(val, "field_vs_transformed_reference", {})
+            for a in fv.values() if isinstance(fv, dict) else []:
+                for s in a.values() if isinstance(a, dict) else []:
+                    for t in s.values() if isinstance(s, dict) else []:
+                        if isinstance(t, dict) and isinstance(t.get(field), (int, float)):
+                            vals.append(float(t[field]))
+            return max(vals) if vals else None
+        def sum_sign_mismatch():
+            total = 0
+            fv = gp(val, "field_vs_transformed_reference", {})
+            for a in fv.values() if isinstance(fv, dict) else []:
+                for s in a.values() if isinstance(a, dict) else []:
+                    for t in s.values() if isinstance(s, dict) else []:
+                        total += int(t.get("sign_mismatch_count", 0) or 0)
+            return total
+        def max_normal(field):
+            vals = []
+            nv = gp(val, "normal_vs_transformed_reference", {})
+            for a in nv.values() if isinstance(nv, dict) else []:
+                for s in a.values() if isinstance(a, dict) else []:
+                    for t in s.values() if isinstance(s, dict) else []:
+                        if isinstance(t.get(field), (int, float)):
+                            vals.append(float(t[field]))
+            return max(vals) if vals else None
+        def gpu_t(asset, scenario, t=None):
+            node = gpu.get(asset, {}).get(scenario) if isinstance(gpu, dict) else None
+            if scenario == "static_baseline":
+                return node.get("best_march_ms") if isinstance(node, dict) else None
+            if isinstance(node, dict) and t is not None:
+                entry = node.get(t)
+                return entry.get("best_march_ms") if isinstance(entry, dict) else None
+            return None
+        add("Measured GPU", lambda: m.get("gpu_device"))
+        add("RuntimeParams ABI bytes baseline -> motion (+delta)", lambda: f"{gp(m,'runtime_params_baseline_bytes')} -> {gp(m,'runtime_params_bytes')} (+{gp(m,'runtime_params_motion_abi_delta_bytes')} B)")
+        add("Motion sidecar bytes (rigid / similarity)", lambda: f"{gp(m,'sidecars.rigid.file_bytes')} / {gp(m,'sidecars.similarity.file_bytes')}")
+        add("Rabbit hybrid asset file bytes", "storage.rabbit_hybrid.core_bytes_from_actual_file_size")
+        add("Modeled independent-frame count K", "storage.rabbit_hybrid.k_independent_frames")
+        add("Modeled K-frame baseline bytes (rabbit)", "storage.rabbit_hybrid.modeled_baseline_k_core_bytes")
+        add("Core + rigid sidecar bytes (rabbit)", "storage.rabbit_hybrid.total_with_rigid_sidecar_bytes")
+        add("Modeled K-frame storage reduction factor (rabbit, rigid)", "storage.rabbit_hybrid.total_with_motion_reduction_vs_modeled_k_core.rigid")
+        add("Rabbit hybrid static GPU (ms)", lambda: gp(gpu, "rabbit_hybrid.static_baseline.best_march_ms"))
+        add("Rabbit hybrid rigid t=0.25 / 0.50 / 0.75 (ms)", lambda: f"{gpu_t('rabbit_hybrid','rigid','0.25')} / {gpu_t('rabbit_hybrid','rigid','0.50')} / {gpu_t('rabbit_hybrid','rigid','0.75')}")
+        add("Rabbit hybrid similarity t=0.50 (ms)", lambda: gpu_t("rabbit_hybrid", "similarity", "0.50"))
+        add("Analytical primitive static / rigid t=0.50 (ms)", lambda: f"{gp(gpu,'analytical_primitive.static_baseline.best_march_ms')} / {gpu_t('analytical_primitive','rigid','0.50')}")
+        add("Field max abs error vs transformed reference", lambda: max_field("max_abs_error"))
+        add("Field RMS error max", lambda: max_field("rms_error"))
+        add("Sign mismatches across validation points/timestamps", lambda: sum_sign_mismatch())
+        add("Normal mean angular error max (deg)", lambda: max_normal("mean_deg"))
+        add("Sidecar vs CLI render pixel-identical", "validation.sidecar_vs_cli_pixel_identical")
+        add("Identity t=0/t=1 max pixel diff", lambda: max(gp(val, "identity_pixel_checks.motion_t0.max_abs_pixel_diff_vs_static", 0), gp(val, "identity_pixel_checks.motion_t1_identity.max_abs_pixel_diff_vs_static", 0)))
+        add("Shuffled timestamp render pixel-identical", "random_access.shuffled_render_pixel_identical")
+        add("Reverse-order query max abs diff", "random_access.query_reverse_order_max_abs_diff")
+    elif slug == "runtime":
+        wl = "workloads.neutral_finest_640x480"
+        wl2 = "workloads.neutral_finest_320x240"
+        wl3 = "workloads.neutral_auto_480x360"
+        wl4 = "workloads.glass_auto_320x240"
+        add("Measured GPU", "hardware_gpu")
+        add("Direct GPU asset (MiB)", "memory.direct_gpu_asset_mib")
+        add("Cache GPU asset (MiB)", "memory.cache_gpu_asset_mib")
+        add("GPU asset overhead (MiB)", "memory.gpu_asset_overhead_mib")
+        add("Direct runtime field (KB)", "memory.direct_runtime_field_kb")
+        add("Cache runtime field (KB)", "memory.cache_runtime_field_kb")
+        add("Serialized TT file bytes (direct/cache)", lambda: f"{gp(m,'memory.serialized_file_bytes_direct')} / {gp(m,'memory.serialized_file_bytes_cache')}")
+        add("One-time prepare/cold overhead (ms)", "one_time_overhead_ms")
+        add("Neutral LOD1 640x480 direct (ms)", f"{wl}.direct.profile.bestMarchMs")
+        add("Neutral LOD1 640x480 cache (ms)", f"{wl}.cache.profile.bestMarchMs")
+        add("Neutral LOD1 640x480 speedup", f"{wl}.march_speedup")
+        add("Break-even frames (640x480, safety 1.25)", "policy.break_even.neutral_finest_640x480.required_frames_safety_1_25")
+        add("Neutral LOD1 320x240 direct / cache (ms)", lambda: f"{gp(m,f'{wl2}.direct.profile.bestMarchMs')} / {gp(m,f'{wl2}.cache.profile.bestMarchMs')}")
+        add("Neutral auto 480x360 direct / cache (ms)", lambda: f"{gp(m,f'{wl3}.direct.profile.bestMarchMs')} / {gp(m,f'{wl3}.cache.profile.bestMarchMs')}")
+        add("Glass auto 320x240 direct / cache (ms)", lambda: f"{gp(m,f'{wl4}.direct.profile.bestMarchMs')} / {gp(m,f'{wl4}.cache.profile.bestMarchMs')}")
+        add("Glass auto 320x240 speedup", f"{wl4}.march_speedup")
+        add("Random-query 1024 max abs diff", "random_access.value_comparison.max_abs_diff")
+        add("Random-query 1024 RMS diff", "random_access.value_comparison.rms_abs_diff")
+        add("Visual equiv 640x480 max channel diff", "visual_equivalence.neutral_finest_640x480.max_abs_channel_diff")
+    elif slug == "traversal":
+        add("Hit-mask agreement (%)", "comparison.hit_mask_agreement_pct")
+        add("Rendered-frame PSNR (dB)", "comparison.render_psnr_db")
+        add("Baseline field evaluations", "baseline_sphere_trace.total_field_evaluations")
+        add("Hierarchy-first field evaluations", "hierarchy_first_traversal.total_field_evaluations")
+        add("Field-eval reduction (%)", "comparison.field_eval_reduction_pct")
+        add("Avg steps/pixel (baseline)", "baseline_sphere_trace.avg_field_evaluations_all_pixels")
+        add("Avg steps/pixel (hierarchy-first)", "hierarchy_first_traversal.avg_field_evaluations_all_pixels")
+        add("Root-box miss eval reduction (%)", "work_breakdown.root_box_miss_ray_field_eval_reduction_pct")
+        add("Octree nodes / leaves", lambda: f"{gp(m,'octree.node_count')} / {gp(m,'octree.leaf_count')}")
+        add("Conservative samples / violations", lambda: f"{gp(m,'conservative_validation.samples')} / {gp(m,'conservative_validation.violations')}")
+        add("CPU trace time baseline (s)", "baseline_sphere_trace.cpu_trace_time_sec")
+        add("CPU trace time hierarchy-first (s)", "hierarchy_first_traversal.cpu_trace_time_sec")
+        add("CPU time ratio hierarchy/base", "comparison.cpu_time_ratio_hierarchy_over_baseline")
+        add("AABB slab tests", "hierarchy_first_traversal.aabb_tests")
+    elif slug == "self_refining":
+        stages = gp(m, "staged_refinement.strategies.surface_energy.stages", [])
+        def stage(frac, key):
+            for s in stages or []:
+                if abs(float(s.get("budget_fraction", -1)) - frac) < 1e-9:
+                    if key == "bytes":
+                        return gp(s, "payload.payload_zlib_bytes")
+                    return gp(s, f"metrics.{key}")
+            return None
+        add("Foundation zlib bytes", "foundation.payload_zlib_bytes")
+        add("Foundation linear field RMS", "foundation.linear_predictor_metrics.field_rms")
+        add("Foundation cubic field RMS", "foundation.cubic_predictor_metrics.field_rms")
+        add("5% detail payload bytes", lambda: stage(0.05, "bytes"))
+        add("5% detail surface RMS", lambda: stage(0.05, "surface_rms"))
+        add("10% detail payload bytes", lambda: stage(0.10, "bytes"))
+        add("10% detail surface RMS", lambda: stage(0.10, "surface_rms"))
+        add("Full INT8 payload bytes", "full_detail_int8.metrics.total_payload_bytes")
+        add("Full INT8 field RMS", "full_detail_int8.metrics.field_rms")
+        add("Full INT8 surface RMS", "full_detail_int8.metrics.surface_rms")
+        add("Full INT8 normal mean (deg)", "full_detail_int8.metrics.normal_mean_deg_vs_refgrid")
+        add("Full INT8 IoU", "full_detail_int8.metrics.iou")
+        add("Full INT16 payload bytes", "full_detail_int16.metrics.total_payload_bytes")
+        add("On-demand surface encoded bytes", "memory_footprint.ondemand_surface_encoded_bytes")
+        add("On-demand surface decoded cache bytes", "memory_footprint.ondemand_surface_decoded_bytes")
+        add("On-demand blocks materialized (12k queries)", "on_demand.surface_queries.final.blocks_cached_total")
+        add("On-demand block nodes generated", "on_demand.surface_queries.final.block_nodes_generated")
+        add("Full plan block node generations", "on_demand.full_lattice_node_generations")
+        add("Lazy-vs-full max abs diff", "on_demand.max_lazy_vs_full_lattice_abs_diff")
+    else:
+        allm = flatten_metrics(m)
+        return select_metrics(slug, allm, 12)
+    return out[:20]
+
+
+def to_list(v):
+    if isinstance(v, list):
+        return [str(x) for x in v if str(x).strip()]
+    if isinstance(v, dict):
+        out = []
+        for k, x in v.items():
+            if isinstance(x, (str, int, float, bool)):
+                out.append(f"{k}: {x}")
+        return out
+    if isinstance(v, str) and v.strip():
+        return [v.strip()]
+    return []
+
+
+def normalize_report(report):
+    r = str(report or "").strip()
+    if r.startswith("docs/report/"):
+        r = r[len("docs/report/"):]
+    elif r.startswith("docs/"):
+        r = "../" + r[len("docs/"):]
+    return r
+
+
+def algorithm_of(data, default):
+    alg = data.get("algorithm", default)
+    if isinstance(alg, dict):
+        return str(alg.get("name") or alg.get("title") or json.dumps(alg)[:160])
+    return str(alg)
+
+
+def flatten_figures(raw):
+    out = []
+    if isinstance(raw, dict):
+        for v in raw.values():
+            out.extend(flatten_figures(v))
+    elif isinstance(raw, list):
+        for v in raw:
+            out.extend(flatten_figures(v))
+    elif isinstance(raw, str):
+        out.append({"path": raw})
+    elif isinstance(raw, dict):
+        out.append(raw)
+    return out
+
+
+def figures_of(data):
+    raw = data.get("figures") or []
+    entries = []
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if isinstance(v, str):
+                entries.append({"path": v, "caption": k.replace("_", " ")})
+            elif isinstance(v, dict):
+                vv = dict(v)
+                vv.setdefault("caption", k.replace("_", " "))
+                entries.append(vv)
+            elif isinstance(v, list):
+                entries.extend(flatten_figures(v))
+    elif isinstance(raw, list):
+        entries.extend(flatten_figures(raw))
+    out = []
+    for f in entries:
+        if not isinstance(f, dict):
+            continue
+        path = f.get("path") or f.get("file") or f.get("src") or f.get("name") or ""
+        stem = Path(str(path)).stem
+        if not stem:
+            continue
+        p = FIG / f"{stem}.png"
+        if not p.exists():
+            candidates = list(FIG.glob(f"*{stem}*.png")) if FIG.exists() else []
+            if candidates:
+                p = candidates[0]
+            else:
+                continue
+        cap = f.get("caption") or f.get("description") or f.get("title") or f.get("kind") or stem.replace("_", " ")
+        out.append((stem, p, str(cap)))
+    return out
+
+
+def load():
+    items = []
+    seen = set()
+    for slug in ORDER:
+        p = PROTO / f"{slug}_results.json"
+        if not p.exists():
+            continue
+        try:
+            data = json.loads(p.read_text())
+        except Exception as e:
+            print(f"warning: cannot parse {p}: {e}")
+            continue
+        seen.add(slug)
+        short, title, report, blurb = META.get(slug, (slug.upper(), slug, "", ""))
+        data["report"] = normalize_report(data.get("report", report))
+        data.setdefault("algorithm", title)
+        data.setdefault("status", "measured prototype")
+        items.append((slug, short, title, report, blurb, data))
+    if PROTO.exists():
+        for p in sorted(PROTO.glob("*_results.json")):
+            slug = p.name.replace("_results.json", "")
+            if slug in seen:
+                continue
+            try:
+                data = json.loads(p.read_text())
+            except Exception:
+                continue
+            short, title, report, blurb = META.get(slug, (slug.upper(), slug, "", ""))
+            data["report"] = normalize_report(data.get("report", report))
+            items.append((slug, short, title, report, blurb, data))
+    return items
+
+
+def build_tex(items):
+    lines = [
+        r"% Auto-generated by scripts/generate_prototype_report.py; do not edit by hand.",
+        r"\section{Research Prototype Algorithms: Measured Results}",
+        r"\label{sec:proto_results}",
+        r"This section reports implemented, measured prototypes for the thirteen research/design "
+        r"reports that proposed missing algorithms and runtime layers beyond the twenty-four production "
+        r"codecs. Each entry is backed by executable source under \texttt{tools/report\_prototypes/<slug>/}, "
+        r"raw JSON measurements under \texttt{assets/prototypes/} and generated figures under "
+        r"\texttt{docs/report/figures/prototypes/}. Offline/CPU prototype timings are explicitly labelled "
+        r"as such and are not GPU benchmark claims; GPU timings are hardware-timestamped. The web showcase "
+        r"mirrors these results in its Research Prototypes section and \texttt{docs/PROTOTYPE\_RESULTS.md} "
+        r"provides the browsable index.",
+        "",
+        r"{\footnotesize",
+        r"\begin{longtable}{@{}p{0.055\linewidth}p{0.17\linewidth}p{0.34\linewidth}p{0.35\linewidth}@{}}",
+        r"\toprule Short & Report source & Prototype algorithm & Status / headline measured outcome \\ \midrule",
+    ]
+    for slug, short, title, report, blurb, data in items:
+        status = tex(str(data.get("status", "measured")))
+        sel = curate_metrics(slug, data)[:3]
+        headline = "; ".join(f"{k}: {v}" for k, v in sel) if sel else blurb
+        lines.append(
+            rf"\texttt{{{tex(short)}}} & \texttt{{{tex(Path(report).stem)}}} & "
+            rf"{tex(title)} & {status}. {tex(headline)} \\"
+        )
+    lines += [r"\bottomrule", r"\end{longtable}", r"}", ""]
+
+    for idx, (slug, short, title, report, blurb, data) in enumerate(items, start=1):
+        status = str(data.get("status", "measured prototype"))
+        desc = str(data.get("description", "")).strip() or blurb
+        metrics = curate_metrics(slug, data)
+        notes = to_list(data.get("notes"))
+        limitations = to_list(data.get("limitations"))
+        figs = figures_of(data)
+        alg = algorithm_of(data, title)
+        lines += [
+            rf"\subsection{{{idx}. {tex(short)} --- {tex(title)}}}",
+            rf"\label{{sec:proto_{slug}}}",
+            rf"\noindent\textbf{{Report:}} \texttt{{{tex(Path(report).stem)}}} \quad "
+            rf"\textbf{{Status:}} {tex(status)}.",
+            "",
+            rf"\noindent\textbf{{Algorithm.}} {tex(alg)}",
+            "",
+            rf"\noindent\textbf{{Method / scope.}} {tex(desc)}",
+            "",
+        ]
+        if notes:
+            lines.append(r"\begin{itemize}[leftmargin=1.25em,itemsep=1pt,topsep=2pt]")
+            for n in notes[:8]:
+                lines.append(r"  \item " + tex(n))
+            lines.append(r"\end{itemize}")
+            lines.append("")
+        if metrics:
+            nshow = len(metrics)
+            half = (nshow + 1) // 2
+            lines += [
+                r"{\footnotesize",
+                r"\begin{longtable}{@{}p{0.28\linewidth}p{0.19\linewidth}p{0.28\linewidth}p{0.19\linewidth}@{}}",
+                r"\toprule Measured metric & Value & Measured metric & Value \\ \midrule",
+            ]
+            for i in range(half):
+                k1, v1 = metrics[i]
+                if i + half < nshow:
+                    k2, v2 = metrics[i + half]
+                    lines.append(rf"{tex(k1)} & {tex(v1)} & {tex(k2)} & {tex(v2)} \\")
+                else:
+                    lines.append(rf"{tex(k1)} & {tex(v1)} & & \\")
+            lines += [r"\bottomrule", r"\end{longtable}", r"}", ""]
+        if figs:
+            ncols = 2 if len(figs) >= 2 else 1
+            w = 0.48 if ncols == 2 else 0.78
+            lines += [r"\begin{figure}[H]", r"\centering"]
+            for i, (stem, p, cap) in enumerate(figs[:4]):
+                rel = p.relative_to(ROOT / "docs" / "report").as_posix()
+                lines += [
+                    r"\begin{subfigure}[t]{%0.2f\textwidth}" % w,
+                    r"\centering",
+                    r"\includegraphics[width=\linewidth]{%s}" % rel,
+                    r"\caption{%s}" % tex(cap),
+                    r"\end{subfigure}%s" % (r"\hfill" if (i % 2 == 0 and ncols == 2) else ""),
+                ]
+                if ncols == 2 and i % 2 == 1 and i < len(figs) - 1:
+                    lines.append(r"\par\vspace{4pt}")
+            lines += [
+                r"\caption{%s measured prototype figures.}" % tex(short),
+                r"\label{fig:proto_%s}" % slug,
+                r"\end{figure}",
+                "",
+            ]
+        if limitations:
+            lines += [r"\noindent\textbf{Limitations / scope.} " + tex(" ".join(limitations)), ""]
+    TEX_OUT.write_text("\n".join(lines) + "\n")
+    print(f"wrote {TEX_OUT} ({len(items)} prototypes)")
+
+
+def build_md(items):
+    lines = [
+        "# SDF Compression — Research Prototype Algorithms: Measured Results",
+        "",
+        "This index mirrors the Research Prototype section of the unified paper and the live web showcase. "
+        "Each entry is an implemented, runnable prototype for a design report that proposed a missing "
+        "algorithm/runtime layer beyond the 24 production codecs. Values are measured by the scripts under "
+        "`tools/report_prototypes/<slug>/`; `assets/prototypes/<slug>_results.json` holds the raw measurements. "
+        "Offline/CPU prototype timings are labelled as such and are not GPU benchmark claims.",
+        "",
+    ]
+    for slug, short, title, report, blurb, data in items:
+        lines += [f"## {short} — {title}", ""]
+        report_href = report[3:] if report.startswith("../") else f"report/{report}"
+        lines += [f"- **Report source:** [`{Path(report).name}`]({report_href})",
+                  f"- **Algorithm:** {algorithm_of(data, title)}",
+                  f"- **Status:** {data.get('status', 'measured prototype')}",
+                  f"- **Method:** {data.get('description', blurb)}"]
+        for n in to_list(data.get("notes"))[:8]:
+            lines.append(f"- {n}")
+        lines += ["", "| Metric | Value |", "|---|---:|"]
+        for k, v in curate_metrics(slug, data):
+            lines.append(f"| {k} | {v} |")
+        lines += [""]
+        for stem, p, cap in figures_of(data):
+            rel = p.relative_to(ROOT / "docs").as_posix()
+            lines += [f"![{cap}]({rel})", "", f"*{cap}*", ""]
+        lim = to_list(data.get("limitations"))
+        if lim:
+            lines += ["**Limitations / scope:** " + " ".join(lim), ""]
+        lines += [f"Code/results: [`tools/report_prototypes/{slug}/`](../tools/report_prototypes/{slug}/) · [`assets/prototypes/{slug}_results.json`](../assets/prototypes/{slug}_results.json)", ""]
+    MD_OUT.write_text("\n".join(lines) + "\n")
+    print(f"wrote {MD_OUT}")
+
+
+def write_index(items):
+    """Curated normalized dataset consumed by the Vue showcase."""
+    protos = []
+    for slug, short, title, report, blurb, data in items:
+        figs = [
+            {"path": p.relative_to(ROOT).as_posix(), "caption": cap}
+            for _stem, p, cap in figures_of(data)
+        ]
+        protos.append({
+            "slug": slug,
+            "short": short,
+            "title": title,
+            "report": report,
+            "algorithm": algorithm_of(data, title),
+            "status": str(data.get("status", "measured prototype")).replace("_", " "),
+            "description": str(data.get("description", "")).strip() or blurb,
+            "metrics": [{"label": k, "value": v} for k, v in curate_metrics(slug, data)],
+            "figures": figs,
+            "notes": to_list(data.get("notes")),
+            "limitations": to_list(data.get("limitations")),
+        })
+    out = PROTO / "index.json"
+    out.write_text(json.dumps({"prototypes": protos}, indent=2) + "\n")
+    print(f"wrote {out} ({len(protos)} prototypes)")
+
+
+if __name__ == "__main__":
+    items = load()
+    if not items:
+        print("No prototype results found yet")
+    build_tex(items)
+    build_md(items)
+    write_index(items)

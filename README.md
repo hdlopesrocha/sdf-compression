@@ -25,8 +25,7 @@ LaTeX sources remain in `docs/` for reference; `scripts/build_consolidated_repor
 the unified `docs/report/technical_report.tex` and syncs the compact web copy. For an immediately browsable visual comparison of all
 algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (24 algorithms and
 all 94 exported LODs in basic, difference-map and glass 8+8 views, plus 24 auto-LOD maps and 48 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
-metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md)
-and the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md).
+metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md), the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md), the execution-aware compression research/design report [`docs/EXECUTION_AWARE_COMPRESSION.md`](docs/EXECUTION_AWARE_COMPRESSION.md), and the measured research-prototype results index [`docs/PROTOTYPE_RESULTS.md`](docs/PROTOTYPE_RESULTS.md) covering all thirteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT and XDF) with generated figures and raw JSON measurements.
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
 the project, rendered from the measured benchmark data (source in [`web/`](web/README.md), published
@@ -697,6 +696,8 @@ See `docs/ARCHITECTURE.md` for details, `docs/FORMAT.md` for the binary format,
 `docs/ALGORITHMS.md` for the algorithm survey and comparison, `docs/ALGORITHM_BENCHMARK.md` for
 per-algorithm benchmarks, `docs/BENCHMARK.md` for the hybrid/LOD benchmark,
 `docs/COMPRESSION_REPORT.md` for the generated hybrid asset report,
+`docs/EXECUTION_AWARE_COMPRESSION.md` for the execution-aware compression research/design report,
+`docs/PROTOTYPE_RESULTS.md` for the measured results/figures of all thirteen research-prototype algorithms,
 `docs/TESTING.md` / `docs/PHASES.md` for test coverage and phase status, and
 `docs/report/technical_report.pdf` for the single unified scientific paper with citations, all specialist
 designs and benchmarks integrated as internal sections, complete algorithm/all-LOD picture galleries,

@@ -1,0 +1,3522 @@
+{
+  "report": "docs/report/certified_sdf_compression.tex",
+  "algorithm": "CASL prototype: interval subdivision, Bernstein polynomial enclosures, Lipschitz covering (legacy vs corrected covering radius), rabbit reference-grid local models and committed-asset covering audit",
+  "status": "success",
+  "metrics": {
+    "environment": {
+      "generated_utc": "2026-12-27T13:42:46.306445+00:00",
+      "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+      "processor": "x86_64",
+      "cpu_count": 16,
+      "python": "3.12.4",
+      "numpy": "2.5.3",
+      "matplotlib": "3.11.2",
+      "timing_note": "Python/NumPy single-process wall-clock timings on this CPU; not GPU timings."
+    },
+    "runtime_seconds": {
+      "synthetic_cells": 1.406684926005255,
+      "rabbit_cells": 0.7083315060008317,
+      "total_before_plot": 3.5041342429976794,
+      "total": 5.272072918000049
+    },
+    "dataset": {
+      "synthetic_cells": 256,
+      "rabbit_cells": 48,
+      "synthetic_shapes": [
+        "sphere",
+        "box",
+        "torus",
+        "plane"
+      ],
+      "synthetic_cell_half": 0.18,
+      "synthetic_dense_check_points": "17^3 per cell (in exact real arithmetic, float64)",
+      "rabbit_reference": "assets/algorithms/none.sdfc dense FP32 128^3 rabbit reference grid",
+      "rabbit_quantized": "assets/algorithms/uniform16.sdfc dense FP16 128^3",
+      "rabbit_cell_k_spans": [
+        2,
+        4
+      ],
+      "rabbit_dense_check_points": "21^3 per cell",
+      "fit": "least-squares degree-2 local polynomial on 5^3 builder lattice, 16-bit quantized as in RecursiveBuilder",
+      "selection_note": "Rabbit blocks are surface-band aligned grid blocks, not a uniform volume sample."
+    },
+    "synthetic_methods": {
+      "interval_subdiv": {
+        "cells": 256,
+        "bound_stats": {
+          "count": 256,
+          "min": 0.09000001043081386,
+          "median": 0.17732449014360724,
+          "mean": 0.1732734608559337,
+          "p90": 0.203959148962594,
+          "max": 0.23967922733166797
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 256,
+          "min": 2.5763937353609676,
+          "median": 14.744386370301802,
+          "mean": 209615.65705545052,
+          "p90": 62001.645735216276,
+          "max": 6291456.723307363
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 256,
+          "min": 2.5763937353609676,
+          "median": 14.744386370301802,
+          "mean": 209616.06933286993,
+          "p90": 62001.645735216276,
+          "max": 6291456.723307363
+        },
+        "bound_dominates_dense_actual_count": 256,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 489.85222895862535,
+          "median_per_cell": 1.9210849968658295,
+          "mean_per_cell": 1.9134852693696303
+        },
+        "full_replay_verification_ms": {
+          "total": 484.99271004402544,
+          "median_per_cell": 1.89451899859705
+        },
+        "replay_consistency_all": true
+      },
+      "lipschitz_corrected": {
+        "cells": 256,
+        "bound_stats": {
+          "count": 256,
+          "min": 0.1559845836310698,
+          "median": 0.17609786714615389,
+          "mean": 0.18962596051632902,
+          "p90": 0.24881036169759901,
+          "max": 0.26791821254946535
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 256,
+          "min": 2.964381725523136,
+          "median": 15.739782956861701,
+          "mean": 354351.813973652,
+          "p90": 64818.38520059601,
+          "max": 10904112.707546929
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 256,
+          "min": 3.4082214395214154,
+          "median": 15.739782956861701,
+          "mean": 354352.27535635873,
+          "p90": 64818.38520059601,
+          "max": 10904112.707546929
+        },
+        "bound_dominates_dense_actual_count": 256,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 0.5319379633874632,
+          "median_per_cell": 0.0019790022633969784,
+          "mean_per_cell": 0.0020778826694822783
+        },
+        "full_replay_verification_ms": {
+          "total": 0.11987002653768286,
+          "median_per_cell": 0.00045100023271515965
+        },
+        "replay_consistency_all": true
+      },
+      "lipschitz_legacy": {
+        "cells": 256,
+        "bound_stats": {
+          "count": 256,
+          "min": 0.07804229896809228,
+          "median": 0.09369297091237154,
+          "mean": 0.10493777972918944,
+          "p90": 0.1527949080127352,
+          "max": 0.17331380189144213
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 256,
+          "min": 1.836969789450365,
+          "median": 8.37436052260837,
+          "mean": 177289.95895723713,
+          "p90": 32430.469458354848,
+          "max": 5455552.107103543
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 256,
+          "min": 2.2047467760793666,
+          "median": 8.37436052260837,
+          "mean": 177290.22287456808,
+          "p90": 32430.469458354848,
+          "max": 5455552.107103543
+        },
+        "bound_dominates_dense_actual_count": 256,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 0.2168850041925907,
+          "median_per_cell": 0.0008110000635497272,
+          "mean_per_cell": 0.0008472070476273075
+        },
+        "full_replay_verification_ms": {
+          "total": 0.07671994535485283,
+          "median_per_cell": 0.0002899978426285088
+        },
+        "replay_consistency_all": true
+      },
+      "bernstein": {
+        "cells": 64,
+        "bound_stats": {
+          "count": 64,
+          "min": 5.852652661697692e-07,
+          "median": 4.807808704361396e-06,
+          "mean": 6.022248080136958e-06,
+          "p90": 1.2302786609891081e-05,
+          "max": 2.2341596452510444e-05
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 64,
+          "min": 1.0000000056570775,
+          "median": 1.000000014603519,
+          "mean": 1.000000018252455,
+          "p90": 1.0000000319058495,
+          "max": 1.0000000921485124
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 64,
+          "min": 1.0000000056570775,
+          "median": 1.000000014603519,
+          "mean": 1.000000018252455,
+          "p90": 1.0000000319058495,
+          "max": 1.0000000921485124
+        },
+        "bound_dominates_dense_actual_count": 64,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 94.14509098860435,
+          "median_per_cell": 1.4507029991364107,
+          "mean_per_cell": 1.471017046696943
+        },
+        "full_replay_verification_ms": {
+          "total": 89.77175198378973,
+          "median_per_cell": 1.3887529967178125
+        },
+        "replay_consistency_all": true
+      }
+    },
+    "rabbit_methods": {
+      "interval_subcell": {
+        "cells": 48,
+        "bound_stats": {
+          "count": 48,
+          "min": 0.010256835012910451,
+          "median": 0.016568311810260666,
+          "mean": 0.01640905853718762,
+          "p90": 0.01903514531204566,
+          "max": 0.021283012370986412
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 48,
+          "min": 3.172202853118369,
+          "median": 19.970267969198076,
+          "mean": 28.705876903512745,
+          "p90": 61.01421308605898,
+          "max": 116.9343620140482
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 48,
+          "min": 3.172202853118369,
+          "median": 19.970267969198076,
+          "mean": 28.718391674002834,
+          "p90": 61.01421308605898,
+          "max": 116.9343620140482
+        },
+        "bound_dominates_dense_actual_count": 48,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 44.697703000565525,
+          "median_per_cell": 0.9416059983777814,
+          "mean_per_cell": 0.9312021458451151
+        },
+        "full_replay_verification_ms": {
+          "total": 42.98750398447737,
+          "median_per_cell": 0.8820354996714741
+        },
+        "replay_consistency_all": true
+      },
+      "bernstein": {
+        "cells": 48,
+        "bound_stats": {
+          "count": 48,
+          "min": 9.639358485521514e-05,
+          "median": 0.0009247797134068105,
+          "mean": 0.0013821061402463205,
+          "p90": 0.0032798699641913656,
+          "max": 0.004619401297544778
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 48,
+          "min": 1.0000000000027587,
+          "median": 1.0000000000362352,
+          "mean": 1.0243187493819115,
+          "p90": 1.0791067776770076,
+          "max": 1.3936003705718851
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 48,
+          "min": 1.0000000000027587,
+          "median": 1.0000000000362352,
+          "mean": 1.025661594138157,
+          "p90": 1.091851488297282,
+          "max": 1.3936003705718851
+        },
+        "bound_dominates_dense_actual_count": 48,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 228.96376199059887,
+          "median_per_cell": 4.654556996683823,
+          "mean_per_cell": 4.770078374804143
+        },
+        "full_replay_verification_ms": {
+          "total": 224.74158303521108,
+          "median_per_cell": 4.5639505005965475
+        },
+        "replay_consistency_all": true
+      },
+      "lipschitz_corrected": {
+        "cells": 48,
+        "bound_stats": {
+          "count": 48,
+          "min": 0.01176187753636938,
+          "median": 0.021132987575512407,
+          "mean": 0.0193705818493985,
+          "p90": 0.028395416799413754,
+          "max": 0.030351495680316518
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 48,
+          "min": 4.1001899056974445,
+          "median": 21.614923386636605,
+          "mean": 28.245853622263752,
+          "p90": 55.885098997540126,
+          "max": 122.01929781788162
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 48,
+          "min": 4.1001899056974445,
+          "median": 21.614923386636605,
+          "mean": 28.262817882115666,
+          "p90": 55.885098997540126,
+          "max": 122.01929781788162
+        },
+        "bound_dominates_dense_actual_count": 48,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 0.11581401486182585,
+          "median_per_cell": 0.0024645014491397887,
+          "mean_per_cell": 0.0024127919762880388
+        },
+        "full_replay_verification_ms": {
+          "total": 0.019119979697279632,
+          "median_per_cell": 0.00039099541027098894
+        },
+        "replay_consistency_all": true
+      },
+      "lipschitz_legacy": {
+        "cells": 48,
+        "bound_stats": {
+          "count": 48,
+          "min": 0.0059791355606048716,
+          "median": 0.011825831656528507,
+          "mean": 0.010415115724879288,
+          "p90": 0.015985226750991156,
+          "max": 0.01744354817005053
+        },
+        "ratio_bound_over_dense_actual": {
+          "count": 48,
+          "min": 2.5610090349482113,
+          "median": 11.373418213791947,
+          "mean": 14.717263019552297,
+          "p90": 28.677595896927922,
+          "max": 62.02835562664206
+        },
+        "ratio_bound_over_empirical_lattice": {
+          "count": 48,
+          "min": 2.5610090349482113,
+          "median": 11.373418213791947,
+          "mean": 14.72636157369663,
+          "p90": 28.677595896927922,
+          "max": 62.02835562664206
+        },
+        "bound_dominates_dense_actual_count": 48,
+        "bound_below_dense_actual_count": 0,
+        "generation_ms": {
+          "total": 0.030877970857545733,
+          "median_per_cell": 0.0006310001481324434,
+          "mean_per_cell": 0.0006432910595322028
+        },
+        "full_replay_verification_ms": {
+          "total": 0.012116979632992297,
+          "median_per_cell": 0.00025099870981648564
+        },
+        "replay_consistency_all": true
+      }
+    },
+    "rabbit_methods_by_k_span": {
+      "k_span_2": {
+        "cells": 24,
+        "half_median": 0.009763779602651521,
+        "dense_actual_error_stats": {
+          "count": 24,
+          "min": 9.639358484036208e-05,
+          "median": 0.00036440837607185344,
+          "mean": 0.0006385615180590859,
+          "p90": 0.001157315084856241,
+          "max": 0.004581237299134906
+        },
+        "methods": {
+          "interval_subcell": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 0.010256835012910451,
+              "median": 0.01617052075744147,
+              "mean": 0.015367659203164437,
+              "p90": 0.017347435441661254,
+              "max": 0.017706390615785512
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 3.8649800173261233,
+              "median": 40.57637723603804,
+              "mean": 44.1308823704695,
+              "p90": 81.35558784495599,
+              "max": 116.9343620140482
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 3.8649800173261233,
+              "median": 40.57637723603804,
+              "mean": 44.1308823704695,
+              "p90": 81.35558784495599,
+              "max": 116.9343620140482
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 5.525207001483068,
+              "median_per_cell": 0.2269100041303318,
+              "mean_per_cell": 0.23021695839512782
+            },
+            "full_replay_verification_ms": {
+              "total": 4.9459349902463146,
+              "median_per_cell": 0.20504250278463587
+            },
+            "replay_consistency_all": true
+          },
+          "bernstein": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 9.639358485521514e-05,
+              "median": 0.0003932025502023065,
+              "mean": 0.0006525290701476939,
+              "p90": 0.001157315084874562,
+              "max": 0.004581237299148748
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 1.0000000000030214,
+              "median": 1.0000000000463287,
+              "mean": 1.0266403420185377,
+              "p90": 1.0819230899121361,
+              "max": 1.3936003705718851
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 1.0000000000030214,
+              "median": 1.0000000000463287,
+              "mean": 1.0266403420185377,
+              "p90": 1.0819230899121361,
+              "max": 1.3936003705718851
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 26.752541001769714,
+              "median_per_cell": 1.1111199964943808,
+              "mean_per_cell": 1.1146892084070714
+            },
+            "full_replay_verification_ms": {
+              "total": 25.464585021836683,
+              "median_per_cell": 1.0598204971756786
+            },
+            "replay_consistency_all": true
+          },
+          "lipschitz_corrected": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 0.01176187753636938,
+              "median": 0.01213321322815227,
+              "mean": 0.012515353337709091,
+              "p90": 0.013313325029055518,
+              "max": 0.018783942929517565
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 4.1001899056974445,
+              "median": 33.27172306461939,
+              "mean": 35.78451646051334,
+              "p90": 56.01057528771737,
+              "max": 122.01929781788162
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 4.1001899056974445,
+              "median": 33.27172306461939,
+              "mean": 35.78451646051334,
+              "p90": 56.01057528771737,
+              "max": 122.01929781788162
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 0.04862201603827998,
+              "median_per_cell": 0.0019840044842567295,
+              "mean_per_cell": 0.0020259173349283324
+            },
+            "full_replay_verification_ms": {
+              "total": 0.009597977623343468,
+              "median_per_cell": 0.00039050064515322447
+            },
+            "replay_consistency_all": true
+          },
+          "lipschitz_legacy": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 0.0059791355606048716,
+              "median": 0.006297893128045948,
+              "mean": 0.006626957427884089,
+              "p90": 0.007298648675525963,
+              "max": 0.011732590114326235
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 2.5610090349482113,
+              "median": 17.27359769489862,
+              "mean": 18.540552832661763,
+              "p90": 28.740621589961464,
+              "max": 62.02835562664206
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 2.5610090349482113,
+              "median": 17.27359769489862,
+              "mean": 18.540552832661763,
+              "p90": 28.740621589961464,
+              "max": 62.02835562664206
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 0.015238976629916579,
+              "median_per_cell": 0.0006359987310133874,
+              "mean_per_cell": 0.0006349573595798574
+            },
+            "full_replay_verification_ms": {
+              "total": 0.00615099270362407,
+              "median_per_cell": 0.00025099870981648564
+            },
+            "replay_consistency_all": true
+          }
+        }
+      },
+      "k_span_4": {
+        "cells": 24,
+        "half_median": 0.019527559205303042,
+        "dense_actual_error_stats": {
+          "count": 24,
+          "min": 0.0002561141759543058,
+          "median": 0.0018069994449615636,
+          "mean": 0.0020856188574642654,
+          "p90": 0.0040344739987631445,
+          "max": 0.004619401297532035
+        },
+        "methods": {
+          "interval_subcell": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 0.01082431439124322,
+              "median": 0.017753479143721135,
+              "mean": 0.0174504578712108,
+              "p90": 0.02045037646457788,
+              "max": 0.021283012370986412
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 3.172202853118369,
+              "median": 9.706984420644517,
+              "mean": 13.28087143655599,
+              "p90": 26.527789704586986,
+              "max": 42.26362852001766
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 3.172202853118369,
+              "median": 9.706984420644517,
+              "mean": 13.30590097753617,
+              "p90": 26.527789704586986,
+              "max": 42.26362852001766
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 39.17249599908246,
+              "median_per_cell": 1.6208984961849637,
+              "mean_per_cell": 1.6321873332951025
+            },
+            "full_replay_verification_ms": {
+              "total": 38.041568994231056,
+              "median_per_cell": 1.5852489959797822
+            },
+            "replay_consistency_all": true
+          },
+          "bernstein": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 0.0002561141759662201,
+              "median": 0.0019176402311270793,
+              "mean": 0.0021116832103449464,
+              "p90": 0.004034473998777398,
+              "max": 0.004619401297544778
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 1.0000000000027587,
+              "median": 1.000000000009667,
+              "mean": 1.021997156745286,
+              "p90": 1.0622838383110254,
+              "max": 1.2313645977756782
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 1.0000000000027587,
+              "median": 1.000000000009667,
+              "mean": 1.0246828462577768,
+              "p90": 1.0750285489312998,
+              "max": 1.2313645977756782
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 202.21122098882915,
+              "median_per_cell": 8.413255000050412,
+              "mean_per_cell": 8.425467541201215
+            },
+            "full_replay_verification_ms": {
+              "total": 199.2769980133744,
+              "median_per_cell": 8.311088000482414
+            },
+            "replay_consistency_all": true
+          },
+          "lipschitz_corrected": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 0.023482032221507246,
+              "median": 0.025763365512197985,
+              "mean": 0.02622581036108791,
+              "p90": 0.029194987561729533,
+              "max": 0.030351495680316518
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 6.1110881721169275,
+              "median": 14.550195357947281,
+              "mean": 20.707190784014173,
+              "p90": 41.51080595333289,
+              "max": 91.68579651638164
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 6.1110881721169275,
+              "median": 14.785888759546058,
+              "mean": 20.741119303718,
+              "p90": 41.51080595333289,
+              "max": 91.68579651638164
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 0.06719199882354587,
+              "median_per_cell": 0.0025749977794475853,
+              "mean_per_cell": 0.0027996666176477447
+            },
+            "full_replay_verification_ms": {
+              "total": 0.009522002073936164,
+              "median_per_cell": 0.00039600126910954714
+            },
+            "replay_consistency_all": true
+          },
+          "lipschitz_legacy": {
+            "cells": 24,
+            "bound_stats": {
+              "count": 24,
+              "min": 0.011919073198730777,
+              "median": 0.013983229392585037,
+              "mean": 0.014203274021874485,
+              "p90": 0.016567973662741847,
+              "max": 0.01744354817005053
+            },
+            "ratio_bound_over_dense_actual": {
+              "count": 24,
+              "min": 3.5663679995441164,
+              "median": 7.79298585804843,
+              "mean": 10.89397320644283,
+              "p90": 21.342072401050117,
+              "max": 46.53812368768412
+            },
+            "ratio_bound_over_empirical_lattice": {
+              "count": 24,
+              "min": 3.5663679995441164,
+              "median": 7.921963954783877,
+              "mean": 10.912170314731503,
+              "p90": 21.342072401050117,
+              "max": 46.53812368768412
+            },
+            "bound_dominates_dense_actual_count": 24,
+            "bound_below_dense_actual_count": 0,
+            "generation_ms": {
+              "total": 0.015638994227629155,
+              "median_per_cell": 0.0006310001481324434,
+              "mean_per_cell": 0.0006516247594845481
+            },
+            "full_replay_verification_ms": {
+              "total": 0.005965986929368228,
+              "median_per_cell": 0.0002500019036233425
+            },
+            "replay_consistency_all": true
+          }
+        }
+      }
+    },
+    "threshold_sweeps": {
+      "definition": {
+        "actual_acceptable": "dense_actual_error <= tau",
+        "certified_pass": "certified_bound <= tau",
+        "coverage_of_acceptable": "P(certified_bound <= tau | dense_actual_error <= tau)",
+        "false_reject": "dense_actual_error <= tau < certified_bound",
+        "false_accept": "certified_bound <= tau < dense_actual_error (unsound target pass)"
+      },
+      "thresholds": [
+        1e-08,
+        3.1474559557899366e-08,
+        9.906478993637545e-08,
+        3.118020630943239e-07,
+        9.813832605138194e-07,
+        3.088860588216768e-06,
+        9.722052654987674e-06,
+        3.059973253144432e-05,
+        9.63113104016735e-05,
+        0.00030313560753368054,
+        0.0009541059733438837,
+        0.0030030065282559614,
+        0.009451830782635288,
+        0.029749221089924095,
+        0.09363436309959318,
+        0.2947100338044119
+      ],
+      "synthetic": {
+        "interval_subdiv": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.046875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.046875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 12,
+              "certified_pass": 0,
+              "false_reject": 12,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.12109375,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.12109375,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 31,
+              "certified_pass": 0,
+              "false_reject": 31,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.2421875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.2421875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 62,
+              "certified_pass": 0,
+              "false_reject": 62,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 0.3828125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.3828125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 98,
+              "certified_pass": 0,
+              "false_reject": 98,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 0.6875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.6875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 176,
+              "certified_pass": 0,
+              "false_reject": 176,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 0.03125,
+            "coverage_of_acceptable": 0.03125,
+            "false_reject_rate": 0.96875,
+            "false_reject_fraction_of_all": 0.96875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 256,
+              "certified_pass": 8,
+              "false_reject": 248,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 256,
+              "certified_pass": 256,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ],
+        "lipschitz_corrected": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.046875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.046875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 12,
+              "certified_pass": 0,
+              "false_reject": 12,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.12109375,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.12109375,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 31,
+              "certified_pass": 0,
+              "false_reject": 31,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.2421875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.2421875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 62,
+              "certified_pass": 0,
+              "false_reject": 62,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 0.3828125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.3828125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 98,
+              "certified_pass": 0,
+              "false_reject": 98,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 0.6875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.6875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 176,
+              "certified_pass": 0,
+              "false_reject": 176,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 1.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 256,
+              "certified_pass": 0,
+              "false_reject": 256,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 256,
+              "certified_pass": 256,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ],
+        "lipschitz_legacy": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.03125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.03125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.046875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.046875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 12,
+              "certified_pass": 0,
+              "false_reject": 12,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.12109375,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.12109375,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 31,
+              "certified_pass": 0,
+              "false_reject": 31,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.2421875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.2421875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 62,
+              "certified_pass": 0,
+              "false_reject": 62,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 0.28125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.28125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 72,
+              "certified_pass": 0,
+              "false_reject": 72,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 0.3828125,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.3828125,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 98,
+              "certified_pass": 0,
+              "false_reject": 98,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 0.6875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.6875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 176,
+              "certified_pass": 0,
+              "false_reject": 176,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 0.46484375,
+            "coverage_of_acceptable": 0.46484375,
+            "false_reject_rate": 0.53515625,
+            "false_reject_fraction_of_all": 0.53515625,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 256,
+              "certified_pass": 119,
+              "false_reject": 137,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 256,
+              "actual_acceptable": 256,
+              "certified_pass": 256,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ],
+        "bernstein": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.0625,
+            "certified_pass_rate": 0.0625,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 4,
+              "certified_pass": 4,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.359375,
+            "certified_pass_rate": 0.359375,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 23,
+              "certified_pass": 23,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.84375,
+            "certified_pass_rate": 0.84375,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 54,
+              "certified_pass": 54,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 64,
+              "actual_acceptable": 64,
+              "certified_pass": 64,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ]
+      },
+      "rabbit": {
+        "interval_subcell": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 0.16666666666666666,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.16666666666666666,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 0.5,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.5,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 24,
+              "certified_pass": 0,
+              "false_reject": 24,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 0.875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 42,
+              "certified_pass": 0,
+              "false_reject": 42,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 1.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 0,
+              "false_reject": 48,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ],
+        "bernstein": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 0.16666666666666666,
+            "certified_pass_rate": 0.16666666666666666,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 8,
+              "certified_pass": 8,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 0.5,
+            "certified_pass_rate": 0.5,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 24,
+              "certified_pass": 24,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 0.875,
+            "certified_pass_rate": 0.8541666666666666,
+            "coverage_of_acceptable": 0.9761904761904762,
+            "false_reject_rate": 0.023809523809523808,
+            "false_reject_fraction_of_all": 0.020833333333333332,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 42,
+              "certified_pass": 41,
+              "false_reject": 1,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ],
+        "lipschitz_corrected": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 0.16666666666666666,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.16666666666666666,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 0.5,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.5,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 24,
+              "certified_pass": 0,
+              "false_reject": 24,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 0.875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 42,
+              "certified_pass": 0,
+              "false_reject": 42,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 1.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 0,
+              "false_reject": 48,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 0.9583333333333334,
+            "coverage_of_acceptable": 0.9583333333333334,
+            "false_reject_rate": 0.041666666666666664,
+            "false_reject_fraction_of_all": 0.041666666666666664,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 46,
+              "false_reject": 2,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ],
+        "lipschitz_legacy": [
+          {
+            "tau": 1e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.1474559557899366e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.906478993637545e-08,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.118020630943239e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.813832605138194e-07,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.088860588216768e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.722052654987674e-06,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 3.059973253144432e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 9.63113104016735e-05,
+            "actual_pass_rate": 0.0,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": null,
+            "false_reject_rate": null,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 0,
+              "certified_pass": 0,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.00030313560753368054,
+            "actual_pass_rate": 0.16666666666666666,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.16666666666666666,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 8,
+              "certified_pass": 0,
+              "false_reject": 8,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0009541059733438837,
+            "actual_pass_rate": 0.5,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.5,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 24,
+              "certified_pass": 0,
+              "false_reject": 24,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.0030030065282559614,
+            "actual_pass_rate": 0.875,
+            "certified_pass_rate": 0.0,
+            "coverage_of_acceptable": 0.0,
+            "false_reject_rate": 1.0,
+            "false_reject_fraction_of_all": 0.875,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": null,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 42,
+              "certified_pass": 0,
+              "false_reject": 42,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.009451830782635288,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 0.4791666666666667,
+            "coverage_of_acceptable": 0.4791666666666667,
+            "false_reject_rate": 0.5208333333333334,
+            "false_reject_fraction_of_all": 0.5208333333333334,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 23,
+              "false_reject": 25,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.029749221089924095,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.09363436309959318,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          },
+          {
+            "tau": 0.2947100338044119,
+            "actual_pass_rate": 1.0,
+            "certified_pass_rate": 1.0,
+            "coverage_of_acceptable": 1.0,
+            "false_reject_rate": 0.0,
+            "false_reject_fraction_of_all": 0.0,
+            "false_accept_fraction_of_all": 0.0,
+            "false_accept_among_certified_passes": 0.0,
+            "counts": {
+              "cells": 48,
+              "actual_acceptable": 48,
+              "certified_pass": 48,
+              "false_reject": 0,
+              "false_accept": 0
+            }
+          }
+        ]
+      }
+    },
+    "quantization_audit": {
+      "cells": 304,
+      "budget_stats": {
+        "count": 304,
+        "min": 1.0763314482456655e-06,
+        "median": 2.567277005466105e-05,
+        "mean": 3.25411592235816e-05,
+        "p90": 6.027245214860334e-05,
+        "max": 0.00013285103272581784
+      },
+      "measured_stats": {
+        "count": 304,
+        "min": 1.4305114870438729e-08,
+        "median": 6.197351863683476e-06,
+        "mean": 7.018642029829371e-06,
+        "p90": 1.4371963319104175e-05,
+        "max": 2.415643433972825e-05
+      },
+      "budget_dominates_measured_all": true,
+      "max_ratio_budget_over_measured": 2314.5505272678815
+    },
+    "uniform16_vs_none_field_audit": {
+      "cells": 48,
+      "uniform16_cert_dominates_all": true,
+      "vertex_bound_stats": {
+        "count": 48,
+        "min": 3.2754614959259137e-06,
+        "median": 1.2850388885557224e-05,
+        "mean": 1.1069486694800632e-05,
+        "p90": 1.5096738935532006e-05,
+        "max": 3.0323863030510308e-05
+      },
+      "dense_error_stats": {
+        "count": 48,
+        "min": 3.275461494922638e-06,
+        "median": 1.2850388884544373e-05,
+        "mean": 1.1069486693789706e-05,
+        "p90": 1.5096738934518989e-05,
+        "max": 3.032386302947998e-05
+      },
+      "ratio_bound_over_dense": {
+        "count": 48,
+        "min": 1.0000000000339775,
+        "median": 1.00000000007883,
+        "mean": 1.0000000001136327,
+        "p90": 1.000000000182225,
+        "max": 1.0000000003063005
+      }
+    },
+    "verification": {
+      "schema_plus_sample_check": {
+        "cells_checked": 304,
+        "passed": 304,
+        "all_passed": true,
+        "sample_grid": "7^3 local lattice + schema/unpack check on 24-byte indexed record",
+        "time_ms": {
+          "total": 51.41884903423488,
+          "median_per_cell": 0.1684419985394925,
+          "mean_per_cell": 0.16914095077050947
+        },
+        "note": "A sampled check is not a proof; full certifier replay times are in method summaries."
+      },
+      "fit_and_quantize_ms": {
+        "synthetic_total": 53.5307670434122,
+        "synthetic_median": 0.19871049880748615,
+        "rabbit_total": 11.634072041488253,
+        "rabbit_median": 0.24140799723681994
+      }
+    },
+    "certificate_overhead": {
+      "record_class_bytes": {
+        "runtime": 16,
+        "indexed": 24,
+        "full": 48
+      },
+      "packed_example_byte_lengths": {
+        "runtime": 16,
+        "indexed": 24,
+        "full": 48
+      },
+      "per_cell_quadratic_node": {
+        "recursive_style_quadratic_descriptor_plus_coeffs": {
+          "model_bytes": 52,
+          "cert_runtime_16B_bytes": 16,
+          "cert_indexed_24B_bytes": 24,
+          "cert_full_48B_bytes": 48,
+          "overhead_pct_runtime_16B": 30.76923076923077,
+          "overhead_pct_indexed_24B": 46.15384615384615,
+          "overhead_pct_full_48B": 92.3076923076923
+        },
+        "selfopt_style_quadratic_descriptor_plus_coeffs": {
+          "model_bytes": 60,
+          "cert_runtime_16B_bytes": 16,
+          "cert_indexed_24B_bytes": 24,
+          "cert_full_48B_bytes": 48,
+          "overhead_pct_runtime_16B": 26.666666666666668,
+          "overhead_pct_indexed_24B": 40.0,
+          "overhead_pct_full_48B": 80.0
+        }
+      },
+      "committed_assets": {
+        "recursive": {
+          "asset_bytes": 4049507,
+          "fldd_section_bytes": 1265316,
+          "octree_section_bytes": 1516420,
+          "node_count": 29161,
+          "certified_error_nodes": 29160,
+          "leaf_count": 25516,
+          "all_nodes_cert_bytes": {
+            "runtime": 466576,
+            "indexed": 699864,
+            "full": 1399728
+          },
+          "all_nodes_overhead_pct_of_asset": {
+            "runtime": 11.521797591657453,
+            "indexed": 17.28269638748618,
+            "full": 34.56539277497236
+          },
+          "all_nodes_overhead_pct_of_fldd": {
+            "runtime": 36.87426698152873,
+            "indexed": 55.31140047229309,
+            "full": 110.62280094458617
+          },
+          "certified_nodes_cert_bytes": {
+            "runtime": 466560,
+            "indexed": 699840,
+            "full": 1399680
+          },
+          "certified_nodes_overhead_pct_of_asset": {
+            "runtime": 11.521402481832974,
+            "indexed": 17.28210372274946,
+            "full": 34.56420744549892
+          }
+        },
+        "self_optimizing": {
+          "asset_bytes": 4559400,
+          "fldd_section_bytes": 1732220,
+          "octree_section_bytes": 1543460,
+          "node_count": 29681,
+          "certified_error_nodes": 29680,
+          "leaf_count": 25971,
+          "all_nodes_cert_bytes": {
+            "runtime": 474896,
+            "indexed": 712344,
+            "full": 1424688
+          },
+          "all_nodes_overhead_pct_of_asset": {
+            "runtime": 10.415756459183227,
+            "indexed": 15.623634688774839,
+            "full": 31.247269377549678
+          },
+          "all_nodes_overhead_pct_of_fldd": {
+            "runtime": 27.415455311680965,
+            "indexed": 41.123182967521444,
+            "full": 82.24636593504289
+          },
+          "certified_nodes_cert_bytes": {
+            "runtime": 474880,
+            "indexed": 712320,
+            "full": 1424640
+          },
+          "certified_nodes_overhead_pct_of_asset": {
+            "runtime": 10.415405535816117,
+            "indexed": 15.623108303724175,
+            "full": 31.24621660744835
+          }
+        },
+        "uniform16_dense_grid": {
+          "asset_bytes": 4582447,
+          "stored_field_bytes": 4194368,
+          "grid_cells": 2048383,
+          "whole_grid_one_record_bytes": {
+            "runtime": 16,
+            "indexed": 24,
+            "full": 48
+          },
+          "whole_grid_one_record_pct_of_field": {
+            "runtime": 0.00038146390588522514,
+            "indexed": 0.0005721958588278377,
+            "full": 0.0011443917176556754
+          },
+          "naive_per_cell_cert_bytes": {
+            "runtime": 32774128,
+            "indexed": 49161192,
+            "full": 98322384
+          },
+          "naive_per_cell_overhead_pct_of_field": {
+            "runtime": 781.3841799288952,
+            "indexed": 1172.0762698933427,
+            "full": 2344.1525397866853
+          }
+        }
+      },
+      "tested_cells_total": {
+        "n_cells": 304,
+        "model_bytes_recursive_style": 15808,
+        "cert_bytes_runtime_16B_all": 4864,
+        "cert_bytes_indexed_24B_all": 7296,
+        "cert_bytes_full_48B_all": 14592,
+        "overhead_pct_indexed_24B": 46.15384615384615
+      }
+    },
+    "asset_audit": {
+      "rabbit_grid": {
+        "reference_path": "assets/algorithms/none.sdfc",
+        "uniform16_path": "assets/algorithms/uniform16.sdfc",
+        "dim": 128,
+        "gmin": [
+          -0.6200000047683716,
+          -0.6200000047683716,
+          -0.6200000047683716
+        ],
+        "gmax": [
+          0.6200000047683716,
+          0.6200000047683716,
+          0.6200000047683716
+        ],
+        "h": [
+          0.009763779602651521,
+          0.009763779602651521,
+          0.009763779602651521
+        ],
+        "grid_bytes_none": 8776749,
+        "grid_bytes_uniform16": 4582447,
+        "stored_field_bytes_none": 8388672,
+        "stored_field_bytes_uniform16": 4194368,
+        "builder_lref": 1.7320571099275879,
+        "builder_lref_uniform16": 1.7612807250589786,
+        "trilinear_lipschitz_bound": 1.7320571099275879,
+        "fp16_vs_fp32_grid": {
+          "max_abs_vertex_error": 0.000244140625,
+          "mean_abs_vertex_error": 3.943330669131881e-05,
+          "analytic_half_ulp_bound_max": 0.000381073186872527,
+          "vertex_error_exceeds_analytic_half_ulp": false,
+          "trilinear_interp_max_sampled_error": 0.00021008371607567078,
+          "trilinear_interp_mean_sampled_error": 1.9814415350965194e-05
+        }
+      },
+      "source_constants": {
+        "RecursiveBuilder.cpp": {
+          "path": "src/compression/RecursiveBuilder.cpp",
+          "n_lattice": 5,
+          "raw_constant": 0.8660254037844386,
+          "used_ratio_radius_over_half": 0.21650635094610965,
+          "true_ratio_radius_over_half": 0.4330127018922193,
+          "factor_true_over_used": 2.0,
+          "matches_true_covering_radius": false,
+          "formula_use_found": true,
+          "constant_line": 21,
+          "note": "kCoverRatio*half = sqrt(3)/(2(N-1))*half = half the true covering radius"
+        },
+        "SelfOptimizingBuilder.cpp": {
+          "path": "src/compression/SelfOptimizingBuilder.cpp",
+          "n_lattice": 5,
+          "raw_constant": 0.8660254037844386,
+          "used_ratio_radius_over_half": 0.21650635094610965,
+          "true_ratio_radius_over_half": 0.4330127018922193,
+          "factor_true_over_used": 2.0,
+          "matches_true_covering_radius": false,
+          "formula_use_found": true,
+          "constant_line": 23,
+          "note": "kCoverRatio*half = sqrt(3)/(2(N-1))*half = half the true covering radius"
+        },
+        "SymbolBuilder.cpp": {
+          "path": "src/compression/SymbolBuilder.cpp",
+          "n_lattice": 4,
+          "raw_constant": 0.5773502691896258,
+          "used_ratio_radius_over_half": 0.5773502691896258,
+          "true_ratio_radius_over_half": 0.5773502691896257,
+          "factor_true_over_used": 0.9999999999999998,
+          "matches_true_covering_radius": true,
+          "formula_use_found": true,
+          "constant_line": 30,
+          "note": "kCoverRatio is the true radius/half directly; correct for N=kPatchN"
+        }
+      },
+      "recursive_asset": {
+        "path": "assets/algorithms/recursive.sdfc",
+        "size_bytes": 4049507,
+        "sections": {
+          "INFO": 356,
+          "EXPR": 1360,
+          "OCTR": 1516420,
+          "BNDS": 874842,
+          "META": 4787,
+          "VALI": 1792,
+          "RSFC": 384004,
+          "FLDD": 1265316,
+          "CDEC": 450,
+          "END!": 0
+        },
+        "fldd_header": [
+          5,
+          16,
+          233304,
+          29161,
+          1025758986,
+          16,
+          0,
+          6,
+          156757,
+          83000,
+          5,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "audit": {
+          "node_count": 29161,
+          "leaf_count": 25516,
+          "certified_error_nodes": 29160,
+          "certified_error_leaves": 25516,
+          "model_type_counts": {
+            "0": 9243,
+            "1": 6905,
+            "2": 7899,
+            "3": 5113,
+            "4": 1
+          },
+          "selfopt_decision_counts": {},
+          "octree_flag_leaf_count_matches": true,
+          "stored_cert_bound_stats": {
+            "count": 29160,
+            "min": 0.0119138453155756,
+            "median": 0.03004512283951044,
+            "mean": 0.03659519704735221,
+            "p90": 0.05478157736361028,
+            "max": 0.41744083166122437
+          },
+          "corrected_cert_bound_stats": {
+            "count": 29160,
+            "min": 0.02295722999039087,
+            "median": 0.05735213535293747,
+            "mean": 0.06971150885168614,
+            "p90": 0.10534394036404805,
+            "max": 0.7329447581880448
+          },
+          "covering_deficit_delta_stats": {
+            "count": 29160,
+            "min": 0.011043384674815268,
+            "median": 0.027305703608681092,
+            "mean": 0.03311631180433393,
+            "p90": 0.05061322838154324,
+            "max": 0.31550392652682047
+          },
+          "relative_certified_bound_increase": {
+            "median": 0.9058491418784035,
+            "mean": 0.9046979956750987,
+            "p90": 0.9456711576128458,
+            "max": 0.9936787387764019
+          },
+          "legacy_formula_reconstruction": {
+            "median_relative_error_vs_stored": 0.0001253226107829938,
+            "max_relative_error_vs_stored": 0.00037619339703834007,
+            "note": "stored vs emp+(Lref+totalLip)*legacy_r+1e-4; discrepancy from FP16-stored totalLip"
+          },
+          "target_flip": {
+            "target_error": 0.004,
+            "nodes_where_stored_le_target_lt_corrected": 0,
+            "fraction_of_certified": 0.0,
+            "sweep": [
+              {
+                "tau": 0.004,
+                "stored_pass": 0,
+                "corrected_pass": 0,
+                "flips": 0
+              },
+              {
+                "tau": 0.01,
+                "stored_pass": 0,
+                "corrected_pass": 0,
+                "flips": 0
+              },
+              {
+                "tau": 0.02,
+                "stored_pass": 725,
+                "corrected_pass": 0,
+                "flips": 725
+              },
+              {
+                "tau": 0.03,
+                "stored_pass": 14531,
+                "corrected_pass": 73,
+                "flips": 14458
+              },
+              {
+                "tau": 0.04,
+                "stored_pass": 21083,
+                "corrected_pass": 1420,
+                "flips": 19663
+              },
+              {
+                "tau": 0.06,
+                "stored_pass": 27051,
+                "corrected_pass": 15891,
+                "flips": 11160
+              },
+              {
+                "tau": 0.1,
+                "stored_pass": 28702,
+                "corrected_pass": 25540,
+                "flips": 3162
+              }
+            ]
+          }
+        }
+      },
+      "self_optimizing_asset": {
+        "path": "assets/algorithms/self_optimizing.sdfc",
+        "size_bytes": 4559400,
+        "sections": {
+          "INFO": 356,
+          "EXPR": 1360,
+          "OCTR": 1543460,
+          "BNDS": 890442,
+          "META": 5152,
+          "VALI": 1770,
+          "RSFC": 384004,
+          "FLDD": 1732220,
+          "CDEC": 456,
+          "END!": 0
+        },
+        "fldd_header": [
+          6,
+          16,
+          296826,
+          29681,
+          1025758986,
+          16,
+          0,
+          6,
+          272238,
+          136204,
+          5,
+          1,
+          0,
+          1,
+          0,
+          0
+        ],
+        "audit": {
+          "node_count": 29681,
+          "leaf_count": 25971,
+          "certified_error_nodes": 29680,
+          "certified_error_leaves": 25971,
+          "model_type_counts": {
+            "0": 138,
+            "1": 840,
+            "2": 19440,
+            "3": 3219,
+            "4": 1,
+            "5": 26,
+            "6": 6011,
+            "7": 6
+          },
+          "selfopt_decision_counts": {
+            "0": 25922,
+            "1": 3710,
+            "2": 6,
+            "4": 43
+          },
+          "octree_flag_leaf_count_matches": true,
+          "stored_cert_bound_stats": {
+            "count": 29680,
+            "min": 0.012128395959734917,
+            "median": 0.02858704049140215,
+            "mean": 0.03493763595989546,
+            "p90": 0.05299050509929658,
+            "max": 0.3874238133430481
+          },
+          "corrected_cert_bound_stats": {
+            "count": 29680,
+            "min": 0.0236510705154834,
+            "median": 0.055450260179250394,
+            "mean": 0.06729872285182993,
+            "p90": 0.10188245182686156,
+            "max": 0.6938826795527699
+          },
+          "covering_deficit_delta_stats": {
+            "count": 29680,
+            "min": 0.0113792972409394,
+            "median": 0.026863282180127356,
+            "mean": 0.032361086891934475,
+            "p90": 0.04904017441335217,
+            "max": 0.30645886620972185
+          },
+          "relative_certified_bound_increase": {
+            "median": 0.9394745560958946,
+            "mean": 0.9346109718293628,
+            "p90": 0.9749469841518196,
+            "max": 0.9938466567214617
+          },
+          "legacy_formula_reconstruction": {
+            "median_relative_error_vs_stored": 0.00013014383779060275,
+            "max_relative_error_vs_stored": 0.0003910923513425692,
+            "note": "stored vs emp+(Lref+totalLip)*legacy_r+1e-4; discrepancy from FP16-stored totalLip"
+          },
+          "target_flip": {
+            "target_error": 0.004,
+            "nodes_where_stored_le_target_lt_corrected": 0,
+            "fraction_of_certified": 0.0,
+            "sweep": [
+              {
+                "tau": 0.004,
+                "stored_pass": 0,
+                "corrected_pass": 0,
+                "flips": 0
+              },
+              {
+                "tau": 0.01,
+                "stored_pass": 0,
+                "corrected_pass": 0,
+                "flips": 0
+              },
+              {
+                "tau": 0.02,
+                "stored_pass": 1632,
+                "corrected_pass": 0,
+                "flips": 1632
+              },
+              {
+                "tau": 0.03,
+                "stored_pass": 16387,
+                "corrected_pass": 91,
+                "flips": 16296
+              },
+              {
+                "tau": 0.04,
+                "stored_pass": 22089,
+                "corrected_pass": 2212,
+                "flips": 19877
+              },
+              {
+                "tau": 0.06,
+                "stored_pass": 27768,
+                "corrected_pass": 17225,
+                "flips": 10543
+              },
+              {
+                "tau": 0.1,
+                "stored_pass": 29262,
+                "corrected_pass": 26469,
+                "flips": 2793
+              }
+            ]
+          }
+        }
+      },
+      "adversarial_covering_witness": {
+        "error_function": "e(x) = L * dist(x, 5^3 lattice), exactly Lip=L, zero on all samples",
+        "H": 1.0,
+        "L": 1.0,
+        "true_covering_radius": 0.4330127018922193,
+        "legacy_covering_radius": 0.21650635094610965,
+        "dense_grid_33_max_error": 0.4330127018922193,
+        "legacy_bound_emp0_plus_cover_plus_1e-4": 0.21660635094610964,
+        "corrected_bound_emp0_plus_cover_plus_1e-4": 0.4331127018922193,
+        "legacy_underbounds_actual_by_factor": 1.9990766660389854,
+        "false_accept_threshold_window": [
+          0.21660635094610964,
+          0.4330127018922193
+        ]
+      }
+    }
+  },
+  "notes": [
+    "All interval bounds use outward rounding via math.nextafter; Bernstein bounds add an explicit float64 forward-error pad.",
+    "Certificates bound the exported FP32/16-bit quantized stored model (decoded coefficients) relative to the stated reference; quantization budget is separately measured as an audit of the raw fit.",
+    "The legacy Lipschitz formula reproduces stored rabbit certBounds to ~1.3e-4 relative error (FP16-stored totalLip explains the residual), confirming the source-level audit.",
+    "Raising r_cov to the true 5^3 covering radius doubles the covering term; stored rabbit certBounds increase by a median of ~90.6% (recursive) and ~93.9% (self-optimizing).",
+    "Bernstein enclosures on rabbit cells are near-exact on these quadratic/trilinear models; interval arithmetic and Lipschitz covering are much looser, illustrating the tightness/cost trade-off.",
+    "On the tested smooth synthetic and rabbit fits the legacy half-radius bound happened not to fall below the dense-sampled error (0 violations); its unsoundness is demonstrated by the Lipschitz adversarial witness (legacy bound 0.2166 vs actual 0.4330) and by the median 90.6-93.9% relative correction to committed rabbit node certBounds.",
+    "uniform16 FP16-vs-FP32 rabbit grid: measured max vertex error 2.4414e-4 (analytic half-ULP display bound 3.8107e-4), sampled trilinear max 2.1008e-4; per-block vertex certificates dominate sampled errors after outward padding.",
+    "No sound-method bound fell below its dense-sampled error; legacy covering also had zero dense-sample violations on smooth fits, so the covering bug is an invalid worst-case guarantee rather than a frequently observed smooth-field mismatch."
+  ],
+  "figures": [
+    {
+      "path": "docs/report/figures/prototypes/certified_tightness.png",
+      "description": "Bound tightness ratios, certified-vs-dense-error scatter, false-reject curves, and generation/verification times.",
+      "bytes": 387218
+    },
+    {
+      "path": "docs/report/figures/prototypes/certified_covering_audit.png",
+      "description": "Legacy vs true covering-radius witness and committed recursive/self-optimizing rabbit asset bound corrections and certificate overhead.",
+      "bytes": 211214
+    }
+  ],
+  "limitations": [
+    "Dense sampled errors (17^3 synthetic, 21^3 rabbit) are high-resolution empirical references, not exact global maxima; certificates remain sound upper bounds over the full cell under the stated assumptions.",
+    "Certificates cover real-valued stored models; no GPU binary32/transcendental or shader evaluation proof is provided (CPU float64 prototype).",
+    "Interval subdivision is naive/centered-poor and deliberately loose; Taylor models, branch-and-bound and spectral/wavelet/type-14 AST abstract interpretation were not implemented.",
+    "Only degree-2 local polynomial fits on a 5^3 lattice are certified; parent/residual composition, LOD blending, sign/topology/normal guarantees and adaptive/symbol/type-14 assets are out of scope.",
+    "Rabbit tests use a surface-band subset of aligned grid cells, not all octree cells; the committed recursive/self-optimizing audit checks stored descriptors/metadata and covering-term correction, not re-evaluation of the full compressed field.",
+    "Lref in the covering formula is the builder's global grid-difference bound; better local/trilinear derivative bounds could tighten it.",
+    "Prototype timings are Python/NumPy wall-clock measurements on the reported CPU and are not comparable to optimized C++/GPU times."
+  ]
+}

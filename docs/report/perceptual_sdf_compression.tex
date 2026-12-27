@@ -1,0 +1,1713 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\established}{\textbf{[Established]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+\newcommand{\imm}{\textbf{[Immediately feasible]}}
+\newcommand{\eng}{\textbf{[Feasible with significant engineering]}}
+\newcommand{\proto}{\textbf{[Research prototype]}}
+\newcommand{\theo}{\textbf{[Theoretically interesting, currently impractical]}}
+
+\title{\textbf{Perceptually Optimal SDF Compression}\\
+\large Compress What the Eye Can Actually See: Perceptual Importance, Multi-View Evaluation, Lighting Robustness and Rate-Distortion Optimization}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The repository at HEAD \code{0306aa5} compresses signed distance fields using geometric and
+numerical criteria: field/surface residuals, normal deviation, boundary error, topology
+proxies, storage bytes and estimated or measured GPU traversal cost. It has a substantial
+renderer---PBR materials, procedural material detail, a directional key light with shadows,
+bounded traced reflections, multi-step Fresnel refraction/transmission with total internal
+reflection and Beer--Lambert absorption, a procedural photosphere/deep-space sky, and three
+tone-mapping modes---but compression and LOD selection do not use rendered image quality,
+multi-view visibility or lighting/material sensitivity. No automated perceptual image metric
+(SSIM, MS-SSIM, LPIPS, silhouette/depth/normal-image error, or reference-render difference) is
+implemented. The committed comparison renders are evaluated primarily as single-camera,
+primary-ray, neutral-material geometry benchmarks; the glass experiment measures time and
+counters but not image quality.
+
+This report investigates how to redesign the compression objective around visual impact while
+keeping the compressed asset useful from arbitrary viewpoints and under varied rendering
+conditions. It audits the current implementation and rendering/benchmark infrastructure,
+defines perceptual geometric importance for silhouettes, edges, thin structures, curvature and
+normal changes, grazing angles, and shadow/reflection features, and derives a multi-view and
+multi-lighting evaluation strategy that does not allow one camera to erase geometry visible
+from another. It develops a perceptual rate-distortion formulation with Pareto and constrained
+optimization over bytes, primary and secondary-ray GPU cost, display-referred image error,
+silhouette/depth/normal/shading metrics and worst-case degradation. It analyzes geometry-to-
+image sensitivity through surface displacement, normal reconstruction, shading, shadows,
+reflections, refraction/silhouettes and temporal stability, and proposes a compact offline
+Perceptual Rate-Distortion Layer (PRDL) integrated with the existing adaptive, self-optimizing,
+symbol, recursive and neural-evolutionary builders and with a lightweight perceptual LOD
+selector.
+
+The central conclusion is that perceptual optimization is promising and feasible as a
+view-independent, evaluation-guided compression layer, but a single-view screenshot objective
+is both unsafe and the wrong optimization target. For an opaque asset viewed from arbitrary
+directions, every surface can become visible from some viewpoint; compression may reduce
+precision only where the feature is visually unimportant even when visible (for example flat,
+low-curvature, low-contrast interior regions), or where a runtime LOD can substitute precision
+while the asset still stores a valid all-view representation. Multi-view sampling, worst-case
+or tail constraints, view-independent structural importance, and geometry/topology floors are
+therefore required. Multi-view renders are expensive, perceptual metrics can be gamed or fail
+out of distribution, and secondary reflections/transmission are dramatically more demanding
+than primary-ray geometry. The report therefore specifies measurable hypotheses, held-out
+camera/lighting/material protocols, and a prioritized roadmap rather than claiming unmeasured
+speedups or image-quality gains. No C++, shaders, formats, codecs, generated assets, web page
+or existing reports were modified.
+\end{abstract}
+
+\noindent\textbf{Evidence and proposal legend.}
+\established\ denotes a mathematical fact stated under its hypotheses.
+\verified\ denotes a source, shader or artifact check at HEAD \code{0306aa5}.
+\hypothesis\ denotes a reasoned expectation not yet measured.
+\experiment\ denotes a proposed experiment. \proposed\ denotes an architectural or algorithmic
+design. Proposal classifications are: \imm, \eng, \proto, and \theo. This is a research and
+architecture report only; nothing proposed here is implemented in the repository.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ \textbf{What the repository does today.} The compressor supports expression/octree
+hybrid assets, analytical primitives, dense FP32/FP16 grids, narrow-band bricks, wavelets, block
+transforms, BC4 textures, tensor trains, recursive parent-predicted local models,
+self-optimizing region models, learned symbol dictionaries, adaptive multi-codec trees and
+FLDD type-14 analytical hierarchies exported by a neural/evolutionary trainer; the runtime
+never performs neural inference. Region/model selection is driven by geometric residuals
+(typically RMS and maximum error), normal/boundary errors, storage/runtime bytes and modeled
+GPU evaluation cost. LOD selection in \code{lod_select.comp} converts per-node error bounds
+into a screen-space pixel-error estimate using only distance, camera height/FOV and the stored
+geometric error bound. No compression or selection stage renders the candidate asset and no
+stage evaluates SSIM, MS-SSIM, LPIPS, silhouette/depth/normal-image error, or pixel difference
+against a reference render.
+
+\verified\ \textbf{What rendering supports.} The Material Lab shaders implement a
+render-time-only PBR pipeline: 13 procedural materials, GGX/Smith/Schlick shading,
+clearcoat, anisotropy, emission, approximate subsurface wrap, procedural normal detail,
+a directional key light with optional shadow rays, constant ambient illumination, bounded
+multi-bounce traced reflections (environment approximation for rough/unsupported cases),
+multi-step transmission/refraction through closed SDFs with Snell refraction, total internal
+reflection, Beer--Lambert absorption and fallbacks, a procedural deep-space/photosphere sky,
+four background modes, ACES/Reinhard/Filmic tone mapping and gamma output. Point lights,
+area lights, environment maps/IBL textures, ambient occlusion, global illumination, caustics,
+motion blur and textured UV/tangent workflows are not supported. Material/lighting/environment
+parameters are runtime state (not serialized into the SDF asset), and only debug mode 1 uses
+the Material Lab; other modes are diagnostic visualizations.
+
+\verified\ \textbf{What the benchmarks evaluate.} The algorithm comparison
+(\code{sdfc compare}) renders at 640$\times$480 with one fixed camera (yaw $35^\circ$, pitch
+$18^\circ$, distance 2.2, FOV $45^\circ$), primary rays only, sampling effort 1, neutral opaque
+material and finest LOD for timing/accuracy tables. It writes a basic render, a debug-mode-11
+reference-vs-compressed \emph{field difference} map at hit points (not an image difference
+against a reference render), and an LOD-index map for multi-LOD assets. Auto-LOD timing uses
+480$\times$360 target 1.0 px; LOD sensitivity tests four resolution/distance/target
+combinations. A separate glass experiment renders all algorithms with glass material and
+8 reflection + 8 refraction steps at effort 2, storing glass images and measured GPU
+time/counters, but it evaluates no perceptual image-quality metric. \code{scripts/
+generate_image_metrics.py} computes per-image render time and estimated FLOPs (not image
+quality), despite its name. Existing validation metrics are geometric/numerical: SDF
+RMS/MAE/max, surface residual mean/RMS/max, normal mean/RMS/max deviation, gradient magnitude
+deviation, occupancy IoU/components/thin-feature proxy; there is no depth-image error,
+shading error, silhouette metric, MS-SSIM/SSIM/LPIPS or worst-case multi-view metric.
+(\code{surfaceHausdorffApprox} is a sampled surface residual, not a true Hausdorff distance.)
+
+\proposed\ \textbf{Recommended direction.} A \emph{Perceptual Rate-Distortion Layer (PRDL)}
+that feeds the existing builders rather than replacing codecs:
+\begin{enumerate}
+\item \textbf{Offline visual evaluation harness}: render candidate/reference pairs through
+the existing runtime on a designed set of cameras, distances, material presets and lighting
+configurations; compute display-referred and geometry-aware image metrics; compare against
+held-out views and conditions. Start with the existing CLI/runtime and PNG outputs, but add a
+higher-quality reference path and explicit linear/display-domain metrics.
+\item \textbf{View-independent structural importance}: estimate curvature/feature, thinness,
+feature size, silhouette potential, normal variation and contrast prior from the reference
+geometry/SDF, independent of any one camera. Combine with a viewing-sphere visibility/
+sensitivity distribution (average and upper quantiles) to allocate precision.
+\item \textbf{No single-view deletion}: every visible surface region retains a positive
+quality floor or fallback LOD; multi-view average savings may not come from removing features
+that become visible from another direction. A camera-specific profile is allowed only as an
+explicitly separate optional asset class with a general fallback, never as the default.
+\item \textbf{Perceptual rate-distortion selection}: minimize bytes and expected runtime cost
+subject to multi-view/multi-lighting perceptual constraints and geometric/topology floors, or
+maintain a Pareto front over bytes, primary/secondary GPU cost, image error, silhouette/depth/
+normal/shading error and worst-case degradation. Use local sensitivity/ablation to estimate
+the visual cost of simplifying a region.
+\item \textbf{Lighting/material-robust importance}: evaluate representative key-light
+directions/intensities, rough diffuse, smooth ceramic/metal, and transmissive glass/water/ice
+configurations; smooth/metallic/transmissive and grazing-angle regions are much more
+sensitive to normal/geometry errors than rough diffuse regions. Do not bake one light setup
+into the default asset; a fixed-lighting profile must be explicit and separate.
+\item \textbf{Perceptual LOD and adaptive precision}: combine precomputed view-independent
+importance features with lightweight runtime view/material/grazing factors and existing
+per-node error bounds; refine silhouette/edge/normal-sensitive regions more than flat
+low-contrast interiors; preserve existing conservative fallback, topology and independent LOD
+controls. Avoid expensive per-pixel perception evaluation or unbounded metadata.
+\end{enumerate}
+
+\proposed\ \textbf{Feasibility verdict.} Basic offline image-metric measurement and perceptual
+diagnosis are \imm. View-independent structural importance, multi-view/multi-lighting
+evaluation, and perceptual selection integrated into existing builders are \eng\ but proof of
+net storage/rendering benefit is an empirical question. Worst-case adaptive viewpoint search,
+differentiable-rendering sensitivity, and view-dependent residual activation are \proto.
+Exact perceptual guarantees over all cameras/lights or replacing geometry guarantees by a
+learned metric alone are \theo\ or unsound. Perceptual compression can potentially reduce both
+storage and GPU cost by reducing bits/instructions on visually unimportant directions while
+spending them on silhouettes, thin parts and shading-critical regions---but only if measured
+end-to-end against held-out multi-view, multi-material and multi-lighting baselines.
+
+\section{Verified Analysis of the Current Implementation}
+
+\subsection{Repository state and scope}
+
+\verified\ The repository was inspected at HEAD \code{0306aa5}. The working tree already had
+pre-existing modifications (\code{README.md}, \code{web/src/data/content.js}) and untracked
+research files; this report adds only \code{docs/report/perceptual_sdf_compression.tex} and
+does not touch them. The project is C++20/Vulkan 1.2 compute with GLSL 450 shaders compiled by
+\code{glslc -O0 --target-env=vulkan1.2} (\code{Makefile} lines 1, 44--56); the master
+\code{.sdfc} asset format is version 1.6 (\code{src/compression/Serialization.hpp} line 10).
+Compression is orchestrated by \code{src/compression/Compressor.cpp}; codecs are registered
+in \code{src/compression/CodecRegistry.cpp} and configured in \code{src/core/Config.hpp};
+validation runs in \code{src/compression/Validation.cpp} and \code{validate_*}/topology
+compute shaders; rendering runs in \code{src/runtime/Runtime.cpp},
+\code{shaders/raymarch.comp}, \code{lod_select.comp}, \code{lod_activate.comp} and the
+Material Lab shaders.
+
+\verified\ The existing rendering stack is much richer than the compression objective.
+\code{RenderSettingsGpu} is a 528-byte render-only buffer mirrored in
+\code{shaders/common/render_settings.glsl} (never serialized into the SDF asset;
+\code{src/render/RenderSettings.hpp} lines 15--156). \code{Materials.hpp} defines 13 material
+presets and per-layer optical parameters; \code{shaders/common/materials.glsl} performs
+procedural detail and PBR; \code{shaders/common/material_lab.glsl} handles reflection,
+transmission/refraction, mixer masks, tone map and final color; \code{shaders/common/sky.glsl}
+implements the procedural sky/photosphere. \code{raymarch.comp} dispatches debug mode 1 to the
+Material Lab path and modes 2--48 to diagnostic colors. \code{Runtime.cpp} uploads render
+settings each frame and records reflection/transmission/shadow/material counters alongside
+ray-march timestamps.
+
+\subsection{Compression objective and LOD machinery}
+
+\verified\ The adaptive builder's model objective combines field RMS/max and normal error,
+disk payload bytes, runtime bytes, evaluation cost and boundary error
+(\code{AdaptiveBuilder.cpp} lines 1454--1481). Self-optimizing candidate scoring combines
+maximum error, serialized bytes, evaluation cost, memory proxy and boundary error
+(\code{SelfOptimizingBuilder.cpp} lines 519--532). Symbol dictionary scoring combines max/RMS
+surface error, normal mean angle, boundary error, bytes and estimated evaluation cost
+(\code{SymbolBuilder.cpp} lines 1251--1257); recursive builder selection uses maximum error
+targets and model cost/node limits; neural-evolutionary trainer objectives and constraints
+include SDF/surface/normal/topology/EHSC-GPU proxies and optional LOD weights
+(\code{tools/neural_sdf_trainer/evolution.py} lines 855--880, \code{ehsc.py} lines
+665--696). All of these are geometric/field/normal or cost criteria; none evaluates an image,
+a silhouette, visibility coverage, material shading or lighting. The existing objectives are
+already multi-objective/Pareto or weighted-score based and provide natural attachment points
+for perceptual terms, but the current objective cannot distinguish a tiny crease error from a
+large flat-interior error of the same field magnitude.
+
+\verified\ LOD selection is purely geometric screen-space error. In \code{lod_select.comp},
+leaves choose the lowest LOD whose stored per-node error bound, projected through camera
+height/FOV/distance, is below \code{targetPixelError} (lines 12--28, 30--119); hysteresis and
+temporal transitions are supported; \code{lod_activate.comp} activates nodes by LOD depth
+and transition alpha. Perspective screen-space error is essentially
+\begin{equation}
+  \mathrm{SSE} \approx \frac{\varepsilon_{\mathrm{node,lod}}\; H_{\mathrm{px}}}
+  {2\,d\,\tan(\mathrm{FOV}_v/2)}, \qquad
+  \mathrm{SSE}_{\mathrm{ortho}} \approx \varepsilon_{\mathrm{node,lod}}\,
+  \frac{H_{\mathrm{px}}}{\mathrm{orthoHeight}},
+  \label{eq:sse}
+\end{equation}
+with distance clamped by node center minus half extent; it does not know whether the node
+contains a silhouette, a flat interior, a glossy highlight, a shadow caster or a transmissive
+interface. Per-operation evaluation quality (\code{EvalQualityConfig} for primary, secondary,
+reflection, refraction, shadow, collision, physics; \code{Config.hpp} lines 106--140) scales
+terms, step size, epsilon and sampling effort but is not a perceptual objective. Neural
+type-14 assets are given larger step budgets for convergence (\code{Runtime.cpp} lines
+279--284), reflecting rendering reliability rather than visual importance.
+
+\subsection{Existing metric inventory: geometric, numerical and perceptual}
+
+\verified\ \code{ValidationMetrics} (\code{src/core/Config.hpp} lines 500--525) and
+\code{Validator::validateAllLods} (\code{src/compression/Validation.cpp} lines 106--478)
+collect only geometric/numerical/statistical quantities:
+\begin{itemize}
+\item \textbf{Field/geometry}: strided volume SDF MAE/RMS/max against the reference grid;
+surface residual mean/RMS/max at area-weighted mesh surface samples (called
+\code{surfaceMeanDisp}, \code{surfaceRmsDisp}, \code{surfaceMaxDisp} and mislabelled
+\code{surfaceHausdorffApprox}); finite-difference gradient magnitude deviation and normal
+angle against mesh face normals; sampled occupancy sign mismatch, occupancy IoU, component
+counts and a coarse thin-feature recall proxy on a \code{48^3} grid. These are not true
+image-space errors, silhouettes, depth images or perceptual errors.
+\item \textbf{Runtime/cost}: ray hit rate, average/max steps, residual accesses, traversal
+steps, fallback counts, GPU timestamp pass times, serialized/storage/runtime bytes, modeled
+evaluation cost and estimated FLOPs. \code{scripts/generate_image_metrics.py} explicitly
+builds per-image render time and estimated FLOPs from \code{comparison.json}; it does not
+compare images or compute SSIM/PSNR/LPIPS.
+\item \textbf{Diagnostic visualizations}: debug modes 2--48 in \code{raymarch.comp} show
+primitives, octree wireframe, LOD index, per-node empirical/certified error, residual
+magnitude, representation family, counts, storage, quantization error, fallback state,
+material mask and similar diagnostics. These are colors for inspection, not quantitative
+perceptual metrics.
+\item \textbf{No automated perceptual metrics}: no code or script computes SSIM/MS-SSIM,
+LPIPS, DISTS, PSNR on rendered pairs, silhouette IoU, depth-image error, shading-image error,
+temporal flicker or a multi-view worst-case score. Rendered PNGs are 8-bit tone-mapped
+gamma-encoded RGBA (\code{core/Png.cpp}); the Material Lab path returns linear HDR radiance
+internally and tone-maps/gamma-encodes once (\code{material_lab.glsl} lines 608--636).
+\end{itemize}
+
+\verified\ Table~\ref{tab:metrics} summarizes what current metrics measure and what is absent
+for perceptual optimization.
+
+{\footnotesize\begin{longtable}{@{}p{0.18\linewidth}p{0.35\linewidth}p{0.39\linewidth}@{}}
+\toprule
+Metric family & Implemented & Perceptual limitations \\
+\midrule
+SDF volume/field error & SDF RMS/MAE/max; per-node empirical error, RMS and bounds; validation
+geometry grid (strided, at most about 200 samples/axis) & Does not account for pixel footprint,
+visibility, material/shading sensitivity, silhouettes or secondary effects; flat interiors and
+sharp edges can have similar field error but very different image impact \\
+Surface/geometry error & Surface mean/RMS/max residual at sampled mesh points; occupancy
+IoU/components/thin recall at \code{48^3} & Surface residual is not a true image silhouette or
+depth error; thin recall is a coarse mask proxy; no rendered contour/depth comparison \\
+Normal/derivative & Mean/RMS/max normal angle; gradient magnitude deviation; geometry normal
+from fixed 4-tap tetrahedral finite difference (\code{e=0.03}) & Normal angle is not shading
+error; glossy/smooth/grazing materials amplify normals nonlinearly; fixed stencil is a render
+approximation independent of LOD; material detail normal perturbations are not segmented \\
+Material/shading & PBR shading, procedural detail, clearcoat, anisotropy, subsurface,
+emission, glass/water/ice transmission, absorption, reflection, shadows and procedural sky
+are rendered & No image-space shading error, material-aware normal sensitivity, reflection/
+refraction distortion, shadow-boundary error or high-dynamic-range metric is computed \\
+Camera/view & Single compare view (yaw 35, pitch 18, distance 2.2, FOV 45, 640$\times$480);
+4 LOD sensitivity resolution/distance/target settings; arbitrary CLI/Interactive orbit & No
+spherical/multi-view distribution, visibility envelope, worst-case viewpoint search,
+viewpoint clustering or view-conditional importance; benchmark does not test arbitrary views \\
+Lighting/material conditions & Default compare uses effort 1/neutral opaque material;
+separate glass experiment runs 8+8 reflection/refraction at effort 2; Material Lab exposes
+13 materials, key light, sky and tone map & No lighting/material distribution in compression
+selection; no point lights, AO, IBL maps, GI or caustics; glass images are not scored for
+perceptual quality \\
+Runtime/cost & GPU ray-march timestamps, steps, hit rate, residual/traversal counters,
+reflection/transmission/shadow counters, memory/bytes/cost estimates and FLOPs estimates
+(FLOPs are estimates) & Cost is measured mostly for primary rays in compare; secondary-ray
+cost is much larger and variable; no cost-weighted worst-case visual error objective \\
+Perceptual/image & None automated; screenshots inspected qualitatively and gallery images
+generated & Core gap targeted by this report \\
+\bottomrule
+\caption{Verified current metric families and the perceptual properties they do not measure.}
+\label{tab:metrics}
+\end{longtable}}
+
+\subsection{Rendering effects, materials, cameras and rays}
+
+\verified\ \textbf{Supported effects.} The current renderer supports:
+\begin{itemize}
+\item \textbf{Direct lighting}: one directional key light (direction, RGB color, intensity);
+optional traced shadows via \code{marchRay} with the shadow evaluation config; constant
+ambient color/contribution; emission; diffuse/metallic/specular PBR using GGX normal
+distribution, Smith visibility and Schlick Fresnel; clearcoat, anisotropic GGX and a
+wrap-diffuse/subsurface approximation (\code{materials.glsl} lines 208--302;
+\code{material_lab.glsl} lines 574--592; \code{raymarch.comp} lines 574--589).
+\item \textbf{Materials}: 13 presets (neutral, glass, water, stone, earth, sand, mud, metal,
+wood, ceramic, ice, snow, grass) plus editable albedo, roughness, metallic, specular, IOR,
+transmission, absorption color/strength, world-space procedural normal detail, detail scale/
+intensity, emission, clearcoat/roughness, anisotropy and subsurface
+(\code{src/render/Materials.hpp} lines 12--166; \code{materials.glsl} lines 26--195).
+Procedural detail perturbs the shading normal only; the geometric normal from \code{evalNormal}
+is used for marching, offsets, classification, collision/physics and transmission entry/exit
+(\code{RenderSettings.hpp} and \code{docs/PHOTOSPHERE_MATERIAL_LAB.md}).
+\item \textbf{Reflection}: smooth/metallic/transmissive materials can trace bounded iterative
+reflection paths at sampling effort sufficient to enable them, with Fresnel/throughput decay
+and sky misses; rough/opaque or lower effort uses the procedural-sky environment approximation
+(\code{material_lab.glsl} lines 225--313, 291--312).
+\item \textbf{Transmission/refraction}: glass/water/ice paths use Snell refraction,
+Fresnel/specular weighting, bounded interior traversal to exit, total internal reflection,
+Beer--Lambert absorption, re-entry and fallback-to-sky when step budgets are exhausted
+(\code{material_lab.glsl} lines 315--561).
+\item \textbf{Environment/background}: procedural deep-space nebula/dust/stars and a
+photosphere with granulation/corona/prominences; four background modes (photosphere,
+deep-space, gradient, solid); ACES, Reinhard and Filmic tone mapping with exposure/gamma
+(\code{sky.glsl} lines 77--244; \code{material_lab.glsl} lines 608--636).
+\item \textbf{Mixer}: primary/secondary materials blended by uniform, height, slope, coarse
+SDF-curvature proxy or procedural-noise masks; mask is evaluated on primary surface hits
+(\code{material_lab.glsl} lines 100--130).
+\item \textbf{Cameras/rays}: \code{CameraState} has position, target, up and FOV
+(\code{Config.hpp} lines 490--497); \code{parseCamera} accepts yaw/pitch/distance/target/FOV
+(\code{main.cpp} lines 58--73); \code{RuntimeConfig} supports perspective, orthographic,
+manual/auto/distance LOD, continuous linear LOD interpolation, hysteresis/transitions,
+target pixel error, viewport height and render tiling (\code{Config.hpp} lines 166--195;
+\code{Runtime.cpp} lines 164--261). Primary ray generation in \code{raymarch.comp} lines
+439--449 uses standard pinhole perspective or orthographic rays; off-axis band rendering
+reproduces full-frame rays for tiled frames.
+\end{itemize}
+
+\verified\ \textbf{Unsupported or approximated effects.} There are no point/area lights,
+environment-map textures or arbitrary high-frequency IBL, ambient occlusion, global
+illumination, subsurface transport, caustics, thin-film/spectral BRDFs, motion blur,
+temporal anti-aliasing or UV/tangent texture workflows. Sky-based reflection/refraction is a
+procedural environment, not a prefiltered HDR environment integral. Procedural material
+patterns are evaluated in world space from noise/gradients, not from geometry-encoded texture
+bits. This matters for perceptual optimization: some visual richness (procedural detail)
+costs shading instructions but does not depend on compressed SDF coefficients, whereas the
+geometric normal/position it samples does; only currently supported effects can be evaluated
+or used as a perceptual objective without first extending the renderer. Point lights, AO and
+true IBL-aware compression are future work and are not assumed.
+
+\verified\ \textbf{Benchmark coverage.} In \code{cmdCompare} (\code{src/app/main.cpp} lines
+1796--2025), each algorithm is compressed, loaded with a warm-up at 640$\times$480, then timed
+with primary rays only: \code{warm} sets sampling effort 1, manual finest LOD, no transitions,
+and a fixed camera (yaw $35^\circ$, pitch $18^\circ$, FOV $45^\circ$, distance 2.2). Default
+\code{RuntimeConfig} debug mode is 1 and default material is neutral (opaque, transmission 0),
+and sampling effort 1 lies below the effort threshold (1.5) that enables shadows/environment
+reflections in \code{material_lab.glsl} lines 293--309 and 578--584. Basic timing therefore
+measures primary-ray field evaluation and neutral shading/background, not shadows, traced
+reflections or refraction. The comparison writes:
+\begin{itemize}
+\item \code{<name>_render.png}: basic 640$\times$480 render at the fixed camera;
+\item \code{<name>_diff.png}: debug mode 11, which samples the reference grid at the
+compressed hit point and colors \code{hit.value - refValue} (a signed \emph{field} difference
+map), not a pixelwise difference between two rendered images (\code{raymarch.comp} lines
+577--588; \code{main.cpp} lines 2005--2019);
+\item \code{<name>_lodmap.png}: debug mode 5, the selected LOD colors (not a perceptual error
+map).
+\end{itemize}
+The comparison report also records per-LOD geometric validation metrics, fixed-camera step/
+time/LOD counts, LOD selection across a small resolution/distance/target grid, per-region
+depth/curvature statistics and a small set of operation-quality comparisons
+(\code{main.cpp} lines 1365--1550, 1953--1985; \code{docs/ALGORITHM_BENCHMARK.md} lines
+1--161). These are valuable regression controls but do not evaluate perceptual quality or
+multiple viewpoints/lights/materials.
+
+\verified\ \textbf{Glass and Material Lab benchmarking.} \code{scripts/measure_glass_experiment.py}
+(lines 23--118) invokes \code{sdfc render --material glass --sky photosphere
+--reflection-steps 8 --refraction-steps 8 --eval-effort 2} at 640$\times$480, camera distance
+2.2, finest LOD, and records GPU ray-march time and reflection/transmission/shadow counters
+and a PNG. It stores the glass image and counters in \code{assets/algorithms/comparison.json}
+and the report describes the full pipeline with traced Fresnel reflection/refraction,
+multi-step interior traversal, absorption, shadows and procedural detail
+(\code{docs/ALGORITHM_BENCHMARK.md} lines 130--161). This proves that rich rendering paths
+exist and are exercised, but still no image-quality metric is computed; the \code{--tile-bands}
+fallback for very slow glass frames (skeleton NLM, about 13.9 s in the committed report
+versus the RADV watchdog) also demonstrates that secondary effects can dominate runtime and
+require careful cost accounting. Material Lab itself is interactive/render-time only and
+does not feed compression selection.
+
+\verified\ \textbf{Summary of the gap.} The pipeline optimizes field geometry and some normal/
+boundary/topology statistics, using costs dominated by primary rays; it renders attractive
+images and some glass images but never closes the loop from rendered image sensitivity back
+to compression. Screen-space LOD uses a purely geometric bound; scene materials/lighting/
+views are not part of compression; multi-view robustness is untested; and the benchmark can
+report low field/surface error for a representation that still looks wrong at silhouettes,
+grazing highlights, shadows or reflections (or low visible error for one view while failing
+from another).
+
+\section{Perceptual Geometric Importance}
+
+\subsection{Why field error is not visual error}
+
+\established\ For a rendered image, the effect of a small SDF perturbation $\delta F$ is not
+proportional to $|\delta F|$ alone. It depends on where the error lies (silhouette vs flat
+visible interior vs occluded interior), how the surface is projected (pixel footprint and
+foreshortening), how normals affect shading/reflection/refraction, whether the geometry
+affects visibility of other regions (shadows, mirror images, glass interiors), and what
+material/lighting conditions are active. An extremely accurate flat interior that is out of
+frame or diffuse-neutral can have negligible visual impact; a smaller error on a thin
+silhouette, sharp crease, smooth metal highlight or glass refraction boundary can dominate
+the image. Conversely, an opaque closed asset viewed from arbitrary directions can expose
+almost every surface point from some viewpoint, so a camera-specific visibility weight of
+zero cannot justify deleting that point from a view-independent asset.
+
+\proposed\ Define two separate objects:
+\begin{itemize}
+\item A \textbf{view-independent structural importance prior} $w_{\mathrm{struct}}(r)$ over
+surface/volume regions, derived from reference geometry: curvature and normal variation,
+thinness/reach/feature isolation, silhouette/occlusion potential, feature contrast against
+neighbors, and material/lighting-independent structural salience. It has a positive floor
+everywhere (or a positive floor on every visible surface component), so no region is
+zero-weighted solely because it is hidden in one view.
+\item A \textbf{condition-dependent visibility/shading importance factor}
+$w_{\mathrm{cond}}(r;v,q)$ for a camera/view $v$ and rendering condition $q$ (material,
+lighting, background, exposure), measuring visible projected area, grazing angle, contrast,
+shadow/reflection contribution and the sensitivity of shading to this region. Compression
+uses aggregates over a designed distribution of $(v,q)$ plus worst-case/tail constraints;
+runtime LOD may use the current condition on the view-independent asset, not a baked view.
+\end{itemize}
+The two are combined for allocation, e.g.\
+\begin{equation}
+  w_{\mathrm{perceptual}}(r) =
+  w_{\mathrm{struct}}(r)\left(\alpha\, \mathbb{E}_{v,q}[w_{\mathrm{cond}}(r;v,q)]
+  + (1-\alpha)\,\operatorname{Quantile}_{\pi}[w_{\mathrm{cond}}(r;v,q)]\right),
+  \label{eq:importance-combine}
+\end{equation}
+with a positive floor and hard feature/geometry constraints; the tail/quantile term prevents
+one-view deletion from dominating average savings.
+
+\subsection{Perceptual importance categories}
+
+\proposed\ Table~\ref{tab:importance} maps the requested visual features to measurable
+proxies and view/condition dependence. The proxies are candidates to calibrate and validate,
+not asserted as proven perceptually complete.
+
+{\footnotesize\begin{longtable}{@{}p{0.15\linewidth}p{0.33\linewidth}p{0.25\linewidth}p{0.21\linewidth}@{}}
+\toprule
+Feature & Why it matters and candidate proxy & View/condition dependence & Anti-erasure safeguard \\
+\midrule
+Silhouette displacement & Boundary between object and background/another depth layer;
+tangent-view pixels have high contrast and motion sensitivity. Proxy: view-dependent
+$|n\cdot v|\to0$ or depth discontinuity; screen-space derivative of projected depth; distance
+from predicted contour & Strong: depends on view direction; silhouette set changes with
+viewpoint; high contrast depends on background & Count a region as silhouette-critical if it
+lies near a silhouette from any sampled view/visibility envelope; use contour/depth image
+metrics and worst-case weights, not one camera \\
+High-contrast edges & Shading/albedo/depth discontinuity; luminance contrast sensitivity peaks
+at edges. Proxy: gradient of reference normal/albedo/depth; material detail boundaries; local
+contrast & View-dependent contrast and foreshortening; material/lighting dependent & Preserve
+structural discontinuities via geometry normal/feature constraints; multi-view contrast
+envelope; do not drop a crease just because one view is dark \\
+Thin structures & Small projected width or feature thickness; partial-coverage aliasing and
+easy disappearance under smoothing. Proxy: thin-feature/reach estimate, local thickness,
+screen-space width, coverage fraction & Projected width depends on distance/view; repeated
+views may be narrow but any close view reveals it & Multi-scale/thin-feature validation and
+coverage floor; measure at close/near-field distances; worst-case or geometric floor prevents
+thin-part removal \\
+Curvature discontinuities & Creases/edges concentrate normal change, highlight transitions
+and silhouette corners. Proxy: principal curvature, dihedral/crease normal jump, variance of
+normals in a cell, curvature proxy from SDF Laplacian & Some views see a crease
+edge-on/occluded; shading sensitivity depends on light/material & Structural edge feature
+marker preserved across views; evaluate normal/shading metrics and geometric normal error
+constraint \\
+Small details vs backgrounds & High spatial frequency limited by pixel footprint/contrast;
+tiny details visible at close range or against high-contrast backgrounds. Proxy:
+projected footprint, local contrast, normal/albedo variance at sub-pixel scale & Close-range
+and view/background dependent; anti-aliasing changes apparent visibility & Keep multiscale
+feature pyramid and near-distance evaluations; cap per-region simplification; no single far
+view deletion \\
+Surface normal changes & Normals drive diffuse/specular/clearcoat/reflection/refraction and
+procedural normal detail. Proxy: angular/differential normal error; curvature; derivative of
+BRDF with respect to normal at evaluated material/lighting conditions & Strongly
+material/grazing/lighting dependent (specular peaks, smooth/glossy surfaces); geometric normal
+vs shading-detail normal must be separated & Preserve geometric normal where it controls
+shading/reflection; budget normal error separately from value error; include smooth/metal/
+glass/grazing tests \\
+Grazing-angle surfaces & $n\cdot v$ small: projected pixel footprint stretches, Fresnel/
+specular sensitivity and silhouette proximity increase; normal error causes large shading
+change. Proxy: $1/\max(|n\cdot v|,\delta)$-weighted normal/variation sensitivity, Fresnel
+weight, screen-space slope & Strongly view- and material-dependent; a surface becomes grazing
+only from some views & Evaluate over viewing sphere and include grazing/worst-case tails;
+mark grazing-capable regions; do not delete based on head-on view only \\
+Close-range fine structure & Perspective footprint $\propto 1/d$; tiny geometric details
+become large on screen at close distance. Proxy: multiscale curvature/feature energy and
+near-distance visibility; screen-space pixel footprint & Distance-dependent; near-field views
+dominate for small detail & Sample near/far distance shells; protect fine features in
+view-independent structural prior and geometric floors \\
+Large structures at distance & Silhouette/outline and coarse curvature remain visible even
+when detail vanishes; distance reduces footprint. Proxy: coarse silhouette/feature envelope,
+low-frequency error/position & Distance/view dependent; high contrast silhouette can remain
+dominant & Use multiscale/silhouette metric; far-field LOD must preserve coarse silhouette and
+fallback; no unchecked far-field proxy assumption \\
+Shadows & Geometry occluding key light creates shadow boundaries and contact cues; small
+occluder can cast visible shadow or shadow terminus without large primary pixel area. Proxy:
+secondary shadow-ray visibility derivative, occlusion/contact potential, shadow-boundary
+sensitivity & Strongly light-direction and receiver visibility dependent; moving light changes
+shadow & Evaluate representative light directions plus worst-case; treat shadow-casting
+regions as potentially important even if primary area is small; preserve geometry/fallback \\
+Reflections and transmission & Smooth/metal/glass surfaces reflect/refract other regions;
+normal/position errors distort reflected/refracted images and visible interfaces; glass
+interior traversal depends on field sign/crossing. Proxy: smoothness/reflectance/Fresnel and
+transmission path weights; reflection/refraction ray visibility and normal derivative &
+Strongly material, light, background and view dependent & Include material-specific
+(rough vs smooth/metal/glass/water/ice) tests and secondary-ray distortion metrics; preserve
+internal geometry and normal interfaces; fallback when budgets exhausted \\
+\bottomrule
+\caption{Candidate perceptual importance categories, proxies and anti-erasure safeguards.}
+\label{tab:importance}
+\end{longtable}}
+
+\subsection{Estimating importance without rendering every viewpoint}
+
+\proposed\ It is not practical to render high-resolution multi-view/multi-light images for
+every candidate edit inside a compression loop. A staged estimator can provide most of the
+benefit:
+\begin{enumerate}
+\item \textbf{Reference-geometry structural analysis (once per asset)}: compute curvature
+(mean/Gaussian or discrete normal variation), thinness/reach/feature size, distance-to-feature
+or medial-axis proxies, connectivity/component separation, local normal variance and
+multi-scale feature contrast over the reference SDF/mesh. Existing validation already uses
+curvature/gradient/node statistics and a thin-feature mask proxy; these can be extended and
+cached per octree region. This prior is view-independent and cheap relative to full
+rendering.
+\item \textbf{Screen-space projection proxy}: project region bounds and normal/curvature
+statistics into pixel-space using camera projection and depth (Equation~\eqref{eq:sse}), with
+normal orientation $|n\cdot v|$ estimated from reference/current normals to approximate
+foreshortening/spatial footprint, curvature/silhouette proximity to estimate edge importance,
+and material/lighting weights as described below. It gives an $O(\text{regions})$ proxy with
+no image rendering.
+\item \textbf{Multi-view visibility and image-space sampling}: render a limited set of
+low-cost or cached reference/compressed pairs on a viewing sphere and a small lighting/material
+set. Compute per-region/per-pixel importance maps from visibility, depth/normal discontinuities,
+local contrast, material class, shadow/reflection changes and measured image difference.
+Aggregate by average and upper quantiles over views/conditions. Use these to calibrate and
+validate the cheap structural/projection proxies, not to replace them blindly.
+\item \textbf{Selective high-fidelity evaluation}: only run expensive full-resolution rendering
+or sensitivity/finite-difference perturbation on candidate regions where the proxy predicts a
+borderline/important change or where worst-case constraints are near binding. Use adaptive
+sampling of views/lights/features guided by uncertainty and sensitivity.
+\end{enumerate}
+Classification: structural prior + projection proxy \eng; multi-view calibration harness
+\imm/\eng; adaptive selective evaluation \eng/\proto; full per-candidate rendering everywhere
+\theo\ in current budgets.
+
+\subsection{Visibility-weighted geometric error, screen-space error and normal deviation}
+
+\proposed\ For a region $r$ with geometric error bound/estimate $\varepsilon_r$ and
+perceptual weight $w_r$, a basic visibility-weighted error proxy is
+\begin{equation}
+  E_{\mathrm{vis}} = \sum_r w_{\mathrm{struct}}(r)\,
+  \max_{\text{views/conditions}} \text{or quantile}\!\left[
+  f_{\mathrm{vis}}(r;v,q)\,\varepsilon_r^p \right]^{1/p}
+  \quad\text{or}\quad
+  \int_{v\in\mathcal{V}}\!\!\int_{q\in\mathcal{Q}}\!\! w(v,q)\,
+  \Phi\big(\delta I(r;v,q)\big)\,dv\,dq,
+\end{equation}
+where $\Phi$ is a chosen perceptual/image error and $f_{\mathrm{vis}}$ measures projected
+pixel area/coverage, contrast and normal/shading/grazing/shadow/reflection sensitivity. The
+first is a compression-time heuristic; the second is the ground-truth offline evaluation.
+The compression proxy must not use a single-camera $f_{\mathrm{vis}}$ as a deletion gate.
+Screen-space geometric error should include pixels, foreshortening and edge indicators, not
+only Equation~\eqref{eq:sse}'s absolute bound. A normal deviation metric is perceptually
+meaningful only after weighting by shading/reflection sensitivity:
+\begin{equation}
+  E_{\mathrm{normal}} = \sum_r \mathbb{E}_{v,q}\!\left[
+  w_{\mathrm{shade}}(r;v,q)\,\mathcal{A}\!\left(\hat n_r,\hat n_{\mathrm{ref}}\right)\right],
+  \qquad
+  w_{\mathrm{shade}} \propto
+  \left\|\frac{\partial I}{\partial \hat n}\right\| w_{\mathrm{vis}},
+\end{equation}
+where $\partial I/\partial\hat n$ depends on material (roughness, metallic, clearcoat,
+transmission, normal detail), light direction, view/grazing angle and whether normals affect
+reflection/refraction. A geometric normal angle is not a perceived shading error; smooth/metal/
+glass surfaces and grazing illumination can amplify small angular changes, while rough diffuse
+materials suppress them.
+
+\subsection{Guarding against view-dependent erasure}
+
+\proposed\ The following rules should be mandatory in any perceptual compressor:
+\begin{itemize}
+\item \textbf{Positive floor on view-independent quality}: every surface region/component has
+a minimum geometric/field/normal accuracy or valid fallback LOD; multi-view average weights
+cannot set a region's quality to zero. If a region is not represented in the current view, it
+must still be represented in the asset for another view.
+\item \textbf{Visibility envelope / worst-case constraint}: a feature visible from any view
+in the allowed camera set (in practice, any exterior direction for a closed object) is
+evaluated in the multi-view distribution; use upper quantiles/worst-case penalties in addition
+to mean, and retain a general geometry/topology constraint that does not depend on image
+metrics.
+\item \textbf{Compression vs runtime separation}: view-dependent savings may be realized at
+runtime by selecting a coarser LOD or deactivating residuals for the current view only if the
+asset contains the finer data for other views (existing multi-LOD hierarchy can support such
+selection); compression itself must optimize a view-independent asset unless an explicitly
+separate fixed-view profile is requested.
+\item \textbf{Feature preservation}: silhouette/crease/thin-component masks and normal
+discontinuity features get structural priorities independent of any one render; a thin
+feature cannot be erased because its projected area is tiny in one view if it is visible and
+significant at close range or against a background from another.
+\item \textbf{Fixed-lighting/view profiles are separate}: if a use case involves a known
+camera path or fixed studio light, an optional profile asset may exploit that, but it must be
+explicitly labeled and accompanied by a general fallback; it must not masquerade as the default
+arbitrary-view asset.
+\end{itemize}
+
+\section{Multi-View Perceptual Compression}
+
+\subsection{Viewpoint sampling on the viewing sphere}
+
+\proposed\ The current pipeline has one fixed compare camera and a few LOD sensitivity
+distance/resolution pairs; it does not sample arbitrary views. A practical offline multi-view
+protocol can start with:
+\begin{itemize}
+\item \textbf{Uniform spherical camera directions}: Fibonacci-sphere points
+\cite{keinert2015fibonacci} on the viewing sphere around the asset's bounding center, at
+several distances (near, nominal, far) and optionally turntable latitude bands; each camera
+targets the object center/bounds with a consistent projection and resolution. Fibonacci
+points give low-discrepancy coverage without pole clustering; supplement with axis-aligned and
+grazing views relevant to silhouettes/edges. Normalize effective pixel footprint across
+resolutions/FOVs or include a resolution schedule so comparison is about the asset, not a
+single viewport.
+\item \textbf{Importance-weighted camera distributions}: allocate more samples to views where
+the object has high projected area, high structural complexity, visible silhouettes/holes,
+thin features or material-sensitive regions; preserve a strict minimum coverage for the whole
+sphere so that rare views/parts cannot be starved. Estimate weights from reference geometry
+(projected area, silhouette length, curvature/feature energy) and refine adaptively.
+\item \textbf{Distance distribution}: sample near-field close views for fine details/normal
+detail and far-field views for silhouettes/coarse structure; combine with separate near/far
+representation analysis rather than assuming one distance represents all visual importance.
+\item \textbf{Viewpoint clustering}: cluster views by visibility/importance/error-map
+signature (e.g.\ silhouette/feature visibility vectors or rendered error maps) to cover
+distinct visibility regimes with fewer renders; use representatives plus held-out validation
+views. Important: clustering is for evaluation efficiency, not permission to ignore
+non-representative views; enforce coverage/farthest-point sampling and worst-case checks.
+\end{itemize}
+Classification: uniform Fibonacci + distance shells \imm/\eng\ (mostly harness and runtime
+invocation); importance-weighted/clustered sampling \eng; adaptive viewpoint discovery
+\proto.
+
+\subsection{Adaptive viewpoint discovery and worst-case optimization}
+
+\proposed\ After initial multi-view evaluation, discover views that maximize perceptual
+degradation:
+\begin{enumerate}
+\item compute coarse low-resolution error/importance maps over a dense candidate camera grid
+or Fibonacci set and material/lighting conditions;
+\item select high-error/high-sensitivity candidates and locally refine camera pose, FOV,
+distance and lighting direction with derivative-free search/coordinate descent or
+population-based optimization; exploit screen-space/error-map continuity where possible;
+\item keep an explicit worst-case score and tail quantiles alongside the distribution mean;
+report both average-case and worst-case improvements for every strategy;
+\item maintain held-out views/conditions not used in adaptation to avoid optimizing only
+mined anomalies; bound search budget and report estimate uncertainty.
+\end{enumerate}
+Worst-case optimization is non-convex and discontinuous (visibility/silhouette changes), so
+guarantees over the continuous camera space cannot follow from finite samples alone; combine
+sampling with conservative geometric/view-independent constraints (e.g.\ global surface/feature
+error floors and existing conservative traversal/fallback). Classification: adaptive/worst-case
+search \proto; aggregate multi-view evaluation \eng; continuous worst-case guarantee \theo\
+without additional assumptions.
+
+\subsection{Average-case versus worst-case and view-specific regions}
+
+\proposed\ Distinguish:
+\begin{itemize}
+\item \textbf{Consistently important regions}: high structural/silhouette/curvature/thinness
+importance and high average and upper-quantile visibility/shading sensitivity across views
+(e.g.\ outer silhouette, thin protruding ears, high-curvature creases, smooth metal parts
+under varying light). These receive high precision in the asset independent of runtime view.
+\item \textbf{Conditionally/view-specific important regions}: visible only through specific
+apertures/directions or only sensitive under grazing/backlight/specular/glass configurations
+(e.g.\ deep recesses, back sides, internal cavity walls, a shiny region). For a general
+asset they cannot be dropped; they may have lower average weights but must satisfy a
+worst-case/quantile floor or remain in higher LOD layers. Runtime LOD can emphasize them when
+the current camera/material/light reveals them; compression can avoid spending as much
+baseline precision if a stored finer LOD layer/fallback can be activated in those conditions,
+but must still store a valid representation.
+\item \textbf{View-independent structural priority}: curvature, feature separation and
+topology/component masks computed from reference geometry; these drive baseline precision
+regardless of visibility sampling and guard against sparse-view blind spots.
+\end{itemize}
+Report Pareto curves and constrained solutions: (average perceptual error, worst-case/tail
+perceptual error, bytes, primary GPU time, secondary/glass GPU time) rather than a single
+average number. A solution with lower average error but much worse worst-case degradation can
+erase a visible back feature or cause popping; it must not be selected as the general asset
+without explicit profile/quality constraints.
+
+\section{Perceptual Rate-Distortion Optimization}
+
+\subsection{Multi-objective formulation and constraints}
+
+\proposed\ For candidate asset configuration $r$ (codec/model family, hierarchy cuts,
+quantization, residual/correction count, LOD schedule), let $B(r)$ be serialized/core bytes,
+$C_p(r)$ and $C_s(r)$ measured or modeled primary and secondary-ray GPU costs (or operation
+counters for a given rendering configuration), and let $\mathcal{D}_p(r;v,q)$ be a perceptual
+image distortion vector for camera $v$ and condition $q$ (materials, lights, sky, tone mapping,
+exposure, resolution). A practical constrained multi-objective formulation is
+\begin{align}
+  \min_{r}\quad & \bigl(B(r),\; C_p(r),\; C_s(r)\bigr) \notag\\
+  \text{subject to}\quad &
+  \mathbb{E}_{v,q}[\Phi(\mathcal{D}_p(r;v,q))] \le \tau_{\mathrm{avg}},\qquad
+  \operatorname{Quantile}_{\gamma}[\Phi(\mathcal{D}_p(r;v,q))] \le \tau_{\mathrm{tail}},\notag\\
+  & \text{geometric error bound/target} \le \tau_{\mathrm{geom}},\qquad
+  \text{normal/shading/topology/feature constraints} \le \tau_{\mathrm{geo}},\notag\\
+  & \text{asset remains view-independent and fallback-valid.}
+  \label{eq:prd}
+\end{align}
+Equivalently maintain a Pareto surface over bytes, primary/secondary cost, average/tail
+perceptual error and geometric/topology constraints, and select a point only under an explicit
+product/quality policy. This preserves the repository's existing multi-objective/Pareto
+thinking (adaptive/self-optimizing/symbol/trainer already use Pareto/weighted scores) while
+adding image-level constraints. The current weighted scalar objectives should not be replaced
+by an arbitrary fixed scalar perceptual score; they can be extended with a perceptual axis or
+kept as cost/geometry constraints around a perceptual Pareto selection.
+
+\subsection{Candidate perceptual metrics and their roles}
+
+\proposed\ No single image metric is universally valid for synthetic geometry, PBR materials,
+HDR/specular highlights, glass and arbitrary backgrounds. Use an ensemble of complementary
+metrics with masks/controls:
+\begin{itemize}
+\item \textbf{Display-referred pixel error} (tone-mapped/gamma output consistent with the
+actual renderer, plus optionally linear HDR radiance): L1/L2/RMSE, PSNR, luminance/chroma
+error; report silhouette/edge masks separately from interiors.
+\item \textbf{Structural/feature similarity}: SSIM \cite{wang2004ssim}, MS-SSIM
+\cite{wang2003msssim}, gradient/edge similarity and silhouette contour distance/IoU.
+Warn that SSIM/MS-SSIM assume local stationarity and can ignore thin high-contrast features or
+be overly sensitive to tone mapping; never use them as sole proof of feature preservation.
+\item \textbf{Depth and normal-image error}: per-pixel projected depth difference and
+normal-map angular error; these are geometric proxies closer to silhouettes and shading than
+an aggregate field RMS. Existing validation has no depth/normal image metrics; these are
+straightforward to add in the offscreen harness.
+\item \textbf{Shading/image feature error}: luminance/chroma error in shadow, reflection and
+transmission regions; shadow-boundary displacement/IoU, reflection distortion/edge error,
+silhouette/coverage IoU; procedural material patterns should be fixed and identical in
+reference and candidate renders so the metric isolates SDF/representation effects.
+\item \textbf{Learned perceptual metrics}: LPIPS \cite{zhang2018lpips}, DISTS
+\cite{ding2020dists} or similar may capture texture/perceptual differences in some regimes,
+but are trained largely on natural images and can mis-rank synthetic SDF renders, high-
+contrast silhouettes, specular/glass distortion and out-of-distribution materials. Use only as
+auxiliary correlated metrics after validation on this asset/material domain; never as a
+runtime guarantee or sole objective. The perception-distortion tradeoff \cite{blau2018tradeoff}
+also warns that improvements in a perceptual metric need not track geometric fidelity.
+\item \textbf{Worst-case/tail metrics}: maximum or high-quantile error over view/light/material
+conditions, top-$k$ worst pixels/regions, worst-view SSP/edge error; these complement averages
+and prevent a few catastrophic views/features from being hidden by mean scores.
+\item \textbf{Temporal metrics}: frame-to-frame flicker/popping across orbit/LOD transitions
+(see Section~6.3); current validation only tests sampled metrics at discrete LODs and one
+transition midpoint.
+\end{itemize}
+Tone mapping/exposure must be held consistent between reference and candidate; evaluate
+multiple exposures/materials to avoid a metric being gamed by darkening or clipping an error
+region. Normalize by image resolution/visible object area when comparing across views, and
+mask out background/procedural detail changes that are unrelated to the compressed SDF.
+Perceptual metric calibration must include human preference/forced-choice studies on
+representative assets/conditions if claims about ``perceptual'' quality are made; image
+metrics are proxies, not human perception.
+
+\subsection{Estimating regional visual cost of simplification}
+
+\proposed\ A compression decision changes a region's model (subdivide/keep coarse, add/remove
+residual, change codec/quantization/LOD). Instead of only measuring field error, estimate the
+visual cost of that change:
+\begin{enumerate}
+\item compute local candidate error $\delta F$ and normal/derivative error on the region;
+\item multiply/measure a local sensitivity map from structural importance, view aggregate,
+material/lighting class and visibility/shadow/reflection role (Section~6 constructs practical
+proxies);
+\item for borderline/important regions, render local or full-view reference/candidate pairs
+and compute image/silhouette/depth/shading deltas; use finite-difference perturbation or
+sensitivity-guided sampling rather than rendering every candidate at full resolution;
+\item compare visual gain against byte and GPU cost (including secondary-ray cost for glass/
+reflection-casting geometry) and update the region decision/Pareto candidate.
+\end{enumerate}
+For a thin feature, visual cost can be high even with tiny area; for a flat rough diffuse
+interior, precision may be lowered until field/silhouette/topology constraints bind. Use
+hierarchical budget allocation: total visual error budget is split across regions/LODs by
+marginal sensitivity, with floors for silhouettes/thin features/topology and reserved budget
+for secondary effects; shared templates/reused coefficients must propagate instance
+transforms/material conditions rather than assuming one visual cost. Classification: regional
+proxies + builder integration \eng; large-scale candidate rendering/ablation \proto\ unless
+restricted to selected regions; learned end-to-end perceptual compressor \proto/\theo.
+
+\section{Geometry-to-Image Sensitivity}
+
+\subsection{First-order propagation from SDF error to pixels}
+
+\established\ Under sufficient smoothness and away from singularities/silhouettes, a field
+perturbation $\delta F$ moves the zero surface normal to the level set by the first-order
+displacement
+\begin{equation}
+  \delta p_n \approx -\frac{\delta F}{\|\nabla D\|}\,\hat n,
+  \qquad
+  \delta \hat n \approx
+  \frac{I-\hat n\hat n^{T}}{\|\nabla D\|}\,\nabla\delta F
+  \quad\text{(up to tangential/curvature terms),}
+  \label{eq:displacement}
+\end{equation}
+and the rendered radiance changes by
+\begin{equation}
+  \delta I \approx
+  \frac{\partial I}{\partial p}\cdot\delta p
+  + \frac{\partial I}{\partial \hat n}\cdot\delta \hat n
+  + \Delta I_{\mathrm{visibility/shadow/reflection/refraction}},
+  \label{eq:image-sensitivity}
+\end{equation}
+where the last term captures discontinuous changes in occlusion, silhouette coverage, ray
+hits/misses, shadow terminators, reflection/refraction path changes and material-procedural
+detail sampled at shifted coordinates. Equation~\eqref{eq:image-sensitivity} explains why
+field error alone is misleading: the same $\delta F$ can move a surface in a low-contrast
+interior (small image effect) or shift a silhouette/specular highlight/refraction interface
+(large image effect). At grazing angles $n\cdot v\approx0$, projected spatial variation and
+the angular effects of normal/perceived pixel footprint amplify; smooth/metallic/clearcoat/
+transmissive BRDFs and Fresnel terms can amplify normal error further; Snell refraction
+sensitivity increases near critical angles and TIR is discontinuous. A normal error can
+rotate reflection/refraction rays by roughly $O(\|\delta\hat n\|)$ (for an ideal mirror, a
+normal tilt $\delta\theta$ rotates the reflected direction by $\approx2\delta\theta$), which
+then traverses a different field path and image region. Shadows and glass introduce
+visibility/path discontinuities and dependence on otherwise barely visible occluders/interior
+walls.
+
+\verified\ In the current implementation, geometry sensitivity to normals is concrete:
+\code{evalNormal} uses a fixed four-tap tetrahedral finite-difference stencil with
+\code{e=0.03} (\code{raymarch.comp} lines 297--317), independent of node size/LOD; normals
+drive PBR diffuse/specular and reflection directions (\code{material_lab.glsl} lines 211--312,
+565--605); shading normals are further perturbed by world-space procedural detail
+(\code{materials.glsl} lines 197--206); shadows use the shadow evaluation configuration and a
+key-light ray; transmission entry/exit and TIR use geometric normals and interior traversal
+(\code{material_lab.glsl} lines 315--561). Thus compression errors affect not only primary
+hit depth but reflection/refraction paths, procedural detail coordinates and shadow
+visibility. Because the normal stencil is fixed at 0.03 world units, it also smooths fine
+geometry below that scale and introduces a resolution-dependent approximation independent of
+the SDF value bound; a perceptual compressor should evaluate the actual renderer (including
+this stencil/material path), not assume mathematically exact normals.
+
+\subsection{Practical sensitivity estimation methods}
+
+\proposed\ Table~\ref{tab:sensitivity} compares methods by fidelity, cost and feasibility.
+
+{\footnotesize\begin{longtable}{@{}p{0.19\linewidth}p{0.33\linewidth}p{0.23\linewidth}p{0.17\linewidth}@{}}
+\toprule
+Method & What it estimates & Cost / limitations & Classification \\
+\midrule
+Analytic/structural proxies & Curvature, normal variance, thinness, silhouette potential,
+grazing $n\cdot v$, projected area, Fresnel/BRDF sensitivity factors, shadow/reflection
+visibility cues & Very cheap; approximate; material/lighting/grazing sensitivity needs
+calibration; no exact visibility/occlusion & \imm\ (diagnostic), \eng\ (integrated proxy) \\
+Perturbation/finite-difference renders & Render reference/candidate(s) or perturb region/model
+and measure image pixel/silhouette/depth/normal/shadow/reflection differences; sensitivity
+maps by local model ablation & High fidelity, includes discontinuities and secondary rays;
+expensive per candidate/view; noisy at silhouettes/LOD transitions; can guide selective
+sampling & \eng\ for limited/coarse eval; \proto\ for large-scale automatic per-candidate
+search \\
+Screen-space error/visibility maps & Per-pixel region/node error, depth, normal, grazing,
+material/light class and visibility from reference render; approximate image impact &
+Moderate: one render per view/condition plus ID/mask buffers; still view/lighting sampled; good
+for validation and diagnostics & \eng\ (offline harness) \\
+Differentiable rendering & Reparameterized gradients through surface intersection,
+occlusion/silhouette edge sampling, material/BRDF and path tracing; optimize geometry/
+compression parameters directly against image loss & Discontinuities require edge sampling/
+reparameterization; occlusion/LOD/ray-step discontinuities; memory/time; implementation complex
+and only research code; no current differentiable renderer in repo & \proto\ (research
+prototype); full visibility-aware exact gradients \theo \\
+Sensitivity-guided sampling & Use cheap proxies/gradient estimates to choose high-sensitivity
+views/regions/rays for offline high-fidelity evaluation or adaptive refinement & Reduces render
+cost; risk of missing unanticipated visibility paths/highlights if proxy is wrong; requires
+held-out validation & \eng/\proto \\
+\bottomrule
+\caption{Geometry-to-image sensitivity estimation options.}
+\label{tab:sensitivity}
+\end{longtable}}
+
+\proposed\ Sensitivity-guided evaluation can identify regions where additional geometric
+precision produces almost no visible improvement (e.g.\ flat, low-curvature, low-contrast,
+rough-diffuse interior seen at non-grazing angles under all sampled lights) versus regions
+where precision matters (silhouette boundaries, sharp creases, thin features, smooth metallic
+and transmissive interfaces, grazing/backlit surfaces, shadow casters). However, a region can
+be invisible from one view and visible from another, and secondary rays can make a small
+occluder visible through shadows/reflections/refraction. Therefore sensitivity-guided pruning
+must be constrained by the view-independent feature/geometry floor and worst-case/tail checks,
+and validated against held-out views/lights/materials.
+
+\subsection{Temporal stability}
+
+\proposed\ Current LOD switching uses hysteresis and optional discrete/linear transitions;
+validation samples a transition midpoint and animation uses linear LOD interpolation
+(\code{lod_select.comp}, \code{lod_activate.comp}, \code{validate_transition.comp},
+\code{Runtime.cpp}, \code{cmdAnimate}). Perceptual optimization can change LOD/model
+boundaries and induce popping, flicker or temporal swimming, especially for thin features and
+shadows/reflections. Add temporal perceptual metrics (frame-to-frame pixel/silhouette/normal/
+shadow-reflection change across an orbit or LOD transition at fixed camera velocity, and
+discontinuity/popping detection) and include transition frames in the multi-view/multi-light
+validation suite. A compression decision that lowers static error but creates visible
+popping should fail the temporal constraint. Classification: temporal metrics/harness
+\eng; globally stable certified transitions \proto/\theo\ for arbitrary content.
+
+\section{Lighting-Aware Compression}
+
+\subsection{Actual lighting/material capabilities and gaps}
+
+\verified\ Table~\ref{tab:lighting} distinguishes what the current renderer can evaluate from
+effects named in the prompt that are not implemented. Compression research must not assume
+unsupported effects exist.
+
+{\footnotesize\begin{longtable}{@{}p{0.21\linewidth}p{0.31\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Effect & Current implementation & Implication for perceptual compression \\
+\midrule
+Directional light & One key directional light: direction, RGB color, intensity, shadow
+strength; used by shading and shadow rays (\code{RenderSettings.hpp}, \code{materials.glsl},
+\code{material_lab.glsl}) & Can evaluate representative key-light directions including
+grazing/backlight; no multiple simultaneous lights without renderer extension \\
+Point/area lights & Not implemented; no light arrays/positions/falloff in \code{RenderSettings} or
+shaders & Point-light-aware compression needs renderer extension first; do not claim coverage \\
+Specular highlights/rough vs smooth & GGX NDF/Smith/Schlick, clearcoat, anisotropy, emission;
+rough/smooth presets; procedural detail normal & Strong lighting/material sensitivity:
+smooth/metallic/clearcoat/glass normals are high value; rough diffuse can tolerate more error \\
+Grazing illumination & Supported indirectly via light direction, view direction and BRDF
+geometry; Fresnel/shading sensitivity exists; no special perceptual weighting in compressor &
+Evaluate representative grazing/backlight conditions and weight normals/grazing regions \\
+Ambient occlusion & Not implemented; constant ambient plus shadow rays only; mixer curvature
+proxy is not AO & AO-aware importance cannot be measured today; approximate indirect-occlusion
+sensitivity as future work, not current metric \\
+Cast shadows & Optional shadow rays along directional key light at effort $\ge1.5$; counters
+and fallback behavior exist (\code{material_lab.glsl} lines 574--589) & Shadow-casting geometry
+can be important despite small primary area; evaluate shadow-ray/image regions and light
+directions; costs depend on effort \\
+Reflections & Environment approximation for rough/low-effort; traced bounded multi-bounce
+paths for smooth/metallic/transmissive at sufficient effort/quality (\code{material_lab.glsl}
+lines 225--313) & Reflection-sensitive surfaces amplify normal/position errors; evaluate
+smooth/metal cases and secondary cost; procedural sky is not arbitrary HDR IBL \\
+Backlighting & No dedicated back face lighting; directional key light can be placed behind
+object, with wrap/subsurface approximation on materials & Test backlit/grazing key-light
+directions; subsurface is approximate, not transport \\
+High-frequency lighting env. & Procedural sky/nebula/stars/photosphere has high-frequency
+procedural detail; no environment map/IBL texture or importance-sampled convolution & Sky/
+reflection/refraction can be evaluated through existing procedural sky; arbitrary HDR IBL
+requires extension \\
+Transmission/refraction & Glass/water/ice multi-step Snell/TIR/Beer--Lambert with fallback
+(\code{material_lab.glsl} lines 315--561) & Interior geometry and interfaces are visually
+important; secondary path cost is high; include in robustness suite and cost model \\
+Tone mapping/exposure & ACES, Reinhard, Filmic; exposure, background exposure, environment
+brightness; gamma output & Perceptual metrics must specify domain and test exposures; clipping/
+tone mapping can hide or reveal errors; cannot game by darkening \\
+\bottomrule
+\caption{Verified lighting/rendering capabilities versus perceptual needs.}
+\label{tab:lighting}
+\end{longtable}}
+
+\subsection{Compact representative lighting/material configurations}
+
+\proposed\ Rather than baking one fixed light setup into the default asset, compression should
+optimize against a distribution/worst-case over a compact representative set of supported
+conditions:
+\begin{itemize}
+\item \textbf{Key-light directions}: uniform Fibonacci sphere or importance-sampled directions
+covering front, side, top/bottom, grazing and backlight; include directions aligned with
+dominant curvature/normal features and mirror/view directions for specular/reflection
+highlights; sample key-light colors/intensities and exposure over plausible ranges.
+\item \textbf{Material groups}: a representative subset spanning rough diffuse (e.g.\ stone/
+earth/snow), moderately rough dielectric (wood/ceramic), smooth clearcoat/dielectric, metal,
+and transmissive (glass/water/ice with absorption); include material mixer masks at a few
+thresholds if relevant. Use material properties to weight normal/shading/reflection/refraction
+sensitivity; geometry-only regions that are material-independent still need baseline
+precision.
+\item \textbf{Sky/environment}: photosphere and deep-space are the default procedural
+environments; simple gradient/solid are controls that isolate object shading from background
+contrast. Reflections/refractions sample the procedural sky; arbitrary HDR maps are out of
+scope until the renderer supports them.
+\item \textbf{Adaptive selection}: use random/low-discrepancy initial samples plus clustering
+of response/sensitivity maps; add extremal conditions (opposite side/backlight, light aligned
+to view for specular glints, grazing viewing/lighting angles, smooth glass interfaces) and
+validate on held-out directions/materials.
+\item \textbf{No fixed-light dependence}: the default asset is selected under a multi-lighting/
+multi-material distribution with average/tail constraints. A separate fixed-light/material
+profile may be optimized for a known application (e.g.\ studio key light), explicitly marked
+as a profile and shipped with a general fallback; it must not be used as the general asset or
+silently degrade under another light.
+\end{itemize}
+Classification: evaluating current directional-light/material/sky set and integrating its
+sensitivity into compression \eng; point lights/AO/true HDR IBL-aware compression requires
+renderer extension and is future \eng/\proto; exhaustive continuous lighting guarantee
+\theo.
+
+\section{Perceptual LOD and Adaptive Precision}
+
+\subsection{From geometric screen-space error to perceptual importance}
+
+\proposed\ Existing LOD selection uses Equation~\eqref{eq:sse} from stored per-node error
+bounds; it is cheap and already aligned with distance/viewport. Extend its role without
+turning runtime into an offline renderer:
+\begin{itemize}
+\item \textbf{Precomputed structural importance}: store/derive a compact per-node or
+per-region view-independent importance scalar/mask from reference curvature, thinness/
+silhouette potential, normal variance and feature separation; optionally an importance atlas
+or per-node vector. This allows \code{lod_select} to weight error by structural importance
+even though it does not rasterize the scene. Any new metadata must be compact and optional;
+existing assets without it retain current behavior.
+\item \textbf{View/material/grazing factors}: compute lightweight runtime factors from the
+current asset/configuration---e.g.\ material class/roughness/specular/transmission, light/view
+direction, grazing angle if a representative normal is available, operation type (primary vs
+shadow/reflection/refraction/collision/physics), and existing per-node error/lip/stats.
+Avoid per-pixel multi-tap geometry scans in LOD selection; use conservative/cheap upper
+bounds or precomputed normal/curvature stats.
+\item \textbf{Separate budgets}: geometric field error, normal/shading error, silhouette
+coverage error and shadow/reflection/refraction errors should have separate importance/
+constraint terms; a single scalar error bound cannot represent their different visibility.
+Silhouette/crease/thin-feature nodes receive a floor/extra weight; smooth/metallic/transmissive
+and grazing views increase normal-sensitive priority; rough diffuse interiors can tolerate
+coarser LOD when screenspace error is below threshold.
+\item \textbf{Perceptual screen-space error}: generalize Equation~\eqref{eq:sse} to
+$\mathrm{SSE}_{\mathrm{perc}} = \mathrm{SSE}_{\mathrm{geom}}\cdot
+w_{\mathrm{struct}}(r)\cdot w_{\mathrm{runtime}}(v,q,r)$ with clamping/fallback so importance
+cannot make a huge world error pass unchecked; combine with constraints on maximum geometric
+error/feature preservation and existing conservative traversal/bounds. Keep target pixel
+error meaningful and calibrated to actual image error.
+\end{itemize}
+
+\subsection{Adaptive precision, hierarchy and residual pruning}
+
+\proposed\ The compressor can spend fewer bits/instructions on visually insignificant
+geometry while preserving dominant features:
+\begin{itemize}
+\item \textbf{Perceptual hierarchical error budgets}: allocate root-to-leaf error budgets by
+structural and multi-view expected image sensitivity; flat, low-curvature, low-contrast,
+rough-neutral interior regions get larger allowed field error/low-order models; silhouette-
+capable, feature-thin, curvature-discontinuous and normal-sensitive regions receive smaller
+budgets/higher model order or residual layers. Preserve geometry/topology/feature floors;
+reserve budgets for shadow/reflection/transmission conditions.
+\item \textbf{Candidate family/model order}: let existing adaptive/self-optimizing/symbol/
+recursive/neural builders choose among coarse/fine families using a perceptual-cost model
+(visual gain per byte/eval) in addition to field error; prune residuals/models whose marginal
+visual improvement is below perceptual noise/visibility threshold and whose removal satisfies
+geometry/feature constraints. For smooth/metallic/glass-sensitive regions, normal error
+penalties dominate; for rough diffuse flat regions, value/silhouette constraints dominate.
+\item \textbf{Multi-LOD allocation}: coarser LODs may drop detail that is truly subpixel at
+the intended screen sizes while retaining silhouette/feature structure; finer LODs store
+perceptual residuals. LOD cutoffs and per-node budgets should be validated across
+resolutions/distances and transitions; no LOD switch should erase a thin silhouette/feature
+or cause temporal popping. Maintain independent evaluation-quality/LOD controls.
+\item \textbf{Perceptual residual activation}: existing runtime LOD/activation can select
+which stored residuals/models are active per region/view distance; view-dependent activation
+can prioritize normal/shading-critical residuals in current material/lighting. Compression
+must store enough LOD/residual hierarchy for arbitrary views; truly camera-specific residual
+streaming would be a future research prototype and requires format/runtime changes, not
+assumed here.
+\item \textbf{Bit/instruction efficiency}: perceptual importance should not increase
+metadata or shader cost enough to erase savings; charge extra importance maps/sidecars and
+runtime branch/sample costs. Do not add dense per-region atlases automatically; prefer
+existing node stats/compact scalars and offline-only analysis.
+\end{itemize}
+Classification: perceptual weighting of existing LOD with compact metadata \eng; perceptual
+builder budgets/selection \eng; view-dependent residual activation \proto; runtime full
+perceptual metric evaluation \theo/\proto.
+
+\section{Architecture and Integration Proposal}
+
+\proposed\ Figure-free textual architecture: a \emph{Perceptual Rate-Distortion Layer (PRDL)}
+sits around the existing offline compressor and validation tools; it does not introduce a new
+codec or alter the runtime evaluator by default.
+\begin{enumerate}
+\item \textbf{Reference/asset preprocessing} (offline): compute view-independent structural
+importance from reference mesh/SDF (curvature, thinness, feature/silhouette potential, normal
+and topology masks). This can use existing reference-grid/validation utilities and shared
+geometry feature code; no camera/light dependence in the stored asset.
+\item \textbf{Multi-view/multi-light evaluation engine} (offline harness): drive the existing
+GPU runtime/CLI to render reference and candidate assets on a designed camera sphere/
+distance set and representative material/lighting/sky configurations; cache reference images
+and masks; compute image-space metrics (pixel, SSIM/MS-SSIM, silhouette, depth, normal,
+shading, shadow/reflection/transmission ROI, LPIPS/DISTS auxiliary, temporal). Initial harness
+can be external scripts/runtime commands; production integration can reuse offscreen runtime
+passes rather than launching a process per view.
+\item \textbf{Perceptual cost model} (offline): combine structural importance, summed/quantile
+multi-view visibility/sensitivity, material/light factors, geometry-to-image sensitivity
+proxies and optional limited perturbation renders to estimate region visual error/cost. Use
+it to rank candidates and allocate budgets; calibrate against held-out rendered metrics.
+\item \textbf{Perceptual RD selection} (offline): integrate with \code{AdaptiveBuilder},
+\code{SelfOptimizingBuilder}, \code{SymbolBuilder}, \code{RecursiveBuilder},
+\code{NeuralEvolutionaryBuilder}/trainer and octree/subdivision decision points:
+evaluate candidate models/regions using both geometric/control constraints and perceptual
+cost/Pareto; use constrained thresholds or Pareto fronts; maintain existing geometric
+certificates/bounds/topology/fallback and independent LOD controls. Do not remove geometric
+constraints in favor of an image metric.
+\item \textbf{Compact optional runtime metadata} (proposed, separate compatibility review):
+if structural importance cannot be recomputed cheaply at runtime, add optional per-node/
+region importance data or a perceptual LOD mode; existing assets and shaders remain valid and
+default behavior unchanged. No serialization format change is implemented in this report.
+\item \textbf{Runtime perceptual LOD} (extension): use existing per-node error bounds plus
+compact importance and lightweight material/lighting/grazing/operation factors in
+\code{lod_select}/\code{lod_activate} or fallback policy; preserve hysteresis/transitions,
+conservative bounds/fallback and no view/light baked into the asset.
+\item \textbf{Validation and reporting}: extend visual/geometric reports with multi-view/
+material/light metrics, Pareto frontiers, held-out/generalization and temporal stability;
+keep existing geometric validation as hard/parallel constraints.
+\end{enumerate}
+
+{\footnotesize\begin{longtable}{@{}p{0.25\linewidth}p{0.21\linewidth}p{0.45\linewidth}@{}}
+\toprule
+Component & Classification & Notes / compatibility \\
+\midrule
+Offline render+image metric harness & \imm & Uses existing CLI/runtime/PNGs or offscreen
+readback; no codec/runtime semantic change; add high-quality reference and mask/domain
+handling. \\
+View-independent structural importance & \imm\ (basic proxies) / \eng\ (calibrated integrated
+prior) & Compute from reference geometry; may use existing node/geometry stats or offline
+sidecar; no camera dependence. \\
+Multi-view/multi-light evaluation with existing renderer & \eng & Directional light, material
+presets, sky and secondary effects exist; rendering cost and scheduling require significant
+engineering; arbitrary point lights/IBL/AO not assumed. \\
+Regional perceptual cost/sensitivity proxies & \eng & Needs calibration to image metrics;
+compute offline; avoid per-candidate full rendering. \\
+Perceptual RD selection in builders & \eng & Extend existing multi-objective/Pareto search;
+keep geometry/topology/fallback constraints; no new codec. \\
+Perceptual LOD with compact metadata & \eng & Small optional fields/sidecar and shader/loader
+review; existing fallback if absent; avoid unbounded per-pixel work. \\
+Adaptive viewpoint/worst-case search & \proto & Expensive nonconvex/discontinuous search;
+held-out validation and budgeted sampling. \\
+Differentiable rendering / gradient-guided compression & \proto & Requires new differentiable
+renderer/surface/occlusion model; not in repo; discontinuity handling difficult. \\
+View-dependent residual activation/streaming & \proto & Asset must still support arbitrary
+views; requires format/runtime design and fallback; not default. \\
+Exact perceptual guarantees over all cameras/lights & \theo & Needs conservative bounds over
+continuous view/lighting/visibility; finite sampling cannot prove; combine with geometric
+constraints rather than replace them. \\
+\bottomrule
+\caption{Perceptual architecture components and feasibility classifications.}
+\label{tab:architecture}
+\end{longtable}}
+
+\section{Experimental Methodology and Evaluation Protocol}
+
+\subsection{Questions and hypotheses}
+
+\proposed\ The experiments should test, rather than assume:
+\begin{enumerate}
+\item Do current geometric/normal metrics predict rendered perceptual/image errors? In which
+regions/views/materials do they disagree (flat interiors vs silhouettes, creases, grazing
+highlights, shadows, glass/reflections)?
+\item Can cheap view-independent structural/projection proxies predict expensive multi-view/
+multi-light image errors and identify visually insensitive regions without erasing visible
+geometry elsewhere?
+\item How many camera views, light directions, material presets and distances are needed for
+stable average/worst-case estimates, and how much does view/lighting clustering save?
+\item Does perceptual rate-distortion selection reduce serialized bytes and/or GPU rendering
+time at equal or better held-out perceptual quality compared with geometric-only selection,
+without regressing geometric/topology/feature constraints or arbitrary-view quality?
+\item Does perceptual LOD selection improve image quality/time trade-offs across
+materials/lights and avoid popping/thin-feature loss compared with geometric screen-space LOD?
+\item What is the cost/accuracy trade-off of perturbation/sensitivity sampling and
+differentiable-rendering prototypes versus full reference rendering?
+\end{enumerate}
+
+\subsection{Datasets, views, lighting and reference renders}
+
+\proposed\ Use held-out splits by asset, view, lighting and material:
+\begin{itemize}
+\item \textbf{Assets}: existing rabbit and baseline assets as regression anchors; synthetic
+shapes for controlled studies (sphere/ellipsoid/box/rounded box/capsule/cone/torus/planes/hard
+and smooth CSG), thin shells, isolated small parts, sharp creases, cavities/tunnels,
+multi-component scenes, repeated/patterned structures, smooth/metallic and glass/water/ice
+objects, high-curvature organic shapes, flat/low-contrast regions and noisy detail. Include
+assets where existing geometric error is known to be low or high.
+\item \textbf{Views}: uniform Fibonacci-sphere cameras at multiple distances, plus dedicated
+silhouette/grazing/back/close-up and adaptive worst-case views; hold out disjoint view
+directions/distances for validation. Report average and tail/worst-case metrics.
+\item \textbf{Materials}: neutral opaque reference; rough diffuse (stone/earth/snow), smooth
+dielectric/ceramic, metal, clearcoat/wood, transmissive glass/water/ice; material mixer masks
+where relevant. Fix material detail between reference/candidate comparisons to isolate SDF
+effects.
+\item \textbf{Lighting}: directional key-light directions on a sphere/Fibonacci plus extremal
+front/side/back/grazing/specular-aligned directions, several intensities/colors/exposures;
+photosphere/deep-space/gradient/solid backgrounds; hold out light/material combinations.
+\item \textbf{Reference}: for image metrics, compare compressed assets against a high-quality
+reference render rather than only the stored 128$^3$ validation grid; options include exact
+mesh/BVH shading or a higher-resolution/independent high-quality SDF reference, with reference
+bias measured. Report both display-referred tone-mapped/gamma outputs and linear values where
+useful; report tone-map/exposure configuration.
+\item \textbf{Resolution/temporal}: 480$\times$360, 640$\times$480, 800$\times$600, 1280$\times$720
+(or a subset), near/far views, orbit/turntable sequences and LOD transitions for temporal
+metrics. Use deterministic seeds and fixed render settings; render glass/secondary paths with
+bounded secondary steps and record fallbacks.
+\end{itemize}
+
+\subsection{Metric protocol}
+
+\proposed\ Report measured quantities separately from analytical estimates and proposed
+metrics. For each asset/configuration/view/condition, record:
+\begin{itemize}
+\item \textbf{Storage/cost}: core payload bytes, disk/on-disk bytes, GPU asset memory, primary
+and secondary/glass GPU time, field evaluations, traversal/residual/reflection/transmission/
+shadow counters, fallback counts, compression/offline evaluation/verification time. Use the
+existing GPU timestamp protocol with warm-up, batches and raw variance; FLOPs/traffic remain
+labeled estimates, not hardware counters.
+\item \textbf{Geometry/control}: existing SDF/surface/normal/topology metrics plus silhouette/
+feature preservation checks, thin-feature/component/cavity preservation, sign consistency;
+ensure no geometric/topology regression behind an image metric improvement.
+\item \textbf{Image/perceptual}: display-referred pixel L1/L2/RMSE/PSNR (with and without
+tone-map/exposure sensitivity), SSIM/MS-SSIM, silhouette IoU/contour distance, depth-image
+error, normal-image angle error, shading luminance/chroma errors, separate ROI scores for
+interior/silhouette/shadow/reflection/transmission, auxiliary LPIPS/DISTS (validated, not sole
+criterion), visibility-weighted/region-weighted errors, average and tail/worst-case over
+views/lights/materials, per-pixel error maps, and temporal flicker/popping across sequences.
+\item \textbf{Uncertainty/generalization}: means, medians, quantiles and worst cases over
+held-out views/lights/materials; per-asset and aggregate Pareto fronts; statistical
+uncertainty across seeds/scenes; report failures/fallbacks and any cases where visual
+perception disagrees with metrics.
+\end{itemize}
+
+\subsection{Experiments}
+
+\begin{enumerate}
+\item \textbf{E1: Baseline correlation audit.} Render reference and compressed baseline
+assets (including neutral/basic, glass 8+8, Material Lab configurations) across multi-view and
+multi-light sets; compare existing geometric/normal/topology metrics against image/perceptual
+metrics and failure counts. Identify regimes where low geometric error yields high visible
+error (silhouettes/grazing/glass) or high geometric error yields low visible error (flat rough
+interiors/far views). Establishes the need/limitations of perceptual proxies. Cost:
+low--moderate; classification \imm.
+\item \textbf{E2: Structural importance calibration.} Compute curvature/thinness/silhouette/
+normal-variance/visibility proxies and test against measured local image sensitivity from
+reference/candidate perturbations and region ablations. Measure correlation/ranking accuracy,
+false-low-importance rate on thin/silhouette/shadow/reflection features, and robustness to
+unseen views/lights. Classification \eng.
+\item \textbf{E3: Viewpoint/lighting sampling study.} Compare fixed camera, uniform Fibonacci
+sampling at several densities, importance-weighted sampling, clustering, and adaptive worst-case
+search on held-out views/lights/materials. Measure estimate error, worst-case detection,
+number of renders/time versus accuracy, and whether view-specific optimization hurts unseen
+views/conditions. Classification \eng/\proto.
+\item \textbf{E4: Perceptual RD selection A/B.} Prototype offline perceptual constraints/
+Pareto scoring in selected builders (adaptive/self-optimizing/symbol/recursive/neural trainer
+offline selection) versus geometric-only baseline under equal geometric/topology gates and
+measurement budgets. Compare bytes, primary/secondary GPU time, image metrics across held-out
+views/lights/materials, worst-case degradation, fallback rate and compression/verification
+time. Include a negative baseline with intentionally loose proxies to show when perceptual
+guidance does not help. Classification \eng.
+\item \textbf{E5: Perceptual LOD/adaptive precision.} Compare current geometric SSE LOD
+selection with a perceptual weighting (structural importance + material/grazing factors) on
+multi-view/multi-light/glass and orbit sequences. Measure image quality/time, pop/flicker,
+thin-feature/topology preservation and per-operation behavior. Classification \eng/\proto.
+\item \textbf{E6: Sensitivity-guided and differentiable prototypes.} Compare perturbation/
+finite-difference selective rendering and a small differentiable-rendering prototype (if
+feasible) against exhaustive multi-view rendering for ranking regions/edits; measure speed,
+ranking agreement, discontinuity/visibility failures and sensitivity to LOD/material detail.
+Classification \proto.
+\item \textbf{E7: Lighting/material robustness.} Compare assets optimized on one fixed light/
+material versus assets optimized over the representative multi-lighting/multi-material set on
+held-out lights/materials. Quantify overfitting to fixed light/camera/material, glass/shadow/
+reflection failure rates and cost trade-offs. Classification \eng.
+\item \textbf{E8: Perceptual metric validation/human study.} If product claims depend on
+``perceptual'' quality, collect human pairwise/preference ratings on representative renders
+(interiors, silhouettes, highlights, shadows, glass, material detail) and test which metric
+ensemble best predicts preferences; evaluate LPIPS/DISTS/SSIM/MS-SSIM correlation and failure
+cases on synthetic/SDF/glass images. Classification \eng/\proto\ (human study cost); learned
+metric as sole criterion \theo/unreliable.
+\item \textbf{E9: Temporal/animation stability.} Render orbit and LOD transition sequences
+for perceptual and geometric LOD policies; measure flicker/popping and frame-to-frame
+silhouette/normal/shadow differences; ensure smooth transitions and no hidden-view failures.
+Classification \eng/\proto.
+\end{enumerate}
+
+\section{Risks, Limitations and Unresolved Questions}
+
+\begin{itemize}
+\item \textbf{Perceptual metric unreliability.} SSIM/MS-SSIM, LPIPS, DISTS and other metrics
+are proxies designed for particular image domains; SDF renders with major silhouettes,
+high-contrast synthetic materials, HDR highlights, glass/refraction and procedural textures
+are out-of-distribution. They can miss small thin features, reward blur/contrast changes or
+rank artifacts incorrectly. A learned metric must never be the sole objective or safety
+guarantee; combine with silhouette/depth/normal/shading, geometric/topology constraints,
+multi-condition evaluation and human validation where claims are perceptual.
+\item \textbf{View/lighting sampling bias and overfitting.} Finite Fibonacci/view/light sets
+cannot cover all cameras, FOVs, distances, materials and lights; optimizing on sampled views
+can create blind spots or overfit to one camera/light (the exact ``screenshot-specific
+trick'' to avoid). Hold-out views/conditions, worst-case/tail constraints, positive floors and
+view-independent structural importance are essential. Exact worst-case continuous guarantees
+over all views/lights are not available from sampling alone.
+\item \textbf{Single-view deletion and view-independent asset integrity.} A closed object may
+show any surface from some direction; a visibility weight of zero for one camera cannot
+justify removing it. Thin/rarely visible features, cavities, interior glass walls and shadow
+casters are vulnerable. Require geometry/topology/feature floors, visibility envelopes,
+multi-LOD data for runtime view-dependent selection, and a general fallback. Separate
+specialized camera/light profiles must be explicitly labeled and not replace the general asset.
+\item \textbf{Geometry-to-image discontinuities and sensitivity limitations.} Silhouettes,
+occlusion, shadows, reflections, refraction/TIR, LOD transitions and ray-march fallback are
+non-smooth/discontinuous; finite differences and gradients can miss narrow conditions or
+produce unstable sensitivity maps. Analytic proxies remain approximate; differentiable
+rendering is a research prototype requiring edge sampling/reparameterization and still does
+not solve visibility/topology/discrete LOD exactly. Smooth/specular/glass sensitivity can be
+highly nonlinear (Fresnel, GGX peaks, grazing angle, Snell/critical angle); fixed normal
+stencils and material detail complicate attribution.
+\item \textbf{Secondary-ray cost and benchmark feasibility.} Reflection/transmission/glass
+rendering can be orders of magnitude slower than primary rays and has stateful fallback/tiled
+bandwatchdog behavior (e.g., committed skeleton glass render); exhaustive multi-view/multi-
+light/glass sweeps can be prohibitively expensive for compression. Coarse/low-cost proxies,
+selective high-fidelity validation, caching reference frames and parallel/GPU evaluation are
+needed; offline evaluation time must be charged and not hidden.
+\item \textbf{Benchmark and reference limitations.} Existing validation/reference uses a
+finite grid and sampled surface/normal/topology proxies; `surfaceHausdorffApprox` is not true
+Hausdorff; screenshots are 8-bit tone-mapped; current compare uses one camera, primary rays,
+neutral material, effort 1; glass uses a separate script with time/counters only. New metrics
+must use well-defined high-quality references, consistent camera/projection/tone-map/material/
+light settings, and report measured vs estimated quantities and hardware/driver/seed details.
+\item \textbf{Compression/format/runtime complexity and compatibility.} Perceptual metadata
+(importance maps/features/weights) may grow files or GPU memory; adding per-region importance
+to \code{lod_select} needs compact storage/loader/shader changes and careful compatibility.
+Existing asset format, codecs, evaluators, conservative traversal/fallback, topology
+guarantees and independent LOD/evaluation precision must remain valid; no code changes are
+in scope here. Runtime perceptual factors must avoid per-pixel heavy evaluation or branch
+divergence; extra LOD metadata/branches could cost more than saved field evaluations.
+\item \textbf{Material/lighting scope gaps.} Current renderer has no point/area lights,
+ambient occlusion, true IBL/environment maps, GI, caustics or spectral effects; optimizing for
+them without renderer support would be speculative. Even within supported effects, material
+detail is procedural/world-space (not geometry-encoded) and the single directional light/
+constant ambient/procedural sky only approximates real scenes. The default asset should
+remain general; specialized profiles need explicit scope/fallback.
+\item \textbf{Open questions.} Which image/metric ensemble best predicts human judgments for
+SDF/glass/silhouette/material-detail artifacts? What compact view-independent structural prior
+is most predictive across assets? How few views/lights/materials suffice, and how can worst
+cases be certified/bounded? How should perceptual budgets interact with conservative geometric
+certificates and topology/feature guarantees (including earlier certificate-aware work, which
+is not implemented here)? Can perceptual selection reduce both bytes and GPU time net of
+offline evaluation/certification/metadata? How should temporal/LOD-transition stability and
+unseen-view robustness be formalized? How can point lights/AO/IBL be incorporated if the
+renderer is extended without exploding evaluation cost?
+\end{itemize}
+
+\section{Prioritized Implementation Roadmap}
+\label{sec:roadmap}
+
+\proposed\ The following phases prioritize measurement, anti-gaming safeguards and net-benefit
+validation before touching runtime/format behavior. No phase is implemented by this report.
+
+{\footnotesize\begin{longtable}{@{}p{0.04\linewidth}p{0.08\linewidth}p{0.34\linewidth}p{0.14\linewidth}p{0.30\linewidth}@{}}
+\toprule
+\# & Priority & Scope / deliverables & Classification & Exit criteria / safeguards \\
+\midrule
+0 & P0 audit & Offline harness comparing reference/candidate renders with existing CLI/runtime
+across fixed basic+glass+Material Lab configurations; compute pixel/PSNR/SSIM/MS-SSIM/
+silhouette/depth/normal/shadow/reflection/transmission and auxiliary LPIPS/DISTS metrics;
+map current geometric metrics vs image metrics; keep existing geometric/topology validation;
+document reference/tone-map/domain and avoid using debug field diff as image diff. & \imm &
+Harness reproduces committed runs; measured baseline reports multi-view/multi-light gaps;
+no codec/format/runtime semantic change. \\
+1 & P0/P1 structural prior & Compute view-independent curvature/thinness/silhouette/feature/
+normal-variance importance from reference geometry/SDF; calibrate against perturbation/image
+sensitivity; implement positive floors/feature masks and visibility-envelope aggregation. &
+\imm\ (basic) / \eng\ (calibrated) & Proxy predicts held-out image sensitivity/ranking better
+than area/field error alone; thin/silhouette/shadow/glass false-low-importance bounded in
+tests; no single-view deletion accepted. \\
+2 & P1 offscreen multi-view/multi-light evaluation & Add efficient camera-sphere (Fibonacci/
+distance shells), key-light/material/sky representative configurations, caching and metric
+computation; validate view/light/material coverage against held-out sets; schedule/budget
+secondary/glass passes. & \eng & Estimate error/worst-case detection vs render budget
+measured; runtime/format unchanged (external harness first); render cost accounted. \\
+3 & P1 perceptual RD selection & Integrate perceptual constraints/Pareto axis with adaptive/
+self-optimizing/symbol/recursive/neural builder selection using calibrated proxies/selected
+renders; hierarchical budgets; quantization/model/LOD decisions; keep geometric/topology/
+fallback constraints. & \eng & Held-out multi-view/multi-light/material A/B shows bytes/time
+vs image-quality Pareto improvement (or documented null result); no geometry/feature/topology
+regression; offline evaluation cost reported. \\
+4 & P2 perceptual LOD & Extend offline/compact importance metadata and runtime screen-space
+error weighting by structural/material/grazing/operation factors; preserve hysteresis/
+transitions/fallback and independent eval quality; validate multi-LOD/temporal behavior. &
+\eng\ (metadata/shader change requires compatibility review) & Held-out image quality/time
+improves or matches baseline; no popping/thin-feature loss; existing assets load/render
+unchanged; metadata/GPU overhead bounded. \\
+5 & P2/P3 sensitivity/worst-case & Sensitivity-guided sampling and adaptive worst-case
+viewpoint/lighting discovery; finite-difference/perturbation selective evaluation; evaluate
+a differentiable-rendering prototype if available; temporal flicker metrics. & \proto &
+Ranking agreement/time vs exhaustive render measured; rare-view failures caught; prototype
+does not gate production until stable and cheap. \\
+6 & P3 lighting/rendering extensions & If demand exists, extend renderer for point/area
+lights, AO or IBL, then extend lighting-aware evaluation; fixed-light/material profile assets
+explicitly separate with general fallback. & \eng/\proto\ (future) & New renderer features
+verified and format-compatible; general asset remains robust; no hidden fixed-light
+overfitting. \\
+7 & P3 guarantee frontier & Conservative perceptual bounds over continuous views/lights,
+certified silhouette/topology/feature preservation under perceptual budgets, full
+self-verifying perceptual certificates, end-to-end learned perceptual compressor. & \theo/
+\proto & Only pursue with rigorous assumptions/guarantees or measured product demand; otherwise
+use multi-view/tail constraints + geometric/topology floors + fallback. \\
+\bottomrule
+\caption{Prioritized roadmap with classifications.}
+\label{tab:roadmap}
+\end{longtable}}
+
+\section{Conclusion}
+
+\verified\ The repository has a strong geometry-compression and rendering foundation, but
+its compression objective is blind to rendered appearance: adaptive/self-optimizing/symbol/
+recursive/neural selection optimizes field/surface/normal/boundary errors and estimated cost;
+LOD selection projects a geometric error bound to pixels; validation metrics are geometric/
+numerical; the benchmark is predominantly single-camera primary-ray neutral-material
+geometry; and even the glass/reflection/transmission rendering experiment measures time/
+counters rather than image quality. Rendered images and detailed Material Lab effects exist,
+so the missing piece is a closed perceptual evaluation and optimization loop---not a new
+renderer or a screenshot-specific hack.
+
+\proposed\ The answer to the central question is conditional: \emph{perceptually optimized SDF
+compression is feasible as a view-independent, multi-view/multi-light, constraint-guided
+rate-distortion layer, and it can plausibly reduce both storage and rendering cost, but only
+when evaluation is broad enough to prevent view/light overfitting, when geometric/topology/
+feature floors remain, and when measured net benefit exceeds offline rendering/metadata cost.}
+Compress what the eye cannot see means spending fewer bits/instructions on regions whose
+geometry is visually unimportant even when visible across conditions---flat/low-curvature/
+rough-diffuse interiors and subpixel/far detail under declared budgets---while preserving
+silhouettes, thin features, sharp curvature/normals, grazing/specular/reflective/transmissive
+sensitivity, shadows and arbitrary-view geometry. It does not mean deleting geometry because
+one camera cannot see it. The report therefore recommends starting with an offline multi-view/
+multi-light image-metric harness and structural importance calibration, then integrating
+perceptual constraints/Pareto scoring into existing builders and perceptual LOD under strict
+compatibility/fallback rules; adaptive worst-case search, differentiable sensitivity, and
+continuous perceptual guarantees remain research frontiers.
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line numbers refer to HEAD \code{0306aa5}; function/region names are included for durable
+lookup.
+
+{\footnotesize\begin{longtable}{@{}p{0.29\linewidth}p{0.67\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\
+\midrule
+\code{AGENTS.md} & Read; repository instructions and report-only scope followed; no web/code/
+format changes made. \\
+\code{src/core/Config.hpp} lines 10--49, 98--140, 136--195, 197--390, 490--525 &
+Compression/codec enums; objective weights; per-operation \code{EvalQualityConfig} (terms,
+steps, scales, epsilon, effort, fallback); \code{RuntimeConfig} (auto/manual/distance LOD,
+target pixel error, hysteresis, transitions, ortho, tiled render, debug mode); \code{CameraState};
+\code{ValidationMetrics} list (no perceptual image metrics). \\
+\code{src/compression/Compressor.cpp} lines 100--430, 464--563, 577--776 &
+Reference BVH/grid build; codec selection/build; validation dispatch; root bounds; half-
+residual validation; transition-safe flag; metadata/storage/cost accounting. \\
+\code{src/compression/AdaptiveBuilder.cpp} lines 435--463, 791--870, 1429--1447,
+1454--1481, 1498--2010 & Adaptive candidate families/metrics; heuristic Lipschitz/bounds;
+spatial reference Lipschitz estimate; geometric/storage/memory/eval/boundary objective;
+region candidate/Pareto selection; per-LOD empirical bounds; payload packing. \\
+\code{src/compression/SelfOptimizingBuilder.cpp} lines 17--23, 150--250, 432--533,
+1384--1418, 1458--1570, 1820--2005 & Local model families; Lipschitz model bounds; geometric/
+normal/boundary/cost candidate scoring; Pareto/constraint selection; per-region decision
+flags; type-6 descriptor packing. \\
+\code{src/compression/SymbolBuilder.cpp} lines 22--30, 525--554, 780--905, 1200--1257,
+1638--1683, 2195--2320 & Symbol dictionary/local block/cosine/poly candidates; normal/grad
+error; surface/normal/boundary/byte/eval objective and geometric validity threshold;
+descriptor packing and stats. \\
+\code{src/compression/RecursiveBuilder.cpp} lines 16--21, 193--217, 329--341, 472--505,
+640--810, 860--975 & Recursive local model fitting/error targets, Lipschitz expressions,
+bounds/flags, descriptor packing and per-LOD error arrays (geometric only). \\
+\code{src/compression/OctreeBuilder.cpp} lines 51--58, 493--605;
+\code{shaders/leaf_error_bounds.comp} lines 34--97;
+\code{shaders/node_error_aggregate.comp} lines 17--46 & Hybrid per-leaf sampled error bounds and
+aggregation; current geometric upper-bound proxy used for LOD selection/debug, not perceptual. \\
+\code{src/compression/Validation.cpp} lines 106--478;
+\code{shaders/validate_geometry.comp} lines 35--59;
+\code{shaders/validate_surface.comp} lines 29--60;
+\code{shaders/validate_transition.comp} lines 31--68;
+\code{shaders/topo_mask.comp} lines 31--49;
+\code{shaders/topo_analyze.comp} lines 15--65 & Existing GPU validation: volume SDF error,
+surface residual/gradient/normal, topology masks/components/thin proxy, midpoint transition;
+no image/perceptual/silhouette/depth/shadow/reflection metric. \\
+\code{src/mesh/Mesh.cpp} lines 255--285; \code{src/mesh/GpuBvh.cpp} lines 15--191;
+\code{shaders/sdf_grid.comp}; \code{shaders/common/bvh.glsl} lines 17--158 & Reference mesh
+surface sampling; BVH unsigned distance + three-ray parity sign; trilinear reference grid
+sampling. \\
+\code{src/runtime/Runtime.cpp} lines 46--105, 164--262, 274--369;
+\code{src/runtime/Runtime.hpp} lines 10--65 & Runtime loading/descriptors; render settings/
+parameters; camera/LOD/eval config packing; per-frame GPU passes and frame counters
+(hits, steps, encounters, reflection/transmission/shadow/material counts); no image-quality
+metric. \\
+\code{shaders/raymarch.comp} lines 12--25, 39--160, 172--318, 431--519, 521--1076,
+1078--1092 & Material/error/bounds bindings; field evaluation and conservative fallback; ray
+march/normal stencil; primary ray generation and Material Lab/PBR path; debug modes 2--48;
+tone/gamma output; hit/step/residual counters. \\
+\code{shaders/lod_select.comp} lines 8--119; \code{shaders/lod_activate.comp} lines 18--47 &
+Geometric screen-space LOD selection from per-node error/distance/FOV, hysteresis/transitions;
+activation by LOD depth/transition. No material/lighting/perceptual factor. \\
+\code{src/render/RenderSettings.hpp} lines 15--156; \code{src/render/Materials.hpp}
+lines 12--166; \code{shaders/common/render_settings.glsl} lines 1--41 &
+Render-only 528-byte setting layout; material presets/parameters; directional light, ambient,
+exposure/tone map, sky/photosphere, material mixer, quality/reflection/transmission/refraction
+steps; excludes point lights/AO/IBL maps. \\
+\code{shaders/common/materials.glsl} lines 26--195, 197--206, 208--302 &
+13 procedural material detail families; shading-normal perturbation; GGX/Smith/Schlick PBR,
+clearcoat/anisotropy/subsurface/emission; detail uses world/object-space noise, not compressed
+geometry bits. \\
+\code{shaders/common/material_lab.glsl} lines 100--130, 132--224, 225--313, 315--561,
+563--606, 608--636 & Material mixer masks; surface material evaluation; traced bounded
+reflections/environment specular; interior marching/refraction/TIR/absorption/fallback;
+primary Material Lab shading with shadows; ACES/Reinhard/Filmic tone map + gamma. \\
+\code{shaders/common/sky.glsl} lines 41--240; \code{src/core/Png.cpp} lines 6--10 &
+Procedural photosphere/deep-space/stars/nebula/corona/gradients/solid background; 8-bit RGBA
+PNG output (display-referred screenshots). \\
+\code{src/app/main.cpp} lines 58--270, 685--841, 843--987, 989--1120, 1229--1550,
+1796--2025 & Camera/CLI/render args; Material Lab config flags; render/gray output and profile
+stats; animation/LOD interpolation; benchmark/comparison loops, fixed cameras, primary-ray
+timing, auto-LOD and LOD sensitivity, images/diff/lodmap generation, report/JSON metrics. \\
+\code{scripts/generate_image_metrics.py} lines 1--43, 137--176, 192--392 &
+Per-image render time + estimated FLOPs/field-eval model; explicitly not image quality metrics
+(no SSIM/PSNR/LPIPS/pixel comparison). \\
+\code{scripts/measure_glass_experiment.py} lines 23--118 &
+Measure/time and save glass-material 8 reflection + 8 refraction renders per algorithm; stores
+counters/timings; no perceptual image metric. \\
+\code{docs/ALGORITHM_BENCHMARK.md} lines 5--11, 44--161, 380--406;
+\code{docs/BENCHMARK.md} lines 5--97; \code{docs/PHOTOSPHERE_MATERIAL_LAB.md} &
+Committed benchmark setup (primary rays, fixed camera, neutral/basic vs glass), glass effect
+coverage/time notes, existing geometric/threshold tables, Material Lab capabilities and
+limitations; artifact context only (no new measurements fabricated). \\
+\code{src/compression/Serialization.hpp} line 10; \code{src/compression/Serialization.cpp} &
+Master format v1.6 and saving/loading; no perceptual metadata/fields are currently serialized. \\
+\bottomrule
+\end{longtable}}
+
+\begin{thebibliography}{99}
+
+\bibitem{hart1996}
+J.~C. Hart.
+\newblock Sphere tracing: a geometric method for the antialiased ray tracing of implicit
+surfaces.
+\newblock \emph{The Visual Computer}, 12(10):527--545, 1996.
+
+\bibitem{keinert2014}
+B.~Keinert, H.~Sch{\"a}fer, J.~Kornd{\"o}rfer, M.~S{\"a}nger, and M.~Stamminger.
+\newblock Enhanced sphere tracing.
+\newblock In \emph{Smart Graphics 2014}, Lecture Notes in Computer Science, volume 8698,
+pages 1--12. Springer, 2014.
+
+\bibitem{keinert2015fibonacci}
+B.~Keinert, M.~Ihle, H.~Sch{\"a}fer, and M.~Stamminger.
+\newblock Spherical Fibonacci mapping.
+\newblock \emph{ACM Transactions on Graphics}, 34(6):193:1--193:7, 2015.
+
+\bibitem{baerentzen2005}
+J.~A. B{\ae}rentzen and H.~Aan{\ae}s.
+\newblock Signed distance computation using the angle weighted pseudonormal.
+\newblock \emph{IEEE Transactions on Visualization and Computer Graphics},
+11(3):243--253, 2005.
+
+\bibitem{cignoni1998}
+P.~Cignoni, C.~Rocchini, and R.~Scopigno.
+\newblock Metro: measuring error on simplified surfaces.
+\newblock \emph{Computer Graphics Forum}, 17(2):167--174, 1998.
+
+\bibitem{garland1997}
+M.~Garland and P.~S. Heckbert.
+\newblock Surface simplification using quadric error metrics.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 209--216, 1997.
+
+\bibitem{hoppe1997}
+H.~Hoppe.
+\newblock View-dependent refinement of progressive meshes.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 189--198, 1997.
+
+\bibitem{luebke2001}
+D.~Luebke and B.~Hallen.
+\newblock Perceptually driven simplification for interactive rendering.
+\newblock In \emph{Rendering Techniques}, pages 223--234, 2001.
+
+\bibitem{lindstrom2000}
+P.~Lindstrom and G.~Turk.
+\newblock Image-driven simplification.
+\newblock \emph{ACM Transactions on Graphics}, 19(3):204--241, 2000.
+
+\bibitem{lee2005}
+C.~H. Lee, A.~Varshney, and D.~W. Jacobs.
+\newblock Mesh saliency.
+\newblock \emph{ACM Transactions on Graphics}, 24(3):659--666, 2005.
+
+\bibitem{corsini2013}
+M.~Corsini, M.~Dellepiane, F.~Ganovelli, R.~Gherardi, R.~Scopigno, and M.~Tarini.
+\newblock Perceptual metrics for static and dynamic triangle meshes.
+\newblock \emph{Computer Graphics Forum}, 32(1):101--125, 2013.
+
+\bibitem{wang2004ssim}
+Z.~Wang, A.~C. Bovik, H.~R. Sheikh, and E.~P. Simoncelli.
+\newblock Image quality assessment: from error visibility to structural similarity.
+\newblock \emph{IEEE Transactions on Image Processing}, 13(4):600--612, 2004.
+
+\bibitem{wang2003msssim}
+Z.~Wang, E.~P. Simoncelli, and A.~C. Bovik.
+\newblock Multiscale structural similarity for image quality assessment.
+\newblock In \emph{Asilomar Conference on Signals, Systems and Computers}, 2003.
+
+\bibitem{zhang2018lpips}
+R.~Zhang, P.~Isola, A.~A. Efros, E.~Shechtman, and O.~Wang.
+\newblock The unreasonable effectiveness of deep features as a perceptual metric.
+\newblock In \emph{Proceedings of CVPR}, 2018.
+
+\bibitem{ding2020dists}
+K.~Ding, K.~Ma, S.~Wang, and E.~P. Simoncelli.
+\newblock Image quality assessment: unifying structure and texture similarity.
+\newblock \emph{IEEE Transactions on Pattern Analysis and Machine Intelligence},
+44(5):2567--2581, 2022 (DISTS; online 2020).
+
+\bibitem{blau2018tradeoff}
+Y.~Blau and T.~Michaeli.
+\newblock The perception-distortion tradeoff.
+\newblock In \emph{Proceedings of CVPR}, 2018.
+
+\bibitem{ferwerda2003}
+J.~A. Ferwerda.
+\newblock Three varieties of realism in computer graphics.
+\newblock In \emph{Human Vision and Electronic Imaging}, 2003.
+
+\bibitem{pharr2023}
+M.~Pharr, W.~Jakob, and G.~Humphreys.
+\newblock \emph{Physically Based Rendering: From Theory to Implementation}, 4th edition.
+\newblock MIT Press, 2023.
+
+\bibitem{walter2007}
+B.~Walter, S.~R. Marschner, H.~Li, and K.~E. Torrance.
+\newblock Microfacet models for refraction through rough surfaces.
+\newblock In \emph{Eurographics Symposium on Rendering}, 2007.
+
+\bibitem{karis2013}
+B.~Karis.
+\newblock Real shading in Unreal Engine 4.
+\newblock SIGGRAPH 2013 course; 2013.
+
+\bibitem{debevec1998}
+P.~Debevec.
+\newblock Rendering synthetic objects into real scenes: bridging traditional and image-based
+graphics with global illumination and high dynamic range photography.
+\newblock In \emph{Proceedings of SIGGRAPH}, 1998.
+
+\bibitem{ramamoorthi2001}
+R.~Ramamoorthi and P.~Hanrahan.
+\newblock An efficient representation for irradiance environment maps.
+\newblock In \emph{Proceedings of SIGGRAPH}, 2001.
+
+\bibitem{ng2003}
+R.~Ng, R.~Ramamoorthi, and P.~Hanrahan.
+\newblock All-frequency shadows using non-linear wavelet lighting approximation.
+\newblock \emph{ACM Transactions on Graphics}, 22(3):376--381, 2003.
+
+\bibitem{reinhard2002}
+E.~Reinhard, M.~Stark, P.~Shirley, and J.~Ferwerda.
+\newblock Photographic tone reproduction for digital images.
+\newblock \emph{ACM Transactions on Graphics}, 21(3):267--276, 2002.
+
+\bibitem{li2018}
+T.-M. Li, M.~Aittala, F.~Durand, and J.~Lehtinen.
+\newblock Differentiable Monte Carlo ray tracing through edge sampling.
+\newblock \emph{ACM Transactions on Graphics}, 37(6):222:1--222:11, 2018.
+
+\bibitem{loubet2019}
+G.~Loubet, N.~Holzschuch, and W.~Jakob.
+\newblock Reparameterizing discontinuous integrands for differentiable rendering.
+\newblock \emph{ACM Transactions on Graphics}, 38(6):228:1--228:14, 2019.
+
+\bibitem{knodt2020}
+T.~Knodt, J.~Laus, and A.~Keller.
+\newblock Rendering with gradient oracles.
+\newblock In \emph{Proceedings of CVPR}, 2020.
+
+\bibitem{deb2002}
+K.~Deb, A.~Pratap, S.~Agarwal, and T.~Meyarivan.
+\newblock A fast and elitist multiobjective genetic algorithm: NSGA-II.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 6(2):182--197, 2002.
+
+\bibitem{deb2014}
+K.~Deb and H.~Jain.
+\newblock An evolutionary many-objective optimization algorithm using reference-point-based
+nondominated sorting approach, part I: solving problems with box constraints.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 18(4):577--601, 2014.
+
+\bibitem{zhang2007moead}
+Q.~Zhang and H.~Li.
+\newblock MOEA/D: a multiobjective evolutionary algorithm based on decomposition.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 11(6):712--731, 2007.
+
+\bibitem{mantiuk2011}
+R.~Mantiuk, K.~J. Kim, A.~G. Rempel, and W.~Heidrich.
+\newblock HDR-VDP-2: a calibrated visual metric for visibility and quality predictions in all
+luminance conditions.
+\newblock \emph{ACM Transactions on Graphics}, 30(4):40:1--40:14, 2011.
+
+\end{thebibliography}
+
+\end{document}

@@ -39,7 +39,7 @@ const notes = [
   <section id="lab" class="section" aria-labelledby="lab-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--violet">05 — Photosphere &amp; Material Lab</p>
+        <p class="eyebrow eyebrow--violet">06 — Photosphere &amp; Material Lab</p>
         <h2 id="lab-title" class="section-title">Look development for <em>compressed geometry</em></h2>
         <p class="section-lede">
           The Vulkan viewer renders every compressed asset in front of a procedural cosmic

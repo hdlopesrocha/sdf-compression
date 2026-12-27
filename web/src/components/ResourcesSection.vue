@@ -18,7 +18,7 @@ const count = computed(() => props.benchmark.algorithms.length)
   <section id="reports" class="section" aria-labelledby="reports-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--amber">07 — Reports &amp; resources</p>
+        <p class="eyebrow eyebrow--amber">08 — Reports &amp; resources</p>
         <h2 id="reports-title" class="section-title">Read the <em>full technical story</em></h2>
         <p class="section-lede">
           Every design decision, algorithm derivation, benchmark table and honest limitation is
@@ -77,6 +77,7 @@ const count = computed(() => props.benchmark.algorithms.length)
             <div><dt class="mono">Render bench</dt><dd>640×480, camera distance 2.2, primary rays, finest LOD</dd></div>
             <div><dt class="mono">LOD animation</dt><dd>480×360 · 24 fps · H.264 ping-pong MP4 · Basic + Glass 8+8 · 1 s linear field blend per transition</dd></div>
             <div><dt class="mono">Codecs compared</dt><dd>{{ count }} including the uncompressed baseline</dd></div>
+            <div><dt class="mono">Research prototypes</dt><dd>13 follow-on design reports implemented as measured prototypes · figures + raw JSON + unified paper section</dd></div>
           </dl>
         </div>
       </div>

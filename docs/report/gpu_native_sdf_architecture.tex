@@ -1,0 +1,1872 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+
+\title{\textbf{Research and Design: GPU-Native SDF Compression and Execution Architecture}\\
+\large Offline-Compiled Programs, Paged Layouts, Upload Management and Vulkan-Portable Runtime Evaluation}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The existing repository is already substantially GPU-executed: compression builds a triangle BVH and reference SDF grid with compute shaders, and the runtime is a Vulkan compute pipeline with explicit SDF evaluators, an adaptive LOD hierarchy, and per-frame GPU timestamp instrumentation. It is not a CPU codec that merely uploads a mesh. Nevertheless, the current implementation is not yet a GPU-native executable representation in the stronger sense requested here. Loading expands several compact codecs on the CPU into full per-LOD FP16 grids, creates many individual GPU buffers and descriptor bindings, and performs one staging allocation plus a submit-and-wait per device-local buffer. Runtime data mixes hot traversal metadata with cold inspection metadata, uses a monolithic word stream with global offsets, and branches over many evaluator families in large monolithic shaders. The runtime has no page residency or streaming, assumes a relatively high shared-memory and descriptor budget, and compiles shaders at \code{-O0}. Existing benchmark data shows that the smallest compact representations are often much slower to ray march than dense or cached grids, so storage density alone is not the right objective.
+
+This report audits HEAD \code{0306aa5} directly, traces every conversion, decode, copy, allocation and dispatch from load to ray evaluation, compares candidate memory layouts, hierarchies and execution models, and recommends a concrete architecture: an offline-compiled, page-local \emph{Compiled Paged SDF Runtime} (CPSR) derived from the existing 24 algorithms without introducing a new codec or changing the master \code{.sdfc} format. The existing codec set is lowered into three fixed kernel families (compiled analytical/expression programs, sampled-field pages, and hierarchical local-model pages), a compact fixed-size hot node format, page-local descriptor and coefficient clusters, batched upload into persistent buffer arenas, GPU-side page decode outside the ray loop, and optional budgeted page streaming with a conservative missing-page contract. Existing all-resident loading and evaluators remain the compatibility fallback. All observations about current code are marked verified; expected performance advantages and future behavior are hypotheses or proposed experiments, and quantitative targets are proposals rather than measured results.
+\end{abstract}
+
+\noindent\textbf{Evidence legend.}
+\verified\ means checked directly against source, shaders, build rules or committed artifacts at HEAD
+\code{0306aa5}. \hypothesis\ marks a reasoned expectation not yet demonstrated by measurement.
+\experiment\ labels a concrete experiment needed to confirm or reject a hypothesis. \proposed\ marks
+a design element proposed in this report. No source file, shader, codec, serializer or benchmark was
+modified for this study; all existing benchmark figures are quoted from committed artifacts and are
+explicitly separated from proposed targets.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ The current runtime is compute-only Vulkan 1.2 with GLSL 450 kernels. The primary per-frame
+passes are \code{lod_select.spv}, \code{lod_activate.spv}, and \code{raymarch.spv}; query and
+validation use additional compute kernels. \code{GpuRuntime::loadAsset} uploads the expression,
+octree, residual, error-bound, LOD-state, activation and field-payload buffers. The asset master
+format is a versioned sectioned \code{.sdfc} container with a 20-byte header and CRC32 integrity
+check; codecs either store a ready GPU payload or store compact \code{diskWords} that are converted
+to \code{gpuWords} at load time.
+
+\verified\ The most important verified inefficiencies and risks are structural:
+\begin{itemize}
+\item \textbf{Per-buffer staging and synchronous upload.} \code{GpuBuffer::create} allocates a
+dedicated \code{VkBuffer} and \code{VkDeviceMemory} for each buffer. When initial data is supplied
+for a device-local buffer, \code{GpuBuffer::upload} creates another staging buffer, allocates a
+one-time command buffer, copies, and calls \code{endSingleTime}, which submits and waits with
+\code{vkQueueWaitIdle}. \code{GpuRuntime::loadAsset} performs this separately for the field,
+expression, node, residual, error-bound and activation buffers. A single asset load therefore
+contains many allocations, staging copies and queue round trips rather than one coalesced upload.
+\item \textbf{CPU-side runtime cache expansion.} Predictive, block-transform, lifting-wavelet,
+tensor-train cache mode and parts of adaptive compression reconstruct full dense per-LOD grids on
+the CPU during load and upload FP16 grids. In the committed measurements,
+\code{block_transform} has 504 KB stored field versus 12,288 KB runtime field; \code{lifting_wavelet}
+has 583 KB versus 12,288 KB; \code{tensor_train} has 579 KB versus 8,192 KB. These are verified
+metadata values, not estimates.
+\item \textbf{Host duplication.} The runtime stores \code{assetRef = asset}, which copies the C++
+vectors; load also creates temporary packed CPU vectors (\code{gpuNodes}, packed expression buffers,
+error bounds, \code{algWords}) before copying them to the GPU. Callers retain the loaded
+\code{CompressedAsset} as well. The CPU RAM cost of these copies is not currently timed.
+\item \textbf{Hot layout density.} Runtime nodes are 48-byte AoS records
+(\code{GpuNode}), while the serializer already stores 10-bit packed cell coordinates per node.
+Primitive definitions and instances are separate 40-byte and 76-byte arrays reached through
+dependent loads; expressions are 16-byte instructions with an unused padding word. Local-model and
+adaptive/flat-codec payloads mix fixed descriptors and variable coefficient pools in one global
+word stream with global word offsets. These are source-verified layout facts; their quantitative
+cache cost requires measurement because modern L1/L2 caches absorb small assets.
+\item \textbf{Monolithic evaluator and duplicated paths.} \code{raymarch.comp} and
+\code{field_query.comp} each branch on evaluator type and include large branches for recursive,
+self-optimizing, symbol, adaptive and neural hierarchical local models. The evaluator logic is
+compiled into shared headers but the query and validation paths repeat substantial dispatch code.
+There is no offline normalization to a compact common execution format.
+\item \textbf{No residency or streaming.} Once loaded, every buffer remains resident until
+\code{GpuRuntime::destroy}. There is no page table, demand loading, eviction, page-level LOD
+residency, shared page instance map or safe missing-page fallback.
+\item \textbf{Portability and build assumptions.} Shaders use \code{-O0} in the Makefile. The
+raymarch shader includes 15 storage-buffer bindings and declares shared traversal arrays totalling
+roughly 28 KB per workgroup (four 64$\times$16 int/float arrays from
+\code{recursive_field.glsl}, two more from \code{self_opt_field.glsl}, and one from
+\code{neural_field.glsl}), above the Vulkan guaranteed minimum compute shared-memory size of
+16 KB. Vulkan feature enabling is narrow (no optional descriptor indexing, buffer device address,
+subgroups or timeline semaphores), and the current device selection requires both compute and
+graphics queue bits even for compute-only operation.
+\end{itemize}
+
+\verified\ Existing measured performance on the committed RADV REMBRANDT device tells an important
+story: small compact codecs are not automatically fast. Dense FP16/FP32 grid families take about
+5--6 ms for the finest basic 640$\times$480 render in the committed comparison, \code{hybrid}
+takes about 28.8 ms, \code{recursive} 93.2 ms, \code{symbol} 239.2 ms, and several neural/FLDD
+variants take hundreds to thousands of milliseconds, while using far less GPU payload memory than
+the 8--12 MB cached grids. The runtime bottleneck for compact representations is evaluation and
+traversal, not disk compression. The committed bandwidth/traffic values are explicitly estimates
+from traversal counts and record sizes, not hardware cache counters, and no load or upload timing
+is present in the committed benchmark.
+
+\proposed\ The recommended practical architecture is a \textbf{Compiled Paged SDF Runtime (CPSR)}
+built as an offline compiler plus a backward-compatible runtime path:
+\begin{enumerate}
+\item Keep the existing \code{.sdfc} v1.6 master format and all existing codec semantics. The
+compiled runtime is an optional derived bundle (initially an external cache file/sidecar, or a
+later versioned optional section if format evolution is separately approved), keyed by master
+content hash and compiler version. Existing load and evaluation remain the fallback.
+\item Lower existing codecs into three fixed kernel families and one common page contract:
+(i) dense/sampled field pages (including decoded transform/block/BC4/tensor-train caches),
+(ii) compiled expression/FLDD program pages, and (iii) hierarchical local-model pages for
+recursive/self-optimizing/symbol/adaptive/neural analytical trees. Clustering by model kind keeps
+warp-level branches coherent; no new mathematical codec is introduced.
+\item Replace the 48-byte hot node with a page-local packed hot record (target 16 bytes, with
+10-bit cell coordinates as already serialized, child offset, payload reference and packed
+flags/depth/LOD), while moving debug/inspection metadata (\code{explanation}, primitive counts,
+fit statistics) out of the runtime hot buffer. Keep per-LOD error bounds in a separate contiguous
+per-LOD array.
+\item Compile expressions to compact 8-byte instruction words and resolved/prepared primitive
+records, folding transforms and deduplicating primitives offline; keep a small fixed set of
+specialized kernels rather than generating unbounded per-asset shader variants.
+\item Batch all static uploads into one staging buffer and one queue submission, use persistent
+command buffers and a persistent buffer arena/suballocator, reduce descriptor bindings to a small
+fixed set, and stop retaining redundant CPU copies in the runtime.
+\item Decode block/transform/grid payloads into page caches outside the ray loop: once at load for
+small assets or lazily per page on GPU compute for larger assets. Never add general decompression
+to every ray step; retain direct inline evaluation paths only where measurement shows they are
+faster.
+\item Add page residency, LRU/budget eviction, prefetch/pinning for LOD transitions and repeated
+instances, with an explicit conservative fallback contract so a missing page can never cause an
+invalid ray-march step or false hit/classification.
+\end{enumerate}
+
+\hypothesis\ CPSR should reduce load latency and CPU peak memory, reduce GPU metadata and cache
+footprint for cached codecs, improve cache locality and warp uniformity for hierarchical compact
+representations, and enable large-scene streaming without duplicating the hierarchy. The gains are
+not assumed: the report defines A/B benchmarks and quantitative acceptance criteria below. The
+existing dense/sampled path is already fast and must not regress.
+
+\section{Verified Current Implementation}
+
+\subsection{Build, API and execution model}
+
+\verified\ The build uses C++20 (\code{-std=c++20}) and compiles every compute shader with
+\code{glslc -Ishaders -O0 --target-env=vulkan1.2} to SPIR-V under \code{build/shaders}
+(\path{Makefile} lines 1, 44--56). The application links Vulkan, GLFW, zlib, math and pthreads.
+\code{VulkanContext::init} requests \code{VK_API_VERSION_1_2}, selects a physical device preferring
+discrete over integrated GPUs and scoring compute workgroup capacity, and requires a queue family
+supporting both compute and graphics bits (plus surface support when presentation is requested).
+Device features enabled are only \code{shaderStorageImageWriteWithoutFormat},
+\code{fillModeNonSolid} and \code{wideLines}; no Vulkan 1.1/1.2 feature struct or optional compute
+extensions are enabled. BC4 format properties are queried and stored for codec metadata/fallback
+selection (\path{src/core/Vulkan.cpp} \code{VulkanContext::init}, lines 21--218).
+
+\verified\ Runtime compute pipelines are created at \code{GpuRuntime::init}: four pipelines are
+created for LOD selection, LOD activation, ray marching and field queries. Descriptor layouts are
+fixed arrays of storage-buffer bindings: 4 for LOD selection, 4 for activation, 15 for raymarch and
+11 for field queries. Push constants are used for field queries (16 bytes) but not for the main
+raymarch; frame parameters are delivered through a host-visible 656-byte storage buffer
+(\code{RuntimeParams}) and render/material settings through a 528-byte host-visible storage buffer.
+Timestamps are enabled only when the queue family reports timestamp validity
+(\path{src/runtime/Runtime.cpp} lines 10--34; \path{src/runtime/Runtime.hpp} lines 10--35).
+
+\verified\ All per-frame work is submitted synchronously: \code{GpuRuntime::renderFrame} calls
+\code{ctx->beginSingleTime()}, records a fill of the activation buffer, optional timestamp resets,
+the three compute dispatches with barriers, and then \code{ctx->endSingleTime(cmd)}, which submits
+the command buffer and calls \code{vkQueueWaitIdle}. When \code{settleFrames > 1}, this loop repeats
+with a separate command buffer submission and wait per frame. Pixels and picking results are copied
+from mapped host-visible buffers into host vectors after the wait
+(\path{src/runtime/Runtime.cpp} lines 274--369; \path{src/core/Vulkan.cpp} lines 244--269).
+
+\verified\ Shader dispatch geometry:
+\code{lod_select.comp} and \code{lod_activate.comp} use 64 invocations per workgroup and dispatch
+over \code{(nodeCount+63)/64} groups; \code{raymarch.comp} uses an 8$\times$8 workgroup
+(64 invocations) and dispatches \code{ceil(width/8) $\times$ ceil(height/8)};
+\code{field_query.comp} uses 64 invocations and dispatches over query count
+(\path{shaders/lod_select.comp}; \path{shaders/lod_activate.comp};
+\path{shaders/raymarch.comp} lines 1--2 and 431--450; \path{shaders/field_query.comp} lines 1--2).
+The runtime writes \code{RuntimeParams} with a host \code{memcpy} into a mapped coherent buffer,
+fills the device-local activation buffer with zero every frame, dispatches the two LOD passes over
+all octree nodes, then dispatches raymarch, and reads stats and outputs back to the host.
+
+\subsection{Serialization and load path}
+
+\verified\ \code{Serialization.hpp} sets the current master format version to
+\code{0x00010006} (major 1, minor 6). \code{saveAsset} writes a 20-byte header containing magic
+\code{SDFC}, version, flags, CRC32 over bytes from offset 20, and a section count, followed by
+sections with a 16-byte header (\code{uint32 tag}, \code{uint32 version}, \code{uint64 length}).
+Known sections are \code{INFO}, \code{EXPR}, \code{OCTREE}, \code{BOUNDS}, \code{META},
+\code{VALID}, \code{REFSURF}, \code{REFGRID}, \code{FLDD} (field) and \code{CDEC} (codec
+metadata), terminated by \code{END!}. Unknown optional sections are skipped; required sections
+missing or with unsupported versions are rejected. CRC32 uses a bitwise IEEE implementation
+(\path{src/compression/Serialization.cpp} lines 89--180, 384--430, 654--1038;
+\path{docs/FORMAT.md}).
+
+\verified\ \code{makeField} selects the payload to serialize as \code{diskWords} when present, else
+\code{gpuWords}. Dense FP16 deflate assets use a special zlib payload mode; other new codecs store
+compact payloads and regenerate runtime words at load. For legacy codecs (expression/hybrid,
+grids, recursive, self-optimizing, symbol, ancient payloads), \code{gpuWords} is the stored field
+data itself (modulo zlib for deflate). At load, \code{TagField} parses metadata, the 16-word
+algorithm header, and either the raw words or a zlib blob; zlib is inflated directly into GPU
+words on the CPU. For new evaluator types 8--14, \code{loadAsset} moves the parsed payload to
+\code{diskWords}, validates it through the codec adapter, and calls
+\code{prepareNewCodecRuntime}, which reconstructs \code{gpuWords}; for other types the remaining
+field words are treated directly as runtime words. Optional validation samples and reference grid
+sections are parsed into CPU vectors as well (\path{src/compression/Serialization.cpp} lines
+315--344, 882--918, 978--1006; \path{src/compression/CodecRegistry.cpp} lines 351--366).
+
+\verified\ Important per-codec runtime preparation behaviors in \code{CodecRegistry} adapters:
+\begin{itemize}
+\item \code{Predictive}: \code{preparePredictiveRuntime} calls \code{decodePredictiveGrids},
+which decodes every independently compressed block and reconstructs full per-LOD grids in CPU
+memory; \code{buildCacheRuntimeWords} packs all per-LOD grids into FP16 words at a runtime cache
+offset. The runtime payload has a cache marker and the GPU ignores the compact predictive stream
+during rendering (\path{src/compression/BlockCodecs.cpp} lines 707--779, 160--183).
+\item \code{BlockTransform} and \code{LiftingWavelet}: \code{prepareSparseTransformRuntime}
+validates the compact disk payload, decodes/reconstructs full per-LOD grids via the transform
+inverse, and builds the same FP16 cache layout. Runtime mode is a cache grid
+(\path{src/compression/BlockCodecs.cpp} lines 1303--1494).
+\item \code{TensorTrain}: if the disk payload requests cache mode, the loader evaluates every
+block tensor contraction on CPU for every LOD and stores FP16 cache grids. In direct mode it
+re-packs 32-bit float cores and descriptors for shader-side per-sample contraction
+(\path{src/compression/BlockCodecs.cpp} lines 2057--2202; \path{shaders/common/block_field.glsl}
+lines 137--200). The committed benchmark uses 8 MB runtime bytes for \code{tensor_train}, showing
+the cache path in that run.
+\item \code{GpuTexture}: direct buffer-backed BC4 payload; prepare only copies disk words to GPU
+words. It does not create a \code{VkImage}, sampler, or hardware BC4 texture view at runtime; the
+shader manually reconstructs palette and 3-bit texel indices from 64-bit block words
+(\path{src/compression/BlockCodecs.cpp} lines 1619--1732; \path{shaders/common/block_field.glsl}
+lines 55--135).
+\item \code{Adaptive}: \code{prepareAdaptiveRuntime} prepares a mixed per-region payload, copying
+and expanding descriptors/pools; adaptive local models include direct expressions, local
+polynomials, sparse transforms, BC4 blocks, wavelet lattices, symbol references and tensor-train
+cores (\path{src/compression/AdaptiveBuilder.cpp} lines 2151--2521, 2510--2546;
+\path{shaders/common/adaptive_field.glsl} lines 178--425).
+\item \code{NeuralEvolutionary} and neural-LOD-mimic variants (evaluator type 14):
+\code{prepareNeuralEvolutionaryRuntime} copies \code{diskWords} to \code{gpuWords} after payload
+validation. \code{packAlgWordsForAsset} can additionally run
+\code{lowerNeuralEvolutionaryRuntimeWords} at upload/packing time to inline composite dictionary
+templates into executable postfix instructions; this allocates CPU vectors and rewrites the
+instruction stream during packing (\path{src/compression/NeuralEvolutionaryBuilder.cpp} lines
+1222--1553, 1555--1575; \path{src/compression/Algorithms.cpp} lines 41--52).
+\end{itemize}
+
+\subsection{Compression and validation pipeline}
+
+\verified\ \code{Compressor::init} creates GPU helper objects including the validator with
+\code{topoN=48}. \code{Compressor::compress} performs:
+\begin{enumerate}
+\item CPU OBJ loading and normalization (\code{loadObjMesh}).
+\item GPU reference build \code{GpuReference::build}: pack triangles to GPU, GPU Morton-code
+preparation, GPU bitonic sort, leaf/internal BVH builds, and a GPU \code{sdf_grid.comp} dispatch
+that evaluates exact closest-triangle SDF over the root grid (default 128$^3$, configurable).
+\item For CPU-side builders that need it, \code{ref.downloadGrid(ref.gridHostCache)} copies the
+full FP32 reference grid (8 MiB at 128$^3$) from GPU to CPU. Grid codecs, recursive,
+self-optimizing, symbol, adaptive and new registry codecs consume the CPU grid or
+\code{sampleGridCPU} during construction.
+\item Builds the expression/octree/payload on CPU (except primitive discovery/spectral/symmetry
+helpers that use GPU compute), packs codec structures, and performs validation via
+\code{Validator::validateAllLods}, which uploads a separate set of GPU buffers for the asset
+(expression, nodes, residuals, algorithm words) and runs GPU geometry/surface/topology and
+transition checks. The validator uploads again rather than reusing any runtime upload.
+\item Optionally embeds reference grid and validation samples; assembles metadata and optionally
+writes the \code{.sdfc} file. No runtime pipeline is initialized during compression.
+\end{enumerate}
+\path{src/mesh/GpuBvh.cpp} lines 26--191; \path{src/compression/Validation.cpp} lines 106--460;
+\path{src/compression/Compressor.cpp} lines 99--606, 620--830. The GpuReference builder is
+compute-shader driven (\code{GpuBvh::build}): triangle packing/Morton preparation, bitonic sort,
+BVH leaf/internal node construction, and \code{sdf_grid.comp} grid generation.
+
+\verified\ Validation and query shaders construct additional compute pipelines with their own
+descriptor sets and their own copies of evaluator includes; the validation path is not sharing
+the runtime descriptor set or buffers. \code{Validator::validateAllLods} creates temporary
+\code{GpuBuffer} objects for asset data on every call, uploads them with initial data
+(\code{GpuBuffer::create}, and thus staging/submit/wait), and destroys them at function exit
+(\path{src/compression/Validation.cpp} lines 115--133).
+
+\subsection{Runtime upload, memory objects and descriptors}
+
+\verified\ \code{GpuRuntime::loadAsset} is the complete conversion/upload boundary:
+\begin{enumerate}
+\item \code{assetRef = asset} deep-copies the full \code{CompressedAsset} C++ object (vectors for
+expression, nodes, residuals, bounds, reference grid/samples, algorithm words, metadata).
+\item \code{packExpressionBuffers} converts C++ defs/instances/ops into separate
+\code{GpuPrimDef}, \code{GpuPrimInstance}, \code{GpuExprInst} arrays; \code{packGpuNodes} converts
+octree nodes into 48-byte \code{GpuNode} records; residuals and flat error bounds are copied into
+vectors. For type 14, \code{packAlgWordsForAsset} may lower dictionary templates into a new
+instruction/parameter stream at this point.
+\item It creates device-local buffers one by one with \code{initialData}: \code{algBuf},
+\code{defsBuf}, \code{instsBuf}, \code{opsBuf}, \code{nodesBuf}, \code{resBuf}, \code{errBuf},
+\code{activationBuf}, and (when present) \code{refGridBuf}. Each device-local initial upload
+triggers \code{GpuBuffer::upload} staging allocation, command buffer allocation, copy, memory
+barrier, queue submit and \code{vkQueueWaitIdle}. \code{lodStateBuf} is host-visible and copied
+directly; \code{paramsBuf}, \code{renderSettingsBuf}, \code{pixelsBuf}, \code{pickBuf},
+\code{statsBuf} are host-visible device buffers. \code{refGridBuf} is always created, with a dummy
+8-float buffer when no reference grid exists.
+\item Descriptor sets are updated with \code{DescriptorWriter}: each \code{buffer()} call invokes
+\code{vkUpdateDescriptorSets} for one binding, and descriptor sets are rewritten at load and on
+render-target/LOD descriptor refreshes. \code{pFieldQuery}'s set is bound partially at load and
+completed in \code{evaluateQueries}.
+\item \code{renderFrame} calls \code{ensureRenderTargets} only when pixel count grows; it does not
+reallocate per frame if capacity is sufficient. \code{evaluateQueries} destroys and recreates
+\code{queryPointsBuf}/\code{queryOutBuf} on every call, uploads points via staging, submits,
+waits, and copies results to host.
+\end{enumerate}
+\path{src/runtime/Runtime.cpp} lines 46--109, 111--162, 439--464;
+\path{src/core/Vulkan.cpp} lines 293--376; \path{src/compression/Representation.cpp} lines
+290--331.
+
+\verified\ \code{GpuBuffer} has no suballocation, no upload ring, no memory budget, and no
+pipeline/fence reuse outside the one-time command helper. \code{allocatedSize} tracks the buffer
+request but there is no global allocator or eviction. \code{gpuAssetMemoryBytes()} sums
+\code{allocatedSize} of asset buffers including dummy/optional state and field payload, but
+excluding render targets. The runtime does expose per-frame stats (hits, total steps, residual
+accesses, octree steps, secondary counters, fallbacks, material counters) and GPU timestamp
+segments for LOD select, activation and raymarch, with host wall time fallback when timestamps
+are unavailable (\path{src/runtime/Runtime.cpp} lines 423--437; \path{src/runtime/Runtime.hpp}
+lines 37--65).
+
+\subsection{Runtime evaluation and LOD execution}
+
+\verified\ \code{lod_select.comp} runs one invocation per node, ignores internal nodes, and
+computes screen-space error from \code{gErr[node * lodCount + lod]} and node center/half extent:
+perspective uses distance from camera minus half extent, clamped to 0.05; orthographic uses the
+camera height. It scans from \code{minLod} to \code{maxAvailableLod}, applies hysteresis for
+changes, and supports continuous mode 3 using a host-packed adjacent LOD pair and alpha stored in
+\code{lodInfo.w} and \code{refInfo.y}. State is written to a per-node 16-byte \code{GpuLodState}.
+\code{lod_activate.comp} walks parent pointers from each leaf up to 12 ancestors and atomically
+writes the maximum active alpha into \code{activationBuf}; internal nodes are skipped as starting
+points. This is a limited-depth parent walk and assumes node hierarchy depth fits the bound for
+activation.
+
+\verified\ Ray marching:
+\begin{itemize}
+\item \code{raymarch.comp} creates primary rays per pixel in an 8$\times$8 workgroup; optionally
+folds symmetry/repetition, calls \code{marchRay}, then shades according to debug/material mode. It
+computes normals with four additional full \code{evalField} calls using a tetrahedral stencil of
+radius \code{e=0.03}, and material shading may trace reflection/refraction/shadow rays using the
+same evaluator/field query functions.
+\item \code{evalField} chooses evaluator by \code{gAlg[0]} at runtime. Type 5 uses
+\code{evalRecursiveField}; type 6 \code{evalSelfOptField}; type 7 \code{evalSymbolField};
+type 13 \code{evalAdaptiveField}; type 14 \code{evalNeuralField}; types 1--4 and 8--12 use
+\code{evalAlgField}/\code{evalBlockCodecField}; type 0 evaluates an analytical expression and
+walks up to 12 octree nodes adding active residual corrections. Progressive grid/wavelet/block
+evaluators may evaluate both selected and previous LOD cutoffs and linearly mix them during a
+transition.
+\item \code{marchRay} loops at most \code{maxSteps} (primary default 192; for type 14 in runtime
+\code{buildParams} raises maxSteps to 1024; renderFrame raises secondary step budget for type 14).
+It evaluates the field at each sample, handles uncertain-hit fallback to full terms/reduced
+precision or finest hierarchy for recursive/self-optimizing/adaptive/neural codecs, uses
+sphere-tracing steps with evaluator-specific scaling, conservative margins for self-optimizing
+codecs, and returns a hit when \code{d < eps}. For recursive trees it has a conservative step
+multiplier 0.85. Surface normal evaluation always uses full terms and non-reduced precision.
+\item \code{field_query.comp} independently re-implements the same evaluator-selection logic for
+point queries, returns field values in an output buffer, and uses push constants for count and
+operation index. The validation shaders use \code{common/field_eval.glsl}, which also selects and
+calls these evaluator functions.
+\end{itemize}
+\path{shaders/lod_select.comp}; \path{shaders/lod_activate.comp};
+\path{shaders/raymarch.comp} lines 69--318, 431--900+;
+\path{shaders/field_query.comp} lines 51--132; \path{shaders/common/field_eval.glsl};
+\path{src/runtime/Runtime.cpp} lines 242--262, 279--284.
+
+\verified\ LOD is independently selectable: modes are auto (pixel error), manual (global LOD),
+distance fallback, and continuous interpolation timeline (mode 3 with adjacent A/B and alpha).
+Per-node overrides are stored in host-visible \code{GpuLodState}. Geometric LOD activation and
+evaluation quality (terms, reduced precision, step/epsilon/step scale) are separate parameters in
+\code{RuntimeParams} and config. The runtime does not couple the GPU layout to LOD geometry:
+\code{lodDepth} cutoffs are used by activation and progressive evaluators, and error bounds are
+per node and per LOD. Any new GPU-native layout must preserve this independence.
+
+\subsection{Existing codec families and representations}
+
+Table~\ref{tab:codecs} summarizes verified evaluator types and runtime layouts at HEAD. Runtime
+\code{gAlg[0]} is the evaluator type; payload header has 16 32-bit words (type, grid dimension,
+various parameters, min/max bounds, flags/pool pointers). \code{GpuNode} is 48 bytes; residuals
+are 32-byte eight-corner trilinear data; per-LOD bounds are flat float arrays
+\code{nodes * maxLods}. \path{src/compression/Algorithms.hpp} lines 8--70;
+\path{src/compression/Representation.hpp} lines 12--52; \path{src/compression/CodecRegistry.cpp}
+lines 145--186, 240--326.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{2.4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}p{0.10\linewidth}p{0.22\linewidth}p{0.24\linewidth}p{0.30\linewidth}@{}}
+\toprule
+Type & Algorithms & Runtime payload / layout & Shader path and notes \\
+\midrule
+0 & Hybrid, Analytical & Expression defs 40 B, instances 76 B, ops 16 B; octree \code{GpuNode} 48 B; residuals 32 B; error bounds FP32 & \code{evalExpression} chain, path residual walk; \code{common/expr_buffers.glsl}, \code{raymarch.comp} \\
+1,2 & NoCompression, Uniform16, Deflate16 & 16-word header + dense FP32 or FP16 words; deflate inflates zlib blob on CPU load & Single global trilinear lookup in \code{algDenseGridAlg}; \code{alg_field.glsl} \\
+3 & NarrowBand & 16-word header + lookup, sign bits, FP16 brick data, optional 32$^3$ coarse FP16 proxy & Brick lookup and trilinear; absent bricks use sign/band or coarse proxy; \code{evalNarrowBandAlg} \\
+4 & Wavelet & 16-word header + level tables; presence bitsets, prefix ranks, int8 7-coefficient groups; root mean & Sparse Haar/Walsh levels up to cutoff; \code{evalWaveletAlg}; progressive LOD cutoff \\
+5 & Recursive & 16-word header + 8-word node descriptors + global quantized coefficient pool; \code{GpuNode} tree + error bounds & \code{recursive_field.glsl}: shared per-workgroup stack, smooth octree blending, parent-relative models, descriptors 32 B, coefficients 8/16/32-bit \\
+6 & SelfOptimizing & 10-word node descriptors, shared deduplicated pool, 48 B nodes, bounds & \code{self_opt_field.glsl}: local primitives/polynomials/spectral/wavelet/composed; smooth blend; per-leaf eval cost \\
+7 & Symbol & 12-word node descriptors + 8-word dict entries (64 block / cosine modes) + coefficient pool & \code{symbol_field.glsl}: transformed block/cosine dictionary patterns, residual modes, local fallbacks; root coarse block \\
+8 & Predictive & Compact block descriptors + predictor residual streams on disk; runtime rebuilds per-LOD FP16 dense cache grids with marker bit31 & \code{block_field.glsl}: \code{evalBlockCacheField}; cache grid is \code{16 + lod*halfWords} offset; CPU decode in prepare \\
+9 & BlockTransform & Sparse transform index/value streams on disk; runtime per-LOD FP16 cache grids & \code{common/block_field.glsl} same cache path; DCT/Haar/lifting offline \\
+10 & GpuTexture & 16-word header + 2 words per 4$\times$4 BC4 block; affine offset/scale; format mode & \code{common/block_field.glsl} direct buffer BC4 palette/texel decode; no image/sampler path \\
+11 & LiftingWavelet & Sparse lifting coefficients on disk; runtime per-LOD FP16 cache grids & \code{block_field.glsl} cache path; CDF 5/3, 9/7 or Haar lifting offline \\
+12 & TensorTrain & Per-block 12-word descriptors + quantized cores; mode bit selects direct FP32 core contraction or per-LOD FP16 cache & \code{block_field.glsl}: \code{evalTTDirectField} or \code{evalBlockCacheField}; cache mode expands full grids \\
+13 & Adaptive & 16-word node descriptors; dictionary; per-node local codec payloads or lattice; mixed per-region & \code{adaptive_field.glsl}: expression, hybrid, recursive, predictive, block, BC4, lifting, symbol and TT branches; smooth blend \\
+14 & NeuralEvolutionary and neural-LOD-mimic family & 12-word node descriptors + 8-word instruction records + dictionary entries + parameter pool; type-14 tree uses \code{GpuNode} & \code{neural_field.glsl}: bounded instruction interpreter (max 96 instructions, 16-deep shared eval stack); no runtime neural inference \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Verified evaluator types and GPU runtime layout at HEAD \code{0306aa5}.}
+\label{tab:codecs}
+\end{table}
+
+\verified\ The committed baseline includes 24 named algorithm variants; several map to the same
+evaluator type (three dense-grid variants, two expression-based, eight type-14 neural variants).
+The codec registry centralizes names/descriptions/evaluator ids and disk validation/runtime
+preparation hooks; there is no separate GPU-native compiler stage. The master format has no
+compiled page table or per-page upload metadata.
+
+\subsection{Existing GPU memory and execution statistics}
+
+\verified\ The committed comparison artifact \code{assets/algorithms/comparison.json} was produced
+on \code{AMD Radeon Graphics (RADV REMBRANDT)} with the current source tree's benchmark driver.
+Table~\ref{tab:baseline} reproduces selected measured values. ``Core'' is
+\code{coreBytes}; ``stored field'' and ``runtime field'' are \code{storedFieldBytes} and
+\code{runtimeFieldBytes} from algorithm metadata; ``GPU asset'' is
+\code{gpuAssetBuffersBytes} after runtime load (asset buffers only); ``fine ray'' is the best
+recorded GPU raymarch timestamp on the finest LOD at 640$\times$480; ``auto ray'' is auto-LOD at
+480$\times$360; traversal and traffic values are estimates derived from per-pixel counters and
+record-size assumptions. Table entries are rounded; the JSON retains full precision. The
+committed comparison report notes that type-14 validation rows use a deterministic standalone
+CPU evaluator where recorded and that ray profiling uses GPU timestamps with 5-frame batches and
+best-of-three batches; shared-machine variance is possible
+(\path{docs/ALGORITHM_BENCHMARK.md} lines 15--42, 98--127, 262--289, 380--406;
+\path{docs/BENCHMARK.md}).
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.1pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Algorithm & Core KB & Stored KB & Runtime KB & GPU asset MB & Fine ray ms & Auto ray ms & Traversal / traffic MB \\
+\midrule
+none & 8193.1 & 8192.1 & 8192.1 & 8.00 & 5.32 & 3.14 & 1.58 / 22.27 \\
+uniform16 & 4097.1 & 4096.1 & 4096.1 & 4.00 & 6.00 & 3.28 & 1.58 / 22.27 \\
+deflate16 & 3182.5 & 3181.5 & 4096.1 & 4.00 & 5.35 & 2.90 & 1.58 / 22.27 \\
+narrowband & 2337.1 & 2336.1 & 2336.1 & 2.28 & 6.28 & 4.02 & 1.62 / 22.82 \\
+wavelet & 1911.1 & 1910.1 & 1910.1 & 1.87 & 39.76 & 25.76 & 1.59 / 22.34 \\
+recursive & 3573.2 & 1235.6 & 1235.6 & 3.66 & 93.24 & 61.48 & 16.15 / 407.34 \\
+\code{self_optimizing}& 4070.8 & 1691.5 & 1691.5 & 4.15 & 202.19 & 134.29 & 38.13 / 1032.70 \\
+symbol & 650.9 & 350.0 & 435.1 & 0.74 & 239.18 & 166.31 & 61.20 / 1334.32 \\
+analytical & 2.5 & 0.0 & 0.0 & 0.003 & 25.02 & 14.95 & 1.75 / 24.56 \\
+hybrid & 6753.2 & 0.0 & 0.0 & 6.94 & 28.78 & 13.93 & 10.29 / 226.69 \\
+predictive & 3256.6 & 3255.5 & 8192.1 & 8.00 & 10.89 & 6.87 & 1.58 / 22.27 \\
+\code{block_transform}& 505.4 & 504.3 & 12288.1 & 12.00 & 14.16 & 6.95 & 1.58 / 22.23 \\
+\code{gpu_texture}& 1025.1 & 1024.1 & 1024.1 & 1.00 & 17.40 & 9.37 & 1.58 / 22.25 \\
+\code{lifting_wavelet}& 584.2 & 583.1 & 12288.1 & 12.00 & 14.44 & 9.69 & 1.58 / 22.27 \\
+\code{tensor_train}& 579.7 & 578.6 & 8192.1 & 8.00 & 13.68 & 7.13 & 1.58 / 22.24 \\
+adaptive & 1239.0 & 719.5 & 1027.9 & 1.55 & 134.37 & 83.24 & 59.50 / 973.96 \\
+\code{neural_evolutionary}& 471.6 & 229.9 & 229.9 & 0.47 & 618.76 & 417.57 & 148.51 / 4287.43 \\
+\code{neural_lod_mimic}& 345.1 & 168.0 & 168.0 & 0.35 & 644.73 & 433.91 & 118.52 / 3541.15 \\
+\code{neural_evolutionary_skeleton_lod_mimic}& 473.4 & 231.7 & 231.7 & 0.47 & 3629.60 & 2450.73 & 127.07 / 3971.52 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Selected verified baseline measurements from the committed
+\code{assets/algorithms/comparison.json} (RADV REMBRANDT; rounded). Runtime field values of 0 for
+\code{analytical} and \code{hybrid} are expected because their expression/octree data are separate
+sections, not FLDD words; GPU asset MB includes all uploaded runtime asset buffers.}
+\label{tab:baseline}
+\end{table}
+
+\verified\ Observations from the actual numbers:
+\begin{itemize}
+\item Dense/FP16 cache families are the fastest per primary ray on this dataset, even though they
+have the largest runtime field memory. They require only a trilinear lookup with no traversal.
+\item Compact hierarchical codecs have a large evaluation overhead relative to their memory
+savings. \code{symbol} uses 0.74 MB of GPU asset buffers but takes 239 ms finest ray time;
+\code{neural_evolutionary} uses 0.47 MB but takes 619 ms. The bottleneck is traversal, descriptor
+fetching, coefficient decode and per-evaluator branching, not field transfer.
+\item Cache-backed transform codecs expand on load: \code{block_transform} 12 MB and
+\code{lifting_wavelet} 12 MB of runtime FP16 grids from about 0.5 MB stored payload; dense
+\code{uniform16} is only 4 MB and faster. A better runtime should not force every transform codec
+to expand to full grids by default.
+\item \code{gpu_texture} is direct buffer BC4 and uses 1 MB and 17.4 ms; \code{tensor_train} in
+the committed run used an 8 MB cache and 13.7 ms, though direct TT evaluation exists in the shader.
+\item No committed table reports asset load time, upload time, GPU decompression time, pipeline
+compilation time, host RAM, or page residency; \code{cmdCompare} loads runtimes but does not time
+\code{rt.loadAsset}, and \code{cmdBenchmark} has a warmup render but no load-time section
+(\path{src/app/main.cpp} lines 1796--2024, 1229--1546).
+\end{itemize}
+
+\section{Existing CPU/GPU Data Flow}
+
+\subsection{End-to-end flow}
+
+\verified\ The lifecycle is:
+
+\begin{enumerate}
+\item \textbf{Authoring/compression (CPU + GPU compute)}: \code{loadObjMesh} reads OBJ into CPU
+mesh data and normalized bounds. \code{GpuReference::build} uploads packed triangles/attributes
+once via device-local buffer creation (itself staging/submit per buffer), builds Morton codes and
+a bitonic-sorted BVH on GPU, builds internal nodes, and runs \code{sdf_grid.comp} to fill the
+reference grid.
+\item \textbf{CPU extraction}: for most non-trivial codecs, \code{ref.downloadGrid} copies
+\code{dim^3} FP32 values to CPU (\code{gridHostCache}). The sample CPU path
+\code{sampleGridCPU} trilinearly interpolates this cached grid. Recursive, self-optimizing,
+symbol, block/grid codecs and adaptive iterate over this CPU data; some discovery/spectral/symmetry
+stages run on GPU and return small results.
+\item \textbf{CPU construction/packing}: the compressor builds expression graphs, octree nodes,
+residuals, descriptors, quantization, dictionaries and word pools. For new codecs,
+\code{prepareNewCodecRuntime} is also called during construction to build runtime caches (e.g.,
+predictive/block/lifting/TT grid reconstruction) and validate them; the saved asset may carry both
+\code{diskWords} and \code{gpuWords} in CPU memory, even if only one is serialized.
+\item \textbf{GPU validation}: \code{Compressor::compress} generates surface samples and calls
+\code{Validator::validateAllLods}; the validator uploads a second complete copy of expression,
+nodes, residuals and algorithm words to device-local buffers, runs geometry/surface/topology/
+transition compute shaders, downloads reduction partials and metrics, and destroys its buffers.
+Validation itself has multiple submit/wait boundaries (separate \code{beginSingleTime} /
+\code{endSingleTime} around geometry, surface, topology and transition steps, plus multiple
+\code{GpuBuffer} uploads).
+\item \textbf{Serialization}: optional reference samples/grid and asset sections are written in
+order; CRC32 is computed over the whole payload. Field payload is either raw words or a zlib blob.
+\item \textbf{Load in a new process}: \code{loadAsset} reads the whole file into a
+\code{std::vector<uint8_t>}, checks magic/version/CRC32, parses sections into C++ structures, and for
+new evaluator types runs validation + runtime preparation (CPU dense decode for cached codecs).
+No GPU exists in this function; \code{loadAsset} does not upload.
+\item \textbf{Runtime upload}: \code{GpuRuntime::loadAsset} converts C++ structures to GPU POD,
+copies the whole asset into \code{assetRef}, and creates/upload each runtime buffer separately.
+\item \textbf{Per-frame execution}: the host fills \code{RuntimeParams}, resets/fills device
+buffers, dispatches LOD select, activation, raymarch and optional secondary material passes in a
+single-time command buffer, waits for queue idle, copies pixels/pick to host, and repeats for the
+requested settle frames.
+\item \textbf{Field queries}: \code{GpuRuntime::evaluateQueries} allocates query buffers, uploads
+points via staging, binds field-query descriptors, pushes count/operation and dispatches, waits,
+and downloads scalar results. It destroys the buffers on the next call or runtime destruction.
+\item \textbf{Debug/reference hooks}: optional reference grid is uploaded separately via
+\code{setReferenceGrid}; material lab settings update a host-visible render settings buffer only
+when changed. No dynamic library loading or shader generation happens at runtime.
+\end{enumerate}
+
+\subsection{Conversions, decodes, copies and synchronization}
+
+Table~\ref{tab:datapath} lists verified operations between an authored asset and evaluated field
+values. No stage currently uses a dedicated GPU compute decompressor for asset upload; decoding is
+either CPU-side or algebraically embedded in field evaluation.
+
+\begin{longtable}{@{}p{0.15\linewidth}p{0.36\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Stage & Conversion / decode / copy & Sync / memory behavior \\
+\midrule
+Reference build &
+Triangles repacked into GPU word array; Morton codes, bitonic sort, BVH nodes, \code{sdf_grid} dispatch; optional full-grid download to CPU. &
+Device-local buffers created with initial data one at a time through \code{GpuBuffer::create}/staging; GPU work submitted and waited per build call; CPU copy of grid is another allocation. \\
+Compression builders &
+CPU unpack/pack of GPU word layouts, quantization, dictionary/descriptor formation; cache codecs decode/reconstruct full per-LOD FP16 grids on CPU during build. &
+No persistent GPU allocation reuse from build to validation; often multiple CPU vectors hold duplicate data. \\
+GPU validation &
+Uploads expression/nodes/residuals/alg words again; dispatches geometry/surface/topology/transition kernels; downloads partial arrays. &
+Separate command submissions and waits; temporary asset buffers destroyed; validator runs even in benchmark/compress. \\
+Serialize/load &
+Whole file read; CRC32 over all bytes; section parse into vectors; zlib inflate on CPU for deflate; CPU block decode/transform inverse/TT contraction for cache codecs; type-14 dictionary lowering later during pack. &
+File/CPU memory ~file size plus expanded runtime caches; no GPU memory in load; structural validation runs synchronously. \\
+Runtime load &
+\code{packExpressionBuffers}, \code{packGpuNodes}, residual/bounds copies, possible type-14 lowering; each vector copied to device. & Each device-local \code{GpuBuffer::create} allocates its own \code{VkBuffer} and memory and uploads via a new staging buffer + command + submit/wait. Descriptor updates one binding at a time. \\
+Per frame &
+Host writes \code{RuntimeParams} (656 B) and changes to render settings; \code{vkCmdFillBuffer} zeros all activation words; LOD select writes state; activation walks ancestors and atomics to activation; raymarch writes pixels/pick/stats; host copies outputs. & One command buffer per frame, one submit and queue idle per frame; per-frame full-node LOD passes; no pipeline recompilation; output readback two host copies. \\
+Field query &
+Host creates point buffer with staging upload; field-query shader evaluates field; output host-visible buffer downloaded. & Buffers destroyed/recreated per call; submit and wait; evaluator branch duplicated from raymarch. \\
+Topology/validation &
+Validation shaders upload samples/reference; topology masks/labels read GPU reference and algorithm words; count partials downloaded. & Additional pipeline family and buffers, not sharing runtime layout. \\
+\bottomrule
+\caption{Verified data conversions, copies, decodes and sync points from asset creation to runtime evaluation.}
+\label{tab:datapath}
+\end{longtable}
+
+\subsection{Hot-path indirection chain}
+
+\verified\ For a tree/FLDD evaluator (types 5, 6, 7, 13, 14), a single field sample at a surface
+or near-surface point generally performs:
+\begin{enumerate}
+\item global branch on \code{gAlg[0]} to choose evaluator family;
+\item bounded iterative octree traversal reading \code{GpuNode} (48 bytes per node) with random
+child/parent addressing (children contiguous at \code{firstChild + octant});
+\item per active node, read a model descriptor from \code{gAlg} at
+\code{descBase + node*stride} (32 B for recursive, 40 B for self-opt, 48 B for symbol/adaptive,
+48 B for type-14), then read coefficient words from \code{gAlg[pool + offset]} with scalar
+8/16/32-bit unpacking per coefficient (some models read 1--27 coefficients, spectral/cosine loops
+may iterate up to 27--64 modes);
+\item for hybrid/expression, read \code{gOps[i]} (16 B), then \code{gInsts[arg]} (76 B), then
+\code{gDefs[primDef]} (40 B), evaluate primitive and combine; then walk up to 12 octree nodes and
+read \code{gResiduals[residualIndex]} (32 B) per active residual;
+\item during transitions, evaluate two LODs or interpolate weights; normals invoke four additional
+full field evaluations; material rays repeat field evaluation per bounce/shadow step.
+\end{enumerate}
+For cache-backed grids, a single sample does one header read, one \code{numLods}/base computation,
+and eight half/word reads plus trilinear mixture. For direct BC4 it reads eight BC4 block pairs and
+decodes palette/texel bits per corner; for direct TT it loops over rank contractions per corner.
+The code is explicit and branch-minimized in the simple paths but has many dependent loads in
+tree/FLDD paths. These are verified code-structure facts; the actual latency attribution among
+traversal, branch divergence, instruction count, L1/L2 misses and coefficient decode is not
+measured by the committed benchmark.
+
+\subsection{Verified opportunities, hypotheses and experiments}
+
+\verified\ Opportunities directly implied by the code:
+\begin{itemize}
+\item coalesce static uploads into one staging buffer/one submission and stop per-buffer waits;
+\item avoid CPU dense reconstruction for cache codecs when not actually needed by the active LOD
+or viewport; at minimum reconstruct page-by-page or directly pack GPU-decodable compact pages;
+\item reduce hot node/descriptor/instruction footprint and separate cold debug metadata from hot
+buffers;
+\item avoid allocating separate GPU buffers for every arrays plus descriptor update per binding;
+\item reuse the same evaluator source for raymarch, query and validation to reduce divergence and
+maintenance risk;
+\item track load/upload/decompression time and compiler flag effects, which current benchmarks do
+not report.
+\end{itemize}
+
+\experiment\ Required before committing to any layout: time each load phase (file read, CRC,
+section parse, CPU runtime preparation, per-buffer upload, descriptor setup, first frame/pipeline
+creation) for representative codecs; compare with batched upload and with precompiled/paged
+loading. Use GPU timestamp/event queries around compute decode, not estimated byte totals. Verify
+shader compiler optimization flag impact because current build uses \code{-O0}; any change must
+also be checked for precision and shader compile time.
+
+\section{Memory Layout Comparisons}
+
+\subsection{Current layout inventory}
+
+\verified\ The current storage layout is a mixture:
+\begin{itemize}
+\item \textbf{Expression graph}: SoA-ish global arrays of fixed-size AoS records:
+\code{GpuPrimDef} 40 B, \code{GpuPrimInstance} 76 B, \code{GpuExprInst} 16 B (op, arg, k, pad).
+There is also a chain flag packed into \code{ops[0].pad} for left-deep chain fast path.
+\item \textbf{Hierarchy}: fixed 48-byte \code{GpuNode} AoS with \code{centerHalf} (16 B),
+\code{firstChild/parent/residualIndex/flags} (16 B) and
+\code{maxAvailableLod/depth/primitiveCount/explanation} (16 B); per-LOD bounds are separate
+contiguous float arrays indexed \code{node*lodCount + lod}; residuals are 32-byte AoS records.
+\item \textbf{Paged/lattice data}: dense FP32/FP16 grid linear x-fastest; narrow-band lookup,
+sign word bitset, and 365-word bricks; wavelet bitset/prefix/coeff streams; block cache
+\code{16 + lod*halfWords} half-word arrays; direct BC4 2-word block stream; direct TT block
+descriptor plus tensor cores; recursive/self-opt/symbol/adaptive/neural descriptors and pools in
+\code{gAlg} (global 32-bit word array).
+\item \textbf{Runtime/state}: \code{GpuLodState} 16 B per node in host-visible buffer;
+activation is one 32-bit word per node; \code{RuntimeParams} 656 B host-visible; material/render
+settings 528 B host-visible; pixel/pick/stats host-visible.
+\end{itemize}
+
+\subsection{Candidate layouts and trade-offs}
+
+Table~\ref{tab:layouts} compares the alternatives requested in the brief for the actual access
+patterns: sequential node scan for LOD selection, random path traversal, coherent primary rays,
+incoherent secondary/hit shading, field evaluation, normals and LOD switching. The comparison is
+a design analysis; performance claims are hypotheses to validate by experiment.
+
+\begin{longtable}{@{}p{0.155\linewidth}p{0.25\linewidth}p{0.25\linewidth}p{0.25\linewidth}@{}}
+\toprule
+Layout & Strengths & Costs / failure modes & Best fit in this repository \\
+\midrule
+AoS fixed records (current \code{GpuNode}) &
+Simple addressing and alignment; one node load carries all fields; good for random path walk; predictable compile-time indexing. &
+48 B per node; cold fields (\code{explanation}, \code{primitiveCount}) fetched; one node spans two 32 B sectors; variable model payload still separate. & Small tree metadata if kept; current LOD/validation code; baseline comparison. \\
+SoA separate arrays &
+Coalesced bulk reads for sequential LOD/activation scans; can omit unused fields per pass; good vectorization. &
+Random path traversal needs 3--5 independent loads per node and loses locality; more bindings/descriptors; poor for secondary-ray divergence. & LOD-select-only fields and bounds; cold stats; not the single hot traversal source. \\
+AoS-of-arrays (fixed descriptor containing small arrays and optional trailing pool) &
+One contiguous page load for descriptor + local coefficients; fewer dependent loads; good for tensor/wavelet blocks. &
+Size varies per model family; fixed worst-case waste if heterogeneous; requires clustering by size/family to avoid padding. & Homogeneous page clusters: recursive/self-opt/symbol/neural model pages; adaptive clustered by local codec. \\
+Packed bitfields / quantized records &
+Can cut node to 16 B or less (10-bit cell coords + depth + child offset + payload ref + flags); aligns 8 nodes per 128 B cache line. &
+Bit extraction/reconstruction per visit; coordinate rounding must be identical to current decoded center; risk of extra ALU; harder debugging. & Proposed hot node record; test bit-pack vs float-center variant. \\
+Fixed-size records & Predictable stride and alignment; easy indirect offset multiplication; good for vectorized loads. &
+May waste bytes if per-node descriptor is larger than payload; current \code{gAlg} descriptors are 8--16 words with variable coefficient pools. & Page headers, node records, model descriptors, bookkeeping. \\
+Variable-length records / compact instruction streams &
+Minimal disk/GPU bytes for sparse coefficients and programs; preserves exact codec payloads. &
+Offset indirection; hard to coalesce; binary-search/lookup cost if not fixed block; current global pool offsets can scatter. & Offline disk master and cold fallback; inside pages use index+contiguous pool rather than variable record headers. \\
+Separate coefficient buffers &
+Large pools can be bound once and shared (symbol dictionary, shared transforms); simpler cache separation; good reuse. &
+Multiple dependent loads; global offsets cause scattered cache misses; binding count grows. & Page-local or asset-level read-only coefficient arena; preserve shared deduplication at page/asset level. \\
+Hierarchical contiguous blocks &
+Natural for page directory + page-local clusters; linear/Morton order gives spatial locality; allows page-level upload/eviction. &
+Page boundary bookkeeping; if too large, page residency granularity coarsens; if too small, directory overhead. & Proposed canonical page organization for all codecs; cross-page references explicit. \\
+Page-based storage &
+Enables lazy decode, eviction, streaming, shared instances, bounded uploads; isolates hot working set. & Extra indirection/state, page-table lookup, boundary cases and fallback; page misses need safe conservative field. & Required for streaming and cache-hosted decoded grids; optional for fully resident small assets. \\
+Clustered representation &
+Group nodes/payloads by spatial cell, codec family and LOD; warp-homogeneous evaluator branches; local coefficient locality. &
+Offline compiler complexity; cluster imbalance; cross-cluster edges; extra build validation. & Proposed for adaptive/neural mixed codecs and hierarchical tree pages. \\
+\bottomrule
+\caption{Memory layout comparison for the actual spatial and evaluator access patterns.}
+\label{tab:layouts}
+\end{longtable}
+
+\subsection{Recommended page-local layout}
+
+\proposed\ Use a hybrid \emph{page-local compact AoS + clustered pools}, not a global all-AoS or
+all-SoA layout:
+\begin{enumerate}
+\item \textbf{Hot node record} (16 B target, 8 nodes per 128 B line):
+packed cell coordinates (3$\times$10 bits as already stored by the serializer; depth/octant bits
+in the remaining bits), 32-bit child/base reference, 32-bit payload/model reference, and a packed
+32-bit flags/maxLod/depth/type word. Keep root center/root half and level-dependent cell sizes
+uniformly in a page/program header. Store \code{center/half} explicitly in an alternate 32 B
+variant if bit reconstruction tests show numerical or ALU penalties. Cold \code{explanation},
+\code{primitiveCount}, fit statistics and debug counters live in a separate CPU/inspection sidecar,
+not in the hot GPU node buffer. Keep per-LOD error bounds as a separate
+\code{errorBounds[nodeCount * lodCount]} array (or per-page array) because LOD select reads it
+coherently.
+\item \textbf{Page directory}: fixed-size entry per page containing page ID, world/AABB bounds
+(derived, or compact packed coordinate), page format/model-family tag, descriptor start/count,
+coefficient pool offset/length, LOD mask, best available LOD, conservative fallback/classification
+summary, and residency state. Directory entries are compact and cache-friendly; they are read
+only on page entry or page miss, not every sample on the same page. A small root/far-field record
+allows empty-space skips and safe fallback.
+\item \textbf{Page-local model clusters}: group nodes by (codec/model family, LOD, similar
+descriptor size). Within a page, model descriptors are fixed-width and coefficient payloads are
+contiguous in a page-local pool. Descriptors use page-local offsets (16/24/32-bit) rather than
+global 32-bit offsets where page size permits; inline tiny models (constant/linear/quadratic with
+few coefficients) directly in or immediately after the descriptor to remove a dependent load.
+Clustering by family makes warp-level model-kind branches uniform, reducing divergence in
+\code{adaptive_field.glsl} and \code{neural_field.glsl}.
+\item \textbf{Sampled pages}: dense grids, narrow-band bricks, decoded transform blocks and direct
+BC4/TT pages use brick/page order aligned with spatial access (e.g., Morton/tiled within page)
+rather than global x-fastest linear order for paged decodes. Keep existing linear order for the
+legacy all-resident fallback. Block size 4/8/16/32 cells can be tuned per codec; pages should
+contain whole blocks and be independently decodable without cross-page prefix sums. Prefer 16-byte
+alignment for page payload and page-base offsets; group 8 16-byte node records per 128 B line.
+\item \textbf{Program words}: fixed 8-byte instruction words and 32-byte prepared primitive
+records in program-page order, not interleaved with variable-size nodes. Shared dictionaries remain
+deduplicated in a read-only asset-level page/arena and referenced by compact IDs; do not duplicate
+shared dictionary entries per page unless reuse analysis shows no sharing.
+\end{enumerate}
+
+\hypothesis\ The packed 16-byte record and local clusters reduce hot metadata traffic and
+dependent-load latency, especially for divergent secondary rays and trees; the main risk is extra
+bit-decoding ALU and coordinate reconstruction precision. The legacy 48-byte layout remains the
+reference for A/B experiments.
+
+\section{GPU-Native Hierarchy Design}
+
+\subsection{Current hierarchy and constraints}
+
+\verified\ \code{OctreeData} stores a flat vector of nodes with root index 0; each internal node
+has \code{firstChild} and its eight children are contiguous at \code{firstChild + octant}
+(\code{octant = xbit | ybit<<1 | zbit<<2}); \code{parent} is stored explicitly; max depth in the
+shader is 10, builders clamp depth to 8--9 depending on codec; max LOD count is 8
+(\code{kMaxLods} in \path{src/core/Config.hpp} line 10, \code{MAX_OCTREE_DEPTH} in
+\path{shaders/common/types.glsl} line 108). Serialization packs node cell origin into 10+10+10
+bits and depth separately; runtime \code{packGpuNodes} expands each node to float center/half and
+adds runtime flags. Runtime traversals use explicit parent walks for activation (up to 12
+ancestors) and iterative child indexing for evaluation; recursive/self-opt/adaptive/neural use
+per-workgroup shared stacks with max depth 16 and visited caps (120--192). The hierarchy is already
+an implicit-child flattened tree, not a pointer-heavy CPU tree, but it is still stored as a global
+48-byte AoS array with global references.
+
+\subsection{Page directory and page-local hierarchy}
+
+\proposed\ Keep one canonical hierarchy per asset and make pages a storage/residency layer over
+the same octree semantics, not a duplicate hierarchy:
+\begin{itemize}
+\item \textbf{Page granularity}: use a fixed spatial page (for example a 16$^3$ or 32$^3$ cell
+region, or a fixed octree-level subtree cluster) containing all active nodes whose centers/cells
+fall in that region. Page size in nodes/bytes is capped (e.g., 2K--8K hot node records) so a page
+upload and decode is bounded and fits comfortably under the minimum storage-buffer range and
+memory budgets. Tune page size with benchmark; do not assume one size fits all scenes.
+\item \textbf{Page-local octree}: within a page, nodes are stored in breadth-first or Morton order
+with fixed local indexing. Children of a node remain contiguous when they are in the same page;
+when a child lies outside the page, the node stores a child-page ID and page-local child index.
+Parent pointers are compressed/local; if an evaluator needs parent traversal (activation,
+blending), pages also store a small parent page/index path or build a per-node local path ID.
+The canonical octree depth/LOD cutoffs and smooth partition-of-unity blending semantics are
+unchanged.
+\item \textbf{Hierarchy query}: start at root page, traverse page directory/child references down
+to the target cell; on a homogeneous sampled/data page (dense grid, BC4, block cache) skip tree
+walker entirely and index the page table directly. Far-field/empty pages are represented by
+compact page entries with conservative distance bounds or global coarse fallback, avoiding memory
+for empty volume.
+\item \textbf{Stackless/short-stack traversal}: single-path descent uses implicit child addressing
+without a stack. For smooth octree blending near midplanes, store only the pending sibling
+node/weight pairs in a bounded per-invocation or compressed shared stack; the maximum split depth
+and active siblings are known from hierarchy depth. This reduces shared state compared with
+reserving four float arrays for every thread and evaluator. If a pending stack cannot fit in the
+portable budget, fall back to exact discrete evaluation or the legacy pipeline rather than
+incorrect blending.
+\item \textbf{Compact child masks}: the current internal-node representation reserves eight
+contiguous child slots. Within cluster pages, an 8-bit occupancy/child mask plus packed child
+indices can avoid empty child records for sparse or far-field clusters; however it adds an
+indirection and complicates implicit \code{firstChild + octant} addressing. Keep contiguous eight
+slots for dense near-surface clusters and use optional child masks only for sparse pages where
+measurement shows saved bytes outweigh lookup cost.
+\end{itemize}
+
+\subsection{Clustered hierarchy versus alternative hierarchies}
+
+\begin{longtable}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\toprule
+Hierarchy option & Advantages & Costs / recommendation \\
+\midrule
+Current flat octree array &
+Verified child contiguity; simple parent/child indices; works with all existing evaluators; no extra directory. &
+48 B nodes; no residency locality; global offsets; child pages not isolated. Keep as fallback and canonical construction tree. \\
+Linearized/BFS octree, Morton-ordered nodes &
+Sequential LOD/activation scans coalesce; Morton ordering has spatial locality for rays; easy page partitioning. &
+Global offset calculation per node; parent/child jumps across levels if level-major; needs page-local indexing. Use within pages; optionally page directory itself is Morton/coarse-tree ordered. \\
+Depth-first layout &
+Excellent subtree locality when descending a path; fewer page hops for one ray. &
+Sibling traversal requires jumping over subtrees; coherent primary rays can diverge; hard to page by level; not chosen as sole layout. \\
+Stackless implicit octree &
+No stack memory, low register/shared pressure; ideal for single-path descent; portable minimum-spec devices. &
+Blending near midplanes needs up to 8 sibling contributions; cannot represent arbitrary pending states without a bounded small stack or separate pass. Use stackless fast path plus bounded split path. \\
+Hierarchical page table + clustered pages &
+Combines explicit top-level directory with compact page-local clusters; supports lazy decode, eviction, shared pages and occupancy masks; scalable to large scenes. &
+Directory lookup and page boundary handling; eviction/fallback complexity. Proposed core hierarchy. \\
+Clustered local hierarchies (page clusters by codec/model kind) &
+Warp-homogeneous model evaluation; page-local coefficient locality; bounded work per page; adaptive multi-codec pages cluster naturally. &
+Offline clustering/repacking; mixed-model page boundaries; need deterministic rebuild and equivalence validation. Proposed for local-model payloads. \\
+Hardware ray-tracing hierarchy &
+Dedicated traversal units and shadows/reflections acceleration. &
+Not part of current Vulkan feature baseline; vendor/driver variable; would add optional path only and cannot be required for correctness. Not recommended as baseline. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Portable shared-memory and stack budget}
+
+\verified\ The current raymarch shader includes shared arrays from all evaluator headers even
+though only one evaluator runs per asset: four 1024-element int/float arrays in
+\code{recursive_field.glsl} (16 KB), two in \code{self_opt_field.glsl} (8 KB), and one 1024-float
+array in \code{neural_field.glsl} (4 KB), totaling about 28 KB, plus any material/sky shared
+variables. Vulkan's guaranteed minimum \code{maxComputeSharedMemorySize} is 16 KB; devices with
+only that minimum cannot run this pipeline as built. Shared memory is also a scarce occupancy
+resource.
+
+\proposed\ Do not require all evaluator stacks simultaneously in one universal shader. The
+compiled runtime creates one kernel per page/evaluator family, so each kernel's shared-memory
+footprint is bounded by its own traversal needs. Even within tree kernels, compress pending state:
+store packed node index + half-precision weight/state or use per-invocation local memory for
+short depth; keep the no-split fast path register-only. Target baseline static shared memory
+$\le$ 16 KB per kernel, with an alternate low-shared-memory pipeline if a supported hardware path
+needs it. Queue experiment: compare shared vs private stack performance on the discrete reference
+GPU and integrated GPUs.
+
+\section{Compiled Evaluation Architecture}
+
+\subsection{Current expression and FLDD execution}
+
+\verified\ Expression evaluation is a serial postfix chain: \code{evalExpression} loops over
+\code{gOps} (up to \code{opCount} from \code{RuntimeParams} counts), each primitive op reads
+\code{gInsts[arg]} then \code{gDefs[primDef]}; operators combine one running accumulator with a
+right-hand value using min/max/smooth-min/max formulas. The serializer validates that expression
+graphs are left-deep chains (PRIM, PRIM, OP, PRIM, OP, ...), and \code{packExpressionBuffers} sets
+a chain flag in \code{ops[0].pad} although the shader currently uses a simple accumulator loop.
+There is no offline constant folding beyond dictionary/instance deduplication in the builder,
+no common-subexpression elimination across models, and primitives stay in separate def/instance
+arrays. For local-model codecs, each node descriptor stores model type/flags and offsets; the
+Shader decodes coefficients on demand (8/16/32-bit scalar extraction, sometimes spectral/cosine
+loops) and combines models with smooth blending.
+
+\verified\ Type-14 neural/FLDD assets are already compiled to an executable analytical postfix
+instruction format at export time (no runtime neural inference), with a dictionary of templates
+and a parameter pool; \code{lowerNeuralEvolutionaryRuntimeWords} can inline composite dictionary
+templates on CPU during runtime packing. The runtime interpreter supports up to 96 instructions,
+16-deep shared evaluation stack, primitive opcode 0, dictionary reference 1, CSG ops 2--8,
+polynomial 9 and dictionary template 10, plus postfix branches. Even with lowering, dictionary
+and parameter loads remain indirections, and large per-node instruction streams are interpreted
+per sample.
+
+\subsection{Comparison of execution strategies}
+
+\begin{longtable}{@{}p{0.17\linewidth}p{0.25\linewidth}p{0.27\linewidth}p{0.25\linewidth}@{}}
+\toprule
+Strategy & Runtime mechanism & Advantages & Problems / recommendation \\
+\midrule
+Interpreted expression/FLDD (current) &
+Read fixed-size op/dict records from global buffers; loop with stack or accumulator; branch on opcode/model type. &
+No runtime shader compilation; data-driven; supports many codecs; easily updated by compressor. &
+Global indirections and many branches; repeated model decode; monolith has code for all families. Keep as reference/fallback and master representation. \\
+Compact bytecode + fixed kernels (proposed) &
+Offline normalize to 8 B instruction words + prepared primitive/model records clustered by family; fixed GLSL kernels interpret a small canonical opcode set per family; page-local data. &
+Smaller footprint, fewer dependent loads, branch coherence per page, no pipeline-per-asset cost; semantic equivalence testable against current evaluator. &
+Requires offline compiler and validation; must preserve quantization and floating-point order (or prove tolerance); not a general dynamic language. Recommended core. \\
+Specialized GLSL kernels per evaluator family (current direction) &
+Existing recursive, self-optimizing, symbol, adaptive, neural, grid, BC4 and TT kernels; compile-time specialization by codec family. &
+Good code generation for each family; no interpreter overhead for fixed formulas. &
+Large duplicated branch trees and shared memory; mixed adaptive pages branch. Keep bounded kernels, split by page family, share traversal/data interface. \\
+Generated per-asset shader variants &
+Generate GLSL or SPIR-V specialized to one asset's model structure/weights; compile at load or offline. &
+Could eliminate generic branches/loops and constant-fold many layout parameters. &
+Unbounded pipeline/shader cache; slow compile or long first frame; disk cache bloat; driver variation; code size; security/compatibility. Not recommended as baseline; optional research only for controlled static assets. \\
+Hardware-specific intrinsic/tensor paths &
+Use subgroup ops, 16-bit storage, vendor intrinsics, or specialized math pipelines for local models. &
+Potential arithmetic throughput on some hardware. &
+Not portable baseline; correctness/accuracy must be identical; optional gated variants only after measurement. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Recommended compiled program and bounded kernels}
+
+\proposed\ Compile each existing algorithm into one of three bounded kernel families; do not
+introduce a new codec or a new general-purpose virtual machine:
+\begin{enumerate}
+\item \textbf{SampledFieldKernel} for sampled data pages: dense FP16/FP32, narrow-band bricks,
+wavelet cutoffs, decoded predictive/block/lifting/TT page caches, and direct BC4/TT pages. Use one
+trilinear/page lookup path and separate direct block decode helpers only where a direct page
+format is chosen; all LOD blending remains linear mix between adjacent LOD page values exactly as
+today.
+\item \textbf{CompiledProgramKernel} for analytical/expression and flattened FLDD programs:
+compile from existing expression/FLDD data to:
+\begin{itemize}
+\item \textbf{8-byte instructions}: word 0 packs opcode and argument (e.g., 8-bit opcode + 24-bit
+operand index), word 1 is immediate \code{k} or overflow/parameter bits. Current instruction is
+16 bytes with an unused pad; the new encoding carries the same operands.
+\item \textbf{Prepared primitive records}: resolve \code{def + instance} into one fixed 32-byte
+record (center, normalized quaternion, scale or inverse transform, shape parameters, fold flags).
+Current primitive path needs one 48-byte node plus dependent 16+76+40 byte loads; prepared records
+remove one indirection and reduce metadata. Fold transforms and constant-scale factors offline;
+preserve exact quantization decision rules by keeping the original quantized values and computing
+derived transforms in double/float deterministically.
+\item \textbf{Constant folding/CSE/dedupe}: eliminate repeated subexpressions and constant-only
+branches, keep shared primitive/dictionary records per asset/page; remove debug-only fields. Do
+not change model selection or quantization; compiled output must be equivalent to the original
+evaluator on a dense verification corpus.
+\item \textbf{Branch reduction}: evaluate independent primitives into local registers where the
+existing chain semantics permit; cluster pages by model kind so the evaluator branch is uniform
+across a warp; avoid dynamic indexing of large local arrays; keep postfix evaluation bounded and
+stack-safe.
+\end{itemize}
+\item \textbf{HierarchicalModelKernel} for recursive/self-optimizing/symbol/adaptive/neural local
+models: common page traversal, activation, smooth blending and classification guards; per-page
+model-family evaluation routines (polynomial/spectral/primitive/block/cosine/BC4/TT/symbol
+reference) selected by a page tag. Preserve certified/empirical bound fields in descriptors or
+page headers; keep the current conservative fallback behavior for self-optimizing/resursive
+uncertain hits. For mixed adaptive pages, cluster nodes by selected local codec and descriptor
+width during offline compilation; keep a general fallback cluster for rare mixed nodes.
+\end{enumerate}
+
+\proposed\ Keep the kernel count fixed: three families times optional precision/feature variants
+(e.g., baseline and optional 16-bit storage or hardware BC4 sampled variant if implemented). Do
+not generate shader pipelines per asset. Reuse common GLSL headers for ray marching, field query,
+and validation so all paths execute the same field semantics; fix the duplicated \code{evalField}
+selection code by binding one shared evaluator header/includes. Pipeline cache binaries may be
+stored on disk if the driver supports it, but the baseline does not depend on it for correctness
+or portability.
+
+\verified\ The existing serializer validates expression graphs as left-deep chains; compiled
+format must accept the same expression language and FLDD opcode set, including smooth CSG,
+polynomial, dictionary and residual models. FLDD type 14 already includes dictionary lowering and
+a bounded instruction interpreter; CPSR should preserve all special cases (zero-scale guards,
+fold flags, quantized parameter decoding, primitives, normal gradients, evaluation quality
+\code{terms}/\code{reduced} and fallback).
+
+\section{Decompression Strategy}
+
+\subsection{Current decompression and expansion}
+
+\verified\ Current decompression locations are:
+\begin{itemize}
+\item \code{Deflate16}: CPU zlib inflate during \code{loadAsset}, producing full dense FP16 words
+in \code{gpuWords}; no GPU decompression.
+\item Predictive, block transform, lifting wavelet: CPU block/transform decoding during runtime
+preparation, producing full per-LOD FP16 grids packed by \code{buildCacheRuntimeWords}. Runtime
+shader uses only the FP16 cache, not the compact stream.
+\item Tensor-train: selectable cache mode (CPU reconstructs per-LOD grids) or direct mode (GPU
+shader evaluates tensor contractions per corner per sample).
+\item BC4 texture: direct GPU buffer decode per sample using palette/texel bit extraction.
+\item Adaptive: local model payloads are decoded on demand inside field evaluation; some
+sub-models use cached/packed representations; no global GPU decompression pass.
+\item Recursive, self-optimizing, symbol, neural: quantized coefficients and instruction
+parameters are decoded inline during field evaluation; neural dictionary templates may be lowered
+on CPU during packing.
+\end{itemize}
+No compute shader exists to decode compressed blocks/pages into a runtime cache buffer. The
+current caches are built in CPU vectors and transferred as normal asset buffers.
+
+\subsection{Options and policy}
+
+\begin{longtable}{@{}p{0.17\linewidth}p{0.26\linewidth}p{0.27\linewidth}p{0.21\linewidth}@{}}
+\toprule
+Decompression point & Cost / memory behavior & Correctness / complexity & Recommendation \\
+\midrule
+Offline (pre-expanded in master or compiled bundle) &
+No load/decode cost; largest serialized bytes; pre-expanded pages can be stored raw/compressed in compiled sidecar. &
+Trivial runtime; format duplication and size; master stays compact; derived cache can be regenerated. & Optional for small hot assets or fast-start builds; not default for large data. \\
+Once during CPU load (current cache codecs) &
+High CPU decode time and peak CPU RAM; duplicates CPU/GPU caches; simple GPU shader. &
+Preserves bit-exact existing decode; no async overlap; slows cold start and large scenes. & Keep fallback and small-asset path; replace by batched GPU decode or offline compiled pages where measured beneficial. \\
+Once during GPU upload/load (compute shader) &
+Decode pages/blocks in parallel on GPU; one pass before first frame; can overlap with staging copies and other assets; needs temp/out buffers and barriers. &
+Must implement exact block/palette/transform decode in GLSL; verify bit equivalence/tolerance; page-independent blocks avoid global scans. & Proposed default for medium assets and cache-backed block codecs; decode only required pages/LODs if streaming. \\
+Lazily on page/LOD visibility &
+Loads/decodes only pages in active view; lower memory; can overlap with rendering; cache page state and eviction needed. &
+Most complex because missing pages and LOD blending must be safe; must pin transitions and provide conservative fallback. & Proposed for large assets/budgets; optional on small assets to avoid overhead. \\
+Progressively per LOD/layer &
+Decode coarser LOD pages/residual layers first, refine when budget/time allows; matches existing progressive LOD semantics. &
+Requires independent per-LOD pages or reversible/refinable blocks; existing transform layers already support progressive reconstruction in some codecs. & Use page cache per (page,LOD) and existing activation/transition policy; do not silently mix incomplete data. \\
+On demand inside traversal/ray loop &
+No separate cache memory/decode pass, but repeats decoding for every sample/ray and may be expensive; branchy. &
+Hard to ensure cache/coherence; direct BC4/TT already exist and can be faster for small/compact data than expanding caches. & Keep only for direct codecs/operations where A/B measurement shows net win; never general decode in hot loop. \\
+\bottomrule
+\end{longtable}
+
+\proposed\ Use a hybrid policy controlled by measured thresholds:
+\begin{enumerate}
+\item For fully resident small assets (current benchmark assets are $\le$ 12 MB GPU), upload
+prepared compact buffers directly; if a codec's direct shader path is faster than decoding a cache
+on the target GPU, keep direct path. Use GPU compute cache decode only when cache representation
+wins on total cost (page decode once + faster ray steps) and memory permits.
+\item For block/transform codecs, make pages independently decodable (no whole-pool zlib or
+cross-page dependencies). Decode one page (or block group) per workgroup with a bounded compute
+kernel into a device-local page-cache slot; use existing block indices/prefix structures
+page-locally. Run this decode in the asset-load command stream or asynchronously before a page is
+needed; never inside a ray iteration.
+\item Preserve existing bit-level decode rules for quantized coefficients and BC4. GPU decode
+should be verified against the CPU decoder and current GPU evaluator on reference/validation points
+with exact-equality checks where representable and tight tolerance otherwise.
+\item For large assets/pages, decode lazily by LOD/visibility; coarse LOD pages decode/prefetch
+first. Do not decode every LOD of every page on load unless asset budget analysis says it is
+cheaper.
+\item Keep the existing all-resident CPU preparation path as compatibility fallback for every
+codec; a failed compiled decode cannot corrupt geometry or cause invalid traversal.
+\end{enumerate}
+
+\section{GPU Memory Management}
+
+\subsection{Current allocation and upload behavior}
+
+\verified\ \code{GpuBuffer::create} always creates a dedicated \code{VkBuffer} and
+\code{VkDeviceMemory} with \code{sharingMode=EXCLUSIVE}; it adds transfer src/dst usage. For
+device-local buffers with \code{initialData}, it calls \code{upload}, which creates a temporary
+host-visible staging buffer and memory, maps it, copies, allocates a one-time command buffer,
+records a copy and memory barrier, ends the command buffer, submits, waits for queue idle, then
+destroys staging. For host-visible buffers, create maps the whole allocation and copies initial
+data directly. \code{findMemoryType} chooses the first memory type matching requested flags; no
+fallback to non-coherent host-visible memory or device-local budget checks. Buffers are never
+pooled; \code{ensureRenderTargets} destroys and recreates pixel/pick/stats buffers if a larger
+size is requested. \code{evaluateQueries} destroys and recreates both query buffers every call.
+GPU memory is only tracked by summing \code{allocatedSize}; there is no allocator, budget or
+eviction.
+
+\subsection{Batched upload and persistent arenas}
+
+\proposed\ Replace per-buffer upload with a small runtime memory layer:
+\begin{enumerate}
+\item \textbf{One persistent command pool/command buffers} for uploads and frame work; reset and
+re-record rather than allocate/free one-time buffers each dispatch.
+\item \textbf{Batched static upload}: pack all static asset buffers into a CPU contiguous arena
+with required alignment, allocate one staging buffer (host-visible coherent ring slot), copy all
+segments into it, record multiple \code{vkCmdCopyBuffer} regions into one device buffer (or a few
+persistent arena buffers), one pipeline barrier, one queue submit, and a single fence wait. This
+turns many queue waits into one and avoids temporary staging allocations per buffer. Measure
+exact alignment requirements; use 256-byte or device-reported alignment for regions; group
+buffers into logical arenas only when alignment/size permits.
+\item \textbf{Persistent GPU arenas}: allocate a few device-local buffers with stable bindings:
+\begin{itemize}
+\item static compiled bundle arena (page directory, node records, program words/prepared
+primitives, static page payloads);
+\item page cache arena (decoded/streamed pages, fixed slot allocator with generation/state tags);
+\item state/small buffer arena (LOD states, activation bits, per-frame counters; host-visible
+where updates/readbacks require);
+\item render targets and optional reference/debug buffers separately.
+\end{itemize}
+Suballocate buffers with aligned offsets; bind whole arena buffers once and address regions via
+offsets/page tables, reducing descriptor-set churn and per-buffer allocations. If dynamic-offset
+descriptors are used, respect \code{minStorageBufferOffsetAlignment} and feature support; baseline
+can use shader-side offsets into a whole bound buffer (no descriptor-offset feature needed).
+\item \textbf{Host-visible staging ring}: two or three coherent mapped staging slots reused across
+frames/pages; avoid mapping/unmapping per upload; fence/query completion before reusing a slot.
+If host coherent memory is unavailable, explicitly flush/invalidate according to memory
+properties instead of assuming coherence (current code sets coherent when initial data is provided
+for host buffers but does not check all flags on device fallback).
+\item \textbf{Memory budget and fallback}: query available memory types/heaps; keep bounded
+device-local arenas; optional \code{VK_EXT_memory_budget} use if available, otherwise explicit
+configured budget. On allocation failure, evict pages or fall back to compact asset streaming /
+host-visible where valid; never silently lose field data.
+\end{enumerate}
+
+\subsection{Separating frequently accessed state from bulk coefficients}
+
+\proposed\ Split data by access frequency and mutability:
+\begin{itemize}
+\item read-mostly static program/page metadata and coefficients in device-local arenas;
+\item per-frame changing host-visible state for \code{RuntimeParams}, render settings and LOD
+state in a small mapped buffer; device-local activation/counter buffers updated by compute or fill;
+\item page directory/page table in a compact device-local buffer read at page entry; residency
+flags in a small state buffer so host updates use a copy/barrier rather than rewriting page data;
+\item debug/inspection metadata only on host or an optional debug buffer; never in hot node
+records;
+\item avoid the current host deep copy: \code{GpuRuntime} should keep only a lightweight
+non-owning descriptor/handle and optional metadata reference needed for CPU picking/editor, not a
+full vector copy of all asset data; callers can transfer/move asset ownership or shared-pointer
+metadata. Upload temporary CPU packed vectors are released immediately after batched upload.
+\end{itemize}
+
+\subsection{GPU memory hierarchy choices}
+
+\proposed\ Map each data class to the cheapest portable Vulkan memory path rather than placing
+everything in dedicated SSBO allocations:
+\begin{itemize}
+\item \textbf{Storage buffers}: baseline for page payloads, node arrays, coefficient pools and
+large read-only data because they support random access and arbitrary sizes. Use one or a few
+arena buffers bound once; prefer \code{std430} word layouts with explicit alignment. Current
+runtime already uses storage buffers for all asset data.
+\item \textbf{Uniform buffers}: use for small, read-mostly, per-draw/frame constants that are
+broadcast uniformly across a workgroup (camera/settings/LOD parameters). They can exploit constant
+cache/broadcast paths, but the current 656-byte \code{RuntimeParams} and 528-byte material settings
+are already tiny SSBOs; converting them is a low-risk A/B experiment, not a required redesign.
+\item \textbf{Push constants}: use for tiny per-dispatch values (point count, operation index,
+tile/page dispatch parameters), bounded by the guaranteed 128-byte push-constant range. Field
+query already uses 16 bytes of push constants. Do not try to put the full runtime/render parameter
+structures in push constants; split hot dispatch scalars from the larger settings buffer.
+\item \textbf{Workgroup shared memory}: use for per-invocation traversal stacks and small tile
+cooperating structures; it is fast but statically allocated and limits occupancy. Current static
+shared arrays from recursive/self-opt/neural evaluators total about 28 KB in one universal
+raymarch shader; split by kernel family and bound each kernel to the portable target (<=16 KB)
+where possible.
+\item \textbf{Texture-backed representations}: use optional hardware BC4/FP16 sampled images for
+dense/sampled pages where format sampling is supported, with linear filtering if validated
+against current trilinear semantics; keep the SSBO/shader-decode fallback because BC4 sampled
+support is not universal and current BC4 is already buffer-backed. Texture pages also require
+image/sampler management and residency handling.
+\item \textbf{Descriptor indexing / descriptor buffers}: optional capability for bindless page
+pools and reducing per-stage binding limits; baseline uses explicit arena offsets so it does not
+depend on descriptor indexing. Verify per-stage limits before relying on many descriptors.
+\item \textbf{Buffer device addresses}: optional pointer arithmetic for page records could
+reduce descriptor/offset bookkeeping on capable devices, but explicit 32-bit offsets in SSBO
+arenas achieve the same layout without requiring \code{shaderInt64}/BDA; keep BDA as an optional
+acceleration only.
+\item \textbf{Pipeline specialization constants}: can fold a small, bounded set of compile-time
+flags (e.g., precision/page family) into a pipeline without per-asset shader source generation.
+Specializing per asset or per node would create unbounded pipelines and is not recommended; the
+baseline uses no specialization constants today.
+\end{itemize}
+
+\proposed\ Separate hot hierarchy metadata from bulk coefficients by update frequency and
+access locality: page directory and hot nodes live in a compact read-mostly static arena; page
+payload/coefficient blocks and decoded cache pages live in separate page-pool arenas; per-frame
+LOD/activation/params live in small state buffers; cold debug/validation data is never in the hot
+buffers. This lets the cache retain metadata across frames and lets residency evict/stream
+payload pages without touching hierarchy or LOD state.
+
+\subsection{Descriptors, bindings and parameters}
+
+\proposed\ Reduce the raymarch binding count from 15 separate buffers to a small fixed set, for
+example: (0) compiled bundle/metadata arena, (1) page data/coefficient arena, (2) page directory
+and state, (3) dynamic page cache, (4) frame parameters/state, (5) render settings/material
+parameters, (6) output pixels, (7) pick/stats, (8) optional reference/debug. The exact binding
+layout should be checked against minimum Vulkan per-stage descriptor limits; the point is to bind
+whole arenas once and update only optional/render-target bindings. For field queries, reuse the
+same evaluator binding layout and pipeline family rather than maintaining an 11-binding duplicate
+layout; share one field evaluation entry point. Keep push constants for small dispatch constants
+(<=128 bytes guaranteed); keep the larger 656-byte \code{RuntimeParams} in a small storage buffer
+or evaluate a uniform-buffer variant as a proposed experiment. Use descriptor set update once per
+asset load, not per frame; when render dimensions grow, update only the affected bindings.
+
+\section{Residency and Streaming}
+
+\subsection{Verified current state}
+
+\verified\ The runtime has no residency abstraction. Every asset's buffers are uploaded during
+\code{GpuRuntime::loadAsset} and remain resident until \code{destroy}. There is no page table,
+eviction, request queue, asynchronous upload, memory budget, LOD-dependent residency, or shared
+page mapping. The smallest assets in the baseline use hundreds of kilobytes; the largest cached
+runtime field is 12 MiB; multiple complete asset loads \code{assetRef} also remain in CPU memory.
+The `fork`/multi-instance compare path creates two runtimes with two sets of buffers, not shared
+pages.
+
+\subsection{Proposed residency model}
+
+\proposed\ Introduce a virtual page hierarchy with explicit state and bounded resident cache:
+\begin{enumerate}
+\item Page identity: \code{(assetId, pageId, lod)} or for LOD-independent local models
+\code{(assetId, pageId)} plus activation pages; each page has bounds, size, model/family, and
+availability mask. Keep a small directory of page entries and a residency bitset per page/LOD;
+page slot metadata contains generation/fence state.
+\item All-resident fast path: assets whose page table + payload fit a configured budget skip the
+virtual layer (or mark all pages resident and use direct offsets); small scenes must not pay page
+table branching overhead. Streaming is opt-in when size/page count exceeds budget or when a
+visibility-driven benchmark demonstrates benefit.
+\item Demand policy: host prefetches pages from current camera/LOD selection and previous frame
+hit distribution; ray shader on page miss uses a conservative fallback or marks pixel/page
+unresolved; host uploads/decode missing pages, then retries affected pixels/frames. Pin pages
+used by active LODs and both endpoint LODs during transitions until transition completes; evict
+least-recently-used and low-visibility pages first, never evict pinned pages.
+\item Shared pages and instances: existing symmetry/repetition metadata indicates repeated
+components; compiled page tables can map many instance transforms to the same page set. For
+general instancing, store instance transform and page mapping in a compact instance record; do
+not duplicate pages per instance. World bounds and conservative fallback must account for the
+transform.
+\end{enumerate}
+
+\subsection{Safe fallback contract for missing pages}
+
+\proposed\ Missing pages must never produce invalid ray-marching steps or false surface
+classifications. Define three explicit outcomes:
+\begin{enumerate}
+\item \textbf{Outside-page conservative bound}: if a page is missing and the sample lies outside
+its world AABB, use the distance to the AABB (or a certified coarse lower-bound field) as a
+conservative non-negative step bound; this permits safe skipping without field data. The exact
+sign/classification is not claimed for points inside the page.
+\item \textbf{Coarse resident fallback}: if a coarser LOD page or parent analytic/base field is
+resident and statistically/conservatively valid for the region, evaluate that coarse field and
+use its existing error bound to construct a conservative sphere-tracing step/margin (same pattern
+as current recursive/self-optimizing fallback). Never treat an empirical error bound as certified
+unless the existing codec advertises a certified bound; if no certified bound is available, the
+fallback must be limited to a pinned/safe coarse field or force host upload before rendering that
+page.
+\item \textbf{Unresolved retry}: if no safe fallback exists for an in-page sample, return a
+special unresolved flag for the pixel (not hit, not miss), record missing page requests, and let
+the host upload/decode pages and re-render. Never interpret missing data as distance zero,
+far-field, or a surface hit. For interactive latency, a fallback toggle may select a previously
+validated coarser LOD for the whole frame, but not silently mix unknown pages. An optional
+conservative inside/outside page classification can be stored only when validated against the
+same sign/topology guarantees as the existing asset.
+\end{enumerate}
+
+\experiment\ Test forced page eviction with synthetic geometry: verify no step overshoots
+relative to a dense reference, no false hit/miss at known points, and deterministic convergence
+when pages are loaded; measure page hit/eviction overhead and retry frame cost. Add a Vulkan
+validation/debug mode that checks every step against the full reference field on sampled rays.
+
+\section{GPU Parallelism}
+
+\verified\ Current parallelism is straightforward and uniform:
+\begin{itemize}
+\item Ray marching: one invocation per pixel in 8$\times$8 groups; each pixel owns its primary
+ray and any secondary/shadow/reflection/refraction paths sequentially; workgroups are independent.
+LOD select/activate are one invocation per node (64 per group), activation uses per-node
+\code{atomicMax}; field query is one invocation per point (64 per group). Compression stages use
+GPU compute for BVH/grid/spectral/symmetry/discovery/validation, but many codec builders are CPU
+loops over downloaded grids.
+\item No tile scheduling, ray queues, wavefront compaction, persistent thread pool, or workgroup
+sorting exists. Each compute submission is one dispatch per pass, and the host waits after the
+frame. There are no per-pass queue overlaps or async compute queues.
+\end{itemize}
+
+\subsection{Strategies compared}
+
+\begin{longtable}{@{}p{0.16\linewidth}p{0.27\linewidth}p{0.28\linewidth}p{0.20\linewidth}@{}}
+\toprule
+Strategy & Potential benefit & Costs / risks & Recommendation \\
+\midrule
+Per-ray traversal (current) &
+Simple mapping, coherent primary screen pixels, good occupancy for simple grids; no queue memory; deterministic pixel ownership. &
+Divergence in branchy tree/FLDD evaluators, secondary paths and mixed LODs; load imbalance; cannot overlap page/decode work. & Keep as baseline for primary/dense path; improve page clustering and evaluator uniformity first. \\
+Tile-based work distribution &
+Improves cache locality by grouping screen tiles; can balance expensive tiles or manage LOD/pages per tile; combines with tiled/band rendering already available for large images. &
+Extra tile descriptors/work assignment; little benefit if all pixels already similar; can hurt occupancy if tiles too small; synchronization/prefix overhead. & Consider after per-ray layout optimization for high-resolution/large scenes and mixed-LOD views; keep simple dispatch as fallback. \\
+Wavefront / ray queues &
+Compacts active rays by state/hit/level; reduces divergence and register pressure; allows dynamic scheduling of expensive secondary/reflection rays; can pre-sort by page/LOD. &
+Queue allocation, atomics/prefix sums, compaction copies, memory bandwidth, ordering/lighting state, difficult determinism; overhead may dominate on cheap grid lookups. & Proposed experiment specifically for secondary/global-illumination/material rays and expensive tree/FLDD scenes; not baseline default. \\
+Parallel page decode / activation / LOD &
+Block/page decode is independent per page or block; parallel reduction for metrics; efficient for GPU decompression. &
+Needs barrier/visibility state and work scheduling; page decode should be one workgroup per block group with no cross-block prefix dependency. & Use compute dispatches for decode/activation; avoid global sequential scans. \\
+\bottomrule
+\end{longtable}
+
+\proposed\ Keep per-pixel primary traversal for the portable baseline, with page/evaluator clustering
+to improve warp uniformity. Add optional tile scheduling only if profiling shows load imbalance
+or cache locality gains; add wavefront queues only behind a benchmarked switch for secondary
+bounce/shadow and mixed-LOD/heavy tree workloads. Quantify: frame time, tail pixel time, active
+lane utilization/proxy counters, queue memory, average steps, cache/estimated traffic, and output
+equivalence. Never assume more parallelism is faster on a memory-latency-bound divergence
+workload.
+
+\section{Multi-GPU and Architecture Portability}
+
+\subsection{Verified feature surface}
+
+\verified\ Device initialization queries properties, memory properties and BC4 format properties;
+it enables only basic features and optional swapchain extension for presentation. There is no
+query or use of \code{VkPhysicalDeviceFeatures2}, descriptor indexing, buffer device address,
+subgroup operations, 16-bit storage, timeline semaphores, memory budget extension, or hardware ray
+tracing. Shaders are GLSL 450/SPIR-V targeted at Vulkan 1.2 with standard storage buffers,
+\code{unpackHalf2x16}/\code{packHalf2x16}, shared memory and atomics. The runtime assumes a
+combined compute+graphics queue even when no window is requested. Timestamp availability is
+queried via queue family validity bits, but no timestamp calibration beyond timestampPeriod is
+performed; fallback is wall-clock time. Device selection ordering is score-based static selection,
+not multi-GPU scheduling. Current resource limits are not checked against
+\code{maxComputeSharedMemorySize}, \code{maxPerStageDescriptorStorageBuffers},
+\code{maxStorageBufferRange}, etc.; all buffers are dedicated descriptor bindings.
+
+\subsection{Portable baseline and optional accelerations}
+
+\proposed\ Define a strict portability baseline and optional capability paths:
+\begin{itemize}
+\item \textbf{Baseline}: Vulkan 1.x compute queue with standard SSBO, shared memory, integer/float
+arithmetic and GLSL-to-SPIR-V target compatible with Vulkan 1.2 (and tested on 1.1 compute-only
+devices if feature query allows). No optional extensions required for correctness. Single queue
+fallback; presentation optional; compute-only init path must not require a graphics queue or
+surface. Fixed kernel families, descriptor bindings reduced to fit minimum limits, shared memory
+target $\le$16 KB, standard 32-bit storage layouts using explicit offsets; page formats use
+32-bit words with explicit masking/unpacking rather than relying on 16-bit storage.
+\item \textbf{Optional acceleration gates}: query features via
+\code{vkGetPhysicalDeviceFeatures2}/extensions before enabling; if unavailable use baseline. Gates
+include: hardware BC4 sampled texture path (only if image/sampler capabilities support it; the
+current BC4 codec is already a shader decode path and does not require this), descriptor indexing
+for bindless page/coefficient access (if per-stage limits are restrictive), buffer device address
+for offset-free addressing, subgroup operations for reductions, 16-bit storage for compact page
+data, timeline semaphores for async uploads, and dedicated transfer/compute queues. Each optional
+path must produce identical field semantics within the same tolerances, and all tests must pass
+with every optional feature disabled.
+\item \textbf{Multiple runtime layouts}: do not maintain a separate compiled data layout per GPU
+vendor/profile. One canonical page/program layout (32-bit word stream, 16-byte alignments) works
+across profiles; optional runtime variants may select page precision (FP16 vs FP32 cache where the
+codec already has both), direct-vs-cache policy, or kernel feature level (baseline vs optional
+16-bit/subgroup path), gated by capability and validated quality. This avoids combinatorial
+layouts and format variants.
+\item \textbf{Precision/portability}: floating-point arithmetic may differ across vendors/drivers
+(FMA contraction, denormals, transcendental precision). Geometry quality validation uses tolerances;
+compiled layouts must not depend on vendor-specific rounding. Quantized integer decode must be
+explicit and deterministic; `half` conversions use standard GLSL functions or value-preserving
+bit operations. Page coordinate reconstruction must be validated against current serialized
+centers/half extents across all supported depths and root bounds.
+\item \textbf{Multi-GPU}: the compiled bundle is device-independent; instantiate per-device
+arenas/pipelines and use a per-device memory budget. The host may partition assets/instances or
+run independent worlds per device; no cross-device shared buffers are assumed, and correctness
+never depends on peer access. Device selection should expose explicit GPU choice for multi-GPU
+systems; asynchronous page transfers use a supported copy/compute queue on the owning device, with
+single-queue fallback.
+\end{itemize}
+
+\paragraph{Memory capacity, workgroup limits and precision support.}
+\proposed\ Query physical device memory heaps, \code{maxComputeWorkGroupInvocations},
+\code{maxComputeWorkGroupSize}, \code{maxComputeSharedMemorySize},
+\code{maxStorageBufferRange}, per-stage binding limits and precision/shader capabilities before
+choosing page sizes and kernel variants. Baseline layout uses standard 32-bit storage words and
+GLSL half conversion intrinsics; no optional 16-bit storage or relaxed precision is required.
+Optional 16-bit storage, subgroup operations, BC4 sampled images, descriptor indexing, BDA and
+timeline semaphores are enabled only when both the feature query and enabled-feature setup
+succeed, with the baseline path always available. On devices with smaller workgroup/shared
+limits, reduce local size or use the low-memory kernel variant; on devices with smaller memory
+capacity, lower the page cache budget and rely on streaming/fallback. Never make correctness
+depend on vendor-specific subgroup size, precision behavior or memory ordering; validate
+differences in field/normal results against tolerance bounds.
+
+\section{Compression and Execution Co-Design}
+
+\subsection{Four strategies compared}
+
+\verified\ The current pipeline is a mix of the four strategies in the brief:
+\begin{enumerate}
+\item \emph{Compress, serialize, decode, upload}: used for cache-expanded codecs
+(predictive/block/lifting/TT cache) where CPU decode rebuilds full grids at load, and for
+validation re-uploading assets separately.
+\item \emph{Compress directly into GPU-compatible blocks}: partly present: dense/narrowband/
+wavelet/recursive/self-opt/symbol/adaptive/BC4/TT payloads are stored as 32-bit GPU word layouts
+so runtime does not need a separate codec parser. But the layouts are global AoS/pools, not
+page-local/compiled, and cache codecs are not stored as GPU-decodable compact pages.
+\item \emph{Compile persistent representation into runtime execution representation}: partly
+present for type-14 dictionary lowering and CPU runtime preparation; not a general offline compiled
+bundle.
+\item \emph{Multiple runtime layouts per hardware profile}: not present; one fixed runtime path
+per evaluator and format.
+\end{enumerate}
+
+\subsection{Recommended co-design pipeline}
+
+\proposed\ Adopt a two-artifact design with explicit ownership:
+\begin{itemize}
+\item \textbf{Master artifact}: existing \code{.sdfc} v1.6 is the canonical compressed geometry,
+quality/validation and fallback representation. It remains readable by the current runtime and
+by all existing tools. Codec behavior and quantization are unchanged.
+\item \textbf{Derived compiled bundle}: an optional GPU-native bundle produced deterministically
+by an offline compiler from a master asset (same process or separate tool), tagged with master
+content hash, compiler version, source codec/evaluator id and capability level. It contains the
+page directory, packed node records, compiled program/primitive records, page-local payloads and
+LOD/page metadata. It can be stored as a sidecar/cache file initially; a later versioned optional
+asset section could carry it if format evolution is separately approved (out of scope for this
+report, which changes no format). If a bundle is missing, stale or fails verification, runtime
+loads the master through the existing path.
+\item \textbf{Joint optimization goals}: minimize (i) serialized master bytes (unchanged existing
+compression), (ii) cold-load bytes/time and queue submissions via compiled bundle (optional
+sidecar may be compressed/serialized strategically), (iii) GPU resident bytes via hot/cold split
+and lazy page caches, (iv) cache misses/instructions via page-local clustering, prepared
+primitives and compact node records, (v) traversal/evaluation time via fixed specialized kernels
+and direct-vs-cache policy, (vi) validation cost by reusing the same page/evaluator contract where
+possible. Keep geometric error and topology behavior at least as good as the master; compiled
+layout is semantics-preserving, not a new lossy transform.
+\item \textbf{Compilation from master at build/compress time}: the compiler can read the
+\code{CompressedAsset} structures directly from the compressor to avoid re-parsing files; it still
+must be deterministic and testable against the saved master. Build the bundle after validation
+so master quality/topology metrics cannot improve/change silently; store references to validation
+status/limits if runtime wants policy.
+\item \textbf{LOD independence}: preserve existing per-node \code{lodDepth} cutoffs, per-LOD error
+bounds, manual/auto/distance/continuous modes, overrides and transition checks. Pages may be
+keyed by LOD; decoding/caching one LOD must not alter another LOD's field or activation.
+\end{itemize}
+
+\subsection{Correctness constraints}
+
+\proposed\ The compiled runtime must be tested against the existing evaluator on:
+all validation surface/near/lattice samples, random/ray samples, normals/gradients, sign flips,
+LOD boundaries, continuous interpolation alphas, symmetry fold boundaries, and conservative
+fallback conditions. Preserve existing recursive/self-opt classification guards, quantized
+coefficient semantics, 1-Lipschitz descriptor bounds (for neural variants), and error-bound fields.
+Compilation must never change codec selection, quantization steps, blend deltas, LOD thresholds or
+serialized master bytes. If a codec cannot be lowered into the selected bundled family yet, keep
+its existing evaluator path and mark it as `legacy fallback` in the bundle rather than approximating.
+
+\section{Benchmark Methodology}
+
+\subsection{What exists and what is missing}
+
+\verified\ Existing \code{sdfc benchmark} and \code{sdfc compare} measure:
+compression/build time, serialized file/core/stored/runtime sizes, per-LOD geometry accuracy
+(surface mean/RMS/max, SDF RMS/max, normal error, grad deviation, occupancy IoU, thin recall,
+components), transition blend validation, per-frame GPU timestamps for LOD select/activation/
+raymarch, auto/manual/distance/continuous LOD behavior, and estimated traffic/bandwidth from
+record-size counters. They warm up pipelines, average 5-frame batches and use best-of-three batches.
+They do not measure: cold/warm asset load time, CPU section parse, CPU runtime preparation,
+staging upload time/count, GPU upload/decompression time, pipeline creation/compile time,
+GPU resident page/eviction activity, hardware cache counters, or streaming latency. The existing
+\"bandwidth\" is an estimate (`traversal steps * 48 + residual/model evaluations * bytesPerModel`)
+and must not be presented as measured memory bandwidth. Build flags include \code{-O0} shader
+compilation, which may materially affect shader performance and should be treated as part of the
+measured configuration (\path{src/app/main.cpp} lines 1796--2024; \path{Makefile} lines 44--56;
+\path{docs/ALGORITHM_BENCHMARK.md}).
+
+\subsection{Proposed full-lifecycle measurement protocol}
+
+\proposed\ Extend the benchmark driver and report with the following lifecycle table for each
+algorithm and for compiled CPSR versus existing runtime:
+\begin{enumerate}
+\item \textbf{Compression}: CPU wall time and nested GPU reference time, GPU codec build time if
+any, validation time, serialized master size, derived compiled bundle size, compile time, peak host
+memory, GPU scratch peak.
+\item \textbf{Cold load}: fresh process or controlled page-cache drop; file read/CRC/parse time,
+CPU runtime preparation/decompression time, staging/upload command count and bytes, queue
+submission count and wait time, GPU decode time (if compute decode), first-frame pipeline creation
+time, first usable frame time, peak host and device-visible memory.
+\item \textbf{Warm load and steady state}: repeated loads with warm OS/driver caches; per-frame
+GPU LOD select/activate/raymarch timestamps, total frame wall time, draw/readback latency;
+disk/PCIe bytes measured from actual buffer copy sizes; resident page count/bytes, cache/page hit
+and miss/retry counts, eviction counts.
+\item \textbf{Evaluation cases}: static finely resolved render and each LOD manual; auto LOD at
+multiple resolutions/targets/distances; continuous LOD interpolation; secondary/glass material
+paths (reflection/refraction/shadow) with fixed rays and steps; point queries (\code{field_query});
+validation and normal computations separately where useful. Include simple dense/cache cases and
+heavy tree/FLDD cases so layout overhead/benefit are visible.
+\item \textbf{Streaming stress}: assets larger than device/page budget (multi-page/synthetic
+large grid/tree) with forced budgets, prefetch/eviction scenarios, transition pinning, repeated
+instance sharing; measure frame latency spikes, retry count and visual/correctness equivalence.
+\end{enumerate}
+
+\subsection{Controlled comparisons and reporting}
+
+\proposed\ Run A/B comparisons with identical input assets, camera, resolution, quality settings,
+material/sky settings, driver/GPU, shader compiler flags and validation samples. Separate:
+\begin{itemize}
+\item shader compiler experiment (\code{-O0} versus an optimised \code{glslc} setting) on
+the existing runtime as a baseline ablation; measure compile time and numerical/quality equivalence
+before mixing with architecture changes;
+\item all-resident compiled bundle versus existing runtime (no streaming) to isolate layout and
+upload effects;
+\item compiled bundle with GPU page decode all-resident versus lazy streaming to isolate decode
+and residency overhead;
+\item node layout variants (48 B baseline, 16 B packed, 32 B explicit-center, SoA/PoA experiments)
+and expression encoding variants (16 B baseline, 8 B compact, prepared primitives) on identical
+eval queries/ray paths;
+\item staging upload variants (per-buffer current versus one batched submission) with upload-only
+microbenchmarks and full cold-load benchmarks;
+\item mandatory fallback tests with optional features disabled and forced page misses.
+\end{itemize}
+Report median/percentiles and raw JSON; use GPU timestamp segments where available and wall time
+otherwise; report cold-start, warm-cache and steady-state separately; never compare best-of-one;
+include small and large assets; record GPU/driver/compiler/environment and existing benchmark noise
+caveats. Do not report estimated traffic as actual bandwidth; if hardware counters are unavailable,
+clearly label derived traffic and use controlled timings.
+
+\experiment\ The following experiments directly test this report's hypotheses:
+\begin{enumerate}
+\item Instrument \code{GpuRuntime::loadAsset} and \code{loadAsset} phases to get the missing
+baseline breakdown and count submissions/waits/allocs.
+\item Compare shader optimization flags and inspect register/shared usage (SPIR-V reflection or
+driver tools if available; do not assume vendor tools on all systems).
+\item Prototype batched staging upload and persistent arena with byte-identical buffers; expect
+same field output, measure cold/warm load and submission count.
+\item Prototype packed node/prepared primitive/page-local clustering for one tree codec and one
+expression codec; compare field equality, ray time, estimated traffic and memory.
+\item Prototype GPU page decode for one independent block codec (e.g., BC4/block transform)
+against CPU decode and direct decode; measure decode time versus saved ray time/memory.
+\item Prototype forced page eviction and conservative fallback on a multi-page asset; verify
+no overshoot/false hit against full reference and measure retry overhead.
+\item Test on additional GPU families if available, including a device near Vulkan minimum
+shared-memory/descriptor limits and one without BC4 sampled-image support; confirm baseline
+fallback works.
+\end{enumerate}
+
+\section{Architecture Recommendation}
+
+\subsection{Decision summary}
+
+\begin{longtable}{@{}p{0.24\linewidth}p{0.14\linewidth}p{0.52\linewidth}@{}}
+\toprule
+Question from the brief & Decision & Rationale \\
+\midrule
+Improve current GPU layout? & Yes, incrementally &
+Batched upload, persistent command/arena buffers, smaller hot node/instruction records, page-local
+clustering and reduced descriptor bindings directly address verified costs and prepare for stream
+residency. Keep existing all-resident path as fallback. \\
+Introduce compact compiled representation? & Yes &
+An offline-compiled CPSR bundle lowers existing codec data into page-local executable layouts. It
+is a derived runtime representation, not a new codec or a master format replacement. \\
+Introduce hierarchical GPU pages? & Yes, on demand &
+Pages provide bounded upload/decode, residency, eviction, shared instances and cache locality.
+Small assets stay fully resident to avoid overhead. \\
+Combine execution and spatial data structures? & Yes, page-local &
+A single canonical hierarchy plus a page directory and page-local clustered nodes/models satisfies
+locality; do not duplicate the mathematical hierarchy. A plain page table can be sparse and
+compact. \\
+Compile existing codecs into a common GPU-native representation? & Yes, into three bounded kernel
+families &
+Sampled fields, compiled programs and hierarchical local models cover all 24 algorithms with one
+common page contract; avoid a single over-general VM and avoid per-asset pipeline variants. \\
+Maintain several execution layouts for GPU profiles? & No, not initially &
+One canonical layout plus optional gated capability paths/precision choices is enough; multiple
+profiles multiply validation/format cost without evidence. \\
+New codec? & No &
+All existing 24 codec algorithms and their mathematical/quality behavior are preserved; CPSR is
+only layout/compile/runtime infrastructure. \\
+\bottomrule
+\end{longtable}
+
+\subsection{The recommended architecture in one page}
+
+\proposed\ \textbf{CPSR = Offline SDF Compiler + Page-Local GPU Bundle + Batched Residency-Aware
+Runtime + Three Fixed Kernel Families.}
+
+\begin{verbatim}
+.sdfc master (unchanged v1.6, all codecs, validation data)
+        |
+        v  offline deterministic compile (hash/version checked; fallback on failure)
+  CPSR bundle:
+    header + capability/feature requirements + master hash
+    page directory (sparse spatial pages, LOD masks, bounds, fallback info)
+    hot node pages (packed 16 B records; page-local child/model refs)
+    program pages (8 B instructions + prepared primitives / descriptors)
+    payload pages (page-local coefficient words / sampled blocks)
+    per-node per-LOD error/transition metadata
+        |
+        v  runtime load
+  single batched upload -> persistent GPU arenas -> few descriptor bindings
+  optional GPU compute page decode (load-time or lazy) -> device page cache
+  optional streaming state machine + safe fallback/retry
+        |
+        v  per frame
+  lod_select -> lod_activate -> SampledField / CompiledProgram /
+  HierarchicalModel kernels (bounded family kernels, shared field controller)
+  -> existing outputs, picking, stats, LOD transitions, material/query paths
+\end{verbatim}
+
+\proposed\ Core data/contract elements:
+\begin{itemize}
+\item \textbf{One page directory}, sparse over world/asset space, with page format and LOD
+availability; far-field/coarse entries carry conservative bounds/fallback; page-local records
+never duplicate the canonical hierarchy.
+\item \textbf{One hot node format} (target 16 B packed; optional 32 B explicit center/half for
+comparison) plus separate per-LOD error bounds and cold metadata sidecar.
+\item \textbf{Three fixed kernels} sharing page traversal, LOD activation/transition and field
+query semantics; no per-asset shader generation and no unbounded pipeline cache variants.
+\item \textbf{Offline lowering} of expressions/FLDD to compact 8 B instructions plus prepared
+primitive/model records; exact metadata that currently affects field evaluation (quantization,
+blend delta, bounds, flags, folds, LOD cutoffs) is preserved.
+\item \textbf{Batched persistent memory} with staging rings, whole-buffer arenas, few bindings,
+persistent command buffers; optional async page upload/decode; no per-buffer staging/waits.
+\item \textbf{Safe residency}: all-resident small path; budgeted page cache for larger assets;
+missing pages use outside-page bound, certified/safe coarse fallback, or unresolved retry; never
+invalid steps/false surface. Existing symmetry/repetition metadata can share pages across
+instances.
+\item \textbf{Compatibility}: master \code{.sdfc} v1.6 remains authoritative; existing runtime
+loader/evaluators work unchanged; CPSR bundle is optional/derived and falls back if mismatched;
+no codec or serialization change is made by this report.
+\end{itemize}
+
+\subsection{Why not the alternatives?}
+
+\begin{itemize}
+\item \emph{Keep current runtime and only tune shaders}: easy and should be done for measurement
+baseline, but cannot remove per-buffer upload/submit costs, CPU cache expansion, duplicate CPU
+memory, fixed descriptor/shared-memory exposure or enable large-scene streaming.
+\item \emph{One fully general interpreter/VM}: simpler codebase, but adds dispatch overhead to
+already slow tree/FLDD paths and risks worse performance than current specialized kernels. Three
+fixed families retain compile-time code specialization while sharing layout and page contract.
+\item \emph{Per-asset generated shaders}: could reduce branches for some static assets, but
+pitfalls are bounded pipeline cache, compile latency, shader size, driver dependence and testing
+combinations; not justified before measuring a large gap that fixed kernels cannot close.
+\item \emph{Paged dense grid only}: simple GPU-native representation but discards the compact
+codec frontier this repository already implements and expands payloads/upload substantially;
+CPSR must support both compact compiled/analytical representations and dense sampled pages.
+\item \emph{Multiple hardware-specific layouts}: multiplies compiler/serialization/testing and
+risks incorrect assumptions about vendor behavior. A canonical 32-bit aligned layout with optional
+feature-gated kernels is portable and sufficient.
+\end{itemize}
+
+\subsection{Expected advantages (hypotheses, not measured claims)}
+
+\hypothesis\ Over the verified baseline, CPSR should provide:
+\begin{itemize}
+\item fewer upload queue waits/allocations and lower cold-load latency, especially for
+cache-backed codecs and large assets;
+\item lower CPU peak memory from removing duplicated packed/runtime vectors and from not
+retaining a deep-copied asset in \code{GpuRuntime};
+\item lower hot-node metadata footprint and fewer dependent loads/instructions per field sample;
+\item less GPU memory for transform/cache codecs when full per-LOD caches are replaced by page
+caches, without sacrificing LOD independence;
+\item better cache locality/warp coherence for mixed adaptive/hierarchical models and secondary
+rays through page clustering and family-specific kernels;
+\item ability to stream big scenes within a device budget with deterministic fallback, shared
+pages for repeated instances and safe behavior under page misses;
+\item portability across compute-only/minimum-shared-memory GPUs through reduced bindings/shared
+state and explicit optional feature gates;
+\item no quality/topology regression because compilation is semantics-preserving and validated
+against existing assets, and simple sampled-grid performance is preserved by keeping a direct
+resident path.
+\end{itemize}
+
+\section{Implementation Roadmap}
+
+\proposed\ A staged roadmap minimizes risk and produces measurable checkpoints. All work below
+would be implementation after this report; none is performed in this task.
+
+\begin{longtable}{@{}p{0.075\linewidth}p{0.20\linewidth}p{0.36\linewidth}p{0.28\linewidth}@{}}
+\toprule
+Phase & Scope & Deliverables & Exit criteria / validation \\
+\midrule
+0 & Measurement and instrumentation &
+Add phase timers/counters around load, upload submissions, CPU prep, pipeline creation and frame
+segments; optional shader optimization flag experiment; capture baseline JSON for all codecs and a
+larger synthetic asset. &
+Baseline report includes cold/warm load, upload count/bytes, memory peak, shader flag effect;
+no geometry/codec changes. \\
+1 & Runtime upload and memory hygiene &
+Batched staging + one submission; persistent command buffers; buffer arena/suballocation;
+descriptor binding reduction and set updates at load; remove deep CPU copy in runtime; keep
+formats/evaluators unchanged. &
+Bit-identical field outputs/validation on existing assets; fewer allocations/submissions; no
+regressions on false/negative tests; cold-load improvement measured. \\
+2 & Offline CPSR compiler prototype &
+Stand-alone converter consumes saved \code{.sdfc} and emits bundle: page directory, packed hot
+nodes, 8 B program instructions/prepared primitives, page-local clustered payloads; equivalence
+checker against existing evaluator; start with hybrid/analytical, recursive/adaptive and one
+sampled-block codec. &
+Semantic equivalence on all validation/random samples within defined tolerances; bundle hash and
+version checks; existing runtime fallback works; A/B memory/ray benchmark. \\
+3 & GPU page decode and direct/cache policy &
+Compute decode for independent sampled pages/blocks; page cache layout; batched/async page
+upload; choose direct decode vs decoded cache by measured policy; keep existing CPU decode path. &
+GPU decoder output matches CPU/current evaluator; decode occurs outside ray loop; memory saving
+and ray/load trade-off measured; all codecs either supported or explicitly legacy-fallback. \\
+4 & Residency and streaming &
+Page state machine, budgets, LRU/visibility prefetch, LOD transition pinning, shared pages for
+repeated instances, safe missing-page fallback/unresolved retry; optional async queue use. &
+Forced eviction/streaming tests show no invalid steps/false hit, bounded memory under budget,
+correctness against full reference; overhead quantified on small vs large assets. \\
+5 & Portability hardening and optional paths &
+Reduce baseline static shared memory $\le$16 KB and bindings to safe limits; compute-only init;
+capability checks; optional BC4 sampled/descriptor-indexing/subgroup/16-bit/timeline variants behind
+gates; multi-GPU explicit selection; update benchmark/docs/UI reports. &
+Baseline tests pass with all optional features off; at least one minimum-spec/other vendor or
+integrated target checked; documentation and reports regenerated from measurements. \\
+\bottomrule
+\end{longtable}
+
+\section{Risks and Limitations}
+
+\begin{itemize}
+\item \textbf{Compiler/format drift and correctness.} A derived bundle can become stale or subtly
+change semantics (quantization, coordinate reconstruction, blend order, precision). Mitigate with
+master hash/compiler version, deterministic compile, equivalence tests over validation/random/ray
+samples, per-codec fallback and mandatory re-validation for any compiled policy. This report
+proposes no format change; a future sidecar/section decision needs separate compatibility review.
+\item \textbf{Over-engineering / performance regression.} Small assets are already fully resident
+and fast; pages, streaming, extra indirection and compile steps may add overhead or reduce
+occupancy. Keep an all-resident simple path, gate optimizations by measured thresholds, and require
+no regression on dense/cache baseline. Do not assume compact/layout improvements always speed
+divergent ray tracing.
+\item \textbf{Conservative traversal and missing-page safety.} Existing error bounds are mixed:
+some codecs provide certified/Lipschitz-style bounds, others empirical only. Missing pages cannot
+rely on unproven bounds; use conservative AABB bounds only outside pages, explicit safe
+coarse/certified fallback or unresolved retry, and never treat empirical errors as certified.
+Verify ray steps against reference to prevent overshoot/false hits/topology changes.
+\item \textbf{Shared memory/descriptor portability.} Current raymarch shared-state footprint
+(~28 KB) and 15 SSBO bindings may exceed minimum-spec limits; reducing them must preserve smooth
+blending and all evaluator modes. Alternate stackless/low-memory paths need exact semantic
+comparison; some devices/drivers may have different subgroup/occupancy behaviors. Test actual
+minimum limits instead of assuming desktop RADV.
+\item \textbf{LOD transition and residency interaction.} Prefetch/eviction can cause popping or
+visual differences; pin both endpoint pages during transitions, keep LOD selection independent,
+and do not let page cache layout alter LOD depths or activation semantics. Continuous mode 3 and
+per-node overrides must remain exact.
+\item \textbf{Benchmark validity.} The committed baseline is one RADV device, includes
+\code{-O0} shaders, uses best-of-three timestamps and estimated traffic, and lacks load/upload
+metrics. Performance claims in this report are explicitly hypotheses; future benchmarks must
+measure cold/warm/steady state, include large assets, report distributions and avoid conflating
+estimated traffic with hardware bandwidth. Timestamp availability/calibration and shared-machine
+noise are limitations.
+\item \textbf{Scope/effort.} Realizing CPSR requires an offline compiler, equivalence harness,
+GPU decoders, memory/page management and cross-vendor testing; a phased approach must stop or
+simplify any phase whose measured benefit does not justify complexity. Existing dense codecs may
+need only upload/binding hygiene, while compact analytical codecs need evaluation-focused work
+before paging pays off.
+\end{itemize}
+
+\section{Quantitative Acceptance Criteria}
+
+The following are \proposed\ acceptance gates for a future implementation, not measured results.
+Numeric thresholds are deliberately explicit so experiments can accept or reject the design.
+
+\begin{longtable}{@{}p{0.16\linewidth}p{0.39\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Area & Proposed criterion & Measurement / enforcement \\
+\midrule
+Semantic equivalence &
+Existing test suite passes; compiled evaluator matches existing evaluator on all validation and
+random/ray samples with max absolute field difference $\le 10^{-6}$ for FP32 compiled programs and
+exact equality of decoded FP16/cache block values; surface RMS/max and normal error within 1%
+relative (or better) of current asset for each LOD; topology metrics/component counts unchanged or
+improved under existing validator. &
+Automated equivalence tests over saved assets, all LODs, consecutive LOD alphas, normals, symmetry
+fold boundaries and fallback paths. Any codec failing semantics stays on legacy path. \\
+Ray-march safety &
+No step overshoot or false hit/miss in forced-missing-page tests; conservative fallback evaluation
+never returns a smaller step than certified bound allows; retry converges to identical hit/miss
+after pages load; existing invalid/zero-LOD/max tests remain PASS. &
+Reference-field step checker on sampled rays, page-eviction stress tests, deterministic
+hit/miss comparison against full-resident baseline. \\
+Upload / load &
+One batched static upload submission per asset load (excluding optional async page streaming);
+zero per-buffer \code{vkQueueWaitIdle}; cold load time for cache-expanded codecs improved by at
+least 30% versus measured baseline; CPU peak memory during load reduced by at least 25% for large
+cached assets; upload bytes not increased for all-resident small assets. &
+Instrumented cold/warm load benchmarks with counted allocations/submissions/bytes; repeat on
+small, medium and large assets; report distributions and raw data. \\
+Memory / layout &
+Hot node record $\le 24$ B (target 16 B) versus current 48 B; raymarch baseline descriptor
+bindings $\le 10$ (from 15); baseline static shared memory $\le 16$ KB; decoded page cache only
+allocated for resident pages; small assets remain within current or lower GPU asset bytes; device
+resident memory stays within configured budget + one page on eviction tests. &
+SPIR-V reflection/compiled metadata checks, allocator counters, peak RSS/VRAM-like queries and
+runtime memory reports. \\
+Runtime performance &
+No more than 3% regression in finest steady-state ray time for simple dense/cache paths on the
+reference GPU; at least 10% improvement or at least 25% reduction in actual/estimated bytes
+(reported separately) for at least one expensive hierarchical codec without quality loss;
+streaming page miss causes at most one retry frame and no frame-time regression >20% in steady
+state once pages are resident. &
+Same-hardware A/B rendered benchmarks with controlled camera/resolution/quality, separate primary,
+secondary/glass and all-resident/streamed cases; report GPU timestamps and wall time, percentiles
+and variance. \\
+Portability &
+Baseline kernels run with optional features disabled on a Vulkan compute-only queue and on a
+device reporting minimum guaranteed shared memory (16 KB) and safe descriptor limits; all
+functional/equivalence tests pass; optional acceleration paths are feature-gated and produce
+equivalent results within tolerances. &
+Capability-matrix test script on available GPUs; SPIR-V/resource-limit checker; forced-disable
+flags; multi-GPU/device-selection smoke test. \\
+Maintainability / LOD &
+No new codec ids or master format changes; existing LOD modes (auto/manual/distance/continuous),
+per-node overrides, error bounds and transition checks remain independently controllable; fixed
+bounded kernel family count (no pipeline-per-asset explosion); codec fallback path is always
+available and tested. &
+Integration tests for every LOD mode/override/transition pair; kernel/pipeline count audit;
+bundle hash mismatch/stale-cache fallback tests; compatibility tests against existing
+\code{.sdfc} assets. \\
+\bottomrule
+\end{longtable}
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line ranges refer to HEAD \code{0306aa5}; functions are named for durable lookup even if line
+numbers shift in later commits. Paths are relative to the repository root.
+
+\begin{longtable}{@{}p{0.285\linewidth}p{0.675\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\
+\midrule
+\path{Makefile} lines 1, 44--56 &
+C++20 flags; Vulkan/GLFW/zlib linkage; shader compilation with
+\code{glslc -O0 --target-env=vulkan1.2}. \\
+\path{src/core/Vulkan.hpp} lines 24--157; \path{src/core/Vulkan.cpp} lines 21--218, 244--269, 293--376, 421--517 &
+\code{VulkanContext::init} device selection/features/limits, descriptor pool, timestamp query;
+\code{GpuBuffer::create/upload/download}, dedicated allocations/staging/queue waits;
+\code{ComputePipeline::create}; \code{DescriptorWriter} per-binding updates. \\
+\path{src/core/Config.hpp} lines 10, 26--49, 125--190, 365--438 &
+\code{kMaxLods=8}; \code{GpuPrimDef} 40 B, \code{GpuPrimInstance} 76 B, \code{GpuExprInst} 16 B;
+\code{CompressionAlgorithm} enum; LOD/runtime/compression config defaults. \\
+\path{src/runtime/Runtime.hpp} lines 10--65, 67--138 &
+\code{RuntimeParams} 656 B; \code{FrameStats}; \code{GpuRuntime} buffer members and API. \\
+\path{src/runtime/Runtime.cpp} lines 10--44, 46--109, 111--162, 164--262, 274--369, 423--464 &
+Pipeline/descriptor init; \code{loadAsset} CPU packing + per-buffer upload +
+\code{packAlgWordsForAsset}; descriptor sets; \code{buildParams}; \code{renderFrame} dispatch,
+fill/barriers/readback/settle loop; memory accounting; \code{evaluateQueries} recreate/upload/wait. \\
+\path{src/compression/Serialization.hpp} lines 10--16; \path{src/compression/Serialization.cpp} lines 89--180, 315--430, 432--652, 654--1043 &
+Format version 1.6; section tags/CRC; \code{makeField} disk/gpu selection and zlib; payload
+validators; \code{saveAsset}; \code{loadAsset} parse, zlib inflate, new-codec runtime prep. \\
+\path{src/compression/Representation.hpp} lines 12--52, 206--228, 577--743; \path{src/compression/Representation.cpp} lines 259--331 &
+\code{GpuNode}, \code{ResidualData}, \code{GpuLodState}; \code{AlgorithmData} disk/gpu words;
+metadata; \code{CompressedAsset}; \code{packGpuNodes}, \code{packExpressionBuffers},
+conversion helpers. \\
+\path{src/compression/Algorithms.hpp} lines 8--100; \path{src/compression/Algorithms.cpp} lines 19--125, 142--413, 415+ &
+16-word payload header and per-evaluator payload comments; dense/narrowband/wavelet builders;
+\code{packAlgWordsForAsset} type-14 lowering; \code{extractGridFromAsset}; zlib helpers. \\
+\path{src/compression/BlockCodecs.cpp} lines 70--197, 532--779, 1028--1494, 1520--1732, 1780--2202 &
+\code{kRuntimeCacheFlag}; \code{buildCacheRuntimeWords}/\code{validateCacheRuntimeWords};
+predictive encode/decode and \code{preparePredictiveRuntime};
+sparse transform build/validate/prepare; BC4 encode/decode/build/validate/prepare; tensor-train
+encode/decode/build/validate/prepare (direct vs cache). \\
+\path{src/compression/AdaptiveBuilder.cpp} lines 1120--1138, 1498--2144, 2151--2521, 2510--2546 &
+Adaptive per-region codec candidates including BC4; \code{buildAdaptiveInternal};
+\code{prepareAdaptiveRuntime}; descriptor validation/decode. \\
+\path{src/compression/SymbolBuilder.cpp} lines 2444+; \path{src/compression/RecursiveBuilder.cpp} lines 982+; \path{src/compression/SelfOptimizingBuilder.cpp} lines 2104+ &
+Existing recursive/self-optimizing/symbol CPU builders using downloaded reference grid and
+\code{sampleGridCPU}. \\
+\path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 1075--1220, 1222--1553, 1555--1575 &
+Neural FLDD payload validation; \code{lowerNeuralEvolutionaryRuntimeWords} dictionary template
+lowering during packing; \code{prepareNeuralEvolutionaryRuntime}. \\
+\path{src/compression/CodecRegistry.cpp} lines 38--143, 145--186, 343--367 &
+Codec adapters/registry; evaluator ids; runtime preparation dispatch;
+\code{validateNewCodecDiskPayload}, \code{prepareNewCodecRuntime},
+\code{isNewEvaluatorType} (8--14). \\
+\path{src/compression/Compressor.cpp} lines 79--87, 99--606, 620--830 &
+Validator init with 48 topology grid; reference GPU build/download; CPU builders; validation
+upload/run; serialization; metadata accounting. \\
+\path{src/mesh/GpuBvh.cpp} lines 15--191; \path{src/mesh/GpuBvh.hpp} lines 8--41 &
+\code{GpuReference::build}: GPU packed triangles, Morton prep, bitonic sort, BVH leaf/internal
+nodes, \code{sdf_grid.comp} grid; \code{downloadGrid}; \code{sampleGridCPU}. \\
+\path{shaders/sdf_grid.comp}; \path{shaders/bvh_prepare.comp}; \path{shaders/bitonic_sort.comp}; \path{shaders/bvh_leaf.comp}; \path{shaders/bvh_internal.comp} &
+GPU reference BVH/grid generation stages. \\
+\path{src/compression/Validation.cpp} lines 44--92, 106--460; \path{src/compression/Validation.hpp} lines 23--51 &
+Separate validation GPU upload of asset; geometry/surface/topology/transition kernels; topology
+\code{topoN=48}, 144 label iterations; transition last-LOD check; threshold reporting. \\
+\path{shaders/lod_select.comp}; \path{shaders/lod_activate.comp} &
+Per-node SSE LOD selection, hysteresis, continuous mode 3; ancestor activation walk with 12-iteration
+cap and atomicMax. \\
+\path{shaders/raymarch.comp} lines 1--25, 69--160, 162--318, 431--900+ &
+Binding declarations; \code{evalField} evaluator dispatch/animation mixing; conservative fallback
+and stepping in \code{marchRay}; tetrahedral normal; main pixel dispatch/debug/material shading. \\
+\path{shaders/field_query.comp} lines 1--132; \path{shaders/common/field_eval.glsl} lines 1--70 &
+Duplicate evaluator dispatch for point queries; validation/global-cutoff field evaluation. \\
+\path{shaders/common/types.glsl} lines 1--111; \path{shaders/common/runtime_params.glsl}; \path{shaders/common/nodes.glsl}; \path{shaders/common/residual.glsl} &
+GPU structs/layouts matching C++; runtime parameter fields; node/residual bindings; trilinear
+residual solver and half quantize. \\
+\path{shaders/common/expr_buffers.glsl} lines 1--70; \path{shaders/common/primitives.glsl}; \path{shaders/common/alg_field.glsl} lines 1--255 &
+Expression postfix chain evaluation; primitive SDFs; dense/narrowband/wavelet algorithms and
+\code{evalAlgField}; bindings for \code{gAlg}. \\
+\path{shaders/common/block_field.glsl} lines 1--200 &
+FP16 cache field lookup; BC4 palette/texel/lookup direct decode; tensor-train rank/core
+contraction and direct/cache selector. \\
+\path{shaders/common/recursive_field.glsl} lines 1--275; \path{shaders/common/self_opt_field.glsl} lines 1--399; \path{shaders/common/symbol_field.glsl} lines 1--409; \path{shaders/common/adaptive_field.glsl} lines 1--426; \path{shaders/common/neural_field.glsl} lines 1--405 &
+Local-model evaluators: descriptor/coefficient decoders, smooth octant blending, per-workgroup
+shared stacks, model-type branches, bounds/fallback fields, adaptive mixed codec evaluation,
+type-14 bounded instruction evaluation. \\
+\path{src/app/main.cpp} lines 1229--1546, 1764--1795, 1796--2024, 2263--2359 &
+\code{cmdBenchmark} per-LOD report; \code{CompareResult}; \code{cmdCompare} compression,
+runtime load/warmup/LOD/auto/benchmark sampling, estimated traffic/bandwidth computation, JSON
+export. \\
+\path{assets/algorithms/comparison.json}; \path{docs/ALGORITHM_BENCHMARK.md}; \path{docs/BENCHMARK.md}; \path{docs/FORMAT.md}; \path{docs/ARCHITECTURE.md} &
+Committed measured baseline, format layout, architecture/GPU pipeline description, benchmark
+methodology/caveats. \\
+\bottomrule
+\end{longtable}
+
+\end{document}

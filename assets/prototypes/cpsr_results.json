@@ -1,0 +1,1572 @@
+{
+  "report": "docs/report/gpu_native_sdf_architecture.tex \u2014 CPSR (Compiled Paged SDF Runtime)",
+  "algorithm": "CPSR offline compiler/prototype (Python CPU): SDFC -> page-local compiled bundle, metadata/payload lowering, deterministic upload plan, equivalence validation",
+  "status": "validated_cpu_prototype_metadata_exact_field_equivalent_no_gpu_benchmark",
+  "metrics": {
+    "summary": {
+      "assets_processed": 11,
+      "total_original_runtime_field_payload_bytes": 45699120,
+      "total_original_runtime_upload_bytes": 49096268,
+      "total_cpsr_bundle_bytes": 27362816,
+      "total_cpsr_upload_bytes": 26926324,
+      "total_compile_pack_ms": 893.63,
+      "total_field_samples_scored": 1984,
+      "all_metadata_exact": true,
+      "max_field_abs_diff": 0.0,
+      "total_verified_metadata_items": 9964534
+    },
+    "upload_plan_summary": {
+      "original_asset_buffers_uploaded": 9,
+      "original_per_buffer_uploads": 9,
+      "cpsr_batches": 1,
+      "cpsr_transfers": 1,
+      "cpsr_staging_buffers": 1,
+      "cpsr_destination_arenas": 1,
+      "cpsr_static_asset_bindings": 1,
+      "queue_waits_per_buffer": 0,
+      "cold_cpu_sidecar_not_uploaded": true
+    },
+    "assets": {
+      "none": {
+        "algorithm": "none",
+        "algorithm_id": 2,
+        "evaluator_type": 1,
+        "asset_path": "assets/algorithms/none.sdfc",
+        "asset_sha256": "e2c350ea7eafb9fb6570e8f6c4402890a3c8574a1bd81fb78d8b917d8344fc70",
+        "source_file_bytes": 8776749,
+        "field_stored_bytes": 8388672,
+        "original_runtime_field_payload_bytes": 8388672,
+        "original_runtime_upload_bytes": 8388908,
+        "original_runtime_upload_parts": {
+          "alg": 8388672,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 4,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 0,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 8430080,
+          "header_bytes": 512,
+          "directory_bytes": 40960,
+          "page_count": 512,
+          "page_logical_bytes_min": 16384,
+          "page_logical_bytes_median": 16384.0,
+          "page_logical_bytes_max": 16384,
+          "page_padded_bytes_total": 8388608,
+          "page_formats": {
+            "dense_fp32": 512
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 0,
+          "instruction_bytes": 0,
+          "payload_bytes": 8388608,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 0,
+          "node_count": 0,
+          "descriptor_count": 0,
+          "instruction_count": 0,
+          "payload_words": 2097152,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 1,
+          "family": 1
+        },
+        "bundle_sha256": "469706720d853c9ddaddfc91c91d213fc4d688664f49a42e98c967365c3cf696",
+        "cpsr_upload_bytes": 8430080,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.0049361806016495,
+          "bundle_vs_runtime_upload": 1.0049079093488689,
+          "cpsr_upload_vs_runtime_upload": 1.0049079093488689,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": null,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": -0.49361806016494647,
+        "reduction_vs_runtime_upload_pct": -0.49079093488688663,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 8430080,
+          "optional_streaming_page_transfers": 512,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 2097152,
+            "descriptors_verified": 0,
+            "payload_words_verified": 0,
+            "instructions_verified": 0,
+            "nodes_verified": 0
+          }
+        },
+        "field_validation": {
+          "samples_scored": 64,
+          "lods_tested": 1,
+          "exact_matches": 64,
+          "within_1e-6": 64,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5451665534997981,
+            "cpsr": 0.5451665534997981,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 313.016,
+          "compile_pack_ms": 185.714,
+          "unpack_bundle_ms": 5.389,
+          "metadata_validation_ms": 150.198,
+          "field_validation_ms": 177.475,
+          "total_ms": 831.792
+        }
+      },
+      "uniform16": {
+        "algorithm": "uniform16",
+        "algorithm_id": 3,
+        "evaluator_type": 2,
+        "asset_path": "assets/algorithms/uniform16.sdfc",
+        "asset_sha256": "7e7175c0b7f03a09e94f63cfe5a5932e59b7aa12581f8df3de2d4846620a6fb4",
+        "source_file_bytes": 4582447,
+        "field_stored_bytes": 4194368,
+        "original_runtime_field_payload_bytes": 4194368,
+        "original_runtime_upload_bytes": 4194604,
+        "original_runtime_upload_parts": {
+          "alg": 4194368,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 4,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 0,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 4235776,
+          "header_bytes": 512,
+          "directory_bytes": 40960,
+          "page_count": 512,
+          "page_logical_bytes_min": 8192,
+          "page_logical_bytes_median": 8192.0,
+          "page_logical_bytes_max": 8192,
+          "page_padded_bytes_total": 4194304,
+          "page_formats": {
+            "dense_fp16": 512
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 0,
+          "instruction_bytes": 0,
+          "payload_bytes": 4194304,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 0,
+          "node_count": 0,
+          "descriptor_count": 0,
+          "instruction_count": 0,
+          "payload_words": 1048576,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 1,
+          "family": 1
+        },
+        "bundle_sha256": "4396785bad50d1df373a0d8599ab0b5db3622f4546b1c3302e0fd481e4c10730",
+        "cpsr_upload_bytes": 4235776,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.0098722858843097,
+          "bundle_vs_runtime_upload": 1.009815467681812,
+          "cpsr_upload_vs_runtime_upload": 1.009815467681812,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": null,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": -0.9872285884309662,
+        "reduction_vs_runtime_upload_pct": -0.9815467681812073,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 4235776,
+          "optional_streaming_page_transfers": 512,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 2097152,
+            "descriptors_verified": 0,
+            "payload_words_verified": 0,
+            "instructions_verified": 0,
+            "nodes_verified": 0
+          }
+        },
+        "field_validation": {
+          "samples_scored": 64,
+          "lods_tested": 1,
+          "exact_matches": 64,
+          "within_1e-6": 64,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5452616100464853,
+            "cpsr": 0.5452616100464853,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 175.376,
+          "compile_pack_ms": 60.766,
+          "unpack_bundle_ms": 3.302,
+          "metadata_validation_ms": 94.258,
+          "field_validation_ms": 98.895,
+          "total_ms": 432.597
+        }
+      },
+      "deflate16": {
+        "algorithm": "deflate16",
+        "algorithm_id": 6,
+        "evaluator_type": 2,
+        "asset_path": "assets/algorithms/deflate16.sdfc",
+        "asset_sha256": "27da84748f04ff5eab389efc05eb7aa3f6e8075330499f0e82ae0e35d329d6bf",
+        "source_file_bytes": 3645955,
+        "field_stored_bytes": 3257826,
+        "original_runtime_field_payload_bytes": 4194368,
+        "original_runtime_upload_bytes": 4194604,
+        "original_runtime_upload_parts": {
+          "alg": 4194368,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 4,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 0,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 4235776,
+          "header_bytes": 512,
+          "directory_bytes": 40960,
+          "page_count": 512,
+          "page_logical_bytes_min": 8192,
+          "page_logical_bytes_median": 8192.0,
+          "page_logical_bytes_max": 8192,
+          "page_padded_bytes_total": 4194304,
+          "page_formats": {
+            "dense_fp16": 512
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 0,
+          "instruction_bytes": 0,
+          "payload_bytes": 4194304,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 0,
+          "node_count": 0,
+          "descriptor_count": 0,
+          "instruction_count": 0,
+          "payload_words": 1048576,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 1,
+          "family": 1
+        },
+        "bundle_sha256": "bb42e6aad80a3c0aababf6f2b2808dd24c0e352f157c6c7c666bf90fac145150",
+        "cpsr_upload_bytes": 4235776,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.0098722858843097,
+          "bundle_vs_runtime_upload": 1.009815467681812,
+          "cpsr_upload_vs_runtime_upload": 1.009815467681812,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": null,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": -0.9872285884309662,
+        "reduction_vs_runtime_upload_pct": -0.9815467681812073,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 4235776,
+          "optional_streaming_page_transfers": 512,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 2097152,
+            "descriptors_verified": 0,
+            "payload_words_verified": 0,
+            "instructions_verified": 0,
+            "nodes_verified": 0
+          }
+        },
+        "field_validation": {
+          "samples_scored": 64,
+          "lods_tested": 1,
+          "exact_matches": 64,
+          "within_1e-6": 64,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5452616100464853,
+            "cpsr": 0.5452616100464853,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 205.078,
+          "compile_pack_ms": 98.742,
+          "unpack_bundle_ms": 5.114,
+          "metadata_validation_ms": 94.786,
+          "field_validation_ms": 97.885,
+          "total_ms": 501.606
+        }
+      },
+      "narrowband": {
+        "algorithm": "narrowband",
+        "algorithm_id": 4,
+        "evaluator_type": 3,
+        "asset_path": "assets/algorithms/narrowband.sdfc",
+        "asset_sha256": "b1dc34939e7aeaf142b62714fe192f1067ac473b73dd6a6922692f9052657dc0",
+        "source_file_bytes": 2780336,
+        "field_stored_bytes": 2392216,
+        "original_runtime_field_payload_bytes": 2392216,
+        "original_runtime_upload_bytes": 2392452,
+        "original_runtime_upload_parts": {
+          "alg": 2392216,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 4,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 0,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 2392832,
+          "header_bytes": 512,
+          "directory_bytes": 2640,
+          "page_count": 33,
+          "page_logical_bytes_min": 272,
+          "page_logical_bytes_median": 73272,
+          "page_logical_bytes_max": 165252,
+          "page_padded_bytes_total": 2389504,
+          "page_formats": {
+            "narrowband_bricks": 32,
+            "narrowband_proxy": 1
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 0,
+          "instruction_bytes": 0,
+          "payload_bytes": 2383960,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 5720,
+          "node_count": 0,
+          "descriptor_count": 0,
+          "instruction_count": 0,
+          "payload_words": 595990,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 2,
+          "family": 1
+        },
+        "bundle_sha256": "cf5827f2e9fa36253431ae71b83d96c6fb1ca26199e20956e066a8e270b0efa0",
+        "cpsr_upload_bytes": 2392832,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.0002575018309383,
+          "bundle_vs_runtime_upload": 1.0001588328626865,
+          "cpsr_upload_vs_runtime_upload": 1.0001588328626865,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": null,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": -0.025750183093831147,
+        "reduction_vs_runtime_upload_pct": -0.015883286268647545,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 2392832,
+          "optional_streaming_page_transfers": 33,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 0,
+            "payload_words_verified": 593814,
+            "instructions_verified": 0,
+            "nodes_verified": 0,
+            "bricks_verified": 4096,
+            "brick_halfs_verified": 1154860,
+            "sign_bits_verified": 2514
+          }
+        },
+        "field_validation": {
+          "samples_scored": 64,
+          "lods_tested": 1,
+          "exact_matches": 64,
+          "within_1e-6": 64,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5184282302160229,
+            "cpsr": 0.5184282302160229,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 106.644,
+          "compile_pack_ms": 59.295,
+          "unpack_bundle_ms": 0.9,
+          "metadata_validation_ms": 3593.707,
+          "field_validation_ms": 56.686,
+          "total_ms": 3817.232
+        }
+      },
+      "wavelet": {
+        "algorithm": "wavelet",
+        "algorithm_id": 5,
+        "evaluator_type": 4,
+        "asset_path": "assets/algorithms/wavelet.sdfc",
+        "asset_sha256": "f0ded3c246863237920c64a27006a3bb52ac06b8bc21b2c7bc5bb11e8b028c5d",
+        "source_file_bytes": 2345716,
+        "field_stored_bytes": 1955952,
+        "original_runtime_field_payload_bytes": 1955952,
+        "original_runtime_upload_bytes": 1956204,
+        "original_runtime_upload_parts": {
+          "alg": 1955952,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 20,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 0,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 1958400,
+          "header_bytes": 512,
+          "directory_bytes": 560,
+          "page_count": 7,
+          "page_logical_bytes_min": 48,
+          "page_logical_bytes_median": 3744,
+          "page_logical_bytes_max": 1684264,
+          "page_padded_bytes_total": 1957120,
+          "page_formats": {
+            "wavelet_level": 7
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 0,
+          "instruction_bytes": 0,
+          "payload_bytes": 1955976,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 1352,
+          "node_count": 0,
+          "descriptor_count": 0,
+          "instruction_count": 0,
+          "payload_words": 488994,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 3,
+          "family": 1
+        },
+        "bundle_sha256": "5ad36ceccce268b815a350cacdfd302cac1b6fc5ebc007ffca3219dffeea2cf7",
+        "cpsr_upload_bytes": 1958400,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.0012515644555695,
+          "bundle_vs_runtime_upload": 1.0011225823073666,
+          "cpsr_upload_vs_runtime_upload": 1.0011225823073666,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": null,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": -0.12515644555695093,
+        "reduction_vs_runtime_upload_pct": -0.11225823073666152,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 1958400,
+          "optional_streaming_page_transfers": 7,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 0,
+            "payload_words_verified": 488994,
+            "instructions_verified": 0,
+            "nodes_verified": 0,
+            "levels_verified": 7,
+            "detail_cells_verified": 268691
+          }
+        },
+        "field_validation": {
+          "samples_scored": 320,
+          "lods_tested": 5,
+          "exact_matches": 320,
+          "within_1e-6": 320,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5892875726650081,
+            "cpsr": 0.5892875726650081,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "1": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "2": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "3": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "4": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 76.256,
+          "compile_pack_ms": 47.503,
+          "unpack_bundle_ms": 0.297,
+          "metadata_validation_ms": 71.491,
+          "field_validation_ms": 180.475,
+          "total_ms": 376.021
+        }
+      },
+      "block_transform": {
+        "algorithm": "block_transform",
+        "algorithm_id": 11,
+        "evaluator_type": 9,
+        "asset_path": "assets/algorithms/block_transform.sdfc",
+        "asset_sha256": "ea14fd05c267cff63c2bbbb5b81eb0270cdbc9f7ca57096e38c6b6a4baccd437",
+        "source_file_bytes": 905576,
+        "field_stored_bytes": 516396,
+        "original_runtime_field_payload_bytes": 12582976,
+        "original_runtime_upload_bytes": 12583220,
+        "original_runtime_upload_parts": {
+          "alg": 12582976,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 12,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 196608,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 464640,
+          "header_bytes": 512,
+          "directory_bytes": 5200,
+          "page_count": 65,
+          "page_logical_bytes_min": 2048,
+          "page_logical_bytes_median": 6640,
+          "page_logical_bytes_max": 10084,
+          "page_padded_bytes_total": 458752,
+          "page_formats": {
+            "transform_blocks": 64,
+            "shared_misc": 1
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 131072,
+          "instruction_bytes": 0,
+          "payload_bytes": 319724,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 8132,
+          "node_count": 0,
+          "descriptor_count": 4096,
+          "instruction_count": 0,
+          "payload_words": 79931,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 4,
+          "family": 1
+        },
+        "bundle_sha256": "afce37a1c9c393420d637c37d73fbb2ae76db713ca1af7eca76e2695f5e528fe",
+        "cpsr_upload_bytes": 464640,
+        "ratios": {
+          "bundle_vs_runtime_field": 0.036926081715486066,
+          "bundle_vs_runtime_upload": 0.0369253656854128,
+          "cpsr_upload_vs_runtime_upload": 0.0369253656854128,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": 0.6666666666666666,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": 96.3073918284514,
+        "reduction_vs_runtime_upload_pct": 96.30746343145871,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 464640,
+          "optional_streaming_page_transfers": 65,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 4096,
+            "payload_words_verified": 79931,
+            "instructions_verified": 0,
+            "nodes_verified": 0,
+            "blocks_verified": 4096,
+            "descriptor_fields_verified": 24576,
+            "index_words_verified": 45382,
+            "coefficient_words_verified": 34037
+          }
+        },
+        "field_validation": {
+          "samples_scored": 192,
+          "lods_tested": 3,
+          "exact_matches": 192,
+          "within_1e-6": 192,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5432141910500852,
+            "cpsr": 0.5432141910500852,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "1": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "2": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 20.858,
+          "compile_pack_ms": 15.74,
+          "unpack_bundle_ms": 0.387,
+          "metadata_validation_ms": 221.406,
+          "field_validation_ms": 567.4,
+          "total_ms": 825.791
+        }
+      },
+      "tensor_train": {
+        "algorithm": "tensor_train",
+        "algorithm_id": 14,
+        "evaluator_type": 12,
+        "asset_path": "assets/algorithms/tensor_train.sdfc",
+        "asset_sha256": "f44f159cae6ec32068d26142058ae4aa070606186b3a1aec6f254674c31be03d",
+        "source_file_bytes": 981367,
+        "field_stored_bytes": 592496,
+        "original_runtime_field_payload_bytes": 8388672,
+        "original_runtime_upload_bytes": 8388912,
+        "original_runtime_upload_parts": {
+          "alg": 8388672,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 8,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 196608,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 540416,
+          "header_bytes": 512,
+          "directory_bytes": 5120,
+          "page_count": 64,
+          "page_logical_bytes_min": 5120,
+          "page_logical_bytes_median": 7384.0,
+          "page_logical_bytes_max": 16928,
+          "page_padded_bytes_total": 534784,
+          "page_formats": {
+            "tensor_train_blocks": 64
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 131072,
+          "instruction_bytes": 0,
+          "payload_bytes": 395824,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 7888,
+          "node_count": 0,
+          "descriptor_count": 4096,
+          "instruction_count": 0,
+          "payload_words": 98956,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 5,
+          "family": 1
+        },
+        "bundle_sha256": "feb9600d9e684f63d90aaa9575e7b587e524f8b790337456b0e505a54ad92f3c",
+        "cpsr_upload_bytes": 540416,
+        "ratios": {
+          "bundle_vs_runtime_field": 0.06442211592013611,
+          "bundle_vs_runtime_upload": 0.06442027285540723,
+          "cpsr_upload_vs_runtime_upload": 0.06442027285540723,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": 0.6666666666666666,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": 93.55778840798638,
+        "reduction_vs_runtime_upload_pct": 93.55797271445928,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 540416,
+          "optional_streaming_page_transfers": 64,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 4096,
+            "payload_words_verified": 98956,
+            "instructions_verified": 0,
+            "nodes_verified": 0,
+            "blocks_verified": 4096,
+            "descriptor_fields_verified": 20480,
+            "core_words_verified": 98956
+          }
+        },
+        "field_validation": {
+          "samples_scored": 128,
+          "lods_tested": 2,
+          "exact_matches": 128,
+          "within_1e-6": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5450582324055276,
+            "cpsr": 0.5450582324055276,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "1": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 19.314,
+          "compile_pack_ms": 24.148,
+          "unpack_bundle_ms": 0.616,
+          "metadata_validation_ms": 293.226,
+          "field_validation_ms": 451.224,
+          "total_ms": 788.527
+        }
+      },
+      "recursive": {
+        "algorithm": "recursive",
+        "algorithm_id": 7,
+        "evaluator_type": 5,
+        "asset_path": "assets/algorithms/recursive.sdfc",
+        "asset_sha256": "147849b936f0d25e05d8f4b610652a48503b38f273cc403aa12f88b18d4d214d",
+        "source_file_bytes": 4049507,
+        "field_stored_bytes": 1265216,
+        "original_runtime_field_payload_bytes": 1265216,
+        "original_runtime_upload_bytes": 3832880,
+        "original_runtime_upload_parts": {
+          "alg": 1265216,
+          "defs": 400,
+          "insts": 760,
+          "ops": 304,
+          "nodes": 1399728,
+          "residuals": 32,
+          "error_bounds": 583220,
+          "lod_state": 466576,
+          "activation": 116644
+        },
+        "original_runtime_node_buffer_bytes": 1399728,
+        "original_runtime_descriptor_bytes": 934312,
+        "original_runtime_instruction_bytes": 304,
+        "bundle": {
+          "bundle_bytes": 2620928,
+          "header_bytes": 512,
+          "directory_bytes": 4640,
+          "page_count": 58,
+          "page_logical_bytes_min": 1192,
+          "page_logical_bytes_median": 41674.0,
+          "page_logical_bytes_max": 42180,
+          "page_padded_bytes_total": 2382080,
+          "page_formats": {
+            "tree_nodes_models": 57,
+            "expr_program": 1
+          },
+          "node_bytes": 466576,
+          "descriptor_bytes": 700904,
+          "instruction_bytes": 152,
+          "payload_bytes": 332000,
+          "error_bound_bytes": 874830,
+          "cold_bytes": 233288,
+          "padding_bytes": 8026,
+          "node_count": 29161,
+          "descriptor_count": 29161,
+          "instruction_count": 19,
+          "payload_words": 83298,
+          "cold_words": 58322,
+          "expr_defs": 10,
+          "expr_insts": 10,
+          "expr_ops": 19,
+          "kernel": 7,
+          "family": 2
+        },
+        "bundle_sha256": "06f3c1ee56c4bb803219dd2dfbeccdcb273855cede2c631568daf125fc0c679f",
+        "cpsr_upload_bytes": 2387640,
+        "ratios": {
+          "bundle_vs_runtime_field": 2.071526126764126,
+          "bundle_vs_runtime_upload": 0.6838012147523533,
+          "cpsr_upload_vs_runtime_upload": 0.6229362776815345,
+          "node_bytes_vs_original_nodes": 0.3333333333333333,
+          "descriptor_bytes_vs_original": 0.7501819520674036,
+          "instruction_bytes_vs_original": 0.5
+        },
+        "reduction_vs_runtime_field_pct": -107.15261267641259,
+        "reduction_vs_runtime_upload_pct": 37.70637223184655,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 233288,
+          "cpsr_upload_bytes": 2387640,
+          "optional_streaming_page_transfers": 58,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 29161,
+            "payload_words_verified": 0,
+            "instructions_verified": 19,
+            "nodes_verified": 29161,
+            "coefficients_verified": 156757,
+            "expression_defs_verified": 10,
+            "expression_insts_verified": 10
+          }
+        },
+        "field_validation": {
+          "samples_scored": 320,
+          "lods_tested": 5,
+          "exact_matches": 320,
+          "within_1e-6": 320,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.3579894775312796,
+            "cpsr": 0.3579894775312796,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "1": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "2": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "3": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "4": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 225.517,
+          "compile_pack_ms": 308.985,
+          "unpack_bundle_ms": 0.52,
+          "metadata_validation_ms": 1658.915,
+          "field_validation_ms": 310.684,
+          "total_ms": 2504.62
+        }
+      },
+      "adaptive": {
+        "algorithm": "adaptive",
+        "algorithm_id": 15,
+        "evaluator_type": 13,
+        "asset_path": "assets/algorithms/adaptive.sdfc",
+        "asset_sha256": "6d4c3ce914b9b469e03180735874021fea9c7b7136755c89fa95acdb252b7592",
+        "source_file_bytes": 1659314,
+        "field_stored_bytes": 736740,
+        "original_runtime_field_payload_bytes": 1052584,
+        "original_runtime_upload_bytes": 1622296,
+        "original_runtime_upload_parts": {
+          "alg": 1052584,
+          "defs": 400,
+          "insts": 760,
+          "ops": 304,
+          "nodes": 309936,
+          "residuals": 32,
+          "error_bounds": 129140,
+          "lod_state": 103312,
+          "activation": 25828
+        },
+        "original_runtime_node_buffer_bytes": 309936,
+        "original_runtime_descriptor_bytes": 414408,
+        "original_runtime_instruction_bytes": 304,
+        "bundle": {
+          "bundle_bytes": 1064704,
+          "header_bytes": 512,
+          "directory_bytes": 1120,
+          "page_count": 14,
+          "page_logical_bytes_min": 1192,
+          "page_logical_bytes_median": 69153.0,
+          "page_logical_bytes_max": 72060,
+          "page_padded_bytes_total": 881920,
+          "page_formats": {
+            "tree_nodes_models": 13,
+            "expr_program": 1
+          },
+          "node_bytes": 103312,
+          "descriptor_bytes": 259320,
+          "instruction_bytes": 152,
+          "payload_bytes": 323428,
+          "error_bound_bytes": 193710,
+          "cold_bytes": 180796,
+          "padding_bytes": 2354,
+          "node_count": 6457,
+          "descriptor_count": 6457,
+          "instruction_count": 19,
+          "payload_words": 81155,
+          "cold_words": 45199,
+          "expr_defs": 10,
+          "expr_insts": 10,
+          "expr_ops": 19,
+          "kernel": 8,
+          "family": 2
+        },
+        "bundle_sha256": "a615b7ea46f5496aa32de2383e4522bd04e0d5797c3821a4db6177a5833a5a52",
+        "cpsr_upload_bytes": 883908,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.0115145204563247,
+          "bundle_vs_runtime_upload": 0.6562945356457761,
+          "cpsr_upload_vs_runtime_upload": 0.5448500150404119,
+          "node_bytes_vs_original_nodes": 0.3333333333333333,
+          "descriptor_bytes_vs_original": 0.6257601204609949,
+          "instruction_bytes_vs_original": 0.5
+        },
+        "reduction_vs_runtime_field_pct": -1.1514520456324728,
+        "reduction_vs_runtime_upload_pct": 45.514998495958814,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 180796,
+          "cpsr_upload_bytes": 883908,
+          "optional_streaming_page_transfers": 14,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 6457,
+            "payload_words_verified": 80857,
+            "instructions_verified": 19,
+            "nodes_verified": 6457,
+            "expression_defs_verified": 10,
+            "expression_insts_verified": 10
+          }
+        },
+        "field_validation": {
+          "samples_scored": 320,
+          "lods_tested": 5,
+          "exact_matches": 320,
+          "within_1e-6": 320,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.375441473194718,
+            "cpsr": 0.375441473194718,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "1": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "2": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "3": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "4": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 63.83,
+          "compile_pack_ms": 49.781,
+          "unpack_bundle_ms": 0.172,
+          "metadata_validation_ms": 335.206,
+          "field_validation_ms": 1095.017,
+          "total_ms": 1544.005
+        }
+      },
+      "neural_evolutionary": {
+        "algorithm": "neural_evolutionary",
+        "algorithm_id": 16,
+        "evaluator_type": 14,
+        "asset_path": "assets/algorithms/neural_evolutionary.sdfc",
+        "asset_sha256": "5fe0909f010bf4f2e063dc9976846a51e70f1986b5c302dfa589d5e28445869b",
+        "source_file_bytes": 873523,
+        "field_stored_bytes": 235456,
+        "original_runtime_field_payload_bytes": 235456,
+        "original_runtime_upload_bytes": 493312,
+        "original_runtime_upload_parts": {
+          "alg": 235456,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 134448,
+          "residuals": 32,
+          "error_bounds": 67224,
+          "lod_state": 44816,
+          "activation": 11204
+        },
+        "original_runtime_node_buffer_bytes": 134448,
+        "original_runtime_descriptor_bytes": 134448,
+        "original_runtime_instruction_bytes": 44848,
+        "bundle": {
+          "bundle_bytes": 359936,
+          "header_bytes": 512,
+          "directory_bytes": 480,
+          "page_count": 6,
+          "page_logical_bytes_min": 29020,
+          "page_logical_bytes_median": 61440.0,
+          "page_logical_bytes_max": 61440,
+          "page_padded_bytes_total": 336384,
+          "page_formats": {
+            "tree_nodes_models": 6
+          },
+          "node_bytes": 44816,
+          "descriptor_bytes": 112040,
+          "instruction_bytes": 22424,
+          "payload_bytes": 56096,
+          "error_bound_bytes": 100836,
+          "cold_bytes": 22408,
+          "padding_bytes": 324,
+          "node_count": 2801,
+          "descriptor_count": 2801,
+          "instruction_count": 2803,
+          "payload_words": 19630,
+          "cold_words": 5602,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 9,
+          "family": 2
+        },
+        "bundle_sha256": "7f45341e712e943bc1ba4860381cd17392dca3affcc56c7bd7c9e1ec1826e592",
+        "cpsr_upload_bytes": 337528,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.5286762707257406,
+          "bundle_vs_runtime_upload": 0.7296315516346653,
+          "cpsr_upload_vs_runtime_upload": 0.6842079657498703,
+          "node_bytes_vs_original_nodes": 0.3333333333333333,
+          "descriptor_bytes_vs_original": 0.8333333333333334,
+          "instruction_bytes_vs_original": 0.5
+        },
+        "reduction_vs_runtime_field_pct": -52.86762707257407,
+        "reduction_vs_runtime_upload_pct": 31.57920342501297,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 22408,
+          "cpsr_upload_bytes": 337528,
+          "optional_streaming_page_transfers": 6,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 2801,
+            "payload_words_verified": 0,
+            "instructions_verified": 2803,
+            "nodes_verified": 2801,
+            "neural_params_verified": 28048,
+            "stored_instruction_records": 2803
+          }
+        },
+        "field_validation": {
+          "samples_scored": 384,
+          "lods_tested": 6,
+          "exact_matches": 384,
+          "within_1e-6": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.42093512023528945,
+            "cpsr": 0.42093512023528945,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "1": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "2": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "3": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "4": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            },
+            "5": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 20.0,
+          "compile_pack_ms": 35.21,
+          "unpack_bundle_ms": 0.08,
+          "metadata_validation_ms": 147.146,
+          "field_validation_ms": 90.749,
+          "total_ms": 293.184
+        }
+      },
+      "gpu_texture": {
+        "algorithm": "gpu_texture",
+        "algorithm_id": 12,
+        "evaluator_type": 10,
+        "asset_path": "assets/algorithms/gpu_texture.sdfc",
+        "asset_sha256": "eae0f64b7420f67ead77856c50cee19ed432c102bd59448ebbb80917fcaf4c4a",
+        "source_file_bytes": 1436954,
+        "field_stored_bytes": 1048640,
+        "original_runtime_field_payload_bytes": 1048640,
+        "original_runtime_upload_bytes": 1048876,
+        "original_runtime_upload_parts": {
+          "alg": 1048640,
+          "defs": 40,
+          "insts": 76,
+          "ops": 16,
+          "nodes": 48,
+          "residuals": 32,
+          "error_bounds": 4,
+          "lod_state": 16,
+          "activation": 4
+        },
+        "original_runtime_node_buffer_bytes": 48,
+        "original_runtime_descriptor_bytes": 0,
+        "original_runtime_instruction_bytes": 0,
+        "bundle": {
+          "bundle_bytes": 1059328,
+          "header_bytes": 512,
+          "directory_bytes": 10240,
+          "page_count": 128,
+          "page_logical_bytes_min": 8192,
+          "page_logical_bytes_median": 8192.0,
+          "page_logical_bytes_max": 8192,
+          "page_padded_bytes_total": 1048576,
+          "page_formats": {
+            "bc4_slices": 128
+          },
+          "node_bytes": 0,
+          "descriptor_bytes": 0,
+          "instruction_bytes": 0,
+          "payload_bytes": 1048576,
+          "error_bound_bytes": 0,
+          "cold_bytes": 0,
+          "padding_bytes": 0,
+          "node_count": 0,
+          "descriptor_count": 0,
+          "instruction_count": 0,
+          "payload_words": 262144,
+          "cold_words": 0,
+          "expr_defs": 0,
+          "expr_insts": 0,
+          "expr_ops": 0,
+          "kernel": 6,
+          "family": 1
+        },
+        "bundle_sha256": "2686f92d0e9303c9e1b134c08c267e538abe66bfea89880b8ff328ecf91eb92d",
+        "cpsr_upload_bytes": 1059328,
+        "ratios": {
+          "bundle_vs_runtime_field": 1.0101922490082393,
+          "bundle_vs_runtime_upload": 1.0099649529591677,
+          "cpsr_upload_vs_runtime_upload": 1.0099649529591677,
+          "node_bytes_vs_original_nodes": 0.0,
+          "descriptor_bytes_vs_original": null,
+          "instruction_bytes_vs_original": null
+        },
+        "reduction_vs_runtime_field_pct": -1.019224900823934,
+        "reduction_vs_runtime_upload_pct": -0.9964952959167661,
+        "upload_plan": {
+          "original_asset_buffers_uploaded": 9,
+          "original_per_buffer_uploads": 9,
+          "cpsr_batches": 1,
+          "cpsr_transfers": 1,
+          "cpsr_staging_buffers": 1,
+          "cpsr_destination_arenas": 1,
+          "cpsr_static_asset_bindings": 1,
+          "cpsr_cpu_cold_sidecar_bytes_not_uploaded": 0,
+          "cpsr_upload_bytes": 1059328,
+          "optional_streaming_page_transfers": 128,
+          "original_total_shader_bindings_reference": 15
+        },
+        "metadata_validation": {
+          "exact": true,
+          "counts": {
+            "samples_verified": 0,
+            "descriptors_verified": 0,
+            "payload_words_verified": 262144,
+            "instructions_verified": 0,
+            "nodes_verified": 0,
+            "blocks_verified": 131072
+          }
+        },
+        "field_validation": {
+          "samples_scored": 64,
+          "lods_tested": 1,
+          "exact_matches": 64,
+          "within_1e-6": 64,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "worst": {
+            "lod": 0,
+            "point": [
+              0.5658984606559745,
+              0.48724169404147166,
+              0.3753756357927672
+            ],
+            "orig": 0.5455199340554544,
+            "cpsr": 0.5455199340554544,
+            "diff": 0.0
+          },
+          "per_lod": {
+            "0": {
+              "samples": 64,
+              "exact": 64,
+              "max_abs_diff": 0.0,
+              "mean_abs_diff": 0.0
+            }
+          }
+        },
+        "timings_ms": {
+          "load_asset_ms": 16.08,
+          "compile_pack_ms": 7.75,
+          "unpack_bundle_ms": 0.431,
+          "metadata_validation_ms": 8.435,
+          "field_validation_ms": 22.165,
+          "total_ms": 54.861
+        }
+      }
+    }
+  },
+  "notes": [
+    "Offline compiler is implemented in Python under tools/report_prototypes/cpsr/ and emits real serialized CPSR bundles (magic CPSR0001, 512 B header, 80 B directory entries, 256 B page alignment, 16 B packed hot nodes, 8 B instruction records, 40 B adaptive/neural descriptors, 24 B recursive descriptors, 32 B transform/TT block descriptors, page-local coefficient/payload streams).",
+    "All metadata comparisons are exact against the original .sdfc payload decoder semantics: node coordinates/depth/flags/center/half/explanation, parent/child topology, cold primitiveCount/residualIndex, per-node per-LOD error bounds and raw RMS half values, descriptors, coefficients, payload words, instructions/parameters, expression defs/instances/ops, dictionary-free assumptions verified for selected assets.",
+    "Field validation compares a CPU reimplementation of the existing GLSL/CPU decoder semantics with a CPSR evaluator reconstructed strictly from unpacked CPSR bytes; every tested sample across all tested LODs matched bit-for-bit (max |\u0394| = 0.0 in host double arithmetic).",
+    "Measured bundle sizes include page directory/alignment padding and a CPU cold sidecar; GPU upload bytes exclude the cold sidecar. Existing runtime upload bytes are computed from Runtime.cpp loadAsset's 9 uploaded asset/system buffers (alg, padded defs/insts/ops, 48 B nodes, residuals, error bounds, lodState, activation).",
+    "No GPU implementation or GPU timing was built or measured; all timestamps are CPU wall times in this Python prototype. Expected runtime speedups from the architecture report remain hypotheses and are not claimed here."
+  ],
+  "figures": [
+    "docs/report/figures/prototypes/cpsr_bundle_bytes.png",
+    "docs/report/figures/prototypes/cpsr_composition.png",
+    "docs/report/figures/prototypes/cpsr_validation_timing.png"
+  ],
+  "limitations": [
+    "Prototype only lowers the representative existing assets tested here (dense FP32/FP16/Deflate16, narrowband, wavelet, DCT block_transform, cache-mode tensor_train, recursive, adaptive, neural_evolutionary type14, direct BC4). It does not compile hybrid/analytical-only, self_optimizing, symbol, predictive, lifting_wavelet, adaptive dictionaries/symbol/TT/local lifting/block-transform payloads, neural dictionary templates/composite opcode 10, Haar/lifting block_transform, or non-cache TT direct runtime assets.",
+    "CPSR field evaluators are Python CPU reference implementations of the existing shader formulas (host float64 arithmetic), not GPU shaders. They establish data/metadata equivalence and executable page-local decoding semantics, not GPU performance or ray-march behavior.",
+    "Sampled wavelet pages are level-local coefficient/descriptor pages rather than spatial tiles, so the wavelet bundle does not yet provide spatial page streaming granularity.",
+    "Tree pages use spatial Morton chunk paging with contiguous sibling chunks and cross-page child references; the 16 B node format omits residualIndex/primitiveCount from the hot record (kept in cold sidecar) and omits original residual payload support because the selected tree assets carry no residuals. Hybrid residuals would require an additional residual reference field/page format.",
+    "The transfer/upload plan is a deterministic descriptor calculation (1 batch/1 transfer region/1 arena binding, cold sidecar CPU-only); no Vulkan command buffer, staging ring, descriptor set or GPU page decode was executed.",
+    "Validation covers 64 deterministic points per asset across all tested LODs plus exhaustive metadata decoding; it is not an exhaustive dense ray/continuity test or a full normal/topology validation run. Some sampled block/TT assets were validated exhaustively at descriptor/stream-word level and at field-sample level rather than storing full decoded cache grids.",
+    "Only files under the new tools/report_prototypes/cpsr/ directory, assets/prototypes/cpsr_results.json and docs/report/figures/prototypes/cpsr_*.png are created; existing source, report and web files are intentionally untouched per task scope."
+  ]
+}

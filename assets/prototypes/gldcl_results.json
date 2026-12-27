@@ -1,0 +1,1874 @@
+{
+  "report": "docs/report/geometric_language_discovery.tex",
+  "algorithm": "GLDCL prototype: typed bounded-warp operator discovery, Levenberg-Marquardt parameter fit, validation and compilation to a fused SDF operator; fixed-vocabulary CSG slice-union baseline",
+  "status": "completed",
+  "metrics": {
+    "config": {
+      "seed": 20261227,
+      "python": "3.12.4",
+      "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+      "numpy": "2.5.3",
+      "matplotlib": "3.11.2",
+      "timing_samples": 50000,
+      "timing_repeats": 7,
+      "candidate_families": [
+        "affine",
+        "shear_bend",
+        "twist_deg1",
+        "twist_deg2",
+        "twist_deg3",
+        "twist_quintic",
+        "twist_deg3_taper"
+      ],
+      "baseline_Ks": [
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "baseline_styles": [
+        "intersect",
+        "union_thin"
+      ],
+      "train_field_points": 1800,
+      "validation_field_points": 2500,
+      "test_field_points": 5000,
+      "test_surface_points": 1000,
+      "truth_shape_a": {
+        "family": "twist_deg3",
+        "params": [
+          1.0,
+          0.55,
+          0.75,
+          0.12,
+          0.75,
+          0.0,
+          0.2
+        ],
+        "param_names": [
+          "ex",
+          "ey",
+          "ez",
+          "rad",
+          "c1",
+          "c2",
+          "c3"
+        ]
+      },
+      "truth_shape_b": {
+        "family": "twist_deg3",
+        "params": [
+          0.65,
+          0.95,
+          0.6,
+          0.15,
+          -0.85,
+          0.0,
+          0.3
+        ],
+        "param_names": [
+          "ex",
+          "ey",
+          "ez",
+          "rad",
+          "c1",
+          "c2",
+          "c3"
+        ]
+      }
+    },
+    "runtime_seconds": {
+      "total": 30.084116498001094,
+      "sampling_shape_a": 0.01805012499971781,
+      "discovery_shape_a": 2.0080760549972183,
+      "compile_shape_a": 0.0001388789969496429,
+      "sampling_shape_b": 0.017541018001793418,
+      "reuse_fit_shape_b": 0.7473748459960916,
+      "compile_shape_b": 9.534499986330047e-05
+    },
+    "discovery_shape_a": {
+      "selected_family": "twist_deg3",
+      "selection_rule": "lowest complexity/param count with validation RMSE within max(5%, +1e-4, 2e-4) of best candidate",
+      "candidates": [
+        {
+          "family": "affine",
+          "complexity_ops": 8,
+          "n_params": 4,
+          "train_rmse": 0.1447904665883367,
+          "val_rmse": 0.14489374306358396,
+          "val_max_abs": 0.4428114422505034,
+          "params": [
+            0.9618607270048011,
+            0.6383416590852755,
+            0.7900495028192939,
+            0.3744475182199225
+          ],
+          "definition_bytes": 258,
+          "instance_bytes": 32,
+          "one_asset_bytes": 290,
+          "canonical_hash": "dde53694c095b0ccf6a0a95208f1a38d3ebf46b19a5b63b282e7ed89d8c24fbc"
+        },
+        {
+          "family": "shear_bend",
+          "complexity_ops": 11,
+          "n_params": 5,
+          "train_rmse": 0.14464407989445996,
+          "val_rmse": 0.14491729712258786,
+          "val_max_abs": 0.449069879345822,
+          "params": [
+            0.9616713386348871,
+            0.6383170536314836,
+            0.7903557849577193,
+            0.3738739694378492,
+            -0.024355483513001635
+          ],
+          "definition_bytes": 318,
+          "instance_bytes": 36,
+          "one_asset_bytes": 354,
+          "canonical_hash": "624afe7def206ac20368e1cecc23655c169cfd13a9ce7c6751a3197a3fde1004"
+        },
+        {
+          "family": "twist_deg1",
+          "complexity_ops": 13,
+          "n_params": 5,
+          "train_rmse": 0.012310396790878914,
+          "val_rmse": 0.01161732946390039,
+          "val_max_abs": 0.07162661252219638,
+          "params": [
+            1.0018461542820598,
+            0.5521921947441613,
+            0.7503005490495337,
+            0.1291180893845428,
+            0.8618705338827717
+          ],
+          "definition_bytes": 334,
+          "instance_bytes": 36,
+          "one_asset_bytes": 370,
+          "canonical_hash": "84f2b4c95cc961f69312f398ec917acc9070cd0fa9df4665cf785eb0bf2d2e9a"
+        },
+        {
+          "family": "twist_deg2",
+          "complexity_ops": 14,
+          "n_params": 6,
+          "train_rmse": 0.012302934909480688,
+          "val_rmse": 0.0116445740806941,
+          "val_max_abs": 0.06965308893343747,
+          "params": [
+            1.001828527662278,
+            0.5521880390220075,
+            0.7503114053202414,
+            0.1289944947087978,
+            0.8617395324905975,
+            -0.002868337953858831
+          ],
+          "definition_bytes": 394,
+          "instance_bytes": 40,
+          "one_asset_bytes": 434,
+          "canonical_hash": "36cb9430c6c108e8f75fd64fa60138257c7ba1deb3c08c0cd3933ef5589c050e"
+        },
+        {
+          "family": "twist_deg3",
+          "complexity_ops": 15,
+          "n_params": 7,
+          "train_rmse": 4.3811732611747694e-16,
+          "val_rmse": 4.2518837762606393e-16,
+          "val_max_abs": 1.6653345369377348e-15,
+          "params": [
+            1.0,
+            0.55,
+            0.7500000000000002,
+            0.11999999999999829,
+            0.7499999999999999,
+            -2.833765703890687e-17,
+            0.2000000000000003
+          ],
+          "definition_bytes": 454,
+          "instance_bytes": 44,
+          "one_asset_bytes": 498,
+          "canonical_hash": "3e318af7803c4f640ff182c9a7b4c584a38264ecabbb3c8de9959e864b3719ff"
+        },
+        {
+          "family": "twist_quintic",
+          "complexity_ops": 17,
+          "n_params": 8,
+          "train_rmse": 1.1266156090818214e-16,
+          "val_rmse": 1.1232798385201003e-16,
+          "val_max_abs": 5.551115123125783e-16,
+          "params": [
+            1.0,
+            0.55,
+            0.75,
+            0.11999999999999962,
+            0.7499999999999999,
+            -1.4128881119797028e-17,
+            0.20000000000000032,
+            -1.6590523860958497e-16
+          ],
+          "definition_bytes": 514,
+          "instance_bytes": 48,
+          "one_asset_bytes": 562,
+          "canonical_hash": "9711f9c594fa5f1241726b56f24316f14ad34b33d120452d01cea0259a3d6a6e"
+        },
+        {
+          "family": "twist_deg3_taper",
+          "complexity_ops": 17,
+          "n_params": 8,
+          "train_rmse": 9.440452356018185e-17,
+          "val_rmse": 9.397219791515123e-17,
+          "val_max_abs": 6.661338147750939e-16,
+          "params": [
+            1.0,
+            0.55,
+            0.75,
+            0.11999999999999976,
+            0.7499999999999999,
+            -4.3959708516992854e-17,
+            0.20000000000000012,
+            -4.892657089950931e-17
+          ],
+          "definition_bytes": 482,
+          "instance_bytes": 48,
+          "one_asset_bytes": 530,
+          "canonical_hash": "588d5aac9000042ea4e11ea3d920cdf566fc9ec9fc38d2ad0071479c38f67fae"
+        }
+      ],
+      "parameter_recovery": {
+        "ex": {
+          "truth": 1.0,
+          "recovered": 1.0,
+          "abs_error": 0.0
+        },
+        "ey": {
+          "truth": 0.55,
+          "recovered": 0.55,
+          "abs_error": 0.0
+        },
+        "ez": {
+          "truth": 0.75,
+          "recovered": 0.7500000000000002,
+          "abs_error": 2.220446049250313e-16
+        },
+        "rad": {
+          "truth": 0.12,
+          "recovered": 0.11999999999999829,
+          "abs_error": 1.7069679003611782e-15
+        },
+        "c1": {
+          "truth": 0.75,
+          "recovered": 0.7499999999999999,
+          "abs_error": 1.1102230246251565e-16
+        },
+        "c2": {
+          "truth": 0.0,
+          "recovered": -2.833765703890687e-17,
+          "abs_error": 2.833765703890687e-17
+        },
+        "c3": {
+          "truth": 0.2,
+          "recovered": 0.2000000000000003,
+          "abs_error": 2.7755575615628914e-16
+        }
+      }
+    },
+    "validation_shape_a": {
+      "field_and_surface": {
+        "field": {
+          "field_rmse": 9.006383779192733e-09,
+          "field_mae": 7.266466985784981e-09,
+          "field_max_abs": 1.4334961329076634e-08,
+          "bias": -7.259940315403057e-09
+        },
+        "surface": {
+          "surface_field_rmse": 8.383835145849718e-09,
+          "surface_field_max_abs": 1.2911025484840799e-08,
+          "surface_proj_rms": 7.97521481567209e-09,
+          "surface_proj_max": 1.4239574914902295e-08,
+          "normal_mean_deg": 1.375927077897001e-06,
+          "normal_max_deg": 1.3872179782028085e-05,
+          "surface_projection_residual_max": 2.498001805406602e-16
+        },
+        "sign": {
+          "sign_agreement": 1.0,
+          "iou": 1.0,
+          "false_inside_rate": 0.0,
+          "false_outside_rate": 0.0
+        },
+        "derivative": {
+          "ad_vs_fd_max_abs": 1.1659590704038436e-07,
+          "ad_vs_fd_rms": 1.6961775410657259e-09,
+          "ad_vs_fd_max_rel": 1.1962882468615933e-07,
+          "grad_norm_mean": 1.0630348099135358,
+          "grad_norm_max": 1.7586995522214197,
+          "grad_norm_p95": 1.2772744580445583
+        },
+        "gradient_vs_reference": {
+          "grad_vs_ref_max_abs": 7.357792659590245e-07,
+          "grad_vs_ref_rms": 2.194839525529765e-08,
+          "grad_vs_ref_mean_deg": 7.377561106824622e-07,
+          "grad_vs_ref_max_deg": 5.6336123203084966e-05
+        },
+        "precision": {
+          "fp32_vs_fp64_max_abs": 2.672470931219806e-07,
+          "fp32_vs_fp64_rms": 5.2501841382827044e-08,
+          "instance_blob_roundtrip_max_abs": 0.0,
+          "param_float32_quantization_max_abs": 1.1920928910669204e-08
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 7,
+          "median_ms_per_call": 8.995910997327883,
+          "us_per_sample": 0.17991821994655766,
+          "best_ms_per_call": 8.663977998367045,
+          "jitter_ms": 0.49231953311162197
+        }
+      },
+      "lipschitz": {
+        "validity_class": "B",
+        "conservative_gradient_norm_bound_over_bbox": 4.220660111230328,
+        "empirical_max_gradient_norm_on_heldout": 1.7586995522214197,
+        "bound_holds": true,
+        "looseness_ratio_bound_over_empirical": 2.3998755818747988,
+        "safe_step_scale": 0.23692976303379681,
+        "note": "Class B (conservative-boundable, not exact distance): warp is not a global isometry; a conservative 1/L step scale is required for safe sphere tracing."
+      },
+      "conservative_stepping": {
+        "rays": 160,
+        "hit_rays": 160,
+        "overshoot_violations": 0,
+        "min_reference_field_along_rays": 0.0015390908648477558,
+        "median_steps": 30.0,
+        "max_steps": 84,
+        "L_bound": 4.220660111230328,
+        "note": "Conservative f/L stepping on held-out rays; negative reference field before a hit would indicate overshoot. This is a sampled audit, not a proof."
+      }
+    },
+    "compiled_shape_a": {
+      "definition_sha256": "e521cd262523122e5b243be93b320d07ef9d61b3f3978031701619296a32976d",
+      "canonical_hash": "3e318af7803c4f640ff182c9a7b4c584a38264ecabbb3c8de9959e864b3719ff",
+      "definition_bytes": 454,
+      "instance_bytes": 44,
+      "n_ir_ops": 21,
+      "one_asset_bytes": 498,
+      "two_asset_shared_bytes": 542,
+      "param_schema": [
+        {
+          "name": "ex",
+          "lo": 0.15,
+          "hi": 2.2
+        },
+        {
+          "name": "ey",
+          "lo": 0.15,
+          "hi": 2.2
+        },
+        {
+          "name": "ez",
+          "lo": 0.15,
+          "hi": 2.2
+        },
+        {
+          "name": "rad",
+          "lo": 0.004,
+          "hi": 0.45
+        },
+        {
+          "name": "c1",
+          "lo": -2.5,
+          "hi": 2.5
+        },
+        {
+          "name": "c2",
+          "lo": -2.5,
+          "hi": 2.5
+        },
+        {
+          "name": "c3",
+          "lo": -2.5,
+          "hi": 2.5
+        }
+      ],
+      "body_ir": [
+        "LOAD_P",
+        "MUL",
+        "MUL",
+        "MUL_CONST",
+        "MUL_CONST",
+        "MUL_CONST",
+        "ADD",
+        "ADD",
+        "SIN",
+        "COS",
+        "TWIST_INV",
+        "ABS",
+        "ADD_CONST",
+        "DOT",
+        "ABS",
+        "MAX",
+        "MIN",
+        "SQRT",
+        "ADD",
+        "ROUNDBOX",
+        "RET"
+      ]
+    },
+    "fixed_vocab_shape_a": {
+      "affine_control": {
+        "family": "affine",
+        "params": [
+          0.9618607270048011,
+          0.6383416590852755,
+          0.7900495028192939,
+          0.3744475182199225
+        ],
+        "bytes": 132,
+        "field": {
+          "field_rmse": 0.14641997550177435,
+          "field_mae": 0.11407647097705885,
+          "field_max_abs": 0.4486632783288157,
+          "bias": -0.01010225845195515
+        },
+        "sign": {
+          "sign_agreement": 0.9072,
+          "iou": 0.6657060518731989,
+          "false_inside_rate": 0.047,
+          "false_outside_rate": 0.0458
+        },
+        "surface": {
+          "surface_field_rmse": 0.12528859757575103,
+          "surface_field_max_abs": 0.36572661411083696,
+          "surface_proj_rms": 0.12528859757575103,
+          "surface_proj_max": 0.3657266141108369,
+          "normal_mean_deg": 24.799297799706288,
+          "normal_max_deg": 71.33485344881927,
+          "surface_projection_residual_max": 1.1102230246251565e-16
+        },
+        "derivative": {
+          "ad_vs_fd_max_abs": 1.7623751014106404e-08,
+          "ad_vs_fd_rms": 3.1290985833885714e-10,
+          "ad_vs_fd_max_rel": 2.1455715223988495e-08,
+          "grad_norm_mean": 1.0,
+          "grad_norm_max": 1.0000000000000002,
+          "grad_norm_p95": 1.0
+        },
+        "gradient_vs_reference": {
+          "grad_vs_ref_max_abs": 1.9956017707127645,
+          "grad_vs_ref_rms": 0.31994694046750966,
+          "grad_vs_ref_mean_deg": 25.515966066027623,
+          "grad_vs_ref_max_deg": 170.23229993624042
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 7,
+          "median_ms_per_call": 8.52308399771573,
+          "us_per_sample": 0.1704616799543146,
+          "best_ms_per_call": 8.42733900208259,
+          "jitter_ms": 0.12280289360540737
+        }
+      },
+      "slice_baselines": [
+        {
+          "bytes": {
+            "K": 4,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 8,
+            "instructions": 15,
+            "bytes": 928,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 608,
+              "instructions": 240
+            }
+          },
+          "K": 4,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.13812072302970083,
+            "field_mae": 0.08718723301073612,
+            "field_max_abs": 0.5254034260124891,
+            "bias": -0.04024352993040549
+          },
+          "sign": {
+            "sign_agreement": 0.9768,
+            "iou": 0.9037344398340249,
+            "false_inside_rate": 0.0104,
+            "false_outside_rate": 0.0128
+          },
+          "surface": {
+            "surface_field_rmse": 0.028696073964064598,
+            "surface_field_max_abs": 0.10863892761707272,
+            "surface_proj_rms": 0.028742256809897275,
+            "surface_proj_max": 0.10863892761707282,
+            "normal_mean_deg": 19.787150135552192,
+            "normal_max_deg": 87.36305734272976,
+            "surface_projection_residual_max": 1.3877787807814457e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 31.92519600270316,
+            "us_per_sample": 0.6385039200540632,
+            "best_ms_per_call": 31.223425998177845,
+            "jitter_ms": 0.43982830689802616
+          }
+        },
+        {
+          "bytes": {
+            "K": 8,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 16,
+            "instructions": 31,
+            "bytes": 1792,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 1216,
+              "instructions": 496
+            }
+          },
+          "K": 8,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.14181476361562953,
+            "field_mae": 0.09153348596309631,
+            "field_max_abs": 0.5257721720916444,
+            "bias": -0.03842264161952188
+          },
+          "sign": {
+            "sign_agreement": 0.9872,
+            "iou": 0.9459459459459459,
+            "false_inside_rate": 0.0062,
+            "false_outside_rate": 0.0066
+          },
+          "surface": {
+            "surface_field_rmse": 0.011897242562326155,
+            "surface_field_max_abs": 0.04421543597981209,
+            "surface_proj_rms": 0.01190173801735913,
+            "surface_proj_max": 0.04421543597981213,
+            "normal_mean_deg": 17.461623164844116,
+            "normal_max_deg": 88.19631634471203,
+            "surface_projection_residual_max": 2.0816681711721685e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 67.33975800307235,
+            "us_per_sample": 1.346795160061447,
+            "best_ms_per_call": 64.34738700045273,
+            "jitter_ms": 1.2114519955500922
+          }
+        },
+        {
+          "bytes": {
+            "K": 16,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 32,
+            "instructions": 63,
+            "bytes": 3520,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 2432,
+              "instructions": 1008
+            }
+          },
+          "K": 16,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.1460228887172418,
+            "field_mae": 0.09634258853188367,
+            "field_max_abs": 0.5208730471495125,
+            "bias": -0.035547162304299565
+          },
+          "sign": {
+            "sign_agreement": 0.9946,
+            "iou": 0.976824034334764,
+            "false_inside_rate": 0.0024,
+            "false_outside_rate": 0.003
+          },
+          "surface": {
+            "surface_field_rmse": 0.005542616120314352,
+            "surface_field_max_abs": 0.019124939397373683,
+            "surface_proj_rms": 0.00555423673101156,
+            "surface_proj_max": 0.019124939397373645,
+            "normal_mean_deg": 18.51455651939995,
+            "normal_max_deg": 99.06961924345869,
+            "surface_projection_residual_max": 1.6653345369377348e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 130.43533699965337,
+            "us_per_sample": 2.6087067399930675,
+            "best_ms_per_call": 129.51187699945876,
+            "jitter_ms": 0.5591365876528246
+          }
+        },
+        {
+          "bytes": {
+            "K": 32,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 64,
+            "instructions": 127,
+            "bytes": 6976,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 4864,
+              "instructions": 2032
+            }
+          },
+          "K": 32,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.14843190805505949,
+            "field_mae": 0.09892234645695554,
+            "field_max_abs": 0.5336163627739301,
+            "bias": -0.033896324351585565
+          },
+          "sign": {
+            "sign_agreement": 0.9982,
+            "iou": 0.9922346850733391,
+            "false_inside_rate": 0.0012,
+            "false_outside_rate": 0.0006
+          },
+          "surface": {
+            "surface_field_rmse": 0.0028180846742988414,
+            "surface_field_max_abs": 0.009957007148441208,
+            "surface_proj_rms": 0.0028284355165016538,
+            "surface_proj_max": 0.012083923229861473,
+            "normal_mean_deg": 19.159114531540034,
+            "normal_max_deg": 111.93367346977648,
+            "surface_projection_residual_max": 1.3877787807814457e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 241.59334899741225,
+            "us_per_sample": 4.831866979948245,
+            "best_ms_per_call": 238.12971499864943,
+            "jitter_ms": 4.242851896530322
+          }
+        },
+        {
+          "bytes": {
+            "K": 64,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 128,
+            "instructions": 255,
+            "bytes": 13888,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 9728,
+              "instructions": 4080
+            }
+          },
+          "K": 64,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.1495490877375589,
+            "field_mae": 0.10026072283842657,
+            "field_max_abs": 0.5358170465191778,
+            "bias": -0.032883299733694436
+          },
+          "sign": {
+            "sign_agreement": 0.9988,
+            "iou": 0.9948186528497409,
+            "false_inside_rate": 0.001,
+            "false_outside_rate": 0.0002
+          },
+          "surface": {
+            "surface_field_rmse": 0.0014193637296169936,
+            "surface_field_max_abs": 0.0053425832101858806,
+            "surface_proj_rms": 0.0014205888472792532,
+            "surface_proj_max": 0.005342599806863141,
+            "normal_mean_deg": 18.65557859239976,
+            "normal_max_deg": 136.98080788976637,
+            "surface_projection_residual_max": 4.775195922700204e-06
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 504.75086500227917,
+            "us_per_sample": 10.095017300045583,
+            "best_ms_per_call": 486.49331699562026,
+            "jitter_ms": 8.611406416367135
+          }
+        },
+        {
+          "bytes": {
+            "K": 8,
+            "style": "union_thin",
+            "primitive_defs": 1,
+            "instances": 8,
+            "instructions": 15,
+            "bytes": 888,
+            "breakdown_bytes": {
+              "definitions": 40,
+              "instances": 608,
+              "instructions": 240
+            }
+          },
+          "K": 8,
+          "style": "union_thin",
+          "field": {
+            "field_rmse": 0.10190063640699233,
+            "field_mae": 0.06699403349564288,
+            "field_max_abs": 0.4867039526541672,
+            "bias": -0.018851904126381866
+          },
+          "sign": {
+            "sign_agreement": 0.9828,
+            "iou": 0.9292763157894737,
+            "false_inside_rate": 0.0126,
+            "false_outside_rate": 0.0046
+          },
+          "surface": {
+            "surface_field_rmse": 0.017054500607304082,
+            "surface_field_max_abs": 0.05996055530321659,
+            "surface_proj_rms": 0.01705450060804443,
+            "surface_proj_max": 0.05996055530321654,
+            "normal_mean_deg": 20.13377193257822,
+            "normal_max_deg": 70.95192908124969,
+            "surface_projection_residual_max": 1.457167719820518e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 36.080663005122915,
+            "us_per_sample": 0.7216132601024583,
+            "best_ms_per_call": 35.871506996045355,
+            "jitter_ms": 0.45368756448154773
+          }
+        },
+        {
+          "bytes": {
+            "K": 32,
+            "style": "union_thin",
+            "primitive_defs": 1,
+            "instances": 32,
+            "instructions": 63,
+            "bytes": 3480,
+            "breakdown_bytes": {
+              "definitions": 40,
+              "instances": 2432,
+              "instructions": 1008
+            }
+          },
+          "K": 32,
+          "style": "union_thin",
+          "field": {
+            "field_rmse": 0.10719705308967335,
+            "field_mae": 0.07005950410153634,
+            "field_max_abs": 0.5312726127739301,
+            "bias": -0.008137255288523156
+          },
+          "sign": {
+            "sign_agreement": 0.9932,
+            "iou": 0.9713322091062394,
+            "false_inside_rate": 0.0066,
+            "false_outside_rate": 0.0002
+          },
+          "surface": {
+            "surface_field_rmse": 0.007607160869347721,
+            "surface_field_max_abs": 0.0267142898548812,
+            "surface_proj_rms": 0.0076478611057670025,
+            "surface_proj_max": 0.027072534033644683,
+            "normal_mean_deg": 30.625253002919727,
+            "normal_max_deg": 153.24849080605455,
+            "surface_projection_residual_max": 0.007031250000000797
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 121.38558100559749,
+            "us_per_sample": 2.4277116201119497,
+            "best_ms_per_call": 120.68066399660893,
+            "jitter_ms": 2.8247148170733527
+          }
+        },
+        {
+          "bytes": {
+            "K": 64,
+            "style": "union_thin",
+            "primitive_defs": 1,
+            "instances": 64,
+            "instructions": 127,
+            "bytes": 6936,
+            "breakdown_bytes": {
+              "definitions": 40,
+              "instances": 4864,
+              "instructions": 2032
+            }
+          },
+          "K": 64,
+          "style": "union_thin",
+          "field": {
+            "field_rmse": 0.1082619879315789,
+            "field_mae": 0.07052940747292608,
+            "field_max_abs": 0.5346451715191779,
+            "bias": -0.005764713674442724
+          },
+          "sign": {
+            "sign_agreement": 0.9936,
+            "iou": 0.972972972972973,
+            "false_inside_rate": 0.0062,
+            "false_outside_rate": 0.0002
+          },
+          "surface": {
+            "surface_field_rmse": 0.004280557742418255,
+            "surface_field_max_abs": 0.013417616324584535,
+            "surface_proj_rms": 0.004701278106669008,
+            "surface_proj_max": 0.060468448696826944,
+            "normal_mean_deg": 32.13435921025064,
+            "normal_max_deg": 159.79272444665338,
+            "surface_projection_residual_max": 0.0035156250000003986
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 245.93036500300514,
+            "us_per_sample": 4.918607300060103,
+            "best_ms_per_call": 232.08994200103916,
+            "jitter_ms": 11.653480068665052
+          }
+        }
+      ],
+      "byte_model": {
+        "primitive_def_bytes": 40,
+        "primitive_instance_bytes": 76,
+        "expression_instruction_bytes": 16,
+        "prototype_definition_header_and_schema_and_body": "definition = header+schema+16B/IR-op+checksum; instance = 16B call/ref + 4B/param"
+      },
+      "observed_dominance": {
+        "discovered_one_asset_bytes": 498,
+        "smallest_baseline_slice_bytes_K4_intersect": 928,
+        "baseline_K16_intersect_bytes": 3520,
+        "discovered_surface_rms": 7.97521481567209e-09,
+        "baseline_K16_surface_rms": 0.00555423673101156,
+        "baseline_K64_surface_rms": 0.0014205888472792532,
+        "baseline_affine_bytes": 132
+      }
+    },
+    "reuse_shape_b": {
+      "operator_family": "twist_deg3",
+      "definition_reused_byte_identical": true,
+      "definition_sha256": "e521cd262523122e5b243be93b320d07ef9d61b3f3978031701619296a32976d",
+      "instance_params": [
+        0.65,
+        0.9499999999999998,
+        0.5999999999999998,
+        0.15000000000000105,
+        -0.8500000000000113,
+        1.9249557199681588e-16,
+        0.30000000000002297
+      ],
+      "parameter_recovery": {
+        "ex": {
+          "truth": 0.65,
+          "recovered": 0.65,
+          "abs_error": 0.0
+        },
+        "ey": {
+          "truth": 0.95,
+          "recovered": 0.9499999999999998,
+          "abs_error": 1.1102230246251565e-16
+        },
+        "ez": {
+          "truth": 0.6,
+          "recovered": 0.5999999999999998,
+          "abs_error": 2.220446049250313e-16
+        },
+        "rad": {
+          "truth": 0.15,
+          "recovered": 0.15000000000000105,
+          "abs_error": 1.0547118733938987e-15
+        },
+        "c1": {
+          "truth": -0.85,
+          "recovered": -0.8500000000000113,
+          "abs_error": 1.1324274851176597e-14
+        },
+        "c2": {
+          "truth": 0.0,
+          "recovered": 1.9249557199681588e-16,
+          "abs_error": 1.9249557199681588e-16
+        },
+        "c3": {
+          "truth": 0.3,
+          "recovered": 0.30000000000002297,
+          "abs_error": 2.298161660974074e-14
+        }
+      },
+      "validation": {
+        "field": {
+          "field_rmse": 2.0290745204923195e-08,
+          "field_mae": 1.8642115912714806e-08,
+          "field_max_abs": 3.371454670997309e-08,
+          "bias": 9.275096119920611e-09
+        },
+        "surface": {
+          "surface_field_rmse": 2.011656448779796e-08,
+          "surface_field_max_abs": 3.227592879073704e-08,
+          "surface_proj_rms": 1.959621874952617e-08,
+          "surface_proj_max": 3.0865746834467304e-08,
+          "normal_mean_deg": 3.840043496802548e-06,
+          "normal_max_deg": 1.7538763447639102e-05,
+          "surface_projection_residual_max": 1.6653345369377348e-16
+        },
+        "sign": {
+          "sign_agreement": 1.0,
+          "iou": 1.0,
+          "false_inside_rate": 0.0,
+          "false_outside_rate": 0.0
+        },
+        "derivative": {
+          "ad_vs_fd_max_abs": 5.5428906491072905e-06,
+          "ad_vs_fd_rms": 5.663445810189102e-08,
+          "ad_vs_fd_max_rel": 5.891612547977637e-06,
+          "grad_norm_mean": 1.0294083881268965,
+          "grad_norm_max": 1.2564095783143696,
+          "grad_norm_p95": 1.142486857103436
+        },
+        "gradient_vs_reference": {
+          "grad_vs_ref_max_abs": 2.4354679441007665e-05,
+          "grad_vs_ref_rms": 2.475357136765779e-07,
+          "grad_vs_ref_mean_deg": 2.922378018935517e-06,
+          "grad_vs_ref_max_deg": 0.001582550694522276
+        },
+        "precision": {
+          "fp32_vs_fp64_max_abs": 3.0253356486653615e-07,
+          "fp32_vs_fp64_rms": 5.2032049856414834e-08,
+          "instance_blob_roundtrip_max_abs": 0.0,
+          "param_float32_quantization_max_abs": 2.3841858154405315e-08
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 7,
+          "median_ms_per_call": 8.539105001545977,
+          "us_per_sample": 0.17078210003091954,
+          "best_ms_per_call": 8.31322799785994,
+          "jitter_ms": 0.41850719860183805
+        }
+      },
+      "lipschitz": {
+        "validity_class": "B",
+        "conservative_gradient_norm_bound_over_bbox": 1.473887976560285,
+        "empirical_max_gradient_norm_on_heldout": 1.2564095783143696,
+        "bound_holds": true,
+        "looseness_ratio_bound_over_empirical": 1.1730951450861191,
+        "safe_step_scale": 0.6784776156012682,
+        "note": "Class B (conservative-boundable, not exact distance): warp is not a global isometry; a conservative 1/L step scale is required for safe sphere tracing."
+      },
+      "conservative_stepping": {
+        "rays": 160,
+        "hit_rays": 160,
+        "overshoot_violations": 0,
+        "min_reference_field_along_rays": 0.0006538979757049201,
+        "median_steps": 9.0,
+        "max_steps": 34,
+        "L_bound": 1.473887976560285,
+        "note": "Conservative f/L stepping on held-out rays; negative reference field before a hit would indicate overshoot. This is a sampled audit, not a proof."
+      },
+      "shared_bytes_two_assets": 542,
+      "per_asset_sum_bytes": 996,
+      "baseline_K16_intersect_bytes_two_assets": 7040,
+      "baseline_K32_intersect_bytes_two_assets": 13952,
+      "baseline_K16_shape_b": {
+        "bytes": {
+          "K": 16,
+          "style": "intersect",
+          "primitive_defs": 2,
+          "instances": 32,
+          "instructions": 63,
+          "bytes": 3520,
+          "breakdown_bytes": {
+            "definitions": 80,
+            "instances": 2432,
+            "instructions": 1008
+          }
+        },
+        "K": 16,
+        "style": "intersect",
+        "field": {
+          "field_rmse": 0.11905399426073174,
+          "field_mae": 0.07540153804890806,
+          "field_max_abs": 0.5722641349124403,
+          "bias": -0.01658022803148498
+        },
+        "sign": {
+          "sign_agreement": 0.9972,
+          "iou": 0.9878048780487805,
+          "false_inside_rate": 0.0012,
+          "false_outside_rate": 0.0016
+        },
+        "surface": {
+          "surface_field_rmse": 0.0035407570866592287,
+          "surface_field_max_abs": 0.014309750636422348,
+          "surface_proj_rms": 0.0035492018886371522,
+          "surface_proj_max": 0.014309750636422341,
+          "normal_mean_deg": 14.318125694677393,
+          "normal_max_deg": 116.09307316980754,
+          "surface_projection_residual_max": 8.604228440844963e-16
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 5,
+          "median_ms_per_call": 137.22315499762772,
+          "us_per_sample": 2.7444630999525543,
+          "best_ms_per_call": 124.70773099630605,
+          "jitter_ms": 14.285887418984135
+        }
+      },
+      "baseline_K32_shape_b": {
+        "bytes": {
+          "K": 32,
+          "style": "intersect",
+          "primitive_defs": 2,
+          "instances": 64,
+          "instructions": 127,
+          "bytes": 6976,
+          "breakdown_bytes": {
+            "definitions": 80,
+            "instances": 4864,
+            "instructions": 2032
+          }
+        },
+        "K": 32,
+        "style": "intersect",
+        "field": {
+          "field_rmse": 0.12137675224147412,
+          "field_mae": 0.07740338920182578,
+          "field_max_abs": 0.5732016349124405,
+          "bias": -0.014990329010943895
+        },
+        "sign": {
+          "sign_agreement": 0.9986,
+          "iou": 0.9938811188811189,
+          "false_inside_rate": 0.0004,
+          "false_outside_rate": 0.001
+        },
+        "surface": {
+          "surface_field_rmse": 0.0018164641390867992,
+          "surface_field_max_abs": 0.0068637028488532925,
+          "surface_proj_rms": 0.0018216766879300828,
+          "surface_proj_max": 0.006863702848853412,
+          "normal_mean_deg": 14.238595380962497,
+          "normal_max_deg": 133.19657393118487,
+          "surface_projection_residual_max": 1.6653345369377348e-16
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 5,
+          "median_ms_per_call": 239.76667399983853,
+          "us_per_sample": 4.795333479996771,
+          "best_ms_per_call": 238.56167700432707,
+          "jitter_ms": 12.416984448302639
+        }
+      },
+      "slice_baselines_shape_b": [
+        {
+          "bytes": {
+            "K": 4,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 8,
+            "instructions": 15,
+            "bytes": 928,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 608,
+              "instructions": 240
+            }
+          },
+          "K": 4,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.10791567698946389,
+            "field_mae": 0.0651055036266376,
+            "field_max_abs": 0.5666391349124404,
+            "bias": -0.02322331058134937
+          },
+          "sign": {
+            "sign_agreement": 0.9888,
+            "iou": 0.9520958083832335,
+            "false_inside_rate": 0.0054,
+            "false_outside_rate": 0.0058
+          },
+          "surface": {
+            "surface_field_rmse": 0.014576722216221286,
+            "surface_field_max_abs": 0.04976433006943373,
+            "surface_proj_rms": 0.014670476939886228,
+            "surface_proj_max": 0.055759071463351725,
+            "normal_mean_deg": 13.634405720488804,
+            "normal_max_deg": 86.12538782680798,
+            "surface_projection_residual_max": 1.942890293094024e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 31.251129003067035,
+            "us_per_sample": 0.6250225800613407,
+            "best_ms_per_call": 31.219247000990435,
+            "jitter_ms": 0.29660961007827646
+          }
+        },
+        {
+          "bytes": {
+            "K": 8,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 16,
+            "instructions": 31,
+            "bytes": 1792,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 1216,
+              "instructions": 496
+            }
+          },
+          "K": 8,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.11514286735511321,
+            "field_mae": 0.07177743401927142,
+            "field_max_abs": 0.5703891349124404,
+            "bias": -0.019130798892444265
+          },
+          "sign": {
+            "sign_agreement": 0.9946,
+            "iou": 0.9766233766233766,
+            "false_inside_rate": 0.0026,
+            "false_outside_rate": 0.0028
+          },
+          "surface": {
+            "surface_field_rmse": 0.007083258515643595,
+            "surface_field_max_abs": 0.028441506933610042,
+            "surface_proj_rms": 0.007083582958347362,
+            "surface_proj_max": 0.028441506933610056,
+            "normal_mean_deg": 13.602316049133755,
+            "normal_max_deg": 86.12538782680798,
+            "surface_projection_residual_max": 1.2520259815018697e-08
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 68.16202100162627,
+            "us_per_sample": 1.3632404200325254,
+            "best_ms_per_call": 67.87010499829194,
+            "jitter_ms": 1.5309998386615278
+          }
+        },
+        {
+          "bytes": {
+            "K": 16,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 32,
+            "instructions": 63,
+            "bytes": 3520,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 2432,
+              "instructions": 1008
+            }
+          },
+          "K": 16,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.11905399426073174,
+            "field_mae": 0.07540153804890806,
+            "field_max_abs": 0.5722641349124403,
+            "bias": -0.01658022803148498
+          },
+          "sign": {
+            "sign_agreement": 0.9972,
+            "iou": 0.9878048780487805,
+            "false_inside_rate": 0.0012,
+            "false_outside_rate": 0.0016
+          },
+          "surface": {
+            "surface_field_rmse": 0.0035407570866592287,
+            "surface_field_max_abs": 0.014309750636422348,
+            "surface_proj_rms": 0.0035492018886371522,
+            "surface_proj_max": 0.014309750636422341,
+            "normal_mean_deg": 14.318125694677393,
+            "normal_max_deg": 116.09307316980754,
+            "surface_projection_residual_max": 8.604228440844963e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 137.22315499762772,
+            "us_per_sample": 2.7444630999525543,
+            "best_ms_per_call": 124.70773099630605,
+            "jitter_ms": 14.285887418984135
+          }
+        },
+        {
+          "bytes": {
+            "K": 32,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 64,
+            "instructions": 127,
+            "bytes": 6976,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 4864,
+              "instructions": 2032
+            }
+          },
+          "K": 32,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.12137675224147412,
+            "field_mae": 0.07740338920182578,
+            "field_max_abs": 0.5732016349124405,
+            "bias": -0.014990329010943895
+          },
+          "sign": {
+            "sign_agreement": 0.9986,
+            "iou": 0.9938811188811189,
+            "false_inside_rate": 0.0004,
+            "false_outside_rate": 0.001
+          },
+          "surface": {
+            "surface_field_rmse": 0.0018164641390867992,
+            "surface_field_max_abs": 0.0068637028488532925,
+            "surface_proj_rms": 0.0018216766879300828,
+            "surface_proj_max": 0.006863702848853412,
+            "normal_mean_deg": 14.238595380962497,
+            "normal_max_deg": 133.19657393118487,
+            "surface_projection_residual_max": 1.6653345369377348e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 239.76667399983853,
+            "us_per_sample": 4.795333479996771,
+            "best_ms_per_call": 238.56167700432707,
+            "jitter_ms": 12.416984448302639
+          }
+        },
+        {
+          "bytes": {
+            "K": 64,
+            "style": "intersect",
+            "primitive_defs": 2,
+            "instances": 128,
+            "instructions": 255,
+            "bytes": 13888,
+            "breakdown_bytes": {
+              "definitions": 80,
+              "instances": 9728,
+              "instructions": 4080
+            }
+          },
+          "K": 64,
+          "style": "intersect",
+          "field": {
+            "field_rmse": 0.1227803395767379,
+            "field_mae": 0.07861780157258845,
+            "field_max_abs": 0.5807812499999999,
+            "bias": -0.01401893964565163
+          },
+          "sign": {
+            "sign_agreement": 0.9992,
+            "iou": 0.9965065502183406,
+            "false_inside_rate": 0.0006,
+            "false_outside_rate": 0.0002
+          },
+          "surface": {
+            "surface_field_rmse": 0.0008389672990235929,
+            "surface_field_max_abs": 0.0034083664107114053,
+            "surface_proj_rms": 0.0008532407190752044,
+            "surface_proj_max": 0.004145325835884277,
+            "normal_mean_deg": 14.69788379722224,
+            "normal_max_deg": 147.57688833732615,
+            "surface_projection_residual_max": 4.033779833940987e-08
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 544.629652002186,
+            "us_per_sample": 10.892593040043721,
+            "best_ms_per_call": 524.8001369982376,
+            "jitter_ms": 10.515347070892707
+          }
+        },
+        {
+          "bytes": {
+            "K": 8,
+            "style": "union_thin",
+            "primitive_defs": 1,
+            "instances": 8,
+            "instructions": 15,
+            "bytes": 888,
+            "breakdown_bytes": {
+              "definitions": 40,
+              "instances": 608,
+              "instructions": 240
+            }
+          },
+          "K": 8,
+          "style": "union_thin",
+          "field": {
+            "field_rmse": 0.09007598061011035,
+            "field_mae": 0.05955876940327964,
+            "field_max_abs": 0.5628891349124403,
+            "bias": -0.014209499534192389
+          },
+          "sign": {
+            "sign_agreement": 0.9828,
+            "iou": 0.9295081967213115,
+            "false_inside_rate": 0.0156,
+            "false_outside_rate": 0.0016
+          },
+          "surface": {
+            "surface_field_rmse": 0.01899529514818204,
+            "surface_field_max_abs": 0.060391011022109586,
+            "surface_proj_rms": 0.018995295148192808,
+            "surface_proj_max": 0.06039101102210964,
+            "normal_mean_deg": 20.265684783433134,
+            "normal_max_deg": 88.54018372226165,
+            "surface_projection_residual_max": 1.249000902703301e-16
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 37.8676570035168,
+            "us_per_sample": 0.7573531400703359,
+            "best_ms_per_call": 33.37611900496995,
+            "jitter_ms": 10.921609077704526
+          }
+        },
+        {
+          "bytes": {
+            "K": 32,
+            "style": "union_thin",
+            "primitive_defs": 1,
+            "instances": 32,
+            "instructions": 63,
+            "bytes": 3480,
+            "breakdown_bytes": {
+              "definitions": 40,
+              "instances": 2432,
+              "instructions": 1008
+            }
+          },
+          "K": 32,
+          "style": "union_thin",
+          "field": {
+            "field_rmse": 0.09737998621916374,
+            "field_mae": 0.06342989515613476,
+            "field_max_abs": 0.5713266349124404,
+            "bias": -0.005341225381534641
+          },
+          "sign": {
+            "sign_agreement": 0.9892,
+            "iou": 0.9547738693467337,
+            "false_inside_rate": 0.0104,
+            "false_outside_rate": 0.0004
+          },
+          "surface": {
+            "surface_field_rmse": 0.007302607854214609,
+            "surface_field_max_abs": 0.02149679102380904,
+            "surface_proj_rms": 0.007314685413018158,
+            "surface_proj_max": 0.021496791023809636,
+            "normal_mean_deg": 32.227981302479456,
+            "normal_max_deg": 152.46763836197414,
+            "surface_projection_residual_max": 0.005625000000000727
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 135.63277100183768,
+            "us_per_sample": 2.7126554200367536,
+            "best_ms_per_call": 116.76502999762306,
+            "jitter_ms": 8.470478674202438
+          }
+        },
+        {
+          "bytes": {
+            "K": 64,
+            "style": "union_thin",
+            "primitive_defs": 1,
+            "instances": 64,
+            "instructions": 127,
+            "bytes": 6936,
+            "breakdown_bytes": {
+              "definitions": 40,
+              "instances": 4864,
+              "instructions": 2032
+            }
+          },
+          "K": 64,
+          "style": "union_thin",
+          "field": {
+            "field_rmse": 0.09901458572754716,
+            "field_mae": 0.064199031982718,
+            "field_max_abs": 0.57984375,
+            "bias": -0.003331897282890794
+          },
+          "sign": {
+            "sign_agreement": 0.9908,
+            "iou": 0.9612794612794613,
+            "false_inside_rate": 0.0092,
+            "false_outside_rate": 0.0
+          },
+          "surface": {
+            "surface_field_rmse": 0.003947895194006847,
+            "surface_field_max_abs": 0.0107547762673749,
+            "surface_proj_rms": 0.004348568542299357,
+            "surface_proj_max": 0.045442276267374626,
+            "normal_mean_deg": 34.36197425571559,
+            "normal_max_deg": 159.81813373909134,
+            "surface_projection_residual_max": 0.0028125000000004743
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 5,
+            "median_ms_per_call": 247.65333199320594,
+            "us_per_sample": 4.953066639864119,
+            "best_ms_per_call": 237.57174600177677,
+            "jitter_ms": 4.0380058336277145
+          }
+        }
+      ],
+      "observed_savings_vs_baseline_K16_two_assets": 0.9230113636363636
+    },
+    "smooth_union_operator": {
+      "reference": {
+        "operands": [
+          {
+            "center": [
+              -0.55,
+              0.0,
+              0.0
+            ],
+            "radius": 0.55
+          },
+          {
+            "center": [
+              0.55,
+              0.08,
+              0.0
+            ],
+            "radius": 0.5
+          }
+        ],
+        "true_family": "lse_smin",
+        "true_k": 0.22
+      },
+      "discovery_candidates": [
+        {
+          "family": "hard_union",
+          "k": 0.0,
+          "n_params": 0,
+          "complexity_ops": 1,
+          "train_rmse": 0.044827622852160694,
+          "val_rmse": 0.04044251472350787,
+          "val_max_abs": 0.15036359919597497
+        },
+        {
+          "family": "smin_poly",
+          "k": 0.6519155016774035,
+          "n_params": 1,
+          "complexity_ops": 4,
+          "train_rmse": 0.007563580073973103,
+          "val_rmse": 0.007728745706970513,
+          "val_max_abs": 0.013378480941746804
+        },
+        {
+          "family": "lse_smin",
+          "k": 0.22000000000009623,
+          "n_params": 1,
+          "complexity_ops": 6,
+          "train_rmse": 3.236634548730158e-14,
+          "val_rmse": 3.088518507517571e-14,
+          "val_max_abs": 6.672440377997191e-14
+        }
+      ],
+      "selected_family": "lse_smin",
+      "operator": {
+        "family": "lse_smin",
+        "canonical_hash": "c5934c87e7875c3f281e24f211b06d504d37397ce4998eadf1daf5c8a8fdf8a2",
+        "definition_sha256": "687c333532012c1140237eed750fb3f8d632b8f00a6ab984c06ea873d28393e9",
+        "definition_bytes": 158,
+        "instance_bytes": 20,
+        "n_ir_ops": 7,
+        "body_ir": [
+          "SCALE_NEG",
+          "EXP",
+          "ADD",
+          "LOG",
+          "SCALE",
+          "OFFSET",
+          "RET"
+        ],
+        "definition_reused_byte_identical_on_pair_b": true,
+        "reuse_fit_time_note": "k refitted on pair B training split only"
+      },
+      "validation_pair_a": {
+        "field": {
+          "field_rmse": 3.9609456660145573e-10,
+          "field_mae": 3.12915942789465e-10,
+          "field_max_abs": 8.262949213744264e-10,
+          "bias": 3.12915942789465e-10
+        },
+        "sign": {
+          "sign_agreement": 1.0,
+          "iou": 1.0,
+          "false_inside_rate": 0.0,
+          "false_outside_rate": 0.0
+        },
+        "surface": {
+          "surface_field_rmse": 3.392592594211109e-10,
+          "surface_field_max_abs": 8.262197315200837e-10,
+          "surface_proj_rms": 4.556285852140055e-10,
+          "surface_proj_max": 1.4212421097736416e-09,
+          "normal_mean_deg": 2.192976883535252e-07,
+          "normal_max_deg": 1.4787793334710982e-06,
+          "surface_projection_residual_max": 1.7694179454963432e-16
+        },
+        "derivative": {
+          "ad_vs_fd_max_abs": 3.0274922013795447e-09,
+          "ad_vs_fd_rms": 7.37072931051296e-11,
+          "ad_vs_fd_max_rel": 3.510704941924506e-09,
+          "grad_norm_mean": 0.9524321729848485,
+          "grad_norm_max": 0.9999995621319399,
+          "grad_norm_p95": 0.9994153715745454
+        },
+        "gradient_vs_reference": {
+          "grad_vs_ref_max_abs": 2.4085661243233858e-09,
+          "grad_vs_ref_rms": 4.3183121077745156e-10,
+          "grad_vs_ref_mean_deg": 2.1391309939651225e-07,
+          "grad_vs_ref_max_deg": 1.4787793334710982e-06
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 7,
+          "median_ms_per_call": 9.2475290002767,
+          "us_per_sample": 0.184950580005534,
+          "best_ms_per_call": 8.861210000759456,
+          "jitter_ms": 6.898666903517613
+        },
+        "lipschitz": {
+          "validity_class": "A",
+          "conservative_gradient_norm_bound": 1.0,
+          "empirical_max_gradient_norm": 0.9999995621319399,
+          "bound_holds": true,
+          "note": "LSE smooth union is non-expansive for 1-Lipschitz operands: convex combination of unit sphere gradients, hence 1-Lipschitz; sign-safe smooth implicit field but not exact Euclidean distance."
+        },
+        "precision": {
+          "k_true": 0.22,
+          "k_recovered_double": 0.22000000000009623,
+          "k_recovered_serialized_fp32": 0.2199999988079071,
+          "k_abs_error_double": 9.622858065938544e-14,
+          "fp32_eval_vs_fp64_max_abs": 0.0
+        }
+      },
+      "baseline_poly_pair_a": {
+        "k": 0.6519155016774035,
+        "field": {
+          "field_rmse": 0.007784649588137477,
+          "field_mae": 0.006792237299275352,
+          "field_max_abs": 0.013378478020016016,
+          "bias": 0.004774179781200719
+        },
+        "sign": {
+          "sign_agreement": 0.9934,
+          "iou": 0.9621993127147767,
+          "false_inside_rate": 0.0002,
+          "false_outside_rate": 0.0064
+        },
+        "surface": {
+          "surface_field_rmse": 0.007336302840748378,
+          "surface_field_max_abs": 0.013378407803720323,
+          "surface_proj_rms": 0.008214731090028649,
+          "surface_proj_max": 0.01777028828207482,
+          "normal_mean_deg": 1.905467347739955,
+          "normal_max_deg": 7.127311155136688,
+          "surface_projection_residual_max": 1.240327285323417e-16
+        },
+        "derivative": {
+          "ad_vs_fd_max_abs": 3.048359176194282e-09,
+          "ad_vs_fd_rms": 6.870156232731637e-11,
+          "ad_vs_fd_max_rel": 3.4737306859358914e-09,
+          "grad_norm_mean": 0.9503763373302674,
+          "grad_norm_max": 1.0000000000000002,
+          "grad_norm_p95": 1.0
+        },
+        "gradient_vs_reference": {
+          "grad_vs_ref_max_abs": 0.13030332566553166,
+          "grad_vs_ref_rms": 0.020785403646315873,
+          "grad_vs_ref_mean_deg": 1.5987392217845207,
+          "grad_vs_ref_max_deg": 10.54785873474567
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 7,
+          "median_ms_per_call": 9.26579400402261,
+          "us_per_sample": 0.1853158800804522,
+          "best_ms_per_call": 9.205768001265824,
+          "jitter_ms": 0.1481157405176282
+        },
+        "lipschitz": {
+          "validity_class": "reference-control",
+          "conservative_gradient_norm_bound": null,
+          "empirical_max_gradient_norm": 1.0000000000000002,
+          "bound_holds": null,
+          "note": "LSE smooth union is non-expansive for 1-Lipschitz operands: convex combination of unit sphere gradients, hence 1-Lipschitz; sign-safe smooth implicit field but not exact Euclidean distance."
+        }
+      },
+      "baseline_hard_pair_a": {
+        "field": {
+          "field_rmse": 0.043481039819070436,
+          "field_mae": 0.02636788322072199,
+          "field_max_abs": 0.15221648607931643,
+          "bias": 0.02636788322072199
+        },
+        "sign": {
+          "sign_agreement": 0.9772,
+          "iou": 0.8692660550458715,
+          "false_inside_rate": 0.0,
+          "false_outside_rate": 0.0228
+        },
+        "surface": {
+          "surface_field_rmse": 0.03424128307668473,
+          "surface_field_max_abs": 0.1500205099881191,
+          "surface_proj_rms": 0.03424128307668473,
+          "surface_proj_max": 0.1500205099881191,
+          "normal_mean_deg": 5.6346399040351995,
+          "normal_max_deg": 53.55431445331138,
+          "surface_projection_residual_max": 1.1102230246251565e-16
+        },
+        "derivative": {
+          "ad_vs_fd_max_abs": 3.048359176194282e-09,
+          "ad_vs_fd_rms": 6.675738935704156e-11,
+          "ad_vs_fd_max_rel": 3.4737306859358914e-09,
+          "grad_norm_mean": 1.0,
+          "grad_norm_max": 1.0000000000000002,
+          "grad_norm_p95": 1.0
+        },
+        "gradient_vs_reference": {
+          "grad_vs_ref_max_abs": 0.9409864561329699,
+          "grad_vs_ref_rms": 0.10519270767018019,
+          "grad_vs_ref_mean_deg": 5.7195112150737515,
+          "grad_vs_ref_max_deg": 63.754194878727795
+        },
+        "timing": {
+          "samples": 50000,
+          "repeats": 7,
+          "median_ms_per_call": 6.129363006039057,
+          "us_per_sample": 0.12258726012078112,
+          "best_ms_per_call": 5.826175001857337,
+          "jitter_ms": 0.14106606958538737
+        },
+        "lipschitz": {
+          "validity_class": "reference-control",
+          "conservative_gradient_norm_bound": null,
+          "empirical_max_gradient_norm": 1.0000000000000002,
+          "bound_holds": null,
+          "note": "LSE smooth union is non-expansive for 1-Lipschitz operands: convex combination of unit sphere gradients, hence 1-Lipschitz; sign-safe smooth implicit field but not exact Euclidean distance."
+        }
+      },
+      "bytes_pair_a": {
+        "fixed_poly": {
+          "primitive_defs": 2,
+          "instances": 2,
+          "instructions": 3,
+          "bytes": 280,
+          "breakdown_bytes": {
+            "definitions": 80,
+            "instances": 152,
+            "instructions": 48
+          }
+        },
+        "discovered_lse": {
+          "primitive_defs": 80,
+          "primitive_instances": 152,
+          "primitive_instructions": 32,
+          "operator_definition": 158,
+          "operator_instance_call": 20,
+          "total_bytes": 442
+        },
+        "discovered_minus_fixed": 162,
+        "discovered_overhead_ratio": 0.5785714285714286
+      },
+      "reuse_pair_b": {
+        "reference": {
+          "operands": [
+            {
+              "center": [
+                -0.5,
+                -0.15,
+                0.1
+              ],
+              "radius": 0.45
+            },
+            {
+              "center": [
+                0.5,
+                0.15,
+                -0.05
+              ],
+              "radius": 0.55
+            }
+          ],
+          "true_k": 0.32
+        },
+        "k_fit_double": 0.32000000000003204,
+        "k_serialized_fp32": 0.3199999928474426,
+        "validation": {
+          "field": {
+            "field_rmse": 3.1845646597120275e-09,
+            "field_mae": 2.92146027294736e-09,
+            "field_max_abs": 4.957774940583803e-09,
+            "bias": 2.92146027294736e-09
+          },
+          "sign": {
+            "sign_agreement": 1.0,
+            "iou": 1.0,
+            "false_inside_rate": 0.0,
+            "false_outside_rate": 0.0
+          },
+          "surface": {
+            "surface_field_rmse": 2.9546860283528503e-09,
+            "surface_field_max_abs": 4.957774912828228e-09,
+            "surface_proj_rms": 3.679653415982234e-09,
+            "surface_proj_max": 7.244351026049396e-09,
+            "normal_mean_deg": 2.343691201727402e-07,
+            "normal_max_deg": 1.2074182697257333e-06,
+            "surface_projection_residual_max": 1.5959455978986625e-16
+          },
+          "derivative": {
+            "ad_vs_fd_max_abs": 2.83758938568468e-09,
+            "ad_vs_fd_rms": 6.39886159194977e-11,
+            "ad_vs_fd_max_rel": 4.020812383552173e-09,
+            "grad_norm_mean": 0.9370739608292231,
+            "grad_norm_max": 0.9999968915179244,
+            "grad_norm_p95": 0.9983803387515742
+          },
+          "gradient_vs_reference": {
+            "grad_vs_ref_max_abs": 9.446986637406951e-09,
+            "grad_vs_ref_rms": 1.8947392061990997e-09,
+            "grad_vs_ref_mean_deg": 2.330580339124604e-07,
+            "grad_vs_ref_max_deg": 1.7075472925031877e-06
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 7,
+            "median_ms_per_call": 9.576686003128998,
+            "us_per_sample": 0.19153372006257996,
+            "best_ms_per_call": 9.38689900067402,
+            "jitter_ms": 0.11125236393334598
+          },
+          "lipschitz": {
+            "validity_class": "A",
+            "conservative_gradient_norm_bound": 1.0,
+            "empirical_max_gradient_norm": 0.9999968915179244,
+            "bound_holds": true,
+            "note": "LSE smooth union is non-expansive for 1-Lipschitz operands: convex combination of unit sphere gradients, hence 1-Lipschitz; sign-safe smooth implicit field but not exact Euclidean distance."
+          },
+          "precision": {
+            "k_true": 0.32,
+            "k_recovered_double": 0.32000000000003204,
+            "k_recovered_serialized_fp32": 0.3199999928474426,
+            "k_abs_error_double": 3.2029934260435766e-14
+          }
+        },
+        "baseline_poly": {
+          "k": 0.8999999999994441,
+          "field": {
+            "field_rmse": 0.01603474356598129,
+            "field_mae": 0.014071486627784966,
+            "field_max_abs": 0.023103437760640635,
+            "bias": 0.013539494851608947
+          },
+          "sign": {
+            "sign_agreement": 0.9802,
+            "iou": 0.8958990536277602,
+            "false_inside_rate": 0.0002,
+            "false_outside_rate": 0.0196
+          },
+          "surface": {
+            "surface_field_rmse": 0.016846283680888145,
+            "surface_field_max_abs": 0.023103379378219584,
+            "surface_proj_rms": 0.017710847878543923,
+            "surface_proj_max": 0.02425018272305346,
+            "normal_mean_deg": 2.01171329809104,
+            "normal_max_deg": 5.012754825369638,
+            "surface_projection_residual_max": 1.6653345369377348e-16
+          },
+          "derivative": {
+            "ad_vs_fd_max_abs": 2.925764686079191e-09,
+            "ad_vs_fd_rms": 6.38487634908896e-11,
+            "ad_vs_fd_max_rel": 3.982851804327375e-09,
+            "grad_norm_mean": 0.9332120162012383,
+            "grad_norm_max": 1.0000000000000002,
+            "grad_norm_p95": 1.0
+          },
+          "gradient_vs_reference": {
+            "grad_vs_ref_max_abs": 0.10274101715874662,
+            "grad_vs_ref_rms": 0.018783488704964074,
+            "grad_vs_ref_mean_deg": 1.6224686927906506,
+            "grad_vs_ref_max_deg": 8.774789599195952
+          },
+          "timing": {
+            "samples": 50000,
+            "repeats": 7,
+            "median_ms_per_call": 9.481581997533794,
+            "us_per_sample": 0.1896316399506759,
+            "best_ms_per_call": 9.331922003184445,
+            "jitter_ms": 0.12374964433314471
+          },
+          "lipschitz": {
+            "validity_class": "reference-control",
+            "conservative_gradient_norm_bound": null,
+            "empirical_max_gradient_norm": 1.0000000000000002,
+            "bound_holds": null,
+            "note": "LSE smooth union is non-expansive for 1-Lipschitz operands: convex combination of unit sphere gradients, hence 1-Lipschitz; sign-safe smooth implicit field but not exact Euclidean distance."
+          }
+        },
+        "shared_bytes_two_assets": 726,
+        "fixed_poly_bytes_two_assets": 560,
+        "duplicated_definition_bytes_two_assets": 884,
+        "definition_reuse_saves_bytes": 158
+      },
+      "runtime_seconds": 0.8310718210050254,
+      "figure": "/home/hdlrocha/sdf-compression/docs/report/figures/prototypes/gldcl_smooth_union.png"
+    }
+  },
+  "notes": [
+    "All numbers are measured by tools/report_prototypes/gldcl/run_prototype.py; no hand-entered measurements.",
+    "Synthetic analytic reference shapes are used (no rabbit data needed); reference field and gradients are analytic.",
+    "The discovered warp operator is selected from a bounded typed grammar of warp bodies + rounded-box primitive; the cubic twist body is recovered from field samples without seeing the reference formula, with errors at numerical precision (serialized FP32 quantization accounts for the ~1e-8 held-out field RMSE).",
+    "A second discovered operator (LSE smooth union) is selected over the fixed polynomial smooth union and hard union on held-out validation; it recovers the reference blend and is 1-Lipschitz, but pays new-operator definition bytes (+57.9%) while CPU NumPy eval time is comparable, illustrating a real byte/accuracy/validity trade-off.",
+    "Evaluation times are CPU NumPy batch timings on the same protocol (50k points, 7 repeats, median), not GPU ray timings.",
+    "Repository byte layouts (40 B primitive def, 76 B instance, 16 B expression instruction) are used for the fixed-vocabulary baseline; discovered operator bytes are emitted by the prototype's deterministic serializer (definition + instance blobs with SHA-256).",
+    "Class B validity for the warp: conservative-boundable with a derived 1/L step scale for safe tracing, not an exact Euclidean SDF. LSE smooth union is class A (conservative 1-Lipschitz smooth implicit field).",
+    "Boundary/domain proof is limited to the sampled/bounded query box; validation is empirical except for the analytic derivative and Jacobian bound."
+  ],
+  "figures": [
+    "docs/report/figures/prototypes/gldcl_candidate_discovery.png",
+    "docs/report/figures/prototypes/gldcl_field_comparison.png",
+    "docs/report/figures/prototypes/gldcl_validation.png",
+    "docs/report/figures/prototypes/gldcl_cost_comparison.png",
+    "docs/report/figures/prototypes/gldcl_smooth_union.png"
+  ],
+  "limitations": [
+    "Two discovered operator families: bounded twist warp fused with rounded box, and LSE smooth union; one reuse shape per operator.",
+    "No rabbit mesh reference field, GPU shader compilation, SPIR-V/pipeline timing or full type-14 asset serialization was run; bytes and timings are CPU prototype proxies.",
+    "The reference shapes are generated by formulas inside the candidate grammars (exact recovery is possible); this tests discovery/validation/compilation mechanics rather than unconstrained symbolic-regression expressiveness on organic meshes.",
+    "The conservative Lipschitz bound is derived for the bounded query box and sampled rays; finite validation cannot prove global topology safety or absence of all singularities.",
+    "Fixed-vocabulary slice baselines use oracle slice rotations from the reference twist profile to be favorable; their field/CSG seam artifacts and stair-step normals are inherent to the hard-union baseline.",
+    "Smooth-union operands are fixed to the reference sphere primitives to isolate blend-operator discovery; optimizing operands would absorb part of the poly-smin residual error.",
+    "The LSE smooth-union operator increases single-asset bytes by 162 B (+57.9%) versus the existing polynomial smooth op; its measured CPU NumPy evaluation time is comparable (~0.18 us/sample), and periodic/GPU scalar exp/log cost was not isolated; its benefit is accuracy/validity, and storage overhead only amortizes if the definition is shared or replaces many repeated blends.",
+    "Evaluation timing excludes discovery/compile time (which is reported separately) and uses a single CPU machine, so it is not a GPU runtime claim.",
+    "No bend/local-displacement operator or evolutionary multi-asset vocabulary outer loop was implemented in this prototype."
+  ]
+}

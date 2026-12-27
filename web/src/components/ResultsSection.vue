@@ -49,15 +49,17 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
           difference-map and glass views, continuous L0→Ln→L0 ping-pong field-interpolation MP4
           animations for both Basic and Glass 8+8 materials, and every specialist design and benchmark
           study are now integrated into one unified scientific paper with one title, abstract, table of
-          contents and bibliography. Open the PDF, browse the results index on GitHub, or jump straight
-          to the unified viewer and galleries.
+          contents and bibliography. A dedicated Research Prototype Algorithms section reports the
+          measured implementations and figures for all thirteen follow-on design reports. Open the PDF,
+          browse the results index on GitHub, or jump straight to the unified viewer, galleries and
+          measured prototypes.
         </p>
       </div>
 
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single unified scientific paper</span>
-          <h3>188 · unified scientific paper · compact PDF</h3>
+          <h3>212 · unified scientific paper · compact PDF</h3>
           <p>
             One title, abstract, table of contents and bibliography, integrating the technical report
             and the Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design &amp; benchmark,
@@ -79,6 +81,9 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <a class="btn btn--ghost" href="#algorithms">
               Open unified viewer
             </a>
+            <a class="btn btn--ghost" href="#prototypes">
+              Measured research prototypes
+            </a>
           </div>
         </div>
         <div class="results-stats">
@@ -95,7 +100,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>188</strong>
+            <strong>212</strong>
             <span class="mono">paper pages</span>
           </div>
         </div>

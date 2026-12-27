@@ -258,6 +258,43 @@ RuntimeParams GpuRuntime::buildParams(int w, int h, const CameraState& cam, cons
     p.refMax = Vec4(refMax, 0);
     p.extra = Vec4((float)assetRef.expr.ops.size(), (float)assetRef.expr.insts.size(), (float)assetRef.expr.defs.size(),
                    (assetRef.alg.evaluatorType == 5 || assetRef.alg.evaluatorType == 6 || assetRef.alg.evaluatorType == 7 || assetRef.alg.evaluatorType == 13 || assetRef.alg.evaluatorType == 14) ? 1.0f : 0.0f);
+    // Closed-form rigid/similarity oscillator evaluated at the requested timestamp
+    // (random access, no sequential frame state). The shader applies the inverse
+    // similarity affine y = A*x + t before static field evaluation.
+    float osc = std::sin(6.2831853071795864769f * rcfg.motionFrequency * rcfg.motionTime + rcfg.motionPhase);
+    Vec3 trans = rcfg.motionTranslate * osc;
+    float angle = rcfg.motionRotateDeg * (3.14159265358979323846f / 180.0f) * osc;
+    float scale = std::max(1.0f + rcfg.motionScaleAmp * osc, 0.05f);
+    Vec3 axis = rcfg.motionRotateAxis;
+    float axisLen = length(axis);
+    if (axisLen < 1e-6f) axis = Vec3{0, 1, 0};
+    else axis = axis * (1.0f / axisLen);
+    bool identity = !rcfg.motionEnabled || std::fabs(osc) <= 1e-7f ||
+                    (length(trans) <= 1e-8f && std::fabs(angle) <= 1e-8f && std::fabs(scale - 1.0f) <= 1e-8f);
+    if (identity) {
+        p.motionTime = Vec4(rcfg.motionTime, 1.0f, 0.0f, 0.0f);
+        p.motionInvRow0 = Vec4(1, 0, 0, 0);
+        p.motionInvRow1 = Vec4(0, 1, 0, 0);
+        p.motionInvRow2 = Vec4(0, 0, 1, 0);
+    } else {
+        // Inverse rotation R(-angle) via Rodrigues, scaled by 1/scale.
+        float c = std::cos(-angle), sn = std::sin(-angle), ic = 1.0f - c;
+        // Columns of R(-angle); build rows for A = R(-angle)/scale.
+        Vec3 col0{c + axis.x * axis.x * ic, axis.y * axis.x * ic + axis.z * sn, axis.z * axis.x * ic - axis.y * sn};
+        Vec3 col1{axis.x * axis.y * ic - axis.z * sn, c + axis.y * axis.y * ic, axis.z * axis.y * ic + axis.x * sn};
+        Vec3 col2{axis.x * axis.z * ic + axis.y * sn, axis.y * axis.z * ic - axis.x * sn, c + axis.z * axis.z * ic};
+        Vec3 row0{col0.x, col1.x, col2.x};
+        Vec3 row1{col0.y, col1.y, col2.y};
+        Vec3 row2{col0.z, col1.z, col2.z};
+        float invS = 1.0f / scale;
+        Vec3 ar0 = row0 * invS, ar1 = row1 * invS, ar2 = row2 * invS;
+        Vec3 pivot = rc + trans;
+        Vec3 tvec = rc - Vec3{dot(ar0, pivot), dot(ar1, pivot), dot(ar2, pivot)};
+        p.motionTime = Vec4(rcfg.motionTime, scale, 1.0f, 0.0f);
+        p.motionInvRow0 = Vec4(ar0, tvec.x);
+        p.motionInvRow1 = Vec4(ar1, tvec.y);
+        p.motionInvRow2 = Vec4(ar2, tvec.z);
+    }
     return p;
 }
 

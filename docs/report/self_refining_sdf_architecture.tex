@@ -1,0 +1,1425 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+
+\title{\textbf{Research and Design: Self-Refining SDFs and On-Demand Geometric Reconstruction}\\
+\large Hierarchical Mathematical Programs, Refinement Dependency Graphs, GPU Scheduling and Ray-Marching Safety}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The repository already contains a strong stored progressive hierarchy: analytical root expressions,
+adaptive octree residuals with shared vertices, parent-predicted recursive local corrections,
+self-optimizing/adaptive/symbol regional models, multi-LOD error bounds and activation, and a
+neural-LOD-mimic trainer that distills per-LOD neural students into executable analytical FLDD
+trees. The runtime evaluates those stored refinements on GPU and can fall back to full-quality or
+finer hierarchy near uncertain hits. What it does not yet have is a \emph{self-refining} asset:
+refinements cannot be reconstructed on demand from a compact mathematical foundation, there is no
+persistent refinement dependency graph, no asynchronous GPU refinement queue or progressive
+residency, and no safe rule for ray marching a coarse field that may be missing a surface which an
+unactivated refinement would create.
+
+This report audits HEAD \code{0306aa5} directly, inventories which progressive mechanisms are
+already implemented, and distinguishes them from proposed functionality. It develops mathematical
+forms for self-refining fields (additive parent-anchored residuals, smooth partition-of-unity
+weighted refinements, compact-support/dictionary corrections, conditional/procedural generators and
+bound-preserving alternatives), derives conservative error and Lipschitz composition rules, and
+explains why omitting a refinement is only safe for sphere tracing when the coarse representation
+has a valid error envelope covering the omitted refinements. It then designs a \emph{Self-Refining
+Hierarchical Program} (SRHP) architecture: a compact canonical hierarchy plus a compiled
+Refinement Dependency Graph (RDG), deterministic on-demand reconstruction (analytical, dictionary,
+symmetry/instancing and parameter-predicted refinements; no unbounded runtime neural inference),
+shared multi-view/ray-type visibility scheduling, a double-buffered GPU refinement pipeline with
+explicit page states and priority/cancellation, residency and eviction under memory pressure,
+topology-protected refinement policies, progressive normal reconstruction, and conservative
+ray-marching rules. Existing geometric LOD, evaluation precision, and residency remain distinct,
+independently controllable controls. The proposed architecture extends the existing FLDD/octree
+workflow without creating a new codec or changing master serialization; optional refinement-plan
+metadata would require a separate versioned compatibility review. All measured baseline figures
+are from committed artifacts; expected advantages and quantitative acceptance gates are explicitly
+hypotheses or proposed targets, not measured results.
+\end{abstract}
+
+\noindent\textbf{Evidence legend.}
+\verified\ means checked directly against source, shaders, configuration or committed artifacts at
+HEAD \code{0306aa5}. \hypothesis\ marks a reasoned expectation not yet measured.
+\experiment\ labels a proposed experiment. \proposed\ marks a proposed design. No source, shader,
+codec behavior, serializer or benchmark was modified for this study.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ The repository at HEAD \code{0306aa5} is already a GPU-executed hierarchical SDF system,
+not a flat codec. Relevant existing progressive machinery includes:
+\begin{itemize}
+\item \code{hybrid}: analytical primitive/expression root (LOD 0) plus an adaptive octree whose
+nodes store progressive trilinear residual cells; residuals are fitted on GPU with shared vertices,
+generally compressed to half precision only after GPU revalidation, and activated per LOD through
+depth cutoffs. \code{lod_select.comp} picks per-leaf geometric LOD by screen-space error and
+\code{lod_activate.comp} produces activation weights; \code{raymarch.comp} adds weighted residual
+contributions along the octree path.
+\item \code{recursive} (FLDD type 5): parent-predicted hierarchical local models; children store
+quantized corrections relative to the parent's path total, with smooth octant blending,
+progressive term truncation (constant/linear/full), certified Lipschitz/covering bounds and
+full-quality/finer-hierarchy fallback near uncertain hits.
+\item \code{self_optimizing} (type 6): per-region discovered models including parent-predicted
+residuals, local primitives, polynomials, spectral/wavelet models and composed expressions, with
+local Lipschitz/covering bounds, coefficient canonicalization/sharing, per-LOD bounds and
+conservative fallback.
+\item \code{symbol} (type 7): learned local block/cosine dictionary entries, signed-axis transforms,
+up to three progressive sparse cosine residual layers, fallback block/polynomial models and smooth
+product-octant blending.
+\item \code{adaptive} (type 13): per-region selection among ten local codec families with mixed
+codec blending, bounded DP optimization and per-LOD bounds.
+\item Type-14 neural/evolutionary FLDD and neural-LOD-mimic variants: offline-trained neural
+students distill multi-ellipsoid roots, local quadratic residuals, normal-aware and
+Lipschitz-constrained refits, interpolation-aware LOD schedules and mixed-shape/skeleton roots
+into executable analytical FLDD instructions. Runtime never performs neural inference.
+\item Runtime fallback behavior in \code{marchRay}: near hits, reduced evaluation quality or
+incomplete hierarchy triggers full terms/precision and, for recursive/self-optimizing/adaptive/
+neural types, escalation toward the finest hierarchy; self-optimizing stepping uses stored error
+bounds and margins, and type 14 gets extended convergence step budgets. All asset buffers are
+loaded and resident up front; there is no runtime reconstruction queue, page state machine,
+asynchronous refinement, memory-budget eviction or view-shared refinement planner.
+\end{itemize}
+
+\verified\ The committed baseline illustrates both the value and the cost of stored progressive
+hierarchies (Table~\ref{tab:baseline}). On the rabbit comparison, \code{hybrid} stores 6.75 MB core
+payload (expression/octree/residuals) and uses 6.94 MB GPU asset buffers for 28.78 ms finest-layer
+ray time; \code{recursive} stores 3.57 MB core (1.24 MB FLDD field plus octree metadata) and uses
+3.66 MB GPU buffers for 93.24 ms; \code{adaptive} is 1.24 MB core / 1.55 MB GPU but 134.37 ms;
+\code{self_optimizing} is 4.07 MB core / 4.15 MB GPU and 202.19 ms; \code{symbol} is 651 KB core /
+0.74 MB GPU and 239.18 ms; \code{neural_lod_mimic} is 345 KB core / 0.35 MB GPU and 644.73 ms; and
+\code{neural_evolutionary} is 472 KB core / 0.47 MB GPU and 618.76 ms. Dense/FP16 grid families
+remain fastest per ray (about 5--6 ms) with larger memory. These committed values are measured on
+RADV REMBRANDT with GPU timestamps; estimated traffic/bandwidth fields in that artifact are not
+hardware counters. No committed benchmark measures load time, reconstruction time, asynchronous
+refinement, or per-frame memory-over-time behavior.
+
+\verified\ The key gap is not ``no hierarchy''; the repository already has stored hierarchical
+residuals and LODs. The gap is \emph{self-refinement}: the ability to store a smaller foundation
+and a description of dependent refinements, then deterministically reconstruct or activate only the
+needed parts on demand, with safe conservative behavior for an incomplete field. Current assets
+either store the complete refinement data up front, or reconstruct full per-LOD cache grids on the
+CPU during load (predictive/block-transform/lifting/tensor-train cache paths). They do not:
+\begin{itemize}
+\item rematerialize a missing refinement node from a compact generator (analytical fit,
+procedural deterministic function, dictionary/template transform, symmetry/repetition instance or
+learned parameter predictor) when and where it becomes necessary;
+\item maintain a refinement dependency graph with ordering, shared-node reference accounting,
+cycle prevention and incremental activation;
+\item schedule refinement asynchronously on GPU with double-buffered state, priority, cancellation,
+reuse and bounded frame-time impact while always exposing one valid refinement generation to the
+renderer;
+\item evict/stream refinement detail under GPU memory pressure while guaranteeing a feature-preserving
+fallback and no unsafe uninitialized distance;
+\item coordinate one shared refinement across stereo/multi-camera views and primary/shadow/
+reflection/refraction ray types;
+\item enforce topology-aware refinement priorities and validation in the on-demand path;
+\item separate progressive normal quality from geometric refinement while retaining conservative
+normal/surface consistency;
+\item ray-march a coarse field without risking skipping a surface that exists only in a not-yet-
+activated refinement.
+\end{itemize}
+
+\proposed\ The recommended architecture is the \textbf{Self-Refining Hierarchical Program (SRHP)},
+implemented as an extension of the existing hierarchical residual/FLDD workflow rather than a new
+codec or a replacement LOD system. Its components are:
+\begin{enumerate}
+\item \textbf{Canonical foundation plus refinement nodes}: keep the existing compact root/base
+expression and octree hierarchy; compile refinement nodes (stored residual/page, parent-predicted
+model, dictionary template, deterministic analytical/procedural generator, symmetry/repetition
+instance, optional tiny validated predictor) with explicit error envelopes and evaluation bounds.
+\item \textbf{Refinement Dependency Graph (RDG)}: a DAG over refinement nodes, parent/base
+dependencies, shared functions/dictionary entries, neighbor boundary/seam constraints and topology
+guards. Implicit octree/dictionary edges remain implicit; only cross-cutting dependencies and
+provenance/version tags are stored or reconstructed; cycles are rejected at compile time;
+reference counts and activation masks make local refinement independent while consistent.
+\item \textbf{On-demand activation and generation}: reuse the existing per-frame LOD/activation
+passes for coarse demand, add a shared multi-view/tile/ray-type importance pass and
+per-node/page safety requests; generate missing refinements on GPU compute from deterministic
+generators into a valid page cache, outside the per-ray hot loop.
+\item \textbf{Safe incomplete-field ray marching}: every active/inactive refinement has a valid
+pointwise error/uncertainty envelope; steps use conservative lower bounds
+\(\max(F_{\mathrm{safe}}-e,0)\) or Lipschitz-bounded forms and only accept hits after refined/
+validated confirmation when needed; if no conservative envelope is available, the coarse field
+cannot be trusted to skip unactivated refinement regions and must refine/fallback first.
+\item \textbf{Double-buffered GPU refinement scheduler}: page state machine
+\emph{unresident/requested/generating/ready/failed}, priority by projected error, visibility,
+ray type and memory/frame budget, optional async compute/transfer queues with same-queue sliced
+fallback, previous valid generation always renderable, cancellation/respec and reuse.
+\item \textbf{Budgeted residency}: coarse base remains resident; refinement pages are bounded,
+evictable and shared across repeated instances/views; graceful degradation evicts low-priority
+finer detail first while preserving topology-critical features and providing valid fallback
+fields.
+\item \textbf{Topology-aware and normal-aware refinement}: protected feature contracts/minimum
+refinement stages, topology probes and guards before a generated node becomes visible, and
+progressive analytic gradient/derivative corrections with normal-grade checks separate from
+geometric LOD/evaluation precision.
+\end{enumerate}
+
+\hypothesis\ SRHP should reduce disk/initial load footprint for detail-rich assets, keep steady-
+state rendering near stored-progressive cost when refinement is amortized and reused, cap worst-
+case frame time under budgets, improve behavior on rapid zoom/camera motion by priority scheduling,
+and make memory-pressure degradation graceful. The risks are equally explicit: conservative bounds
+are hard, reconstruction can cost more than storing detail, async dependency state is complex, and
+approximate procedural/learned reconstruction must remain deterministic and topology-safe. All
+gains must be verified against stored-residual and adaptive baselines using the benchmark plan and
+proposed acceptance gates below.
+
+\section{Verified Repository Baseline}
+
+\verified\ HEAD is \code{0306aa5}; build is C++20/Vulkan 1.2 compute-based with GLSL 450 shaders.
+Master asset format is version 1.6 (\code{0x00010006}) with a 20-byte header and CRC32-protected
+sections (\code{INFO}, \code{EXPR}, \code{OCTREE}, \code{BOUNDS}, \code{META}, \code{VALID},
+optional \code{REFSURF}/\code{REFGRID}, \code{FLDD}, \code{CDEC}, \code{END!}). Existing codecs
+include expression/octree hybrid, dense FP32/FP16, deflate, narrow-band, Haar/WHT wavelet,
+recursive, self-optimizing, symbol dictionary, predictive, block transform, BC4 GPU texture,
+lifting wavelet, tensor-train, adaptive, and type-14 neural/evolutionary FLDD variants. Runtime
+executes compute shaders; no runtime neural inference is used by type 14. No new codec, format
+change, shader change or codec behavior change is part of this report.
+
+\verified\ Baseline resource/performance figures from \code{assets/algorithms/comparison.json} are
+summarized in Table~\ref{tab:baseline}. ``Core'' and ``runtime field'' are committed metadata;
+``GPU asset'' is the sum of runtime asset buffer bytes; ray time is the best recorded GPU timestamp
+batch; auto ray is auto-LOD 480$\times$360. Values are rounded and are not new measurements.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Algorithm & Core KB & Stored KB & Runtime KB & GPU asset MB & Ray ms & Auto ms & RMS & Max & Normal deg & IoU / comps \\
+\midrule
+hybrid & 6753.2 & 0.0 & 0.0 & 6.94 & 28.78 & 13.93 & 0.001511 & 0.013071 & 9.13 & 0.9898 / 2:2 \\
+recursive & 3573.2 & 1235.6 & 1235.6 & 3.66 & 93.24 & 61.48 & 0.001164 & 0.006015 & 10.75 & 0.9887 / 2:3 \\
+\code{self_optimizing}& 4070.8 & 1691.5 & 1691.5 & 4.15 & 202.19 & 134.29 & 0.000922 & 0.006015 & 8.69 & 0.9930 / 2:2 \\
+symbol & 650.9 & 350.0 & 435.1 & 0.74 & 239.18 & 166.31 & 0.001540 & 0.008353 & 9.87 & 0.9870 / 2:2 \\
+adaptive & 1239.0 & 719.5 & 1027.9 & 1.55 & 134.37 & 83.24 & 0.001116 & 0.005866 & 7.56 & 0.9898 / 2:2 \\
+\code{neural_lod_mimic}& 345.1 & 168.0 & 168.0 & 0.35 & 644.73 & 433.91 & 0.001700 & 0.007521 & 11.40 & 0.9983 / 2:2 \\
+\code{neural_evolutionary}& 471.6 & 229.9 & 229.9 & 0.47 & 618.76 & 417.57 & 0.001121 & 0.009030 & 9.45 & 0.9910 / 2:1 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Committed baseline measurements (RADV REMBRANDT; rounded) from
+\code{assets/algorithms/comparison.json}. Stored/runtime field values of 0 for hybrid are expected
+because expression/octree/residual sections are accounted separately from FLDD field bytes.}
+\label{tab:baseline}
+\end{table}
+
+\verified\ Relevant baseline facts and gaps:
+\begin{itemize}
+\item The runtime uploads all asset data during \code{GpuRuntime::loadAsset} into individual
+device-local/host-visible buffers; \code{renderFrame} runs synchronous LOD select, activation and
+raymarch compute dispatches in one command submission with \code{vkQueueWaitIdle} per settle frame;
+GPU memory is not paged or evicted. There are no refinement job queues or asynchronous decode
+pipelines. \path{src/runtime/Runtime.cpp} lines 46--109, 274--369;
+\path{src/core/Vulkan.cpp} lines 293--376.
+\item New-codec cache paths (predictive/block/lifting/tensor-train cache mode) reconstruct all
+per-LOD grids on the CPU during runtime preparation before GPU upload
+(\code{buildCacheRuntimeWords}); this is up-front eager reconstruction, not on-demand GPU
+refinement. \path{src/compression/BlockCodecs.cpp} lines 160--183, 760--779, 1449--1464,
+2114--2202.
+\item Runtime LOD is already independently controllable: auto screen-space error, manual,
+distance, continuous mode 3, per-node overrides, and separate evaluation precision (terms,
+reduced precision, step/epsilon budgets). Validation computes per-LOD metrics but transition
+validation covers only the last two LODs at one alpha with sampled sign flips. No all-LOD
+refinement-state validation or memory-pressure policy exists. \path{shaders/lod_select.comp};
+\path{shaders/lod_activate.comp}; \path{src/compression/Validation.cpp} lines 312--358.
+\item Existing error bounds are mixed: hybrid residuals use measured/sampled maxima (empirical);
+recursive/self-optimizing/symbol/adaptive/neural store empirical and/or Lipschitz+covering
+conservative metadata, with honesty caveats (some empirical-only or loose); validation topology
+is a coarse empirical proxy and not a formal topology certificate. No current asset carries
+per-refinement reconstruction recipes or omission-error envelopes.
+\end{itemize}
+
+\section{Existing Progressive Capabilities}
+
+\subsection{Stored hierarchies and residuals}
+
+\verified\ Table~\ref{tab:existing} maps existing progressive mechanisms to verified code. The
+important distinction is that all existing mechanisms store their refinement payloads in the
+master file (or reconstruct all per-LOD caches eagerly at load) and none materialize detail
+conditionally from a compact generator at rendering time.
+
+\begin{longtable}{@{}p{0.15\linewidth}p{0.30\linewidth}p{0.29\linewidth}p{0.20\linewidth}@{}}
+\toprule
+Mechanism & What exists & Progressive/LOD behavior & Gap relative to self-refining \\
+\midrule
+Hybrid residuals & Analytical root plus adaptive octree; each node can hold one 32-byte trilinear
+residual cell with 8 corner values (or validated half-precision storage); GPU fitting shares
+vertex values across neighboring cells; error bounds/lod depths derived. &
+LOD cutoffs activate residuals by depth; root expression + path residual sum gives progressive
+quality; residual precision option require GPU revalidation. &
+Residuals are stored everywhere; no on-demand residual synthesis/generation or per-node unloaded
+state; one residual cell per node (no multi-layer residual chain beyond octree depth); no
+refinement dependency graph. \\
+Recursive FLDD type 5 & Parent-predicted local models (constant, linear, quadratic, spectral,
+expression root) with quantized coefficients; children store corrections relative to parent
+total; smooth octant blending. & Descriptor per node; evaluation terms 0/1 truncate degree;
+LOD cutoff activation; certified Lipschitz/covering bounds and fallback/finer hierarchy. &
+Stored coefficients; could be reconstructed from parent/features, but no generator/recipe or
+partial-activation scheduler. \\
+Self-optimizing FLDD type 6 & Candidate families constant/linear/quadratic/spectral/wavelet/
+primitive/composed/expression; parent prediction option; canonicalized shared coefficient pool;
+local bounds; fallback. & Terms truncation 0/1/2; LOD activation; shared coefficient references;
+certified/empirical bound classes; fallback on uncertain hits. & Same: all selected models are
+packed; no lazy generation/reconstruction or dependency graph across nodes/dictionary. \\
+Symbol dictionary type 7 & Learned 4$^3$ block/cosine dictionary, signed-axis transforms,
+amplitude/bias, up to 3 sparse cosine residual layers, local block/poly fallbacks. & Residual
+layers/terms give progressive local detail; LOD replaces coarse regions via activation;
+frequency-sorted dictionary and pruning/sharing. & Dictionary and residuals stored; no on-demand
+reconstruction from base or procedural basis; no async residency/eviction of dictionary/refinement
+pages. \\
+Adaptive type 13 & Per-region choice among ten local codec families; mixed payload pool;
+bounded DP; per-node/LOD bounds; smooth mixed-codec activation. &
+Mixed absolute and relative models with LOD cutoffs; fallback/classification flags. &
+Regional selection exists, but refinement is fully stored and activation is per-LOD state, not
+demand-driven generation. \\
+Neural LOD mimic/evolutionary (type 14) & Offline trainer: per-LOD neural students, disagreement-
+guided refinement, normal/Lipschitz/interpolation students, Lipschitz-hinge leaf refits, mixed-
+shape/skeleton roots; distilled to executable FLDD expressions. & Multi-LOD distilled hierarchy;
+runtime analytical instructions only; progressive terms/activation and fallback. &
+Distillation is offline precomputation; no runtime parameter-predicted/reconstructed refinements,
+and no on-demand GPU generation of missing detail. \\
+LOD selection/activation & Per-leaf screen-space error from node error bounds, hysteresis,
+manual/distance/continuous modes; parent activation weights; evaluation quality (terms/reduced)
+separate from geometric LOD. & Rich independent LOD control; transition blending exists. &
+LOD demand does not trigger reconstruction; no visibility/ray-type shared priority or eviction;
+memory is all-resident. \\
+Fallback near hits & \code{marchRay}: reduced quality or uncertain near-hit triggers full terms/
+precision and recursive/self-optimizing/finer-hierarchy escalation; type 14 extended step
+budgets; feedback counters. & Local precision/hierarchy escalation exists inside a frame. &
+Escalation evaluates already-resident finer nodes; it does not generate missing refinements or
+schedule async work, and no conservative omission envelope for ungenerated detail exists. \\
+\bottomrule
+\caption{Verified existing progressive capabilities and gaps relative to on-demand self-refinement.}
+\label{tab:existing}
+\end{longtable}
+
+\verified\ Existing normal evaluation is field-derived: \code{raymarch.comp}'s
+\code{evalNormal} uses four tetrahedral full-precision field taps at a fixed step \code{e=0.03};
+there is no separate normal residual or analytic gradient path in the runtime. Neural trainer
+work includes normal-aware student heads, normal-constrained leaf refits and Lipschitz/eikonal
+terms, but those are offline distillation/quality improvements, not progressive normal
+reconstruction. \path{shaders/raymarch.comp} lines 297--318;
+\path{tools/neural_sdf_trainer/lod_mimic.py}; \path{tools/neural_sdf_trainer/neural.py}.
+
+\verified\ Existing ray-marching interaction:
+\begin{itemize}
+\item \code{marchRay} intersects the root box, evaluates the selected field at up to
+\code{maxSteps}, accepts a hit when \code{d < eps}, and applies evaluator-specific stepping:
+self-optimizing uses an error margin and Lipschitz bound with fallback if the certified bound is
+too loose; recursive uses a 0.85 multiplier; reduced/fallback paths use smaller steps; type 14
+gets additional steps. Coarse stepping is not universally certified over omitted future
+refinements because future refinements do not exist in the current asset model.
+\item Near hits, fallback triggers when terms are low, reduced precision is active, or
+recursive/self-optimizing/adaptive/neural fields are internal/coarse or uncertain; it evaluates
+full terms/finer hierarchy at the candidate point. Residual/traversal steps and fallback hits
+are counted. \path{shaders/raymarch.comp} lines 172--295.
+\end{itemize}
+
+\section{Mathematical Formulations}
+
+\subsection{Foundation plus corrections}
+
+\proposed\ Let the asset's geometric field be a family of progressively refined approximations
+\[
+ F_K(x) = F_0(x) + \sum_{k \in A_K(x)} R_k(x),
+\]
+where \(F_0\) is the compact base (root expression or coarse sampled/node field), \(A_K(x)\) is
+the set of active refinement nodes covering \(x\) at allowed refinement level \(K\), and
+\(R_k\) is a correction with compact local support or a partition weight. Existing recursive and
+hybrid systems already approximate this form with stored \(R_k\). SRHP adds the ability to
+determine \(R_k\) on demand from a compact deterministic recipe rather than store all of it, and
+to reason about the error when some \(R_k\) are absent.
+
+\proposed\ Bound composition. Suppose each active correction \(R_k\) is evaluated with
+\( |R_k(x) - R_k^*(x)| \le \epsilon_k\), where \(R_k^*\) is its ideal/quantized reference
+correction, and the intended refined field is
+\[
+ F_K^*(x)=F_0^*(x)+\sum_{k\in A_K(x)} R_k^*(x).
+\]
+If omitted refinements are represented by a known envelope \(U_{\mathrm{omit},K}(x)\ge
+|F^*-F_K^*|\) for the best possible future refinements in the asset (not merely the measured error
+of an arbitrary coarse approximation), and if the base satisfies
+\(|F_0^*(x)-d(x)|\le \epsilon_0(x)\) and each active term satisfies \(|R_k^*(x)-R_k(x)|\le
+\epsilon_k\), then
+\[
+ |F_K(x)-d(x)| \le \epsilon_0(x) + \sum_{k\in A_K} \epsilon_k + U_{\mathrm{omit},K}(x)
+   + \text{(boundary/blending error)} .
+\]
+For smooth partition-of-unity weights \(w_k\ge0\), \(\sum w_k=1\) over overlapping refinements,
+\[
+ F_K(x)=\sum_k w_k(x)\bigl(F_{k-1}(x)+R_k(x)\bigr)
+\]
+(or parent-anchored \(F_0+\sum w_k R_k\)) the pointwise value bound is weighted, but the gradient
+bound must also include weight variation:
+\[
+ \|\nabla F_K\| \le \sum_{k} w_k L_k
+   + 2\,E_{\max}\sum_k \|\nabla w_k\|,
+\]
+with \(L_k\) the Lipschitz/gradient bound of each active approximate component and \(E_{\max}\)
+the maximum local approximation error. Weight-gradient terms are essential; omitting them can
+break conservative stepping even if every stored model has a certified Lipschitz bound.
+Direct nested addition (no weights except deterministic ownership/partition at exact region
+boundaries) avoids the weight term but requires value/derivative continuity at boundaries or a
+safe fallback at seams.
+
+\proposed\ Omitted-refinement envelope. For sphere tracing, it is not enough to know that the
+refined field will be accurate; a coarse field \(F_K\) evaluated before a future refinement exists
+must bound the distance to the \emph{final} zero set. If the final field is
+\(F_{K'}^*=F_K^*+U\), pointwise error bounds on both \(F_K^*\) and the final field relative to the
+true SDF \(d\) yield a conservative distance lower bound
+\[
+ |d(x)| \ge \max\!\bigl(|F_K(x)| - e_K(x),\,0\bigr)
+\]
+where \(e_K(x)\ge |F_K(x)-d(x)|\) must include every omitted refinement that could change the
+zero set or sign. Equivalently, store a safe lower bound
+\(D_{\mathrm{safe}}(x)\le |d(x)|\) and Lipschitz constant \(L_{\mathrm{safe}}\) for the coarse
+state; sphere-tracing step \(\Delta t \le D_{\mathrm{safe}}(x)/L_{\mathrm{safe}}\) (with margin)
+cannot skip a final surface. For an additive residual model, the final-field envelope can be
+computed at compile time from:
+\begin{itemize}
+\item per-node empirical/certified base error bounds plus the sum/max of bounds of omitted
+refinement descendants (and any generator/predictor uncertainty); and
+\item a Lipschitz/covering bound for the base and omitted refinement terms, or a conservative
+minimum-feature-size/geometry lower bound over the region if analytic Lipschitz bounds are not
+available.
+\end{itemize}
+If no trustworthy envelope exists for a region, the renderer must not use a coarse skip rule in
+that region; it must activate/refine before traversing or use a conservative region-level bound
+with fallback validation.
+
+\subsection{Alternative refinement forms and safety}
+
+\proposed\ Evaluate alternatives carefully; additive parent-anchored residuals are the default
+because bounds compose cleanly, while the others require explicit compatibility contracts:
+\begin{itemize}
+\item \textbf{Hierarchical additive residuals} (existing recursive/hybrid style): natural for
+progressive accuracy, LOD and parent-child prediction. Keep \(R_k\) local, quantized, and
+weighted by compact-support smooth windows; record error and Lipschitz terms per node.
+\item \textbf{Multiplicative corrections} \(F = F_0\cdot G_k\) (or positive scale modifications):
+useful for amplitude/detail modulation but generally destroys SDF units, sign conventions and
+Lipschitz bounds; reject as general runtime SDF unless the correction is applied to a normalized
+compact coordinate/feature and a new conservative envelope is proven. Do not use arbitrary
+multiplicative blending of distance fields.
+\item \textbf{Local coordinate transformations / conditional expression branches}: already used
+for local normalized models and signed-axis transforms; safe when the transform is bounded
+(known inverse/scale/Lipschitz), boundaries respect continuity windows and branches are selected
+by deterministic region ownership or smooth partitions. Store transform derivative/scale bounds
+for conservative stepping; avoid discontinuous conditional branches unless exact seam matching
+is verified.
+\item \textbf{Sparse detail functions with compact support}: e.g., local wavelets, dictionary
+blocks, B-spline/cosine residuals and sparse coefficients. They fit the additive model if
+compactly windowed; account for interpolation/quantization error and derivative of support
+windows. They are well suited to on-demand reconstruction because compact coefficients can be
+reconstructed from a small dictionary/base or generated from parameters.
+\item \textbf{Parent-predicted child refinements}: child correction predicted from parent field
+plus a compact model/predictor/parameters; safe additive form; require parent readiness and a
+conservative prediction-error bound before child activation. This directly extends recursive
+type 5 and type-14 residual structures.
+\item \textbf{Progressive analytical decomposition}: root primitives/expressions plus symbolically
+or evolutionarily distilled local expressions; safe if each term has an evaluated value bound
+and global field bounds can be composed; may require symbolic differentiation/interval bounds.
+\item \textbf{Procedural deterministic detail}: deterministic hash/noise/pattern functions or
+analytic feature fields added as compact-support refinements. They are generative (no stored
+coefficients) but must be deterministic across GPUs/precision and bounded in amplitude/derivative
+(with optional explicit uncertainty if tolerance-level differences are accepted). Separate
+stochastic procedural detail (random seeds, temporal variation) from deterministic asset
+geometry; if ever allowed, it must carry explicit seed/version and not be used where deterministic
+topology/geometry claims are required.
+\item \textbf{Learned parameter predictors}: compact predictors mapping parent features/coarse
+field/parameters to refinement coefficients (or small neural/regression models evaluated offline
+or as tiny deterministic shader functions). Prefer offline prediction/distillation into
+explicit FLDD expressions or coefficient tables; if runtime predictor, bound output range/error,
+validate determinism and cost, and never let an unvalidated predictor fabricate detail that
+changes topology silently. Existing neural students are offline and should remain training-time
+unless measurement justifies a bounded runtime predictor.
+\end{itemize}
+
+\subsection{Conservative bounds with refinement activation}
+
+\proposed\ Every refinement node in the compiled plan must declare:
+\begin{itemize}
+\item its dependency set (parent/base, shared functions/dictionary entries, neighbor seam/topology
+guards), domain/support, and activation condition;
+\item a value error estimate/bound (empirical vs certified explicitly labelled), local/field
+Lipschitz or derivative bound, and how it combines with siblings/parents (additive or weighted);
+\item a bounding volume and minimum/maximum possible correction over that volume so ray marcher
+can derive \(D_{\mathrm{safe}}\) even when the node is not materialized;
+\item validity/generation/version state and fallback behavior if generator fails, times out or
+exceeds error tolerance.
+\end{itemize}
+For nodes with certified Lipschitz/error data, propagate conservative envelopes from leaves up
+the dependency DAG, including parent omission bounds. For empirical-only nodes, propagate
+empirical estimates as estimates and force conservative fallback/refinement-before-hit behavior
+where the renderer claims safety; do not convert empirical error into a certified claim.
+
+\section{Refinement Dependency Graph}
+
+\subsection{Graph model}
+
+\proposed\ Organize refinements as a directed acyclic graph \(\mathcal{G}=(V,E)\) where each node
+\(v\in V\) represents a base/refinement unit (base expression, spatial region residual page,
+parent-predicted local model, dictionary/template instance, procedural generator result or
+validation/topology guard). Edges encode:
+\begin{itemize}
+\item \textbf{parent/base dependence}: child refinement \(R_c\) requires parent field \(F_p\)
+(or a specified ancestor state) to be present/evaluated; recursive/type-14 hierarchies have
+implicit parent edges from octree links;
+\item \textbf{shared-function/dictionary dependence}: dictionary entry or shared expression
+subexpression must be resident/available before any instance evaluates; shared nodes have
+reference counts and one canonical generation;
+\item \textbf{neighboring-region/boundary dependence}: seam continuity/partition constraints link
+adjacent heterogeneous refinement nodes; boundary validation/couplings are part of consistency;
+\item \textbf{topology dependency}: protected feature/topology constraints may link nodes whose
+corrections jointly determine components, tunnels, cavities or sign separation; these are
+validation/activation guards rather than physical arithmetic dependencies;
+\item \textbf{LOD/refinement ordering}: generation/activation levels and dependency levels; a node
+may be generated at multiple progressive stages (rank/degree/term layers) with intra-node stage
+edges or explicit stage nodes.
+\end{itemize}
+
+\verified\ Existing code already has implicit partial graphs: octree parent/child links, shared
+primitive/instance defs, symbol dictionary references, neural dictionary templates, recursive
+parent path evaluation and symmetry folding/mirror-skip flags; self-optimizing canonicalizes
+shared coefficients. There is no explicit general DAG, cycle check, reference-counted on-demand
+dependency state, cross-neighbor seam edge, or topology guard edge.
+
+\subsection{Graph construction, compression and storage}
+
+\proposed\ Construct the RDG at compression/compilation time:
+\begin{enumerate}
+\item Build region nodes from the existing octree and selected refinement models; attach stored
+or reconstructable payload descriptors/generator recipes and error/envelope metadata.
+\item Add parent/ancestor edges and derive sibling/neighbor seam edges from region adjacency,
+shared boundary faces/edges/corners and dictionary references. Shared templates/functions/
+dictionary entries become canonical shared nodes with usage and refcounts. Add topology guard
+edges for protected features/components/cavities/tunnels.
+\item Topologically sort/validate acyclicity; reject cycles with a deterministic diagnostic.
+Assign each node a dependency depth/priority and an activation level matching existing geometric
+LOD/evaluation-precision stages; ensure intra-node stage order (coarser coefficients before
+fine residuals/refinements) is explicit.
+\item Compress the graph: do not serialize redundant parent/child edges already encoded by the
+octree; derive them from \code{firstChild}/\code{parent} at load/compile. Only store non-tree
+edges (shared dictionary/function references, neighbor seam links, topology guards), compact IDs
+and generator/parameter descriptors where needed. Use 16/32-bit local indices per page/cluster
+where possible; deduplicate identical refinements; reference-count shared nodes.
+\item For each node keep a generated/ready state and a dependency bitmask/summary; kernel/traversal
+uses bounded integer indices, never pointer chasing or dynamic allocation.
+\end{enumerate}
+
+\proposed\ Graph data contract (design, not a serialization change in this task):
+\begin{longtable}{@{}p{0.17\linewidth}p{0.40\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Element & Fields / semantics & Runtime use \\
+\midrule
+Node record & Node ID, spatial bounds/region ID, type (base/stored residual/parent-predicted/
+dictionary/procedural/predictor/validation guard), stage/LOD range, generator/evaluator kind and
+payload/parameter offset, error enqueue/envelope refs, topology/feature flags, neighbor/shared
+edge offsets, version/seed. & Traversal, generation queue, evaluation and fallback selection. \\
+Dependency edge & Type (parent, shared, seam, topology-guard), target node/entry ID, activation
+condition/order, optional strong/weak refcount flag. & Readiness check, topological scheduling,
+shared reference accounting, invalidation on eviction/respec. \\
+Error/envelope record & Empirical error, certified bound or interval, Lipschitz/derivative bound,
+omitted-refinement envelope, blend/window derivative term, bound class/confidence. & Conservative
+stepping, hit acceptance, refinement trigger threshold, validation reporting. \\
+Generation recipe & Deterministic generator ID/version, parameters/quantized coefficients, input
+dependency IDs, validation probe set/tolerance, output size/format/page slot. & On-demand GPU
+reconstruction, caching, deterministic replay, cancellation on dependency/version change. \\
+Residency/state record & Per node/page/stage state (unresident/requested/generating/ready/evicted/
+failed), slot/generation tag, last-use/frequency/priority, pinned/transition refs. & Async
+scheduler, eviction, frame validation, page swap; kept separate from geometry metadata when
+possible. \\
+\bottomrule
+\end{longtable}
+
+\verified\ The current runtime has no such records; node descriptors contain geometry/bounds and
+model metadata only, and per-node LOD state is 16 bytes (\code{GpuLodState}) plus activation bits.
+\path{src/compression/Representation.hpp}; \path{shaders/common/adaptive_field.glsl};
+\path{shaders/common/neural_field.glsl}; \path{src/runtime/Runtime.cpp}.
+
+\subsection{Incremental evaluation, sharing and consistency}
+
+\proposed\ Evaluate only the active subgraph for each ray/sample region: ancestor/base chain plus
+active refinement nodes whose spatial bounds contain the point and whose stage is enabled.
+Incremental composition uses cached parent totals (existing recursive path caching) and active
+child corrections; for neighboring shared boundaries, use partition-of-unity/windowing whose
+weights and bounds are explicit. Shared nodes are generated once and referenced by all users;
+refcounts control eviction and version invalidation; shared nodes remain deterministic. Reference
+counts and invalidation are graph operations; avoid per-node atomics in the ray loop by using
+page-level ready bits/epochs read after a dispatch/barrier. Missing dependencies make a child
+unavailable (not partially evaluated); evaluation falls back to the nearest ready ancestor/base
+with a valid bound. Graph changes (activation/respec/eviction) are batched by the scheduler; the
+render pass sees an immutable snapshot of ready states per frame (double-buffered state).
+
+\section{On-Demand Refinement and Progressive Generation}
+
+\subsection{Activation decisions}
+
+\proposed\ Refinement demand should be resolved at multiple granularities, from coarse shared
+decisions to fine safety checks:
+\begin{enumerate}
+\item \textbf{Shared visibility/LOD pass (primary demand):} leverage the existing per-frame
+\code{lod_select} pass and screen-space error bounds over nodes/regions, extended with frustum/
+tile visibility and a refinement priority score. It produces a requested refinement stage per
+region/page, not per ray. Add a coarse view/visibility summary for shadow/reflection/refraction
+requirements and multiple cameras (Section~\ref{sec:multiview}).
+\item \textbf{Tile/frustum priority pass (budgeted demand):} for high resolutions/many cameras,
+use a screen-tile or cluster visibility pass to accumulate projected error, coverage, grazing
+angle and ray-type needs; merge into per-region priority/frequency; schedule a frame-budgeted
+number of refinement jobs. This avoids expensive per-ray decisions.
+\item \textbf{Per-sample safety check (only where needed):} inside raymarch, read the region/page
+ready-and-bound summary; if the active field has a conservative omission envelope sufficient for
+safe stepping, continue. If the uncertainty interval permits a hidden zero/surface or a hit
+requires refined confirmation, emit a refinement request (atomic page bit/queue entry) and use
+the valid fallback/parent field or mark the pixel unresolved for retry/coarser clamped step.
+Do not perform heavy dependency graph traversal per sample; cache page/region state in a compact
+table and keep the hot check to a few loads/branch.
+\item \textbf{Evaluation-precision vs geometric refinement:} keep existing per-operation
+evaluation controls (terms, reduced precision, steps/epsilon) independent. A pixel may use fewer
+terms/steps for shading while geometric refinement is selected per region; do not conflate low
+precision with a missing geometric node. If reduced precision triggers uncertainty, refine
+precision locally/fallback as today, or request geometry only if the missing detail is genuinely
+geometric.
+\item \textbf{Triggers:} camera distance/projected pixel error, local curvature/feature
+complexity, grazing-angle angular error amplification (normal error tolerance vs intersection
+angle), shadow contribution (soft shadows may accept coarse; sharp shadow boundaries need
+refinement near blockers), reflection/refraction visibility and path importance, available GPU
+memory and current frame budget, temporal stability/hysteresis to avoid oscillating jobs.
+\end{enumerate}
+
+\proposed\ Important anti-thrash rules: hysteresis on refine/unrefine thresholds, minimum
+residence time unless explicitly cancelled by visibility change, partial batch priority by net
+quality gain per byte and per millisecond, pinning for transition/LOD endpoints and topology
+protected nodes, cancellation/reprioritization when region leaves frustum/LOD changes, and reuse
+of completed generations across frames/views/instances. Refinement decisions should be
+deterministic given camera/view state and priorities for reproducible tests; asynchronous timing
+may change arrival frame but never correctness.
+
+\subsection{Progressive representation generation methods}
+
+\proposed\ Classify refinement sources by how a missing node is produced:
+\begin{longtable}{@{}p{0.16\linewidth}p{0.28\linewidth}p{0.29\linewidth}p{0.19\linewidth}@{}}
+\toprule
+Generation method & What is stored / reconstructed & Determinism and error control & Suitability / cost \\
+\midrule
+Stored residual/model page & Exact quantized coefficients/descriptors/payloads in master or page
+blob (existing FLDD/octree residuals, symbol residuals, local models). & Exact deterministic decode;
+existing empirical/certified bounds; no generator uncertainty; page can be streamed/decoded. &
+Baseline and fallback for all detail; storage/upload cost; fastest reliable decode. \\
+Analytical reconstruction from compact parameters & Primitive/primitive composition, polynomial/
+spectral/wavelet/TT basis parameters or low-rank factors reconstructed locally. & Deterministic
+GLSL/CPU math; validate quantization/reconstruction error; bound via Lipschitz/error envelope. &
+Cheap for smooth/flat/primitive regions and low-rank detail; cost can exceed fetch for complex
+nodes; best for predictable coefficients. \\
+Dictionary/template instance & Shared canonical template entry + transform/scale/rotation/offset/
+amplitude/bias/residual-layer refs; reconstruct pattern from shared dictionary. & Template exact/
+tolerance-controlled; deterministic transforms; validate merged/approximate templates; reference
+counted shared node. & Excellent for repetition/symmetry/shared details; dictionary lookup/cache
+indirection cost; no per-instance duplicate coefficients. \\
+Symmetry/repetition reuse & One canonical refinement page plus instance/fold transforms
+(reflection/rotation/translation). & Deterministic transform; validate seam/topology across
+symmetry plane; zero duplicate storage; reuse across instances. & Very efficient for symmetric/
+repeated geometry (existing symmetry/repetition detection); needs boundary consistency and
+transform-aware bounds. \\
+Parent/hierarchical prediction & Parent field/parameters/local samples predict child correction
+coefficients or residual stage via fixed formula/learned predictor/evolutionary-distilled
+expression. & Must be deterministic and bound prediction error; parent readiness required;
+reconstruct only verified ranges; fallback if predictor exceeds tolerance. & Natural extension of
+recursive/type-14; reduces storage; risk of error/instability near sharp/thin features. \\
+Offline-learned/distilled function & Tiny distilled analytical FLDD expression, polynomial/
+spectral model or bounded learned regressor generated offline from trainer/neural students. &
+Runtime no general neural inference; if predictor runs at runtime, fixed weights/precision/range
+and validation; store version/seed. & Compact for complex organic patterns; validation and
+compile cost; avoid unbounded neural runtime. \\
+Deterministic procedural detail & Analytic deterministic hash/noise/pattern/local feature
+generator with parameters and compact support/window; no mutable stochastic state. & Deterministic
+given seed/version/device tolerance; bound amplitude/Lipschitz; validate against reference/topology;
+separate from stochastic detail. & Extremely compact for regular/organic micro-detail; high risk
+of non-portable precision and topology changes; restrict to validated low-amplitude details. \\
+Stochastic procedural detail & Random/temporal seeded detail not expected bitwise-identical across
+runs. & Must be explicitly labelled non-deterministic/stochastic; not allowed for deterministic
+asset identity/topology/claims unless tolerances accepted. & Exclude from deterministic geometric
+core; possible visual-only micro-roughness layer with separate policy. \\
+\bottomrule
+\end{longtable}
+
+\proposed\ Reconstruction contract:
+\begin{itemize}
+\item Every non-stored generator produces the same geometry for the same asset parameters,
+generator version and device/precision within declared tolerance; deterministic algorithms avoid
+nondeterministic scheduling/data races and fixed-order reductions; floating-point cross-vendor
+differences are covered by tolerance and optional CPU/reference validation.
+\item At compile/validation time, generate/refine representative/all nodes on target precision
+and compare against the reference field/validation points/topology probes. Store only generators
+whose error/omission bound satisfies the node's policy; otherwise store explicit coefficients or
+fall back to the parent/stored master.
+\item Reconstruction outputs are cached in GPU page slots; generators must be page/node-local
+(independent workgroups, no global prefix barrier) so they can be scheduled/cancelled
+independently and reused across views/instances.
+\item Generator cost/time and output bytes are measured for the cost model; refinement only
+activates if expected quality benefit per frame/byte/millisecond justifies cost vs stored fetch,
+and if frame/memory budgets allow.
+\end{itemize}
+
+\experiment\ Compare stored residual vs reconstructed analytical/parent/dictionary/procedural
+refinements on synthetic and rabbit nodes. Measure generator accuracy against stored/full
+reference, deterministic equality/tolerance across runs/drivers if available, reconstruction time
+per page, ray-time savings vs total frame cost, storage saved and failure rate. Reject generators
+whose reconstruction + validation cost exceeds stored decode or whose error/topology risk is
+unbounded. Include adversarial smooth/flat (should reconstruct cheaply) and sharp/thin/high-
+frequency (likely needs stored or more detailed refinement) regions.
+
+\section{GPU Scheduling and Asynchronous Refinement}
+\label{sec:gpu_sched}
+
+\verified\ Current GPU execution is synchronous and all-resident: \code{GpuRuntime::loadAsset}
+creates/uploads static buffers; \code{GpuBuffer::upload} uses staging buffer plus one-time
+command submit/wait per device-local upload; \code{renderFrame} records all dispatches in one
+command buffer and waits for queue idle before copying outputs; no compute decode/refinement
+pipeline, job queue, cancellation or async transfer exists. The validator and compression stages
+also run synchronous compute with submit/wait boundaries. \path{src/runtime/Runtime.cpp} lines
+46--109, 274--369; \path{src/core/Vulkan.cpp} lines 293--376.
+
+\subsection{Proposed asynchronous refinement architecture}
+
+\proposed\ Build a refinement runtime beside rendering:
+\begin{enumerate}
+\item \textbf{State machine}: per refinement node/page/stage maintain
+\code{UNRESIDENT} \(\to\) \code{REQUESTED} \(\to\) \code{GENERATING} \(\to\)
+\code{READY} \(\to\) (\code{EVICTING}/\code{EVICTED}/\code{FAILED}), with generation/epoch IDs
+and dependency readiness. Only \code{READY} pages are referenced by render snapshots; failed/
+cancelled pages never expose partial data and fall back to a ready ancestor/base.
+\item \textbf{Work queues}: host/GPU queues hold refinement requests with priority, node/page ID,
+dependency list and budget estimate. Prioritize by projected screen-space error gain/area,
+visibility/frequency, ray-type importance (shadow/reflection/refraction), proximity/grazing,
+memory/cost, topology-protection bonus and LRU/age. Requests are coalesced across cameras/views/
+ray types; a shared completion satisfies all consumers. Dependencies are scheduled topologically
+or checked ready before generation; cycles rejected at compile.
+\item \textbf{GPU generation}: compute shader(s) generate one node/page group independently in
+parallel into a device-local page slot (existing/new page format aligned with existing FLDD
+formats; no new codec). Workgroup-local output avoids global prefix dependencies; generation
+kernels may evaluate parent samples/base field locally and produce quantized coefficients/
+residuals/descriptors. Optional validation kernel/check can confirm probe errors/range before
+publishing; at minimum rely on compile-time verified generator envelope.
+\item \textbf{Double buffering and synchronization}: maintain at least two page/cache generations
+or page state snapshots. The renderer consumes a validated snapshot for the whole frame;
+refinement jobs write new slots/state not referenced by that snapshot. At frame boundary (after
+compute/copy completion fence), publish new ready pages atomically via per-page ready bits/epoch
+list and update descriptors/indices only between frames; never rebind partial data mid-frame.
+Optional timeline semaphores/events (if supported) or same-queue barriers/fences; baseline uses
+single queue slices and fences, no required Vulkan 1.2 optional features (current runtime only
+enables basic features).
+\item \textbf{Frame-budgeted progress}: cap refinement work per frame (GPU microseconds, job
+count, bytes generated/uploaded, copy bandwidth) so current frame remains under budget; excess
+requests queue for later frames. If immediate refinement is required for safe stepping/hit in a
+region with no safe coarse envelope, the renderer either uses safe fallback/coarser valid
+representation or defers resolving that pixel (no incorrect hit/skip); do not block indefinitely
+or expose uninitialized data.
+\item \textbf{Cancellation and respec}: if visibility/LOD changes or a higher-priority view needs
+resources, cancel queued/not-started jobs cheaply; already generated pages remain reusable. If
+cancelled during generation, discard/abandon output slot via epoch; never half-publish.
+\item \textbf{Reuse}: cache generated page by \code{(node, stage, generator version, content
+hash)} and share across frames, cameras, stereo views, repeated instances and ray types; cache
+keys include precision/parameters; eviction respects refcounts/pins.
+\item \textbf{Failure handling}: generator timeout, validation failure, out-of-memory or
+unsupported feature marks page failed and retains parent/base fallback; report counters; never
+loop or corrupt state.
+\end{enumerate}
+
+\proposed\ Scheduling granularity: per region/node/page and per page group, not per ray.
+Shadow/reflection/refraction needs are aggregated by a shared coarse visibility/importance pass
+or conservative ray-type flags; hit-time requests are only safety escalation, coalesced through
+a bitset/queue and processed asynchronously. This keeps decision hardware off the per-sample hot
+path and avoids redundant refinement generation.
+
+\experiment\ Build a GPU/CPU prototype scheduler with forced slow generation and memory budgets;
+measure worst-case frame time, refinement latency percentiles, job throughput, cancellation/reuse
+rates, stalls/fallback rate, and correctness under random camera cuts. Verify that rendering the
+current frame never reads a page in \code{GENERATING} or stale epoch; add debug validation for
+page state/epoch transitions and uninitialized-data canaries.
+
+\section{Memory Residency and Pressure}
+
+\verified\ All runtime asset buffers are resident from load until destroy; GPU memory is not
+paged, streamed, or evicted, and \code{gpuAssetMemoryBytes()} merely sums allocated buffer sizes.
+There is no memory-pressure fallback, page cache, residency priority or cross-instance sharing
+at GPU page granularity; symmetry/repetition is stored as evaluator fold metadata but pages/
+buffers are monolithic per asset instance. \path{src/runtime/Runtime.cpp} lines 423--437;
+\path{src/compression/Representation.hpp}; \path{src/compression/Symmetry.cpp}.
+
+\proposed\ Residency architecture:
+\begin{enumerate}
+\item \textbf{Tiering}: disk/master stores compact base + stored refinement plan; GPU keeps base
+(coarse field, topology-protected core, mandatory dictionaries) always resident plus a bounded
+cache of refinement pages/stages. Optional CPU-side compressed/page cache can hold decoded or
+generated-but-evicted pages, but reconstruction determinism must allow regeneration rather than
+requiring persistent CPU memory.
+\item \textbf{Page cache and budgets}: fixed-size page slots for refinement nodes/pages keyed by
+node/stage/version; configured/queried device memory budget with headroom; evict least valuable
+pages first according to priority/LRU/visibility/frequency, exclusivity pins, transition/LOD
+pins, and topology-protection rules. Track memory over time (resident bytes, slots, evictions,
+reconstruction hits/misses).
+\item \textbf{Graceful degradation}: coarse fallback is always valid and available; as pressure
+increases, drop finest/noncritical refinements first, preserving base quality and topology-
+critical features. If the required minimum refinement cannot fit, degrade to a documented
+feature-preserving fallback (e.g., maintain component-separating coarse field/topology guard) or
+report/weight fallback rather than silently deleting a component/tunnel. Never evict a node that
+is a pinned dependency of currently ready refinement/transition or a mandatory topology guard
+until dependents are replaced/fallback-switched.
+\item \textbf{Compressed refinement pages}: store/keep refinement pages in compressed form
+(existing FLDD-style quantized coefficients/sparse blocks/block transforms) and decode only when
+resident/used; optional GPU compute decode on load (extending load path) or per page; account
+decode cost in priority. Do not force full decompression of all pages.
+\item \textbf{Repeated instances and shared data}: share canonical refinement pages, dictionary
+entries, procedural outputs and generated pages across symmetric/repeated instances via
+instance-to-page table; world transforms applied in shader. Reference counts prevent evicting
+shared data while any resident instance uses it.
+\item \textbf{Reconstruct vs keep policy}: cache generated pages when reuse probability/cost
+justifies; otherwise regenerate on demand. Pressure policy may evict reconstructable refinements
+before stored/rare data because regeneration is deterministic and bounded; frequency/priority
+avoids thrash.
+\end{enumerate}
+
+\experiment\ Stress with budgets below full refinement footprint on repeated and high-detail
+assets: measure memory over time, eviction/thrash rate, reconstruction time under pressure,
+worst-frame times, quality degradation curve and topology-protected feature survival. Validate
+that reducing budget degrades smoothly (finer detail loss before coarse/topology loss), no
+uninitialized reads, and no abrupt geometry disappearance/artifact at budget thresholds.
+
+\section{Multi-View, Ray-Type and Shared Refinement}
+\label{sec:multiview}
+
+\verified\ Current LOD selection is computed per node from one camera's screen-space error and
+shared uniformly by all rays in the frame; shadow/reflection/refraction paths in the raymarch
+shader evaluate the same active field (with different evaluation configs/steps), and there is no
+per-view/per-ray-type refinement resonance, shared multi-camera demand map, or refinement queue.
+The material lab traces secondary paths within the same pixel; runtime stat buffers count
+reflection/transmission/shadow rays/steps/fallbacks but do not feed back into geometry refinement.
+\path{shaders/raymarch.comp} lines 297--900+; \path{src/runtime/Runtime.cpp} lines 164--262.
+
+\proposed\ Share refinement decisions across views and ray types:
+\begin{enumerate}
+\item \textbf{Unified demand map}: each frame (or update tick) construct a per-region/page demand
+requirement combining all active cameras/views (left/right stereo, multiple cameras/monitors,
+possibly multiple windows) and ray types (primary, shadow, reflection, refraction, collision/
+physics queries if sharing field). For each view/ray type compute required projected error/
+refinement stage (screen-space error, ray footprint, grazing angle/normal tolerance, shadow
+importance), then combine per region by taking the maximum required stage (or maximum required
+quality plus bounded weighted priority) so satisfying one combined request satisfies every view.
+Never average away the strictest view's quality requirement.
+\item \textbf{One shared generated page}: refinement nodes are keyed by node/stage/content, not by
+camera or ray type; stereo frames/multi-camera passes reuse the same ready page and shared
+dictionary entries. Only priority/scheduling differs by which view contributes; generation is
+never duplicated per view or ray type.
+\item \textbf{Ray-type weights}: shadow rays may need refinement mainly for crisp shadow
+boundaries/silhouette and occluder topology, while reflection/refraction need normal/detail
+quality along paths; encode per-ray-type required error/stage and priority weights in the demand
+map. Conservative stepping safety for any ray type uses the same valid field/bounds; shadow rays
+must not skip missing occluders silently when refinement is pending--fallback to safe coarse
+occluder/refinement-before-hit or conservative shadow softness/uncertainty.
+\item \textbf{Budget sharing}: allocate a global frame refinement budget across views/ray types
+using priority and screen contribution; stereo views get fair/shared priority; preempt/reschedule
+jobs when one view needs higher stage; fallback quality must be bounded for every view.
+\item \textbf{Temporal coherence}: reuse pages/requests across frames/cameras; hysteresis;
+distance-based cancellation; multi-view consistency avoids one eye/camera refined differently
+causing disparity artifacts--render from a consistent ready snapshot or both views pin the same
+required stage. If left/right render in separate submissions, use shared page state and frame
+snapshot alignment.
+\end{enumerate}
+
+\experiment\ Stereo and multi-camera rapid-motion tests: verify one generation serves both views,
+no duplicated work, no disparity/pop mismatch between eyes, quality meets strictest view's
+requirements, and budget sharing does not starve primary geometry for secondary rays. Compare
+independent per-view vs combined demand map for total refinement work and worst frame time.
+
+\section{Topology-Aware Refinement}
+
+\verified\ Current topology handling in runtime validation is a coarse empirical proxy:
+\code{topo_mask.comp} samples reference/compressed occupancy on a 48$^3$ grid (from the 128$^3$
+reference grid), \code{topo_analyze.comp} counts signs/thin masks, and 144 iterations of
+6-neighbor label propagation count components; Python trainer diagnostics use coarse empirical
+occupancy/components/cavities/Euler proxies and explicitly not certificates. Component mismatch
+is reported but does not by itself fail measured thresholds. Existing geometry/LOD fallback does
+not encode a per-feature topology protection policy. \path{src/compression/Validation.cpp} lines
+237--308, 360--459; \path{shaders/topo_mask.comp}, \code{topo_analyze.comp}, \code{topo_label_step.comp};
+\path{tools/neural_sdf_trainer/advanced/topology.py} lines 1--180.
+
+\proposed\ Integrate topological protection into refinement nodes/policies:
+\begin{enumerate}
+\item \textbf{Compile-time feature discovery and flags}: use offline topology diagnostics and
+exact/reference probes at multiple resolutions (augmenting the coarse 48$^3$ screen) to identify
+critical small components, thin bridges/walls, tunnels/handles, cavities and closely separated
+surfaces; mark refinement nodes/regions with topology-critical flags and a minimum required
+refinement stage/quality policy. Store only compact flags/constrained feature descriptors; keep
+diagnostic tools offline.
+\item \textbf{Feature-aware refinement priority}: topology-critical nodes get priority for early
+refinement and pinning; coarse fallback for their region must use a topology-safe representation
+(e.g., keep a separating coarse field/cavity-preserving bound or forbid below-minimum state)
+rather than arbitrary unrefined nearest approximation.
+\item \textbf{Topology guards in RDG}: attach guard edges/validation predicates to nodes whose
+corrections could merge/split components, close/open holes or shrink cavities; before publishing
+a generated/activated node, run fast local guard checks on critical probes/occupancy/zero-set
+signs and compare with protected topology constraints. If guard fails, reject/fallback to the last
+validated state/parent or store explicit residual instead of approximation.
+\item \textbf{Refinement-time validation}: coarse-to-fine staging must not expose a coarse field
+that joins separate surfaces or closes holes at an intermediate frame. Even with temporal
+refinement, a frame must use conservative topology-preserving fallback; when a finer node is not
+ready and its coarse envelope cannot guarantee topology, either keep a previously validated finer
+state or force refine-before-use/fallback flag rather than silently showing a topology-wrong
+intermediate. Topology validation remains empirical unless a certified method is used; label
+status honestly and never claim guarantee beyond validator capability.
+\item \textbf{Feature survival policy}: define per-feature minimum visibility/size and LOD stages;
+a feature may disappear only under an explicit policy at a specified coarse stage, never due to
+random memory-pressure eviction or unfinished async refinement. Protect thin structures/gaps,
+component separation, cavities and tunnels; report feature survival across views/LODs/budgets.
+\end{enumerate}
+
+\experiment\ Build adversarial thin-wall/narrow-gap/two-sphere/cavity/tunnel geometry with forced
+coarse fallback and async refinement delay; verify no intermediate frame merges components or
+closes holes when protected, topology improves monotonically with refinement/Pareto priority, and
+memory pressure evicts noncritical detail before protected coarse topology. Measure topology
+proxies at high resolution alongside runtime cost.
+
+\section{Progressive Normal Reconstruction}
+
+\verified\ Runtime normals are finite-difference field gradients in \code{evalNormal}: four
+tetrahedral taps of radius \code{e=0.03} with full terms/non-reduced evaluation; normals are
+computed after hit/miss and used for shading/material paths. The field hierarchy can improve
+normal accuracy implicitly by refining geometry; validation measures normal error and gradient
+deviation. Neural trainer optimizes normal/Gradient/Lipschitz objectives offline (normal-aware
+students, normal-constrained residual refits), but runtime has no explicit normal residual channel
+or normal-specific LOD. \path{shaders/raymarch.comp} lines 297--318;
+\path{src/compression/Validation.cpp}; \path{tools/neural_sdf_trainer/lod_mimic.py} lines
+671--818, 1183--1268, 1758--1900; \path{tools/neural_sdf_trainer/neural.py} lines 131--230.
+
+\proposed\ Separate normal quality from geometric refinement while keeping consistency:
+\begin{enumerate}
+\item \textbf{Analytic base gradients}: where the base representation is analytical primitive/CSG
+or expression, compute analytic gradient/surface normal for primitives and chain rule for CSG
+(including smooth-min derivatives), with conservative handling of nondifferentiable seams. This
+can give exact/smoother normals cheaply at base LOD and avoids fixed finite-difference radius
+smoothing/detachment from local detail. Compare against current finite differences for numerical
+equivalence and edge cases.
+\item \textbf{Hierarchical gradient corrections}: for additive fields, normal gradient is
+\(\nabla F_K=\nabla F_0+\sum\nabla R_k\); for weighted partitions add weight-gradient terms.
+Store/derive per-node derivative coefficients or local model derivative formulas (existing
+polynomials/spectral/wavelet/TT/primitive models can be differentiated analytically or with
+local finite differences at appropriate scale). Progressive geometry refinement therefore improves
+gradients naturally; do not let a separate normal residual contradict the actual zero-set.
+\item \textbf{Independent normal budgets/refinement}: add per-region/operation normal-quality
+requirements (e.g., grazing-angle shading/shadow/reflection) distinct from geometric position
+error. If a cheap derivative reconstruction meets the normal budget while geometry needs less
+detail, evaluate base analytic gradient/cheap derivative directly and skip finer geometry for
+shading; if normals require finer detail, request geometry refinement (with its derivative) or an
+explicit derivative-aware refinement stage. Avoid storing duplicate high-resolution normal fields
+for all regions when analytic gradient plus geometry suffices; where normal-only residuals are
+used, validate they integrate consistently with geometry and do not introduce shading
+discontinuities/ghost shading.
+\item \textbf{Refinement stage and fallback}: normal computation uses current active stage;
+near grazing/high-curvature/shadow/reflection hits, request normal/geometry escalation as needed
+under the same async safety rules. If a higher normal stage is not ready, return a conservative
+normal/fallback shading state (e.g., flag/soften specular or use validated coarse normal) rather
+than an invalid/uninitialized normal; ensure left/right/multi-view and material paths use
+consistent stages.
+\item \textbf{Derivative bounds and normals}: Lipschitz bounds on field derivatives give normal
+error/uncertainty estimates; use them to trigger normal refinement and validate normals in
+addition to value bounds. Keep normal smoothness/seams and topology consistent; normals are
+auxiliary to geometry and must not drive sphere-tracing safety unless derived from a bound-valid
+field.
+\end{enumerate}
+
+\experiment\ Compare current 4-tap finite differences vs analytic base/chain gradients vs
+derivative-aware refined stages across grazing angles, sharp edges, thin features and smooth
+regions. Measure normal error/cost, shading/specular/reflection differences, energy/consistency,
+and whether cheap normal reconstruction reduces needed geometry refinement. Verify seam/normal
+continuity and that normals still match the refined zero surface.
+
+\section{Ray-Marching Safety with Incomplete Refinements}
+\label{sec:safety}
+
+\verified\ Current \code{marchRay} uses the active field with evaluator-specific stepping and
+fallback; it was designed for a fully loaded fixed asset whose selected LOD/terms are known, not
+for dynamically missing refinements. Hybrid stepping uses empirical stepScale and recursive uses
+0.85; self-optimizing uses certified/empirical margins and Lipschitz bounds with fallback; type 14
+uses extended step budgets; near-hit fallback re-evaluates full terms/finer hierarchy. There is
+no explicit safety proof that a coarse active field cannot skip a surface that a future/omitted
+refinement would create. \path{shaders/raymarch.comp} lines 172--295;
+\path{shaders/common/self_opt_field.glsl}.
+
+\proposed\ Safe interaction rules for self-refining fields:
+\begin{enumerate}
+\item \textbf{Maintain a valid field invariant per frame}: every ray evaluation uses only a ready,
+validated representation state (base + active ready refinements) with an associated conservative
+envelope \(e_K(x)\) and Lipschitz/safe-distance bound covering all omitted/not-ready refinements
+in the region. If no such envelope exists, the state is not marked safe for skipping.
+\item \textbf{Conservative step lower bound}: given field \(F_K\) with \(|F_K-d|\le e_K\) and
+Lipschitz/gradient bound \(L_K\) (including blend-weight terms), a safe sphere-tracing step is
+bounded by
+\[
+ \Delta t \le \frac{\max(|F_K(x)| - e_K(x), 0)}{L_K}
+\]
+(or the corresponding conservative bound if using a local lower bound \(D_{\mathrm{safe}}\));
+add a safety factor/margin as current self-opt does. Never step by \(|F_K|\) alone if
+\(e_K>0\) without subtracting the envelope. If only a Lipschitz bound without a pointwise error
+bound is available, classic interval/branch-and-bound or fixed minimum-feature step cap is
+required; an empirical error estimate is not a safe envelope and must be labelled/used with
+fallback, not as a proof.
+\item \textbf{No skipping hidden surfaces}: if the bounding/uncertainty interval of a ray interval
+contains a possible zero set in an omitted refinement region, the algorithm may not step past it
+as empty space. It must either request/activate refinement before continuing, split/bisect the
+interval conservatively with bounds, or return an unresolved status for host/fallback processing.
+Outside region support/using certified base bounds, safe skipping is allowed. This directly
+extends existing self-opt margin selection/fallback logic to omitted nodes.
+\item \textbf{Hit acceptance}: a sample is accepted as a hit only when the active/refined state
+confirms \(|F(x)|\le\epsilon\) with refined/validated precision/terms and no unactivated
+refinement within its possible-support/error envelope can alter the zero set/sign there. If a
+candidate hit region has pending refinement whose envelope could move the surface, refine
+locally before accepting; use existing full-term/finer-hierarchy fallback plus new on-demand
+request. A coarse hit must not be accepted/classified if the refined field could erase or move it
+beyond the stated tolerance; a coarse miss must not be accepted if a hidden refinement zero could
+exist. For shading/materials, ensure normals/refinement state are mutually consistent.
+\item \textbf{Evaluation-precision escalation}: keep existing local precision/terms fallback near
+hits and transitions; distinguish it from geometric refinement request. If reduced precision
+causes uncertainty, refine precision first; if the uncertainty is due to omitted geometric
+refinement node/envelope, schedule geometry refinement and use safe parent/fallback. Do not retry
+unbounded inside one pixel; return unresolved/fallback state when budget/queue delay prevents
+confirmation.
+\item \textbf{Valid fallback always}: if refinement is delayed/failed/cancelled or memory is
+exhausted, the renderer falls back to a previously validated ready state/coarser field that
+respects conservative bounds; if none can guarantee safety for a ray segment, use the safe
+fallback policy (coarser valid field with conservative step, unresolved retry, or disable
+refinement-dependent feature visibility with explicit error status) rather than invalid hit/miss.
+\end{enumerate}
+
+\proposed\ Formal safety check list for implementation/tests:
+\begin{itemize}
+\item prove/check \(e_K(x)\ge |F_K(x)-d(x)|\) on probe grids and conservatively propagate
+intervals/error terms; include offset/quantization/window gradients/generator tolerance;
+\item verify \(L_K\) bound on samples/seams; conservative margin in step; no negative/zero step;
+\item run ray tests against exact dense/BVH reference on adversarial thin/gap/nested cases; assert
+no ray passes through a refined surface, no false hit/miss outside tolerance, no oscillation under
+refinement delay;
+\item check sign/classification outside uncertain band; never classify inside/outside when
+\(|F_K|\le e_K\); force refinement/fallback;
+\item enforce per-frame state/version barriers so no shader sees half-generated data; canary
+tests for uninitialized pages.
+\end{itemize}
+
+\experiment\ Build a reference-field ray auditor: compare coarse-with-envelope stepping against
+a high-resolution/exact reference and a full-refined field on sampled rays (primary/secondary) for
+each refinement state; include cases where a refinement adds a thin feature/cavity/bridge only
+visible at fine LOD and where it erases/moves a coarse hit. Measure missed surfaces, false hits,
+step counts, fallback/unresolved rates and frame time. Test removal of the blend-gradient term to
+confirm test detects unsafe behavior (negative control).
+
+\section{Benchmark Methodology}
+
+\verified\ Existing benchmark/compare measures algorithms with same scene/hardware, per-LOD
+accuracy (surface mean/RMS/max, SDF RMS/max, normal/gradient, occupancy IoU/thin recall/components),
+per-frame GPU timestamps for LOD select/activation/raymarch, auto/manual/distance/continuous LOD
+behavior, estimated traffic/bandwidth, transition validation last pair, and per-algorithm JSON
+(\code{cmdBenchmark}, \code{cmdCompare}). It does not measure cold/warm asset load, refinement
+activation/reconstruction time, memory over time, asynchronous job latency/frame-time
+distribution under camera motion, per-ray-type/view shared refinement behavior, or topology
+feature survival under memory pressure/eviction. Shader compilation uses \code{-O0} in the
+Makefile; all benchmark figures are on one RADV device. Traffic/bandwidth are derived estimates,
+not hardware counters. \path{src/app/main.cpp} lines 1229--1546, 1796--2024;
+\path{Makefile} lines 44--56.
+
+\proposed\ Full self-refining benchmark protocol:
+\begin{enumerate}
+\item \textbf{Strategies compared}: existing fixed-LOD codecs; existing adaptive codec; stored
+progressive residuals (hybrid/recursive/self-opt/symbol/neural-LOD baselines); on-demand analytical
+refinements; predicted/hierarchical refinements; dictionary/symmetry reconstructed refinements;
+hybrid stored+reconstructed refinements; optional GPU page cache vs all-resident baseline.
+Compare same assets, camera paths, resolution, quality constraints, hardware/driver, precision/
+validation tolerances.
+\item \textbf{Assets/suites}: rabbit; analytical flat/curved/sharp/primitive objects; thin-shell/
+narrow-passage/hole/cavity/nested/interlocking/repeated/symmetric objects; high-curvature organic;
+large multi-page/multi-instance scenes; multi-LOD/multi-view animated camera paths including
+rapid zoom, orbit, teleport/cut, occlusion changes and stereo/multi-camera pairs.
+\item \textbf{Metrics}: disk size (master, stored pages, generator metadata); initial/asset load
+time; initial GPU memory; memory over time (resident base, refinement pages, peaks, eviction/
+reconstruction counts); upload time/bytes; refinement activation latency (request to ready,
+median/p95/p99/max); reconstruction time and validation time per node/page; rendering ray time
+and total frame time (normal and worst-case); frame-time spikes during refinement; SDF evaluation
+counts; traversal overhead; refinement job count/cancellation/reuse/fallback/unresolved pixel
+counts; cache behavior where measurable (clearly label estimates vs hardware counters).
+\item \textbf{Quality/topology}: surface mean/RMS/max error, SDF RMS/max, normal mean/max error and
+gradient/derivative consistency, surface IoU, component/cavity/tunnel/Euler proxies and topology
+features; conservative bound validity/omission envelope checks (certified vs empirical status),
+surface/hit/miss consistency vs reference, LOD transition stability, feature survival at each
+LOD/memory budget/refinement state, deterministic reconstruction equality/tolerance.
+\item \textbf{Lifecycle conditions}: cold start (no cached GPU pages, possibly cold OS cache),
+warm start, steady-state camera, camera motion/rapid zoom, budget-limited memory/frame-time,
+stereo/multiview, primary vs shadow vs reflection/refraction ray-type mixes, dynamic visibility;
+report per-condition distributions (not just best-of-three); measure whether refinement overhead
+reduces total rendering cost after including reconstruction/upload/synchronization/validation,
+not merely shifts cost to another stage.
+\item \textbf{Ablations}: stored vs reconstructed refinements; with/without omission envelope and
+conservative stepping; sync vs async slice budgets; no eviction vs budgeted eviction; shared
+multi-view vs independent refinement; analytic/field-gradient normals vs normal refinement;
+topology guard on/off; generator deterministic verification; result on all available GPU families
+if possible (clearly report device/feature differences).
+\end{enumerate}
+
+\experiment\ Before implementing the full runtime, add instrumentation to a minimal prototype
+(page generator + state machine + conservative stepping) and run the camera/memory/quality suite
+against stored-residual baseline. Measure absolute total-cost savings and worst-case frame times;
+if on-demand refinement only moves cost from load to a latency spike or degrades quality/topology
+safety, reject or narrow that generator/policy. Never report estimated traffic as measured
+bandwidth or unmeasured reconstruction as free.
+
+\section{Architecture Recommendation}
+
+\subsection{Recommended architecture}
+
+\proposed\ Adopt the \textbf{Self-Refining Hierarchical Program (SRHP)}: a compact foundation plus
+a compiled Refinement Dependency Graph and deterministic on-demand refinement runtime, integrated
+with the existing FLDD/octree/evaluator stack. Specifically:
+\begin{enumerate}
+\item \textbf{Keep existing hierarchy and codecs}: reuse the analytical/FLDD base and octree for
+spatial hierarchy, existing residual/local-model/dictionary evaluator families and existing LOD
+signals. Do not create a new codec or replace current LOD.
+\item \textbf{Add refinement nodes and RDG metadata}: compile per-region/refinement-stage nodes
+with stored or reconstructable payload descriptors, parent/shared/neighbor/topology edges, error
+envelopes (empirical/certified labels), derivative/normal budgets, generator recipes/version and
+validation status. Implicit octree/dictionary links remain implicit where possible; cross-edges
+and compact metadata can be added as optional/backward-compatible extensions later, while initial
+prototypes can use existing descriptors/build-time plans; no master format change in this task.
+\item \textbf{On-demand generation}: prefer deterministic analytical/parent/dictionary/symmetry
+reconstruction; support tiny bounded learned/polynomial predictors or offline-distilled FLDD
+expressions only with validation; procedural deterministic detail only with bounded error/Lipschitz
+and validation; keep explicit stored fallback for any node/generator failing accuracy/cost gates.
+Never depend on runtime general neural inference.
+\item \textbf{Shared demand and async GPU scheduler}: reuse \code{lod_select}/\code{lod_activate}
+plus a per-frame/multi-view visibility/priority pass; coalesce requests across cameras/views/ray
+types; GPU compute page generation into double-buffered page cache; explicit state/epochs,
+optional async queues with same-queue sliced fallback, cancellation/reuse, frame budgets and always
+valid render snapshot.
+\item \textbf{Residency/pressure}: bounded GPU page cache with priority/refcount/LRU eviction;
+base/topology-protected core pinned; shared dictionary/pages/instances; reconstruct-on-demand;
+graceful degradation and valid coarse fallback; no uninitialized reads.
+\item \textbf{Safety and topology}: conservative omission envelopes and blend-gradient bounds;
+safe stepping/hit confirmation or refinement-before-use/unresolved retry; topology-protected
+features/minimum stages and validation guards; decouple geometric LOD, evaluation precision and
+residency while coordinating them.
+\item \textbf{Normal refinement}: analytic primitive/CSG gradients, derivative of active residuals,
+optional derivative-aware refinement, explicit normal budgets and consistency with refined
+surface; fallback/adaptive finite differences.
+\end{enumerate}
+
+\subsection{Why SRHP instead of partial alternatives}
+
+\begin{itemize}
+\item \emph{Only extend stored residual hierarchy}: improves storage compression/LOD but does not
+provide on-demand generation, async scheduling, memory-pressure residency, multi-view sharing or
+safe incomplete-field traversal.
+\item \emph{Only add a dependency graph / data structure}: without deterministic generators,
+asynchronous GPU state and safe omission bounds, refinement still cannot be reconstructed or
+rendered safely when detail is absent.
+\item \emph{Only procedural/learned reconstruction}: lacks conservative geometry/topology control,
+fallback and verifiable asset identity; must be combined with stored residual contracts and
+validation.
+\item \emph{Only GPU page streaming}: streams precomputed detail but misses algorithmic
+self-refinement and generator validation; streaming is one component of SRHP.
+\item \emph{New codec per refinement type}: duplicates existing FLDD/octree/evaluators and
+serialization; SRHP is a compiler/runtime layer over existing model kinds and preserves workflow.
+\end{itemize}
+
+\subsection{Expected advantages (hypotheses)}
+
+\hypothesis\ SRHP should enable:
+\begin{itemize}
+\item smaller disk/initial memory footprints for detail-rich assets by storing compact generators/
+parameters/shared templates instead of every residual, while keeping explicit stored fallback;
+\item progressive, locally bounded refinement without decoding entire assets or full per-LOD
+caches;
+\item smoother camera zoom/motion and multi-view behavior through shared priority scheduling and
+reuse of generated pages;
+\item bounded worst-case frame time through frame-budgeted async slices, cancellation and double-
+buffered snapshots;
+\item graceful memory-pressure behavior preserving coarse/base and topology-critical features;
+\item consistent normals/topology across progressive stages through derivative-aware and
+feature-aware policies;
+\item ray-marching safety with a clear mathematical contract instead of relying on coarse-field
+heuristics alone;
+\item preserved compatibility with existing assets/evaluators/LOD modes and a path to future
+page-local execution layouts.
+\end{itemize}
+
+\section{Implementation Roadmap}
+
+\proposed\ Phased implementation after this research report; each phase must pass validation/
+benchmark gates before proceeding.
+
+\begin{longtable}{@{}p{0.075\linewidth}p{0.20\linewidth}p{0.37\linewidth}p{0.27\linewidth}@{}}
+\toprule
+Phase & Scope & Deliverables & Exit criteria / validation \\
+\midrule
+0 & Baseline instrumentation and reference harness &
+Add full lifecycle timers/counters (load, per-page decode/generation, upload, memory over time,
+frame latency); implement ray/reference auditors and multi-view/camera-motion benchmark scenario. &
+Baseline stored-residual/adaptive numbers reproducible for load/memory/refinement-zero; auditors
+detect known good/bad cases (including negative control without envelope). \\
+1 & Mathematical bounds and RDG compiler prototype (offline) &
+Define refinement-node/core descriptors, error/Lipschitz/omission envelope propagation, blend-
+gradient terms, deterministic generator interfaces; compile RDG from existing octree/dictionary/
+selected refinements with cycle checks/ref counting; validate bounds on probe grids. &
+Conservative bounds valid on synthetic/seam tests; DAG acyclic/deterministic; generator
+equivalence/tolerance verified; no runtime changes yet. \\
+2 & Deterministic on-demand generators and caching prototype &
+Implement/validate selected generators first (analytical coefficients/primitive fits, parent-
+predicted FLDD/quadratic corrections, dictionary/symmetry template instances); page generation
+compute shader and cache slots; compare generated vs stored payloads on rabbit/synthetic shapes. &
+Generated fields match references within declared tolerances; deterministic repeatability;
+generators only enabled where cost/quality/topology superior to stored baseline; fallback verified. \\
+3 & Async GPU scheduler, double buffering and residency &
+Page state machine/epochs, priority/coalesced request pass, frame-budgeted compute slices and
+optional async queues, cancellation/reuse, double-buffered render snapshots; bounded page cache,
+eviction/pinning/sharing, memory-pressure fallback; no uninitialized reads. &
+Valid snapshot always rendered under forced delays/evictions; worst-case frame time within budget;
+memory stays under limit; reuse/cancellation metrics; stress tests pass without artifacts/corruption. \\
+4 & Multi-view/ray-type shared demand and topology-aware policy &
+Combined multi-camera/stereo/shadow/reflection/refraction demand map and shared priority/budget;
+topology-protected feature nodes/guards/minimum stages and validation before publish; graceful
+degradation policies. &
+Shared generation across stereo/views verified; no strictest-view quality loss; no topology-critical
+feature loss during async delay/memory pressure; adversarial thin/gap/cavity tests pass. \\
+5 & Progressive normal reconstruction and safe ray-march integration &
+Analytic primitive/CSG gradients, derivative of active refinements, optional derivative-aware
+normal stage, normal-quality budgets; integrate conservative incomplete-field stepping/hit rules
+and unresolved/fallback path with existing raymarch precision/LOD fallback. &
+Normal error/cost improved or matched at equal quality; no inconsistent shading on seams; ray
+auditor shows no hidden-surface skips/false hits under partial refinement; GPU/CPU golden tests
+and existing validation pass. \\
+6 & Full integration, compatibility review and benchmark/docs &
+Map refinement plan into optional backward-compatible metadata/format review (no change without
+approval); preserve existing codec/asset workflow/fallback; update benchmark/report/web
+materials only after code implementation per repository policy. &
+Complete test suite + quantitative acceptance gates + cross-device/feature matrix; all existing
+assets/codecs still load/render; no regressions on stored paths; documented limitations/residual
+risk. \\
+\bottomrule
+\end{longtable}
+
+\section{Risks and Limitations}
+
+\begin{itemize}
+\item \textbf{Conservative safety is hard.} Existing bounds mix empirical and certified/loose
+values; true omission envelopes for ungenerated detail and blend-gradient terms must be computed
+conservatively or safety claims limited. Empirical error must never be presented as a formal
+guarantee; raymarch overshoot tests and fallback are essential.
+\item \textbf{Reconstruction cost can exceed storage.} Analytical/procedural/predictor generation,
+validation and GPU synchronization may cost more time/energy than fetching compact stored pages,
+especially at high frequency. Measure total lifecycle cost and disable unprofitable generators;
+keep stored residual fallback.
+\item \textbf{Determinism and portability.} Procedural/learned/parent-predicted generators may
+differ across GPUs/precision/driver math; deterministic asset identity/topology requires strict
+tolerance/validation, fixed generators/versions and no stochastic detail in core geometry.
+Optional features/async queues/descriptor/page mechanisms vary across Vulkan devices; baseline
+must work without them.
+\item \textbf{Asynchronous state complexity.} Page state/epoch races, dependency ordering,
+cancellation/reuse, frame snapshot consistency, memory lifetime and failure handling can cause
+artifacts/data corruption if not carefully validated. Double buffering/fences and forced-delay
+tests are mandatory; complexity may outweigh benefit on small fully-resident assets.
+\item \textbf{Memory-pressure and topology conflict.} Evicting detail to stay under budget can
+degrade quality or erase small features; priority/pinning/topology guards reduce risk but cannot
+make an expensive feature free. Graceful degradation policy must be explicit and validated; under
+severe pressure, fallback may be visibly coarser--report it rather than hiding it.
+\item \textbf{Multi-view timing and fairness.} Shared demand maps may let high-priority views starve
+others; frame-snapshot consistency across views and temporal reuse needs fair budgets and worst-
+view quality checks. Stereo/multi-camera shared pages must avoid disparity mismatches.
+\item \textbf{Normal/derivative limitations.} Analytic gradients at sharp/smooth-CSG nondiff
+seams, normal residuals, finite-difference epsilon and differing derivative stages can create
+shading/normal discontinuities and grazing artifacts; normal reconstruction is not automatically
+consistent with geometry unless validated. Normals should not be used to claim traversal safety.
+\item \textbf{Topology validation is coarse.} Existing voxel topology proxies and Python diagnostics
+are empirical; missing thin structures/features is possible at low resolution. Topology guards and
+feature policies reduce risk but do not provide a formal topology certificate; report status
+honestly and keep validation conservative.
+\item \textbf{Baseline and measurement limits.} Committed baseline is one RADV device/rabbit plus
+synthetic suite; render timings are best-of-three timestamps; estimated traffic is not hardware
+counter; load/refinement measurements do not exist yet; shader builds use \code{-O0}. Any proposed
+speedup/storage reduction is a hypothesis until measured on multiple hardware/assets/camera paths.
+\item \textbf{Scope and compatibility.} Adding RDG/generator metadata may tempt serialization/
+format/codec changes; this task restricts to documentation. Implementation must preserve master
+format/loading/workflow/fallback or gate optional backward-compatible extensions behind separate
+review; avoid duplicate LOD/refinement systems and registry bloat.
+\end{itemize}
+
+\section{Quantitative Acceptance Criteria}
+
+The following are \proposed\ gates for future implementation, not measured results. Evaluate on
+identical assets, hardware, drivers, camera paths, quality constraints and validation samples; keep
+raw distributions/JSON.
+
+\begin{longtable}{@{}p{0.155\linewidth}p{0.40\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Area & Proposed criterion & Measurement / enforcement \\
+\midrule
+Determinism and compatibility &
+Existing assets/codecs load/render unchanged; all existing tests pass; independent LOD modes/
+overrides/transition/evaluation-precision controls remain functional; reconstructed refinement
+output matches stored/reference within declared tolerance (bitwise where exact integer/quantized
+paths; otherwise bounded tolerance) across repeated runs and available devices; no master format
+change without separate compatibility approval. &
+Regression and compatibility suite, deterministic replay/hash/tolerance tests on generated pages,
+cross-device checks; old asset golden renders/validation; pre/post test logs. \\
+Safety and ray marching &
+Every ready frame exposes only validated state; forced-delay/uninitialized canary tests show zero
+invalid reads; conservative omission/error/Lipschitz envelopes are valid on probe audits
+(certified where claimed, empirical honestly labelled); ray auditor over adversarial
+thin/gap/cavity/seam/camera-path tests reports zero hidden-surface skips and zero false hits/misses
+beyond specified tolerance; unresolved/fallback cases are explicit and valid. &
+Step/interval audited raymarch against dense/exact reference and full-refined field, negative
+controls (remove envelope/blend term must fail), state-machine stress tests, canary memory checks,
+certified/empirical bound report. \\
+Quality and topology &
+At matched quality targets, surface RMS/max and normal error do not regress beyond 2\% relative
+or stay within declared tolerance vs stored-residual baseline; conservative bound class never
+weaker than declared; component/cavity/tunnel/thin-feature/topology proxies do not regress on
+validation; protected topology features survive all async delays/memory-pressure/refinement
+states per policy; no topology change at seams/LOD transitions. &
+Per-LOD/all-state validation on adversarial/rabbit/synthetic suite, high-res topology proxies
+plus existing empirical diagnostics, feature-survival reports across memory budgets/camera
+paths; honest certification status. \\
+Storage and reconstruction &
+On at least one detail-rich asset, reconstructed/hybrid representation reduces serialized size by
+at least 20\% and/or initial GPU memory by at least 15\% versus stored-residual/adaptive baseline
+at equal quality/topology gates; generator storage/version metadata costs stay below documented
+overhead budget; generators used only where predicted net byte/time saving positive. &
+Disk/serialized/GPU-resident byte accounting, generator metadata accounting, stored-vs-rebuilt
+ablation, representative asset suite. \\
+Runtime and scheduling &
+Total steady-state rendering cost including reconstruction, upload/synchronization, validation and
+eviction overhead is no worse than stored-residual baseline by more than 3\% (or improves by at
+least 10\% on a target detail-rich scenario); worst-case frame time under configured refinement/
+memory budget stays within declared frame-time budget (e.g., 16.7 ms or scene target) in p95/p99
+and never exceeds hard budget; refinement latency p95 within configured N-frame budget; zero
+unbounded stalls; cancellation/reuse effective. &
+Frame-time time series under camera cuts/rapid zoom/multi-view/memory pressure, GPU timestamp/wall
+breakdown, queue/latency counters, stress tests with forced slow generation; compare all-in cost to
+stored baseline. \\
+Residency and pressure &
+Under budgets from full to below-minimum-refinement, memory stays within budget + one page slot;
+degrade curve is monotone/graceful (drop fine noncritical detail before base/topology-protected
+features); eviction/thrash bounded; shared dictionary/page refcounts correct; repeated instances
+share pages without duplicated generation; fallback geometry always valid with no artifacts/
+uninitialized data. &
+Budget sweep tests, eviction/thrash counters, refcount/shared-page audit, memory-over-time plots
+and correctness/quality metrics at each budget; forced OOM/failed-generator tests. \\
+Multi-view and ray types &
+Stereo/multi-camera frames share generated pages (no duplicate same node/stage generation);
+strictest-view quality satisfied; no left/right disparity/pop mismatch from asymmetric readiness;
+shadow/reflection/refraction secondary paths meet declared quality and safety without starving
+primary geometry; total refinement work lower than independent per-view baseline on multi-view
+tests. &
+Shared-generation/counter audit, stereo image/parallax/hit consistency, per-view quality metrics,
+worst-view and budget-allocation tests, ablation shared vs independent. \\
+Normals &
+At equal geometric quality, progressive analytic/derivative normals meet or improve normal mean/max
+error and grazing/reflection/shadow consistency versus current finite differences at no
+significant total cost increase; normal refinement stage stays consistent with active geometry
+and seams without ghost shading; normal quality can be independently budgeted and fallback
+remains valid. &
+Normal error/gradient and shading comparison on smooth/sharp/thin/grazing test set, seam/normal
+continuity and reflection/refraction renders, normal-only vs geometry refinement ablations,
+consistency checks against refined zero set. \\
+Generator economics &
+Only generators whose measured reconstruction+validation cost is lower than decode/fetch or
+whose storage saving justifies accepted latency/energy are enabled; generator error/failure rates
+bounded and fallback works; stochastic procedural detail excluded from deterministic core or
+clearly non-deterministic/tolerance tested. &
+Per-generator benchmark table (accuracy, message/time, cost, failure/fallback rate, bytes), gating
+config/versioning, ablation stored vs reconstructed vs hybrid, deterministic/stochastic policy
+audit. \\
+\bottomrule
+\end{longtable}
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line ranges refer to HEAD \code{0306aa5}; function names are durable lookup keys.
+
+\begin{longtable}{@{}p{0.30\linewidth}p{0.66\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\
+\midrule
+\path{src/compression/Representation.hpp} lines 12--52, 148--228, 230--389, 392--743; \path{src/compression/OctreeBuilder.cpp} lines 72--605 &
+\code{GpuNode}/\code{ResidualData}/\code{GpuLodState}; octree node bounds/explanation/error
+arrays; \code{AlgorithmData}, adaptive/self-opt/symbol/neural payload metadata; \code{CompressedAsset};
+GPU octree analysis/fit/shared-vertex residual generation, split/dilate/expand, leaf bounds and
+aggregation. \\
+\path{shaders/octree_analyze.comp} lines 30--145; \path{shaders/octree_mark_split.comp} lines 21--39; \path{shaders/residual_fit_cell.comp}; \path{shaders/occ_generate.comp}; \path{shaders/vertex_*.comp}; \path{shaders/residual_finalize.comp}; \path{shaders/residual_compact.comp}; \path{shaders/leaf_error_bounds.comp}; \path{shaders/node_error_aggregate.comp} &
+Per-node reference gradient/curvature/detail/near-surface stats; split logic; shared-vertex
+progressive residual fitting/smoothing/compaction; per-LOD leaf bounds and bottom-up bounds. \\
+\path{shaders/common/residual.glsl} lines 1--51; \path{shaders/raymarch.comp} lines 69--160, 172--318, 431--900+ &
+Trilinear residual evaluation (terms 0/1/2, reduced half precision); hybrid/type dispatch,
+weighted residual path, fallback stepping, \code{evalNormal} 4-tap finite differences, pixel/
+material/secondary ray evaluation. \\
+\path{shaders/common/recursive_field.glsl} lines 1--275; \path{shaders/common/self_opt_field.glsl} lines 1--399; \path{shaders/common/symbol_field.glsl} lines 1--409; \path{shaders/common/adaptive_field.glsl} lines 1--426; \path{shaders/common/neural_field.glsl} lines 1--405 &
+Parent-predicted local corrections/terms truncation; self-opt models/shared pool/bounds/fallback;
+symbol dictionary/residual layers/smooth blending; adaptive mixed local models; type-14 bounded
+analytical instruction evaluation; all traversal/shared stack/activation behaviors. \\
+\path{shaders/lod_select.comp} lines 1--120; \path{shaders/lod_activate.comp} lines 1--48 &
+Per-leaf screen-space LOD selection, hysteresis/manual/distance/continuous mode 3; ancestor
+activation weights. \\
+\path{src/runtime/Runtime.cpp} lines 10--109, 111--162, 164--262, 274--369, 423--464; \path{src/runtime/Runtime.hpp} lines 10--65, 67--138 &
+All-resident buffer upload/creation; runtime params/LOD/eval configs; synchronous per-frame
+select/activate/raymarch dispatch/readback; memory accounting; field query recreate/wait;
+FrameStats counters (incl.\ reflection/transmission/shadow/fallback). \\
+\path{src/core/Vulkan.cpp} lines 21--218, 244--269, 293--376; \path{src/core/Vulkan.hpp} lines 24--157 &
+VulkanContext init/features/queues/descriptor/timestamp; GpuBuffer dedicated allocation, staging
+upload and queue waits; compute pipeline/descriptors; no async refinement machinery. \\
+\path{src/compression/Serialization.hpp} lines 10--16; \path{src/compression/Serialization.cpp} lines 89--430, 432--1043 &
+Master format version/header/sections/CRC; save/load; field disk/runtime word selection; zlib
+inflate; new-codec runtime preparation/validation; existing metadata/validation/LOD sections. \\
+\path{src/compression/BlockCodecs.cpp} lines 160--183, 707--779, 1449--1494, 2114--2202; \path{src/compression/AdaptiveBuilder.cpp} lines 231--319, 436--507, 873--1339, 1403--1990, 2151--2570; \path{src/compression/SelfOptimizingBuilder.cpp} lines 330--533, 535--1003, 1060--1753, 1755--2100; \path{src/compression/SymbolBuilder.cpp} lines 304--444, 613--1064, 1067--1620, 1884--2140; \path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 160--255, 585--811, 1222--1575 &
+Eager per-LOD cache reconstruction; adaptive/self-opt/symbol/neural regional builders, candidate
+families, dictionaries, bounds, shared coefficients and type-14 distillation/import/lowering. \\
+\path{src/compression/RecursiveBuilder.cpp} lines 982+; \path{src/compression/Compressor.cpp} lines 79--830; \path{src/compression/Validation.cpp} lines 44--460; \path{tools/neural_sdf_trainer/advanced/topology.py} lines 1--180 &
+Recursive builder; full compression/validation/serialization integration; GPU validation proxy,
+surface/normal/topology/transition checks; empirical topology diagnostics. \\
+\path{tools/neural_sdf_trainer/lod_mimic.py} lines 354--507, 671--818, 1183--1268, 1758--1974; \path{tools/neural_sdf_trainer/neural.py} lines 131--230; \path{tools/neural_sdf_trainer/advanced/lod.py}; \path{tools/neural_sdf_trainer/ehsc.py} lines 229--430, 824--1120, 1952--2300 &
+Per-LOD neural students, normal/Lipschitz/interpolation refits, mixed-shape/skeleton roots;
+MLP fit; LOD objective helpers; evolutionary expression discovery, structural hash/templates/
+dictionary pruning and adaptive refinement. \\
+\path{src/compression/Symmetry.cpp} lines 19--?; \path{src/compression/Spectral.cpp} lines 17--?; \path{src/compression/AdaptiveBuilder.cpp} and \path{src/compression/OctreeBuilder.cpp} feature/symmetry/spectral hooks; \path{shaders/raymarch.comp} lines 39--61 &
+Symmetry/repetition detection and fold; global spectral/wavelet analysis; runtime symmetry folding
+of world points; relevant to shared/instanced refinement reuse. \\
+\path{src/app/main.cpp} lines 1229--1546, 1764--2024, 2263--2359; \path{assets/algorithms/comparison.json}; \path{docs/ALGORITHM_BENCHMARK.md} lines 15--42, 98--127, 262--289, 380--406; \path{docs/ARCHITECTURE.md}; \path{docs/FORMAT.md}; \path{Makefile} lines 1, 44--56 &
+Benchmark/compare measurement and JSON reporting; committed baseline measurements; documented
+architecture/format and build flags; background for missing load/refinement metrics and baseline
+caveats. \\
+\bottomrule
+\end{longtable}
+
+\end{document}

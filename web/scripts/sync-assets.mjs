@@ -96,10 +96,173 @@ if (fs.existsSync(animationMetricsSrc)) {
   console.warn(`Missing ${animationMetricsSrc}; run python3 scripts/render_lod_animations.py`)
 }
 
+// Merge the measured research-prototype results (one JSON per report) into a
+// compact generated dataset for the web prototype section.
+const prototypesDir = path.join(repoRoot, 'assets', 'prototypes')
+const prototypeOrder = [
+  'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
+  'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
+  'temporal', 'xdf',
+]
+const prototypeMeta = {
+  certified: { short: 'CASL', title: 'Certificate-Aware SDF Layer', report: 'certified_sdf_compression.tex' },
+  mesp: { short: 'MESP', title: 'Minimal Executable SDF Programs', report: 'evolutionary_minimal_sdf.tex' },
+  gldcl: { short: 'GLDCL', title: 'Geometric Language Discovery & Compilation', report: 'geometric_language_discovery.tex' },
+  cpsr: { short: 'CPSR', title: 'Compiled Paged SDF Runtime', report: 'gpu_native_sdf_architecture.tex' },
+  hrrc: { short: 'HRRC', title: 'Heterogeneous Regional Representation Compiler', report: 'heterogeneous_sdf_representation.tex' },
+  traversal: { short: 'SAIT', title: 'Surface-Aware Interval Traversal', report: 'intelligent_sdf_traversal.tex' },
+  perceptual: { short: 'PRDL', title: 'Perceptual Rate-Distortion Layer', report: 'perceptual_sdf_compression.tex' },
+  compiler: { short: 'SDF-IR', title: 'SDF Compiler IR, Passes & Derivatives', report: 'sdf_compiler_architecture.tex' },
+  runtime: { short: 'OER', title: 'Self-Optimizing Runtime Policy', report: 'self_optimizing_sdf_runtime.tex' },
+  self_refining: { short: 'SRHP', title: 'Self-Refining Hierarchical Program', report: 'self_refining_sdf_architecture.tex' },
+  topology: { short: 'TACP', title: 'Topology-Aware Compression Policy', report: 'topology_aware_sdf_compression.tex' },
+  temporal: { short: 'MVT', title: 'Continuous-Time Temporal SDF Runtime', report: 'temporal_sdf_compression.tex' },
+  xdf: { short: 'XDF', title: 'Execution-Aware Predictive Cell Hierarchy', report: '../EXECUTION_AWARE_COMPRESSION.md' },
+}
+
+function formatMetricValue(v) {
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return String(v)
+    if (Number.isInteger(v)) return v.toLocaleString('en-US')
+    const a = Math.abs(v)
+    if (a >= 1000) return v.toFixed(1)
+    if (a >= 10) return v.toFixed(2)
+    if (a >= 0.01) return v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
+    if (a === 0) return '0'
+    return v.toExponential(3).replace('e+', 'e')
+  }
+  if (typeof v === 'boolean') return v ? 'true' : 'false'
+  if (typeof v === 'string') return v.length > 96 ? v.slice(0, 93) + '…' : v
+  return null
+}
+
+function flattenMetrics(obj, prefix = '', out = [], depth = 0) {
+  if (out.length >= 28 || depth > 4) return out
+  if (obj == null) return out
+  if (typeof obj !== 'object') {
+    const val = formatMetricValue(obj)
+    if (val !== null) out.push({ label: prefix || 'value', value: val })
+    return out
+  }
+  if (Array.isArray(obj)) return out
+  for (const [k, v] of Object.entries(obj)) {
+    if (out.length >= 28) break
+    if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+      flattenMetrics(v, prefix ? `${prefix} · ${k}` : k, out, depth + 1)
+    } else if (!Array.isArray(v) && typeof v !== 'object') {
+      const val = formatMetricValue(v)
+      if (val !== null) out.push({ label: prefix ? `${prefix} · ${k}` : k, value: val })
+    }
+  }
+  return out
+}
+
+function toList(v) {
+  if (Array.isArray(v)) return v.map((x) => String(x)).filter(Boolean)
+  if (v && typeof v === 'object') {
+    return Object.entries(v)
+      .filter(([, x]) => x == null || typeof x !== 'object')
+      .map(([k, x]) => `${k.replace(/_/g, ' ')}: ${x}`)
+  }
+  if (typeof v === 'string' && v.trim()) return [v.trim()]
+  return []
+}
+
+function normalizeReportPath(raw) {
+  let r = String(raw || '').trim()
+  if (r.startsWith('docs/report/')) r = r.slice('docs/report/'.length)
+  else if (r.startsWith('docs/')) r = `../${r.slice('docs/'.length)}`
+  return r
+}
+
+function algorithmText(raw, fallback) {
+  if (raw && typeof raw === 'object') {
+    return String(raw.name || raw.title || raw.form || JSON.stringify(raw).slice(0, 180))
+  }
+  return String(raw || fallback)
+}
+
+const prototypes = []
+const curatedIndexPath = path.join(prototypesDir, 'index.json')
+if (fs.existsSync(curatedIndexPath)) {
+  const curated = JSON.parse(fs.readFileSync(curatedIndexPath, 'utf8'))
+  for (const p of curated.prototypes || []) {
+    const meta = prototypeMeta[p.slug] || {}
+    const figures = (p.figures || []).map((f) => {
+      const raw = typeof f === 'string' ? f : (f?.path || f?.file || f?.src || '')
+      const stem = path.basename(String(raw)).replace(/\.[^.]+$/, '')
+      return {
+        src: stem ? `media/prototypes/${stem}.webp` : '',
+        caption: typeof f === 'object' ? (f.caption || f.title || '') : '',
+      }
+    }).filter((f) => f.src)
+    prototypes.push({
+      slug: p.slug,
+      short: p.short || meta.short || String(p.slug).toUpperCase(),
+      title: p.title || meta.title || p.slug,
+      report: normalizeReportPath(p.report || meta.report || ''),
+      algorithm: typeof p.algorithm === 'string' ? p.algorithm : algorithmText(p.algorithm, p.title || p.slug),
+      status: String(p.status || 'measured prototype'),
+      description: p.description || '',
+      metrics: (p.metrics || []).map((m) => ({
+        label: String(m.label || 'metric'),
+        value: String(m.value ?? ''),
+      })),
+      figures,
+      notes: toList(p.notes),
+      limitations: toList(p.limitations),
+    })
+  }
+} else if (fs.existsSync(prototypesDir)) {
+  const files = fs.readdirSync(prototypesDir).filter((f) => f.endsWith('_results.json'))
+  const slugOf = (f) => f.replace(/_results\.json$/, '')
+  const ordered = [
+    ...prototypeOrder.filter((s) => files.includes(`${s}_results.json`)),
+    ...files.map(slugOf).filter((s) => !prototypeOrder.includes(s)).sort(),
+  ]
+  for (const slug of ordered) {
+    const src = path.join(prototypesDir, `${slug}_results.json`)
+    let data
+    try {
+      data = JSON.parse(fs.readFileSync(src, 'utf8'))
+    } catch {
+      continue
+    }
+    const meta = prototypeMeta[slug] || { short: slug.toUpperCase(), title: data.algorithm || slug, report: data.report || '' }
+    let figures = data.figures || []
+    if (!Array.isArray(figures)) figures = figures ? [figures] : []
+    figures = figures.map((f) => {
+      const raw = typeof f === 'string' ? f : (f?.path || f?.file || f?.src || '')
+      const stem = path.basename(String(raw)).replace(/\.[^.]+$/, '')
+      return {
+        src: stem ? `media/prototypes/${stem}.webp` : '',
+        caption: typeof f === 'object' ? (f.caption || f.title || '') : '',
+      }
+    }).filter((f) => f.src)
+    const metrics = flattenMetrics(data.metrics || {})
+    prototypes.push({
+      slug,
+      short: meta.short,
+      title: meta.title,
+      report: normalizeReportPath(data.report || meta.report),
+      algorithm: algorithmText(data.algorithm, meta.title),
+      status: String(data.status || 'measured prototype').replace(/_/g, ' '),
+      description: data.description || '',
+      metrics,
+      figures,
+      notes: toList(data.notes),
+      limitations: toList(data.limitations),
+    })
+  }
+}
+const prototypeDst = path.join(webRoot, 'src', 'data', 'prototypes.generated.json')
+fs.writeFileSync(prototypeDst, JSON.stringify({ prototypes }, null, 2) + '\n', 'utf8')
+
 fs.mkdirSync(path.dirname(benchmarkDst), { recursive: true })
 fs.writeFileSync(benchmarkDst, JSON.stringify(benchmark, null, 2) + '\n', 'utf8')
 
 console.log(
-  `Synced ${imageCount} WebP images and ${videoCount} LOD animation MP4s -> web/public/media and ` +
-    `${benchmark.algorithms.length} algorithms -> web/src/data/benchmark.generated.json`
+  `Synced ${imageCount} WebP images and ${videoCount} LOD animation MP4s -> web/public/media, ` +
+    `${benchmark.algorithms.length} benchmark algorithms -> benchmark.generated.json, ` +
+    `${prototypes.length} research prototypes -> prototypes.generated.json`
 )

@@ -172,6 +172,21 @@ struct RuntimeConfig {
     float hysteresisStrength = 0.25f;   // fraction of threshold
     float transitionDuration = 0.15f;   // seconds; 0 = discrete
     bool useTransitions = false;
+    // Optional continuous-time rigid/similarity motion prototype (never serialized).
+    // Forward world transform: x = c + s(t) R(axis, theta(t)) (y - c) + b(t),
+    // with c = root center and closed-form oscillator trajectories:
+    //   osc = sin(2*pi*frequency*t + phase)
+    //   b = motionTranslate * osc, theta = motionRotateDeg * osc,
+    //   s = 1 + motionScaleAmp * osc.
+    // Static mode (disabled) is exactly identity and matches the baseline field.
+    bool motionEnabled = false;
+    float motionTime = 0.0f;             // timestamp t in seconds (random access)
+    float motionFrequency = 0.5f;        // Hz
+    float motionPhase = 0.0f;            // radians (phase 0 => identity at t=0)
+    Vec3 motionTranslate{0.12f, 0.0f, 0.0f};
+    Vec3 motionRotateAxis{0.0f, 1.0f, 0.0f};
+    float motionRotateDeg = 30.0f;
+    float motionScaleAmp = 0.0f;         // 0 = rigid; >0 = similarity breathing
     // Continuous LOD interpolation: when enabled, time in seconds maps linearly across
     // adjacent LOD fields: [0,1) blends LOD0->LOD1, [1,2) LOD1->LOD2, ..., one second
     // per transition, so t in [0, N-1] traverses LOD0->LOD(N-1) in the field itself.

@@ -46,6 +46,13 @@ def main() -> None:
         dst = OUT / "lod" / f"{src.stem}.webp"
         save_webp(src, dst, quality=82)
 
+    print("Optimising research prototype figures...")
+    protos_src = FIGURES / "prototypes"
+    if protos_src.exists():
+        for src in sorted(protos_src.glob("*.png")):
+            dst = OUT / "prototypes" / f"{src.stem}.webp"
+            save_webp(src, dst, quality=86)
+
     print("Optimising material-lab captures...")
     for src in sorted((FIGURES / "material_lab").glob("*.png")):
         dst = OUT / "lab" / f"{src.stem}.webp"

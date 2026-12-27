@@ -1,0 +1,796 @@
+{
+  "report": "docs/report/heterogeneous_sdf_representation.tex",
+  "algorithm": "HRRC",
+  "status": "ok",
+  "metrics": {
+    "reference": {
+      "asset": "assets/algorithms/none.sdfc",
+      "asset_bytes": 8776749,
+      "grid_dim": 128,
+      "grid_min": [
+        -0.6200000047683716,
+        -0.6200000047683716,
+        -0.6200000047683716
+      ],
+      "grid_max": [
+        0.6200000047683716,
+        0.6200000047683716,
+        0.6200000047683716
+      ],
+      "sdf_min": -0.25594058632850647,
+      "sdf_max": 0.7804378867149353,
+      "surface_samples": 12000,
+      "reference_gradient_normal_floor_mean_deg": 4.762958590075074,
+      "reference_gradient_normal_floor_rms_deg": 8.17124329283635,
+      "ref_grid_surface_value_rms": 0.000300259435418386,
+      "uniform16_asset": "assets/algorithms/uniform16.sdfc",
+      "uniform16_fp16_vs_fp32_grid_rms": 5.595756247897952e-05
+    },
+    "prototype": {
+      "max_depth": 4,
+      "octree_nodes_total": 4681,
+      "octree_nodes_by_depth": [
+        1,
+        8,
+        64,
+        512,
+        4096
+      ],
+      "descriptor_bytes": 16,
+      "header_bytes": 64,
+      "model_bytes": {
+        "constant": 18,
+        "linear": 24,
+        "quadratic": 36,
+        "spectral": 32,
+        "trilinear": 32,
+        "sphere": 24
+      },
+      "eval_cost_ops": {
+        "constant": 1,
+        "linear": 4,
+        "quadratic": 12,
+        "spectral": 24,
+        "trilinear": 14,
+        "sphere": 18
+      },
+      "selection_weights": {
+        "normal_deg": 0.0015,
+        "boundary_rms": 0.5,
+        "eval_cost": 0.0001,
+        "far_weight_floor": 0.02
+      },
+      "feature_names": [
+        "near_surface_fraction",
+        "min_abs_over_side",
+        "grad_mean",
+        "grad_std",
+        "normal_spread",
+        "curvature_mean_norm",
+        "curvature_spread",
+        "flatness_linear_residual_ratio",
+        "high_freq_energy_ratio",
+        "sign_change_fraction"
+      ],
+      "feature_means_depth4": {
+        "near_surface_fraction": 0.09647070616483688,
+        "min_abs_over_side": 2.15216064453125,
+        "grad_mean": 0.9904245138168335,
+        "grad_std": 0.01841152459383011,
+        "normal_spread": 0.0372508279979229,
+        "curvature_mean_norm": 0.6872320175170898,
+        "curvature_spread": 0.6314244270324707,
+        "flatness_linear_residual_ratio": 0.03218921646475792,
+        "high_freq_energy_ratio": 0.27191635966300964,
+        "sign_change_fraction": 0.011687825433909893
+      },
+      "feature_medians_depth4": {
+        "near_surface_fraction": 0.0,
+        "min_abs_over_side": 1.853123664855957,
+        "grad_mean": 0.997920036315918,
+        "grad_std": 0.004089401103556156,
+        "normal_spread": 0.010746446438133717,
+        "curvature_mean_norm": 0.5545351505279541,
+        "curvature_spread": 0.5618484020233154,
+        "flatness_linear_residual_ratio": 0.010571516118943691,
+        "high_freq_energy_ratio": 0.2751365900039673,
+        "sign_change_fraction": 0.0
+      },
+      "region_class_counts_depth4": {
+        "far_smooth": 3157,
+        "planar": 590,
+        "edge_high_freq": 183,
+        "smooth_curved": 166
+      },
+      "region_class_counts_all_depths": [
+        {
+          "far_smooth": 0,
+          "planar": 0,
+          "edge_high_freq": 1,
+          "smooth_curved": 0
+        },
+        {
+          "far_smooth": 0,
+          "planar": 0,
+          "edge_high_freq": 8,
+          "smooth_curved": 0
+        },
+        {
+          "far_smooth": 10,
+          "planar": 11,
+          "edge_high_freq": 30,
+          "smooth_curved": 13
+        },
+        {
+          "far_smooth": 277,
+          "planar": 82,
+          "edge_high_freq": 84,
+          "smooth_curved": 69
+        },
+        {
+          "far_smooth": 3157,
+          "planar": 590,
+          "edge_high_freq": 183,
+          "smooth_curved": 166
+        }
+      ],
+      "feature_portfolio_counts_all_nodes": {
+        "('quadratic', 'spectral', 'trilinear')": 306,
+        "('constant', 'linear', 'trilinear')": 3444,
+        "('quadratic', 'trilinear', 'sphere')": 248,
+        "('linear', 'quadratic', 'trilinear')": 683
+      },
+      "hrrc_candidates_evaluated": 14043,
+      "hrrc_candidates_per_region_depth4": 3.0,
+      "hrrc_mean_pareto_frontier_per_region": 2.9064302499465926,
+      "baseline_candidates_evaluated": 28086,
+      "timing_s": {
+        "decode": 0.028196890001709107,
+        "reference_preprocess": 0.04202491600153735,
+        "node_probe_and_feature_build": 0.5096008279942907,
+        "hrrc_candidate_eval": 0.12519224800053053,
+        "hrrc_pareto": 0.004229070997098461,
+        "baseline_candidate_eval": 0.5650713380018715,
+        "total": 9.630196965001232
+      }
+    },
+    "budgets": [
+      {
+        "budget_bytes": 16384,
+        "hrrc": {
+          "bytes": 16384,
+          "serialized_payload_bytes": 16320,
+          "crc32": 2037632288,
+          "regions": 512,
+          "model_counts": {
+            "constant": 8,
+            "linear": 122,
+            "quadratic": 320,
+            "spectral": 1,
+            "trilinear": 29,
+            "sphere": 32
+          },
+          "mean_pareto_frontier_per_region": 2.9064302499465926,
+          "field": {
+            "sdf_mae": 0.005753905919846147,
+            "sdf_rms": 0.008416208285870455,
+            "sdf_max": 0.07283854484558105,
+            "near_band_rms": 0.005983729323024369,
+            "sign_mismatch_frac": 0.00405120849609375
+          },
+          "surface": {
+            "value_mae": 0.0036308679690605886,
+            "value_rms": 0.006481088194922579,
+            "value_max": 0.057306822135168536,
+            "abs_sdf_rms": 0.006596067368970489,
+            "normal_mean_deg": 14.267602293048178,
+            "normal_rms_deg": 20.098968472348748,
+            "normal_max_deg": 177.2918872296677,
+            "normal_p95_deg": 39.08240999448211,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 5808,
+            "value_rms": 0.00792782631925525,
+            "value_max": 0.0583641342818737,
+            "normal_mismatch_mean_deg": 18.284698486328125,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.12519224800053053,
+            "pareto_time_s": 0.004229070997098461,
+            "dp_time_s": 0.0556307509978069,
+            "budget_fill_time_s": 0.007724219001829624,
+            "total_selection_time_s": 0.1927762889972655,
+            "evaluation_time_s": 0.33519225800409913,
+            "candidate_evaluations": 14043,
+            "lambda": 0.18938420273308887
+          },
+          "serialization_eval_time_s": 0.6966212740007904
+        },
+        "baseline": {
+          "bytes": 16380,
+          "serialized_payload_bytes": 16316,
+          "crc32": 3419224641,
+          "regions": 470,
+          "model_counts": {
+            "constant": 0,
+            "linear": 1,
+            "quadratic": 405,
+            "spectral": 2,
+            "trilinear": 20,
+            "sphere": 42
+          },
+          "field": {
+            "sdf_mae": 0.004365003580460325,
+            "sdf_rms": 0.007136795779092696,
+            "sdf_max": 0.09395371377468109,
+            "near_band_rms": 0.004992095426696313,
+            "sign_mismatch_frac": 0.004396915435791016
+          },
+          "surface": {
+            "value_mae": 0.0035066690722650286,
+            "value_rms": 0.0050341481036828666,
+            "value_max": 0.02807674083401246,
+            "abs_sdf_rms": 0.005170532557078658,
+            "normal_mean_deg": 14.88611965784836,
+            "normal_rms_deg": 20.64887092611646,
+            "normal_max_deg": 177.2918872296677,
+            "normal_p95_deg": 40.26481311160388,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 5268,
+            "value_rms": 0.006967025667807623,
+            "value_max": 0.0599396675825119,
+            "normal_mismatch_mean_deg": 14.799960136413574,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.5650713380018715,
+            "greedy_time_s": 0.002281353998114355,
+            "total_selection_time_s": 0.5673526919999858,
+            "evaluation_time_s": 0.34932430300250417,
+            "candidate_evaluations": 28086
+          },
+          "serialization_eval_time_s": 0.6966247509990353
+        },
+        "matched_byte_delta": 4
+      },
+      {
+        "budget_bytes": 32768,
+        "hrrc": {
+          "bytes": 32766,
+          "serialized_payload_bytes": 32702,
+          "crc32": 899715744,
+          "regions": 1058,
+          "model_counts": {
+            "constant": 1,
+            "linear": 395,
+            "quadratic": 571,
+            "spectral": 1,
+            "trilinear": 57,
+            "sphere": 33
+          },
+          "mean_pareto_frontier_per_region": 2.9064302499465926,
+          "field": {
+            "sdf_mae": 0.003953415609430522,
+            "sdf_rms": 0.006017624913746696,
+            "sdf_max": 0.06588819622993469,
+            "near_band_rms": 0.003020354545659474,
+            "sign_mismatch_frac": 0.002495288848876953
+          },
+          "surface": {
+            "value_mae": 0.0019623956500540688,
+            "value_rms": 0.0029182562660682496,
+            "value_max": 0.020618279892243324,
+            "abs_sdf_rms": 0.0030689403608202305,
+            "normal_mean_deg": 11.861533266757426,
+            "normal_rms_deg": 16.922392836212587,
+            "normal_max_deg": 168.51607517064937,
+            "normal_p95_deg": 32.44405745318221,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 12084,
+            "value_rms": 0.005013196070579673,
+            "value_max": 0.03494188189506531,
+            "normal_mismatch_mean_deg": 14.563631057739258,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.12519224800053053,
+            "pareto_time_s": 0.004229070997098461,
+            "dp_time_s": 0.07343309400312137,
+            "budget_fill_time_s": 0.012190991001261864,
+            "total_selection_time_s": 0.21504540400201222,
+            "evaluation_time_s": 0.3395163829991361,
+            "candidate_evaluations": 14043,
+            "lambda": 0.06552488237367148
+          },
+          "serialization_eval_time_s": 0.7375492130013299
+        },
+        "baseline": {
+          "bytes": 32756,
+          "serialized_payload_bytes": 32692,
+          "crc32": 3677035626,
+          "regions": 939,
+          "model_counts": {
+            "constant": 0,
+            "linear": 2,
+            "quadratic": 819,
+            "spectral": 3,
+            "trilinear": 38,
+            "sphere": 77
+          },
+          "field": {
+            "sdf_mae": 0.0030348004365805537,
+            "sdf_rms": 0.005739966371834265,
+            "sdf_max": 0.09395371377468109,
+            "near_band_rms": 0.0032638058969753367,
+            "sign_mismatch_frac": 0.0026869773864746094
+          },
+          "surface": {
+            "value_mae": 0.0021341772347034413,
+            "value_rms": 0.0031843928949113424,
+            "value_max": 0.020618279892243324,
+            "abs_sdf_rms": 0.0033305383970343803,
+            "normal_mean_deg": 12.188779892305014,
+            "normal_rms_deg": 17.304431680715737,
+            "normal_max_deg": 177.2918872296677,
+            "normal_p95_deg": 33.895630773227175,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 10704,
+            "value_rms": 0.005285170369403863,
+            "value_max": 0.0599396675825119,
+            "normal_mismatch_mean_deg": 12.108158111572266,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.5650713380018715,
+            "greedy_time_s": 0.0032109669991768897,
+            "total_selection_time_s": 0.5682823050010484,
+            "evaluation_time_s": 0.37518318900401937,
+            "candidate_evaluations": 28086
+          },
+          "serialization_eval_time_s": 0.737551717000315
+        },
+        "matched_byte_delta": 10
+      },
+      {
+        "budget_bytes": 49152,
+        "hrrc": {
+          "bytes": 49152,
+          "serialized_payload_bytes": 49088,
+          "crc32": 1705859961,
+          "regions": 1597,
+          "model_counts": {
+            "constant": 0,
+            "linear": 644,
+            "quadratic": 822,
+            "spectral": 0,
+            "trilinear": 112,
+            "sphere": 19
+          },
+          "mean_pareto_frontier_per_region": 2.9064302499465926,
+          "field": {
+            "sdf_mae": 0.0033537902927491814,
+            "sdf_rms": 0.005183409397856931,
+            "sdf_max": 0.054143890738487244,
+            "near_band_rms": 0.0023910115536355477,
+            "sign_mismatch_frac": 0.0021581649780273438
+          },
+          "surface": {
+            "value_mae": 0.0016196728659121872,
+            "value_rms": 0.0022872533015107625,
+            "value_max": 0.012619293639701535,
+            "abs_sdf_rms": 0.002442351964912208,
+            "normal_mean_deg": 11.340594404180646,
+            "normal_rms_deg": 16.242775975807678,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 30.77792887240517,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 18336,
+            "value_rms": 0.004057451667303695,
+            "value_max": 0.03567931056022644,
+            "normal_mismatch_mean_deg": 13.043679237365723,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.12519224800053053,
+            "pareto_time_s": 0.004229070997098461,
+            "dp_time_s": 0.0923867999954382,
+            "budget_fill_time_s": 0.012613660997885745,
+            "total_selection_time_s": 0.23442177999095293,
+            "evaluation_time_s": 0.3932357360026799,
+            "candidate_evaluations": 14043,
+            "lambda": 0.01567878843826971
+          },
+          "serialization_eval_time_s": 0.7930383769999025
+        },
+        "baseline": {
+          "bytes": 49012,
+          "serialized_payload_bytes": 48948,
+          "crc32": 439983634,
+          "regions": 1401,
+          "model_counts": {
+            "constant": 0,
+            "linear": 5,
+            "quadratic": 1237,
+            "spectral": 4,
+            "trilinear": 56,
+            "sphere": 99
+          },
+          "field": {
+            "sdf_mae": 0.002303927205502987,
+            "sdf_rms": 0.005073766646068134,
+            "sdf_max": 0.09395371377468109,
+            "near_band_rms": 0.0025041249410166803,
+            "sign_mismatch_frac": 0.0021719932556152344
+          },
+          "surface": {
+            "value_mae": 0.0016587608623191295,
+            "value_rms": 0.0024094940720846775,
+            "value_max": 0.015649180595186617,
+            "abs_sdf_rms": 0.0025627670165814095,
+            "normal_mean_deg": 11.386647571502646,
+            "normal_rms_deg": 16.32584266652243,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 31.010329282594405,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 16104,
+            "value_rms": 0.004573738647681713,
+            "value_max": 0.0599396675825119,
+            "normal_mismatch_mean_deg": 10.186288833618164,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.5650713380018715,
+            "greedy_time_s": 0.00443859699589666,
+            "total_selection_time_s": 0.5695099349977681,
+            "evaluation_time_s": 0.36525344099936774,
+            "candidate_evaluations": 28086
+          },
+          "serialization_eval_time_s": 0.7930407319945516
+        },
+        "matched_byte_delta": 140
+      },
+      {
+        "budget_bytes": 65536,
+        "hrrc": {
+          "bytes": 65536,
+          "serialized_payload_bytes": 65472,
+          "crc32": 715224768,
+          "regions": 2227,
+          "model_counts": {
+            "constant": 0,
+            "linear": 1144,
+            "quadratic": 874,
+            "spectral": 0,
+            "trilinear": 192,
+            "sphere": 17
+          },
+          "mean_pareto_frontier_per_region": 2.9064302499465926,
+          "field": {
+            "sdf_mae": 0.0026847231783904135,
+            "sdf_rms": 0.004204194034827414,
+            "sdf_max": 0.054143890738487244,
+            "near_band_rms": 0.002358525860317408,
+            "sign_mismatch_frac": 0.0021457672119140625
+          },
+          "surface": {
+            "value_mae": 0.0016087253971798934,
+            "value_rms": 0.0022805321614065748,
+            "value_max": 0.012619293639701535,
+            "abs_sdf_rms": 0.0024357695351132414,
+            "normal_mean_deg": 11.326635990120145,
+            "normal_rms_deg": 16.238191109517967,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 30.77792887240517,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 25500,
+            "value_rms": 0.003416403674673445,
+            "value_max": 0.03567931056022644,
+            "normal_mismatch_mean_deg": 12.476380348205566,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.12519224800053053,
+            "pareto_time_s": 0.004229070997098461,
+            "dp_time_s": 0.11497285999939777,
+            "budget_fill_time_s": 0.013659748998179566,
+            "total_selection_time_s": 0.2580539279952063,
+            "evaluation_time_s": 0.38201296100305626,
+            "candidate_evaluations": 14043,
+            "lambda": 0.007009267061198498
+          },
+          "serialization_eval_time_s": 0.8327211799987708
+        },
+        "baseline": {
+          "bytes": 65396,
+          "serialized_payload_bytes": 65332,
+          "crc32": 2551840071,
+          "regions": 1863,
+          "model_counts": {
+            "constant": 0,
+            "linear": 4,
+            "quadratic": 1673,
+            "spectral": 2,
+            "trilinear": 66,
+            "sphere": 118
+          },
+          "field": {
+            "sdf_mae": 0.00182239172863774,
+            "sdf_rms": 0.004202983745629687,
+            "sdf_max": 0.09395371377468109,
+            "near_band_rms": 0.002345461451105613,
+            "sign_mismatch_frac": 0.0021371841430664062
+          },
+          "surface": {
+            "value_mae": 0.001602433945792469,
+            "value_rms": 0.0022766914224617,
+            "value_max": 0.012619293639701535,
+            "abs_sdf_rms": 0.0024318726308448307,
+            "normal_mean_deg": 11.320273096855196,
+            "normal_rms_deg": 16.232806846174068,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 30.799983364653652,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 21408,
+            "value_rms": 0.003990419528954795,
+            "value_max": 0.06854892522096634,
+            "normal_mismatch_mean_deg": 8.800256729125977,
+            "normal_mismatch_max_deg": 176.6778564453125
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.5650713380018715,
+            "greedy_time_s": 0.004937806006637402,
+            "total_selection_time_s": 0.5700091440085089,
+            "evaluation_time_s": 0.40403700200113235,
+            "candidate_evaluations": 28086
+          },
+          "serialization_eval_time_s": 0.8327235239994479
+        },
+        "matched_byte_delta": 140
+      },
+      {
+        "budget_bytes": 81920,
+        "hrrc": {
+          "bytes": 81920,
+          "serialized_payload_bytes": 81856,
+          "crc32": 1103153989,
+          "regions": 2885,
+          "model_counts": {
+            "constant": 0,
+            "linear": 1735,
+            "quadratic": 888,
+            "spectral": 0,
+            "trilinear": 245,
+            "sphere": 17
+          },
+          "mean_pareto_frontier_per_region": 2.9064302499465926,
+          "field": {
+            "sdf_mae": 0.0022063355281716213,
+            "sdf_rms": 0.0037287398351696704,
+            "sdf_max": 0.054143890738487244,
+            "near_band_rms": 0.0023516151875452823,
+            "sign_mismatch_frac": 0.002144336700439453
+          },
+          "surface": {
+            "value_mae": 0.001607459451011915,
+            "value_rms": 0.00227971897835454,
+            "value_max": 0.012619293639701535,
+            "abs_sdf_rms": 0.0024349968057956702,
+            "normal_mean_deg": 11.326373409461773,
+            "normal_rms_deg": 16.23782782096541,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 30.77792887240517,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 32712,
+            "value_rms": 0.0029369247922254806,
+            "value_max": 0.03567931056022644,
+            "normal_mismatch_mean_deg": 11.3848876953125,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.12519224800053053,
+            "pareto_time_s": 0.004229070997098461,
+            "dp_time_s": 0.14126604800549103,
+            "budget_fill_time_s": 0.013358845993934665,
+            "total_selection_time_s": 0.2840462129970547,
+            "evaluation_time_s": 0.38408002000505803,
+            "candidate_evaluations": 14043,
+            "lambda": 0.004788238576787093
+          },
+          "serialization_eval_time_s": 0.8337433599954238
+        },
+        "baseline": {
+          "bytes": 81916,
+          "serialized_payload_bytes": 81852,
+          "crc32": 84745683,
+          "regions": 2325,
+          "model_counts": {
+            "constant": 0,
+            "linear": 4,
+            "quadratic": 2125,
+            "spectral": 1,
+            "trilinear": 68,
+            "sphere": 127
+          },
+          "field": {
+            "sdf_mae": 0.0014978600665926933,
+            "sdf_rms": 0.0038983583395930774,
+            "sdf_max": 0.09395371377468109,
+            "near_band_rms": 0.002343522674991419,
+            "sign_mismatch_frac": 0.0021371841430664062
+          },
+          "surface": {
+            "value_mae": 0.001602446093540852,
+            "value_rms": 0.002276686236213861,
+            "value_max": 0.012619293639701535,
+            "abs_sdf_rms": 0.0024318685670345792,
+            "normal_mean_deg": 11.320119784626964,
+            "normal_rms_deg": 16.232716557557296,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 30.799983364653652,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 26616,
+            "value_rms": 0.003500831115022476,
+            "value_max": 0.06854892522096634,
+            "normal_mismatch_mean_deg": 7.912957668304443,
+            "normal_mismatch_max_deg": 176.6778564453125
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.5650713380018715,
+            "greedy_time_s": 0.005318853996868711,
+            "total_selection_time_s": 0.5703901919987402,
+            "evaluation_time_s": 0.38982525000028545,
+            "candidate_evaluations": 28086
+          },
+          "serialization_eval_time_s": 0.8337458349997178
+        },
+        "matched_byte_delta": 4
+      },
+      {
+        "budget_bytes": 98304,
+        "hrrc": {
+          "bytes": 98304,
+          "serialized_payload_bytes": 98240,
+          "crc32": 811456751,
+          "regions": 3522,
+          "model_counts": {
+            "constant": 0,
+            "linear": 2238,
+            "quadratic": 892,
+            "spectral": 0,
+            "trilinear": 376,
+            "sphere": 16
+          },
+          "mean_pareto_frontier_per_region": 2.9064302499465926,
+          "field": {
+            "sdf_mae": 0.0019044855725951493,
+            "sdf_rms": 0.003515881771834646,
+            "sdf_max": 0.054143890738487244,
+            "near_band_rms": 0.0023505574427801243,
+            "sign_mismatch_frac": 0.002144336700439453
+          },
+          "surface": {
+            "value_mae": 0.001607459451011915,
+            "value_rms": 0.00227971897835454,
+            "value_max": 0.012619293639701535,
+            "abs_sdf_rms": 0.0024349968057956702,
+            "normal_mean_deg": 11.326373409461773,
+            "normal_rms_deg": 16.23782782096541,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 30.77792887240517,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 39504,
+            "value_rms": 0.002611718093821542,
+            "value_max": 0.03567931056022644,
+            "normal_mismatch_mean_deg": 10.186450958251953,
+            "normal_mismatch_max_deg": 159.53765869140625
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.12519224800053053,
+            "pareto_time_s": 0.004229070997098461,
+            "dp_time_s": 0.17860761100018863,
+            "budget_fill_time_s": 0.017615090000617784,
+            "total_selection_time_s": 0.3256440199984354,
+            "evaluation_time_s": 0.3470800369977951,
+            "candidate_evaluations": 14043,
+            "lambda": 0.0031024101939581155
+          },
+          "serialization_eval_time_s": 0.7887667679970036
+        },
+        "baseline": {
+          "bytes": 98200,
+          "serialized_payload_bytes": 98136,
+          "crc32": 270576638,
+          "regions": 2780,
+          "model_counts": {
+            "constant": 0,
+            "linear": 4,
+            "quadratic": 2572,
+            "spectral": 1,
+            "trilinear": 68,
+            "sphere": 135
+          },
+          "field": {
+            "sdf_mae": 0.0012269922517589293,
+            "sdf_rms": 0.003066924593210859,
+            "sdf_max": 0.08232490718364716,
+            "near_band_rms": 0.002341834702806836,
+            "sign_mismatch_frac": 0.0021371841430664062
+          },
+          "surface": {
+            "value_mae": 0.001602446093540852,
+            "value_rms": 0.002276686236213861,
+            "value_max": 0.012619293639701535,
+            "abs_sdf_rms": 0.0024318685670345792,
+            "normal_mean_deg": 11.320119784626964,
+            "normal_rms_deg": 16.232716557557296,
+            "normal_max_deg": 175.64081348682848,
+            "normal_p95_deg": 30.799983364653652,
+            "grad_zero_fraction": 0.0
+          },
+          "boundary": {
+            "seam_samples": 31680,
+            "value_rms": 0.0028459053225466614,
+            "value_max": 0.0673389881849289,
+            "normal_mismatch_mean_deg": 7.098270893096924,
+            "normal_mismatch_max_deg": 176.6778564453125
+          },
+          "selection": {
+            "candidate_eval_time_s": 0.5650713380018715,
+            "greedy_time_s": 0.005466429996886291,
+            "total_selection_time_s": 0.5705377679987578,
+            "evaluation_time_s": 0.3661398480035132,
+            "candidate_evaluations": 28086
+          },
+          "serialization_eval_time_s": 0.7887690529969404
+        },
+        "matched_byte_delta": 104
+      }
+    ],
+    "representative_budget": 65536
+  },
+  "notes": [
+    "All numbers are measured from decoded assets/algorithms/none.sdfc rabbit data (128^3 FP32 grid + 12,000 reference surface samples); no synthetic data.",
+    "Selected hierarchies are serialized to a real header+descriptor+FP16-coefficient byte stream, deserialized, and evaluated from the decoded records.",
+    "HRRC evaluates a feature-conditioned 3-candidate portfolio per region and retains a 5-objective Pareto frontier; baseline evaluates all 6 families and greedily splits by value error only.",
+    "Serialized bytes include a 64-byte global header and a 16-byte region descriptor per leaf plus FP16 coefficients.",
+    "Selection objective weights and abstract evaluation-cost counts are prototype-defined and documented in RESULTS.md."
+  ],
+  "figures": [
+    "docs/report/figures/prototypes/hrrc_error_map.png",
+    "docs/report/figures/prototypes/hrrc_region_map.png",
+    "docs/report/figures/prototypes/hrrc_pareto.png",
+    "docs/report/figures/prototypes/hrrc_features.png",
+    "docs/report/figures/prototypes/hrrc_model_mix.png"
+  ],
+  "limitations": [
+    "Python CPU prototype; evaluation cost is an abstract operation count, not a measured GPU latency.",
+    "Candidate fitting uses uniform 5^3 probes per region, not near-surface weighting or multi-fidelity staged probes.",
+    "Normal errors are measured against the 12,000 reference surface mesh normals; reference grid-gradient normal discretization floor is reported.",
+    "Boundary error is measured on 2x2 samples per internal leaf face; it is an empirical seam mismatch, not a certified conservative bound.",
+    "Sphere primitive is a local analytic sphere only; no CSG graph, shared dictionary, tensor-train, or parent residual family is implemented.",
+    "Quantization is uniform FP16 per coefficient; no entropy coding, deduplication, or byte-level compression is applied.",
+    "Budgets are limited to the achievable depth-4 octree byte range; max depth is fixed at 4 with 3,961 non-root regions."
+  ]
+}

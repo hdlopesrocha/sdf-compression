@@ -654,8 +654,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression paper',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · unified scientific paper with integrated specialist sections · 188 pages',
-    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 24 codecs in basic, difference-map and glass views (378 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-four codecs in both Basic material and Glass 8+8 (48 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab.',
+    kind: 'PDF · unified scientific paper with integrated specialist sections · 212 pages',
+    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 24 codecs in basic, difference-map and glass views (378 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-four codecs in both Basic material and Glass 8+8 (48 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, all specialist designs and benchmarks integrated as internal sections, and a measured Research Prototype Algorithms section covering CASL certification, MESP programs, GLDCL language discovery, CPSR paged runtime, HRRC heterogeneous regions, SAIT traversal, PRDL perceptual compression, SDF-IR compilation, OER runtime policy, SRHP self-refining programs, TACP topology awareness, continuous-time MVT temporal motion and XDF execution-aware hierarchy results with figures.',
   },
 ]
 
@@ -670,8 +670,10 @@ export const DOC_LINKS = [
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
+  { label: 'Research prototype results (13 measured algorithms)', file: 'docs/PROTOTYPE_RESULTS.md' },
   { label: 'Testing (241 C++/GPU + 54 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
+  { label: 'Execution-aware compression research/design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
 ]

@@ -1,0 +1,1990 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\established}{\textbf{[Established]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+\newcommand{\imm}{\textbf{[Immediately feasible]}}
+\newcommand{\eng}{\textbf{[Feasible with significant engineering]}}
+\newcommand{\proto}{\textbf{[Research prototype]}}
+\newcommand{\theo}{\textbf{[Theoretically interesting, currently impractical]}}
+
+\title{\textbf{Mathematically Certified SDF Compression}\\
+\large From Approximate Geometry to Provable Guarantees, Certificate-Bearing Assets and Certified Traversal}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The repository at HEAD \code{0306aa5} already stores error estimates, per-node Lipschitz
+estimates, classification flags and per-LOD bounds, and its GPU ray marcher uses some of that
+information for fallback, stepping margins and LOD selection. However, the current pipeline is
+fundamentally \emph{empirical}: validation draws finite surface/volume samples, bounds are
+sampled maxima multiplied by safety margins or heuristic covering expressions, and no component
+verifies a global inequality over a cell or over the mesh domain. In several paths the labels
+``certified'' and ``Lipschitz+covering certified'' are stronger than the implemented evidence
+supports. In particular, the recursive and self-optimizing builders use a covering-radius
+constant that is half the geometric radius of their five-point-per-axis lattice, so the stored
+``certified'' residual bounds can underbound the error even under the builders' own
+Lipschitz assumptions. Reference SDF construction also relies on a three-ray majority parity
+sign and a trilinear grid whose own approximation error is not represented in the certificate
+fields.
+
+This report investigates whether compressed SDF assets can instead carry a compact,
+mathematically defensible certificate describing exactly what a decoder or renderer is allowed
+to assume, and whether certification can become an \emph{optimization mechanism} that reduces
+both storage and rendering cost. It audits the current implementation and data flow, separates
+established mathematical facts from verified code behavior and hypotheses, surveys interval
+arithmetic, Taylor models, Bernstein enclosures, derivative/Hessian bounds, Lipschitz analysis,
+branch-and-bound verification, quantization bounds and floating-point error analysis, and
+derives the conditions under which field-error bounds imply surface-displacement, Hausdorff,
+sign, normal and topology guarantees. It then specifies a Certificate-Aware SDF architecture:
+offline certificate generation and checking, compact node/region/LOD certificate records, a
+backward-compatible optional serialization path, certificate-guided compression and LOD budget
+allocation, and conservative runtime use of certificates for safe advancement and uncertainty
+handling.
+
+The central conclusion is conditional but positive. A fully self-verifying asset that carries
+a machine-checkable global proof for arbitrary codecs is currently impractical. A much narrower
+``certificate-bearing'' asset---carrying explicit bound classes, proven local value/Lipschitz
+certificates where they can be obtained, quantized-error budgets, sign-reliability regions and
+an empirical fallback class---is feasible with significant engineering for local polynomial,
+grid, spectral/wavelet, recursive/adaptive/self-optimizing and bounded analytical type-14
+representations. Such certificates can reduce failed optimization attempts, avoid unnecessary
+subdivision, permit larger safe ray steps and allow coarser certified LODs, but they can also be
+loose, expensive to verify and larger than the representation they protect. Net benefit must
+therefore be measured end-to-end, including verification time, certificate bytes, GPU traffic
+and fallback rate. No source code, shader, codec, serialization format or benchmark artifact was
+modified for this research; all measurements reported or quoted are identified as committed
+artifacts, analytical derivations, or proposed experiments.
+\end{abstract}
+
+\noindent\textbf{Evidence and proposal legend.}
+\established\ denotes a mathematical fact stated under its explicit hypotheses.
+\verified\ denotes a source, shader or artifact check at HEAD \code{0306aa5}.
+\hypothesis\ denotes a reasoned expectation not yet measured.
+\experiment\ denotes a proposed experiment. \proposed\ denotes an architectural or algorithmic
+design. Proposal classifications are: \imm, \eng, \proto, and \theo. No new codec, shader,
+runtime or on-disk format is implemented by this report.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ \textbf{What exists today.} The repository is a C++20/Vulkan 1.2 compute-shader
+hierarchical SDF framework with a master \code{.sdfc} format version 1.6 and an extensible
+section list. Compression runs a GPU BVH reference builder, samples an exact unsigned triangle
+distance with majority-vote ray parity into a reference grid, fits an octree/expression or one
+of several alternative field families, validates all LODs on GPU samples, and serializes both
+field data and validation/bound metadata. Runtime shaders evaluate the compressed field,
+perform sphere-tracing-like ray marching with finite-difference normals, blend adjacent LODs,
+and select LODs from per-node screen-space error estimates. Existing representations include
+expression/octree hybrid cells, grids, narrow-band bricks, wavelets, recursive/self-optimizing
+local models, symbol dictionaries, adaptive multi-codec trees, and FLDD type-14 analytical
+instruction hierarchies exported by a neural/evolutionary trainer. The runtime never performs
+neural inference.
+
+\verified\ \textbf{What is and is not guaranteed.} Some mathematical facts are genuinely
+available: classic sphere, box, rounded box, capsule, cylinder, capped cone, torus and plane
+formulas are exact local SDFs under their parameter assumptions; hard min/max/subtraction
+preserve Lipschitz constants when their operands do; rigid transforms and uniform-scale
+normalization preserve Lipschitz bounds; there is a separate conservative ellipsoid formula in
+the trainer/type-14 evaluator. But the pipeline does not prove properties of compressed fields.
+It stores finite-sample empirical maxima, heuristic derivative/Lipschitz estimates and formulas
+such as
+\[
+  \mathrm{certifiedBound} = \mathrm{empiricalMax} + (L_{\mathrm{ref}} + L_{\mathrm{model}})
+  \cdot r_{\mathrm{cov}} + \mathrm{quantFloor},
+\]
+which are only valid if every input assumption holds globally over the cell. The reference
+grid itself is a trilinear approximation to the exact mesh distance/parity field, whose
+interpolation/sign error is not included in the stored bound. Signed classification uses
+sampled cell minima/maxima, not a verified sign proof. Normals use a fixed tetrahedral
+finite-difference stencil with step \code{0.03}, without derivative-error bounds. Topology is
+measured by a coarse \code{48^3} occupancy/component proxy.
+
+\verified\ \textbf{Concrete audit findings.}
+\begin{itemize}
+\item \code{RecursiveBuilder.cpp} and \code{SelfOptimizingBuilder.cpp} use
+\code{kLatticeN = 5} and define \code{kCoverRatio = sqrt(3)/(2*(N-1))}. For the lattice spanning
+$[-H,H]^3$ with four intervals per axis, the true covering radius is
+$\sqrt{3}H/(N-1)$, twice the used constant. Their stored covering terms therefore omit half of
+the geometric covering radius, so the nominal ``certified'' upper bounds are not valid under
+their own Lipschitz model. \code{SymbolBuilder.cpp} uses \code{kCoverRatio = sqrt(3)/(N-1)}
+for \code{N=4}, which is correct; \code{AdaptiveBuilder.cpp} uses
+\code{rCov = H*0.57735}, also correct for its $4^3$ lattice, subject to its other assumptions.
+\item Several builders set ``certified error'' or ``validity class'' flags merely because a
+candidate is finite or non-expression (for example \code{SelfOptimizingBuilder.cpp} lines
+1396--1418, \code{AdaptiveBuilder.cpp} lines 1924--1935, \code{NeuralEvolutionaryBuilder.cpp}
+descriptor validation). The neural-evolutionary trainer computes
+\code{certified_bound = max(1.35*empirical + 8e-5, 1.05*empirical)}
+(\code{evolution.py} line 1895, \code{ehsc.py} line 2210), which is a margin heuristic, not a
+bound. Serialization validates only finiteness, non-negativity, limited flag consistency and
+\code{cert >= emp - 1e-4}; it cannot verify the mathematics.
+\item Runtime stepping uses the stored ``certified'' bound only for evaluator types
+6, 7, 13 and 14 through a margin subtraction; evaluator type 5 (recursive) instead multiplies
+steps by \code{0.85} and sets reported Lipschitz to \code{1.0}, while expression/octree/hybrid
+types receive no error-margin subtraction at all. All of these paths remain subject to the
+underlying bound-validity and empirical-fallback assumptions.
+\item Validation calls a single-sided sampled residual at original mesh points
+\code{surfaceMaxDisp} and assigns it to \code{surfaceHausdorffApprox}; that is not a Hausdorff
+distance. Topology uses occupancy masks on a \code{48^3} grid and only a thin-feature proxy;
+transition validation tests one midpoint blend ($\alpha=0.5$) on finite samples.
+\item \code{docs/ARCHITECTURE.md} itself notes that hybrid bounds are sampled maxima with
+margin rather than a proof and that recursive/symbol bounds are loose; elsewhere it describes
+recursive/symbol bounds as valid. The code audit above shows that the ``valid'' claim cannot
+currently be taken literally for the recursive/self-optimizing covering terms.
+\end{itemize}
+
+\verified\ \textbf{Existing committed evidence.} The committed validation report for the
+hybrid baseline demonstrates the current split between measured and ``conservative'' bounds:
+the finest measured surface maximum is $0.01307$ against a $0.025$ threshold and is reported as
+satisfied, while the sampled per-leaf conservative near-surface bound is $0.02327$ against a
+$0.004$ refinement target and is reported as not met (\code{docs/BENCHMARK.md} line 34). This
+is consistent with finite-sample bounds being looser than the average/measured behavior; it is
+\emph{not} evidence of a global mathematical guarantee. No measurements in this report are
+fabricated; the only numeric artifact quoted is the committed baseline value above and the
+explicitly labeled arithmetic constants from source.
+
+\proposed\ \textbf{Recommended architecture.} A \emph{Certificate-Aware SDF Layer (CASL)}:
+an offline certification and verification stage coupled to existing builders, a compact
+certificate record attached to nodes/regions/LODs, and a conservative runtime consumption path.
+Overall, the bounded/restricted CASL path is \eng; the immediate audit/relabeling and exact
+local-polynomial bound subset is \imm; global topology/Hausdorff proofs and restricted
+self-verifying assets are \proto; universal proof-carrying assets or exact GPU real-arithmetic
+guarantees are \theo. CASL does not replace existing codecs; it augments them with explicit
+evidence states:
+\begin{enumerate}
+\item \textbf{Certificate classes}: a node/region carries a trust state (proven on its domain,
+conservatively bounded under stated assumptions, empirical only, or unsupported) plus the
+assumptions/reference model used. A flag alone is never enough; the class and domain are
+explicit.
+\item \textbf{Compact certificate fields}: valid spatial domain and LOD range, maximum
+value error $\varepsilon$, model Lipschitz/gradient bound $L_F$ (or bounds on $\|\nabla F\|$ and
+error gradient), optional gradient-error/normal-angle bound, sign-reliability status/margin,
+separate storage-quantization and numerical-evaluation error budgets, optional certified
+surface-displacement/topology status, provenance/version and verification-method code.
+\item \textbf{Offline certification}: use representation-specific exact/analytic bounds where
+available (Bernstein/Taylor/interval evaluation of stored polynomials and spectral/wavelet/
+lattice models), proven covering arguments with correct geometry, reference-grid error bounds,
+quantization/rounding error bounds, and branch-and-bound for tighter local results. Certificates
+are generated only where net-beneficial and their cost is charged.
+\item \textbf{Compression-aware selection}: replace empirical-only pass/fail gates and
+sample-max objectives with ``cheapest representation whose certified bound satisfies the
+requested per-region/LOD quality target''. Use cheap lower bounds to reject candidates early,
+allocate error budgets down the hierarchy, choose quantization step analytically, terminate
+residuals when the remaining budget cannot improve the certified bound, and share certificates
+for reused templates/coefficients with correct transform propagation.
+\item \textbf{Certified traversal}: where class and assumptions permit, use the bound in safe
+advancement, conservative empty-space skipping and uncertainty detection; fall back to empirical
+or finest-hierarchy evaluation when the certificate is missing, loose relative to the step or
+invalidated by the active operation/precision. Certificates are precomputed fields loaded on
+the GPU; the GPU does not execute a general interval prover in the hot loop.
+\end{enumerate}
+
+\proposed\ \textbf{Main feasibility verdict.} Certification can become an optimization
+mechanism, but only as a \emph{budgeted, evidence-tightening feedback loop}, not as an automatic
+free win. The strongest plausible storage/rendering benefits are: avoiding over-refinement
+caused by worst-case sampled maxima, analytically choosing the coarsest quantization and
+coarsest LOD that still satisfy a worst-case target, proving that an entire region needs no
+further residual fitting, reusing one certificate across shared coefficients/templates, and
+stepping farther with a tight, trusted bound than with a blanket safety factor or loose
+sampled margin. The main risks are: bounds that are mathematically invalid due to unmodeled
+rounding or reference error, bounds so loose that they hurt traversal, verification time
+exceeding compression time, and certificate metadata exceeding the bits it saves. The
+roadmap therefore starts with an immediate audit/relabel/repair of mathematical claims and
+exact local-model certificates, proceeds to certificate-guided builders and optional runtime
+consumption, and treats global topology/Hausdorff proofs and fully self-verifying assets as
+research frontiers. Proposal classifications are summarized in Section~\ref{sec:roadmap}.
+
+\section{Verified Analysis of the Current Implementation}
+
+\subsection{Repository state and scope}
+
+\verified\ The repository was inspected at HEAD \code{0306aa5}. The working tree was already
+dirty before this research; this report adds only \code{docs/report/certified_sdf_compression.tex}
+and modifies no C++, shader, build file, serialization, codec, benchmark or showcase asset.
+Relevant pre-existing untracked reports and modified files were left untouched. The build uses
+C++20, Vulkan 1.2 compute pipelines and GLSL 450 shaders compiled with
+\code{glslc -O0 --target-env=vulkan1.2} (\code{Makefile} lines 1, 44--56). The on-disk asset
+format is version 1.6 (\code{kAssetFormatVersion = (1u<<16)|6u};
+\code{src/compression/Serialization.hpp} line 10). The compressor is driven by
+\code{Compressor.cpp}; codecs are selected through \code{CodecRegistry.cpp}; validation is
+implemented in \code{Validation.cpp} and \code{validate_*}/topology compute shaders; runtime
+load/dispatch is in \code{Runtime.cpp}, \code{raymarch.comp}, \code{field_query.comp},
+\code{lod_select.comp} and \code{lod_activate.comp}.
+
+\verified\ The compressor's first step after loading/normalizing the mesh is building a GPU
+BVH and reference SDF grid (\code{Compressor.cpp} lines 112--118):
+\code{GpuReference::build} constructs a packed triangle BVH and dispatches
+\code{sdf_grid.comp}, which calls \code{exactMeshSDF} at each grid node (\code{sdf_grid.comp}
+lines 18--29). \code{exactMeshSDF} in \code{shaders/common/bvh.glsl} computes unsigned
+point--triangle distance with \code{bvhUnsignedDist} (lines 59--89) and assigns inside/outside
+by majority vote of three ray parity tests (\code{bvhRayParityDir}, lines 102--144;
+\code{exactMeshSDF}, lines 146--158). The grid is downloaded to host memory
+(\code{GpuReference::downloadGrid}; \code{src/mesh/GpuBvh.cpp} lines 167--170) and sampled on
+the CPU by trilinear interpolation (\code{GpuReference::sampleGridCPU}, lines 172--191). The
+reference resolution is controlled by \code{referenceGridRes} (default 128; observation preset
+160; \code{src/core/Config.hpp} lines 365, 438).
+
+\verified\ The reference field used by builders and by GPU validation is therefore
+\emph{not} the exact mesh SDF; it is a trilinear interpolant of sampled signed distances, whose
+sign comes from a three-ray majority heuristic. The unsigned distance itself is computed
+from triangle geometry; parity can be wrong or discontinuous for open, non-manifold,
+self-intersecting or thin multi-component meshes, and trilinear interpolation introduces an
+approximation error between samples. Nothing in the stored bounds reports this reference
+uncertainty. This is the first necessary correction for any certification claim.
+
+\subsection{Error information: generation, flow and serialization}
+
+\verified\ Table~\ref{tab:pipeline} maps where error, Lipschitz and boundary information is
+created, stored, serialized and consumed.
+
+\begin{longtable}{@{}p{0.17\linewidth}p{0.31\linewidth}p{0.27\linewidth}p{0.21\linewidth}@{}}
+\toprule
+Stage & What is computed & Storage / API & Actual status \\
+\midrule
+Reference field & Exact unsigned triangle distance; 3-ray majority sign; sampled at grid nodes
+(\code{bvh.glsl}, \code{sdf_grid.comp}); CPU trilinear sampling (\code{GpuBvh.cpp}) &
+\code{GpuReference::gridBuf/gridHostCache}, \code{gridDim}, \code{gridMin/Max};
+optional \code{REFGRID} section (\code{Serialization.cpp} lines 397--402) & Exact distance
+on triangles (given correct BVH); sign and interpolation are heuristic/unbounded in stored
+metadata \\
+Hybrid octree & GPU leaf fit; 64 lattice samples per leaf vs reference grid;
+\code{leaf_error_bounds.comp} stores \code{maxAbs*1.4+1e-5}; internal nodes take maximum of
+children (\code{node_error_aggregate.comp}) & \code{OctreeData::errorBounds} (nodes $\times$
+LODs), serialized as \code{BOUNDS} (\code{Serialization.cpp} lines 185--193) & Sampled
+empirical maximum with ad hoc margin; no proof, no rounding/reference term \\
+Recursive (type 5) & CPU fitting on 5$^3$ lattice per node; residual error, model Lipschitz
+estimate; \code{certifiedBound = emp + (Lref+totalLip)*kCoverRatio*half + 1e-4} &
+8-word descriptor per node in \code{FLDD}: model/type/flags, offset, count, step, lip,
+certifiedBound, empiricalError; \code{BOUNDS} duplicates empirical errors &
+Heuristic unless all Lipschitz/reference/covering assumptions hold; \code{kCoverRatio} is
+half the true 5$^3$ covering radius (Section~\ref{sec:audit}) \\
+Self-optimizing (type 6) & Candidate families (constant/linear/quadratic/spectral/expression/
+primitive/wavelet/composed) fitted on 5$^3$ lattice; \code{empError}; \code{lipBound};
+\code{certifiedBound} formula & 10-word descriptor: type/flags, offset, count, step, lip,
+aux, certifiedBound, empiricalError, evalCost, metadata (candidate/Pareto/decision/boundType)
+plus coeff pool & Same covering bug; flags/classifications are empirical; expression root is
+marked empirical-only, non-expression candidates marked certified \\
+Symbol dictionary (type 7) & Absolute local dictionary/cosine/local block/poly models with
+optional residual layers; local Lipschitz bound (\code{*1.05+1e-4}, cosine \code{*1.03});
+error max over samples & 12-word node descriptor: kind, transform, residual layers/kind,
+dictionary index/offset, amplitude, step, lip, certifiedBound, empiricalError, evalCost,
+metadata; 8-word dictionary entries; coefficient pool & Covering constant 0.577 is correct
+for its 4$^3$ lattice, but bound still relies on sampled max, heuristic model/lip and no
+reference/rounding term; classification sampled \\
+Adaptive multi-codec (type 13) & 10 codec candidates per octree region; \code{Lref} from
+subsampled grid differences $\times1.25$; \code{certBound = empMax +
+(Lref+localLip)*rCov + qfloor}; classification from sampled min/max & 16-word descriptor:
+codec, decision, boundType, flags, payload offset/count, params, localLip, certifiedBound,
+empiricalError, rms, evalCost, storage, aux; \code{BOUNDS} stores empirical max \& RMS &
+Formula is a plausible covering template but uses estimated \code{Lref}, heuristic candidate
+Lipschitz bounds, finite samples and no reference/rounding term; \code{boundType} is set to 1
+whenever finite \\
+Neural evolutionary / LOD mimic (type 14) & Built-in C++ hierarchy or imported trainer model;
+Python sets empirical error over probes and
+\code{certified_bound = max(1.35*emp+8e-5, 1.05*emp)}; descriptor stores lip, empirical, certified, eval cost, metadata & 12-word node
+descriptor (kind/flags, instr range/count, lip, empiricalError, certifiedBound, evalCost,
+primitive/dict counts, candidate/Pareto/decision/boundType, storage) + 4-word instructions +
+16-deep stack + 96-instr/node limit & Trainer ``certified'' value is an empirical margin
+heuristic; C++ validates finiteness/flags only; runtime never evaluates a proof \\
+Grid / narrow-band / wavelet / block / BC4 / TT & Reference-grid fidelity and codec-specific
+quantization/thresholding; some families store per-block max/RMS error or rely on validation
+& \code{AlgorithmData::gpuWords} header/payload; CDEC metadata stats; no uniform certificate
+schema & Mostly empirical; no per-block certified bounds, no rounding/reference error terms \\
+\bottomrule
+\caption{Verified lifecycle of error/bound information in the current repository.}
+\label{tab:pipeline}
+\end{longtable}
+
+\verified\ Serialization carries these fields without turning them into proofs. The master
+file has a 20-byte header (magic, version, flags, CRC32, section count) and length-prefixed
+sections: \code{INFO}, \code{EXPR}, \code{OCTREE}, \code{BOUNDS}, \code{META}, \code{VALID},
+optional \code{REFSURF}/\code{REFGRID}, \code{FLDD}, \code{CDEC}, \code{END!}
+(\code{Serialization.cpp} lines 98--103, 385--424). \code{BOUNDS} is only a flat FP32
+\code{errorBounds} array plus FP16 \code{rmsErrors} (\code{makeBounds}, lines 185--193).
+\code{META} carries statistics and timestamps; \code{FLDD} carries per-evaluator descriptors
+and coefficients; \code{CDEC} carries codec metadata/statistics. No section stores a certificate
+domain, proof class, reference-error budget, sign-reliability region, rounding error, versioned
+assumption set or machine-checkable proof.
+
+\verified\ Payload validation is structural and finite-value checking, not verification:
+for recursive descriptors it checks finite/step positive/lip non-negative/non-negative bounds
+and \code{cert + 1e-4 >= emp} when the certified flag is set
+(\code{Serialization.cpp} lines 464--507); symbol descriptors similarly check
+\code{cert} and \code{emp} signs, flags and range (\code{Serialization.cpp} lines 571--650);
+adaptive nodes check finite values and \code{cert + 1e-4 >= emp} when the flag is set
+(\code{AdaptiveBuilder.cpp} lines 2404--2431); neural descriptors check finiteness,
+\code{boundType <= 1}, \code{cert + 1e-4 >= emp} when bit 4 of flags is set, and structural
+limits (\code{NeuralEvolutionaryBuilder.cpp} lines 1203--1216). The loader repopulates
+\code{OctreeNode::errorBound} from \code{BOUNDS} (\code{Serialization.cpp} lines 1019--1033).
+
+\subsection{Representation-specific evidence audit}
+\label{sec:audit}
+
+\verified\ \textbf{Hybrid/octree.} \code{OctreeBuilder.cpp} dispatches
+\code{leaf_error_bounds.comp} with \code{pl.margin = 1.40f} (lines 493--508) and aggregates
+internal nodes bottom-up by maximum (\code{node_error_aggregate.comp} lines 17--46). The leaf
+shader evaluates 64 lattice points in the node, computes the reference trilinear value and the
+compressed field, and stores \code{gErr = maxAbs*margin + 1e-5} and RMS
+(\code{leaf_error_bounds.comp} lines 67--96). Because the maximum is only over 64 points,
+nothing rules out a larger error between samples. The root bound for grid/analytical assets is
+set to \code{surfaceMaxDisp*1.25} from validation metrics (\code{Compressor.cpp} lines
+509--520), and \code{OctreeBuilder} allots a $1.4$ multiplier. These are empirical safety
+margins, not upper bounds.
+
+\verified\ \textbf{Recursive type 5.} \code{RecursiveBuilder.cpp} computes reference Lipschitz
+\code{Lref} from full-grid adjacent differences (lines 329--341), model Lipschitz bounds via
+\code{computeModelLip} (lines 472--505) and per-model empirical errors over a 5$^3$ lattice
+(lines 640--680). It writes
+\[
+  \texttt{certBound} = \texttt{empError} +
+  (\texttt{Lref} + \texttt{totalLip}) \cdot (\texttt{kCoverRatio}\cdot\texttt{half}) + 10^{-4}
+\]
+(lines 778--783), where line 21 defines
+\code{kCoverRatio = 0.8660254f / (kLatticeN - 1)} = $\sqrt{3}/[2(N-1)]$ for
+\code{kLatticeN = 5}. The lattice samples are at
+$u_i = -1 + 2i/(N-1)$ (lines 301--305), so in world space the spacing is
+$2H/(N-1)$ and the covering radius (maximum distance from any point in the cell to the
+nearest sample) is
+\[
+  r_{\mathrm{cover}} = H\sqrt{3}/(N-1) = 0.4330127\,H \quad (N=5),
+\]
+not $0.21650635\,H$. The code's covering term is thus too small by a factor of two before
+considering any other assumption. Moreover, \code{certified} is set true for every
+non-expression model (\code{nodes[idx].certified = (model.type != MtExpression)}), and
+\code{expressionLipBound} (lines 193--217) takes the maximum per-primitive factor with fixed
+factors ($2.0$ for ellipsoid, $1.6$ for cone, $4.0$ for radial fold) rather than propagating a
+full CSG/smooth-chain derivative bound. The result is an engineering estimate, not a
+certificate.
+
+\verified\ \textbf{Self-optimizing type 6.} \code{SelfOptimizingBuilder.cpp} uses the same
+\code{kLatticeN = 5} and the same erroneous \code{kCoverRatio = sqrt(3)/(2*(N-1))} (lines
+17--23), builds \code{certifiedBound = empError + (Lref+totalLip)*rLat + 1e-4} with
+\code{rLat = kCoverRatio*half} (lines 1410--1418), and marks every non-expression candidate
+with \code{SelfFlagCertifiedError} (lines 1396--1398). \code{modelLipBound} (lines 192--250)
+gives analytical derivative bounds for simple polynomial/spectral/wavelet/primitive families,
+but it inherits assumptions: it treats primitive types with fixed factors (ellipsoid $2$,
+cone $1.6$), expression root with the same per-primitive maximum rather than CSG/smooth-chain
+analysis, and composed primitives as sum/max of the fixed factors. Candidate error is sampled
+on the same 5$^3$ lattice plus seven gradient probes (lines 1458--1503), and the
+classification test is a sampled min/max margin (lines 1551--1557). The builder's own validity
+test (\code{gradientStable = lipBound <= 16 && maxModelGrad <= 24}) is a heuristic guard, not a
+proof. The descriptor packs these values and stores \code{boundType}; the header's validity
+class is set to 1 unconditionally (line 1990), and statistics count non-expression boundType 1
+nodes as ``certified'' (lines 2042--2050).
+
+\verified\ \textbf{Symbol dictionary type 7.} \code{SymbolBuilder.cpp} uses $4^3$ samples
+(\code{kPatchN = 4}, lines 22--30) and \code{kCoverRatio = 0.5773502691896258}, which is indeed
+$\sqrt{3}/(4-1)$. Its \code{commitModel} (lines 1638--1683) stores empirical max, a
+\code{certifiedBound = empError + (Lref + totalLip)*rLat + 1e-4}, and flags
+\code{SymbolFlagCertifiedError} whenever \code{model.lip} and \code{empError} are finite
+(lines 1668--1678). However, \code{model.lip} values are estimated during candidate fitting
+with multiplicative safety factors such as \code{*1.05+1e-4} and \code{*1.03+1e-4} (e.g.\
+lines 798, 901, 1397, 1447, 1478, 1502), sampled error is only over the 4$^3$ lattice and a
+finite probe set, and no reference-grid interpolation or numerical rounding error is included.
+The classification margins use finite-sample min/max (lines 1656--1667). The flag ``certified''
+therefore means ``the code computed a finite covering-style formula'', not ``a verified upper
+bound''.
+
+\verified\ \textbf{Adaptive type 13.} \code{AdaptiveBuilder.cpp} uses 4$^3$ lattice fit points
+with \code{rCov = 0.57735*half} and optional interior center samples
+(\code{uc = -0.75,-0.25,0.25,0.75}; lines 805--825). \code{computeReferenceLipschitz} samples
+the reference grid with stride \code{max(1,dim/32)} (lines 1429--1447) and multiplies the
+largest observed finite difference by $1.25$; this is neither a full-grid maximum nor a
+certified derivative bound. \code{finalizeModelMetrics} computes
+\code{m.certBound = m.empMax + (bc.Lref + m.localLip)*rCov + half*0.002 + 1e-5}
+(lines 862--865), where \code{m.localLip} comes from family-specific formulas with
+questionable assumptions (e.g.\ \code{AdaptiveAnalytical} reuses \code{bc.Lref} though the
+expression's own derivative was not bounded; \code{AdaptiveHybrid} adds \code{bc.Lref} to a
+polynomial derivative bound; block/spectral/lattice bounds are valid only under their
+coefficient/domain assumptions). In the final tree the builder unconditionally sets
+\code{fr.boundType = isfinite(m.certBound) ? 1 : 0} and adds
+\code{AdaptiveFlagCertifiedError} whenever finite (lines 1924--1931), and uses sampled
+\code{minWorld/maxWorld} with margin for class flags (lines 1933--1935). LOD \code{errorBounds}
+stored in the tree use \code{model.empMax}, not \code{certBound} (lines 1992--2003). Thus both
+``certified error'' and LOD selection rest on empirical/assumption-laden quantities.
+
+\verified\ \textbf{Neural evolutionary / LOD mimic type 14.} The Python trainer fills node
+records with \code{empirical_error} and \code{certified_bound}; for residual refinement it uses
+\code{certified_bound = max(maxe*1.35 + 8e-5, maxe*1.05)} (\code{evolution.py} lines
+1892--1897, \code{ehsc.py} lines 2208--2214), and for LOD bounds it builds
+\code{max(max(emp,rms)*1.35 + 8e-5, rms*1.2 + 5e-5, 1e-4)} (\code{evolution.py} lines
+2043--2055; \code{model.py} lines 750--752). The C++ importer copies these values into
+\code{OctreeNode} and FLDD descriptors (\code{NeuralEvolutionaryBuilder.cpp} lines 923--947,
+969--999). Built-in C++ construction also uses empirically evaluated leaf statistics. The
+runtime shader \code{neural_field.glsl} treats the descriptor flag bit 4 as certificate validity
+and returns \code{certErrOut = allCert ? maxCert : -1} (lines 388--402), but no proof exists
+behind the flag. The trainer's Lipschitz variant does enforce gradient/eikonal penalties and
+performs an empirical audit on samples (\code{lod_mimic.py} lines 1183--1268, 2419--2425), and
+projects ellipsoid root primitives to the conservative 1-Lipschitz formula; these are valuable
+constraints, but they remain empirical audits rather than global proofs. Note also that the
+type-14 dictionary-reference evaluator calls \code{neuralShapeSDF(..., false)} for dictionary
+template primitives (\code{neural_field.glsl} line 132), so a dictionary-held ellipsoid can use
+the non-conservative classic ellipsoid formula even when the node-level leaf path supports the
+conservative flag.
+
+\verified\ \textbf{Grid and alternative families.} Dense FP32/FP16 grids, narrow-band bricks,
+sparse Haar/WHT wavelets, block transforms, BC4 textures, lifting wavelets and tensor trains
+store no uniform certificate. Some carry per-block error/RMS fields (e.g.\ tensor-train block
+descriptors have \code{w3=max error, w4=rms error}, \code{docs/FORMAT.md} lines 445--457);
+others rely entirely on validation. The narrow-band far-field proxy explicitly uses a
+\code{0.95} scale ``to keep the far-field estimate conservative for sphere tracing''
+(\code{alg_field.glsl} lines 113--115), which is an empirical safety factor, not a proof.
+Dense grid interpolation error and quantization error are not stored or bounded.
+
+\verified\ \textbf{Primitives and operations.} \code{shaders/common/primitives.glsl} implements
+sphere, classic ellipsoid, box, rounded box, capsule, capped cylinder, capped cone, torus and
+plane. Sphere, box, rounded box, capsule, cylinder, cone, torus and plane are standard
+exact/valid SDF formulas under their parameter domains; the classic ellipsoid formula
+\code{k0*(k0-1)/k1} is not exact and has a steep/singular center gradient, which is why the
+trainer/type-14 defines a separate conservative ellipsoid formula
+\code{(||q/r||-1)*min(r)} (\code{neural_field.glsl} lines 44--50). Folds
+(\code{applyInstanceFolds}, \code{primitives.glsl} lines 92--116) use absolute values,
+min-image repetition and radial angular folding; these are piecewise isometries away from
+seams but create discontinuities/branch seams requiring care. \code{sminPoly}/\code{smaxPoly}
+(\code{expr_buffers.glsl} lines 15--31) are smooth blends that alter the zero set; they are not
+exact SDFs and their derivative/Lipschitz behavior must be included in any proof. The
+expression evaluator is a fixed left-deep chain of primitives and operations
+(\code{expr_buffers.glsl} lines 34--55), with exactly two accumulated registers; it is not a
+general expression runtime.
+
+\verified\ \textbf{Validation.} \code{Validation.cpp} evaluates every LOD on:
+(i) a strided geometry grid (up to 200 samples per axis; \code{Validation.cpp} lines
+144--204; \code{validate_geometry.comp}); (ii) deterministic area-weighted surface samples
+generated from the mesh (\code{Mesh.cpp} lines 255--285; \code{Validation.cpp} lines 206--236);
+and (iii) a \code{48^3} topology grid with connected-component labeling and a thin-feature
+proxy (\code{Validation.cpp} lines 238--307; \code{topo_mask.comp}, \code{topo_analyze.comp}).
+Surface "displacement" is computed as \code{disp = abs(d)} where \code{d} is the compressed
+field evaluated at the original mesh sample point (\code{validate_surface.comp} lines 42--60);
+\code{surfaceHausdorffApprox} is simply set equal to the maximum of that quantity
+(\code{Validation.cpp} line 230). Normal error uses finite differences of the compressed field
+with \code{eps=0.0007} and compares to the mesh face normal (lines 43--57); gradient magnitude
+deviation is \code{abs(|g|-1)}. Topology uses occupancy masks and a proxy that marks a thin
+sample when an axis-neighbor two cells away is outside or out of bounds
+(\code{topo_analyze.comp} lines 26--51). Transition validation blends the last two LODs at
+\code{alpha=0.5} and compares finite samples (\code{validate_transition.comp}; \code{Validation.cpp}
+lines 312--357). Threshold checks compare sampled maxima/means to configured limits
+(\code{Validation.cpp} lines 360--460); the report explicitly labels ``conservative leaf
+bounds'' and marks whether the refinement target is met, but it is not a proof system.
+
+\verified\ \textbf{Runtime consumption of error data.} \code{Runtime.cpp} uploads
+\code{asset.octree.errorBounds} into an \code{ErrorBounds} storage buffer (lines 62--63,
+98--105). \code{lod_select.comp} computes screen-space error from
+\code{gErr[nodeIdx*lodCount + lod]} and selects the lowest LOD below the target pixel error,
+with hysteresis and optional transitions (lines 12--28, 76--116). \code{raymarch.comp}
+evaluates fields through \code{evalField} (lines 69--160); for evaluator types 6/7/13/14 it
+obtains empirical and certified bounds plus Lipschitz and, in the stepping block (lines
+273--289), computes
+\code{margin = lastCert >= 0 ? lastCert : max(lastErr,0)};
+if \code{d <= margin} it flags fallback and replaces the margin by
+\code{min(max(lastErr,0), max(0.7*d,0))}, then
+\code{stepLen = max(d-margin,0)/lip * stepScale} with a minimum-progress floor. For recursive
+type 5, \code{evalField} returns \code{errBoundOut = errBound; certErrOut = errBound;
+lipOut = 1.0} (lines 75--82), and the stepping branch multiplies by \code{0.85} instead of
+subtracting an error margin (line 286). Expression/octree/hybrid type 0 receives
+\code{err=0, cert=0, lip=0} from \code{evalField} (lines 132--159), so no bound margin is
+subtracted there; the step is \code{d*stepScale} with optional reduction fallback scaling
+(lines 287--289). Near a candidate hit (\code{d < eps}) the marcher performs a full-quality /
+finest-hierarchy fallback when allowed (\code{allowFallback}/\code{conservativeFallback})
+(lines 207--271). Normals use a fixed 4-tap tetrahedral stencil with \code{e=0.03}
+(lines 297--318). Runtime never runs a proof checker; it trusts descriptor flags and stored
+scalars.
+
+\subsection{Committed baseline context}
+
+\verified\ The committed comparison artifact at \code{assets/algorithms/comparison.json} and
+the validation log in \code{docs/BENCHMARK.md} line 34 show the practical situation: the hybrid
+baseline passes measured finest-LOD thresholds ($0.01307$ surface max against $0.025$ limit)
+while its sampled ``conservative leaf bounds'' near-surface max is $0.02327$ against a
+$0.004$ refinement target and is reported not met. This illustrates the tension the report
+addresses: empirical average/max behavior can be acceptable while conservative bounds are
+loose, and neither is a mathematical certificate. More broadly, the existing benchmark suite
+does not measure certificate size, certificate verification time, bound tightness, false
+acceptance, or traversal behavior with and without certificates; all such measurements must be
+new proposed experiments (Section~\ref{sec:experiments}). No new performance numbers are
+claimed here.
+
+\section{Mathematical Foundations}
+
+\subsection{Objects and reference assumptions}
+
+\established\ Let $\Omega\subset\mathbb{R}^3$ be the normalized asset domain, $S\subset\Omega$
+the intended surface, and $D:\Omega\to\mathbb{R}$ a reference signed distance function with
+sign convention $D<0$ inside and $D>0$ outside, ideally $|\nabla D|=1$ away from the medial axis
+and $D(x)=\operatorname{dist}(x,S)$ for $D(x)>0$ (and $-\operatorname{dist}(x,S)$ inside for a
+closed solid). In this repository the actual reference used by compression and validation is
+the trilinear interpolant $D_h$ of sampled values of \code{exactMeshSDF} on a grid of spacing
+$h$; $D_h$ differs from the true mesh signed distance $D_{\mathrm{mesh}}$ by an interpolation
+error $\delta_{\mathrm{ref}}$ and a sign/parity error $\delta_{\mathrm{sign}}$ on non-watertight
+or ambiguous geometry. A certificate must say whether it bounds $F$ relative to $D_h$ (the
+implementation's reference) or relative to the true mesh; consumer safety depends on which
+object is meant. For the rest of this section we state facts for a reference $D$ and
+explicitly mark when they transfer to $D_h$.
+
+Let $F:\Omega\to\mathbb{R}$ be the compressed field at a fixed region/LOD, possibly evaluated
+in reduced precision, and define the value error
+\[
+  e(x) = F(x)-D(x), \qquad \varepsilon(x)\ge |e(x)|.
+\]
+Let $L_F$ be a Lipschitz constant of $F$ on a region $C$:
+$|F(x)-F(y)|\le L_F\|x-y\|$, and let $L_D$ be a Lipschitz constant of $D$
+($L_D\ge 1$ for exact $D$, $L_D=1$ in smooth regions). If $|e(x)|\le\varepsilon$ everywhere on
+$C$, then $e$ is $(L_F+L_D)$-Lipschitz on $C$.
+
+\established\ \textbf{Exact arithmetic versus numerical evaluation.} The inequalities above are
+statements over the real numbers represented by the mathematical formula. The GPU evaluates
+in binary32 (with optional half-quantized coefficients via \code{halfQuantize} and
+\code{unpackHalf2x16}) and uses transcendental functions and fused/reordered arithmetic. A
+claim about the GPU output must add a numerical error budget $\varepsilon_{\mathrm{num}}$
+derived from an explicit floating-point model, or use an exact/fixed-point evaluator with
+outward-rounded certificates. A CPU double-precision check of sampled points is evidence, not
+a proof of GPU output bounds.
+
+\subsection{Elementary bounds and propagation}
+
+\established\ The following standard rules are the basis for candidate certificates:
+\begin{itemize}
+\item \textbf{Interval arithmetic} \cite{moore1966,tucker2011}: for any expression, an
+interval extension $[\underline f,\overline f]$ containing the range on a box $B$ can be
+computed by replacing operations with outward-rounded interval operations. For a function
+expressed as composition of monotone/interval-supported primitives, the enclosure is rigorous
+but can overestimate due to dependency (same variable appearing multiple times).
+\item \textbf{Mean-value / Lipschitz covering}: if $|e(s_i)|\le E$ at sample points $s_i$ and
+$e$ is $L_e$-Lipschitz, then for every $x$ within distance $r$ of some $s_i$,
+\[
+  |e(x)|\le E + L_e r.
+\]
+The quantity $r$ must be the actual covering radius of the sample set, not half of it.
+\item \textbf{Taylor models} \cite{makino2003}: on a box around a center, represent
+$f$ as a polynomial $P$ of degree $m$ plus a remainder interval $I$ with rigorous bound
+$|f(x)-P(x)|\in I$ for $x$ in the box. Differentiation/integration and algebraic operations
+propagate models; subdivision improves tightness. They provide value, gradient and Hessian
+enclosures, at increased coefficient memory and computation.
+\item \textbf{Bernstein bounds} \cite{garloff1985,ray2012}: a polynomial $p$ expressed in
+Bernstein basis on a box has coefficients that bound its range; the convex hull of Bernstein
+coefficients is an enclosure, and derivative polynomials provide gradient/Hessian enclosures.
+Subdivision converges quadratically for smooth polynomials; range bounds can be tighter than
+naive interval arithmetic. Floating-point evaluation of Bernstein coefficients must itself be
+outward-rounded (or performed in exact/rational/arbitrary-precision arithmetic).
+\item \textbf{Quantization bound}: if a real coefficient $c$ is stored as
+$c_q=\operatorname{round}(c/\Delta)\Delta$ and clamped to $[q_{\min}\Delta,q_{\max}\Delta]$,
+then $|c-c_q|\le \Delta/2$ when not clamped; if clamped, add the clamp excess. For a linear
+combination $\sum_k c_k b_k(u)$ with $|b_k(u)|\le B_k$ on the local domain,
+\[
+  \left|\sum_k (c_k-c_{q,k})b_k(u)\right| \le \frac{\Delta}{2}\sum_k B_k
+\]
+(plus clamping terms), with an analogous derivative bound using
+$\max|\nabla b_k|$. The bound is cheap and should be part of every certificate.
+\item \textbf{Floating-point forward error} \cite{higham2002}: for a straight-line evaluation
+with $n$ operations and unit roundoff $u$ ($2^{-24}$ for binary32 normal range, $2^{-11}$ for
+binary16), a standard first-order bound is $\gamma_n = nu/(1-nu)$ times a condition/absolute
+sum; transcendental function errors and GPU-specific approximations must be bounded
+separately. Reduced-precision \code{halfQuantize} and coefficient storage quantization should
+be accounted for explicitly. For binary16 subnormal/overflow ranges, the model must include
+range checks or reject out-of-range parameters.
+\item \textbf{Primitive/CSG algebra}: sphere, plane, box, rounded box, capsule, cylinder,
+capped cone, torus formulas have known derivative/Lipschitz behavior in their local
+coordinates; hard union/intersection/subtraction preserve Lipschitz constants of their
+operands; smooth polynomial min/max operations are non-expansive in their arguments for fixed
+$k$ under stated differentiability/interval assumptions but change the zero set. Rigid
+transforms preserve norms; non-uniform scaling requires a Jacobian bound; folds are piecewise
+isometries with seam boundaries. The classic ellipsoid formula is not a 1-Lipschitz exact SDF
+and must be classified accordingly or replaced by the conservative ellipsoid formula for safe
+stepping.
+\end{itemize}
+
+\subsection{Surface displacement and Hausdorff distance: necessary conditions}
+\label{sec:surface-math}
+
+\established\ \textbf{Value error alone does not bound surface geometry.} Let $D$ be exact
+signed distance to a closed surface $S$, and let $|F(x)-D(x)|\le\varepsilon$ for all
+$x\in\Omega$.
+\begin{enumerate}
+\item \emph{One-sided confinement of reconstructed zeros.} If $F(z)=0$, then
+$|D(z)|\le\varepsilon$, and since $D$ is exact signed distance, $\operatorname{dist}(z,S)=|D(z)|\le\varepsilon$.
+Thus every reconstructed zero lies within distance $\varepsilon$ of $S$; equivalently
+$Z_F\subseteq \{x:\operatorname{dist}(x,S)\le\varepsilon\}$. This requires $D$ to be exact
+signed distance (or a certified lower bound on distance); for a trilinear $D_h$, replace
+$\varepsilon$ by $\varepsilon+\delta_{\mathrm{ref}}$ and account for sign/parity errors.
+\item \emph{Spurious zeros are confined to the band only if the bound holds everywhere.}
+The same inclusion holds, but it does not bound the number of sheets or guarantee a manifold;
+high-frequency errors of size $\varepsilon$ can create many zero oscillations inside the band.
+\item \emph{Missing surfaces are not prevented.} Suppose $D$ is the signed distance to a thin
+slab/shell of thickness $w$ inside the domain; adding a constant $\varepsilon>w/2$ produces
+$|F-D|\le\varepsilon$ with $F>0$ everywhere and no zero set, so a component or feature can
+disappear even with arbitrarily small field error relative to its thickness. More generally,
+the other directed Hausdorff distance $\sup_{y\in S}\operatorname{dist}(y,Z_F)$ can be large
+or infinite (empty $Z_F$) unless every feature is thick enough and sign consistency is
+guaranteed on both sides of the surface.
+\item \emph{Sufficient normal-segment condition.} Suppose (a) $D$ is exact signed distance;
+(b) $F$ is continuous and $|F-D|\le\varepsilon$; (c) for every $y\in S$ there exist points
+$y^+=y+r n$, $y^-=y-r n$ in $\Omega$ along a unit normal direction with
+$r>\varepsilon$ and $|D(y^\pm)|=r$ (e.g.\ $r$ below the local reach/thickness of $S$);
+(d) sign consistency holds outside the band: $D(x)>\varepsilon\Rightarrow F(x)>0$ and
+$D(x)<-\varepsilon\Rightarrow F(x)<0$. Then along the segment $[y^-,y^+]$, $F$ changes sign,
+so by the intermediate value theorem there is $z\in Z_F$ on the segment with
+$\|z-y\|\le r$; taking $r\downarrow\varepsilon$ (when the segment remains in the domain and
+$F$ is continuous) gives a zero within distance $\varepsilon$ of every $y\in S$ (in a closed
+domain compactness argument). Combined with item 1, the Hausdorff distance is at most
+$\varepsilon$ (up to boundary/closedness details) under these strong reach/sign conditions.
+For a finite reach $\rho$ or a thin feature, the symmetric guarantee fails or degrades to
+$\min(\rho,\dots)$ and missing components must be handled explicitly.
+\item \emph{Thin features and topology.} If a feature's thickness or the separation between
+components is $\le 2\varepsilon$, \emph{no} value-only bound can preserve it: the sign
+consistency region may be empty inside the feature. Topology preservation requires a
+feature-aware condition such as reach/feature size greater than $2\varepsilon$ (or a
+certified covering with sign exclusion on both sides), plus a prohibition on critical points
+or gradient degeneracy inside the uncertainty band; C$^0$ value error alone cannot prevent
+topology changes. This is a mathematical limitation, not an implementation bug.
+\end{enumerate}
+
+\established\ \textbf{Normals and curvature require derivative bounds.} Value error does not
+imply gradient error: for $D(x)=x$ on a line, $F_k(x)=x+\varepsilon\sin(kx)$ satisfies
+$|F_k-D|\le\varepsilon$ for every $k$, while
+$|F_k'(x)-D'(x)|=\varepsilon k|\cos(kx)|$ can be arbitrarily large and $Z_{F_k}$ can have
+many spurious sign changes inside the band. If $\|\nabla F-\nabla D\|\le\eta$ on a region
+around a regular surface point where $\|\nabla D\|=1$ (away from the medial axis), then the
+angle $\theta$ between $\nabla F$ and $\nabla D$ satisfies
+$\theta\le\arcsin(\min(1,\eta))$ when the vectors are compared with a lower bound on
+$\|\nabla F\|$ (e.g.\ if $\eta<1$, $\|\nabla F\|\ge1-\eta$); if $D$ is only approximate or
+$\|\nabla D\|$ is not lower-bounded, no unit-normal guarantee follows. A certificate for
+normal accuracy must bound the derivative error, not just the value error. Curvature bounds
+require second derivatives/Hessian enclosures and break at medial-axis/edge singularities.
+
+\established\ \textbf{Certified conservative ray advancement.} Let $F$ be $L_F$-Lipschitz on a
+ball/segment and $|F-D|\le\varepsilon$ with $D$ the exact signed distance (or with a certified
+lower bound $D(x)\ge d_{\mathrm{lb}}(x)$). Suppose at a ray point $x$ outside the solid,
+$F(x)>\varepsilon$. The smallest possible distance to a point $y$ where $D(y)=0$ satisfies, for
+$D(y)=0$, $|F(y)|\le\varepsilon$, hence
+\[
+  (F(x)-\varepsilon) \le |F(x)-F(y)| \le L_F\|x-y\|,
+\]
+so no zero of $D$ lies closer than $(F(x)-\varepsilon)/L_F$. Therefore a step
+\[
+  \Delta t \le \frac{\max(F(x)-\varepsilon,0)}{L_F}\cdot\text{(safety factor)}
+\]
+cannot cross the true surface under these hypotheses. If $F$ itself is a lower bound on
+distance and 1-Lipschitz, the simpler $\Delta t\le F(x)-\varepsilon$ applies. If a
+position-dependent bound $\varepsilon(x)$ is used, the step must use a valid upper bound over
+the traversed interval (or at the start with an interval enclosure); using only $\varepsilon$
+at the start is safe if $\varepsilon$ is a global constant for that region, but not if it
+varies upward ahead.
+
+\established\ \textbf{Uncertain hits and non-Lipschitz empirical fields.} If
+$|F(x)|\le\varepsilon$ at a point, the sign of $D(x)$ is not determined by the certificate. A
+renderer must either refine/subdivide/use a finer LOD or a higher-quality evaluation, bracket
+the interval with certified sign tests, or report a conservative fallback. A sign change of
+$F$ across an interval with certified sign consistency at the endpoints guarantees a zero of
+$F$, but not that it is the intended closest surface or that it has the expected orientation;
+a certificate that identifies a unique crossing (e.g.\ gradient lower bound/monotonicity in
+the interval) gives stronger guarantees. For shadow/reflection/refraction rays, the same
+conditions apply, with different tolerance for false hits/misses; primary visibility can often
+tolerate a slightly displaced surface while shadow rays cannot tolerate spurious gaps or
+occlusion.
+
+\subsection{Hierarchy and LOD error composition}
+
+\established\ For absolute regional models (each active node approximates the field directly),
+if active nodes partition a region with blending weights $w_i(x)$ forming a partition of unity
+($\sum_i w_i(x)=1$, $w_i\ge0$), and each node has value error $\varepsilon_i$ relative to the
+same reference $D$, then the blended field error is at most
+$\sum_i w_i(x)\varepsilon_i\le\max_i\varepsilon_i$ for values. For gradients/Lipschitz, the
+blend weights themselves contribute
+$\sum_i |\nabla w_i(x)|\,|F_i(x)-F_j(x)|$ terms; smoothstep windows in
+\code{recursive_field.glsl}, \code{self_opt_field.glsl}, \code{symbol_field.glsl} and
+\code{adaptive_field.glsl}, and linear LOD blending in \code{raymarch.comp}, must therefore
+include gradient/weight-variation terms for Lipschitz and normal certificates. For additive
+parent/residual hierarchies, the total field is
+$F_{\mathrm{total}}=F_{\mathrm{root}}+\sum_k R_k$; if each residual is fitted against the
+exact parent chain and its fitted residual error on the cell is $e_k$ with bound
+$\varepsilon_k$, then the total error at an active deepest node equals the residual error of
+that node relative to the reference, not the sum of ancestor empirical errors; the builder
+must certify the actual composed expression (including the parent models and blending) rather
+than simply adding unrelated per-node numbers. For transitions between LODs $l$ and $l+1$ with
+linear blend $\alpha$, $(1-\alpha)F_l+\alpha F_{l+1}$ has value error at most
+$(1-\alpha)\varepsilon_l+\alpha\varepsilon_{l+1}$ when both approximate the same reference;
+cross-LOD coverage/omitted nodes, parameter mismatch and gradient of $\alpha$ must be
+accounted for separately. A single midpoint validation test at $\alpha=0.5$ does not certify
+all $\alpha$ or all spatial paths.
+
+\section{Candidate Certification Techniques}
+
+\subsection{Requirements from the existing representations}
+
+\proposed\ Certification should be representation-specific first and uniform only at the
+certificate interface. The main families in the repository have different natural proof
+methods:
+\begin{itemize}
+\item \textbf{Local polynomials (constant, linear, quadratic), hybrid expressions,
+recursive quadratic, spectral, wavelet and constant models, adaptive polynomial, lattice,
+BC4 and TT models}: finite
+coefficient vectors on a normalized cell, so Bernstein/Taylor/interval evaluation of the
+stored quantized coefficients is direct.
+\item \textbf{Grid/trilinear/narrow-band/wavelet/block/BC4/TT fields}: sampled values and
+quantized transforms; proof needs a bound on the underlying SDF relative to grid samples
+(trilinear interpolation error), transform truncation error, quantization error and clamping
+error; absent narrow-band bricks/far-field proxies also need an explicit assumption.
+\item \textbf{Primitive/CSG/smooth expressions (expression/octree hybrid, type-14 root)}:
+analytic derivative/Lipschitz bounds for primitives, hard CSG rules, smooth-op derivative
+bounds, transform/fold Jacobians; interval/Bernstein/Taylor for smooth operations and
+branch-and-bound for tighter cells.
+\item \textbf{Neural/evaluated type-14 instructions}: the trainer output is already compiled
+to fixed postfix instructions (11 opcodes, 96 instructions/node, 16-deep stack; see
+\code{neural_field.glsl} lines 9--11 and evaluator 159--197). Certification can operate on
+these fixed instructions offline: primitive bounds, polynomial/template bounds, CSG op
+rules and interval/Taylor abstract interpretation. It does not require runtime neural
+inference.
+\end{itemize}
+
+\subsection{Interval arithmetic}
+
+\established\ Interval arithmetic \cite{moore1966,tucker2011} is the simplest sound method:
+every value is an interval $[\underline x,\overline x]$ computed with outward rounding.
+For a local quadratic polynomial in three variables, direct interval evaluation is cheap but
+suffers dependency on repeated variables (e.g.\ $x^2$ and $x$ terms); subdivision into a few
+subboxes or centering at the cell midpoint reduces overestimation. For trigonometric spectral
+terms, $\cos$ over an interval is enclosed by monotonicity and endpoint checks; for
+square-root/division expressions, the certificate must check denominator signs and radicand
+lower bounds and reject boxes containing singularities (e.g.\ \code{sdEllipsoid} center).
+Branch-and-bound can certify cells, but a full proof over a large octree may require many
+boxes near sharp features. Interval arithmetic is \textbf{feasible with significant
+engineering} as an offline verification engine and \textbf{immediately feasible} for
+small bounded polynomials/quadratics with exact coefficients.
+
+\subsection{Taylor models}
+
+\established\ Taylor models \cite{makino2003,neumaier1990} represent a function on a box by a
+degree-$m$ multivariate polynomial around a center plus an interval remainder, with rigorous
+truncation/rounding bounds. They are attractive for local quadratic/cosine/wavelet/primitive
+compositions because the stored models are already polynomial/trigonometric, and for
+derivative/Hessian bounds (which also support normal-error certificates). At order 2--4 in
+three variables, coefficient storage is modest offline; subdivision reduces remainder near
+curvature. For high-frequency spectral/wavelet content or many modes, Taylor coefficient
+growth and splitting cost rise; Taylor models are best where smoothness is bounded and are
+less direct for piecewise CSG/min/max seams. Classification: \textbf{feasible with significant
+engineering} as an offline certifier; \textbf{research prototype} if integrated into every
+codec and cell adaptively.
+
+\subsection{Bernstein polynomial bounds}
+
+\established\ For polynomial models on boxes, Bernstein coefficients give range enclosures
+and derivative enclosures by differentiating/dividing the Bernstein representation
+\cite{garloff1985,ray2012}. They are especially natural for the repository's local polynomial
+families (constant/linear/quadratic), quadratic residual refits and polynomial-encoded
+type-14 instructions. On the normalized cube $[-1,1]^3$, converting stored coefficients to
+Bernstein form is a fixed linear transformation; evaluating all Bernstein coefficients or a
+selected multilevel hierarchy is exact arithmetic offline. The convex-hull bound is sound and
+often tighter than interval arithmetic; subdivision converges. Quantization errors can be
+included by inflating Bernstein coefficients using the coefficient-wise quantization bound.
+The main costs are conversion overhead, memory for Bernstein coefficients if many cells are
+checked, and potential looseness for sparse/high-degree/trigonometric functions unless
+subdivided or converted with Taylor/interval handling. Classification: \textbf{immediately
+feasible} for local polynomial/quadratic models; \textbf{feasible with significant
+engineering} as a general offline engine for all polynomial-coded models.
+
+\subsection{Derivative, Hessian and Lipschitz bounds}
+
+\proposed\ Certification needs two related quantities: a function Lipschitz constant
+$L_F$ (for covering/safe stepping) and a gradient-error bound $\|\nabla F-\nabla D\|$ (for
+normals and uncertainty). They can be obtained by:
+\begin{itemize}
+\item exact analytical derivative formulas for primitives/transforms; interval or Bernstein/
+Taylor enclosures for polynomial/trigonometric models; automatic differentiation or dual
+numbers offline; interval Hessian enclosures for curvature;
+\item propagation rules for hard CSG (max of operand Lipschitz constants; min/max are
+non-expansive), smooth blends (chain-rule bounds including the derivative of the blend weight
+with respect to $|a-b|/k$), affine transforms (operator norm of the Jacobian), folds (piecewise
+isometries plus seam handling), and polynomial templates;
+\item covering arguments with the true covering radius of the sampling set, with outward
+rounding, and with a reference Lipschitz/derivative model that itself is certified or
+explicitly assumed;
+\item certified lower bounds on $\|\nabla F\|$ near regular surfaces for normal/unique-crossing
+claims; away from critical points, singular values of the derivative matrix give theoretical
+stability bounds.
+\end{itemize}
+Classification: \textbf{immediately feasible} for stored polynomial/spectral/wavelet
+coefficient derivative bounds (with conservative handling of trig derivatives); \textbf{feasible
+with significant engineering} for full expression/type-14 abstract interpretation; \textbf{research
+prototype} for certified curvature/topology near singularities.
+
+\subsection{Adaptive branch-and-bound and verified covering}
+
+\established\ Given an interval/Taylor/Bernstein enclosure on a box, a branch-and-bound
+verifier can split boxes and prune those whose enclosure satisfies the target (e.g.\
+$|F-D|\le\tau$ or sign constant outside the uncertain band), stopping at a maximum depth,
+splitting budget or time budget. Priorities can focus on surface-adjacent cells and high-curvature
+regions \cite{kearfott1996,tucker2011}. A proof on a node requires covering the entire node
+(except declared subregions) with certified boxes; sampling a few boxes cannot certify the
+remaining volume. Branch-and-bound may be expensive near sharp creases, thin gaps, medial axes
+and singular parameter values; it is naturally parallelizable on CPU/GPU but still offline.
+Classification: \textbf{feasible with significant engineering} for local cells/selected
+families with explicit coverage and time budgets; \textbf{research prototype} for whole-asset
+high-resolution certification within interactive compression budgets.
+
+\subsection{Conservative interval evaluation of analytical SDF expressions}
+
+\proposed\ Existing expressions are left-deep chains of primitives and fixed CSG/smooth
+operations, plus affine/fold instances and polynomial/type-14 templates. A conservative
+interval evaluator can process these instructions exactly as GPU does but with intervals:
+\begin{itemize}
+\item map the world box through the inverse transform; account for non-uniform scale via
+Jacobian bounds; handle fold seams by splitting boxes along seam planes/period boundaries;
+\item evaluate primitive SDF intervals with parameter/domain validation (positive radii,
+valid quaternion, no zero scale, ellipsoid conservative flag or interval-aware classic
+formula with explicit non-Lipschitz classification);
+\item evaluate hard min/max/subtract by interval endpoints; evaluate smooth min/max with
+monotone/derivative interval forms; reject boxes where the smooth blend assumptions break;
+\item propagate polynomial/template/dictionary intervals and check type/stack limits.
+\end{itemize}
+This is essentially a CPU abstract interpreter over the same \code{Flat} descriptor and
+instruction format used by the GPU; it is \textbf{feasible with significant engineering} for
+type-14 and expression assets and \textbf{immediately feasible} for the scalar polynomial
+subset. It must not become a per-pixel GPU interpreter in the initial design.
+
+\subsection{Quantization and floating-point/GPU error}
+
+\proposed\ Every representation with fixed-point/FP16 coefficients or reduced evaluation
+should carry a separate quantization/numerical error term. The repository stores a single
+\code{step} (quantization scale) per model, 8/16/32-bit coefficients
+(\code{AdaptiveBuilder.cpp}, \code{RecursiveBuilder.cpp}, \code{SelfOptimizingBuilder.cpp},
+\code{SymbolBuilder.cpp}, \code{model.py}) and optional reduced evaluation via
+\code{halfQuantize} in shaders; validation tests FP16 half residuals only empirically
+(\code{Compressor.cpp} lines 523--554). Analytic coefficient error bounds can be computed at
+compression time from the step and basis maxima. For runtime arithmetic, one can:
+(i) certify the real-valued stored model and separately report a conservative GPU rounding
+allowance derived from operation counts/ulp models; (ii) use fixed-point/integer arithmetic
+for critical distance/interval evaluation where exact or outward-rounded integer bounds are
+possible; or (iii) accept GPU output experimentally with an explicit \code{EMPIRICAL} status
+and fallback. GLSL/Vulkan does not provide a general guarantee of correctly rounded
+transcendental functions or strict IEEE evaluation order across all drivers, and
+\code{glslc -O0} is a compile-option choice, not a mathematical contract. Treating CPU-double
+sample agreement as a GPU proof is unsound. Classification: \textbf{immediately feasible} for
+stored coefficient quantization bounds; \textbf{feasible with significant engineering} for
+a declared conservative floating-point error model with fallback/fixed-point for unsafe
+operations; \textbf{research prototype} for fully certified GPU real arithmetic across all
+drivers; \textbf{theoretically interesting but currently impractical} for exact real
+transcendental evaluation on arbitrary GPUs.
+
+\subsection{Applicability and cost by representation}
+
+\begin{longtable}{@{}p{0.16\linewidth}p{0.27\linewidth}p{0.29\linewidth}p{0.20\linewidth}@{}}
+\toprule
+Representation & Practical certification route & Main obstacles / cost & Classification \\
+\midrule
+Local constant/linear/quadratic polynomials & Direct Bernstein/Taylor enclosure of stored
+coeffs; analytic derivative bounds; quantization bound & Very cheap for a single model;
+conversion/splitting only when tight bound needed & \imm\ (offline local bound) \\
+Sparse cosine / wavelet / block transforms & Term-wise derivative/Lipschitz bounds +
+orthogonality/truncation energy error + quant/rounding bounds; Taylor/interval for tight
+range & Trig/wavelet derivative bounds can be loose; missing/dropped coefficient error
+metadata must be retained; GPU trig rounding & \eng\ (offline certifier) \\
+Dense/trilinear grids, narrow-band, BC4/TT & Sample-to-interpolant error via Lipschitz/
+covering of the underlying SDF (not exact without assumptions); quant/range/clamping error;
+per-block rank/quantization error & Trilinear interpolation error relative to exact mesh;
+absent narrow-band bricks/proxy assumptions; BC4 palette nonlinearity; TT truncation
+requires stored singular-value/rank error metadata & \eng\ (coarse intervals/grid) to
+\proto\ (tight adaptive proof) \\
+Hybrid expression + octree residuals & Expression interval/AD bounds per primitive/CSG chain;
+residual norm window + lifting/blending error; covering with correct radius; reference-grid
+error & Residual blend weight derivatives; smooth CSG seams; reference error; large cell
+count & \eng\ (offline per-node) \\
+Recursive/self-optimizing/adaptive/symbol & Same local-model bounds but fix covering geometry;
+certify composed parent/residual path; sample vs global coverage; separate empirical and
+certified states & Current kCover bug; heuristic local lips; smoothing/blending and LOD
+composition; verification of many nodes near features & \eng\ (fix + core) / \proto\ (tight
+global topology) \\
+Type-14 analytical instruction hierarchies & Interval/AD abstract interpretation of fixed
+opcodes; primitive/polynomial/template bounds; fallback for unsupported/non-conservative
+primitives; trainer heuristics replaced by derived bounds & Instruction-level dependency and
+branch/stack handling; dictionary template transforms; folded/nonuniform scales; quantized
+parameter pool & \eng\ (offline verifier) / \proto\ (tight multi-LOD/topology) \\
+Mesh-to-reference foundation & Exact BVH unsigned distance plus certified sign/orientation
+tests; trilinear interpolation error bound; watertight/manifold validation or explicit
+assumption & Non-watertight/non-manifold/self-intersecting meshes; robust point-in-mesh
+parity; tight interpolation error for sharp features & \eng\ (watertight case) / \proto\
+(general unclean meshes) \\
+\bottomrule
+\caption{Certification technique mapping to current representations.}
+\label{tab:techniques}
+\end{longtable}
+
+\section{Certified Surface and Topology Considerations}
+
+\subsection{Separation of field guarantees from geometric guarantees}
+
+\proposed\ A certificate must not blur four distinct levels:
+\begin{enumerate}
+\item \textbf{Reference-field guarantee}: a bound on $|F-D_h|$ (or on the mathematical model
+evaluated in exact arithmetic) over a declared domain and LOD.
+\item \textbf{True-mesh guarantee}: adds a bound on $|D_h-D_{\mathrm{mesh}}|$ including
+interpolation and sign/parity errors; only this level can support claims about the original
+surface $S$.
+\item \textbf{Sign/uncertainty guarantee}: declares where $F$ has a proven sign relative to
+$D$ (e.g.\ $D_h>\varepsilon$) and where sign is unknown; supports safe inclusion/exclusion and
+ray decisions.
+\item \textbf{Geometric/topological guarantee}: derives displacement/Hausdorff/normal/
+topology statements with additional hypotheses (reach, feature thickness, gradient lower
+bound, verified normal segments, unique crossing). Most current repository metrics belong to
+empirical estimates of level 1/3/4, not proofs.
+\end{enumerate}
+
+\verified\ The current certificate fields sit at level 1 (and only under unverified
+assumptions), often without reference error; validation computes empirical approximations of
+level 4. No current field stores a reference-to-mesh error bound, a sign-reliability region, a
+gradient-error bound, or a topology proof status.
+
+\subsection{Maximum surface displacement and Hausdorff bounds}
+
+\proposed\ For a region/LOD certificate, report distinct fields where derivable. Conditional
+one-sided/symmetric displacement bounds and sign-region checks are \eng\ for declared
+assumptions and simple/reach-bounded features; tight certified Hausdorff/topology and all-LOD
+transition proofs are \proto; arbitrary-mesh topology/Hausdorff from value data alone is not
+generally provable (Section~\ref{sec:surface-math}):
+\begin{itemize}
+\item \textbf{Certified one-sided zero confinement}: if $D$ is exact SDF and
+$|F-D|\le\varepsilon$, every zero of $F$ is within $\varepsilon$ of $S$. If only
+reference-field error is certified, add $\delta_{\mathrm{ref}}$ and any sign error bound.
+\item \textbf{Certified symmetric Hausdorff/displacement}: requires the normal-access/sign
+condition of Section~\ref{sec:surface-math} (feature/reach > $\varepsilon$ and sign
+consistency outside the band), or a direct certified proof of one zero per normal line and no
+extra components. Store it as a conditional bound with its assumptions, not as a generic
+number. If not proven, store only the empirical sampled displacement metric and mark
+\code{UNVERIFIED}.
+\item \textbf{Feature-specific bounds}: for thin shells/gaps, require an explicit thickness
+parameter or certify that the band contains no unresolved thickness; otherwise report
+topology/thin-feature status as unknown rather than claiming preservation.
+\item \textbf{Normal bound}: derive an angle/gradient bound from derivative enclosures and a
+certified lower bound on $\|\nabla F\|$ near the surface; otherwise keep normal deviation
+empirical. The existing 4-tap finite-difference normal is a rendering approximation, not a
+certificate.
+\item \textbf{Curvature/feature bound}: requires second-derivative/Hessian enclosures away
+from singularities; currently a research prototype for whole assets.
+\end{itemize}
+
+\subsection{Cheap, expensive and impossible guarantees}
+
+\begin{longtable}{@{}p{0.21\linewidth}p{0.23\linewidth}p{0.23\linewidth}p{0.23\linewidth}@{}}
+\toprule
+Property & Cheap / local & Expensive offline & Not generally provable \\
+\midrule
+Value error $|F-D_h|\le\varepsilon$ on a small polynomial cell & Bernstein/Taylor/interval
+on stored coeffs + quant bound & Branch-and-bound for tight cell/full hierarchy with
+reference error & No finite bound without model/parameter/domain assumptions \\
+One-sided zero confinement & Follows from global value bound + exact $D$ & True-mesh bound
+needs certified interpolation/sign & Not implied by sampled maxima alone \\
+Sign consistency outside band & Check interval lower/upper bounds locally & Full-domain
+cover; robust exceptional regions & At points with $|D|\le\varepsilon$ (uncertain) \\
+Symmetric Hausdorff & Conditional lemma under normal-access + sign & Certified feature
+reach/thickness + coverage; multi-LOD transitions & Thin features ($<2\varepsilon$), open/
+non-manifold surfaces, missing components without extra data \\
+Normal error bound & Derivative enclosure of stored model & Hessian/AD bounds + certified
+surface gradient & At edges/corners/medial axes or with value-only bounds \\
+Topology (components, cavities, thin features) & Component/cavity checks on sampled masks
+& Certified sign/homology on adaptive subdivision with feature separation & Arbitrary
+topology from finite samples/value bounds; unresolved thin features; unclean meshes \\
+Exact Hausdorff to original mesh & Not cheap & Certified reference approximation plus
+surface proof & Without reference error bound or mesh/surface assumptions \\
+LOD transition error & Per-LOD value bounds; conservative blending bound & Gradient/weight
+terms over all $\alpha$, paths and nodes; certified coverage & All-$\alpha$ topology/normal
+preservation without structural assumptions \\
+\bottomrule
+\caption{Guarantee effort hierarchy. ``Cheap'' means local and analytic; ``expensive'' means
+branch-and-bound/global coverage; ``not generally provable'' means without stronger
+assumptions.}
+\label{tab:guarantees}
+\end{longtable}
+
+\subsection{Hierarchy and LOD certification}
+
+\proposed\ Each LOD and region should carry its own certificate and a declared relation:
+\begin{itemize}
+\item \textbf{Absolute regional models}: parent/coarser LOD bounds can be derived from the
+maximum of active child bounds where the coarse field is exactly a child/regional model;
+blending weights require the weight-gradient/difference term in any Lipschitz statement.
+\item \textbf{Additive residual hierarchies}: certify the actual composed field at the
+active cutoff (including all ancestors) rather than assuming ancestor errors add or cancel.
+The current recursive/self-optimizing builders fit residuals against exact parent models, so
+the active leaf residual error relative to the reference can be the relevant total error,
+but the stored covering term and parent/blend composition must still be certified or
+explicitly empirical.
+\item \textbf{LOD transitions}: a continuous transition $F_\alpha=(1-\alpha)F_l+\alpha
+F_{l+1}$ has a value bound $\le(1-\alpha)\varepsilon_l+\alpha\varepsilon_{l+1}$ relative to
+the same reference; gradient/step bounds need $|\nabla\alpha|\,|F_l-F_{l+1}|$ terms and
+control of switch discontinuities. Current validation tests one midpoint on samples; a
+certified progressive asset should either certify a bound over $\alpha\in[0,1]$ and the
+spatial region, or mark transition as empirically safe and keep discrete switching fallback.
+\item \textbf{Independent progressive LOD}: per-LOD certificates let the runtime pick the
+coarsest LOD whose certified screen-space error satisfies a pixel threshold, while separately
+reporting whether the LOD's sign/topology are certified or empirical. It must never let a
+certified coarse LOD bypass a conservative traversal safety requirement when its class is
+only empirical.
+\end{itemize}
+
+\section{Runtime Traversal Implications}
+
+\subsection{Current traversal behavior and gaps}
+
+\verified\ Current \code{marchRay} (\code{raymarch.comp} lines 172--295) evaluates the field,
+optionally falls back to full terms/finest hierarchy near candidate hits
+(lines 207--271), and advances by a distance-derived step. For types 6/7/13/14, it subtracts
+\code{lastCert} (if valid) from $d$, divides by \code{lip}, applies \code{stepScale}, with a
+minimum-progress floor and empirical fallback when the certified margin is too small or
+negative (lines 273--285). For type 5 it uses \code{d*stepScale*0.85} and reports Lipschitz
+\code{1.0}; for type 0 expression/octree it uses \code{d*stepScale} with no error margin for
+expression/octree; for grid/alternative algorithms it evaluates \code{evalAlgField} and steps
+without per-node bounds (lines 111--130, 273--291). The per-node bound arrays are used by
+\code{lod_select.comp} for LOD choice and debug visualization, not universally for safe
+stepping. The step safety factor \code{stepScale} defaults to $0.85$ (\code{Config.hpp} line
+110) and reduced/finer settings per operation (lines 126--140); these are empirical safety
+factors. The normal stencil step is fixed at $0.03$ world units (\code{raymarch.comp} line
+303), unrelated to local error bounds.
+
+\subsection{What certificates can enable}
+
+\proposed\ Where a certificate is trusted for the active representation/precision
+(conservative stepping and empty-space skipping for supported families: \eng; dynamic on-GPU
+proof/refinement checks: \proto):
+\begin{itemize}
+\item \textbf{Guaranteed conservative advancement}: use
+\[
+  \Delta t \le \frac{\max(F(x)-\varepsilon_{\mathrm{total}}(x),0)}{L_{\mathrm{total}}}
+  \quad\text{(or the exact-distance special case } L=1\text{)}
+\]
+with the certificate's domain/LOD/precision applicability checked. The step can be larger
+than the blanket $0.85$ factor if the bound is tight, or smaller if the bound is loose; both
+must be measured experimentally.
+\item \textbf{Certified empty-space skipping}: if a spatial cell's interval enclosure (or
+per-cell lower bound + error bound) proves $F-\varepsilon>0$, no surface can be crossed in
+that cell; ray traversal can skip/coarsen. Conversely, if a cell's enclosure proves
+$F+\varepsilon<0$, it is known interior (classification) where policy allows.
+\item \textbf{Safe uncertain intersections}: when $|F(x)|\le\varepsilon$, do not commit to a
+hit; refine LOD/terms/precision, bisect within a bracketed interval using sign-certified
+subintervals, or return an explicit uncertain/fallback result. For primary rays one may
+continue/fallback; for shadow/refraction rays a conservative conservative policy is required
+to avoid false visibility/occlusion.
+\item \textbf{Adaptive precision near surfaces}: use the certificate's error/Lipschitz data
+to decide when a coarse LOD is sufficient in screen space and when to switch to a finer LOD
+or full precision; keep the existing per-operation fallback but make the trigger
+certificate-aware where evidence exists.
+\item \textbf{Early termination}: stop marching only when a certified hit condition or a
+certified far-field/empty-space condition is met; do not confuse empirical epsilon with a
+certified zero crossing. Early termination for primary visibility must be separated from
+secondary-ray safety policies.
+\item \textbf{Operation-specific policies}: primary rays can tolerate approximate surface
+shading under a declared pixel/geometric budget; shadow rays need conservative occlusion
+(never skip a certified blocker), reflection/refraction need conservative step/sign near
+interfaces and support for blend/discontinuity; collision/physics APIs may require even
+stricter guarantees or explicit empirical mode. Existing \code{EvalQualityConfig} per
+operation (7 entries, \code{Config.hpp} lines 106--140, \code{Runtime.cpp} lines 242--255)
+provides a natural policy hook.
+\end{itemize}
+
+\subsection{Can certificates reduce field evaluations?}
+
+\proposed\ Certificates can reduce GPU field evaluations only when the certified lower bound
+on safe step is larger than the empirical/current step (or when certificate-guided LOD/empty
+space skipping avoids evaluating fine LODs). A loose bound can reduce the safe step and
+\emph{increase} evaluations; a tight bound computed from stored coefficient/quantization
+data can improve both accuracy and step count. Candidate examples to test:
+\begin{itemize}
+\item local quadratic/cosine residual cells whose certified value bound is much smaller than
+the current empirical maximum; safe step $(d-\varepsilon)/L$ approaches $d$ far from
+surfaces, while near features the uncertainty band triggers local refinement;
+\item coarse LODs with certified error below pixel threshold so a ray can remain in a coarse
+LOD and skip finer-node traversal/evaluation;
+\item empty-space cell certificates that skip whole node subtrees or octree steps without
+field evaluation;
+\item shared templates where one certified bound plus scale/transform bounds avoids
+re-verifying every instance and permits predictable stepping.
+\end{itemize}
+Conversely, every extra per-step buffer load/branch may cost registers/cache cycles; a
+certificate that saves one field evaluation but adds two divergent loads and branches may be
+slower. Section~\ref{sec:experiments} specifies an A/B protocol that measures evaluations,
+steps, ray outcomes and GPU time rather than assuming benefit.
+
+\subsection{Runtime placement and precision}
+
+\proposed\ Precompute bounds offline and upload only compact scalars/status fields needed on
+the GPU. Do not run a general interval/Taylor/Bernstein evaluator in the pixel shader. The
+hot path should load the same per-node/LOD scalar bounds it already needs (or a small new
+packet), do a few arithmetic operations, and branch rarely on fallback/status. For
+high-precision uncertainty near a hit, refine to a finer LOD/full precision or invoke an
+offline-proven fallback; do not attempt on-GPU proof search unless a later research prototype
+demonstrates it beats refinement. GPU floating-point output can be used for steps only under
+a declared numerical error model or with conservative padding/fallback; otherwise its
+certificate class must be empirical and the runtime must not claim mathematical safety.
+
+\section{Proposed Certificate Architecture}
+\label{sec:certificate}
+
+\subsection{Design principles and trust model}
+
+\proposed\ The Certificate-Aware SDF Layer has five principles. Its restricted
+offline-generated, per-node/region certificate record and optional storage path are \eng;
+immediate local polynomial/quantization bounds and status relabeling are \imm; tight
+branch-and-bound coverage and topology/transition certificates are \proto; full load-time
+proof checking/global self-verification and arbitrary-precision GPU arithmetic are \theo:
+\begin{enumerate}
+\item \textbf{Explicit evidence, no label inflation.} Every certificate has a status class
+and an explicit list of reference/domain/precision assumptions. ``Certified'' is reserved for
+a bound derived by a stated sound method whose assumptions have been checked; heuristic
+sampled margins become \code{EMPIRICAL\_ESTIMATE}, and finite/structural checks alone never
+promote a status.
+\item \textbf{Region/domain scoping.} A scalar bound is valid only on its declared spatial
+domain (node cell / union of subcells / whole domain), LOD/active cutoff, representation
+version and precision tier. Outside that domain it is invalid and ignored/fallback.
+\item \textbf{Conservatism under storage and evaluation.} Any stored/rounded certificate value
+must be rounded outward (upper bounds up, lower bounds down) so encoding cannot invalidate
+soundness; optional display/precision compression must keep an unrounded conservative source.
+\item \textbf{Cost is part of the certificate.} Certificate bytes, verification time, GPU
+memory/loads and fallback rate are charged; a certificate is retained only if its net
+utility (quality/safety or storage/runtime savings) is positive.
+\item \textbf{Backward-compatible fallback.} Existing assets/evaluators must load and render
+without a certificate using the existing empirical path; a certificate can restrict or
+improve behavior but cannot create a requirement that older readers or unsupported GPUs cannot
+satisfy without safe fallback.
+\end{enumerate}
+
+\subsection{Certificate record fields}
+
+\begin{longtable}{@{}p{0.21\linewidth}p{0.42\linewidth}p{0.29\linewidth}@{}}
+\toprule
+Field & Meaning / encoding & Notes and derivation \\
+\midrule
+Version/ID & Certificate schema version, representation/evaluator type, region/node index,
+LOD cutoff/range, hash of model/descriptor & Deterministic; links to exact model version and
+verifier version \\
+Status class & Enum: \code{PROVEN}, \code{CONSERVATIVE\_ASSUMED},
+\code{EMPIRICAL}, \code{UNSUPPORTED}; optional reason/assumption bits & Must reflect actual
+verification; unknown/unsupported cannot be treated as proven \\
+Domain & Spatial box/cell or region identifier; valid LOD/cutoff range; parameter/precision
+validity flags & Needed because bounds are local; also sign-reliability domain \\
+Value error & Upper bound $\varepsilon_{\mathrm{total}}$ on $|F-D|$ in world units on the
+domain; optional decomposition $\varepsilon_{\mathrm{approx}}+\varepsilon_{\mathrm{quant}}
++\varepsilon_{\mathrm{num}}+\varepsilon_{\mathrm{ref}}$ & Outward-rounded; missing/decomposed
+parts force fallback; total must dominate empirical error when empirical is also stored \\
+Lipschitz / gradient & Upper bound $L_F$ on $\|F(x)-F(y)\|/\|x-y\|$; optional local gradient
+magnitude bound and derivative-error bound $\eta$ & Used for covering and safe stepping;
+distinguish model Lipschitz from total/error Lipschitz \\
+Sign reliability & Status enum (\code{EXACT\_SIGN}, \code{SIGN\_OUTSIDE\_BAND},
+\code{UNKNOWN}) and certified band/margin; region where sign is safe & Derived from
+$|D|>\varepsilon$ or interval exclusion; sampled classification is \code{EMPIRICAL} \\
+Surface/topology & Optional certified one-sided/symmetric displacement or Hausdorff status;
+feature/reach assumptions; topology/feature-preservation class; normal bound if any &
+Conditional; must carry assumption flags; empirical values kept separate \\
+Quantization/numerical & Coefficient quantization budget, reduced-precision/evaluation
+budget, GPU/CPU rounding assumption/model ID & Can be shared per descriptor/quantization tier;
+must include half/FP32 paths if reduced evaluation is used \\
+Method/evidence & Verifier/method code (Bernstein/Taylor/interval/AD/B\&B/analytic),
+assumption set, optional hash/pointer to proof log or verification certificate; timestamp? &
+Keep compact; deterministic method/assumption IDs rather than prose; proof logs optional and
+external/offline \\
+Cost/size & Certificate byte cost, verification time estimate/actual (optional metadata),
+fallback policy & For retention decisions; not necessarily uploaded to GPU \\
+\bottomrule
+\caption{Proposed certificate record. Only a small subset (status, domain, $\varepsilon$,
+$L_F$, sign class, precision tier) needs to reach the GPU hot path.}
+\label{tab:certfields}
+\end{longtable}
+
+\proposed\ Status classes are explicit:
+\begin{itemize}
+\item \code{PROVEN}: a sound real-arithmetic derivation (plus declared GPU/numerical model)
+proves the bound on the full declared domain. Requires complete coverage/branch-and-bound or
+analytic proof and checked assumptions. This is rare/era-limited initially; do not use the
+label for sampled formulas.
+\item \code{CONSERVATIVE\_ASSUMED}: an analytic bound under listed assumptions (e.g.\
+conservative ellipsoid primitive, exact reference-field assumption, bounded parameter domain)
+that has been checked for the stated domain; if assumptions are violated at runtime/compile
+time, fall back.
+\item \code{EMPIRICAL}: sampled/max-margin estimates such as the current \code{certifiedBound}
+and validation metrics; useful for selection/debug but not for claiming safe traversal.
+\item \code{UNSUPPORTED}: no certificate available for this model/precision; existing
+empirical/fallback behavior applies.
+\end{itemize}
+
+\subsection{Derivation, sharing and propagation}
+
+\proposed\ Certificate generation follows representation semantics:
+\begin{itemize}
+\item For a local polynomial/linear/quadratic/spectral/wavelet model, derive value/gradient
+bounds from stored quantized coefficients using Bernstein/Taylor/interval rules plus local
+domain/extrema and derivative bounds; include quantization and numerical budgets. Parent
+bounds can be propagated by max over absolute child models or by certifying the actual
+residual composition; shared coefficient pools/templates must include the instance transform
+(scale/rotation/fold/amplitude/bias) and parameter quantization in the bound. A shared
+dictionary template can store its base bound once and per-instance transform factors; if
+transform propagation is not sound for a non-rigid/non-similarity transform, instance-level
+bounds are required.
+\item For primitive/CSG/type-14 nodes, use interval/AD evaluator over the fixed instruction
+sequence; compose primitive bounds through hard/smooth CSG and transforms; verify parameter
+limits and non-singular domains; record assumption/status for unsupported operations.
+\item For grid/trilinear/wavelet/block/TT/BC4, compute interpolation/truncation/quantization
+bounds; for narrow-band absent bricks/far-field proxies require explicit assumptions on the
+proxy's relation to the reference. Preserve dropped coefficient error metadata rather than
+discarding it during compression if certificates are desired.
+\item For reference field $D_h$, either certify against $D_h$ with a statement that the
+certificate is relative to the stored reference, or add a certified bound $\delta_{\mathrm{ref}}$
+on the interpolation/sign error relative to the true mesh and present a true-mesh bound. The
+latter requires mesh/watertightness/orientation checks or an explicit assumption; a robust
+parity method or conservative orientation proof is needed for general meshes.
+\item Propagate LOD bounds for active cutoffs and transitions, including blend weights and
+their gradients where Lipschitz/safe stepping is claimed. Do not propagate a parent's bound to a
+child or shared node without checking coverage/transform equivalence.
+\end{itemize}
+
+\subsection{Serialization and backward compatibility}
+
+\proposed\ The initial implementation should not change required sections or codec IDs. Two
+compatible placement options (\eng\ as a versioned optional extension; \imm\ if kept as a
+sidecar/report-only artifact first):
+\begin{enumerate}
+\item \textbf{Sidecar / optional section}: add a new optional section tag (e.g.\ \code{CERT})
+to the extensible section list, versioned, with an explicit dependency on existing
+\code{OCTREE}/\code{FLDD}/metadata layout. Current loader behavior skips unknown optional
+sections (\code{Serialization.cpp} lines 679--690), and older readers will ignore it; new
+readers use it only when compatible and otherwise fall back. If future required metadata
+would need version bump, reject/manage per existing rules. No change is made by this report.
+\item \textbf{Descriptor-side extension}: reuse existing descriptor flag/status slots for a
+minimal status bit and use optional sidecar/compact array for richer fields; this requires
+care because current bits already mean empirical/classification/boundType. Never overload
+existing float words such as \code{certifiedBound} without a semantic version flag; old
+readers must decode old semantics, new readers must condition on certificate version.
+\end{enumerate}
+Certificate records should be deterministic, checksummed/covered by existing CRC/optional
+integrity, and versioned with the verifier/assumption set. A certificate never changes how
+the underlying field is evaluated; it only annotates what may be inferred. Unknown or
+mismatched certificate versions must disable certified behavior and keep legacy rendering.
+
+\subsection{Compression-aware verification workflow}
+
+\proposed\ Replace the current empirical-only selection gate with a certificate-aware
+pipeline (\eng\ overall; \imm\ for immediate early-rejection/quantization-bound bookkeeping;
+\proto\ for tightly proven full-hierarchy topology/transition guarantees):
+\begin{enumerate}
+\item \textbf{Top-down error budget allocation}: assign target error budgets $\tau_C$ to
+regions/LODs (root budget split among children or derived from screen-space target and
+hierarchy rules). Budgets include reference, quantization, numerical, approximation and
+blending terms; for shared templates charge the bound once but propagate instance transform
+factors. Current \code{refinementErrorTarget}, \code{growthFactor} and per-codec error
+targets (\code{Config.hpp} lines 205, 219, 256, 326, 370--371) are the seed knobs, but no
+mathematical budget accounting exists today.
+\item \textbf{Candidate screening with cheap lower bounds}: before expensive fitting or
+branch-and-bound, compute an inexpensive sound lower bound (e.g.\ interval/Bernstein lower
+bound for a candidate family, or quantization minimum error from step/bits). If the lower
+bound already exceeds $\tau_C$ (or a candidate's empirical validation is far below its
+analytic bound), reject/prune early. Use empirical samples for fast heuristics only after
+the lower-bound gate, never as the sole proof.
+\item \textbf{Quantization-aware fitting}: choose coefficient bit depth/step so the analytic
+quantization contribution plus approximation bound stays within budget; if the family's
+basis/rank/order cannot meet the budget, refine/subdivide or switch family rather than
+accepting a sampled fit that happens to look good. Use \code{halfResiduals} and reduced
+evaluation only with their own verified error budgets.
+\item \textbf{Certificate-gated residual termination}: stop residual fitting/subdivision only
+when a certificate for the active region proves $\varepsilon_{\mathrm{total}}\le\tau_C$ (or
+when a declared fallback class is acceptable to the requested product mode); avoid fitting
+more nodes based solely on sampled error below target when the certified bound is still
+above target.
+\item \textbf{Certificate-guided codec selection}: rank candidates by serialized bytes,
+GPU memory/eval cost and certificate overhead among those whose valid certificate meets the
+target; prefer the cheapest valid candidate. This changes the selection from ``smallest
+that passes sampled validation'' to ``smallest whose evidence class/bound satisfies the
+requested guarantee''. If no candidate meets the guarantee, report the best conservative
+fallback/empirical asset and the unmet requirement rather than silently promoting evidence.
+\item \textbf{LOD and shared-budget optimization}: independently certify each LOD; allocate
+larger errors to coarser LODs only within their own certified targets; share certificates for
+reused functions/coefficient pools; account for transition blending and reused-template
+transform budgets. Retain certificates only when the saved representation/subdivision
+exceeds certificate bytes and verification cost under the retention rule below.
+\item \textbf{Certificate pruning/retention}: store an expensive certificate only if it
+changes selection/runtime behavior or protects a target guarantee; otherwise keep compact
+status/empirical fields. For every certificate, estimate
+\[
+\begin{aligned}
+  \mathrm{Net} = {}& \mathrm{SavedBytes}+\mathrm{SavedEvalCost}
+                   +\mathrm{AvoidedVerificationCost}\\
+                 &-\mathrm{CertBytes}-\mathrm{CertLoad/CheckCost}
+                   -\mathrm{FalseConservativePenalty},
+\end{aligned}
+\]
+and benchmark actual values. This is analogous to the existing dictionary retention costs
+but includes verification and traversal effects.
+\end{enumerate}
+
+\subsection{Certificate size discipline}
+
+\proposed\ A certificate must not become larger or more expensive than the representation it
+protects without a stated guarantee or measured benefit. Practical measures:
+\begin{itemize}
+\item store only the minimal runtime fields per node/region (status, domain/LOD range,
+$\varepsilon$, $L_F$, sign class/band, precision/verification code) and compress/omit fields
+derivable from the descriptor/domain; detailed proof logs/reports remain offline or optional
+debug sidecars;
+\item share per-block/per-region certificates across sibling nodes/LODs where the domain and
+bound justify it; store certificate arrays as FP32/outward-rounded fixed-point with clear
+conservative rounding, not lossy FP16 display fields that could invalidate soundness;
+\item use variable granularity: small leaf nodes may rely on a region/ancestor certificate or
+remain \code{UNSUPPORTED}; only spend bytes where the region drives size/runtime or guarantee
+demand;
+\item measure certificate overhead against both field bytes and total asset bytes (including
+octree descriptors and existing bounds arrays) and against GPU memory/loads; reject schemes
+whose overhead exceeds verified savings except where safety is the explicit product goal.
+\end{itemize}
+
+\section{GPU Implementation Considerations}
+
+\subsection{Offline versus runtime evaluation}
+
+\proposed\ Full interval/Taylor/Bernstein/branch-and-bound verification belongs offline
+(CPU or offline GPU worker) during compression. The runtime GPU should not evaluate
+certificates as mathematical expressions; it consumes a precomputed compact record. The
+runtime may execute a few scalar operations for safe stepper policy:
+\begin{itemize}
+\item load $\varepsilon$, $L_F$ (and optional sign/precision/domain code) for the active
+node/region/LOD from existing descriptor/bounds arrays or a new compact certificate buffer;
+\item compute a conservative step using the proven formula and apply the existing fallback
+if the certificate is unavailable/unsupported/loose relative to the needed precision;
+\item optionally test a sign/precision condition (e.g.\ $|F|\le\varepsilon$ triggers local
+refinement or uncertain/fallback path) and choose coarse/fine LOD using certified screen-space
+bounds.
+\end{itemize}
+Any more complex runtime check (per-cell interval proof, adaptive certificate synthesis)
+should be a research prototype evaluated against simple refinement/fallback, because it adds
+branching/register pressure and cannot generally match offline verification efficiency.
+
+\subsection{Compact placement and existing binding opportunities}
+
+\verified\ Existing runtime structures already have useful places to carry a minimal
+certificate:
+\begin{itemize}
+\item \code{OctreeData::errorBounds} is a per-node$\times$LOD FP32 array uploaded to
+\code{ErrorBounds} and consumed by \code{lod_select.comp} and debug modes; it is currently
+populated from empirical/sample-max values, not certified values. A new optional certificate
+array could sit beside it (separate binding) or, only with an explicit semantic version,
+replace values where certified and mark status separately.
+\item Type-6/7/13/14 descriptors already contain \code{localLip}, \code{certifiedBound},
+\code{empiricalError}, decision/candidate fields and flags; type-5 has lip/cert/emp; the
+shader evaluators already return empirical/certified/lip outputs and \code{raymarch} already
+uses them for types 6/7/13/14. This is the closest existing integration point, but current
+semantics mix empirical/certified and would need a clean status/version treatment.
+\item Type-14 nodes contain instruction ranges, dictionary references/templates and
+parameter pools; certificate granularity can be per node or per instruction/dictionary entry
+for shared templates. Grid/alternative codecs have 16-word headers and per-block descriptors
+(some already carry max/RMS error words); a uniform optional certificate section avoids
+fragmented header changes.
+\item \code{GpuNode} is 48 bytes (\code{Representation.hpp} lines 12--23,
+\code{types.glsl} lines 25--29); expanding it changes memory/bandwidth for every node/asset.
+Prefer compact side arrays indexed by node/region only where certificates are enabled, or
+reuse unused/reserved descriptor bits/words only with format version/semantics review.
+\end{itemize}
+
+\subsection{Cost model and risks}
+
+\proposed\ Certificate-aware traversal changes GPU cost in four ways: extra buffer bytes and
+loads per active node/step, extra arithmetic/branches (digit/status tests), potential
+divergence in warps where some rays refine/fallback and others continue, and fewer or more
+field evaluations depending on step tightness and coarse-LOD retention. Register pressure can
+spill if per-ray certificate state grows; cache behavior can suffer if certificate arrays are
+large/sparse; node-local compact arrays and frequency/working-set ordering help. The runtime
+must measure all of: evaluated field nodes/expressions, field evaluation count, traversal
+steps, fallback count, divergent branch cost, bytes loaded/estimated bandwidth, register/occupancy
+(via shader/compiler statistics or profiling), cache behavior, and end-to-end frame time.
+Do not assume more mathematical information automatically means faster rendering.
+
+\subsection{Precision and validation}
+
+\proposed\ Certificates must state whether they certify the mathematical stored model or the
+GPU-computed output. For a practical initial system:
+\begin{itemize}
+\item certify the real-valued quantized stored model (including storage quantization and
+reference uncertainty) offline with class \code{PROVEN/CONSERVATIVE\_ASSUMED};
+\item classify GPU reduced/full-precision evaluation as \code{EMPIRICAL\_GPU} unless a
+declared floating-point error model is included and tested; use conservative runtime margins
+or fixed-point/outward-rounded evaluators where GPU safety claims are required;
+\item validate shader/CPU agreement on adversarial and stress samples (extremes, near-seams,
+subnormals, near-zero gradients, large coordinates) and include GPU arithmetic assumptions in
+the certificate's precision tier; do not silently assume compiler \code{-O0} equals strict
+IEEE semantics.
+\end{itemize}
+
+\section{Experimental Design}
+\label{sec:experiments}
+
+\subsection{Questions and hypotheses}
+
+\proposed\ The experiments must answer, without assuming the answer:
+\begin{enumerate}
+\item Are current bounds actually conservative? Where and by how much do stored
+``certified'' bounds violate exhaustive/high-resolution references? Does the covering-radius
+error produce detectable underbounding on real and synthetic assets?
+\item Which certification techniques are tight enough and cheap enough for each
+representation? How much does certification cost relative to original compression and
+validation?
+\item Do certified bounds reduce failed optimization attempts, subdivision, quantization
+bits, node counts or LOD levels at equal quality/guarantee? How many bytes/certificate
+overhead result?
+\item Can certified stepping reduce field evaluations/ray steps/frame time without changing
+hit/miss/topology/normal correctness, or do loose bounds/extra loads make it slower?
+\item Which guarantees (value/sign/normal/surface-displacement/topology/LOD-transition) are
+obtainable under realistic assets and assumptions, and which fail? What is the false-accept /
+false-reject behavior of the verifier?
+\item Can a compact certificate be shared across reused functions/dictionary entries/LODs
+without losing soundness?
+\end{enumerate}
+
+\subsection{Datasets and assets}
+
+\proposed\ Use a reproducible suite spanning regimes that stress different proofs:
+\begin{itemize}
+\item synthetic known-SDF shapes (sphere, ellipsoid, box/rounded box, capsule, cone, torus,
+plane, unions/subtractions with hard and smooth CSG) with analytic ground truth;
+\item thin shells, narrow gaps, multi-component scenes, cavities/tunnels, sharp edges,
+high-curvature (star/catenoid-like) surfaces, repeated/symmetric arrays, and noisy/rough
+organic shapes;
+\item the existing rabbit asset and existing committed baseline comparisons as a regression
+anchor;
+\item adversarial fields/parameters constructed to break specific assumptions: high-frequency
+value perturbations with small amplitude, thin features where feature thickness is
+$<2\varepsilon$, near-planar/concave seams, degenerate quaternion/scale/radii/quaternion
+zero, near-zero denominator/ellipsoid center, fold seams, reduced-precision/quantized
+coefficients, and malformed/corrupt certificate metadata.
+\end{itemize}
+Split calibration/training and held-out evaluation by asset/region; do not tune bounds on the
+same samples used to declare them. Use deterministic seeds and report raw artifacts.
+
+\subsection{Metrics}
+
+\proposed\ Report separately: empirical validation metrics currently collected (SDF
+RMS/MAE/max, surface mean/RMS/max residual, normal mean/RMS/max/gradient deviation,
+occupancy IoU, component/cavity counts, thin-feature recall, transition metrics); new
+certificate metrics (bound tightness ratio certified/sample-max, certified max error,
+fraction of cells/LODs proven vs conservative vs empirical, verifier false-accept/false-reject
+on known/adversarial cases, certificate coverage of volume/surface, proof failure causes);
+geometric metrics (sampled and high-resolution/independent-reference surface displacement,
+one-sided/symmetric Hausdorff where computable, sign mismatch fraction, normal angle error,
+topology component/cavity changes, feature-size failure cases); resource metrics (serialized
+asset bytes, field bytes, certificate bytes/percent, GPU memory/buffer bytes, load/compile
+time, certificate generation/verification time, compression total time, shader/compilation
+constraints); traversal metrics (field evaluations per ray, traversal steps, fallback count,
+hit/miss/false-hit/false-miss counts against exact/reference ray queries, per-operation ray
+sets for primary/shadow/reflection/refraction/collision, GPU ray time and end-to-end frame
+time, register/occupancy/cache/estimated bandwidth where available). All measured numbers must
+label hardware/driver/preset/seed; analytical estimates must be labeled as such. Do not
+report estimated traffic as a hardware counter.
+
+\subsection{Experiment plan}
+
+\begin{enumerate}
+\item \textbf{Bound audit and covering-radius regression.} Reproduce current formulas on
+synthetic polynomial cells and real asset nodes; compare stored \code{certifiedBound},
+current \code{empError}, and dense/exhaustive reference evaluation (with exact BVH or
+analytic fields). Test the factor-of-two covering issue analytically and empirically in
+recursive/self-optimizing nodes; check adaptive/symbol spacing constants; test sign-parity and
+reference-grid interpolation error on watertight and non-watertight meshes. Measure false
+acceptance rate of current ``certified'' labels. Classification of fix: \imm.
+\item \textbf{Technique tightness/cost benchmark.} For representative models of each family
+(local quadratic, spectral, wavelet, grid/trilinear, narrow-band, BC4/TT, type-14 expression),
+compare Bernstein, Taylor, interval and hybrid branch-and-bound enclosures at fixed
+time/splitting budgets. Measure value/gradient bound tightness vs exhaustive samples, proof
+coverage, time/memory, and behavior near singular/seam cases. Classification: \eng\ for offline
+prototype, \imm\ for polynomials.
+\item \textbf{Surface/topology stress suite.} Construct adversarial cases where value error
+is small but thin features vanish, normals flip, components merge/split, or reference
+interpolation/sign fails. Verify that any proposed certificate class rejects/compartmentalizes
+them rather than promoting them; measure Hausdorff/sign/normal/topology outcomes against
+independently refined mesh/reference. Classification: \proto\ for global topological
+certification; \eng\ for conditional displacement/sign tests.
+\item \textbf{Certificate-guided compression A/B.} Compare baseline empirical selection,
+certificate-gated selection with conservative bounds, and tightened Bernstein/Taylor bounds
+under identical quality/topology gates and budgets. Record candidate rejection rates, node
+counts, coefficient bits, serialized bytes, certificate bytes, total compression time,
+verification time, fallback rate and held-out quality. Include a variant where bounds are
+deliberately loose to test whether certification harms more than helps. Classification:
+\eng.
+\item \textbf{Traversal A/B.} Render identical camera frames and operation sets (primary,
+shadow, reflection, refraction, collision/physics query) with: current empirical stepping;
+certified safe stepping with precomputed bounds; certified stepping with conservative
+padding/fallback; and a no-certificate baseline. Measure evaluations, steps, hits,
+false-hits/misses vs exact/reference ray definition, fallback frequency, GPU time,
+register/occupancy estimates and energy/bandwidth if instrumented. Include scenes where
+bounds are tight and where they are loose. Do not claim speedup without end-to-end measured
+results. Classification: \eng\ for supported families; \proto\ for per-ray adaptive
+refinement/certificate checks.
+\item \textbf{Quantization/precision experiment.} Compare 8/16/32-bit coefficients and
+FP16/reduced evaluation with analytic quantization/rounding bounds vs measured errors and
+current validation. Measure bound slack, byte savings, GPU time and failure/fallback on
+adversarial parameters. Classification: \imm\ for coefficient quant bounds; \eng\ for
+GPU numerical model.
+\item \textbf{Shared certificate/LOD experiment.} Test shared template/coefficient-pool
+certificates under transforms/folds (similarity vs non-uniform), hierarchical LOD
+propagation and all-$\alpha$ transitions. Measure certificate duplication/size, soundness
+under transform stress, LOD selection and runtime cost. Classification: \eng\ for sharing
+bookkeeping; \proto\ for certified all-$\alpha$ topology/blending.
+\item \textbf{Self-verifying asset prototype.} Build a small prototype (separate branch or
+prototype artifact, not implemented here) that embeds compact certificate records and can be
+validated/replayed by an independent checker at load time for a restricted subset, measuring
+load-time verification overhead, trust boundaries and failure modes. Classification: \proto\
+for restricted polynomial/local models; \theo\ for arbitrary codecs/global proofs.
+\end{enumerate}
+
+\subsection{Methodology and reporting safeguards}
+
+\proposed\ Pre-register the hypotheses and thresholds; use multiple seeds and report
+distributions/confidence intervals, not cherry-picked best frames; keep train/validation/
+held-out splits and synthetic analytic controls; separate measured runtime from analytical
+step/row estimates; validate ray outcomes against a high-resolution/exact reference rather
+than only the same compressed field used for rendering; test both no-false-accept and
+no-false-reject properties (false accepts are unsafe, excessive conservative rejects hurt
+usability). Record all bound assumptions and failures; a single false accept invalidates a
+soundness claim for that configuration. End-to-end cost must include certificate generation,
+verification, serialization, loading, GPU memory/loads and traversal, not only compressed core
+bytes or average field error. Distinguish measured results, analytical estimates and proposed
+experiments in every table.
+
+\section{Risks, Limitations and Unresolved Mathematical Questions}
+
+\begin{itemize}
+\item \textbf{Reference-mesh foundation.} The current reference \code{exactMeshSDF} uses BVH
+unsigned distance and majority-vote ray parity (\code{bvh.glsl} lines 102--158). Unsigned
+distance is exact only for the triangle representation and BVH construction; parity can be
+ambiguous for non-watertight, self-intersecting, coincident, or very thin meshes. The
+trilinear reference grid adds interpolation error and is not bounded in existing metadata.
+Certificates relative to the grid are not certificates relative to the true mesh unless
+$\delta_{\mathrm{ref}}$ is bounded or the mesh is validated/certified. Robust orientation
+proofs, watertightness checks, or explicit asset assumptions are needed. This is a structural
+risk for every codec, not only one builder.
+\item \textbf{Loose bounds and performance risk.} Covering arguments, interval dependency and
+accumulated chain Lipschitz constants produce loose bounds; the current code's own
+\code{kCoverRatio} issue aside, even corrected bounds may be much larger than sampled maxima.
+Loose bounds can increase subdivision, quantization precision, certificate size and safe
+stepping conservatism, potentially making storage and runtime worse. A certificate mechanism
+that is not net-positive under measurement should be disabled or used only for safety-critical
+modes.
+\item \textbf{Soundness of heuristic local bounds.} Current model Lipschitz bounds use fixed
+primitive factors (ellipsoid $2$, cone $1.6$, radial fold multiplier $4$), a per-primitive
+maximum for expression chains, and hand-tuned safety factors (\code{*1.05}, \code{*1.03},
+\code{*1.02}, etc.). Smooth CSG operations, non-uniform scales, fold seams, parameter
+quantization and classic ellipsoid behavior require explicit derivations and validation;
+otherwise a certificate can falsely accept an unsafe field. Any certificate system must
+separate verified rules from heuristic estimates and reject unsupported cases.
+\item \textbf{Value versus derivative/topology.} A small value-error bound does not bound
+surface displacement/Hausdorff under thin features or missing/extra components, does not bound
+gradient/normal error, and does not prove topology preservation. The report derives conditional
+lemmas and counterexamples; implementing claims beyond those conditions would be unsound.
+Topology certification for arbitrary assets remains a research problem and may be
+computationally expensive or impossible without stronger data/assumptions.
+\item \textbf{Quantization and numerical foundations.} Coefficients are quantized to 8/16/32
+bits with per-model steps; runtime can half-quantize values (\code{halfQuantize}),
+transcendental GPU functions are hardware/driver-dependent, and shader compilation options
+(\code{glslc -O0}) do not guarantee a specific real-arithmetic result. Analytic coefficient
+bounds are tractable; a fully rigorous GPU floating-point model is significant engineering
+and may still require conservative fallback/fixed-point for strict guarantees. Certificate
+values themselves must be rounded outward and versioned; storing them as display FP16 can
+invalidate bounds.
+\item \textbf{Verification cost and state explosion.} Branch-and-bound over every octree cell
+and high-frequency/type-14/spectral models can be very expensive near singularities, curves,
+sharp edges and folds; header/descriptor count is already large (for example tens of
+thousands of nodes in baseline assets). Verification time may dominate compression time for
+small assets or trickier shapes. Budgeted/anytime verification with explicit \code{UNPROVEN}
+fallback is necessary; proof logs cannot be embedded at full size in every asset.
+\item \textbf{Certificate size, format and compatibility.} Per-node certificates can be
+larger than node field data, especially for small leaves; a new section/fields must remain
+backward compatible, optional/skippable by older readers, versioned, deterministic and
+integrity-protected. Adding per-node GPU buffers/loads/branches can hurt register pressure,
+warp divergence, cache behavior and frame time. Speculative certificates in descriptors could
+break existing decoders unless versioned; do not overload existing float words silently.
+\item \textbf{LOD transitions and shared structures.} Current transition validation tests a
+single midpoint on samples; error accumulation over LODs, blend weights and smoothstep
+windows, parent/child residual composition, shared coefficient/template transforms, and
+multi-object reuse need careful bounds. A certificate for one LOD/transform does not
+automatically validate another; shared bounds must propagate transforms and parameter
+quantization soundly.
+\item \textbf{Self-verifying asset trust boundary.} Even if an asset contains certificate
+records, the decoder must trust the verifier/assumptions/compiler/GPU precision or rerun a
+proof checker. An embedded finite proof sketch cannot globally prove arbitrary fields without
+robust, machine-checkable logic and complete coverage; an asset can lie or be corrupted.
+CRC only detects accidental corruption, not maliciously altered/invalid certificates. A
+``self-verifying'' asset is realistically a \emph{certificate-bearing} asset plus an explicit
+trusted verifier contract, with a declared fallback when checking fails or the verifier
+version is unsupported.
+\item \textbf{Unresolved questions.} Tight certified bounds at acceptable cost for
+high-frequency/wavelet/TT/BC4 and type-14 composed hierarchies; a practical mesh-sign-
+and-interpolation certificate for dirty real-world meshes; topology/feature-preservation
+certificates without prohibitive feature-size assumptions; exact GPU arithmetic/certified
+shader semantics; optimal allocation of certificate budgets across LODs/regions; whether the
+net storage/runtime benefit remains positive on held-out multi-asset workloads; and how
+certificate-guided compression interacts with evolutionary/model-discovery search and
+dictionary sharing.
+\end{itemize}
+
+\section{Prioritized Implementation Roadmap}
+\label{sec:roadmap}
+
+\proposed\ The following sequence prioritizes correcting unsound claims and obtaining useful
+feedback before engineering a large certificate subsystem. Each phase has an explicit
+classification and verification gate; no phase changes runtime/format behavior without a
+separate compatibility decision.
+
+\begin{longtable}{@{}p{0.045\linewidth}p{0.105\linewidth}p{0.33\linewidth}p{0.155\linewidth}p{0.30\linewidth}@{}}
+\toprule
+\# & Priority & Scope & Classification & Exit criteria / notes \\
+\midrule
+0 & P0 audit & Add a mathematical audit/regression suite; fix or rename the recursive/
+self-optimizing covering constant ($\sqrt{3}/(N-1)$ versus current half); relabel heuristic
+\code{certifiedBound} fields as empirical/conservative-assumed; verify reference parity/
+interpolation error; expose explicit status enum in metadata/reports without breaking old
+loads. & \imm & Zero misleading ``certified'' labels; test demonstrates correct covering
+radius on synthetic cells; old assets load/render unchanged. \\
+1 & P0/P1 local bounds & Implement offline exact Bernstein/Taylor/interval bound checker for
+stored polynomial, linear, quadratic, adaptive, residual and type-14 polynomial
+templates; include
+coefficient quantization; output per-model $\varepsilon$ and $L_F$ bounds plus status to a
+sidecar/debug report; compare against sampled maxima. & \imm\ (polynomial subset),
+\eng\ (all model families) & Bound soundness verified on analytic/adversarial cells; quant
+bound dominates measured error; runtime/format unchanged in this phase. \\
+2 & P1 selection & Integrate certificate/status metadata into builder candidate scoring
+(cheap lower-bound screen, certificate-gated acceptance, quantization-step selection,
+error-budget allocation, certified residual termination); keep empirical fallback and
+compare against existing selection. & \eng & Measured reduction (or no regression) in
+bytes/verification time/quality failures vs baseline on held-out assets; all bounds pass
+adversarial audit. \\
+3 & P1 runtime bounds & Optional compact per-node/LOD certificate storage (optional section
+or sidecar plus runtime staging) and conservative stepping/uncertainty behavior for supported
+families; per-operation fallback policy; keep empirical path default until measured net win.
+& \eng & No false accepts/misses under certified traversal audit; measured end-to-end GPU
+time/memory/bytes trade-off reported; old assets/evaluators unaffected. \\
+4 & P2 broad certifier & Add interval/AD/abstract interpretation for type-13/14 instruction
+sequences, primitive/CSG/smooth/fold chains, grid/trilinear/narrow-band/wavelet/BC4/TT bounds;
+certificate sharing/transform propagation; budgeted branch-and-bound. & \eng/\proto\
+(depending on tightness) & Coverage fraction and verifier time measured; unsupported/singular
+cases correctly marked fallback; certificate size bounded; net-benefit analysis. \\
+5 & P2 surface/LOD & Conditional certified surface-displacement/sign/normal bounds under
+explicit reach/feature/sign assumptions; all-$\alpha$ transition analysis; per-LOD/progressive
+certificates; independent certification tests. & \proto & Tests reject thin-feature/topology
+counterexamples rather than overclaiming; measured quality/LOD/runtime trade-offs. \\
+6 & P3 self-verifying & Restricted certificate-bearing asset prototype with load-time
+checker/replay, versioned proof references/checksums, explicit trust contract and fallback;
+evaluate offline versus load-time verification. & \proto & Independent checker reproduces
+results; load overhead measured; failure/migration tests pass; restrict claims to proven
+representation subset. \\
+7 & P3\textsuperscript{+} global & Whole-asset global topology/Hausdorff/feature
+certification, exact GPU real-arithmetic guarantees for arbitrary transcendental evaluators,
+general proof-carrying assets across all codecs. & \proto\newline\theo & Only pursue with stronger
+theorems/bit-accurate hardware contract and measured demand; otherwise retain conditional
+certificates + empirical fallback. \\
+\bottomrule
+\caption{Prioritized roadmap with proposal classifications. The final row is research-frontier
+and should not block phases 0--4.}
+\label{tab:roadmap}
+\end{longtable}
+
+\section{Conclusion}
+
+\verified\ The current system already gathers empirical error statistics, sampled maxima,
+Lipschitz estimates and validation metrics, and it uses bounds for LOD selection, debug views,
+fallback triggers and (for some evaluator types) stepping margins. It does not yet provide
+mathematically defensible global guarantees, and some stored ``certified'' quantities are
+heuristic margins or contain a verifiable covering-radius underbound.
+
+\established\ Making SDF compression mathematically certified changes the problem from
+sampling reliable-looking fields to carrying proof obligations: value error alone implies only
+one-sided confinement of reconstructed zeros under an exact-distance reference; symmetric
+surface/Hausdorff, sign, normals and topology require additional reference, gradient,
+feature-size and coverage conditions. Quantization/numerical error and the difference between
+the reference grid and the true mesh must be explicit. These are nontrivial but tractable for
+local polynomial/spectral/wavelet/grid/type-14 subsets and are research frontiers for global
+topology and dirty meshes.
+
+\proposed\ The practical answer to the ambitious question is therefore:
+\emph{an asset can become certificate-bearing and conditionally self-verifying, not arbitrarily
+self-proving.} A compact, trust-classified certificate layer can become an optimization
+mechanism---by certifying residual termination, selecting coarser quantization/LODs, avoiding
+failed fits and allowing larger safe steps only where the certificate is tight---but it can
+also be loose, bulky and slow. The only defensible path is to build the audit and local
+bound engines first, integrate them into selection and optional runtime use behind explicit
+status/assumptions and fallback, and measure end-to-end storage, verification time, GPU cost
+and geometric safety before enabling certified behavior by default. Certification that
+reduces both storage and rendering cost is feasible as a \emph{measured, budgeted engineering
+outcome}; it is not an automatic consequence of adding mathematics to the format.
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line ranges refer to HEAD \code{0306aa5}; function names are included for durable lookup.
+
+\begin{longtable}{@{}p{0.30\linewidth}p{0.66\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\
+\midrule
+\path{AGENTS.md} & Repository-specific instructions; read and followed; no showcase/code
+changes proposed here, and the report-only restriction is respected. \\
+\path{src/compression/Serialization.hpp} line 10 & \code{kAssetFormatVersion = 0x00010006}
+(format 1.6). \\
+\path{src/compression/Serialization.cpp} lines 98--103, 185--193, 385--430, 464--507,
+571--650, 679--800, 1019--1033 & Section tags; \code{makeBounds} (FP32 bounds + FP16 RMS);
+save/section checksums; recursive/symbol/adaptive/neural payload structural validation and
+\code{cert + 1e-4 >= emp} checks; \code{BOUNDS} load/repopulate. \\
+\path{src/core/Config.hpp} lines 10--24, 26--49, 106--140, 145--162, 197--230, 350--390,
+500--525 & \code{kMaxLods}; primitive/operation enums and compact GPU layouts; per-operation
+\code{EvalQualityConfig}; codec enum; compression preset/error targets,
+\code{referenceGridRes}, \code{conservativeFallback}; \code{ValidationMetrics} fields. \\
+\path{src/mesh/GpuBvh.cpp} lines 15--156, 167--191; \path{src/mesh/GpuBvh.hpp} &
+Reference BVH/grid construction (\code{sdf_grid.spv} dispatch), grid download and CPU
+trilinear sampling. \\
+\path{src/mesh/Mesh.cpp} lines 255--285; \path{src/mesh/Mesh.hpp} lines 10--40 &
+\code{generateSurfaceSamples}: deterministic area-weighted triangle surface sample
+generation; sample struct. \\
+\path{shaders/common/bvh.glsl} lines 17--158; \path{shaders/sdf_grid.comp} &
+\code{triClosestDistSq}, \code{bvhUnsignedDist} (exact unsigned triangle distance),
+\code{bvhRayParityDir} (ray parity), \code{exactMeshSDF} (three-ray majority sign); reference
+grid sampling. \\
+\path{src/compression/OctreeBuilder.cpp} lines 51--58, 493--605;
+\path{shaders/leaf_error_bounds.comp} lines 34--97;
+\path{shaders/node_error_aggregate.comp} lines 17--46 & Leaf bound sampling with margin 1.40,
+node bound aggregation, readback into \code{OctreeData::errorBounds}/\code{rmsErrors}. \\
+\path{src/compression/RecursiveBuilder.cpp} lines 16--21, 193--217, 329--341, 472--505,
+640--810, 860--975 & Recursive lattice constants and erroneous \code{kCoverRatio};
+\code{expressionLipBound}; \code{computeLref}; \code{computeModelLip}; classification;
+\code{certifiedBound} formula and \code{certified} flag; FLDD descriptor packing; stats. \\
+\path{src/compression/SelfOptimizingBuilder.cpp} lines 17--23, 150--250, 432--516,
+1384--1418, 1458--1470, 1551--1557, 1820--1851, 1947--2005, 2042--2050 & Same lattice
+covering constant; \code{modelLipBound}; candidate evaluation/probes; commit/certifiedBound
+formula/flags; sampling/classification; LOD empirical error arrays; descriptor/header packing
+and certified-node statistics. \\
+\path{src/compression/SymbolBuilder.cpp} lines 22--30, 525--554, 780--905, 1638--1683,
+2195--2260, 2296--2320 & Symbol lattice/covering ratio; \code{computeLref}; model lip/error
+estimation; \code{commitModel} certifiedBound/classification; descriptor pack; stats. \\
+\path{src/compression/AdaptiveBuilder.cpp} lines 435--463, 611--620, 701--730, 791--870,
+1429--1447, 1498--1568, 1924--2010, 2404--2431, 2500--2530 & Adaptive model/error fields;
+candidate lip bounds; \code{finalizeModelMetrics} and \code{certBound}; subsampled
+\code{computeReferenceLipschitz}*1.25; classification/final bounds; payload validation and
+descriptor decode. \\
+\path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 121--124, 585--811, 900--1008,
+1075--1218, 1222--1575 & Imported/built-in type-14 hierarchy, trainer stats copy,
+FLDD validation (bound/flag/finiteness), runtime lowering/compilation; no proof checking. \\
+\path{src/compression/Compressor.cpp} lines 100--118, 480--563, 577--776 &
+Reference grid build, validation dispatch, root empirical bounds (surface max*1.25), half
+residual validation, transition validation flag, metadata/size accounting. \\
+\path{src/compression/Validation.cpp} lines 106--478; \path{shaders/validate_geometry.comp};
+\path{shaders/validate_surface.comp}; \path{shaders/validate_transition.comp};
+\path{shaders/topo_mask.comp}; \path{shaders/topo_analyze.comp} & GPU validation of geometry,
+surface residual/gradients/normals, topology proxies and transition midpoint; empirical
+threshold reporting and conservative refinement target reporting. \\
+\path{src/compression/Representation.hpp} lines 12--23, 148--187, 230--389, 392--575,
+577--743; \path{shaders/common/types.glsl} lines 4--88 & \code{GpuNode}; octree error arrays;
+self-opt/symbol/recursive descriptor flags/fields; CDEC/neural/adaptive metadata;
+\code{CompressedAsset}; GPU struct layouts and node flags. \\
+\path{src/compression/Algorithms.hpp} lines 1--75; \path{src/compression\Algorithms.cpp}
+lines 41--249 + wavelet/grid builders & 16-word algorithm header, dense/narrow-band/wavelet
+payload layouts, far-field 0.95 proxy factor, LOD cutoff helpers. \\
+\path{src/runtime/Runtime.cpp} lines 46--105, 200--261; \path{src/runtime/Runtime.hpp}
+lines 10--35 & Runtime asset loading, \code{ErrorBounds} upload/descriptors, per-operation
+eval configs, type-14 max-step adjustment, parameter packing. \\
+\path{shaders/raymarch.comp} lines 12--25, 39--160, 172--318, 431--900+ &
+\code{ErrorBounds}/LOD/activation bindings; field evaluation/bounds; fallback near hits;
+step/margin logic; tetrahedral normal stencil; debug bound/representation views. \\
+\path{shaders/common/field_eval.glsl} lines 15--69; \path{shaders/common/alg_field.glsl}
+lines 11--247; \path{shaders/common/residual.glsl} lines 6--49 &
+Common validation/runtime field dispatch; dense/narrow-band/wavelet evaluation; residual
+trilinear/half quantization. \\
+\path{shaders/common/recursive_field.glsl} lines 1--275; \path{shaders/common/self_opt_field.glsl}
+lines 1--399; \path{shaders/common/symbol_field.glsl} lines 1--409;
+\path{shaders/common/adaptive_field.glsl} lines 1--428;
+\path{shaders/common/neural_field.glsl} lines 1--407 & Fixed evaluator implementations:
+descriptor layouts, model evaluation, traversal/blending, empirical/certified/lip aggregation,
+sampled classification enforcement, fixed opcodes/limits and conservative ellipsoid helper. \\
+\path{shaders/common/primitives.glsl} lines 6--127;
+\path{shaders/common/expr_buffers.glsl} lines 15--69; \path{shaders/common/bvh.glsl}
+lines 17--158 & Exact/heuristic primitive formulas, fold/instance evaluation, smooth CSG,
+left-deep expression evaluation; reference distance/parity computation. \\
+\path{shaders/lod_select.comp}; \path{shaders/lod_activate.comp}; \path{shaders/field_query.comp} &
+Screen-space LOD selection from \code{gErr}, hysteresis/transitions, activation, query
+dispatch (uses evaluator but no certificate checking). \\
+\path{tools/neural_sdf_trainer/evolution.py} lines 1704, 1892--1897, 2043--2055;
+\path{tools/neural_sdf_trainer/ehsc.py} lines 2208--2214, 2041--2055;
+\path{tools/neural_sdf_trainer/model.py} lines 515--575, 617--627, 750--752, 860--909,
+1019--1034; \path{tools/neural_sdf_trainer/lod_mimic.py} lines 1183--1268, 2419--2425,
+2547--2572 & Trainer empirical bounds/margins, descriptor export, Lipschitz-mode audit and
+root/weighted refit reporting; confirms heuristic nature of imported ``certified'' bounds. \\
+\path{docs/FORMAT.md} lines 185--207, 459--527; \path{docs/ARCHITECTURE.md} lines 383--396,
+407--409, 441--452, 508--519, 678--695; \path{docs/BENCHMARK.md} line 34 &
+Documented descriptor semantics/validity classes, runtime bound usage, limiter notes and
+committed hybrid validation/bound report used as verified artifact context. \\
+\bottomrule
+\end{longtable}
+
+\begin{thebibliography}{99}
+
+\bibitem{moore1966}
+R.~E. Moore.
+\newblock \emph{Interval Analysis}.
+\newblock Prentice Hall, 1966.
+
+\bibitem{kearfott1996}
+R.~B. Kearfott.
+\newblock \emph{Rigorous Global Search: Continuous Problems}.
+\newblock Kluwer Academic Publishers, 1996.
+
+\bibitem{tucker2011}
+W.~Tucker.
+\newblock \emph{Validated Numerics: A Short Introduction to Rigorous Computations}.
+\newblock Princeton University Press, 2011.
+
+\bibitem{makino2003}
+K.~Makino and M.~Berz.
+\newblock Taylor models and other validated functional inclusion methods.
+\newblock \emph{International Journal of Pure and Applied Mathematics}, 4(4):379--456,
+2003.
+
+\bibitem{neumaier1990}
+A.~Neumaier.
+\newblock \emph{Interval Methods for Systems of Equations}.
+\newblock Cambridge University Press, 1990.
+
+\bibitem{deFigueiredo2004}
+L.~H. de Figueiredo and J.~Stolfi.
+\newblock Affine arithmetic: concepts and applications.
+\newblock \emph{Numerical Algorithms}, 37:147--158, 2004.
+
+\bibitem{garloff1985}
+J.~Garloff.
+\newblock Convergent bounds for the range of multivariate polynomials on boxes.
+\newblock In \emph{Interval Mathematics 1985}, Lecture Notes in Computer Science,
+volume 212, pages 211--218. Springer, 1985.
+
+\bibitem{ray2012}
+S.~Ray and P.~S.~V. Nataraj.
+\newblock A matrix method for efficient computation of Bernstein coefficients.
+\newblock \emph{Reliable Computing}, 17:49--72, 2012.
+
+\bibitem{higham2002}
+N.~J. Higham.
+\newblock \emph{Accuracy and Stability of Numerical Algorithms}, 2nd edition.
+\newblock SIAM, 2002.
+
+\bibitem{gray1998}
+R.~M. Gray and D.~L. Neuhoff.
+\newblock Quantization.
+\newblock \emph{IEEE Transactions on Information Theory}, 44(6):2325--2383, 1998.
+
+\bibitem{hart1996}
+J.~C. Hart.
+\newblock Sphere tracing: a geometric method for the antialiased ray tracing of implicit
+surfaces.
+\newblock \emph{The Visual Computer}, 12(10):527--545, 1996.
+
+\bibitem{keinert2014}
+B.~Keinert, H.~Sch{\"a}fer, J.~Kornd{\"o}rfer, M.~S{\"a}nger, and M.~Stamminger.
+\newblock Enhanced sphere tracing.
+\newblock In \emph{Smart Graphics 2014}, Lecture Notes in Computer Science,
+volume 8698, pages 1--12. Springer, 2014.
+
+\bibitem{baerentzen2005}
+J.~A. B{\ae}rentzen and H.~Aan{\ae}s.
+\newblock Signed distance computation using the angle weighted pseudonormal.
+\newblock \emph{IEEE Transactions on Visualization and Computer Graphics}, 11(3):243--253,
+2005.
+
+\bibitem{ericson2005}
+C.~Ericson.
+\newblock \emph{Real-Time Collision Detection}.
+\newblock Morgan Kaufmann, 2005.
+
+\bibitem{osher2003}
+S.~Osher and R.~P. Fedkiw.
+\newblock \emph{Level Set Methods and Dynamic Implicit Surfaces}.
+\newblock Springer, 2003.
+
+\bibitem{cignoni1998}
+P.~Cignoni, C.~Rocchini, and R.~Scopigno.
+\newblock Metro: measuring error on simplified surfaces.
+\newblock \emph{Computer Graphics Forum}, 17(2):167--174, 1998.
+
+\bibitem{berger2017}
+M.~Berger, A.~Tagliasacchi, L.~M. Seversky, P.~Alliez, G.~Guennebaud, J.~A. Levine,
+A.~Sharf, and C.~T. Silva.
+\newblock A survey of surface reconstruction from point clouds.
+\newblock \emph{Computer Graphics Forum}, 36(1):301--329, 2017.
+
+\bibitem{park2019}
+J.~J. Park, P.~Florence, J.~Straub, R.~Newcombe, and S.~Lovegrove.
+\newblock DeepSDF: learning continuous signed distance functions for shape representation.
+\newblock In \emph{Proceedings of CVPR}, 2019.
+
+\bibitem{sitzmann2020}
+V.~Sitzmann, J.~N.~P. Martel, A.~W.~R. Lindell, and G.~Wetzstein.
+\newblock Implicit neural representations with periodic activation functions.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem{muller2022}
+T.~M{\"u}ller, A.~Evans, C.~Schied, and A.~Keller.
+\newblock Instant neural graphics primitives with a multiresolution hash encoding.
+\newblock \emph{ACM Transactions on Graphics}, 41(4):102:1--102:15, 2022.
+
+\bibitem{gouk2021}
+H.~Gouk, E.~Frank, B.~Pfahringer, and M.~J. Cree.
+\newblock Regularisation of neural networks by enforcing Lipschitz continuity.
+\newblock \emph{Machine Learning}, 110:393--416, 2021.
+
+\bibitem{katz2017}
+G.~Katz, C.~Barrett, D.~Dill, K.~Julian, and M.~Kochenderfer.
+\newblock Reluplex: an efficient SMT solver for verifying deep neural networks.
+\newblock In \emph{Computer Aided Verification (CAV)}, 2017.
+
+\bibitem{gowal2019}
+S.~Gowal, K.~D. Dvijotham, R.~Stanforth, R.~Bunel, C.~Qin, J.~Uesato, R.~Arandjelovic,
+T.~Mann, and P.~Kohli.
+\newblock Scalable verified training for provably robust image classification.
+\newblock In \emph{Proceedings of ICCV}, 2019.
+
+\bibitem{ju2002}
+T.~Ju, F.~Losasso, S.~Schaefer, and J.~Warren.
+\newblock Dual contouring of Hermite data.
+\newblock \emph{ACM Transactions on Graphics}, 21(3):339--346, 2002.
+
+\bibitem{laine2010}
+S.~Laine and T.~Karras.
+\newblock Efficient sparse voxel octrees.
+\newblock In \emph{Proceedings of the ACM SIGGRAPH Symposium on Interactive 3D Graphics and
+Games}, 2010.
+
+\bibitem{crassin2011}
+C.~Crassin, F.~Neyret, M.~Sainz, S.~Green, and E.~Eisemann.
+\newblock Gigavoxels: ray-guided streaming for efficient and detailed voxel rendering.
+\newblock In \emph{Proceedings of the ACM SIGGRAPH Symposium on Interactive 3D Graphics and
+Games}, 2011.
+
+\bibitem{shubert1972}
+B.~O. Shubert.
+\newblock A sequential method seeking the global maximum of a function.
+\newblock \emph{SIAM Journal on Numerical Analysis}, 9(3):379--388, 1972.
+
+\bibitem{federer1959}
+H.~Federer.
+\newblock Curvature measures.
+\newblock \emph{Transactions of the American Mathematical Society}, 93(3):418--491, 1959.
+
+\end{thebibliography}
+
+\end{document}

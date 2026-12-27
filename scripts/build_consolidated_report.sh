@@ -10,6 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 python3 scripts/generate_report_gallery.py
+python3 scripts/generate_prototype_report.py
 
 (
   cd "$ROOT/docs/report"

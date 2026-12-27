@@ -1,0 +1,698 @@
+{
+  "report": "docs/report/evolutionary_minimal_sdf.tex",
+  "algorithm": "MESP Python prototype (typed hash-consed executable SDF DAG, bounded deterministic evolution + linear polynomial variable projection)",
+  "status": "ok",
+  "metrics": {
+    "runtime_sec": 63.01349042900256,
+    "platform": {
+      "python": "3.12.4",
+      "numpy": "2.5.3",
+      "machine": "x86_64",
+      "system": "Linux"
+    },
+    "search_configs": {
+      "analytic": {
+        "seed": 20261227,
+        "population": 12,
+        "generations": 10,
+        "initial_budget": 120,
+        "child_budget": 100,
+        "elite_budget": 500,
+        "search_points": 512,
+        "pen_bytes": 1e-05,
+        "pen_node": 0.0003,
+        "max_spec_nodes": 16,
+        "max_polish": 3
+      },
+      "rabbit": {
+        "seed": 20261228,
+        "population": 10,
+        "generations": 8,
+        "initial_budget": 90,
+        "child_budget": 80,
+        "elite_budget": 260,
+        "search_points": 384,
+        "pen_bytes": 1e-05,
+        "pen_node": 0.0003,
+        "max_spec_nodes": 16,
+        "max_polish": 3
+      }
+    },
+    "assets": {
+      "none_sdfc": {
+        "path": "assets/algorithms/none.sdfc",
+        "file_bytes": 8776749,
+        "stored_field_bytes": 8388672,
+        "grid_dim": 128,
+        "evaluator_type": 1,
+        "projection_surface_samples": 12000
+      },
+      "uniform16_sdfc": {
+        "path": "assets/algorithms/uniform16.sdfc",
+        "file_bytes": 4582447,
+        "stored_field_bytes": 4194368,
+        "grid_dim": 128,
+        "evaluator_type": 2
+      },
+      "comparison_json": "assets/algorithms/comparison.json"
+    },
+    "analytic": {
+      "target_serialized_bytes": 288,
+      "target_nodes": 9,
+      "target_op_counts": {
+        "add": 1,
+        "point": 1,
+        "poly": 1,
+        "smooth_union": 1,
+        "sphere": 2,
+        "transform": 3
+      },
+      "mesp": {
+        "spec": "('add', (), (('box', (0.1905159548213679, 0.03, 0.03), ('transform', (0.029419131194239372, -0.0015253980851349762, 0.012219734516181783, 2.2379397416390088, -0.1640197034981663, 3.0880814350180836, 0.9896569865167415, 1.0323627983057002, 1.0175249496634757), ('point', (), ()))), ('poly', (-0.1896519, 0.006733, -0.0227876, 0.1002687, -0.0004795, -0.0004791, 0.0033932, -0.002859, -0.0016297, -0.0611464, -0.0013173, 0.0048585, -0.0009722, 0.009291, -0.014472, -0.00076, -0.0146775, -0.0057223, 0.0131548, -0.0577356, 0.00812, -0.0123796, -0.0411257, 0.0133659, 0.0026924, -0.0001196, -0.0048314, 0.0077294, -0.0056414, 0.041219, 0.0050797, 0.034412, -0.0032411, 0.0107169, 0.0458737), ('transform', (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.62, 0.62, 0.62), ('point', (), ())))))",
+        "bytes": 316,
+        "nodes": 6,
+        "instructions": 6,
+        "max_depth": 3,
+        "params": 56,
+        "expanded_tree_nodes": 7,
+        "expanded_tree_params": 56,
+        "op_counts": {
+          "add": 1,
+          "box": 1,
+          "point": 1,
+          "poly": 1,
+          "transform": 2
+        },
+        "structural_hash": "8722367eff456cc1932adb93b011af2c37a5acb85ee926e539b893ce668e313b",
+        "hash_cons_intern_hits": 1,
+        "compile_validation": {
+          "valid": true,
+          "roundtrip_bytes_identical": true,
+          "roundtrip_structural_hash_identical": true,
+          "roundtrip_max_value_diff": 4.8567658894604904e-08,
+          "bounds": {
+            "max_nodes": 128,
+            "max_depth": 24,
+            "max_params": 1024,
+            "max_instructions": 256,
+            "max_serialized_bytes": 16384
+          }
+        },
+        "metrics": {
+          "field_rms": 0.011882544631073619,
+          "field_mae": 0.008315225311526286,
+          "field_max": 0.09267639229352609,
+          "sign_mismatch_frac": 0.018310546875,
+          "occupancy_iou": 0.9397106109324759,
+          "surface_rms": 0.011164096809172273,
+          "surface_mean_abs": 0.008326655864470327,
+          "surface_max_abs": 0.03375428096043592,
+          "grad_mag_mean_dev": 0.02996697708916877,
+          "grad_mag_max_dev": 0.09943724295356071,
+          "normal_mean_deg": 9.107976953051118,
+          "normal_median_deg": 7.2723460580384245,
+          "normal_max_deg": 28.552864914173668,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 20.379062417002086,
+          "eval_us_per_point": 1.0189531208501044,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        },
+        "search": {
+          "history": [
+            {
+              "eval_calls": 1152,
+              "best_score": 0.029864983554041324,
+              "best_rmse": 0.026644983554041324,
+              "best_nodes": 3,
+              "best_bytes": 232,
+              "gen": 0,
+              "population": 12
+            },
+            {
+              "eval_calls": 1929,
+              "best_score": 0.026644321686550513,
+              "best_rmse": 0.021684321686550514,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 1,
+              "population": 11
+            },
+            {
+              "eval_calls": 2610,
+              "best_score": 0.026644321686550513,
+              "best_rmse": 0.021684321686550514,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 2,
+              "population": 10
+            },
+            {
+              "eval_calls": 3483,
+              "best_score": 0.026644321686550513,
+              "best_rmse": 0.021684321686550514,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 3,
+              "population": 12
+            },
+            {
+              "eval_calls": 4356,
+              "best_score": 0.026644321686550513,
+              "best_rmse": 0.021684321686550514,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 4,
+              "population": 12
+            },
+            {
+              "eval_calls": 5229,
+              "best_score": 0.020681716771409425,
+              "best_rmse": 0.015721716771409426,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 5,
+              "population": 12
+            },
+            {
+              "eval_calls": 6102,
+              "best_score": 0.017738158008165143,
+              "best_rmse": 0.012778158008165142,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 6,
+              "population": 12
+            },
+            {
+              "eval_calls": 6975,
+              "best_score": 0.017738158008165143,
+              "best_rmse": 0.012778158008165142,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 7,
+              "population": 12
+            },
+            {
+              "eval_calls": 7848,
+              "best_score": 0.017738158008165143,
+              "best_rmse": 0.012778158008165142,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 8,
+              "population": 12
+            },
+            {
+              "eval_calls": 8721,
+              "best_score": 0.017738158008165143,
+              "best_rmse": 0.012778158008165142,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 9,
+              "population": 12
+            },
+            {
+              "eval_calls": 9594,
+              "best_score": 0.017318070799062543,
+              "best_rmse": 0.012358070799062544,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 10,
+              "population": 12
+            }
+          ],
+          "finalists": [
+            {
+              "index": 0,
+              "train_rmse": 0.012619883184351182,
+              "val_rmse": 0.012096460174837727,
+              "val_score": 0.017056460174837727,
+              "nodes": 6,
+              "bytes": 316
+            },
+            {
+              "index": 1,
+              "train_rmse": 0.012561723415041024,
+              "val_rmse": 0.012070906120692136,
+              "val_score": 0.017030906120692135,
+              "nodes": 6,
+              "bytes": 316
+            },
+            {
+              "index": 2,
+              "train_rmse": 0.012528885796722162,
+              "val_rmse": 0.012114676523989057,
+              "val_score": 0.017074676523989057,
+              "nodes": 6,
+              "bytes": 316
+            }
+          ],
+          "search_eval_calls": 10587,
+          "wall_time_sec": 36.21402655499696,
+          "generations": 10,
+          "population": 12,
+          "seed": 20261227
+        },
+        "serialized_hex_prefix": "4d455350010006000500000038000000498bd5ac010100000000000000000000"
+      },
+      "poly1": {
+        "raw_coefficient_bytes": 24,
+        "mesp_serialized_bytes": 108,
+        "coeff_count": 4,
+        "metrics": {
+          "field_rms": 0.21787382526205643,
+          "field_mae": 0.1709380014414906,
+          "field_max": 0.6884104017993516,
+          "sign_mismatch_frac": 0.297607421875,
+          "occupancy_iou": 0.0,
+          "surface_rms": 0.06092457646707691,
+          "surface_mean_abs": 0.058879083920626005,
+          "surface_max_abs": 0.08672981065440427,
+          "grad_mag_mean_dev": 0.9231029457209846,
+          "grad_mag_max_dev": 0.9231029457209848,
+          "normal_mean_deg": 87.15259418849783,
+          "normal_median_deg": 86.35750106342586,
+          "normal_max_deg": 173.11582443549224,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 1.4339101665730898,
+          "eval_us_per_point": 0.07169550832865448,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        }
+      },
+      "poly2": {
+        "raw_coefficient_bytes": 48,
+        "mesp_serialized_bytes": 132,
+        "coeff_count": 10,
+        "metrics": {
+          "field_rms": 0.05193137469369062,
+          "field_mae": 0.040534595743336455,
+          "field_max": 0.23584482292670228,
+          "sign_mismatch_frac": 0.052001953125,
+          "occupancy_iou": 0.8419881305637982,
+          "surface_rms": 0.018489502423291292,
+          "surface_mean_abs": 0.013638744003743824,
+          "surface_max_abs": 0.042675674380157326,
+          "grad_mag_mean_dev": 0.438670108743039,
+          "grad_mag_max_dev": 0.5584944427123449,
+          "normal_mean_deg": 13.318441585153517,
+          "normal_median_deg": 9.506558007952385,
+          "normal_max_deg": 40.67437642434952,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 3.843682416724429,
+          "eval_us_per_point": 0.19218412083622144,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        }
+      },
+      "poly4": {
+        "raw_coefficient_bytes": 148,
+        "mesp_serialized_bytes": 232,
+        "coeff_count": 35,
+        "metrics": {
+          "field_rms": 0.029944616026690258,
+          "field_mae": 0.02150095346276889,
+          "field_max": 0.182891295726467,
+          "sign_mismatch_frac": 0.031982421875,
+          "occupancy_iou": 0.9007575757575758,
+          "surface_rms": 0.018752473676617396,
+          "surface_mean_abs": 0.012841972086153952,
+          "surface_max_abs": 0.04754446423179988,
+          "grad_mag_mean_dev": 0.18281363713188278,
+          "grad_mag_max_dev": 0.4215942544474497,
+          "normal_mean_deg": 10.28576467244691,
+          "normal_median_deg": 7.751914893784738,
+          "normal_max_deg": 34.27762707464593,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 20.962553166706737,
+          "eval_us_per_point": 1.048127658335337,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        }
+      }
+    },
+    "rabbit": {
+      "mesp": {
+        "spec": "('add', (), (('ellipsoid', (0.11872725551666216, 0.19840301597661644, 0.2501925609557169), ('transform', (0.14178605205898598, -0.1936545338337542, -0.0036618545887970077, 0.5655023257536963, -0.5437257376212916, -0.987034974600656, 0.8125362810877472, 0.9373302379599416, 1.041022792907841), ('point', (), ()))), ('poly', (-0.1561383, -0.1067293, -0.1775394, 0.3294109, 0.1224677, 0.3922642, -0.3463382, 0.1708088, 0.1762897, -0.4539782, 0.0335789, 0.0266711, 0.0943266, 0.0737187, -0.0477868, -0.0273672, 0.0122821, 0.0277226, 0.0363012, -0.1435757, -0.0048368, -0.210471, -0.0507852, -0.066427, 0.1957664, -0.1064734, -0.0342719, -0.0300809, -0.1508947, 0.0295981, -0.1183353, 0.2235016, -0.0496039, 0.0644295, 0.2638668), ('transform', (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.62, 0.62, 0.62), ('point', (), ())))))",
+        "bytes": 316,
+        "nodes": 6,
+        "instructions": 6,
+        "max_depth": 3,
+        "params": 56,
+        "expanded_tree_nodes": 7,
+        "expanded_tree_params": 56,
+        "op_counts": {
+          "add": 1,
+          "ellipsoid": 1,
+          "point": 1,
+          "poly": 1,
+          "transform": 2
+        },
+        "structural_hash": "41e6054a39bff6fced611e336a4fddcf76e16e9ab79750532528f7d1d7e283da",
+        "hash_cons_intern_hits": 1,
+        "compile_validation": {
+          "valid": true,
+          "roundtrip_bytes_identical": true,
+          "roundtrip_structural_hash_identical": true,
+          "roundtrip_max_value_diff": 6.526169205045562e-08,
+          "bounds": {
+            "max_nodes": 128,
+            "max_depth": 24,
+            "max_params": 1024,
+            "max_instructions": 256,
+            "max_serialized_bytes": 16384
+          }
+        },
+        "metrics": {
+          "field_rms": 0.039786740655848585,
+          "field_mae": 0.031222816927281485,
+          "field_max": 0.2629136594307586,
+          "sign_mismatch_frac": 0.10107421875,
+          "occupancy_iou": 0.6937869822485208,
+          "surface_rms": 0.021159495833816374,
+          "surface_mean_abs": 0.01703555603531793,
+          "surface_max_abs": 0.08680239038221749,
+          "grad_mag_mean_dev": 0.4054974838079886,
+          "grad_mag_max_dev": 0.9580417677259044,
+          "normal_mean_deg": 35.42087225421766,
+          "normal_median_deg": 26.545723070668743,
+          "normal_max_deg": 172.24301650695418,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 22.432160500102327,
+          "eval_us_per_point": 1.1216080250051164,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        },
+        "search": {
+          "history": [
+            {
+              "eval_calls": 682,
+              "best_score": 0.03415828400822396,
+              "best_rmse": 0.02923828400822396,
+              "best_nodes": 6,
+              "best_bytes": 312,
+              "gen": 0,
+              "population": 10
+            },
+            {
+              "eval_calls": 1157,
+              "best_score": 0.03415828400822396,
+              "best_rmse": 0.02923828400822396,
+              "best_nodes": 6,
+              "best_bytes": 312,
+              "gen": 1,
+              "population": 9
+            },
+            {
+              "eval_calls": 1632,
+              "best_score": 0.03306089120852388,
+              "best_rmse": 0.028100891208523878,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 2,
+              "population": 9
+            },
+            {
+              "eval_calls": 2029,
+              "best_score": 0.03306089120852388,
+              "best_rmse": 0.028100891208523878,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 3,
+              "population": 9
+            },
+            {
+              "eval_calls": 2582,
+              "best_score": 0.03306089120852388,
+              "best_rmse": 0.028100891208523878,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 4,
+              "population": 10
+            },
+            {
+              "eval_calls": 3135,
+              "best_score": 0.03306089120852388,
+              "best_rmse": 0.028100891208523878,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 5,
+              "population": 10
+            },
+            {
+              "eval_calls": 3688,
+              "best_score": 0.03306089120852388,
+              "best_rmse": 0.028100891208523878,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 6,
+              "population": 10
+            },
+            {
+              "eval_calls": 4241,
+              "best_score": 0.03306089120852388,
+              "best_rmse": 0.028100891208523878,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 7,
+              "population": 10
+            },
+            {
+              "eval_calls": 4794,
+              "best_score": 0.03306089120852388,
+              "best_rmse": 0.028100891208523878,
+              "best_nodes": 6,
+              "best_bytes": 316,
+              "gen": 8,
+              "population": 10
+            }
+          ],
+          "finalists": [
+            {
+              "index": 0,
+              "train_rmse": 0.029554840000015917,
+              "val_rmse": 0.029987822600742595,
+              "val_score": 0.0349478226007426,
+              "nodes": 6,
+              "bytes": 316
+            },
+            {
+              "index": 1,
+              "train_rmse": 0.03103509435869117,
+              "val_rmse": 0.031576544421172616,
+              "val_score": 0.036496544421172616,
+              "nodes": 6,
+              "bytes": 312
+            },
+            {
+              "index": 2,
+              "train_rmse": 0.031611567229426825,
+              "val_rmse": 0.032231410508769896,
+              "val_score": 0.0371514105087699,
+              "nodes": 6,
+              "bytes": 312
+            }
+          ],
+          "search_eval_calls": 5307,
+          "wall_time_sec": 23.13356391400157,
+          "generations": 8,
+          "population": 10,
+          "seed": 20261228
+        },
+        "serialized_hex_prefix": "4d4553500100060005000000380000007e0b4a9b010100000000000000000000"
+      },
+      "grid_none_heldout": {
+        "field_rms": 0.0,
+        "surface_rms": 0.0003037015077835493,
+        "surface_max_abs": 0.004589716336790227,
+        "normal_mean_deg": 4.24137928461817,
+        "normal_median_deg": 3.011173434277409,
+        "normal_max_deg": 60.43776267403641,
+        "zero_grad_frac": 0.0,
+        "eval_us_per_point": 0.1646958625012
+      },
+      "poly1": {
+        "raw_coefficient_bytes": 24,
+        "mesp_serialized_bytes": 108,
+        "coeff_count": 4,
+        "metrics": {
+          "field_rms": 0.16034395222899445,
+          "field_mae": 0.119806552020928,
+          "field_max": 0.604440194434205,
+          "sign_mismatch_frac": 0.36865234375,
+          "occupancy_iou": 0.03018625561978163,
+          "surface_rms": 0.0486687841277378,
+          "surface_mean_abs": 0.040245474198471444,
+          "surface_max_abs": 0.11353700894695766,
+          "grad_mag_mean_dev": 0.8651951172731567,
+          "grad_mag_max_dev": 0.8651951172731569,
+          "normal_mean_deg": 90.69496657961378,
+          "normal_median_deg": 90.70684747959369,
+          "normal_max_deg": 177.88446611053018,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 1.2175030836563867,
+          "eval_us_per_point": 0.06087515418281934,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        }
+      },
+      "poly2": {
+        "raw_coefficient_bytes": 48,
+        "mesp_serialized_bytes": 132,
+        "coeff_count": 10,
+        "metrics": {
+          "field_rms": 0.05939186913837905,
+          "field_mae": 0.047373164423432146,
+          "field_max": 0.20187878686656274,
+          "sign_mismatch_frac": 0.159423828125,
+          "occupancy_iou": 0.5608607935440484,
+          "surface_rms": 0.03127118765497204,
+          "surface_mean_abs": 0.024356104271542372,
+          "surface_max_abs": 0.1407078589557125,
+          "grad_mag_mean_dev": 0.5410581311175703,
+          "grad_mag_max_dev": 0.8534240021627864,
+          "normal_mean_deg": 41.85277989069254,
+          "normal_median_deg": 36.39814706269584,
+          "normal_max_deg": 141.4417915808897,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 2.823586083347133,
+          "eval_us_per_point": 0.14117930416735663,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        }
+      },
+      "poly4": {
+        "raw_coefficient_bytes": 148,
+        "mesp_serialized_bytes": 232,
+        "coeff_count": 35,
+        "metrics": {
+          "field_rms": 0.04384227935262019,
+          "field_mae": 0.03476805263996954,
+          "field_max": 0.18372022392999277,
+          "sign_mismatch_frac": 0.124755859375,
+          "occupancy_iou": 0.6416549789621319,
+          "surface_rms": 0.024475441875232498,
+          "surface_mean_abs": 0.01973472976510379,
+          "surface_max_abs": 0.09564854998892121,
+          "grad_mag_mean_dev": 0.4574351084690147,
+          "grad_mag_max_dev": 0.8727751700806748,
+          "normal_mean_deg": 37.08175928308326,
+          "normal_median_deg": 30.364447665045574,
+          "normal_max_deg": 141.32580984673297,
+          "zero_grad_frac": 0.0,
+          "eval_ms_per_batch": 18.681772500106792,
+          "eval_us_per_point": 0.9340886250053396,
+          "timing_batch_points": 20000,
+          "timing_repeats": 12
+        }
+      }
+    },
+    "prior_rabbit_codecs": [
+      {
+        "name": "analytical",
+        "coreBytes": 2546,
+        "fileBytes": 391188,
+        "surfaceRms": 0.0287045,
+        "sdfRms": 0.0349964,
+        "normalMeanDeg": 42.6002,
+        "thresholdSatisfied": false
+      },
+      {
+        "name": "neural_evolutionary",
+        "coreBytes": 482968,
+        "fileBytes": 873523,
+        "surfaceRms": 0.0011208,
+        "sdfRms": 0.0029377,
+        "normalMeanDeg": 9.4473,
+        "thresholdSatisfied": true
+      },
+      {
+        "name": "block_transform",
+        "coreBytes": 517490,
+        "fileBytes": 905576,
+        "surfaceRms": 0.0005262,
+        "sdfRms": 0.0005009,
+        "normalMeanDeg": 6.0781,
+        "thresholdSatisfied": true
+      },
+      {
+        "name": "tensor_train",
+        "coreBytes": 593584,
+        "fileBytes": 981367,
+        "surfaceRms": 0.0004302,
+        "sdfRms": 0.0012498,
+        "normalMeanDeg": 5.4449,
+        "thresholdSatisfied": true
+      },
+      {
+        "name": "symbol",
+        "coreBytes": 666563,
+        "fileBytes": 1056545,
+        "surfaceRms": 0.0015396,
+        "sdfRms": 0.0012177,
+        "normalMeanDeg": 9.8679,
+        "thresholdSatisfied": true
+      },
+      {
+        "name": "adaptive",
+        "coreBytes": 1268702,
+        "fileBytes": 1659314,
+        "surfaceRms": 0.0011159,
+        "sdfRms": 0.0010108,
+        "normalMeanDeg": 7.5642,
+        "thresholdSatisfied": true
+      },
+      {
+        "name": "deflate16",
+        "coreBytes": 3258850,
+        "fileBytes": 3645955,
+        "surfaceRms": 0.0003003,
+        "sdfRms": 5.58e-05,
+        "normalMeanDeg": 4.4717,
+        "thresholdSatisfied": true
+      },
+      {
+        "name": "uniform16",
+        "coreBytes": 4195392,
+        "fileBytes": 4582447,
+        "surfaceRms": 0.0003003,
+        "sdfRms": 5.58e-05,
+        "normalMeanDeg": 4.4717,
+        "thresholdSatisfied": true
+      },
+      {
+        "name": "none",
+        "coreBytes": 8389696,
+        "fileBytes": 8776749,
+        "surfaceRms": 0.0003003,
+        "sdfRms": 0.0,
+        "normalMeanDeg": 4.4717,
+        "thresholdSatisfied": true
+      }
+    ]
+  },
+  "notes": [
+    "All numbers are measured by tools/report_prototypes/mesp/run_mesp.py in this run; runtime printed in metrics.runtime_sec.",
+    "Analytic target is a known composed SDF program (primitive/CSG/transform/polynomial) with deterministic independent volume and Newton-projected surface/normal held-out sets.",
+    "Rabbit reference field is decoded from the committed 128^3 dense FP32 grid in assets/algorithms/none.sdfc; 12000 RSFC surface samples/normals are split into train/val/held-out (3000 held out).",
+    "The MESP search has no access to target structure: it sees weighted training samples only, and polynomial residual coefficients are solved by weighted linear least squares for each candidate structure.",
+    "Hash-consing is active in the compiler/interning builder; the best programs themselves are mostly tree-like, while duplicate shared subexpressions would be interned once.",
+    "The dense grid baseline uses trilinear interpolation of the decoded none.sdfc grid; prior codec rows come from assets/algorithms/comparison.json and are not re-benchmarked on GPU in this CPU-only prototype.",
+    "The target analytic program compiles to 9 nodes / 288 B; the evolved fit is a different 6-node / 316 B program with lower error than degree-1/2/4 global polynomial baselines."
+  ],
+  "figures": [
+    "docs/report/figures/prototypes/mesp_analytic_fit.png",
+    "docs/report/figures/prototypes/mesp_convergence.png",
+    "docs/report/figures/prototypes/mesp_rabbit_fit.png",
+    "docs/report/figures/prototypes/mesp_comparison.png"
+  ],
+  "limitations": [
+    "Python/CPU NumPy prototype only; no GPU runtime, shader, type-14 lowering or C++ integration was implemented or benchmarked.",
+    "Rabbit fit is a single global root program without spatial residual octree/hierarchy and without a discovered function library, Fourier/RBF atoms, or symmetry/instancing nodes; realistic rabbit geometry therefore remains much less accurate than multi-megabyte/multi-kilobyte hierarchy codecs despite tiny program bytes.",
+    "Polynomial residual nodes are root-level and solved linearly; general nested/discovered atom libraries and neural-guided proposals are not implemented in this prototype.",
+    "Evaluation timing is Python/NumPy batch timing on CPU, not GPU shader time; only relative order-of-magnitude comparison is meaningful.",
+    "Normals are analytic forward-mode derivatives for MESP programs and finite differences for the trilinear grid baseline; reference rabbit normals come from committed RSFC samples.",
+    "Search is deterministic and bounded (small populations/generations) to fit the runtime budget; reported held-out numbers may improve with larger search or residual hierarchies, which is future work.",
+    "Best programs use non-unit anisotropic transform scales (e.g., rabbit scale components ~0.81-1.04), so they are conservative warped-field approximations, not exact 1-Lipschitz SDF programs; their analytic gradients were validated against finite differences but not certified as distance gradients.",
+    "The compiled MESP1 payload is a prototype DAG byte stream (CRC32-validated, f32 parameter pool) and is not an implemented .sdfc format extension."
+  ]
+}

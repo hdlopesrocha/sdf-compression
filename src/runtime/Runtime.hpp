@@ -31,8 +31,15 @@ struct RuntimeParams {
     Vec4 refMax;
     Vec4 extra;
     IVec4 evalFlags[7]; // x = conservativeFallback enabled
+    // Continuous-time rigid/similarity motion (optional prototype; appended to ABI).
+    // motionTime.x = timestamp t (s), y = world scale s(t), z = active flag, w = reserved.
+    // The three rows encode the inverse similarity affine y = A*x + t in std430 vec4s.
+    Vec4 motionTime;
+    Vec4 motionInvRow0;
+    Vec4 motionInvRow1;
+    Vec4 motionInvRow2;
 };
-static_assert(sizeof(RuntimeParams) == 656);
+static_assert(sizeof(RuntimeParams) == 720);
 
 struct FrameStats {
     double lodSelectMs = 0.0;

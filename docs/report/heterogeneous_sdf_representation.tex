@@ -1,0 +1,1796 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+
+\title{\textbf{Research and Design: Heterogeneous SDF Representation and Automatic Regional Optimization}\\
+\large Region Classification, Representation Portfolios, Pareto Selection, Boundary Safety and GPU Compilation}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The repository already contains a substantial regional-selection experiment. The \code{adaptive} codec chooses among ten local codec families per octree region using measured geometric errors, boundary error, storage and estimated evaluation cost, builds per-region Pareto counts, runs a downward-closed dynamic program, and uses a trained local symbol dictionary. The \code{self_optimizing} codec evaluates eight modular candidate families, including local analytical primitives and composed primitives, under hard constraints and a \((4)\)-dimensional Pareto test. The \code{symbol} codec learns a shared dictionary of normalized patches, transforms, residuals and fallbacks. The standalone neural-evolutionary trainer adds multi-objective NSGA-II/III, MOEA/D, MAP-Elites, active learning, staged evaluation and empirical topology/LOD diagnostics.
+
+Those mechanisms are genuine foundations, but regional optimization remains incomplete in specific, verifiable ways. Candidate order is fixed and budget-truncated in the adaptive codec; regional features are mostly curvature/gradient/detail heuristics rather than a calibrated feature graph; objectives omit several requested dimensions (topology risk, LOD profile, cache behavior, measured GPU cost, and in places normal error); adaptive Pareto counts are computed but not retained as a selectable frontier and the \code{adaptiveParetoSelection} configuration is unused; the adaptive DP locks internal models, drops normal error from its split state, and forces splitting for expanded nodes when global optimization is disabled. In the committed rabbit asset, the adaptive dictionary is pruned to zero entries, the adaptive selection uses only four of ten families, and the self-optimizing codec records zero shared nodes despite shared-coefficient support. Boundary handling uses smooth partition-of-unity blending and additive parent corrections, but current error bounds do not include the gradient contribution of the blending weights, so blended seams are not automatically guaranteed safe for conservative ray advancement. LOD cutoffs are mostly depth-derived and transition validation checks only the last two LODs on sampled signs.
+
+This report audits HEAD \code{0306aa5} directly and recommends a unified architecture: a \emph{Heterogeneous Regional Representation Compiler} (HRRC) implemented as an evolution of the existing adaptive builder and runtime contract, not as a new codec or a separate codec per mathematical family. HRRC adds a calibrated regional feature graph, a feature-guided but bounded representation portfolio over existing FLDD model kinds, value/normal/boundary/topology/LOD/cache-aware candidate evaluation, retained per-region Pareto frontiers, hierarchical multi-objective optimization with dictionary and boundary coupling, conservative boundary contracts with explicit blend-gradient bounds, a hierarchical canonicalized representation dictionary, representation-aware LOD ladders, and GPU-native clustering of selected models. Master serialization, existing codec behavior, independently controllable LOD and existing evaluator fallbacks are preserved. All existing baseline numbers are quoted from committed artifacts; expected gains and quantitative gates are explicitly hypotheses or proposed targets, not measured claims.
+\end{abstract}
+
+\noindent\textbf{Evidence legend.}
+\verified\ means checked directly against source, shaders, configuration or committed artifacts at
+HEAD \code{0306aa5}. \hypothesis\ marks a reasoned expectation not yet demonstrated.
+\experiment\ labels an experiment required to confirm or reject a hypothesis. \proposed\ marks a
+proposed design. No source, shader, serializer, codec behavior or benchmark data was modified for
+this study; all measured baseline figures are from the committed comparison artifact.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ The repository is not starting from zero. At HEAD \code{0306aa5} it already contains:
+\begin{itemize}
+\item \code{adaptive} (FLDD evaluator type 13): per-octree-region selection among analytical,
+hybrid, recursive, predictive, block transform, GPU texture (BC4), lifting wavelet, symbol
+dictionary, tensor-train and direct-fallback models; per-node candidate evaluation, Pareto
+dominance counts, a bounded dynamic program over the built octree, dictionary usage accounting,
+role flags/decision codes and a mixed-codec GPU evaluator.
+\item \code{self_optimizing} (type 6): modular candidate families for constant, linear, quadratic,
+local spectral cosine, wavelet/trilinear, nine analytical primitive types, composed primitives and
+an analytical-root expression; quantized evaluation on a \(5^3\) lattice with gradient probes;
+hard validity gates; a four-dimensional Pareto test; bounded global leaf-versus-split comparison
+and coefficient canonicalization/deduplication.
+\item \code{symbol} (type 7): deterministic multi-scale patch extraction, farthest-first plus
+Lloyd dictionary learning, block and sparse-cosine dictionary entries, signed-axis-permutation
+transforms, amplitude/bias fitting, progressive residual layers, per-node symbol matching,
+fallback models, near-duplicate merging, pruning, frequency ordering and bounded reassignment.
+\item \code{recursive} (type 5), \code{hybrid}, and the neural/FLDD family (type 14): parent-predicted
+hierarchical corrections, analytical-plus-residual hierarchy, and an external trainer with
+NSGA-II/III, MOEA/D, MAP-Elites, active learning, staged evaluation, normal/Lipschitz objectives,
+interpolation-aware projections and empirical topology/LOD diagnostics. Type 14 assets execute
+analytical FLDD instructions at runtime; runtime never performs neural inference.
+\item Global analysis that already feeds compression: GPU BVH/reference-grid generation, 3D FFT
+spectral analysis, wavelet decomposition, symmetry/repetition discovery, primitive discovery
+and per-node curvature/gradient/detail statistics.
+\end{itemize}
+
+\verified\ The committed baseline shows both promise and limits. On the rabbit comparison, the
+existing \code{adaptive} codec produces a 1.55 MB runtime GPU asset and 134.4 ms finest ray time,
+with 6,457 analyzed regions, 5,650 leaves, 807 subdivided nodes, 59,481 candidate evaluations and
+44,751 Pareto-frontier totals, but its selected families are only hybrid (1,581 regions),
+recursive (288), predictive (4,351) and GPU texture (237); the other six families are unused, and
+its dictionary ends with zero entries. The \code{self_optimizing} codec produces 4.07 MB core /
+1.73 MB runtime field bytes and 202.2 ms ray time with 153,291 candidate evaluations and 133,013
+Pareto-frontier totals, dominated by 19,440 quadratic nodes and 6,011 wavelet nodes; primitive
+nodes are only 26 and shared nodes are zero. The \code{symbol} codec produces 350 KB stored field
+bytes and 239.2 ms ray time with 52 retained dictionary entries and 41,647 candidate evaluations.
+The simple \code{hybrid} and dense grid families remain faster on the same scene, so regional
+selection must optimize quality-adjusted runtime and memory, not compression ratio alone.
+
+\verified\ The principal gaps found by direct inspection are:
+\begin{itemize}
+\item \textbf{Fixed candidate ordering and truncated exploration.} Adaptive evaluates at most
+\code{adaptiveMaxCandidates} (default 10) candidates in a fixed order and stops when a budget is
+hit; it does not learn which families to try from a region feature vector. Self-optimizing
+evaluates up to \code{selfOptMaxCandidatesPerRegion} (default 16) in fixed generation order.
+\item \textbf{Partial feature graph.} \code{octree_analyze.comp} computes gradient mean/max,
+Hessian/Frobenius curvature mean/max, a curvature-derived wavelet detail proxy, minimum absolute
+reference, surface proximity and primitive overlap counts; \code{octree_mark_split.comp} splits
+using error target tightened by detail and generic weights. There is no explicit per-region
+flatness classification, sharp-edge measure, thin-structure/local-feature-size measure from the
+mesh, curvature variation/entropy, periodicity/repetition flag per region, topology-risk metric
+or approximation-difficulty feature beyond the candidate fit itself. Python trainer descriptors
+and active-learning thickness exist separately and are not the C++ regional selector.
+\item \textbf{Incomplete objectives and frontiers.} Adaptive's objective uses weighted RMS/max,
+RMS/max, normal error, disk bytes, runtime bytes, heuristic eval cost and boundary error, but it
+does not include topology risk, LOD transition profile, cache locality, actual GPU instruction or
+memory accesses, or per-family measured GPU latency. Its Pareto dominance uses only five metrics
+(max error, payload disk bytes, eval cost, runtime bytes, boundary error); it does not include
+normal error or LOD metrics. Pareto counts are stored but the actual frontier choices are
+discarded before packing. \code{adaptiveParetoSelection} is defined and parsed on the CLI but
+never read by \code{AdaptiveBuilder.cpp}. Self-optimizing's objective omits normal error despite
+measuring it, its ``memory'' term duplicates serialized bytes, and its Pareto frontier is four
+dimensional.
+\item \textbf{Global optimization is bounded/localized.} Adaptive's DP locks each internal node's
+coarse candidate, omits normal error in split state, uses fixed split eval-cost heuristics, and
+when \code{adaptiveGlobalOptimization} is false forces splitting for every expanded node rather
+than falling back to a clean leaf-preserving optimizer. Self-optimizing's so-called bounded DP
+compares only a limited number of tentative split attempts (\code{globalTryCount < 48}) and
+reports \code{bounded_dp}/\code{bounded_heuristic}; it is not a full global multi-objective
+optimizer. Symbolic/neural builders are bounded greedy or external-trainer driven.
+\item \textbf{Boundary safety is not guaranteed.} Models are evaluated in local normalized
+coordinates and smooth partition-of-unity weights blend octants near midplanes. Recursive and
+self-optimizing corrections are additive/relative; adaptive and symbol regions use absolute models,
+greedy current use several absolute representations. The current certified bound formula adds
+empirical error and \((L_{\mathrm{ref}}+L_{\mathrm{local}})r_{\mathrm{cov}}\), but does not include
+the derivative of blending weights multiplied by model differences. Blending two safe
+approximations can create an unsafe step unless that term is bounded or the collar is constrained.
+Boundary error is measured and soft-penalized, not enforced as value/gradient continuity.
+\item \textbf{Dictionary and LOD gaps.} Adaptive and symbol use flat per-asset dictionaries with
+global offsets; self-optimizing canonicalizes coefficients for exact sharing but records zero
+shared nodes in the committed rabbit; neural FLDD has a separate dictionary. LOD cutoffs are
+mostly derived from octree depth and requested count; transition validation inspects only the last
+two LODs at alpha 0.5 on surface samples, not every adjacent pair/all alphas with topology or
+gradient checks. Different model families have different progressive semantics (some support
+terms/ranks/layers, BC4 does not, adaptive absolute models replace parents).
+\item \textbf{Ray statistics do not influence compression.} Runtime and benchmark collect hits,
+steps, traversal/correction counters, fallbacks and material ray counters, but no per-region
+evaluation-frequency map is captured or consumed by builders. There is no view-independent
+guarantee policy tying optional ray-aware weighting to worst-case viewpoint quality.
+\end{itemize}
+
+\proposed\ The recommended architecture is the \textbf{Heterogeneous Regional Representation
+Compiler (HRRC)}, delivered as an evolution of the existing adaptive builder/evaluator family
+(FLDD type 13 contract and existing evaluator model kinds), not as a new codec id and not as one
+codec per representation. Its core is:
+\begin{enumerate}
+\item a calibrated regional feature graph (flatness, curvature and variation, smoothness, edge
+strength, thinness/local feature size, repetition/periodicity, distance-field complexity,
+approximation difficulty, optional topology-criticality and ray-frequency prior);
+\item a bounded, feature-guided portfolio normalized onto the existing model kinds, with a small
+clean set of genuinely distinct classes rather than duplicate Chebyshev/Taylor/RBF codecs;
+\item staged candidate evaluation and hard-gated multi-metric scoring including geometry, normals,
+boundary error, conservative bound quality, topology risk, LOD behavior, serialized bytes, GPU
+bytes, construction cost and estimated or measured GPU evaluator cost/cache footprint;
+\item retained per-region Pareto labels (not just counts) and a hierarchical multi-objective DP
+with dictionary amortization, boundary pair costs, LOD coupling and explicit node/traversal
+overhead, plus deterministic tie-breaking and budget fallbacks;
+\item conservative boundary contracts: parent-anchored residuals for heterogeneous seams,
+smooth transition collars with explicit blend-gradient error bounds, optional shared-face
+constraints, and safe fallback/validation instead of unconstrained SDF averaging;
+\item a hierarchical canonicalized dictionary with structural hashing, parameter templates, shared
+residuals/coefficients, exact/approximate equivalence, usage amortization and GPU-local hot
+layout;
+\item representation-aware LOD ladders and all-pair/all-alpha transition validation, with
+geometric LOD kept independent from evaluation precision;
+\item GPU-native clustering/compilation of selected region models by family, page locality and
+dictionary usage, keeping runtime dispatch bounded and preserving existing codec fallback paths.
+\end{enumerate}
+
+\hypothesis\ HRRC should improve quality-adjusted storage and runtime over the existing adaptive
+codec and avoid camera-overfit through bounded, view-validated ray priors. It should also reduce
+wasted candidate evaluations by feature-guided ordering, make dictionary sharing actually pay for
+itself, and make heterogeneous boundaries safe for conservative traversal. These are hypotheses
+to test with the benchmark plan and acceptance gates in this report.
+
+\section{Verified Repository Baseline}
+
+\verified\ The repository is at HEAD \code{0306aa5}. The build is C++20, Vulkan 1.2/GLSL 450,
+with compute-shader compression and a compute ray marcher. The master asset format is version
+1.6 (\code{0x00010006}) with a 20-byte header and sectioned payload (\code{INFO}, \code{EXPR},
+\code{OCTREE}, \code{BOUNDS}, \code{META}, \code{VALID}, optional \code{REFSURF}/\code{REFGRID},
+\code{FLDD}, \code{CDEC}, \code{END!}). No serialization change is proposed or made by this report.
+The relevant runtime evaluator families are:
+\begin{itemize}
+\item Type 0: expression graph plus octree residuals (\code{hybrid}, \code{analytical}).
+\item Types 1--4: dense FP32/FP16 grid, narrow-band bricks, sparse Haar/WH wavelet.
+\item Type 5: recursive parent-predicted local polynomial/spectral model tree.
+\item Type 6: self-optimizing type-tagged local model tree.
+\item Type 7: symbol-dictionary tree.
+\item Types 8--12: predictive, block-transform, direct BC4 buffer texture, lifting-wavelet and
+tensor-train codecs.
+\item Type 13: adaptive mixed local-codec tree.
+\item Type 14: neural-evolutionary analytical FLDD tree, with imported/distilled variants; no
+runtime neural inference.
+\end{itemize}
+All of these coexist inside the same \code{CompressedAsset} and GPU evaluator infrastructure;
+the runtime branches on \code{gAlg[0]} and, for types 5--7/13/14, on per-node model kinds.
+
+\subsection{Committed baseline measurements}
+
+\verified\ Table~\ref{tab:baseline} summarizes committed values from
+\code{assets/algorithms/comparison.json} on RADV REMBRANDT at 640$\times$480 finest-LOD primary
+rays (core/runtime field sizes and GPU asset bytes; ray time is the best recorded GPU timestamp
+batch in the committed comparison). Values are rounded and are not new measurements. The committed
+report notes that traffic/bandwidth fields are estimates from traversal counters and record sizes,
+not hardware cache counters, and that type-14 validation rows use the deterministic standalone CPU
+evaluator where recorded.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Algorithm & Core KB & Stored KB & Runtime KB & GPU asset MB & Ray ms & Auto ms & RMS & Max & Normal deg & IoU / comps \\
+\midrule
+hybrid & 6753.2 & 0.0 & 0.0 & 6.94 & 28.78 & 13.93 & 0.001511 & 0.013071 & 9.13 & 0.9898 / 2:2 \\
+recursive & 3573.2 & 1235.6 & 1235.6 & 3.66 & 93.24 & 61.48 & 0.001164 & 0.006015 & 10.75 & 0.9887 / 2:3 \\
+\code{self_optimizing}& 4070.8 & 1691.5 & 1691.5 & 4.15 & 202.19 & 134.29 & 0.000922 & 0.006015 & 8.69 & 0.9930 / 2:2 \\
+symbol & 650.9 & 350.0 & 435.1 & 0.74 & 239.18 & 166.31 & 0.001540 & 0.008353 & 9.87 & 0.9870 / 2:2 \\
+adaptive & 1239.0 & 719.5 & 1027.9 & 1.55 & 134.37 & 83.24 & 0.001116 & 0.005866 & 7.56 & 0.9898 / 2:2 \\
+\code{neural_evolutionary}& 471.6 & 229.9 & 229.9 & 0.47 & 618.76 & 417.57 & 0.001121 & 0.009030 & 9.45 & 0.9910 / 2:1 \\
+\code{neural_lod_mimic}& 345.1 & 168.0 & 168.0 & 0.35 & 644.73 & 433.91 & 0.001700 & 0.007521 & 11.40 & 0.9983 / 2:2 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Committed baseline measurements (RADV REMBRANDT; rounded). ``Runtime KB'' is
+\code{runtimeFieldBytes} (field payload only; expression/octree data are separate sections); ``GPU
+asset MB'' is the sum of uploaded runtime asset buffers.}
+\label{tab:baseline}
+\end{table}
+
+\verified\ The adaptive baseline metadata is especially informative
+(Table~\ref{tab:adaptive-baseline}). It analyzes 6,457 regions and finishes with 5,650 leaves and
+807 subdivided nodes, 59,481 candidate evaluations and 44,751 aggregate Pareto counts, in
+6.334 s search and 0.009 s optimization. Yet only four families are selected: hybrid 1,581,
+recursive 288, predictive 4,351 and GPU texture 237; analytical, block-transform,
+lifting-wavelet, symbol, tensor-train and direct-fallback are zero. The adaptive dictionary ends
+with 0 entries (0 bytes), and only 109 regions hit the depth limit (none are budget-limited). This
+is direct evidence that the existing portfolio/candidate/DP path is functional but not yet using
+most of its search space productively.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.34\linewidth}p{0.58\linewidth}@{}}
+\toprule
+Adaptive baseline field & Verified value \\
+\midrule
+Regions analyzed & 6,457 total; 5,650 leaves; 807 subdivided; 109 depth-limited; 0 budget-limited; 0 fallback regions \\
+Candidate activity & 59,481 candidate evaluations; 44,751 Pareto total; search 6.3337 s; optimize 0.0087 s \\
+Selected families & hybrid 1,581; recursive 288; predictive 4,351; \code{gpu_texture} 237; all other six = 0 \\
+Dictionary & 0 entries, 0 bytes; dictionary was trained/considered in code but pruned to zero \\
+Payload & descriptor 413,248 B; pool 323,428 B; runtime 1,052,584 B; core 1,268,702 B \\
+Status & \code{bounded_dp}; threshold satisfied; components 2/2; IoU 0.9898; thin recall 0.9834 \\
+\bottomrule
+\end{tabular}
+\caption{Verified adaptive codec baseline metadata from \code{assets/algorithms/comparison.json}
+(committed rabbit comparison).}
+\label{tab:adaptive-baseline}
+\end{table}
+
+\verified\ Self-optimizing and symbol baselines show the same mixed picture:
+\begin{itemize}
+\item \code{self_optimizing}: 29,681 descriptors; 272,238 logical coefficients; 544,816 B unique
+coefficient pool; 153,291 candidate evaluations; 133,013 Pareto total; shared nodes 0; decisions
+leaf 25,971, subdivided 3,710, globalCompare 49, globalSubdiv 0, depth-limited 43,
+budget-limited 0; models: const 138, linear 840, quadratic 19,440, spectral 3,219, wavelet 6,011,
+primitive 26, composed 6, expression 1; fit 7.299 s, optimize 3.575 s, status \code{bounded_dp}.
+\item \code{symbol}: 52 dictionary entries (30 block, 22 cosine), 600 patches, 3,745 node
+descriptors, 41,647 candidate evaluations; node models block 1,255, cosine 136, residual 1,391,
+fallback block 1,200, fallback poly 1,154; decisions leaf 3,277, subdivided 468; fit 14.009 s,
+optimize 0.025 s, status \code{bounded_greedy}; pruned 12, merged 0, split 16, reassigned 15;
+dictionary headers/entries 6,208 B; coefficients 259,520 B.
+\item \code{neural_evolutionary}: trainer artifact has 2,801 nodes (2,451 leaves, 350 subdivided),
+6 LODs, 2 primitives, 2,803 instructions, 0 dictionary entries; generations 5, population 10,
+candidates 50, Pareto 7, training 218.647 s; runtime executes FLDD instructions only.
+\end{itemize}
+
+\verified\ Existing validation computes geometry/surface/normal and a coarse topology proxy on
+every LOD; topology component mismatch is reported but does not by itself fail
+\code{thresholdSatisfied}. The Python trainer has a separate empirical topology diagnostic
+(components/cavities/Euler proxy at coarse resolution, explicitly not certified). Thus topology
+preservation must remain an explicit hard/soft metric in any new regional selection objective and
+must not be inferred from low RMS error.
+
+\section{Existing Regional Selection Capabilities}
+
+\subsection{Adaptive multi-codec builder}
+
+\verified\ \code{AdaptiveBuilder.cpp} implements a complete regional experimentation loop:
+\begin{enumerate}
+\item It builds a local basis and fits candidates on a \(4^3\) lattice of normalized region
+coordinates \code{u}\(\in[-1,1]^3\), plus 64 cell-center probes in \code{finalizeModelMetrics},
+for geometric and boundary errors. It computes reference gradients/curvature proxies and
+sample weights that emphasize near-surface samples and high-Laplacian cells.
+\item Candidate builders generate absolute or parent-relative models: analytical expression
+(\code{fitAnalyticalModel}); hybrid expression plus quadratic polynomial; recursive quadratic
+absolute or parent-predicted; predictive \(4^3\) lattice with predictor selection and 8-bit
+residual stream; block-transform sparse 3D cosine coefficients at several sparsity levels;
+lifting-wavelet sparse coefficients; BC4 4x4 slice blocks; symbol dictionary pattern plus
+optional sparse cosine residuals; tensor-train rank up to 4; and a direct quantized lattice
+fallback.
+\item Each candidate gets a scalar objective combining geometric error (weighted RMS/max plus
+RMS/max plus normal term), disk storage bytes plus amortized dictionary share, runtime payload
+bytes, heuristic per-family eval cost and boundary error:
+\code{adaptiveWeightError}, \code{adaptiveWeightStorage}, \code{adaptiveWeightMemory},
+\code{adaptiveWeightEval}, \code{adaptiveWeightBoundary}. Hard validity is simple finiteness;
+there is no hard topology or normal gate in the candidate validity check.
+\item The best candidate per node is selected by scalar objective. Candidate non-dominance is
+computed only over five metrics (empirical max error, disk payload bytes + 64, eval cost, runtime
+payload bytes + 64, boundary error); the resulting Pareto count is recorded in metadata/descriptor
+words, but the frontier models are not retained for global optimization or runtime selection.
+\item The octree is expanded recursively from the root based on the best candidate's empirical
+error versus \code{adaptiveErrorTarget}, maximum depth/node count, candidate/time/memory budgets.
+All eight children are fitted; a root is forced to expand when multiple LODs are requested.
+\item A downward-closed DP then compares a locked coarse model (leaf option) against the coarse
+model plus optimized children. It accumulates disk/runtime bytes, max/child RMS, boundary error and
+heuristic eval cost, plus a fixed traversal term. Dictionary entries are pruned/remapped by usage
+for up to three re-optimization passes. Selected nodes are flattened into a contiguous octree and
+packed into FLDD type 13 descriptors (16 words each) plus a shared-local payload pool; LOD depth
+cutoffs are derived from actual depth, and per-node/per-LOD empirical bounds are written.
+\end{enumerate}
+\path{src/compression/AdaptiveBuilder.cpp} lines 238--319, 436--507, 671--870, 873--1339,
+1403--1495, 1498--1990, 2151--2521; \path{src/compression/AdaptiveBuilder.hpp};
+\path{shaders/common/adaptive_field.glsl} lines 1--425.
+
+\verified\ Concrete limitations in this implementation:
+\begin{itemize}
+\item Candidate order is fixed (\code{analytical, hybrid, recursive, predictive, block,
+\code{gpu_texture}, lifting, symbol, \code{tensor_train}, direct}); it stops at \code{adaptiveMaxCandidates}
+(default 10, clamped to 10), so if a candidate budget is tight later families may not be
+evaluated, independent of region characteristics. Candidate evaluation budget
+(\code{adaptiveMaxCandidatesPerRegion}/\code{adaptiveCandidateBudget}) counts attempts including
+failed/fit candidates; there is no evaluation cache across similar regions.
+\item \code{adaptiveParetoSelection} (defined in \code{Config.hpp}, parsed in \code{main.cpp}) is
+not referenced anywhere in \code{AdaptiveBuilder.cpp}; only the fixed weighted objective is used.
+\item \code{computeNodePareto} includes only \code{empMax}, disk bytes, \code{evalCost}, runtime
+bytes and boundary error; normal error, RMS, topology and LOD metrics are excluded. Pareto counts
+are stored, but only the scalar best model is packed.
+\item The objective uses heuristic \code{evalCost} constants per model (e.g., polynomial 6--12,
+BC4 8, block transform 8 + 0.9K, tensor-train 10 + 2*r1*r2, analytic expression estimate) rather
+than measured instruction count, memory accesses, cache lines or GPU timings.
+\item DP state \code{NodeBuild::DPState} stores RMS, max error, disk/runtime storage, eval cost,
+boundary error and objective; it does not store normal error. \code{stateObjective} passes
+normal error as zero when forming split objective. Internal nodes lock \code{nd.bestIdx} from the
+initial scalar choice, and split eval cost is approximated by \(0.25 C_{\mathrm{coarse}}+
+\sum C_{\mathrm{child}}/8+0.6\).
+\item When \code{adaptiveGlobalOptimization == false}, \code{forceDisabledSplit} is true for every
+expanded node, forcing split selection regardless of the split objective. This is not a clean
+``disable global optimization and keep leaves'' behavior and should be fixed or explicitly
+documented before relying on that switch.
+\item The dictionary is trained over at most 384 sampled patches at depths 1--4; symbol candidates
+are evaluated with one coarse global fit; entries with no selected model usage are pruned. In the
+committed rabbit run all entries are removed, so dictionary sharing contributes nothing despite
+enabled dictionary support. The adaptive dictionary has no structural hashing, hierarchy,
+probabilistic/canonical equivalence beyond patch Euclidean distance, or ray-frequency weighting.
+\item The GPU evaluator branches on per-node codec kind and decodes local model payloads inline;
+there is no family-clustered/page-local compiled layout in the current code (a companion GPU
+layout study is not implemented).
+\end{itemize}
+
+\subsection{Self-optimizing modular candidate builder}
+
+\verified\ \code{SelfOptimizingBuilder.cpp} provides a modular \code{CandidateFamily} interface
+with eight families: constant, linear, quadratic, local spectral cosine (up to 16 active modes
+from 27 modes), wavelet/Haar-multilinear (up to 8 modes), local analytical primitive (all nine
+basic types), composed two-primitive CSG/smooth operations, and analytical-root expression.
+Candidates are fitted by weighted least squares and quantized before evaluation. Each node uses
+a \(5^3=125\)-sample lattice plus 7 gradient probes (center and six axial half-way points);
+evaluation measures max error, RMS, near-surface error, zero displacement, boundary error, normal
+angle, gradient deviation, max model/field gradient, Lipschitz/covering bound, serialized bytes
+and heuristic eval cost. Hard validity rejects non-finite parameters, excessive error/gradient,
+bad boundary error and malformed coefficients; leaves must additionally satisfy error and sign
+gates.
+
+\verified\ Its Pareto test uses four objectives (\code{maxError}, \code{serializedBytes},
+\code{evalCost}, \code{boundaryError}); the scalar objective uses max error, serialized bytes,
+eval cost, a duplicate ``memory'' term (also serialized bytes), and boundary error. Normal error
+is measured but not included in \code{computeObjective}. `pickBestValidLeaf` chooses the lowest
+scalar objective; `pickFittingCandidate` enforces ancestor eval-cost and global budgets. The
+``global optimization'' path is an optional tentative comparison of the chosen leaf against a
+simpler parent plus optimized children, bounded to fewer than 48 attempts
+(\code{globalTryCount < 48}), not an exact global DP over Pareto frontiers. Coefficient sharing
+canonicalizes coefficients under sign flips and deduplicates identical templates in the pool;
+however the committed rabbit artifact reports 0 shared nodes and 0 saved bytes. The builder's
+global status is reported as \code{bounded_dp} when the bounded heuristic completes.
+\path{src/compression/SelfOptimizingBuilder.cpp} lines 342--533, 535--1003, 1006--1239,
+1241--1292, 1294--1375, 1422--1753, 1755--1900+; \path{src/compression/SelfOptimizingBuilder.hpp}.
+
+\subsection{Symbol dictionary and neural/evolutionary builders}
+
+\verified\ \code{SymbolBuilder.cpp} extracts deterministic multi-scale 4x4x4 patches from the
+reference grid, optionally translation-centers them on the zero-plane, trains a dictionary by
+farthest-first initialization, Lloyd iterations and adaptive splitting, and creates block symbols
+(64 reconstructed samples) or sparse 3D cosine-transform symbols. It evaluates candidate symbol
+matches over signed-axis-permutation transforms (48 transforms), amplitude/bias offsets, optional
+sparse cosine residual layers with up to 3 layers, local 4x4x4 blocks, polynomial fallbacks, and
+a root coarse block. Node samples use a 4x4x4 lattice plus 7 gradient probes and additional
+interior samples/probes; evaluation includes normal/gradient error, boundary error, weighted RMS,
+max error, serialized and amortized dictionary bytes, and heuristic eval cost. Global optimization
+is a bounded greedy post-pass: usage recount, near-duplicate merge, unused prune, frequency-sorted
+compaction, rare-symbol leaf reassignment under a time cap, and final remap. It reports
+\code{bounded_greedy} and preserves 16-bit quantization/blend metadata.
+\path{src/compression/SymbolBuilder.cpp} lines 304--444, 613--1064, 1067--1260,
+1300--1620, 1884--2140; \path{docs/ARCHITECTURE.md} lines 455--489.
+
+\verified\ The neural/evolutionary trainer in \code{tools/neural_sdf_trainer} is a separate
+Python/NumPy system used to discover compact analytical FLDD programs. It includes multi-objective
+NSGA-II/NSGA-III/MOEA-D selection, Pareto archives, MAP-Elites/novelty archives, island migration,
+adaptive mutation bandits, active-learning exact probes, staged evaluation with promotion/early
+rejection, normal/Lipschitz objectives, interpolation-aware LOD fine-tuning, and empirical topology
+diagnostics. \code{NeuralEvolutionaryBuilder.cpp} imports the resulting NEVS artifact into FLDD
+type 14 and runs no neural inference; a built-in deterministic hierarchical expression builder
+also exists. The trainer also has structural hashing, template extraction and cost-aware
+dictionary pruning in \code{ehsc.py}; these are trainer-side mechanisms, not wired into the C++
+\code{adaptive}/\code{self_optimizing} regional selectors.
+\path{tools/neural_sdf_trainer/advanced/pareto.py}, \code{nsga3.py}, \code{moead.py},
+\code{map_elites.py}, \code{driver.py}, \code{evaluation.py}, \code{topology.py};
+\path{tools/neural_sdf_trainer/ehsc.py} lines 229--330, 313--430, 663--730, 824--925, 1952--2300;
+\path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 160--255, 585--811, 1075--1220,
+1222--1575.
+
+\subsection{Comparison of existing selection machinery}
+
+\begin{longtable}{@{}p{0.16\linewidth}p{0.27\linewidth}p{0.25\linewidth}p{0.25\linewidth}@{}}
+\toprule
+Mechanism & What exists & Evidence / baseline result & Gap \\
+\midrule
+Region hierarchy & Adaptive octree with depth/node/memory/time budgets; recursive
+parent-predicted; symbol/self-opt recursive split & Adaptive 6,457 regions; self-opt 29,681 nodes;
+symbol 3,745 descriptors & Split criterion based mainly on error/target plus fixed overhead; no
+boundary-pair/topology/LOD-aware DP; pathological split defenses partial. \\
+Candidate families & 10 adaptive internal kinds; 8 self-opt families; symbol dictionary +
+residuals/fallbacks; neural FLDD expressions & Adaptive uses 4 kinds; self-opt uses mostly
+quadratic/wavelet; symbol uses dictionary + residual + fallbacks & Fixed order/budgets; no
+feature-conditioned family generation; no candidate cache; duplicate semantics across builder
+codecs. \\
+Region features & Octree gradient/curvature/detail/minAbs/proximity; symbol 8D descriptor;
+self-opt sample weights & Per-node stats in \code{NodeStatsData}; descriptor in symbol &
+No explicit flatness/edge/thin/periodicity/local topology/ray features; grid-only limits thin
+feature reliability. \\
+Metrics & Geometry max/RMS/weighted, normal probes, boundary error, bytes, heuristic eval cost &
+Adaptive/self-opt objectives; symbol includes normal & No topology gate, LOD profile, cache or
+measured GPU cost; self-opt objective omits normal; adaptive DP omits normal; eval cost is
+hand-assigned constants. \\
+Pareto & Adaptive 5D count; self-opt 4D frontier; symbol scalar objective + greedy; neural trainer
+multi-objective archives & Adaptive 44,751 total Pareto counts; self-opt 133,013; neural trainer
+NSGA/MOEAD & Frontiers not retained for selection; adaptive Pareto profile unused; no
+dictionary/boundary-coupled multi-objective DP. \\
+Dictionary & Adaptive patch k-means; symbol learned block/cosine dictionary with transforms and
+pruning; self-opt coefficient canonicalization; neural templates & Adaptive 0 entries; symbol 52
+entries; self-opt 0 shared; neural 0 entries on rabbit & Flat per-asset dictionaries, separate
+per codec, no structural canonical hash in C++ regional selectors, no hierarchical cache layout,
+no ray-frequency usage. \\
+Global optimization & Adaptive bounded DP with fixed internal model; self-opt tentative split
+comparison ($<$48 tries); symbol greedy post-pass; neural evolutionary archives & Adaptive
+\code{bounded_dp}; self-opt \code{bounded_dp} but only 49 global compares; symbol
+\code{bounded_greedy}; neural 218--815 s training & Not truly global; budgets/locking reduce
+quality; adaptation to heterogeneous family portfolios incomplete. \\
+LOD & Per-node per-LOD bounds; runtime screen-space LOD; continuous mode 3; depth cutoffs;
+transition validation & Adaptive/symbol/self-opt have multi-LOD artifacts; neural trainer has
+LOD/interp work & Cutoffs mostly depth-based; heterogeneous absolute models replace parents;
+transition validation only last LOD pair; model-specific progressive semantics incomplete. \\
+Ray statistics & Runtime counters: hits, steps, residual/traversal counter, fallbacks, material
+rays; benchmark telemetry & Collected in \code{FrameStats} and benchmark JSON; no per-region
+frequency map fed to compressors & No ray-frequency-aware allocation; arbitrary-viewpoint
+quality must remain primary. \\
+Boundary handling & Local normalized models; smooth octant partition-of-unity blend;
+parent-predicted additive residuals; boundary error metric & Existing GPU shaders use
+\code{blendDelta} and smooth weights; validation checks boundary error/last transition & No
+blend-gradient bound term; no shared-face constraint; no hard continuity/sign gate; possible
+ghost surfaces/unsafe stepping at seams. \\
+\bottomrule
+\end{longtable}
+
+\section{Geometric Region Classification}
+
+\subsection{What is currently computed}
+
+\verified\ The C++ compression path has several region-related signals:
+\begin{itemize}
+\item \code{octree_analyze.comp} samples a \(3^3\) lattice per node and computes reference
+gradient magnitude and Hessian/Frobenius curvature via finite differences at the center and one
+offset point. It writes \code{gradientMean}, \code{gradientMax}, \code{curvatureMean},
+\code{curvatureMax}, a curvature-derived \code{waveletDetail} proxy,
+\code{minAbsRef}, \code{surfaceProximity}, and a primitive overlap count; it marks nodes near the
+surface using \code{minAbsRef <= half*0.95 + cell*0.35}. \code{octree_mark_split.comp} uses
+\code{fitErrorAfter} versus an error target scaled by detail and generic memory/eval/geometry
+weights. \path{shaders/octree_analyze.comp} lines 1--145; \path{shaders/octree_mark_split.comp}
+lines 1--39; \path{src/compression/OctreeBuilder.cpp} lines 133--605.
+\item Builders' local sample weights emphasize surface proximity and Laplacian curvature; adaptive
+and self-opt compute gradients/normals and boundary errors on local lattices; symbol computes an
+8-component rotation-invariant descriptor from patch statistics (mean/rms/max/abs-mean, gradient
+mean/max, Laplacian mean/max, mixed sign occupancy). These are patch descriptors, not a complete
+geometric classifier.
+\item Global spectral analysis computes dominant frequencies, low/high-band ratios, anisotropy and
+wavelet energies; symmetry/repetition detection finds global reflection/rotation/translation
+patterns and repetition components. No per-region feature combines these with local topology,
+thinness or ray visibility. \path{src/compression/Spectral.cpp} \code{SpectralAnalyzer::analyze};
+\path{src/compression/Symmetry.cpp} \code{SymmetryDetector::detect}; \path{src/core/Config.hpp}
+analysis/config fields.
+\item The Python trainer has richer sampling/active learning: exact BVH closest points,
+three-ray majority parity sign, dihedral curvature, thin-feature threshold/thickness,
+adaptive-feedback points, learned neural proposal models and bandit/classifier guidance. These
+are offline trainer mechanisms and do not currently feed the C++ adaptive or self-opt per-region
+portfolio. \path{tools/neural_sdf_trainer/mesh.py}; \path{tools/neural_sdf_trainer/ehsc.py} lines
+1174--1310, 1470--1760, 1952--2239; \path{tools/neural_sdf_trainer/advanced/active_learning.py}.
+\end{itemize}
+
+\subsection{Proposed regional feature graph}
+
+\proposed\ Compute a deterministic feature vector per active octree region (and optionally per
+boundary face) from the reference grid and, when available, exact mesh/BVH queries. Features should
+be computed coarse-to-fine only for non-classified/active regions and cached by node/region
+signature. Every feature carries a reliability/uncertainty estimate because grid sampling can
+miss sub-cell features.
+
+\begin{longtable}{@{}p{0.15\linewidth}p{0.25\linewidth}p{0.29\linewidth}p{0.21\linewidth}@{}}
+\toprule
+Characteristic & Analytic / numeric / learned computation & Reliability and cost & Use in selection \\
+\midrule
+Flatness & Fit local affine plane / residual ratio to 64--125 samples; sign of second-order
+coefficients; normal variation. & Numeric, cheap; grid resolution limits thin/degenerate regions;
+report confidence from residual and sample spacing. & Prior for plane/linear/analytical; high
+confidence can shrink candidate exploration but never exclude fallback. \\
+Curvature mean/max/variation & Hessian eigenvalues/Frobenius norm at several points; spatial
+variance of curvature; Laplacian entropy. & Numeric, moderate (finite differences; grid noise);
+existing OctreeBuilder already has mean/max, not variation. & Quadratic/polynomial vs spectral/TT
+vs high-accuracy local lattice; split priority. \\
+Smoothness / normal variation & Angular spread of reference gradients/normals across probes;
+gradient-magnitude distribution; sign-safe interior fractions. & Numeric; exact BVH gradients when
+available; grid finite differences where not. & Polynomial/spectral/TT ranking; normal-error risk. \\
+Sharp edges / curvature concentration & Curvature kurtosis/max-to-mean ratio, gradient-direction
+change, edge-distance proxy from local residual anisotropy; optional BVH dihedral angle. & Numeric
+with grid aliasing; require multiple lattice scales; label as estimate. & Favor high-resolution
+local lattice/TT/BC4 or subdivision; avoid low-order polynomial smoothing across edges. \\
+Thin structures / local feature size & BVH two-sided thickness/max-distance probes, ray clearance,
+thin-slab detection along axes/diagonals; grid medial/clearance estimate. & Exact-ish via BVH
+queries (cost per region); grid-only estimates can miss narrow features; confidence required. &
+Protect thin features from coarse LOD/polynomial collapse; force high-accuracy/adaptive branch and
+topology checks. \\
+Repetition / symmetry / periodicity & Existing symmetry/repetition metadata, patch descriptor
+similarity, nearest dictionary-template distance, structural hash matches; local periodicity by
+autocorrelation/FFT. & Global detector cheap; local exact repeated pattern detection requires
+patch/library search; learned descriptor can shortlist. & Favor shared dictionary/template
+references and uniform model families across repeated regions. \\
+Topological criticality & Local sign/zero-crossing tests, component/cavity/tunnel proxies on
+multi-resolution occupancy, persistence/saddle proximity from offline diagnostics. & Empirical at
+low resolution; exact topology expensive and not currently certified; use as risk score plus
+validation, never claim guarantee. & Hard/soft topology gate in candidate/region selection;
+penalize low-cost models that alter small components/bridges/cavities. \\
+Distance-field complexity / anisotropy & Local gradient norm mean/variance, spectral centroid/entropy,
+anisotropy from FFT/WHT coefficients, rank/TT residual energy, coefficient decay. & Numeric; FFT
+global or local DCT cheap; dense baseline shows grid energy; approximate complexity. & Choose
+spectral/wavelet/TT vs primitive/polynomial; predict eval/bytes trade-off. \\
+Approximation difficulty & Best fit residual among fast families at a small probe budget;
+near-surface weighted error; required subdivision depth proxy. & Numeric; costs candidates but can
+reuse staged evaluation; strongest predictor of needed representation complexity. & Split priority
+and candidate ordering; triggers protected refinement. \\
+Ray-evaluation prior (optional) & Offline multi-view Monte Carlo/ray traversal profile over
+sphere/frustum/lighting distributions; primary/secondary hit and LOD histograms per region. &
+Computed offline from benchmark/render distribution; not universal; must be bounded and
+cross-validated; cost proportional to samples. & Soft weighting of eval cost/memory allocation;
+never relax quality or correctness. \\
+\bottomrule
+\end{longtable}
+
+\proposed\ Separate feature tiers:
+\begin{enumerate}
+\item \textbf{Cheap analytic tier} computed in GPU feature kernels from existing grid/reference
+data and octree stats: flatness residual, curvature mean/max/variation, gradient spread,
+near-surface fraction, sign-extrema margin, old detail proxy, symmetry/repetition membership.
+Cost should be a few samples per node and can be fused into \code{octree_analyze.comp} or a new
+feature kernel; no per-ray runtime cost.
+\item \textbf{Numeric geometry tier} for regions flagged ambiguous or near high-error surfaces:
+BVH thickness/clearance probes, multi-resolution zero/sign checks, local spectral energy, TT/rank
+diagnostics, dictionary-match distance and local topology proxies. Run only where cheap tier
+cannot classify confidently.
+\item \textbf{Learned prior tier} (optional): a small offline-trained classifier/regressor maps the
+feature vector to candidate-family probabilities or expected error/bytes; trained on synthetic
+and benchmark shapes with held-out geometry, never used as a hard exclusion rule. The trainer's
+bandit/classifier/MAP-Elites architecture offers reusable methodology, but it should remain
+training-time guidance.
+\end{enumerate}
+
+\proposed\ Each region stores a compact feature record (quantized features + confidence bits) in
+the builder/planner; selected family, decision codes and model parameters continue to use the
+existing adaptive descriptor contract. If additional serialized feature metadata is later desired,
+it should be an optional, backward-compatible metadata addition only after separate format
+approval; core selection can run without a master-format change and serialize existing
+descriptor/decision fields where possible.
+
+\subsection{Reliability and proposed classification experiments}
+
+\verified\ The current octree detail score is only a curvature-derived proxy and the Python topology
+diagnostic is empirical at coarse resolution; neither is a calibrated classifier. Grid resolution
+(typically 128$^3$) can alias thin walls, small cavities and fine edges. Therefore classification
+must be treated as a prior with uncertainty, not as a correctness proof.
+
+\experiment\ Build a label set on synthetic regions where the optimal family is known by
+construction or exhaustively measured on a small test suite (planar patch, sphere/ellipsoid
+curvature, sharp box edge, thin wall/gap, repeated lattice, nested cavity, complex organic patch).
+Measure: (i) feature extraction time per node; (ii) reliability of flatness/edge/thin/periodicity
+against exact BVH/mesh ground truth; (iii) top-\(k\) recall of the truly best candidate family;
+(iv) cross-shape generalization to the rabbit and other meshes; (v) sensitivity to reference grid
+resolution and sample count. Compare against no classifier and against a simple learned
+classifier. Do not proceed to closed-loop selection until top-\(k\) recall and cost are accepted.
+
+\section{Representation Portfolio}
+
+\subsection{Existing families and redundancy}
+
+\verified\ Table~\ref{tab:portfolio} maps the requested representation candidates to what already
+exists in the repository. The key observation is that most requested families already have a
+concrete implementation and an evaluator; adding separate codecs for Chebyshev/Taylor/RBF/Fourier
+would duplicate existing polynomial/spectral/TT/basis machinery and inflate the registry and
+runtime branch surface.
+
+\begin{longtable}{@{}p{0.15\linewidth}p{0.25\linewidth}p{0.30\linewidth}p{0.20\linewidth}@{}}
+\toprule
+Family & Existing implementation & Genuine niche / observed status & Overlap / recommendation \\
+\midrule
+Analytical primitives and smooth CSG & Nine primitive types (sphere, ellipsoid, box, rounded box,
+capsule, cylinder, cone, torus, plane), union/intersection/subtract/smooth-CSG chain, shared
+defs/instances; adaptive/self-opt primitive fitting and composed primitives; FLDD type 14
+expressions & Best for piecewise flat/primitive-like regions, mechanical parts, symmetry/repetition
+and compact roots. In baseline primitive nodes are rare (self-opt 26); adaptive analytical selected
+0 & Keep. Add generalized quadrics as an optional fit family experiment only if coverage studies
+show residual miss; do not add a new codec. \\
+Local polynomials / Taylor & Constant, linear, quadratic (10-term) models in adaptive/self-opt/
+recursive/symbol fallback; quadratic Taylor expansion around local normalized coordinates &
+Dominant existing low-cost model (self-opt 19,440 quadratic nodes; adaptive recursive 288);
+works for smooth low-order fields; high polynomial order has conditioning/oscillation risk &
+Keep degree 1/2; test local cubic/quartic/Chebyshev as intra-family basis extensions with
+ridge/quantization, not a new runtime codec. Taylor is the quadratic expansion already. \\
+Radial basis functions & Not implemented in C++ compressors & Potentially compact for smooth
+scattered features but nonlocal evaluation, center/width/coeff overhead, collision-prone and
+hard to bound locally & Do not prioritize before polynomial/spectral/TT ablations; experiment as
+offline candidate only if a smooth organic gap remains. \\
+Frequency / spectral / wavelets & Sparse 3D DCT cosine block transform; local sparse cosine
+(spectral) in self-opt/adaptive; lifting CDF 5/3 and 9/7; sparse Haar/WHT wavelet; global FFT/WHT
+analysis & Good for smooth periodic/oscillatory detail and directional frequency; adaptive selects
+0 block/lifting/wavelet in rabbit; self-opt selects 3,219 spectral and 6,011 wavelet nodes; symbol
+uses cosine residuals & Keep existing spectral/wavelet/TT basis; normalized Chebyshev is close to
+cosine spectral and should be an experiment inside local basis family, not a duplicate codec.
+Global FFT is analysis, not a runtime representation. \\
+Tensor-train / low-rank & Per-block TT-SVD with adaptive rank 1--4 and direct/cache runtime; local
+TT candidate in adaptive; TT family in registry & Good for anisotropic/correlated blocks and
+rank-2/3 structures; baseline adaptive selects 0 TT but self-opt reports TT-capable candidates;
+direct runtime eval loops over ranks per sample and cache can be large & Keep; rank selection is a
+representation parameter/LOD layer; avoid duplicate low-rank codec. \\
+Sampled/lattice caches & Predictive residual lattice; block transform cache; BC4 direct blocks;
+lifting cache; dense FP32/FP16 cache; direct fallback & Fastest per primary ray in baseline
+(dense/grid/BC4 5--17 ms); BC4 adaptive selected 237 regions; predictive selected 4,351 in adaptive
+& Keep as part of portfolio; direct vs decoded cache policy is a runtime/compile choice, not a
+new mathematical family. \\
+Learned representations & Standalone trainer neural MLPs/hash-MLP/proposal fields; distilled
+FLDD expressions; neural-LOD-mimic students; evolved analytical expressions & Neural inference is
+training-time only in committed runtime; distilled type-14 can be compact but slow (618--3630 ms
+finest ray); useful as an offline discovery/generator/template teacher, not necessarily runtime
+neural inference & Preserve distillation path; evaluate adding small neural runtime only if
+distillation cannot reach target quality/size; avoid new neural codec unless clearly justified.
+Keep evolved expressions as primitive/expression candidate generation. \\
+Structural sharing / parent residuals & Recursive parent-predicted corrections; adaptive
+parent-predicted candidate; self-opt canonicalized coeff dedupe; symbol dictionary; neural
+dictionary/templates; symmetry fold/repetition; shared transform/instance definitions & Essential
+for repeated/symmetric shapes and multiscale hierarchy; synthetic tree shows symmetry halving
+payload; baseline self-opt shared=0, adaptive dictionary=0, neural dictionary=0, symbol 52 entries
+& Keep and unify at compiler layer; make sharing actually profitable and cache-friendly; do not
+treat sharing as a separate codec. \\
+\bottomrule
+\caption{Representation portfolio audit: existing implementation, genuine niche and overlap/recommendation.}
+\label{tab:portfolio}
+\end{longtable}
+
+\subsection{Proposed normalized portfolio and family suitability}
+
+\proposed\ Keep the runtime representation families already implemented; normalize them into a
+small \emph{compiler portfolio} of five math classes with shared contracts:
+\begin{enumerate}
+\item \textbf{Analytical program}: primitives plus CSG/smooth operators and shared templates;
+cost bounded by instruction count.
+\item \textbf{Local basis}: low-order polynomial/Taylor, sparse cosine/spectral, wavelet/Haar,
+tensor-train or sparse block transform; degree/mode count/rank/layers are progressive parameters.
+\item \textbf{Local sampled lattice}: predictive/BC4/quantized local lattice with direct decode or
+cached sample evaluation.
+\item \textbf{Parent/structural correction}: additive residual relative to a parent/base model,
+enabling cross-family boundaries and progressive LOD.
+\item \textbf{Shared dictionary reference}: a compact transform/parameter/amplitude/bias reference
+into the shared representation dictionary, with optional residual.
+\end{enumerate}
+Each class maps to existing FLDD model kinds/opcodes and GPU evaluator branches; no new codec id
+is required. A region may only select models whose boundaries can be made safe under the boundary
+contract (Section~\ref{sec:boundaries}).
+
+\experiment\ Run a portfolio ablation on representative shapes: force every region to a single
+class (analytical only, polynomial only, spectral/wavelet only, local lattice only, TT/block only,
+dictionary only) versus heterogeneous selection. Retire or demote any class that is dominated
+across all region types by another class with lower evaluation cost/boundary risk; add
+Chebyshev/cubic/RBF/generalized-quadric candidates only if held-out regions show a real residual
+gap. Measure both quality and GPU evaluator cost, not only bytes.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.16\linewidth}p{0.27\linewidth}p{0.24\linewidth}p{0.25\linewidth}@{}}
+\toprule
+Region type & Likely suitable classes & Caution / topology risk & Existing baseline evidence \\
+\midrule
+Planar / low curvature & Plane/linear/constant, low-rank lattice & Low risk; avoid unnecessary
+subdivision; ensure sharp boundary with neighbors & Adaptive chooses hybrid/recursive; linear/
+constant common in self-opt; planes rare on organic rabbit \\
+Smooth curved / organic & Primitive/quadratic, spectral, TT, local lattice & Normal error and
+boundary gradient; low-order approximation may smooth/collapse small features & Self-opt uses
+quadratic/spectral/wavelet; recursive uses quadratic/spectral; rabbit has curvature \\
+Sharp edge / crease & High-accuracy local lattice/TT/BC4, primitives/CSG with sharp ops, fine
+subdivision & Polynomial overshoot/rounding; normal error spikes; sign flips at thin features &
+Existing validators/candidates measure normal probes; no explicit edge feature prior yet \\
+Thin wall / narrow gap & High-resolution local lattice/BC4 or protected branch, BVH-thickness
+probe, topology gate & LOD collapse, ghost bridge, missed tunnel; ordinary RMS may look good &
+Octree detail proxy/memory budget; no local BVH thickness in C++ selector; Python has thin
+sampling \\
+Repetitive / symmetric & Dictionary reference + transform, shared subexpressions, symmetry fold &
+Dictionary overhead/indirection; boundary transforms; avoid overfitting periodic patterns outside
+evidence & Existing global symmetry/repetition and symbol/neural dictionaries; committed self-opt
+and adaptive dictionary savings zero on rabbit \\
+Complex cavities/tunnels & Parent residual hierarchy + adaptive subdivision, local exact/topology
+gates & Topology changes not caught by RMS; need empirical/certified screening & Existing
+topology proxy is coarse and report-only; neural baseline has a 2/1 component mismatch \\
+\bottomrule
+\end{tabular}
+\caption{Representation suitability by region type. Entries are design guidance and verified
+baseline context; they are not guarantees for arbitrary shapes.}
+\label{tab:suitability}
+\end{table}
+
+\section{Candidate Evaluation and Automatic Selection}
+
+\subsection{Required candidate measurements}
+
+\verified\ Existing selectors measure a useful subset: lattice error (max/RMS/weighted/near),
+boundary error, normal/gradient probes, serialized bytes, payload words, heuristic eval cost,
+bounds and some LOD/classification fields. Missing or weak measurements include true serialized
+bytes after dictionary amortization in every selector (symbol has usage share, adaptive has
+approximate share, self-opt's memory duplicates bytes), GPU instruction/access counts, cache-line
+behavior, measured GPU latency, topology risk, LOD profile across all cutoffs, transition
+stability, and ray-frequency-weighted cost. The baseline also shows heuristic eval cost
+misranks actual performance: adaptive/recursive/symbol are compact but 4--20$\times$ slower per ray
+than hybrid/dense families on the rabbit.
+
+\proposed\ For every candidate \(c\) in region \(r\), collect or estimate a vector
+\[
+  M(r,c) = (\,E_{\max}, E_{\mathrm{rms}}, E_{\mathrm{near}}, E_{\mathrm{normal}},
+  E_{\mathrm{grad}}, E_{\mathrm{boundary}}, B_{\mathrm{cert}}, B_{\mathrm{emp}},
+  S_{\mathrm{disk}}, S_{\mathrm{GPU}}, C_{\mathrm{build}}, C_{\mathrm{eval}},
+  A_{\mathrm{mem}}, T_{\mathrm{topo}}, L_{\mathrm{LOD}}, C_{\mathrm{cache}},
+  T_{\mathrm{trans}}\,)
+\]
+subject to hard feasibility gates (finite parameters, sign/topology gates, max error/normal
+thresholds where strict, bound validity). Definitions:
+\begin{itemize}
+\item \(E_{\max},E_{\mathrm{rms}},E_{\mathrm{near}}\): max/RMS/weighted near-surface error on
+staged probe sets (multiple lattices, cell centers, boundary/halo and near-zero probes).
+\item \(E_{\mathrm{normal}},E_{\mathrm{grad}}\): normal angle and gradient deviation on probe
+shells; preserve current normal-probe methodology but include multiple probe radii.
+\item \(E_{\mathrm{boundary}}\): mismatch at shared faces/edges and blended collar probes.
+\item \(B_{\mathrm{cert}},B_{\mathrm{emp}}\): certified vs empirical error/bound quality,
+including covering radius and local Lipschitz/path bounds; store bound class explicitly (never
+present empirical as certified).
+\item \(S_{\mathrm{disk}}\): exact serialized bytes incl.\ descriptor/bounds/header and amortized
+dictionary share; \(S_{\mathrm{GPU}}\): runtime descriptor/payload/pages plus dictionary/cache
+share.
+\item \(C_{\mathrm{build}}\): measured/estimated CPU/GPU fit+compile cost (including amortized
+dictionary training); \(C_{\mathrm{eval}}\): predicted/measured instruction count, memory
+accesses, branches, loop counts, primitive/lattice operations, and GPU calibrations by family;
+update calibrations from hardware benchmarks.
+\item \(A_{\mathrm{mem}}\): bytes read per sample/path estimate and cache footprint; cache
+behavior where measurable (hardware counters are not portable; use controlled ablations and
+estimated traffic labelled as estimates).
+\item \(T_{\mathrm{topo}}\): empirical topology risk on local sign/zero-crossing and
+component/cavity probes; hard gate when strict topology profile is requested.
+\item \(L_{\mathrm{LOD}}\): per-LOD quality/memory/cost profile and transition normal/sign
+stability; \(T_{\mathrm{trans}}\): transition blend/bound risk.
+\end{itemize}
+
+\proposed\ Staged evaluation funnel to keep cost bounded:
+\begin{enumerate}
+\item \textbf{Prior/quick fit} (tens of probes): candidate generation guided by features, cheap
+closed-form fits (plane/constant/linear/analytic root), closed-form proxy bound, estimate quick
+reject if dominated or hard constraint violated.
+\item \textbf{Mid-fidelity} (hundreds--thousands of probes): full local lattice + gradient probes,
+quantization/dequantization, boundary samples, basic topology sign checks, LOD proxy terms for
+surviving candidates.
+\item \textbf{High-fidelity} (only frontier finalists/global candidates): dense/adaptive probes
+at multiple scales, BVH/zero-set/topology probes, transition alpha samples, exact byte accounting,
+GPU calibration or profiling; cache by region signature and candidate parameters.
+\end{enumerate}
+Deterministic tie-breaking and cached evaluations should be explicit; candidate generation must
+never hard-exclude a fallback family on weak evidence.
+
+\subsection{Feature-guided candidate generation and selection algorithm}
+
+\proposed\ Replace fixed-order enumeration with a feature-conditioned portfolio generator plus a
+bounded Pareto/DP optimizer:
+\begin{enumerate}
+\item Compute region feature vector (Section~4) and confidence.
+\item Generate a small ordered candidate set containing: at least one simple analytical/linear
+candidate if flat/smooth; high-accuracy local candidates if edge/thin/complex; dictionary
+template candidates if repetition/template distance is low; parent residual candidate always
+available; global fallback candidate; plus at least one exploratory candidate outside the prior
+if prior confidence is low. This changes ordering/effort, not correctness.
+\item Staged-evaluate candidates and apply hard gates; build a retained Pareto frontier over the
+hard-gated metrics (quality, normals, bytes/GPU bytes, eval/latency/cache, boundary, topology/LOD
+risk).
+\item Solve hierarchical multi-objective selection (Section~\ref{sec:recursive}) with dictionary
+amortization and boundary coupling; select by profile weights or preserve several label options
+up to the node frontier cap. Update dictionary usage and boundary targets iteratively and
+re-optimize.
+\item Optionally add a bounded ray-frequency prior (Section~\ref{sec:ray}) to the eval term after
+quality constraints are satisfied; verify on unseen views.
+\item Produce explicit decision/audit metadata (selected family, Pareto count/label, candidate
+counts, feature confidence, constraints, budget status) in existing adaptive metadata where
+possible; if extra fields are needed later, they require a separate compatibility decision.
+\end{enumerate}
+
+\verified\ Selection is currently per-node greedy in adaptive/self-opt/symbol before a small global
+pass; there is no feature-conditioned candidate generator, no candidate cache, and no retained
+multi-objective frontier for global selection. The proposed algorithm is therefore an extension
+of the existing builder architecture, not a duplication.
+
+\subsection{Ray-frequency-aware regional optimization}
+\label{sec:ray}
+
+\verified\ Runtime/benchmark telemetry already records per-frame hits, average steps, average
+residual/traversal counters, fallback fraction and material ray counters, and the benchmark
+measures auto-LOD times across resolutions/distances; however compression builders do not ingest
+these counters and there is no per-region ray-visibility frequency profile in \code{CompressedAsset}.
+Committed baseline ray times show large differences between simple grid evaluation and compact
+tree/dictionary evaluation, so a view-aware allocation could matter if done safely.
+
+\proposed\ Keep correctness and worst-case quality completely view-independent, then use ray
+statistics only as a bounded soft prior:
+\begin{enumerate}
+\item \textbf{Base requirement}: every selected regional model must satisfy the same geometric,
+normal, conservative-bound, topology and all-LOD quality gates from any viewpoint supported by the
+asset domain. No region may lose accuracy because it was rarely seen in one camera profile.
+\item \textbf{Profile construction}: offline, sample a diverse set of cameras/views (orbit,
+jittered directions, multiple distances, frustum/aspect ratios), primary rays plus shadow,
+reflection and refraction ray distributions at the configured quality/step budgets; optionally
+sample occlusion and temporal visibility if scene animation exists. Accumulate per-region
+expected evaluation counts/frequency and LOD probability; smooth spatially to avoid noisy
+per-node profiles. Without a profile, use a deterministic default (surface-area/curvature
+importance + uniform volume).
+\item \textbf{Bounded objective}: add \(\alpha \sum_r f_r \hat C_{\mathrm{eval}}(r)\) with
+\(\alpha\) bounded so the final solution remains on the constrained Pareto frontier for all base
+metrics; enforce storage/memory budgets and per-region maximum/minimum model quality bounds. For
+example, only allow moving along Pareto-equivalent or near-equivalent options beyond a quality
+slack \(\epsilon\), and never trade a protected thin/topology-critical region below its quality
+gate.
+\item \textbf{Generalization checks}: validate the selected asset on held-out views and worst-case
+directions; compare against the view-independent selection; target no quality regression beyond
+the base tolerance on any held-out view and only claim performance gains when they generalize.
+\item \textbf{Frequency-aware LOD/residency}: additionally use expected LOD and visibility
+frequency to prioritize precomputation, page residency, dictionary entry ordering and cache layout
+(not to weaken coarse quality). This is complementary to the GPU paging design.
+\end{enumerate}
+
+\experiment\ Create a view-profile ablation: (i) no profile; (ii) single-camera profile;
+(iii) multi-view held-out-trained profile; (iv) adversarial/worst-view profile. Measure storage,
+ray time, surface/normal error and topology across all views. A single-camera profile that wins on
+its training view but regresses on held-out views must be rejected as overfit. Report cold-start
+and streaming/residency behavior separately.
+
+\section{Pareto Optimization and Multi-Objective Selection}
+\label{sec:pareto}
+
+\subsection{Verified existing Pareto behavior}
+
+\verified\ Adaptive records a five-metric Pareto count per node (max empirical error, disk bytes,
+eval cost, runtime bytes, boundary error) but keeps only scalar-objective best; self-optimizing
+records a four-metric frontier (max error, serialized bytes, eval cost, boundary error) and
+reports aggregate counts; symbol uses scalar objectives with dictionary usage amortization and
+greedy post-optimization; neural trainer has Pareto archives/hypervolume/NSGA/MOEA-D in Python.
+None of the C++ per-region selectors exposes a retained multi-objective frontier to a global
+optimizer or runtime profile, and none includes topology/LOD/cache/normal in the same frontier.
+
+\subsection{Proposed multi-objective formulation}
+
+\proposed\ Define each candidate's frontier coordinates after hard gates:
+\[
+\mathbf{f}(r,c)=\left(E_{\mathrm{geom}},\ E_{\max},\ E_{\mathrm{normal}},\
+E_{\mathrm{boundary}},\ S_{\mathrm{disk}},\ S_{\mathrm{GPU}},\
+C_{\mathrm{eval}},\ C_{\mathrm{cache}},\ T_{\mathrm{topo}},\ L_{\mathrm{LOD}}\right)
+\]
+with some coordinates combined into profile-weighted scalar summaries when needed to bound
+dimension. A candidate \(a\) dominates \(b\) if it is no worse in every active coordinate and
+strictly better in at least one, using tolerances and deterministic ordering. Keep a compact
+frontier (e.g., 4--8 non-dominated labels per node/region) rather than every candidate; prune by
+crowding/diversity or profile weights. Hard constraints (strict topology, max error, normal
+limits, bound class) are feasibility predicates before dominance, not merely large penalty terms.
+
+For profile weights \(\mathbf{w}\) and dictionary share \(D(d)\), use a scalar selection score:
+\[
+J(r,c) = w_g \,\mathcal{E}_{\mathrm{geom}} + w_n \,\mathcal{E}_{\mathrm{normal}}
++w_b \,\mathcal{E}_{\mathrm{boundary}} + w_t \,\mathcal{R}_{\mathrm{topo}}
++w_s \,\frac{S_{\mathrm{disk}}+D(d)}{S_0} +
+w_m \,\frac{S_{\mathrm{GPU}}+D(d)}{M_0} +
+w_c \,\frac{C_{\mathrm{eval}}(f_r)+C_{\mathrm{cache}}(r,c)}{C_0} +
+w_l \,\mathcal{L}_{\mathrm{LOD}} .
+\]
+Unlike current implementations, \(\mathcal{E}_{\mathrm{normal}}\), \(\mathcal{R}_{\mathrm{topo}}\),
+\(\mathcal{L}_{\mathrm{LOD}}\) and distinct disk/GPU/share/cache terms are explicit and
+configurable by profile; current baseline weights are retained as one profile among several.
+Dictionary share uses actual selected usage/ref-counts (fixed point), not an initial guess.
+
+\subsection{Global hierarchical optimization}
+
+\proposed\ Use a deterministic \emph{hierarchical multi-objective dynamic program with boundary and
+dictionary coupling}, not exhaustive global search:
+\begin{enumerate}
+\item Bottom-up pass: for each octree node \(n\), compute feasible leaf labels (top candidates
+from its retained frontier) and compare against child-combination labels from its 8 children.
+Each label stores vector-valued costs (geometry/normal/topology/storage/eval/LOD/boundary profile)
+and references to selected models. Add explicit node overhead (octree descriptor + bounds +
+ID/traversal cost) and boundary pair cost at child interfaces; do not lock internal models to a
+single scalar best chosen before optimization. Merge child labels by Pareto dominance and cap
+frontier size per node. Prune labels violating memory/time/topology gates.
+\item Dictionary coupling: symbol/shared-template selection depends on global usage. Solve by
+alternating: (a) fixed dictionary prices per entry from current selected usage; (b) DP/Pareto
+selection; (c) recompute usage/entry prices and prune zero-net-benefit entries; repeat 2--4
+times or until stable, with the current \code{adaptive} three-pass loop as fallback. Include
+lookup/runtime indirection cost in the price so dictionary entries must earn their keep.
+\item Top-down refinement: after bottom-up selection, release extra candidate evaluations/time
+on regions/nodes whose chosen label has high error slack or high topology/boundary risk; optionally
+refit selected boundary collars and rerun the bottom-up pass. Stop on time/candidate/node budgets.
+\item Fallback: if optimization cannot finish, keep the best feasible leaf/ancestor plan and
+mark status \code{budget_limited}; never emit a tree with invalid labels. Disabled/budgeted modes
+must behave monotonically (no forced splitting bug).
+\end{enumerate}
+Hybrid selection is recommended: local candidate generation/fitting is greedy/feature-guided,
+hierarchical discrete selection is multi-objective DP/branch-and-bound, and evolutionary search is
+reserved offline for shared templates/expressions/global library exploration (existing Python
+trainer), not run per node in the compressor.
+
+\experiment\ Compare existing adaptive/self-opt selection against retained-frontier DP on the
+rabbit and a synthetic shape suite at equal quality targets. Measure objective/bytes/ray time,
+candidate evaluation count, Pareto frontier sizes, optimizer time/memory and worst-view quality.
+Test complexity scaling with node count and dictionary entries; verify deterministic results and
+budget-limited behavior. Record how often the DP selects a different family than the current
+greedy choice and whether it improves measured quality-adjusted cost.
+
+\section{Boundary Continuity, Blending and Conservative Safety}
+\label{sec:boundaries}
+
+\subsection{Verified existing boundary mechanisms and limitations}
+
+\verified\ Model evaluation uses local coordinates normalized by each node's center and half
+extent; region boundaries are therefore locations where different local models and/or different
+octant weights meet. Existing mechanisms:
+\begin{itemize}
+\item \code{recursive_field.glsl}, \code{self_opt_field.glsl}, \code{adaptive_field.glsl} and
+\code{neural_field.glsl} use iterative traversal with smoothstep-like octant weights
+(\code{recAxisWeightPlus}) near midplanes and a fast single-path descent away from boundaries,
+controlled by a per-asset \code{blendDelta}. Additive recursive/self-opt models combine a parent
+field with weighted child corrections; adaptive/symbol/neural absolute models may be weighted and
+combined across active octants/levels.
+\item Adaptive/self-optimizing/symbol builders measure a \code{boundaryError} on boundary lattice
+samples and include a soft boundary weight in their scalar objectives. Symbol and neural builders
+also add interior probes and normal/gradient checks. There is no enforced shared-face value or
+gradient constraint; there is no explicit boundary continuity solve between different model
+families.
+\item Existing validation reports per-LOD errors and normal errors and checks transitions only
+between the last two LODs at $\alpha=0.5$ using surface samples, gradients and sign flips; it
+does not exhaustively check every adjacent pair/alpha or boundary seams.
+\item Current certified bounds for local models (e.g., adaptive/recursive/self-opt) use empirical
+error plus Lipschitz/covering terms such as
+\((L_{\mathrm{ref}}+L_{\mathrm{local}})r_{\mathrm{cov}}\) and a small quantization floor. They do
+not include a term for the spatial variation of blending weights times differences between
+blended model values.
+\end{itemize}
+\path{shaders/common/recursive_field.glsl} lines 106--274;
+\path{shaders/common/self_opt_field.glsl} lines 226--399;
+\path{shaders/common/adaptive_field.glsl} lines 236--425;
+\path{shaders/common/neural_field.glsl} lines 137--405;
+\path{shaders/common/symbol_field.glsl} lines 242-->; \path{src/compression/Validation.cpp} lines
+312--358.
+
+\subsection{Mathematical boundary safety analysis}
+
+\proposed\ Treat blending explicitly. Suppose a sample uses weights \(w_i(x)\ge 0\),
+\(\sum_i w_i(x)=1\), and model values \(f_i(x)\), and let \(d(x)\) be the true reference SDF
+with \(|f_i(x)-d(x)|\le e_i\). The blended field is
+\[
+ F(x)=\sum_i w_i(x) f_i(x).
+\]
+Then
+\[
+ |F(x)-d(x)| \le \sum_i w_i(x) e_i \le e_{\max},
+\]
+but its gradient satisfies
+\[
+ \nabla F = \sum_i w_i \nabla f_i + \sum_i f_i \nabla w_i
+          = \sum_i w_i \nabla f_i + \sum_i (f_i-F)\nabla w_i,
+\]
+so with \(|f_i-F|\le 2e_{\max}\) and \(L_i=\lVert\nabla f_i\rVert_{\max}\),
+\[
+ \lVert\nabla F\rVert \le \sum_i w_i L_i + 2e_{\max}\sum_i\lVert\nabla w_i\rVert .
+\]
+Thus a safe sphere-tracing bound must include the blend-weight gradient term. For smoothstep
+weights spread over a spatial collar width \(\delta\), \(\lVert\nabla w_i\rVert\) scales like
+\(1/\delta\); a small collar with nonzero error can create steep false gradients, ghost surfaces
+or overshoot. Additive parent/child corrections \(F=p+\sum_i w_i c_i\) have the same issue through
+\(c_i\nabla w_i\). Existing certified bounds that omit this term are only valid where weights are
+constant (single active model) or where the weight term is separately bounded/zero. Empirical
+error checks at small samples do not prove the bound between samples.
+
+\proposed\ Preserve conservative advancement by one of four explicit boundary contracts:
+\begin{enumerate}
+\item \textbf{Parent-anchored residual with vanishing window (preferred for heterogeneity).}
+Define a continuous parent/base field \(p(x)\) shared across a region; every child approximation
+stores a correction \(c_i(x)\) multiplied by a smooth \(C^1\) window \(W_i(x)\) that vanishes
+(value and derivative) at the cell boundary, or a partition of unity whose inherited parent
+component absorbs the weight-sum derivative. Fit boundary probes so corrections are small near
+seams; add \(2 e_{\max}\lVert\nabla W\rVert\) (and model correction Lip) to the stored bound and
+to ray stepping. The child may use a different model family internally without changing the
+seam value; the parent remains the safe fallback.
+\item \textbf{Shared-face constrained fitting (for absolute region models).} At shared faces/edges,
+impose value and optionally normal (Hermite) constraints to a common interface field in the
+local least-squares fit (equality-constrained/Lagrange or penalty with residual reporting). If
+constraints are infeasible within error/storage budget, subdivide the boundary region, unify
+neighbors to the same simple parent model in a transition collar, or reject the heterogeneous
+choice. Store the actual boundary residual and add it to the conservative error/bound term.
+\item \textbf{Bound-aware blend collar.} Keep smooth partition-of-unity blending for compatible
+models, but size the collar relative to local feature size/cell size, enforce a maximum allowed
+model-difference/error in the collar, include the exact weight-gradient bound in the certified
+bound and conservative stepping margin, and test seam samples/rays adversarially. For
+self-optimizing/hybrid recursive fallback, retain full-quality/finer-hierarchy checks where
+bounds are insufficient.
+\item \textbf{Discrete safe switching / no unsafe average.} Where no safe bound or shared collar
+can be established, do not average unrelated absolute SDF values. Switch ownership at a
+well-defined interface using the parent/base or one region's model and mark the transition as a
+non-blended LOD/region boundary; use conservative bounds/QP/zero-set validation or subdivide.
+The runtime must never step by plain blended \(F\) without a valid Lipschitz/error margin.
+\end{enumerate}
+
+\proposed\ Boundary validation must include:
+\begin{itemize}
+\item seam probes on both sides and across corners/edges, value/sign and normal mismatch, zero-set
+offset and gradient bounds;
+\item automatic conservative-bound check (with weight-gradient term) and ray-step overshoot tests
+against the reference/BVH field, not just surface RMS;
+\item topology checks at seams: components, tunnels/handles, cavities and sign flips on
+multi-resolution occupancy/surface samples; unresolved risk falls back to a safer model;
+\item transition stability for every adjacent LOD pair and multiple alpha values, not one pair;
+\item explicit reporting of certified vs empirical seam bounds; never label an empirical seam test
+as a proof.
+\end{itemize}
+
+\experiment\ Construct seam stress cases: two different family models meeting at a plane/corner,
+parent-anchored vs absolute blending, small feature crossing a boundary, and narrow gap/cavity
+across a seam. Compare: (a) existing soft boundary weights, (b) Hermite shared-face constraints,
+(c) vanishing-window parent corrections with blend-gradient bound, (d) unblended discrete switch.
+Measure value/gradient discontinuity, normal error, topology metrics, ray overshoot/false hits and
+GPU cost. Verify that the conservative stepping bound never exceeds the true local Lipschitz
+bound on test samples (with safety margin).
+
+\section{Dictionary Architecture}
+
+\subsection{Verified existing dictionary machinery}
+
+\verified\ The repository has several separate sharing mechanisms:
+\begin{itemize}
+\item \textbf{Symbol dictionary}: per-asset block and sparse-cosine entries learned from at most
+600 patches; each node references an entry, 48 signed-axis-permutation transforms, quantized
+offset/amplitude/bias, and optional sparse 3D DCT residual layers; entries merge when quantized
+templates are identical or within \code{symbolMergeTolerance}; usage is counted; entries are
+pruned, sorted by usage, and remapped; candidate objective amortizes dictionary bytes by training
+or selected usage. Committed rabbit: 52 entries, 6,208 B dictionary metadata, 3,745 descriptors,
+pruned 12, reassigned 15.
+\item \textbf{Adaptive dictionary}: deterministic patch k-means from up to 384 patches, block
+patch entries, 48 transforms; symbol candidate fitting uses whole-patch amplitude/bias and sparse
+cosine residuals; dictionary pruning removes all entries not used by selected models. Committed
+rabbit: 0 entries after selection.
+\item \textbf{Self-optimizing sharing}: canonicalize sign-flip-equivalent
+polynomial/spectral/wavelet coefficients, canonical structural/quantized key, deduplicate
+identical coefficient payloads in the global pool. Committed rabbit: shared nodes 0, saved 0 B.
+\item \textbf{Neural FLDD dictionary}: template entries containing primitive/polynomial
+instructions, referenced by nodes; runtime CPU lowering can inline composite templates; trainer
+\code{ehsc.py} has structural hashing, subtree/template signatures, duplicate merging and
+cost-aware pruning. Committed rabbit: 0 dictionary entries / 0 references for
+\code{neural_evolutionary}.
+\item \textbf{Global structural metadata}: symmetry/repetition detection folds mirrored halves and
+records repeated components; expression/primitive defs/instances are shared/deduplicated in the
+serializer; no hierarchical dictionary spans all model families.
+\end{itemize}
+\path{src/compression/SymbolBuilder.cpp} lines 304--444, 613--1064, 1884--2140;
+\path{src/compression/AdaptiveBuilder.cpp} lines 231--319, 1151--1274, 1763--1870;
+\path{src/compression/SelfOptimizingBuilder.cpp} lines 1755--1900+; \path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 160--255, 1222--1553; \path{tools/neural_sdf_trainer/ehsc.py} lines 272--430, 824--1120.
+
+\subsection{Proposed hierarchical shared dictionary}
+
+\proposed\ Build one compiler-level hierarchical dictionary shared by all selected model families,
+mapping to existing payload pools/evaluator references without adding a new runtime representation
+class:
+\begin{enumerate}
+\item \textbf{Level 0: atoms/templates} -- primitive definitions, polynomial/cosine coefficient
+templates, canonical local lattices/patterns, basic instruction subtrees, shared residuals.
+\item \textbf{Level 1: composite programs/expressions} -- canonicalized compositions of Level-0
+entries and operators, structural hashes, reusable subgraphs/CSG combinations, common subexpressions
+across regions.
+\item \textbf{Level 2: parameterized instances and residual layers} -- transforms, offsets,
+scale/rotation, amplitude/bias, progressive residual layers and dictionary usage counts; regions
+reference dictionaries through compact IDs plus local parameters; parent/child corrections may
+also reference dictionary residuals.
+\item \textbf{Optional asset/global library} (later, only with evidence) -- reusable templates
+shared across multiple assets; initially keep per-asset dictionaries so no new external file/
+streaming dependency is introduced.
+\end{enumerate}
+
+\proposed\ Canonicalization and equivalence:
+\begin{itemize}
+\item Normalize commutative/associative CSG operations where semantics allow; canonicalize axis
+permutations/reflections/sign flips for local rows/patterns and transforms; quantize parameters on
+a defined grid; hash the canonical structure separately from parameter values so structurally
+identical templates can be parameterized/shared.
+\item Perform exact hash matching first, then approximate equivalence only within a measured
+tolerance that satisfies geometry/normal/topology gates; never merge templates merely because
+their parameter vectors are close. Validate merged instances with field probes and roll back a
+merge if quality degrades.
+\item For coefficients/residuals, share identical canonical payloads and deduplicate repeated
+sub-blocks; keep parent-linked residual dictionaries so reuse survives hierarchical
+representation selection.
+\end{itemize}
+
+\proposed\ Cost and retention policy:
+\[
+ \Delta B(r,d) = \underbrace{(u_d-1)\,\text{payload}(d)}_{\text{saved if shared}}
+ - \text{entryBytes}(d) - \text{runtimeLookupCost}(d) - \text{amortizedBuildCost}(d),
+\]
+retain a dictionary entry only when expected net serialized/GPU-memory/runtime benefit is
+positive after accounting for dictionary lookup indirection and cache overhead. Reference-count
+usage from selected regions; update usage in the same fixed-point loop as the DP; prune entries
+with zero/negative net benefit. Frequency-order and cluster hot entries so the most-used templates
+are near each other/pages and accessed with the smallest indirection; avoid a global flat pool
+where every lookup jumps across memory. Keep dictionary metadata small and deterministic.
+
+\proposed\ GPU access:
+\begin{itemize}
+\item Compile dictionary references to compact page-local indices/offsets; place high-frequency
+entries in a hot dictionary page/region; inline tiny one- or two-word templates in descriptors
+when this avoids a dependent load.
+\item Keep shared dictionary data in read-only device-local arenas; use contiguous coefficient
+blocks per entry/page, 16-byte alignment, and coalesced access for nodes sharing an entry. Avoid
+per-sample linked lists/pointers; a flat page-local array + descriptor IDs is enough.
+\item Make dictionary transforms/parameters compact and reuse prepared primitive records; cluster
+nodes by dictionary entry/family in GPU pages to improve cache reuse and reduce branch divergence.
+\item Maintain a host/CPU-side dictionary mapping for builder/inspection; runtime only needs
+compact descriptors and offsets. No unbounded per-asset entry count; enforce metadata/pool budgets.
+\end{itemize}
+
+\experiment\ Compare flat vs frequency-ordered vs hierarchical/canonical dictionary on rabbit
+and repeated/patterned synthetic meshes: measure dictionary entries/bytes, node bytes saved,
+GPU ray time/cache proxy, lookup indirection overhead, and quality after approximate merges.
+Force scenarios with repeated subregions and small feature-pattern reuse; reject dictionary
+schemes whose runtime indirection cost exceeds ray-time/byte savings or whose merging degrades
+geometry/topology.
+
+\section{Recursive Representation Selection}
+\label{sec:recursive}
+
+\verified\ All major regional builders recurse over an octree: adaptive expands based on best
+model error versus target/depth/node/budget, runs a global DP after the tree is built;
+self-optimizing expands if no valid leaf or tentative child comparison improves over the leaf,
+with bounded global trials; symbol recurses with candidate shortlist/fallback and greedy
+post-optimization; recursive follows parent-predicted corrections; neural trainer evolves/refines
+an imported octree. Existing adaptive/self-opt trees already contain thousands of nodes and
+demonstrate that per-node representations can change across depth, but their split logic and
+budgeting have verified pathologies.
+
+\proposed\ A principled recursive selection policy:
+\begin{enumerate}
+\item \textbf{Leaf cost and frontier}: at a node, generate/evaluate candidate models with all
+gates and retain a bounded Pareto frontier. If a feasible leaf label satisfies profile constraints
+and is not dominated by a split, stop; do not expand merely because an error target is slightly
+exceeded if no child candidate can improve net objective or if protected topology forbids
+degradation.
+\item \textbf{Split candidate}: recursively optimize 8 children (with lazy/pruned construction if
+far-field/classified-inside/outside or low detail). Form split labels from child labels plus the
+parent/base model required for LOD/boundary continuity, new node descriptors/bounds/IDs, traversal
+step overhead, boundary seam costs, dictionary usage changes and candidate construction cost.
+Compare split vs leaf on the full Pareto vector/profile objective, not only max error.
+\item \textbf{Avoid pathological subdivision}: require a minimum net improvement margin and
+minimum cell/feature size relative to reference grid/feature scale; cap depth, node count, child
+splits per level, candidate evaluations, time and memory; penalize extra hierarchy levels and
+LOD duplication; stop splitting smooth/planar/repeated regions once a low-cost family is
+competitive (or use intra-cell basis refinement instead); allow merging siblings/subtrees in a
+bottom-up pass if a coarser model or shared dictionary reference dominates the combined children.
+\item \textbf{Intra-cell refinement before spatial split}: when a region's error comes from basis
+resolution (spectral/wavelet/degree/rank/TT layer) rather than spatial variation, add terms/layers/
+rank inside the same node rather than adding 8 child models; compare both options on the same
+Pareto frontier.
+\item \textbf{Boundary contract}: when heterogeneous children meet, require the boundary contract
+of Section~\ref{sec:boundaries} (parent-anchored residual window or constrained seam/fallback);
+boundary cost enters the split decision.
+\item \textbf{LOD-aware hierarchy}: split only when the child set also improves/defines required
+progressive LOD levels; if multiple LODs are requested, ensure root/clipping levels are valid
+without forcing unnecessary branch nodes beyond the requested LOD ladder. Avoid duplicates of
+root/child models across LODs; reuse layer/rank/terms where possible.
+\end{enumerate}
+
+\proposed\ DP recurrence outline: let \(\mathcal{F}(n)\) be a capped Pareto label set at node
+\(n\); leaf labels come from feasible models \(m\) with cost vector
+\(\mathbf{f}_{\mathrm{leaf}}(n,m)\) including node overhead and dictionary share; split label
+combines child labels with additive storage/memory/eval/node-overhead/boundary terms and
+profile-normalized objective, then keeps non-dominated labels up to frontier cap. Dictionary and
+boundary prices are outer fixed-point iterations. A greedy best-first fit remains the fallback if
+time/budget prevents full recursion; unlike current adaptive disabled-global behavior, the
+fallback must not force splitting of all expanded nodes.
+
+\experiment\ Log split/merge decisions and compare against current adaptive/self-opt on rabbit and
+synthetic shapes. Measure (i) fraction of splits that improve quality-adjusted objective after
+including node overhead; (ii) pathological nodes that keep splitting without error reduction;
+(iii) merge-pass savings; (iv) optimizer cost and memory; (v) topology/LOD impact. Create
+adversarial shapes with high-frequency details and flat regions to test whether flat regions stop
+early while complex regions refine.
+
+\section{LOD Strategy for Heterogeneous Representations}
+
+\verified\ Current runtime LOD behavior is well developed:
+\code{lod_select.comp} selects per-leaf screen-space LOD from per-node error bounds with
+hysteresis/manual/distance modes; \code{lod_activate.comp} activates nodes by depth cutoff with
+smooth/linear transition state; geometric LOD is independent of evaluation quality (terms,
+reduced precision, step scale, epsilon); continuous mode 3 blends adjacent LOD fields. Builders
+produce multiple LOD metadata entries:
+\begin{itemize}
+\item hybrid/recursive provide progressive shared-vertex/residual corrections with depth cutoffs
+(adaptive/self-opt/symbol also have depth cutoffs and per-LOD bounds; neural trainer optimizes
+LOD schedules and interpolation).
+\item Local models can truncate polynomial terms/spectral modes/wavelet coefficients/TT ranks
+in some evaluators, but BC4 has a single quality level (one LOD in baseline), and adaptive/
+symbol absolute models replace a parent region with finer child models rather than refining one
+residual path across all families.
+\item Validation measures all LOD accuracy metrics, but transition validation tests only the
+last adjacent pair at alpha 0.5; there is no model-type-aware transition/topology validation.
+\end{itemize}
+
+\proposed\ Make LOD a first-class contract of the heterogeneous portfolio:
+\begin{enumerate}
+\item \textbf{Progressive capability declaration}: each model instance declares how it refines
+across LOD (intra-model terms/degree/modes/rank/layers, hierarchical child activation with
+parent-anchored residual, or explicit snapshot levels). If a model cannot refine progressively,
+the compiler must either split/subdivide spatially for LOD, use a residual layer, or mark it as
+single-LOD with an explicit quality/LOD policy; do not silently pretend it has a useful fine LOD.
+\item \textbf{Per-LOD quality ladder}: for every region and each available LOD, measure/estimate
+max/RMS/near-surface error, normal error, conservative bound (certified vs empirical), boundary
+risk, memory and eval cost; enforce monotonic or non-regressing quality with tolerance
+(\code{quality(L+1)} no worse than \code{quality(L)} + tolerance) or explicitly fall back to the
+coarser model. Choose LOD cutoffs from actual per-region error distributions, not only depth.
+\item \textbf{Residual-preserving transitions}: keep value continuity across LODs via parent
+base + weighted residual or shared representation family; for absolute heterogeneous models,
+transition collars must satisfy Section~\ref{sec:boundaries} bounds. Prefer additive residual
+corrections across LOD boundaries so gradient/Lipschitz behavior remains controlled.
+\item \textbf{Transition validation}: validate every adjacent LOD pair at multiple alpha values
+and representative rays/seams, including surface max/RMS, normals/gradients, sign flips,
+component/cavity topology proxies, boundary continuity and bound/safety; if a pair fails, disable
+continuous interpolation for that pair/LOD and fall back to discrete switching or a safer model.
+Keep per-node override/manual/auto/distance/continuous modes independently controllable.
+\item \textbf{Feature preservation policy}: define explicit minimum feature size/visibility rules
+for small components, thin walls, bridges, tunnels and cavities; a feature may disappear at a
+coarse LOD only if the quality/LOD policy explicitly permits it and the transition/topology
+validator accepts it. Protect topology-critical features via dedicated LOD levels/priority; do
+not let a low-cost heterogeneous model erase them accidentally. Screen-space error selection
+remains, with normal/topology guard checks.
+\item \textbf{Evaluation precision separation}: keep runtime terms/sampling/epsilon/reduced
+precision independent from geometric LOD; per-LOD error bounds must not conflate evaluation
+error with representation LOD. Avoid duplicating full model data per LOD unless required;
+progressive truncation/layers should reuse the same payload.
+\end{enumerate}
+
+\experiment\ On a multi-LOD heterogeneous asset with absolute/parent-residual transitions, run
+all adjacent LOD pairs and 9+ alpha samples, compare current linear/smooth blending vs
+bound-aware parent-residual transitions; validate on adversarial thin/thin-gap geometry. Measure
+LOD switching cost, transition ray time, normal/topology stability and pop detection. Include
+manual/max/min LOD overrides and continuous mode tests.
+
+\section{Compression, Selection and GPU Compilation Pipeline}
+
+\subsection{Proposed pipeline}
+
+\proposed\ Organize the compiler as the ten-step pipeline requested in the brief, integrated with
+the existing codec/validation flow:
+\begin{enumerate}
+\item \textbf{Region analysis}: build/receive octree seed and reference grid/BVH; compute the
+feature graph (coarse cheap tier first, geometry-tier on uncertain/active regions); optionally
+load a bounded ray-frequency profile and global symmetry/repetition/spectral metadata.
+\item \textbf{Feature summaries}: attach region feature vectors, confidence, classes and optional
+split/representation priors; record feature version/config for reproducibility.
+\item \textbf{Candidate generation}: feature-guided generation over the existing normalized
+portfolio (analytical, primitive/composed, polynomial/Taylor, spectral/wavelet, TT/block/BC4/
+predictive lattice, parent-residual, dictionary template, direct fallback), with bounded
+exploration so no family is unconditionally excluded.
+\item \textbf{Staged quality evaluation}: multi-fidelity probes/quantization; measure geometry,
+normal, boundary, conservative-bound class, topology risk, LOD profiles and exact bytes/memory;
+reuse cached probes/candidates by signature.
+\item \textbf{Cost prediction/calibration}: heuristic family cost plus calibrated instruction/
+memory/cache estimates; use measured GPU microbenchmarks to calibrate family costs without
+pretending nominal constants are measured; include compiler/build cost.
+\item \textbf{Regional Pareto frontiers}: hard-gated non-dominated label sets with capped size,
+including quality/normal/boundary/storage/GPU/eval/cache/topology/LOD dimensions; report
+diagnostics.
+\item \textbf{Global combination}: hierarchical multi-objective DP/branch-and-bound with node
+overhead, boundary pair costs, dictionary pricing and optional bounded ray-frequency weights;
+produce selected leaf/split labels and explicit decisions; budget fallbacks.
+\item \textbf{Boundary optimization}: fit/refit parent-anchored residual windows or constrained
+shared-face models; validate seams; add blend-gradient terms to bounds; subdivide/unify/fallback
+where unsafe.
+\item \textbf{Geometry/topology/LOD validation}: validate all LODs, topology proxies/critical
+regions, transitions across all adjacent pairs/alphas, conservative bounds and ray-safety;
+revalidate/reject/fix failed selections before packing.
+\item \textbf{GPU compilation}: pack selected heterogeneous models into the existing adaptive/
+FLDD runtime structures (and optional page-local compiled layout where available); cluster
+regions by model family/LOD/dictionary usage, compact descriptors/payloads, preserve activation
+and bounds, and provide deterministic fallback to existing standalone codecs/adaptive runtime.
+\end{enumerate}
+
+\subsection{State/format compatibility and optimization cost}
+
+\proposed\ The initial HRRC implementation should use existing FLDD type-13 model kinds/descriptor
+fields and existing adaptive metadata flags/counters where possible; feature vectors, planner
+scratch state and full Pareto labels can remain compressor-side or in optional diagnostics that do
+not alter master semantics. Any new serialized field/section or format version must be a
+separate, backward-compatible change with an explicit fallback, not part of this research task.
+Do not create a separate codec per representation class; reuse the existing registry only where
+a genuinely new mathematical runtime is justified.
+
+\proposed\ Optimizer cost control:
+\begin{itemize}
+\item Per-region staged probe counts scale with feature confidence and candidate promise;
+candidate cache keyed by region geometry/feature signature/quantization config; avoid repeating
+identical fits for repeated/symmetric regions (use dictionary/instancing).
+\item Retain a small Pareto frontier per node (4--8 labels); prune dominated labels early; cap
+candidate evaluations/time/memory at every level; global DP top-down refinement uses residual
+budget, with greedy best-first fallback.
+\item Measure optimizer CPU/GPU time and memory separately in reports; include dictionary
+training and boundary refits in compression time. If a budget is hit, emit explicit status and
+fallback to previously validated models rather than partial/topology-risk output.
+\end{itemize}
+
+\subsection{GPU compilation and execution}
+
+\verified\ Existing adaptive runtime uses 16-word node descriptors, a global payload pool and a
+single \code{adaptive_field.glsl} traversal with per-codec branches; model kinds include
+analytical/hybrid/recursive local polynomial/lattice/cosine/BC4/wavelet/symbol/tensor-train/
+direct fallback. Self-optimizing/symbol/neural similarly pack per-node descriptors and coefficient
+pools into \code{gAlg}; runtime evaluation is compute-shader based with branchy model dispatch.
+No compiled family clustering/page-local layout exists yet.
+
+\proposed\ GPU compilation for HRRC:
+\begin{itemize}
+\item Sort/cluster selected models into contiguous family-homogeneous blocks/pages (e.g., all
+quadratic-wavelet hybrid nodes in a block, BC4 lattice blocks together, symbol/template
+references together) while keeping the canonical octree hierarchy/bounds. This reduces warp
+branch divergence and improves coefficient/dictionary cache locality; preserve node IDs/mapping
+for selection/overrides/validation.
+\item Compact per-node descriptors (existing 16-word adaptive descriptor can be reduced/compiled
+in a future layout study; do not change current format in this report), pack coefficients by
+page/local offset, inline small local payloads, and deduplicate shared dictionary coefficients.
+Store per-LOD bounds/activation separately and compactly.
+\item Keep coherent family kernels (one fixed kernel family per model class or a small dispatch
+over page family) rather than generating per-asset shader variants; reuse existing evaluator
+math and shaders initially for compatibility, then optionally port to page-local compiled layout
+with A/B verification. No runtime neural inference unless a future study proves it beats
+distilled models.
+\item Ensure conservative traversal uses bound class + error margin + blend-gradient term;
+retain fallback to full-quality/finer hierarchy on uncertain hits/classification; keep LOD
+activation and transition controls independent.
+\item Preserve existing singleton codecs and adaptive loader/validator behavior; compiled
+heterogeneous output must pass the same validation and preserve master asset fallback.
+\end{itemize}
+
+\section{Benchmark Methodology}
+
+\verified\ The existing benchmark driver compares algorithms on the same scene and hardware with
+per-LOD accuracy, ray timings (GPU timestamps, 5-frame batches, best of three), auto-LOD
+resolutions/distances, progressive LOD accuracy, bounds/transition summaries and estimated
+traffic; topology uses the coarse GPU proxy; validation samples are embedded or reported. It does
+not measure per-region feature extraction, planner optimization breakdown, candidate family
+hit rates/alternatives, dictionary lookup/cache behavior, per-region ray frequencies, or full
+all-pair LOD transitions. Committed bucketing for adaptive/self-opt/symbol is shown in
+Section~2. Traffic/bandwidth are estimates, not hardware counters.
+
+\proposed\ Benchmark methodology for HRRC:
+\begin{enumerate}
+\item \textbf{Strategies compared}: existing best codec per asset (including hybrid/dense and
+self-opt/symbol), existing \code{adaptive}, uniform-family strategies (same family everywhere),
+region-specific analytical strategies, feature-guided heterogeneous selection, heterogeneous +
+shared dictionary, heterogeneous + dictionary + boundary safety, heterogeneous + bounded
+ray-frequency prior, and optional GPU page-local compilation ablation.
+\item \textbf{Test assets}: committed rabbit; synthetic flat, sphere/ellipsoid, box/rounded box,
+sharp edge, thin shell, narrow passage, repeated/symmetric, disconnected components, nested
+cavity, multi-tunnel, high-curvature organic and interlocking/limited-feature meshes; include
+large assets/multi-LOD animations if available. Keep identical normalized domains, camera,
+resolution, material/sky, quality constraints and tolerance for every strategy.
+\item \textbf{Lifecycle metrics}: compression time split into reference build, feature analysis,
+candidate fitting/evaluation, dictionary training, DP/boundary/LOD optimization, validation and
+GPU upload; serialized size; GPU memory/runtime bytes/upload time; candidate evaluations, Pareto
+frontier sizes, selected family histogram, dictionary entries/bytes/share savings, boundary seam
+metrics; rendering time (raw and per-LOD/auto), SDF evaluation count, traversal overhead,
+fallback counts, cache/estimated traffic clearly labelled; surface mean/RMS/max error, normal
+error, gradient deviation, IoU, component/cavity/Euler/topology preservation (empirical vs
+certified status), per-LOD monotonicity, all adjacent transition alphas, worst-view/held-out
+view metrics and optional ray-frequency generality.
+\item \textbf{Controlled runs}: cold vs warm load, multiple view/lighting/camera configs, at least
+standard 640$\times$480 basic plus auto-LOD 480$\times$360 and held-out high-res/worst-case
+views; repeat runs and report distributions/raw JSON; separate GPU timestamps from wall time and
+never report estimates as measured hardware bandwidth. Save/report feature/plan diagnostics and
+deterministic seeds.
+\item \textbf{Ablations}: feature classifier vs fixed candidate order (top-k recall, cost);
+portfolio pruning/addition (Chebyshev/cubic/RBF/generalized quadrics experiments); Pareto
+frontier dimension/retention vs scalar; hierarchical DP vs greedy/current adaptive; boundary
+constraints/blend-gradient bounds vs soft boundary error; dictionary flat/hierarchical/canonical
+vs off; ray-profile off/on/held-out/worst-view; GPU family clustering vs monolithic branch;
+LOD policy/all-pair validation vs current last-pair check.
+\end{enumerate}
+
+\experiment\ Run the suite before changing production defaults: establish current adaptive as
+base, then incrementally enable feature priors, retained Pareto/DP, dictionary/boundary and LOD
+changes; reject any change that improves one metric only by degrading geometry/topology,
+conservative safety or independently controllable LOD. All reported improvements must be measured
+on held-out shapes/views and separated from benchmark noise.
+
+\section{Recommended Architecture}
+
+\subsection{Recommendation summary}
+
+\proposed\ The strongest practical architecture for this repository is the \textbf{Heterogeneous
+Regional Representation Compiler (HRRC)}: a feature-aware, multi-objective regional planner and
+compiler layered over the existing FLDD model family, delivered by upgrading the existing
+\code{adaptive} builder/runtime path and reusing existing evaluators rather than adding a new
+codec per region type. It combines:
+\begin{enumerate}
+\item a deterministic regional feature graph (cheap analytic tier + geometry/uncertainty tier +
+optional learned candidate prior + optional bounded ray-frequency profile);
+\item the normalized existing portfolio (analytical programs, local polynomial/Taylor,
+spectral/wavelet/TT/block, local lattices/predictive/BC4, parent residual, shared dictionary
+references) with feature-guided bounded exploration;
+\item staged candidate evaluation with hard gates and explicit multi-metric labels covering
+geometry, normal, boundary, bound class, serialized/GPU bytes, build/eval/cache cost, topology
+risk and LOD behavior;
+\item retained capped per-region Pareto frontiers and hierarchical multi-objective DP/B\&B with
+node/traversal overhead, boundary pair costs, dictionary amortization fixed point, optional
+bounded ray-frequency weights, budgets and deterministic fallbacks;
+\item safe boundary contracts (preferred parent-anchored residual windows and shared-face
+constraints; blend-gradient terms in bounds; discrete safe fallback when no bound exists) and
+multi-resolution topology/LOD validation;
+\item hierarchical canonicalized representation dictionary with structural hashing, templates,
+coefficients/residuals, transforms, usage amortization, frequency-aware GPU layout and no
+unprofitable entries;
+\item representation-aware progressive LOD ladders, all-pair/all-alpha transition validation and
+protected topology/feature policy, keeping geometric LOD independent of evaluation precision;
+\item GPU-native compilation of selected regions into existing adaptive FLDD/type-13 payloads
+(and a future optional page-local/family-clustered execution layout), with existing standalone
+codecs and adaptive fallback preserved.
+\end{enumerate}
+
+\subsection{Why this architecture rather than alternatives}
+
+\begin{itemize}
+\item \emph{Extend existing adaptive codec vs new codec per family}: the repository already has
+10+ mathematical evaluators and a codec registry. Adding codecs per representation duplicates
+evaluator/runtime/validation/format work. HRRC is a selection/compilation layer over the existing
+model kinds and leaves existing codec ids/behavior unchanged; \code{adaptive} becomes the
+delivery vehicle for heterogeneous output, while standalone codecs remain benchmarks/fallbacks.
+\item \emph{Why not purely global evolutionary search}: the Python trainer shows multi-objective
+evolution is useful for discovering compact expression programs/templates, but per-region
+evolution across hundreds/thousands of nodes is too expensive and hard to make deterministic and
+compile-time bounded. Use evolution offline for shared templates/global program discovery and
+use feature-guided local fitting + hierarchical Pareto DP for region selection.
+\item \emph{Why not a single uniform model family}: the baseline and synthetic geometry have
+different characteristics (planar/primitive, smooth, sharp, thin, repeated, organic); any single
+family either bloats smooth regions, loses sharp/thin features, is slow in compact tree form, or
+wastes storage. Uniform-family strategies are included as controls.
+\item \emph{Why not only improve adaptive's objective weights}: weight tuning cannot fix fixed
+candidate ordering, missing features, unused frontiers, missing topology/LOD/cache terms,
+unsafe boundary blending or unused dictionary sharing. HRRC addresses the missing mechanisms and
+keeps tuned weights as selectable profiles.
+\item \emph{Why keep current format/compatibility}: existing assets/standalone codecs and the
+master \code{.sdfc} format must remain usable. Initial HRRC can use existing adaptive FLDD
+descriptors/metadata and compressor-side planner state; any optional serialized feature/profile
+section is a separate, versioned, backward-compatible extension with fallback, not a requirement
+for the first implementation.
+\end{itemize}
+
+\subsection{Expected advantages (hypotheses)}
+
+\hypothesis\ HRRC should:
+\begin{itemize}
+\item choose representations better matched to local geometry by moving beyond fixed order and
+generic curvature detail, increasing the usable share of the portfolio (e.g., primitives on
+planar/mechanical regions, spectral/wavelet/TT on oscillatory/correlated regions, dictionary
+sharing on repeated structures, local lattices on sharp/complex regions);
+\item reduce wasted candidate fitting via feature-guided order and staged evaluation while still
+covering a small exploratory set;
+\item make dictionary sharing actually save bytes/GPU memory and runtime on repeated regions by
+accounting for actual usage and lookup cost;
+\item reduce memory/ray cost at equal or better quality than existing adaptive/self-opt/symbol on
+heterogeneous meshes, while never regressing below the best existing simple codec for quality;
+\item make boundary seams and LOD transitions safer through parent-anchored residual windows,
+shared-face constraints and explicit blend-gradient bounds/validation;
+\item make multi-LOD behavior trustworthy for heterogeneous regions through representation-aware
+ladders and all-pair/all-alpha validation;
+\item keep arbitrary-viewpoint correctness and topology preservation as primary constraints even
+when optional ray-frequency allocation is enabled;
+\item enable a future GPU-native page/cluster layout without changing the mathematical codec set
+or serialization contract.
+\end{itemize}
+
+\section{Implementation Roadmap}
+
+\proposed\ A phased plan keeps risk low and produces measurable checkpoints; no work below is
+performed in this report.
+
+\begin{longtable}{@{}p{0.075\linewidth}p{0.20\linewidth}p{0.37\linewidth}p{0.27\linewidth}@{}}
+\toprule
+Phase & Scope & Deliverables & Exit criteria / validation \\
+\midrule
+0 & Baseline instrumentation and test assets &
+Add planner timing/counter breakdown (feature extraction, candidate fitting, staged eval,
+dictionary, DP, boundary, validation, upload); extend benchmark assets and views; serialize
+diagnostic report for current adaptive/self-opt/symbol. &
+Reproducible baseline JSON with optimizer/candidate/per-family usage and view metrics; no codec
+behavior changes. \\
+1 & Regional feature graph &
+Implement coarse feature extraction fused/reusing grid/BVH data; calibrated flatness, curvature
+variation, normal variation, edge, thinness/thickness, repetition/dictionary distance, spectral
+complexity and confidence; optional BVH thin/topology probes. &
+Feature extraction cost and top-k best-family recall meet proposed gates on held-out synthetic
+and rabbit patches; deterministic outputs and documented reliabilities. \\
+2 & Portfolio normalization, staged evaluation and candidate priors &
+Map existing adaptive/self-opt/symbol/neural model kinds to normalized classes; implement
+feature-guided ordering plus exploration; multi-fidelity probes; exact byte/memory/share/cost/
+normal/boundary/topology/LOD/cache estimates; candidate cache. &
+No family hard-excluded; candidate eval count/time reduced with no target-quality loss; all
+existing tests pass; baseline comparison shows feature-guided recall improvement. \\
+3 & Retained Pareto frontiers and hierarchical multi-objective DP &
+Keep capped per-node labels with hard gates; add normal/topology/LOD/boundary pair/node overhead;
+replace fixed-order/locked-internal DP; fix disabled/global-budget semantics; deterministic
+budget fallback and audit metadata. &
+Quality-adjusted objective/bytes improvement vs adaptive on rabbit + synthetic suite at equal or
+lower GPU runtime; deterministic; budget-limited fallback valid; no forced-split pathology. \\
+4 & Boundary-safe contracts and conservative bounds &
+Implement parent-anchored residual windows, optional shared-face value/normal constraints, smooth
+blend-gradient bound term, boundary/collar refit, seam probes and ray-safety tests; integrate with
+validation/LOD transitions. &
+Seam value/normal/topology/bound tests pass; no overshoot/false hits in seam stress cases;
+certified vs empirical status honest; boundary overhead measured. \\
+5 & Hierarchical shared dictionary &
+Unify compiler-level canonical structural hashing/templates/coefficients/residuals/transforms;
+usage-amortized pricing fixed point; prune/merge/reassign; frequency/cluster GPU layout. &
+Net dictionary savings positive on repeated/symmetric assets; dictionary lookup overhead measured;
+no quality/topology loss from approximate merges; no over-retention of low-benefit entries. \\
+6 & Representation-aware LOD and transition validation &
+Declare model refinement modes; build per-region LOD quality ladders; validate all adjacent pairs
+and multiple alphas including topology/gradient/bound checks; explicit feature-disappearance
+policy; preserve geometric LOD vs evaluation precision independence. &
+All existing LOD modes/overrides pass; monotonicity within tolerance; all pair/alpha transition
+checks pass or fall back discretely; protected features tracked; no LOD pop/regression. \\
+7 & Optional bounded ray-frequency prior and GPU compilation &
+Multi-view held-out profile capture; bounded soft weighting; GPU clustering by model
+family/LOD/dictionary; compact page-local layout integration (using companion GPU layout design);
+update benchmark/report pipeline. &
+Held-out/worst-view quality within tolerance; ray-time/memory gains measured and reproducible;
+upload/memory budgets met; existing assets/fallback still work; docs/benchmarks updated. \\
+\bottomrule
+\end{longtable}
+
+\section{Risks and Limitations}
+
+\begin{itemize}
+\item \textbf{Classification and sampling limitations.} Reference-grid features at 128$^3$ can
+miss thin walls, small cavities, sharp edges and narrow gaps; BVH exact probes are costlier and
+must be budgeted. Learned priors/classifiers can overfit test shapes. Mitigate with confidence
+estimates, multi-scale probes, exact BVH tier on uncertain regions, strict exploration/fallback
+and held-out evaluation; never treat a predicted class as a hard truth.
+\item \textbf{Optimizer complexity and cost.} Multi-objective DP with boundary/dictionary coupling
+can be expensive; pathologically large trees/frontiers or per-node exhaustive candidate fitting
+could erase compression-time gains. Mitigate with staged evaluation, capped frontiers, candidate
+caching, feature-guided exploration, node/time/memory budgets, pruning/merging and greedy
+fallback. Acceptance criteria must include optimizer cost, not just output size/runtime.
+\item \textbf{Boundary safety and conservative traversal.} Blending unrelated SDFs or forgetting
+weight-gradient terms can create ghost surfaces, false gradients, overshoot or missed
+intersections. Parent-anchored windows/shared-face constraints add complexity and may fail
+feasibility on sharp/thin regions. If bounds are empirical rather than certified, the runtime
+must preserve fallback/warnings and must not claim a guarantee. Testing must include adversarial
+seams and step overshoot checks.
+\item \textbf{Topology and LOD guarantees.} Local sign/topology proxies and low-resolution
+diagnostics are not formal topology proofs. Different representation families can collapse
+features at LOD changes or merge components at seams; coarse LOD validation currently checks
+only the last pair. Use explicit topology/feature policies, multi-resolution validation,
+all-pair transitions and conservative fallback; never claim topology preservation beyond what
+the validator proves.
+\item \textbf{Dictionary overhead and over-sharing.} Dictionary entries cost metadata, runtime
+indirection and cache pressure; approximate merging can degrade geometry/normals. Only retain
+entries with measured net benefit, validate merged templates, keep hot entries clustered/inline
+where useful, and bound dictionary lookup cost. A flat global pool can be slower than local
+storage even when bytes are smaller.
+\item \textbf{GPU divergence and layout mismatch.} Heterogeneous models per node increase branch
+divergence and may worsen GPU evaluation time, as existing baseline compact tree/dictionary
+results already show. Family clustering/page layout is a hypothesis requiring A/B measurement;
+the runtime must retain efficient simple models for smooth/grid regions and avoid per-asset
+shader explosion.
+\item \textbf{Ray-frequency overfitting.} Using a single camera/render profile, stale temporal
+visibility or incomplete secondary-ray model can hurt unseen viewpoints. Keep quality gates
+view-independent, constrain the soft weighting, validate on held-out/worst-case views, and
+prefer generalizable priors over exact per-pixel histograms.
+\item \textbf{Baseline and validation limits.} Current committed numbers are one RADV device and
+one rabbit scene; traffic/bandwidth are estimates; topology is empirical; load/upload/full
+optimizer breakdown is not measured; shader builds use \code{-O0}. Do not extrapolate benchmark
+magnitudes to arbitrary hardware or claim unmeasured cache behavior. Expand assets, hardware,
+cold/warm protocol and diagnostics before declaring success.
+\item \textbf{Compatibility and maintenance.} Regional selection, boundary constraints, LOD
+policies and dictionary compilation touch many code paths and could destabilize existing
+standalone codecs or asset formats. Keep HRRC in the adaptive builder/runtime path first, reuse
+existing descriptors/evaluators, preserve master format and feature flags, gate any new
+serialized metadata behind a separate backward-compatible design, and keep all existing codec
+benchmarks/fallbacks intact.
+\item \textbf{Family redundancy.} Adding Chebyshev/Taylor/RBF/generalized-quadric codecs or new
+neural runtime paths without ablation would duplicate existing basis/learned machinery and
+increase format/evaluator burden. Treat these as experiments inside existing families until
+measured gaps justify implementation.
+\end{itemize}
+
+\section{Quantitative Acceptance Criteria}
+
+The following are \proposed\ gates for future implementation, not measured claims. Gates should
+be measured on the same hardware, assets, quality targets and validation protocol, with raw data
+and distributions retained.
+
+\begin{longtable}{@{}p{0.16\linewidth}p{0.39\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Area & Proposed criterion & Measurement / enforcement \\
+\midrule
+Existing behavior and compatibility &
+All existing tests pass; master \code{.sdfc} v1.6 assets load identically; standalone codecs and
+existing adaptive outputs remain available/fallback; no new codec ids or required format changes;
+independently controllable LOD modes/overrides/transitions remain functional. &
+Regression suite (including existing validation/neural/evolutionary tests), file round-trip and
+fallback tests, before/after output comparisons. \\
+Geometric and topological quality &
+On the accepted benchmark/synthetic suite at fixed targets, surface RMS/max and normal error do
+not exceed current adaptive by more than 2\% relative (and are no worse than the best existing
+codec when it is selected as fallback); topology component/IoU/thin-recall metrics do not regress
+on validation; strict topology profiles have zero new component/cavity/tunnel failures on
+adversarial suite; all certified bounds remain above measured errors with the declared blend
+margin. &
+Per-LOD validation, topology stress suite, certified bound audit with seam/blend term, held-out
+shapes, comparison to current adaptive/best codec. \\
+Regional classification &
+On held-out regions with measured best-family labels, feature-guided candidate ordering includes a
+candidate within 5\% of the best scalar objective in the first \(k=2\) choices for at least 90\%
+of regions, while always retaining exploration/fallback; feature extraction adds at most 10\% of
+compression time on rabbit and scales near-linearly with active nodes. &
+Offline label set from exhaustive candidate evaluation; top-k recall, candidate count/time, and
+feature timing reports across shapes/resolutions; verify classifier never blocks fallback. \\
+Candidate selection and optimizer cost &
+At matched quality/normal/topology constraints, HRRC improves the quality-adjusted objective
+(defined per profile) by at least 15\% and/or reduces serialized+GPU memory bytes by at least 10\%
+versus current adaptive on the rabbit plus synthetic suite; candidate evaluations reduced by at
+least 25\% versus exhaustive/fixed-order baseline; default compression time within 1.25$\times$
+current adaptive budget or configured budget with explicit \code{budget_limited} fallback;
+Pareto/frontier and selected-family diagnostics reproducible. &
+Instrumented A/B comparison with fixed budgets/seeds; objective/bytes/GPU bytes/ray time/candidate
+count/candidate family histograms; optimizer wall time and peak memory; budget exhaustion tests. \\
+Pareto and dictionary &
+Retained frontiers are non-dominated and capped; at least one benchmark asset with repeated or
+symmetric structure shows positive net dictionary savings after lookup/runtime overhead (entry
+bytes saved $>$ entry+indirection cost); dictionary entries with zero/negative net benefit are
+absent; dictionary lookup overhead does not regress ray time on non-repeating assets by more than
+2\%. &
+Pareto dominance audit, dictionary reference/usage accounting, ablation with dictionary on/off,
+planned repeated-pattern meshes and non-repeating controls; ray/cache proxy reports. \\
+Boundary continuity and ray safety &
+All seam tests pass: value/normal discontinuity within declared tolerance; conservative bound
+includes blend-gradient term and is valid at sampled seam probes; ray-march step tests show no
+overshoot/false hit/miss against reference field on adversarial seam/thin/cavity cases; any
+unresolved seam falls back to parent/legacy rather than unsafe blending. &
+Seam stress harness, conservative stepping audit against dense reference, topology/sign checks,
+bound class reporting; forced infeasible constraint fallback test. \\
+LOD and transitions &
+Every region has a valid LOD quality profile; finer LOD quality does not regress beyond declared
+tolerance, or invalid fine levels are removed; every adjacent LOD pair and at least 9 alpha samples
+pass transition validation (geometry/normal/sign/gradient/boundary/topology/ray safety) or
+explicitly fall back to discrete switching; protected features survive as required by policy;
+manual/auto/continuous/override modes pass independent tests. &
+All-LOD/all-pair validation matrix, transition stress images/rays, feature-survival report,
+manual/override tests, comparison against current last-pair-only validation. \\
+Runtime, memory and upload &
+At equal quality, HRRC runtime GPU bytes and minim ray time are no worse than current adaptive
+and at least 10\% lower ray time (or 10\% lower bytes at equal time) on the heterogeneous suite;
+simple dense/hybrid fallback paths do not regress more than 3\%; GPU compilation/upload time does
+not regress more than 10\% for equal bytes; optional family clustering/page layout measured
+separately. &
+Full lifecycle benchmark (cold/warm load, upload, GPU compute, ray time, resident bytes, cache
+proxies labelled) on rabbit + synthetic suite; paired A/B with identical hardware/settings. \\
+Ray-frequency generalization &
+If optional ray-profile weighting is enabled, average held-out-view ray quality/error stays
+within the same tolerance as the view-independent HRRC selection, and worst-view quality does not
+degrade beyond declared tolerance; reported gains must persist on unseen views; single-camera
+profile must not pass by overfitting. &
+Multi-view train/held-out/worst-view evaluation, profile ablation, cross-shape tests, full metric
+reporting; disable profile fallback comparison. \\
+\bottomrule
+\end{longtable}
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line ranges refer to HEAD \code{0306aa5}; function names are provided for durable lookup.
+
+\begin{longtable}{@{}p{0.30\linewidth}p{0.66\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\
+\midrule
+\path{src/core/Config.hpp} lines 136--162, 219--349, 394--485 &
+Codec enum; self-optimizing, symbol and adaptive configuration (candidate families, weights,
+budgets, dictionary, transform/primitive/LOD/ray-related fields); preset mappings. \\
+\path{src/compression/Representation.hpp} lines 31--50, 148--226, 230--389, 392--575, 577--743 &
+\code{NodeStatsData}, \code{OctreeNode}, \code{AlgorithmData}, adaptive/self-opt/symbol/neural
+metadata and descriptor structures; \code{CompressedAsset}. \\
+\path{src/compression/AdaptiveBuilder.cpp} lines 19--164, 231--319, 436--507, 560--870, 873--1339, 1343--1495, 1498--1990, 2151--2570 &
+Adaptive local bases/transforms; \code{trainAdaptiveDictionary}; model/node structs; sample
+weights and feature proxies; candidate builders; \code{computeNodePareto}; reference Lipschitz;
+\code{fitNodeCandidates}, \code{buildNodeSafe}, \code{runDP}, dictionary prune/remap, final
+flattening/packing/LOD bounds; \code{prepareAdaptiveRuntime}; payload validation/descriptor
+decoding. \\
+\path{src/compression/AdaptiveBuilder.hpp} lines 8--18 &
+Adaptive config/payload/runtime entry points and codec mask parser. \\
+\path{src/compression/SelfOptimizingBuilder.cpp} lines 17--28, 330--533, 535--1020, 1060--1376, 1378--1753, 1755--2100+ &
+\(5^3\) lattice/probe constants; candidate stats/objective; \code{CandidateFamily} and eight
+families; shared reference builder helpers; \code{evaluateCandidate} and hard gates;
+\code{computeObjective}; \code{evaluateCandidates} and Pareto frontier; fitting selection;
+\code{runBuildNode} recursion and tentative global split comparison; coefficient flip
+canonicalization and sharing; packing/finalization and metadata. \\
+\path{src/compression/SymbolBuilder.cpp} lines 21--26, 94--138, 304--520, 613--1064, 1067--1260, 1300--1640, 1884--2140 &
+Patch/lattice/probe constants; transform helpers; \code{Patch}/descriptor/dictionary node
+structures; patch extraction; \code{trainDictionary}; node sampling; candidate evaluation
+(geometry/normal/boundary/dictionary amortization/eval cost); candidate generation with symbol,
+residual layers, fallbacks/root block; dictionary merge/prune/usage ordering/reassignment;
+final packing/LOD bounds/dictionary layout. \\
+\path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 22--29, 160--255, 585--811, 1075--1220, 1222--1575 &
+Type-14 constants; built-in hierarchical expression builder/emission; payload validation;
+\code{lowerNeuralEvolutionaryRuntimeWords} dictionary/template lowering;
+\code{prepareNeuralEvolutionaryRuntime}. \\
+\path{src/compression/RecursiveBuilder.cpp} lines 982+; \path{src/compression/SymbolBuilder.cpp} lines 2444+; \path{src/compression/SelfOptimizingBuilder.cpp} lines 2104+; \path{src/compression/OctreeBuilder.cpp} lines 72--605 &
+Recursive builder; symbol/self-opt/adaptive construction entry points; octree GPU build,
+analysis/fit/split/leaf-bounds/aggregation stages. \\
+\path{src/compression/PrimitiveDiscovery.cpp} and \path{src/compression/PrimitiveDiscovery.hpp} &
+GPU primitive candidate discovery/fitting used by expression/adaptive/neural roots. \\
+\path{src/compression/Spectral.cpp} lines 17--?; \path{src/compression/Symmetry.cpp} lines 19--? &
+\code{SpectralAnalyzer::init/analyze}; \code{SymmetryDetector::detect} global frequency,
+wavelet energy, symmetry/repetition metadata. \\
+\path{shaders/octree_analyze.comp} lines 30--145; \path{shaders/octree_mark_split.comp} lines 21--39 &
+Per-node reference gradient/curvature/detail/minAbs/proximity/primitive-count statistics and
+split decision weights. \\
+\path{shaders/common/adaptive_field.glsl} lines 1--425; \path{shaders/common/self_opt_field.glsl} lines 1--399; \path{shaders/common/symbol_field.glsl} lines 1--409; \path{shaders/common/recursive_field.glsl} lines 1--275; \path{shaders/common/neural_field.glsl} lines 1--405 &
+Per-region/local-model GPU evaluation, smooth octant blending, activation, quantized decoding,
+bounds/fallback behavior, dictionary references and family branching. \\
+\path{shaders/common/expr_buffers.glsl} lines 1--70; \path{shaders/common/primitives.glsl}; \path{shaders/common/alg_field.glsl} lines 1--255; \path{shaders/common/block_field.glsl} lines 1--200; \path{shaders/lod_select.comp}; \path{shaders/lod_activate.comp} &
+Expression/CSG evaluation; primitive evaluators; alternative codec evaluators; LOD selection
+with per-node bounds; activation by depth/transition. \\
+\path{src/compression/Validation.cpp} lines 44--460; \path{src/compression/Validation.hpp} lines 23--51; \path{src/compression/Compressor.cpp} lines 79--830 &
+Validation pipeline, topology proxy, surface/normal/transition checks, threshold reporting and
+overall compression/packing/validation integration; validator initialization. \\
+\path{src/app/main.cpp} lines 299--433, 1229--1546, 1764--2024, 2263--2359 &
+CLI parsing for self-opt/symbol/adaptive settings including unused \code{adaptive-pareto};
+benchmark/compare measurement and JSON reporting; per-LOD/auto-LOD/traffic estimates. \\
+\path{tools/neural_sdf_trainer/advanced/driver.py}; \code{nsga3.py}; \code{moead.py}; \code{map_elites.py}; \code{pareto.py}; \code{evaluation.py}; \code{topology.py}; \code{lod.py}; \code{active_learning.py} &
+External trainer: multi-objective evolution/islands/archives/staged evaluation, active learning,
+empirical topology diagnostics and LOD objective tooling. \\
+\path{tools/neural_sdf_trainer/ehsc.py} lines 229--330, 313--430, 663--730, 824--1120, 1174--1310, 1470--1760, 1952--2300 &
+Trainer structural hashing/canonical signatures, exact model sizes, hard constraints/objective,
+profile selection, dictionary template extraction/merge/cost-aware prune, adaptive feedback
+and EVOLUTION/refinement routines. \\
+\path{tools/neural_sdf_trainer/lod_mimic.py}; \path{tools/neural_sdf_trainer/neural.py}; \path{tools/neural_sdf_trainer/model.py} &
+Per-LOD student training, LOD interpolation refits, Lipschitz/normal objectives, model
+evaluation/LOD APIs. \\
+\path{assets/algorithms/comparison.json}; \path{docs/ALGORITHM_BENCHMARK.md} lines 15--42, 98--127, 262--289, 380--406; \path{docs/ARCHITECTURE.md} lines 42--124, 360--489, 455--489 &
+Committed measured baseline numbers and documented adaptive/self-opt/symbol/neural architecture
+and known caveats. \\
+\bottomrule
+\end{longtable}
+
+\end{document}

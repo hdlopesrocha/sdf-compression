@@ -1,0 +1,1526 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\established}{\textbf{[Established]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+
+\title{\textbf{Research and Design: Automatic Discovery of a Geometric Language for SDF Compression}\\
+\large Reusable Operators, Vocabulary Evolution, Canonical Dictionaries and GPU-Executable SDF Programs}
+\author{SDF Compression Project}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The repository already contains a working, though closed, geometric language. Nine analytical
+primitive types, seven boolean/smooth CSG operations, affine/fold instancing, fixed local model
+families (constant, linear, quadratic/Taylor, sparse cosine, wavelet, tensor-train, BC4 lattice),
+symbol/residual dictionaries, and an executable FLDD type-14 instruction set with bounded
+postfix programs, dictionary references, polynomial templates and compiled GPU evaluators are all
+implemented. The standalone neural-evolutionary trainer already performs structural evolution:
+canonicalization, structural hashing, subtree/template dictionary extraction, near-duplicate
+merging, orthographic symmetry/repetition mutations, parameter optimization, algebraic
+simplification, NSGA-II/III and MOEA/D selection, MAP-Elites/novelty archives, adaptive mutation
+bandits, active learning, staged evaluation and LOD/topology-aware objectives. It has nevertheless
+never discovered a new mathematical operator or primitive type: its grammar, primitive enum and
+runtime opcode list are fixed in C++ and GLSL, and all expressions are compositions of that fixed
+vocabulary.
+
+This report investigates whether an automatic geometric-language discovery system can go further:
+mine reusable mathematical building blocks and operators from observed geometry, evolve a
+canonical vocabulary across assets, compile it into GPU-executable SDF programs, and verify each
+discovered function's mathematical and geometric validity. It audits the latest repository
+baseline, maps existing vocabulary and discovery machinery, surveys symbolic regression, genetic
+programming, sparse/equation discovery, dictionary learning, neural/differentiable program
+synthesis and decomposition algorithms, and proposes a typed operator-synthesis and language
+evolution design. The recommendation is a pragmatic \emph{Geometric Language Discovery and
+Compilation Layer} (GLDCL): an offline discovery, validation and compilation stage that extends
+the existing trainer with typed operator definitions, multi-asset vocabulary evolution, a
+hierarchical canonical dictionary, and a compiler lowering discovered operators into existing
+FLDD/type-14 instruction blocks and existing GPU evaluator families. No new codec, shader
+runtime or serialization change is made or required for the initial path; genuinely new runtime
+opcodes or vocabulary metadata would be optional versioned extensions only after separate
+compatibility review, with stored fallback.
+
+The main finding is that a learned geometric language is \emph{feasible in a constrained,
+validation-gated form} and has genuine potential advantages in reusable higher-level operators,
+cross-asset dictionary amortization and compact GPU programs, but unconstrained symbolic
+discovery is not automatically safe or profitable: invented functions can break signed-distance
+semantics, Lipschitz bounds, derivatives, topology, determinism or GPU cost. Established
+mathematical guarantees are separated from verified repository facts, hypotheses and proposed
+experiments; all committed baseline numbers are quoted from artifacts and no results are fabricated.
+\end{abstract}
+
+\noindent\textbf{Evidence legend.}
+\established\ denotes a mathematical fact or property stated for the cited operation under its
+stated hypotheses. \verified\ denotes source/shader/artifact checks at HEAD \code{0306aa5}.
+\hypothesis\ denotes a reasoned expectation not yet measured. \experiment\ denotes a proposed
+experiment. \proposed\ denotes a design. No source code, shader, serializer, codec or benchmark
+was modified for this research.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ The repository at HEAD \code{0306aa5} is a mature GPU-oriented hierarchical SDF system
+with a fixed but expressive mathematical vocabulary:
+\begin{itemize}
+\item \textbf{Expressions}: nine primitive SDF types (sphere, ellipsoid, box, rounded box,
+capsule, cylinder, capsule/cylinder-like cone, torus, plane), hard/smooth CSG operations
+(union, intersection, subtraction and polynomial smooth variants), instance affine transforms,
+mirror/repetition/radial folds and a per-instance distance scale; compiled to 16-byte GPU
+instructions with 40-byte definitions and 76-byte instances.
+\item \textbf{Local model families}: normalized local constant/linear/quadratic polynomial
+(\code{PolyNode}/FLDD recursive/self-opt/adaptive models), sparse local cosine/spectral modes,
+Haar/wavelet modes, lifting/wavelet/DCT block transforms, tensor-train low-rank blocks, BC4
+4$\times$4 slice blocks, local lattices, parent-predicted residual hierarchies and symbol
+dictionary patterns with optional residual layers.
+\item \textbf{FLDD type-14 executable language}: bounded postfix instructions over eleven opcodes
+(primitive, dictionary reference, union/intersection/subtraction, three smooth CSG ops, add,
+polynomial, polynomial template), 96-instruction node limit, 16-deep shared stack, dictionary
+templates of up to 32 instructions, parameter pools, no runtime neural inference.
+\item \textbf{Discovery/optimization infrastructure}: a standalone Python/NumPy trainer with
+genetic-programming mutations/crossover, parameter CMA-ES/DE/Adam/L-BFGS codecs, NSGA-II,
+NSGA-III, MOEA/D, island migration, novelty/MAP-Elites archives, adaptive mutation bandits,
+active learning, staged evaluation, structural hashing/canonicalization, repeated-composite and
+residual-template dictionary extraction, symmetry/repetition folding, algebraic simplification
+and LOD/topology-aware objectives. The C++ tree/type-14 builder also compiles built-in
+hierarchies and imports trainer \code{.nevs} artifacts.
+\end{itemize}
+
+\verified\ The language is closed at the operator/primitive level. \code{PrimType} has nine
+enum values; \code{ExprOp} has seven values; \code{NeuralOpcode} has eleven values; the GLSL
+evaluator has fixed switches/branches; builder/trainer mutation \code{mutation_operator} only
+switches among existing operators, \code{mutation_change_type} among existing primitive types,
+and simplification/canonicalization only recognizes existing operator algebra. There is no
+mechanism to define, store, version, compile or evaluate a discovered new operator body, nor a
+cross-asset vocabulary library in the C++ asset format. Existing dictionaries are per-asset
+symbol dictionaries, per-node FLDD template/dictionary references (type 14, with dictionary
+entries restricted to primitive/polynomial templates in the current schema), and canonicalized
+shared coefficient pools in self-optimizing/recursive/symbol builders.
+
+\verified\ Committed baseline evidence (rabbit, RADV REMBRANDT) confirms both the value and the
+cost of the current fixed vocabulary: \code{hybrid} stores 6.75 MB core and renders in 28.78 ms;
+\code{self_optimizing} 4.07 MB core / 1.73 MB runtime field and 202.2 ms; \code{symbol} 650.9 KB
+core / 435.1 KB runtime / 0.74 MB GPU asset and 239.2 ms with 52 retained dictionary entries;
+\code{adaptive} 1.24 MB core / 1.03 MB runtime and 134.4 ms but zero dictionary entries and only
+four of ten fixed families used; \code{neural_evolutionary} 471.6 KB core / 0.47 MB GPU asset and
+618.8 ms with 2 primitives, 2,803 instructions, 0 dictionary entries; \code{neural_lod_mimic}
+345.1 KB core / 0.35 MB GPU asset and 644.7 ms. Dense/FP16 grids remain fastest (about 5--6 ms)
+while using more memory. Compact symbolic/dictionary/neural-distilled assets are storage-efficient
+but currently slow per ray, and dictionary sharing is frequently unused. These values are
+committed measurements; traffic estimates are not hardware counters and no load-time or learned
+vocabulary results are fabricated here.
+
+\verified\ Existing discovery is already substantial but bounded:
+\begin{itemize}
+\item GPU analytical primitive discovery (\code{PrimitiveDiscovery}) performs PCA initialization,
+sampled/Huber loss, random pattern search and greedy primitive addition/pruning over the fixed
+nine primitive types with fixed chain operators.
+\item Trainer evolution discovers expression arrangements, reusable subtree/primitive templates,
+residual polynomial templates, symmetry/repetition structure, coordinate/scale/rotation parameters
+and dictionaries; \code{ehsc.py} computes canonical structural hashes and cost-aware dictionary
+pruning. It does not invent formulas outside the primitive/operator AST.
+\item Neural trainers (MLP/SIREN/hash-MLP/student ensembles) guide proposals and distill into
+FLDD type-14 analytical expressions; neural inference is not used at runtime. They are offline
+teachers/generators, not operator-definition producers with symbolic guarantees.
+\item No automatic Lipschitz/conservative-bound synthesis exists for arbitrary evolved expressions;
+existing bounds depend on known model families/covering arguments or empirical validation. Type
+14 and local models carry bound flags/classes, but arbitrary invented functions would need a new
+proof/validation classification.
+\end{itemize}
+
+\proposed\ The recommended architecture is the \textbf{Geometric Language Discovery and
+Compilation Layer (GLDCL)}, a separate offline stage integrated with the existing trainer and
+FLDD compiler rather than a new runtime codec:
+\begin{enumerate}
+\item \textbf{Typed operator/function IR}: mathematically typed scalar/vector/field expressions
+with static parameter slots/bounds, canonical normalization, no dynamic memory/loops, optional
+primitives/templates/macros and explicit derivative/AD/interval operations. Each candidate
+operator has a versioned definition, canonical hash, parameter schema, evaluation body and
+mathematical class.
+\item \textbf{Multi-source discovery}: mine residuals/fields and geometry features across assets;
+run symbolic regression/genetic programming, sparse regression/basis selection, dictionary
+learning/decomposition and optional neural guidance; factor repeated subexpressions into
+higher-level operators; optimize continuous parameters with existing optimizers. Discovered
+operators are candidates, never assumed safe or useful.
+\item \textbf{Vocabulary evolution}: an outer evolutionary/MDL loop over operator definitions
+(add, compose, specialize, generalize, merge equivalent, split, simplify, prune) optimized over a
+multi-asset dataset plus held-out validation; inner loop selects region/asset expression trees
+using the current vocabulary; objective covers serialized bytes, GPU memory, instruction/access
+cost, geometric/normal error, bound quality, topology and LOD, with cost-positive retention and
+complexity caps to prevent vocabulary bloat.
+\item \textbf{Canonical hierarchical dictionary}: structural hashing with exact algebraic
+normalization (where proven), parameter-slot normalization, signed-symmetry/reflection forms,
+approximate-equivalence validation, reference-counted usage, hierarchical levels (atoms, operator
+templates, parameterized instances, residual/program blocks), explicit break-even cost including
+lookup/indirection, frequency/page-local GPU placement and versioning.
+\item \textbf{Validation and mathematical classification}: every operator is classified as exact
+SDF/1-Lipschitz, conservative-boundable, bounded empirical approximation, or rejected. Analyze
+derivatives/gradients (forward AD/dual numbers or symbolic differentiation), interval/Lipschitz
+bounds, parameter domains, singularities, sign/topology consistency, determinism/precision,
+GPU evaluation cost and bounds composition. Unsafe/empirical operators cannot be used for
+conservative ray advancement without valid bounds and fallback.
+\item \textbf{Compilation to existing GPU execution}: lower selected vocabulary/macros by
+constant folding, CSE, unrolling/inlining into straight-line FLDD type-14/FLDD local-model
+instructions and existing shader evaluator families; cluster/compact descriptor/parameter data
+by family and dictionary frequency; keep fixed GPU kernels and avoid a general-purpose
+interpreter in the hot path. No new codec is introduced; no master format changes are required
+for the initial compile-to-existing path. New opcodes/vocabulary metadata, if ever justified, are
+versioned optional additions with stored fallback and separate compatibility review.
+\item \textbf{Integration}: preserve existing standalone codecs, adaptive/neural/evolutionary
+selection, conservative traversal and independently controllable LOD; discovered operators
+become candidates in the existing regional adaptive/self-optimizing/type-14 machinery, and all
+existing assets remain decodable.
+\end{enumerate}
+
+\hypothesis\ GLDCL's strongest potential advantages are reusable higher-level mathematical
+operators discovered across assets (less repeated expression/operation code), shared vocabulary
+amortization across unrelated models, compact compiled straight-line GPU programs/parameter blocks,
+and coverage of smooth/deformation/feature classes not captured efficiently by the nine primitive
+defaults. Its feasibility is conditional: general symbolic discovery can rediscover existing
+operators, overfit, break SDF/Lipschitz/derivative guarantees, or cost more to compile/evaluate
+than it saves. We recommend treating it as an experimental offline compiler stage with strict
+validation, net-cost gating, held-out multi-asset evaluation and existing fallback, not as an
+unchecked generative runtime language.
+
+\section{Verified Repository Baseline}
+
+\subsection{Architecture and formats}
+
+\verified\ HEAD is \code{0306aa5}. Build is C++20/Vulkan 1.2/GLSL 450 compute pipeline (shaders
+compiled with \code{glslc -O0 --target-env=vulkan1.2}, \path{Makefile} lines 1, 44--56). The master
+\code{.sdfc} format is version 1.6 (\code{0x00010006}), 20-byte header (magic, version, flags,
+CRC32, section count) and length-prefixed sections: \code{INFO}, \code{EXPR}, \code{OCTREE},
+\code{BOUNDS}, \code{META}, \code{VALID}, optional \code{REFSURF}/\code{REFGRID}, \code{FLDD}
+(compressed field payload), \code{CDEC} (codec metadata), \code{END!}. Unknown optional sections
+are skipped; required section versions greater than 1 are rejected; field payloads carry a
+16-word algorithm header and evaluator-specific words/descriptors/coefficient pools. No
+serialization change is made by this report. \path{src/compression/Serialization.cpp} lines 89--430,
+654--1043; \path{docs/FORMAT.md}.
+
+\verified\ Existing codecs span expression/octree hybrid, dense FP32/FP16/deflate, narrow-band,
+wavelet, recursive, self-optimizing, symbol dictionary, predictive, block transform, BC4 GPU
+texture, lifting wavelet, tensor-train, adaptive multi-codec, neural-evolutionary and neural-LOD
+mimic variants. Runtime executes compute shaders; type-14 neural/evolutionary data is compiled
+analytical FLDD; no runtime neural inference is implemented. Existing runtime/LOD fallback
+machinery, validation, adaptive selection and octree hierarchy are preserved requirements.
+
+\subsection{Existing mathematical vocabulary and verified implementation}
+
+\verified\ Table~\ref{tab:vocab} summarizes the implemented vocabulary and its mathematical
+status. The table distinguishes exact/conservative known SDF operations from approximation
+models; it is not a claim that every current asset uses certified bounds.
+
+\begin{longtable}{@{}p{0.15\linewidth}p{0.31\linewidth}p{0.27\linewidth}p{0.19\linewidth}@{}}
+\toprule
+Layer & Implemented forms / operations & Evaluation and storage & Mathematical status / caveats \\
+\midrule
+Analytical primitives & Sphere, ellipsoid, box, rounded box, capsule, cylinder, capped cone, torus,
+plane (types 0--8). Local affine instance transform (inverse rotation/translation, scale), fold
+flags mirror/repeat/radial, amplitude/bias in trainer & \code{primitiveSDF}/\code{evalPrimInstance}
+in \path{shaders/common/primitives.glsl}; C++ \code{PrimType}/\code{PrimitiveDef} in
+\path{src/core/Config.hpp}; 40 B def + 76 B instance; GPU expression instructions & Most classic
+primitive formulas are exact Euclidean SDFs in local coordinates; the classic ellipsoid
+\code{sdEllipsoid} is an approximation with unbounded gradient near center, while trainer has a
+separate conservative 1-Lipschitz ellipsoid flag; nonuniform scale/distScale gives conservative
+scaled fields, not exact distance; folds are piecewise isometries (radial/repeat need care at
+seams) \\
+CSG / smooth CSG & Union, intersection, subtraction; polynomial smooth union/intersection/
+subtraction with radius $k$; add residual op in trainer & \code{expr_buffers.glsl}
+\code{evalExpression}; \code{combineExprK}; \code{ExprOp} enum; left-deep chain validation &
+Hard min/max/subtract preserve 1-Lipschitz/known distance bounds when operands are 1-Lipschitz;
+smooth min/max are non-expansive under 1-Lipschitz operands but change zero set/offset; $k=0$
+is hard op; non-smooth discontinuities/edges require care; min/max sign conventions define
+inside/outside \\
+Local polynomials & Constant (1), linear (4), quadratic Taylor (10 coefficients) in normalized
+node coordinates; local symbol/self-opt/adaptive/recursive models & \code{polyEval10}, local
+payloads/descriptors, terms truncation 0/1/2, FP16/FP32 quantized coefficients & Local polynomial
+approximations are not automatically SDFs or 1-Lipschitz; only locally bounded on normalized
+cell; existing builders compute empirical/covering/Lipschitz metadata with mixed certified/
+empirical classes; derivatives computable analytically; high degree risks oscillation/conditioning \\
+Frequency / transform & Sparse 3D cosine/DCT block transform, local spectral modes (up to 27),
+wavelet/Haar/WHT up to 3/8 levels, lifting CDF 5/3 and 9/7, sparse coefficients & \code{block_field.glsl},
+\code{symbol_field.glsl}, \code{adaptive_field.glsl}, codec builders; 4$^3$/8$^3$ blocks/caches &
+Approximation bases, not signed distance functions; error/bounds empirical except stored
+certified metadata for selected models; quantization/interpolation error; normal from field
+gradient or finite differences; compact but current runtime cost can exceed dense lookup \\
+Low-rank / tensor-train & Per-block TT-SVD rank 1--4, quantized cores; direct contraction or cache
+& \code{block_field.glsl}, \code{BlockCodecs.cpp}; local adaptive TT candidate & Low-rank
+approximation, not distance; requires bounds/fallback; quantization/rank trade-offs; contraction
+cost per sample \\
+Sampled / lattice & Dense FP32/FP16, narrow-band bricks, predictive residual lattice, BC4 4x4
+slice blocks, local 3$^3$/4$^3$ lattices & \code{alg_field.glsl}, \code{block_field.glsl};
+cache grids or direct decode & Sampled representation approximates field values/trilinear
+interpolation; BC4 is lossy; not SDF normals/Lipschitz except via bounded/validation fallback;
+dense is fastest per ray in baseline but memory-heavy \\
+Symbol dictionary & Learned 4$^3$ block and sparse cosine templates, signed-axis transforms 0--47,
+offset/amplitude/bias, up to 3 sparse cosine residual layers, local block/poly fallbacks &
+\code{SymbolBuilder.cpp}; \code{symbol_field.glsl}; per-asset dictionary sorted by usage/pruned,
+header/coeff pool & Learned local field patterns, not symbolic operators; dictionary sharing
+amortizes storage; empirical/certified flags; dictionary count/usage/robustness issues; no
+cross-asset dictionary \\
+Parent residual / hierarchical models & Recursive parent-predicted polynomial/spectral/expression
+models; hybrid shared-vertex trilinear residuals; self-opt parent-predicted local models; neural
+LOD mimic distilled local residuals & \code{OctreeBuilder.cpp}, \code{RecursiveBuilder.cpp},
+\code{SelfOptimizingBuilder.cpp}, \code{NeuralEvolutionaryBuilder.cpp}; GPU path/activation;
+per-node error/bound descriptors & Additive residual hierarchy; bounds compose with covering/
+Lipschitz terms (current bounds can be loose/empirical); quantization/window blending; supports
+progressive LOD; no invented primitive/operator definitions \\
+Evolved types (type 14) & Fixed postfix expressions over 9 primitives, 11 opcodes, dictionary refs,
+polynomial templates, parameter pool; evolved/neural-distilled trees; max 96 instructions/node,
+32 per dictionary entry, 16-deep stack & \code{NeuralEvolutionaryBuilder.cpp};
+\code{neural_field.glsl}; NEVS import; C++ built-in hierarchy; no neural runtime inference &
+Executable analytical programs; fixed vocabulary/grammar; analytical/primitives with empirical or
+conservative bounds; instruction count/parameter cost; no general operator definitions \\
+\bottomrule
+\caption{Verified existing mathematical vocabulary, implementation and mathematical status.}
+\label{tab:vocab}
+\end{longtable}
+
+\verified\ The expression language is explicitly validated as a left-deep chain of primitive/CSG
+instructions in \code{Serialization.cpp} and C++ \code{Expression::appendPrimitive}; the
+shader uses two registers/accumulator (not a general stack) for this chain. Type-14 is the most
+general executable language: it has bounded postfix instructions, dictionary refs and
+polynomial templates but fixed opcodes; dictionary references cannot nest recursively; its
+validator enforces 96 instructions/node, 16-deep stack, dictionary entry count/kind/version and
+parameter ranges. Local FLDD type 13/6/7/5 evaluators branch on model types; there is no runtime
+PL/closure/JIT/custom-op dispatch. \path{shaders/common/expr_buffers.glsl};
+\path{shaders/common/neural_field.glsl} lines 1--405; \path{src/compression/
+NeuralEvolutionaryBuilder.cpp} lines 1075--1575; \path{src/compression/Representation.hpp}
+lines 527--575; \path{shaders/common/recursive_field.glsl}; \path{shaders/common/self_opt_field.glsl};
+\path{shaders/common/symbol_field.glsl}; \path{shaders/common/adaptive_field.glsl}.
+
+\verified\ The standalone trainer supports a rich but fixed-grammar search:
+\begin{itemize}
+\item \code{model.py}: node kinds \code{PrimitiveNode}, \code{DictRefNode},
+\code{LocalPolyDictNode}, \code{PolyNode}, \code{OperatorNode} (ops union/intersect/subtract/
+smooth-union/smooth-intersect/smooth-subtract/add); primitive parameters center/quaternion/scale/
+\code{shape/amp/bias/fold_flags/fold_params}; FLDD exporter compiles nodes/dictionaries into 4-word
+instructions and parameter pools.
+\item \code{evolution.py}: random primitive/proposal trees, mutations (parameter, change type,
+operator, add/remove primitive, split/merge, duplicate subtree, symmetry, repetition),
+dictionary extraction/reuse/merge/prune, canonicalization/simplification, parameter codecs,
+NSGA-II ranking/crowding, objective weights/metrics (SDF/surface/normal errors, primitives,
+complexity, dictionary bytes, serialized bytes, GPU eval cost, memory), symmetry mirroring.
+\item \code{ehsc.py}: multi-target neural geometry field proposals, structural mutations
+(remove/merge primitives, replace subtree, simplify smooth ops, merge equivalent, reorganize
+associative ops, reuse composite templates, symmetry/repetition fold), structural hash/
+canonicalization, composite dictionary extraction with break-even cost check, residual polynomial
+template compression, adaptive refinement/LOD/topology-aware pruning and profile/Pareto selection.
+\item \code{advanced}: NSGA-III/MOEA-D/NSGA-II, islands, novelty, MAP-Elites, contextual mutation
+bandits, active-learning exact probes, staged evaluation, LOD objective helper, topology proxies,
+checksum/checkpoint; \code{lod_mimic.py}: per-LOD neural students/Lipschitz/normal/
+interpolation refits distilled to FLDD type 14.
+\end{itemize}
+\path{tools/neural_sdf_trainer/model.py} lines 12--60, 269--437, 760--860;
+\path{tools/neural_sdf_trainer/evolution.py} lines 342--430, 1009--1530, 2058--2120;
+\path{tools/neural_sdf_trainer/ehsc.py} lines 260--430, 686--1010, 1060--1165, 1952--2300,
+2500--2900; \path{tools/neural_sdf_trainer/advanced/}; \path{tools/neural_sdf_trainer/lod_mimic.py}.
+
+\verified\ Existing C++ GPU primitive discovery (\code{PrimitiveDiscovery}) samples the reference
+band, seeds primitive specifications from PCA/centroids/curvature features, evaluates candidate
+expressions in batches with a Huber loss kernel, random pattern-searches centers/shape/scale,
+greedily adds primitives while relative improvement outweighs modeled objective cost, and prunes
+low-value primitives. It searches the fixed nine primitive types and fixed chain CSG/smooth ops;
+it does not synthesize new formulas/primitives/operators. \path{src/compression/
+PrimitiveDiscovery.cpp} lines 10--131, 357--817; \path{shaders/expr_eval_batch.comp}.
+
+\subsection{Committed baseline measurements}
+
+\verified\ Table~\ref{tab:baseline} quotes committed comparison values (RADV REMBRANDT, rabbit,
+640$\times$480 finest-LOD primary rays; rounded). Core/runtime bytes and GPU asset buffers are
+metadata sums; ray times are best recorded GPU timestamp batches. Traffic estimates in the
+artifact are not hardware counters; no load-time or vocabulary-discovery measurements were part
+of the committed benchmark.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.9pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Algorithm & Core KB & Stored KB & Runtime KB & GPU asset MB & Ray ms & Auto ms & RMS & Max & Normal deg & IoU / comps \\
+\midrule
+hybrid & 6753.2 & 0.0 & 0.0 & 6.94 & 28.78 & 13.93 & 0.001511 & 0.013071 & 9.13 & 0.9898 / 2:2 \\
+recursive & 3573.2 & 1235.6 & 1235.6 & 3.66 & 93.24 & 61.48 & 0.001164 & 0.006015 & 10.75 & 0.9887 / 2:3 \\
+\code{self_optimizing}& 4070.8 & 1691.5 & 1691.5 & 4.15 & 202.19 & 134.29 & 0.000922 & 0.006015 & 8.69 & 0.9930 / 2:2 \\
+symbol & 650.9 & 350.0 & 435.1 & 0.74 & 239.18 & 166.31 & 0.001540 & 0.008353 & 9.87 & 0.9870 / 2:2 \\
+adaptive & 1239.0 & 719.5 & 1027.9 & 1.55 & 134.37 & 83.24 & 0.001116 & 0.005866 & 7.56 & 0.9898 / 2:2 \\
+\code{neural_evolutionary}& 471.6 & 229.9 & 229.9 & 0.47 & 618.76 & 417.57 & 0.001121 & 0.009030 & 9.45 & 0.9910 / 2:1 \\
+\code{neural_lod_mimic}& 345.1 & 168.0 & 168.0 & 0.35 & 644.73 & 433.91 & 0.001700 & 0.007521 & 11.40 & 0.9983 / 2:2 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Committed baseline measurements (RADV REMBRANDT; rounded). Stored/runtime field bytes
+of 0 for hybrid reflect separate expression/octree/residual sections.}
+\label{tab:baseline}
+\end{table}
+
+\verified\ Additional baseline facts relevant to language discovery:
+\begin{itemize}
+\item \code{adaptive} selected only hybrid 1,581, recursive 288, predictive 4,351 and GPU
+texture 237 regions; analytical, block transform, lifting wavelet, symbol, tensor-train and
+direct fallback were zero; its adaptive dictionary ended with 0 entries; six of ten families
+were unused on rabbit.
+\item \code{self_optimizing} used mostly quadratic (19,440 nodes), wavelet (6,011), spectral
+(3,219), linear (840), constant (138), primitive (26), composed (6), expression (1); 0 shared
+coefficient nodes from canonicalization despite shared-pool support.
+\item \code{symbol} retained 52 dictionary entries and 3,745 descriptors with 1,391 residual
+nodes; it is the clearest existing evidence that local reusable patterns can compress geometry,
+but runtime is 239 ms versus 28.8 ms for hybrid.
+\item \code{neural_evolutionary} (trainer artifact) has 2 primitives, 2,803 instructions, 0
+dictionary entries, 2,801 nodes, 6 LODs; \code{neural_lod_mimic} has 4 primitives, 2,044
+instructions, 0 dictionary entries, 2,049 nodes; both are storage-compact but slow per ray, and
+their grammar is still the fixed eleven-opcode language.
+\item \code{adaptive/self-opt/symbol} report empirical/certified bounds, but topology validation
+is a coarse 48$^3$ proxy and Python topology diagnostics are empirical, not formal certificates.
+Existing error/bound classes must not be assumed to certify arbitrary discovered expressions.
+\end{itemize}
+
+\section{Existing Mathematical Vocabulary}
+
+\subsection{What counts as a building block}
+
+\verified\ The current system has four distinct kinds of mathematical building blocks:
+\begin{enumerate}
+\item \textbf{SDF-generating operators/primitives}: sphere/ellipsoid/box/rounded-box/capsule/
+cylinder/cone/torus/plane, CSG min/max/subtract and smooth variants, instance transforms/folds,
+amplitude/bias scale/offset, shared primitive definitions/instances.
+\item \textbf{Field-approximation bases}: local constant/linear/quadratic polynomial, sparse
+local cosine spectral, wavelet/Haar, lifting wavelets, block DCT/Haar/lifting, tensor-train/SVD,
+BC4/quantized lattices, sampled grids/bricks, dictionary patterns and residual layers.
+\item \textbf{Hierarchical/structural constructs}: octree nodes/residual cells, parent-predicted
+child corrections, shared vertex values, symbol/dictionary references, coefficient canonicalization
+under sign flips, symmetry mirror folding, repetition/radial folds, primitive def/instance
+sharing, Pareto candidate selection and adaptive regional model choice.
+\item \textbf{Discovery operators}: evolutionary tree mutations/crossover, parameter space
+optimization, structural hashing/canonicalization, dictionary extraction/merging/pruning,
+composite-template extraction, topology/LOD/symmetry objectives and staged evaluation.
+\end{enumerate}
+
+\subsection{Established mathematical facts and limits}
+
+\established\ Under exact real arithmetic and standard sign conventions:
+\begin{itemize}
+\item Sphere, plane, axis-aligned box, rounded box (box offset with clamp), capsule, finite
+cylinder/capped cone, torus (with appropriate generatrices) and axis-aligned plane formulas are
+exact Euclidean signed distance functions in their local coordinates. The classic ellipsoid
+formula in \code{sdEllipsoid} \emph{is not} exact distance for anisotropic ellipsoids and has a
+singular/steep gradient near the center; the trainer's separately flagged conservative ellipsoid
+formula \code{(||q/r||-1)*min(r)} preserves the same zero set with gradient norm $\le1$ but is a
+scaled/lower-bound distance estimate, not exact Euclidean distance.
+\item If $f_i$ are 1-Lipschitz (or have known Lipschitz constants $L_i$) SDF-like functions with
+matching sign convention, hard union $\min_i f_i$, intersection $\max_i f_i$ and subtraction
+$\max(f,-g)$ preserve 1-Lipschitz/Lipschitz bounds (and zero sets of the intended set operations).
+The polynomial smooth-min/max operations in the shader are convex combinations/relaxations that
+remain non-expansive when operands are 1-Lipschitz, but they deliberately alter the zero set
+(offset/fillet-like blending) and are not exact distance fields. Smooth transition width $k$ and
+parameter bounds matter; $k=0$ reduces to hard CSG.
+\item Rigid transforms (rotation/translation/reflection), uniform-scale normalization and
+1-Lipschitz folding maps preserve Lipschitz bounds; non-uniform scale with conservative
+\code{distScale=min(scale)} can preserve a lower-bound/Lipschitz-safe field but is not exact
+distance. Repetition/radial folding are piecewise non-expansive maps but introduce seams/domain
+boundaries that need continuity analysis.
+\item Local approximations built from finite coefficients/samples (polynomial, Fourier/cosine,
+wavelet, TT, BC4, trilinear) are \emph{not} signed distance functions in general. Their error
+relative to the reference field is bounded only on validated regions; composing them with CSG,
+scaling or parent residuals does not automatically preserve Lipschitzness, sign, or
+distance-bound safety. Existing FLDD metadata distinguishes empirical vs certified/covering
+bounds; that classification is essential and cannot be assumed for new functions.
+\item For a field to be safe for sphere tracing or classification, pointwise error envelopes and
+Lipschitz/gradient bounds (including parameter/quantization/transform/blend terms) must hold over
+regions where used; if only empirical error is available, fallback/finer-validation behavior is
+required and no guarantee should be claimed. This is an established requirement, not optional
+conservatism.
+\end{itemize}
+
+\verified\ Current code implements some of these facts only for constrained families: exact
+primitive shader functions; conservative 1-Lipschitz ellipsoid flag in the trainer/type-14; hard/
+smooth min/max; conservative scale; per-node empirical/certified bounds from builders; validation
+and fallback in ray marching; finite-difference normals via four full-field taps. It does not
+synthesize or verify a new arbitrary mathematical operator.
+
+\section{Discovery Algorithms}
+
+\subsection{Relevant algorithm families}
+
+\proposed\ Table~\ref{tab:discovery} evaluates algorithm families for discovering reusable
+geometric building blocks in this repository. They can be combined into a staged pipeline;
+no single method is sufficient for both formula discovery and mathematical guarantee.
+
+\begin{longtable}{@{}p{0.15\linewidth}p{0.25\linewidth}p{0.25\linewidth}p{0.27\linewidth}@{}}
+\toprule
+Algorithm family & How it would work here & Strengths & Costs / risks / fit \\
+\midrule
+Symbolic regression / genetic programming & Evolve typed expression trees over primitives,
+geometric features/coordinates, operators and constants, using residual fields and geometry
+features as targets; tune continuous nodes. & Directly supports interpretable compact formulas,
+new combinations/templates and macro extraction; existing trainer already has tree GP,
+mutations, canonicalization, Pareto evaluation. & Bloat/overfitting, expensive evaluation,
+discrete search; may rediscover existing primitives; needs typed grammar, derivative/bound
+validator and modularity/MDL pressure. Best primary offline driver. \\
+Grammar/typed GP and library learning & Typed grammar (field/scalar/vector/transform), typed
+operators, parameter slots/bounds; factor repeated subtrees into new library macros; deduplicate/
+canonicalize macros; outer vocabulary evolution. & Enforces numerical validity, reusable
+higher-level operators, composable modules; can cross asset boundaries. & Grammar design/time;
+large macro libraries cause indirection/bloat; must be integrated with existing structural hash/
+dictionary/cost; type checks must be paired with math validation. Central recommendation. \\
+Sparse regression / equation discovery & Fit residual/field functions or gradients on bases
+(polynomial, Fourier, wavelet, radial, transforms) with L0/L1/orthogonal matching pursuit/TT
+rank; select compact terms and discover relations in residuals. & Fast for structured/periodic/
+smooth local detail; leverages existing cosine/wavelet/TT/poly models; yields coefficients and
+can suggest new basis combinations/operators. & Linear/basis bias; sparsity depends on basis;
+nonlinear terms need dictionary expansion; limited for sharp edges/topology; reuse as candidate
+generator, not proof. \\
+Dictionary learning / clustering & Mine repeated local geometry/field descriptors, cluster
+residuals/coordinates/feature patches, learn shared prototypes/templates; detect repeated
+functions across assets/regions. & Existing symbol dictionary/residual templates prove value;
+natural for cross-asset vocabulary and instances/symmetry. & Template patches are not parameterized
+operators; clustering on distance may miss exact math; dictionary lookup bloat; needs
+canonicalization and cost-positive retention. \\
+Functional/low-rank decomposition & Tensor-train/CP, SVD/PCA on spatial/feature dimensions,
+symmetric tensor decomposition, additive/multiplicative factor search, Hessian/gradient
+decomposition. & Compact local correlates/deformations; relates to existing TT/wavelet/TT-SVD;
+finds parameterized structure. & Not symbolically expressive by itself; rank/coefficient overhead;
+obtained factors need conversion to evaluable primitives/templates; bounds uncertain. \\
+Neural program synthesis / differentiable search & Use neural proposer/teacher (MLP, SIREN,
+hash-MLP, student ensemble) to guide/sample programs, active learning, or differentiable
+relaxations over operator choices; distill into discrete formulas. & Can handle complex organic
+shapes/features and high-dimensional sampling; existing trainer already has neural proposals/
+distillation and active learning. & Expensive; differentiability of discrete geometry/min/max
+weak; risk of neural runtime bloat; output must be decodified/validated; keep offline and
+distill-only (no inferred runtime guarantee). \\
+Symbolic operator mining from residuals & For regions with high error under existing vocab
+(flat, edge, thin, organic, transitions), decompose residual field into novel combinations (e.g.,
+smooth edge blends, warped distance, nonuniform blends); test transfer to other regions/assets. &
+Targets genuine gaps rather than rediscovering trivially solved primitives; evidence-driven new
+operators. & Residuals mix representation/quantization/undersampling error; need exact reference/
+feature separation and multiple scales; validation against topology/cost. \\
+State/equation induction via derivatives & Use known reference gradients / exact BVH derivatives
+and Hessian/curvature features to infer field/operator laws consistent with value and gradient,
+not just surface values. & Constrains distance-field-like behavior, improves normals/Lipschitz,
+helps avoid arbitrary value-fit functions. & Requires exact/stable derivative targets (BVH
+closest triangle/edge/vertex features); noise/inference cost; not all features differentiable
+(edges/corners). Proposed validation aid. \\
+\bottomrule
+\caption{Discovery algorithm families evaluated for geometric-language discovery.}
+\label{tab:discovery}
+\end{longtable}
+
+\subsection{Proposed discovery pipeline}
+
+\proposed\ Stage the discovery system as follows; each stage outputs candidates and evidence,
+never directly changes production assets:
+\begin{enumerate}
+\item \textbf{Corpus and target generation}: gather representative meshes/regions (synthetic
+known geometry, rabbit/mechanical, repeated/patterned, organic, thin/gap/cavity, sharp/smooth),
+reference SDF/gradient/curvature/topology/LOD descriptors; define train/validation/held-out
+asset splits (asset-level, not patch leakage).
+\item \textbf{Residual and structure mining}: identify regions/fields where existing fixed
+vocabulary is inefficient (large error per byte/eval, slow ray time, repeated subexpressions,
+high curvature/transition patterns); mine repeated subtrees and local transformations, sparse
+basis correlations, symmetry/repetition/instance groups.
+\item \textbf{Candidate operator synthesis}: run symbolic regression/typed GP, sparse basis/
+equation discovery and decomposition on residual/field/gradient targets; seed from existing
+primitives/ops, known formulas and neural proposals; allow continuous parameters and local
+coordinate/field transforms; favor compact expressions and reuse; keep candidates not yet trusted.
+\item \textbf{Macro extraction and vocabulary proposal}: detect repeated canonical subexpressions
+or transformations across regions/assets, factor them into parameterized operator templates with
+inputs/types/parameter schema, and merge exact/validated-approximate equivalents; propose add/
+remove/simplify/generalize/specialize vocabulary edits.
+\item \textbf{Validation and classification}: evaluate candidate operator on validation probes,
+gradients/normals, parameter bounds/edge cases, singularities, sign/topology, quantization and
+precision; run derivative/interval/Lipschitz analysis; classify exact/conservative/empirical/
+rejected; record proof assumptions or empirical confidence.
+\item \textbf{Compile and cost evaluation}: lower candidate to existing GPU instruction forms/
+evaluator families where possible; measure/estimate instruction count, parameter bytes, accesses,
+indirection, compile time, ray cost (or calibrated proxy); compare against stored/current
+vocabulary representation of the same regions.
+\item \textbf{Multi-asset selection and feedback}: feed operator candidates into inner regional/
+asset expression optimization and outer vocabulary evolution; retain only operators with
+cross-region/asset net benefit and pass held-out quality/safety/cost gates; update provenance/
+versioning.
+\end{enumerate}
+
+\experiment\ Verify the premise before building full synthesis: measure how much error/bytes/
+ray-time remains after fitting the fixed vocabulary with generous budgets on synthetic and rabbit
+regions. Test symbolic regression/GP on residual targets with/without existing vocabulary seeds;
+measure whether discovered expressions reduce held-out cost beyond existing primitives/smooth CSG/
+local models. Include negative controls where existing ops are optimal; reject any pipeline whose
+only result is rediscovering existing formulas with overhead.
+
+\section{Operator Synthesis}
+
+\subsection{What is a discovered operator?}
+
+\proposed\ Define an operator as a versioned typed mathematical function/template, not merely a
+numeric coefficient vector:
+\begin{itemize}
+\item \textbf{Signature}: argument types (scalar field, vector field, geometry coordinates,
+transform/parameter), return type (scalar field/distance-like/vector field/transform), arity
+bounds, scalar/vector parameter slots with domains/exclusions.
+\item \textbf{Body}: a typed expression DAG/straight-line program over base arithmetic/known
+primitives/known operators and previously validated vocabulary entries; no dynamic allocation,
+unbounded loops, recursion or undefined singularities within domain; constants quantized.
+\item \textbf{Evaluation contract}: deterministic value/derivative evaluation; optional fast
+approximation and fallback; semantic version and canonical structural hash; complexity (ops/
+instruction blocks/parameter bytes) and branch behavior.
+\item \textbf{Validity class}: mathematical class (Section~7) plus bound/derivative metadata
+produced by analysis/validation; a function rejected from the safe SDF class may still be used as
+a bounded visual/residual approximation only if policy/fallback permits.
+\end{itemize}
+
+\subsection{Operator families worth investigating}
+
+\proposed\ Table~\ref{tab:operators} lists candidate operator classes. Some already exist in
+fixed form; discovery should generalize/parameterize or discover genuinely new variants, not
+duplicate fixed primitives/ops.
+
+\begin{longtable}{@{}p{0.15\linewidth}p{0.26\linewidth}p{0.34\linewidth}p{0.25\linewidth}@{}}
+\toprule
+Class & Candidate discovered form & Mathematical requirements / bound strategy & Existing overlap / experiment \\
+\midrule
+Specialized smooth CSG & Generalized polynomial/rational/trigonometric smooth-min/max with
+shape/asymmetry/curvature parameter, smooth shell/offset, clamped blends, smooth intersection at
+features & Parameter/domain bounds; smoothness ($C^0/C^1/C^2$), non-expansive/conservative bounds
+for chosen parameters or Lipschitz bound metadata; zero-set offset/topology validation;
+derivative formulas & Existing three polynomial smooth ops with one $k$; discover extra shape/
+asymmetry or edge-safe smoothing only if it improves fitting/quality without topology risk \\
+Bounded deformations/warps & Bend/twist/taper/rounding/domain warp, anisotropic rounding, local
+coordinate transforms with parameters; geometry-domain bounded local deformation & Bounded
+Jacobian/inverse or direct bound $\lVert\nabla f(T(x))\rVert \le L_f\lVert J_T\rVert_\infty$;
+avoid singular inverse/zero Jacobian; preserve determinant/sign; fallback to exact/affine for
+out-of-range parameters & Existing affine instance/scale and folds; warps generalize them; must
+prove/validate Jacobian limits and seam behavior \\
+Curvature/surface-aware operators & Local normal-offset/shell/thickness operator, curvature-
+modulated blend, distance-gradient-aware smoothing, local anisotropic weighting & Need
+normal/gradient/first-derivative upper bounds; curvature model bound/parameter domain; avoid
+asymmetry/sign confusion; validate against exact reference and curvature/feature size & Directly
+related to thin/2-sided features and normals; new operators must remain conservative where used
+\\
+Repetition/symmetry groups & Generalized point/axis/symmetry/repetition transforms, symmetric
+array/fold operators with controlled seams, instancing pattern operators & Group closure/
+domain partition; fold map non-expansiveness/seam continuity; parameter period/rotation count
+bounds; seam/topology validation; no overlap artifacts & Existing mirror/repeat/radial folds and
+symmetry metadata; discover arbitrary groups/combined transforms only with seam tests and cost
+benefit \\
+Surface-preserving detail & Compact-support displacement/wrinkle/normal-shell modification,
+enhanced polynomial/sinusoidal/learned microdetail, anisotropic smooth blends & Bounded
+amplitude and derivative/Jacobian; compact-support window vanishes at region boundary; explicit
+error/Lipschitz bound; deterministic and resolution-aware; never assume smooth detail preserves
+topology & Existing local polynomials/cosines/wavelets/BC4; coordinate-transform-localized detail
+could reuse fewer parameters; high risk of topology/normal artifacts, requires validation \\
+Compact nonlinear combinations & Soft clamp, smooth absolute/offset, nonlinear elementwise
+combination, decomposed CSG refactorings, shared macro patterns & Must retain sign/zero-set
+validity where used as SDF; if not, classify as approximate with bounds/fallback; derivative
+interval analysis; bounded parameter ranges and finite evaluation & Existing hard CSG/add/
+polynomial; smooth nonlinear combinations can compress repeated formulas; avoid inventing
+equivalent ops that complicate evaluator without net savings \\
+Parent/conditional structural ops & Parameterized parent correction operators, conditional
+region blending with bounded weights, feature-driven switches & Partition-of-unity/continuity
+constraints, derivative of weights and value-difference terms included in Lipschitz/error bounds;
+no discontinuous conditional branches in safe paths; deterministic region selection & Existing
+recursive parent corrections/adaptive/symbol blending; learned operator could generalize
+prediction/blending, bounded by conservative fallback \\
+\bottomrule
+\caption{Candidate discovered operator classes, mathematical requirements and overlap with existing vocabulary.}
+\label{tab:operators}
+\end{longtable}
+
+\proposed\ Synthesis mechanism: start from a typed grammar with base primitives/constants,
+arithmetic/smooth/transform/field operators and allowed structural combinators; use genetic
+programming/symbolic regression with typing and parameter optimization to generate bodies;
+factor common subtrees/transforms into reusable parameterized operators with MDL-style penalties;
+for operators that combine fields, enforce explicit bound/continuity metadata before they enter
+the portfolio. Every operator must have a defined numerical behavior and parameter bounds, a
+derivative strategy (analytic chain rule/AD/finite-difference bound where valid), and a
+conservative-bound or safe-fallback strategy; operators without these are restricted to visual/
+non-conservative roles or rejected.
+
+\experiment\ Propose and test a small set of candidate operators against existing vocabulary:
+(a) generalized asymmetric smooth-min family vs polynomial smooth ops; (b) bounded local twist/
+bend/round warp used inside primitive/field evaluation; (c) compact-support normal-displacement
+detail with window; (d) generalized repetition/symmetry group operator; (e) rounded superellipsoid/
+generalized-conic primitive candidate if residual analysis shows gaps; (f) smooth nonlinear
+clamped combination. Fit on synthetic regions and rabbit residuals under identical parameter/
+probe budgets. Reject candidates dominated by existing ops on quality/bytes/eval/bounds; inspect
+whether GP discovers variants of existing ops (a negative result is useful).
+
+\section{Evolutionary Language Optimization}
+
+\verified\ Existing evolution already optimizes expression trees and some vocabulary-like
+structures:
+\begin{itemize}
+\item \code{evolution.py} uses \code{ExpressionTree} node classes, mutation set (parameter,
+type, operator, add/remove primitive, split primitive, duplicate subtree, symmetry, repetition,
+dictionary extract/reuse, simplify), crossover, dictionary pruning/merging, canonical parameter
+optimization, multi-objective ranking, objective weights/metrics (SDF/surface/normal errors,
+primitives, complexity, dictionary bytes, serialized bytes, GPU eval cost, memory), and
+structural canonicalization/flattening for hard associative ops.
+\item \code{ehsc.py} computes structural hashes/canonical signatures including root tree,
+dictionary templates and residual nodes; simplifies algebraically; extracts repeated composite
+subtrees into composite dictionary entries with trial/break-even cost checks; compresses residual
+polynomials into shared templates; mutates structure, smooth widths, symmetry/repetition folds,
+parameter optimizer; enforces model validation, memory/node/depth limits and LOD/active learning/
+topology objectives.
+\item \code{advanced/driver.py} and related modules provide NSGA-II/III, MOEA/D, islands,
+MAP-Elites/novelty, adaptive mutation bandit, staged evaluation, active learning and topology/LOD
+diagnostics; \code{lod_mimic.py}/\code{neural.py} provide neural proposal/student teachers and
+distillation. Performance/energy cost is mostly estimated from instruction/path heuristics, not
+measured per expression on GPU.
+\end{itemize}
+\path{tools/neural_sdf_trainer/evolution.py}; \path{tools/neural_sdf_trainer/ehsc.py};
+\path{tools/neural_sdf_trainer/advanced/driver.py}; \path{tools/neural_sdf_trainer/model.py}.
+
+\verified\ What is missing for language evolution:
+\begin{itemize}
+\item No operator body/definition data type or mutation that creates/modifies a macro body,
+parameter schema, or new primitive/operator outside the fixed enum/AST op set. Mutations compose
+existing nodes only; type changes choose among nine existing primitives; operator mutation
+chooses among existing ops.
+\item No global vocabulary objective across a dataset or held-out assets; trainer optimizes one
+asset at a time, though it can build per-asset dictionaries and composite templates. There is no
+cross-asset operator library, usage-frequency/cost amortization across assets, or outer
+vocabulary gen/selection loop.
+\item No vocabulary simplification/retirement/merge of semantic operator classes, no versioned
+language evolution/migration, and no explicit grammar bloat/complexity cap beyond per-model
+dictionary/node/instruction limits.
+\item Mathematical validity/bounds for arbitrary evolved formulas are not synthesized; current
+validators check payload structure/finite parameters and known model semantics, and geometric
+quality/probes/fallback handling are empirical/codec-specific.
+\end{itemize}
+
+\proposed\ A two-level language evolution system:
+\begin{enumerate}
+\item \textbf{Inner loop (expression/asset evolution)}: given a candidate vocabulary library,
+perform the existing per-asset/regional tree search, candidate family/parameter optimization,
+staged evaluation, dictionary/template extraction and LOD/topology optimization. This reuses the
+existing trainer/selectors and produces usage statistics and quality/cost evidence for each
+vocabulary entry.
+\item \textbf{Outer loop (vocabulary evolution)}: evolve a dataset-level vocabulary of typed
+operator definitions/templates and per-asset selections. Mutations include:
+\begin{itemize}
+\item \emph{add}: synthesize candidate operator from residual patterns/symbolic regression/
+decomposition/neural proposals; require net benefit on train/held-out regions; parameterize
+continuous constants;
+\item \emph{simplify}: algebraically simplify/canonicalize/CSE/constant-fold an operator body;
+remove dead branches/no-op wrappers;
+\item \emph{compose/fuse}: combine recurring operator sequences into a new reusable operator;
+split complex operators into reusable suboperators/macros;
+\item \emph{specialize/generalize}: bake constants per asset/region or extract parameters into
+a reusable operator signature; split asset-specific variants from global templates;
+\item \emph{merge/equivalence}: merge structurally identical or geometrically equivalent
+operators within validated tolerance; reject approximate merges that alter error/topology/bounds;
+\item \emph{remove/prune}: delete entries with zero/negative amortized usage, redundant/
+dominated operators, or those violating validity/cost gates; per-asset manifests reference
+surviving versions.
+\end{itemize}
+\item \textbf{Objective}: minimize on a training set plus held-out validation penalties
+\[
+ L_{\mathcal{V}} = \sum_{a\in \mathcal{A}} \left(\alpha_e E_a + \alpha_n N_a +
+ \alpha_b B_a + \alpha_t T_a + \beta_b S_a + \beta_g G_a + \beta_x X_a\right)
+ + \beta_v |\mathcal{V}| + \beta_c C_{\mathrm{compile}}(\mathcal{V})
+\]
+where $\mathcal{V}$ is vocabulary, $E/N/B/T$ geometry/normal/boundary/topology errors,
+$S/G/X$ serialized/GPU/execution costs, $|\mathcal{V}|$ definition/parameter/schema/complexity
+cost, with hard feasibility/mathematical-class gates and Pareto/multi-objective selection
+(not a single unconstrained weighted score). Evaluate train/held-out asset/region splits to
+penalize overfitting.
+\item \textbf{Preventing vocabulary growth}: maximum operator count/arity/body-size/parameter
+count/instruction budget; minimum usage count/amortized savings; MDL/description-length penalty
+for definitions; redundancy/diversity terms; retire low-value operators; cap compile/pipeline
+variant count; preserve fixed base vocabulary fallback; evaluate on held-out assets; prune
+operators that only help one region (those belong in a local stored residual/poly, not the
+global vocabulary).
+\end{enumerate}
+
+\experiment\ Run outer evolution starting with simple synthetic families and the fixed base
+vocabulary. Measure vocabulary size, usage distribution, held-out asset bytes/ray time/quality,
+operator novelty/recurrence, compile time and bloat. Compare against fixed vocabulary, per-asset
+learned dictionaries and per-asset expression evolution. Verify mutations don't cycle/create
+duplicate near-equivalent entries (structural hashing/canonicalization), and test pruning where
+an operator becomes unused after asset updates.
+
+\section{Dictionary Architecture and Multi-Asset Learning}
+
+\verified\ Existing dictionary/sharing implementations are per-asset and family-specific:
+\begin{itemize}
+\item symbol dictionary (block/cosine patterns, 48 transforms, usage/pruning/merge/reassign);
+adaptive dictionary (patch k-means, pruned to zero on rabbit); self-optimizing canonical
+coefficient sharing; recursive/hybrid shared vertex/def/instance structures; type-14 dictionary
+entries with primitive/polynomial templates and per-asset metadata; symmetry/repetition global
+metadata.
+\item Trainer structural hashing/canonicalization, composite subtree extraction, residual
+polynomial templates and cost-aware dictionary prune; dictionary entries cannot nest / have
+restricted kinds; C++ type-14 FLDD dictionary header/entry layouts and instruction limits.
+\item No persistent cross-asset vocabulary library, operator-definition dictionary, language
+version registry, reference-counted global entries or cross-asset amortization; each compressed
+asset and its dictionary stand alone (except shared code/physics presets/global analysis).
+\end{itemize}
+\path{src/compression/SymbolBuilder.cpp} lines 304--444, 613--1064, 1884--2140;
+\path{src/compression/AdaptiveBuilder.cpp} lines 231--319, 1151--1274;
+\path{src/compression/SelfOptimizingBuilder.cpp} lines 1755--1900+;
+\path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 1222--1553;
+\path{tools/neural_sdf_trainer/ehsc.py} lines 260--430, 822--1165;
+\path{tools/neural_sdf_trainer/evolution.py} lines 1010--1165.
+
+\proposed\ A hierarchical canonical dictionary for a discovered language:
+\begin{enumerate}
+\item \textbf{Level 0: atoms}: primitive definitions, arithmetic/CSG/math operators, scalar/
+vector constants/schema types; canonical definitions and structural hashes.
+\item \textbf{Level 1: operator/function definitions}: typed parameterized bodies with parameter
+slots, bounds, validity class, derivative/bound metadata, complexity/version, canonical structural
+hash; definitions are immutable/versioned entries.
+\item \textbf{Level 2: templates/instances}: parameter bindings, local transforms, scale/rotation/
+mirror/repetition, shared coefficients/residual layers; compact references to a Level-1 operator
+or local model, with optional per-asset specialization.
+\item \textbf{Level 3: asset/region manifests}: selected vocabulary subset, per-region/expression
+trees, local residual corrections, LOD/refinement stages, usage counts; references exact entry
+versions/hashes.
+\item \textbf{Level 4: optional cross-asset library}: global vocabulary shared by many assets/
+regions plus per-asset extension dictionaries; global entries streamed/cached, per-asset entries
+self-contained.
+\end{enumerate}
+This generalizes existing symbol/type-14/composite dictionaries without changing current
+\code{.sdfc} serialization in this study. Initial implementation can flatten selected shared
+operators into each asset's existing instructions (so assets remain self-contained and old
+loaders work); a later optional asset-level shared library/versioned section requires separate
+format/compatibility design and fallback.
+
+\proposed\ Canonicalization and equivalence:
+\begin{itemize}
+\item Normalize operation ASTs using proven algebra only: commutativity/associativity of hard
+union/intersection (already implemented in trainer), constant folding, $k=0$ smooth ops to hard
+ops, duplicate removal, zero-polynomial/identity rules, canonical operand ordering, deterministic
+parameter quantization and schema canonicalization.
+\item Normalize geometry/symmetry forms: signed-axis permutation/reflection canonicalization
+where transforms/folds are equivalent; local coordinate frame normalization; fold/seam
+equivalence; canonical parameter names/units/slots; alpha-renaming of bound variables.
+\item Separate \emph{structural identity} (hash of canonical body/schema/parameters) from
+\emph{geometric equivalence} (validated value/derivative/sign/topology agreement on probes and
+analytic identities); merge approximate equivalents only after tolerance and held-out tests.
+Never merge merely similar coefficient vectors or correlated samples.
+\item Deterministic serialization of definitions/keys: stable encoding of typed IR, explicit
+version/quantization/precision, structural hash with collision verification; version every
+change; keep old definitions decoding.
+\end{itemize}
+
+\proposed\ Retention/cost rule: an entry $d$ is kept only if its net benefit across all uses is
+positive:
+\[
+ \mathrm{Net}(d) = \sum_{u\in \mathrm{uses}(d)}
+ \left(\mathrm{cost}_{\mathrm{inline}}(u)-\mathrm{cost}_{\mathrm{ref}}(u,d)\right)
+ - \mathrm{cost}_{\mathrm{def}}(d) - \mathrm{cost}_{\mathrm{lookup/cache}}(d),
+\]
+where costs include serialized/definition/parameter bytes, GPU instruction/parameter memory,
+indirection/descriptor overhead, compile time and measured/estimated evaluation time; regional/
+asset-specific entries also pay their local metadata. Reference counts and frequency ordering
+keep hot entries close/local; prune entries with no positive net benefit; avoid duplicate
+definitions. Multi-asset learning uses held-out asset/region validation to ensure entries
+generalize rather than memorizing one asset.
+
+\proposed\ GPU dictionary access (avoiding excessive indirection):
+\begin{itemize}
+\item Compile frequently used/short operators by inlining/unrolling into existing FLDD/type-14
+instruction sequences or local model candidates; avoid a generic dictionary interpreter in the
+hot loop. For runtime shared dictionaries, use flat compact descriptor arrays with 16/32-bit
+IDs/offsets per page, frequency-sorted hot entries in a small cache/page, contiguous parameter
+blocks, and direct indexed loads rather than pointer chasing.
+\item Keep dictionary entry kinds/arity/parameter layouts statically typed for fixed shader
+evaluator families; if a truly new opcode/operator family is later supported, compile it as a
+fixed specialized shader/evaluator variant with bounded count and versioned schema, not as a
+dynamic AST interpreter. No unbounded per-asset pipeline variants.
+\item Measure dictionary hit/usage, cache/access cost and ray-time trade-off; if lookup/indirection
+runtime cost exceeds inline code saving, inline the operator or keep it in an asset-local
+constant pool.
+\end{itemize}
+
+\experiment\ Compare flat per-asset dictionaries vs hierarchical/global shared vocabulary vs
+inlined macros on a multi-asset suite. Measure definition+instance bytes, GPU memory/instructions,
+cache/estimated accesses, ray time, compile/load time and held-out quality; test exact canonical
+merge vs approximate tolerance merges; reject any scheme whose indirection overhead or
+approximate-equivalence risk outweighs savings. Check dictionary version consistency and
+cross-asset reuse rate.
+
+\section{GPU Execution Model for a Discovered Language}
+
+\verified\ Current GPU execution is fixed-shader, not a general language runtime:
+\begin{itemize}
+\item Runtime pipelines/shader entry points are \code{lod_select.comp}, \code{lod_activate.comp},
+\code{raymarch.comp}, \code{field_query.comp}, plus compression/validation compute kernels. All
+have static descriptor layouts; no runtime shader compilation/pipeline generation per asset.
+\item Expression graphs are left-deep chains of primitive/CSG instructions; \code{raymarch.comp}
+and \code{field_query.comp} share fixed evaluator headers, while type-14 and local FLDD model
+families have their own branchy fixed GLSL evaluators. Type-14 instruction stream is bounded
+postfix (96 instructions/node, 16 stack, 4-word records), parameter values half/float quantized,
+dictionary entries per-asset with limited types/instruction counts. Existing local models use
+specialized formulas/branches; adaptive/self-opt/symbol evaluate multiple model kinds with
+per-node branching.
+\item Existing Makefile compiles shaders with \code{glslc -O0}; runtime costs show interpreter/
+branchy compact models can be much slower per ray than dense grids. The committed baseline has
+only one global shader pipeline set; no per-asset SPIR-V specialization is produced.
+\end{itemize}
+\path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 1222--1553;
+\path{shaders/common/neural_field.glsl}; \path{shaders/raymarch.comp};
+\path{shaders/field_query.comp}; \path{Makefile} lines 44--56.
+
+\proposed\ Compiler for the discovered geometric language:
+\begin{enumerate}
+\item \textbf{Typed IR lowering}: canonical typed DAG/straight-line forms; constant folding,
+algebraic simplification, CSE, dead-code/zero-identity elimination, function/operator inlining,
+parameter folding to constants/quantized slots; derivative/AD/bound annotations propagated and
+dead derivative work removed where not needed.
+\item \textbf{Target selection}: lower each selected operator/function to existing execution
+families wherever possible:
+\begin{itemize}
+\item expression/CSG chain/type-14 instruction blocks over existing opcodes when the operator
+is expressible by existing primitives/ops/polynomial/templates; macros are unrolled/inlined or
+bound to validated template entries;
+\item local polynomial/spectral/wavelet/TT/BC4/symbol/adaptive model families when the operator
+describes a local approximation/basis/residual;
+\item new discovered operator families that genuinely require new semantics require a bounded
+fixed GLSL evaluator/extension and optional versioned format schema, only after separate design
+review; never a dynamic generic VM/shader generator per asset.
+\end{itemize}
+\item \textbf{Instruction/parameter compaction}: fixed-width instructions (existing 4-word/16-byte
+records or a compact future block format only with compatibility design), typed operands,
+compact parameter blocks with shared/quantized values, schedule to reduce branches/register
+pressure and dead computations; keep parameter offsets page-local/small; avoid pointer chasing;
+respect stack/instruction/parameter limits.
+\item \textbf{GPU family clustering/caching}: group regions/models by operator family and
+dictionary entry so warps traverse homogeneous kernels; compile macros/operators into
+straight-line blocks; cache fixed pipeline variants/kernel templates; measure actual SPIR-V size,
+pipeline compile time and GPU time; use additive descriptor/parameter blocks where needed.
+\item \textbf{Validation fallback}: compiled/quantized output must reproduce the validated
+formula within declared tolerance and preserve class/bounds; if an operator cannot be lowered
+without violating bounds/limits, keep stored residual/legacy model fallback or reject it from
+the vocabulary. Derivative/bound/error metadata travels with compiled descriptors.
+\end{enumerate}
+
+\proposed\ Performance discipline: estimate and calibrate cost per expression from real GPU
+benchmarks (not only instruction-count heuristics); maintain a Pareto frontier of
+instruction count, parameter bytes, memory accesses, branching/divergence, compile time, pipeline
+cache size and evaluated scale; avoid unbounded pipeline/shader-variant explosion. The baseline
+shows storage-compact forms are not automatically fast, so compilation must jointly optimize
+ray time and memory, not just serialized bytes.
+
+\experiment\ Compile a few hand-designed/discovered operators into (a) unrolled existing type-14
+instructions, (b) local FLDD basis/model payloads, and (c) a fixed specialized shader variant if
+justified. Compare GPU ray time/SDF evaluation cost, instruction/parameter counts, compile time
+and accuracy/normal errors against existing models on identical scenes. Confirm that the
+straight-line/unrolled form beats or matches existing interpreters before enabling operators by
+default; measure shader \code{-O0} vs optimized compile as a controlled ablation (separate from
+operator design).
+
+\section{Mathematical Validity and Distance Quality}
+
+\subsection{Established validity requirements}
+
+\established\ A function approximating a zero surface is not necessarily a signed distance
+function nor safe for sphere tracing. Relevant properties:
+\begin{itemize}
+\item \textbf{Sign consistency} (inside negative/outside positive by convention), correct zero
+set/no spurious extra zero sets within region; \textbf{distance bound} pointwise
+$|F(x)-d(x)|\le e(x)$ or conservative lower/upper envelope; \textbf{Lipschitz/gradient bound}
+$\lVert F(x)-F(y)\rVert\le L\lVert x-y\rVert$ (or bound on $\lVert\nabla F\rVert$ where
+differentiable); \textbf{gradient correctness} $\nabla F$ exists/approximates surface normals
+away from singular sets; \textbf{smoothness} at intended seams; \textbf{numerical stability}
+(finite values, bounded parameters, no division by zero/sqrt of negative/tiny denominator,
+controlled quantization/precision); \textbf{topology} preservation (components, holes, cavities,
+thin features, connectivity) within allowed policy.
+\item For conservative ray marching with coarse/refined fields, the field used for stepping
+must have a valid error envelope relative to the true/final surface and a Lipschitz/safe-distance
+bound; otherwise a missing refinement could add a surface the coarse field steps over, or a
+spurious sign could produce false hits/misses. Bounds for composed fields require derivative/
+Jacobian and blend-weight terms, not value errors alone.
+\item No numerical validation on a finite probe set alone proves a global bound; certified
+claims require analytic/interval/covering proof with explicit assumptions; empirical checks can
+support empirical/fallback use and detect violations, but must be reported honestly.
+\end{itemize}
+
+\verified\ Existing code partially enforces these properties for known families: validators
+check descriptor/payload structure, finite parameters/ranges, step/quantization counts, dictionary
+references/limits, sign-safe classifications; builders compute empirical/certified flags and
+sample errors/normals/bounds; validation checks surface/SDF/normal/IoU/topology proxies/transitions;
+runtime uses conservative margins/fallback for some evaluators. It does not have an automatic
+theorem prover/bound synthesizer for arbitrary evolved operators; current type-14/symbol/adaptive/
+self-opt bounds are family-specific/empirical combinations.
+
+\subsection{Proposed mathematical classification and bound synthesis}
+
+\proposed\ Classify every discovered operator/expression instance into explicit classes:
+\begin{longtable}{@{}p{0.17\linewidth}p{0.35\linewidth}p{0.28\linewidth}p{0.20\linewidth}@{}}
+\toprule
+Class & Required evidence / implementation & Permitted use & Failure/fallback \\
+\midrule
+A: Exact/conservative SDF-like (1-Lipschitz or known constant) & Built from proven primitives/
+hard CSG/rigid maps/composition rules or interval/analytic proof; zero set/sign exact or
+conservatively bounded; derivative formula/inclusion; tests/negative controls & Can be used for
+safe ray stepping/classification with declared bound/margin & Fallback to base/validated field on
+invalid parameter/precision/tolerance violation \\
+B: Certified bounded approximation & Analytic/interval error+Lipschitz/Jacobian+weight-gradient
+proof over bounded domain/parameter bounds; quantization/rounding margins; may use covering or
+AD/interval subdivision & Safe stepping/classification within bound and declared domain;
+otherwise coarser fallback/refinement & Reject outside bounds; fallback/finer validation;
+explicit conservative margin \\
+C: Empirical approximation & Validated on sampled grids/surfaces/normals/topology/LOD; empirical
+error distributions/confidence; no global proof & Only bounded-quality rendering with
+higher-level validation/fallback; cannot alone certify conservative stepping or topology &
+Use existing safe base/finer hierarchy/fallback; mark empirical; disallow unsafe hit/skip claims \\
+D: Invalid/unsafe/rejected & Non-finite/singular/undefined/out-of-bounds/topology-destructive or
+unbounded cost/amplitude & Not admitted to production runtime SDF; may remain research candidate &
+Reject with diagnostic; never silently substitute/emit \\
+\bottomrule
+\end{longtable}
+
+\proposed\ Automatic checks/analysis pipeline:
+\begin{enumerate}
+\item \textbf{Parameter/domain validation}: statically derive/check parameter bounds and active
+domains; reject zero/negative divisors, non-finite branches, invalid pow/sqrt/acos/atan/log
+ranges, log/exp overflow, negative radii/scales/normals; clamp/guard parameters in schema; check
+operator arity/types.
+\item \textbf{Derivative propagation}: forward-mode AD/dual numbers or symbolic differentiation
+through operator bodies; verify value/derivative against finite differences on sampled valid
+regions (excluding expected nondifferentiable seams); propagate gradients/bounds into runtime if
+needed; ensure derivative does not blow up near singular sets.
+\item \textbf{Lipschitz/error bounds}: use interval arithmetic/affine arithmetic/subdivision or
+known algebra (min/max/composition/Jacobian bounds/windows) to derive conservative value/error/
+Lipschitz bounds where feasible; bound blend weights, transforms, parameter/quantization errors;
+if bounds too loose/fail, either refine/partition operator domain, mark empirical/fallback, or
+reject; store bound class/margin/domain and validation certificate metadata (not a proof of
+correctness beyond stated assumptions).
+\item \textbf{Sign/topology validation}: probe zero crossings/sign consistency/component/
+cavity/tunnel proxies on multiple scales, compare to reference/exact BVH; adversarial thin/gap/
+seam tests; check topology changes and normal discontinuities; validate parameter extremes.
+\item \textbf{Numerical stability/precision}: test FP32/FP16/quantized evaluation, denormals/
+large coordinates, extremes of parameter bounds, near-seam/branch regions; compare GPU evaluation
+to CPU double reference with tolerance; reject operators with unstable floating-point behavior;
+capture determinism/precision assumptions.
+\item \textbf{Cost/compile validation}: ensure instruction/parameter/stack/shader limits and
+measurable cost; fallback if unsupported by executability; respect conservative traversal and
+independently controllable LOD. Only classes A/B (and carefully bounded C with fallback) can be
+used where ray safety is claimed; class D never executes.
+\end{enumerate}
+
+\experiment\ Build a validation harness that takes candidate operator definitions, runs
+symbolic/AD/interval bounds, samples grid/ray/seam/extreme parameter tests and adversarial
+optimization for gradient spikes/sign errors, and reports class/confidence/bound tightness vs
+actual errors. Seed it with known primitives/CSG (positive controls) and deliberately unsafe
+expressions (division near zero, high-frequency unbounded gradient, smooth blend collapsing
+thin features) as negative controls. Measure false-accept/false-reject rates, bound looseness,
+runtime cost of validation and whether safe fallback prevents overshoot/false hits. Reject any
+operator that cannot be classified reproducibly.
+
+\section{Hierarchical and Regional Integration}
+
+\verified\ Existing architecture already provides regional/hierarchical composition:
+\begin{itemize}
+\item adaptive selects among ten fixed local model families per octree region using objective/
+Pareto/DP; self-optimizing selects local polynomial/spectral/wavelet/primitive/composed/expression
+models per node with parent-predicted residual options; recursive stores parent predictor +
+child corrections; hybrid stores analytical root + octree trilinear residual cells; symbol uses
+dictionary patterns+residual layers; type-14 stores per-node analytical FLDD expression trees
+with parent/inherit/residual kinds, dictionary refs, polynomial residuals and LOD activation.
+\item runtime \code{lod_select}/\code{lod_activate}/raymarch use per-node bounds, activation
+weights, independently controllable LOD vs evaluation precision; existing boundary blending
+and bounds have the limitations/caveats documented by prior studies (e.g., blend-weight gradient
+terms, coarse topology/safety).
+\end{itemize}
+\path{src/compression/AdaptiveBuilder.cpp}; \path{src/compression/SelfOptimizingBuilder.cpp};
+\path{src/compression/RecursiveBuilder.cpp}; \path{src/compression/OctreeBuilder.cpp};
+\path{src/compression/NeuralEvolutionaryBuilder.cpp}; \path{shaders/common/adaptive_field.glsl};
+\path{shaders/common/neural_field.glsl}; \path{shaders/lod_select.comp}; \path{shaders/lod_activate.comp}.
+
+\proposed\ Integrate a discovered language into the existing hierarchical/regional framework:
+\begin{enumerate}
+\item \textbf{Vocabulary candidates for regional selection}: a discovered operator joins the
+existing regional candidate families (as a compiled local model/template or expression block)
+selected by adaptive/self-optimizing/type-14; it does not create a new codec id. Per-region
+selection can choose local operator subsets/parameters, shared macro references and residuals;
+per-asset manifests select/prune the vocabulary subset used.
+\item \textbf{Hierarchical composition}: candidate operators can serve as base/root functions,
+parent corrections, local detail generators, smooth combinations or shared macro functions;
+keep parent-child/additive residual structure, LOD/activation and error/bound metadata. Avoid
+duplicating the same discovered operator across adjacent regions by canonical dictionary shared
+reference/one larger region if cost-positive; evaluate boundary seam continuity/bounds.
+\item \textbf{Per-region vocabulary specialization}: continuous parameters/selected operators
+can specialize by region/asset while operator body/structural definition remains shared;
+avoid overfitting/duplicate near-equivalent bodies; merge/simplify based on held-out evidence.
+\item \textbf{Importance/ray-aware selection}: discovered fast operators can be preferred in
+frequently evaluated regions; quality/bound/topology/LOD constraints remain view-independent
+hard gates; measure ray-cost actual effect rather than assuming.
+\item \textbf{Boundary/LOD consistency}: when a discovered operator is used across adjacent
+regions or LOD levels, validate seams/additive/windowed differences, normal/gradient matches,
+conservative-bounds composition and all-LOD/transition behavior; do not let an empirical new
+operator silently bypass fallback or LOD independence.
+\end{enumerate}
+
+\experiment\ Add a small discovered operator set to the existing adaptive/self-opt/type-14
+candidate portfolio (offline compiler first) and compare fixed vocabulary vs discovered vocabulary
+with same quality/topology/LOD gates. Measure selected-family usage, regional duplication,
+boundary continuity/bounds, LOD stability and ray time/memory/bytes. Verify a discovered
+operator is selected only where it genuinely wins after dictionary/compile/runtime costs.
+
+\section{Multi-Asset Learning and Vocabulary Lifecycle}
+
+\verified\ The trainer optimizes one model/asset at a time; dictionaries are per-asset and
+type-14 entries are per-asset; no cross-asset vocabulary/dictionary or model-library registry
+exists in the asset/runtime workflow. Global symmetry/repetition/primitive discovery is per
+asset; the C++ codec registry is fixed algorithms, not a learned operator vocabulary. No
+versioned operator semantics beyond payload/asset/dictionary structure versions in the
+current schema.
+
+\proposed\ Multi-asset vocabulary learning:
+\begin{enumerate}
+\item \textbf{Corpus design}: train vocabulary across heterogeneous meshes/regions (analytic
+synthetic primitives, mechanical/sharp, smooth/organic, thin/gap/cavity, repetitive/symmetric,
+noise/fine detail), validating on held-out assets and held-out regions within assets; report
+both in-distribution and cross-asset transfer.
+\item \textbf{Shared vs local structure}: global vocabulary captures common reusable operators/
+macros/templates; per-asset dictionaries capture unique patterns; per-region/shared entries
+capture repeated local motifs; hierarchical dictionary allows choosing the cheapest level.
+\item \textbf{Objective}: minimize total dataset serialized/GPU memory, total/shared compile/
+load cost and quality/topology/LOD-weighted error across assets; charge global definition/
+metadata/streaming/lookup cost once amortized over actual usage; charge per-asset local entries;
+Pareto select vocabulary size vs held-out quality vs runtime and compile complexity.
+\item \textbf{Usage/ref counting and versioning}: track cross-asset/region usage, frequencies,
+savings, failures/fallbacks; prune unused/negative-net operators and merge duplicates; version
+each operator/template definition and asset manifest; deterministic reconstruction from stored
+versions/seed/parameters; support migration/recompression/replay and unknown-op fallback.
+\item \textbf{Regional/LOD/Language evolution}: evolve vocabulary and per-asset/regional
+expressions iteratively (outer vocabulary edits, inner per-asset optimization); LOD/refinement
+stages reference versioned operator levels; topology/feature constraints preserved; avoid
+vocabulary overfitting to the benchmark rabbit by held-out shapes/cross-validation and cost
+gates.
+\end{enumerate}
+
+\proposed\ Versioning/backward compatibility (research design; no serialization change now):
+\begin{itemize}
+\item Operator definitions/templates immutable per version with stable hash, parameter schema,
+validity class/bounds, body source/IR, compiler/target version; assets record exact versions or
+self-contained compiled instruction blocks. Existing assets/evaluators keep working; new runtime
+code either understands versioned definitions or receives compiled/inlined forms using existing
+opcodes/evaluators.
+\item Any future asset-level shared vocabulary/operator extension must be an optional versioned
+section/field accepted/skipped safely by older loaders/readers or accompanied by explicit
+minimum-version check and fallback to stored/legacy representation; never change meanings of
+existing opcodes/primitive types or remove old evaluators. Asset migration should be deterministic
+and reversible/verifiable; old assets load without migration/recompression.
+\item Vocabulary specialization per asset/profile creates derived compiled artifacts tied to
+source hash/toolchain/config; reproducible optimization records RNG seeds, dataset hash,
+objective/policy version, candidate evaluations and selected operator versions. Do not perform
+silent cross-asset dictionary mutation in place; new versions create new entries/manifests.
+\end{itemize}
+
+\experiment\ Build a v1 vocabulary/library and compile assets; then add/merge/remove/rename/re-
+parameterize entries in v2 and verify: old assets load/render identically; old definitions remain
+decodable; new assets use v2 with deterministic replay/hashes; unknown/failed operator falls back;
+vocabulary size/cost controlled. Measure held-out cross-asset gains vs per-asset-only baseline.
+Test reproducibility across repeated runs and available GPUs/precisions with declared tolerance.
+
+\section{Benchmark Methodology}
+
+\verified\ Existing benchmark compares algorithms on identical assets/hardware with per-LOD
+geometric/normal/error/IoU/thin/component metrics, GPU timestamp ray/auto-LOD timings, and JSON
+reporting. Visible limitations: one RADV device and rabbit scene; traffic/bandwidth estimates not
+hardware counters; topology empirical; shaders compiled \code{-O0}; no learned-vocabulary,
+compile/load-time or cross-asset metrics. Any claim of vocabulary benefit must be based on new
+measurements; committed baseline numbers only anchor comparisons.
+
+\proposed\ Benchmark suite:
+\begin{enumerate}
+\item \textbf{Comparators}: existing analytical/hybrid/recursive/self-optimizing/adaptive/
+symbol/neural-evolutionary/neural-LOD baselines; existing trainer per-asset evolutionary/dictionary
+baseline; discovered-operator vocabulary applied within existing compiled execution; shared
+learned vocabulary across assets; compiled GPU execution variants.
+\item \textbf{Assets/corpora}: rabbit plus synthetic geometry suite (planes/flat, curved
+spheres/ellipsoids, sharp boxes/rounded boxes, thin shells/gaps, repeated/symmetric structures,
+cavities/tunnels, interlocking/separated components, high-curvature organic/star, mechanical-like
+multi-primitive scenes); multiple held-out assets for cross-asset vocabulary. Keep normalized
+domain/quality constraints/config across comparators.
+\item \textbf{Metrics}: vocabulary/operator count, definition+parameter bytes, asset serialized
+bytes, GPU memory/instruction count/parameter pool/indirection count, compression/discovery/
+training time, compile time, load time, rendering/ray time, SDF evaluations/additional operations,
+memory accesses/cache estimates (clearly labelled), surface RMS/max, SDF RMS/max, normal mean/max
+and gradient deviation, surface IoU, component/cavity/tunnel/thin topology metrics, conservative
+bound class/tightness/honesty (certified vs empirical), LOD/progressive quality and transition
+stability, cross-asset reuse/usefulness, fallback/rejection rate.
+\item \textbf{Controlled methodology}: fixed random seeds/parameter budgets/probe budgets;
+train/held-out split by asset/region; ablate each new feature (operator synthesis, macro
+extraction, shared vocabulary, approximate merge, GPU compile, bounds analysis) vs existing
+vocabulary; compare compile/evaluation cost on identical hardware with cold/warm caches and
+isolated compile timing; include negative controls (existing vocabulary optimal, adversarial
+unsafe operator) and measure false accept/reject; report distributions/raw JSON and residual
+risks, not just best case.
+\item \textbf{Acceptance observations}: track total end-to-end cost including discovery/
+compile/validation/load, not just serialized bytes; compare per-ray and per-asset; verify every
+discovered operator selected by a benchmark is actually used from the vocabulary by multiple
+regions/assets and passes validation; ensure new ops don't merely shift cost into discovery/
+compilation or fallback.
+\end{enumerate}
+
+\section{Architecture Recommendation}
+
+\subsection{Feasibility verdict and recommended architecture}
+
+\proposed\ Automatic geometric-language discovery is \textbf{feasible as a constrained,
+validation-gated offline discovery/compilation layer}, not as an unconstrained generative
+runtime language. The best integration for this repository is the \textbf{Geometric Language
+Discovery and Compilation Layer (GLDCL)} built around the existing trainer and FLDD compiler:
+
+\begin{enumerate}
+\item \textbf{Do not add a new codec or runtime interpreter}. Extend the offline trainer with a
+typed operator IR, candidate synthesis (symbolic regression/GP + sparse/basis discovery +
+dictionary/factorization + neural proposals/distillation where useful), structural
+canonicalization/hashing, operator validation/bounds classification and multi-asset vocabulary
+evolution. Compile selected operators/templates/macros to existing FLDD/type-14 instruction
+sequences and existing local model families/when justified, fixed specialized shader kernels;
+preserve existing codecs/assets/LOD/fallback.
+\item \textbf{Typed IR + canonical dictionary}: every operator has a versioned typed signature,
+parameter schema/bounds, body, canonical hash, complexity/eval cost and validity/bound metadata;
+build a hierarchical dictionary of atoms, operators/templates, parameterized instances,
+asset/region manifests and optional cross-asset library; cost-positive retention/pruning,
+exact canonicalization before approximate equivalence; function bodies with new semantics
+require bounded validation/classification.
+\item \textbf{Discovery}: target residuals/inefficiencies of the fixed vocabulary; combine
+symbolic regression/genetic programming, sparse regression/equation discovery, dictionary
+learning/decomposition and neural/evolutionary proposal mechanisms; apply MDL/Pareto/complexity
+penalties and held-out evaluation; assume no discovered formula is a safe SDF until class A/B
+or safe fallback applies.
+\item \textbf{Mathematical validation}: automatic derivative/AD and interval/Lipschitz/bound
+analysis, parameter/domain/singularity checks, multi-scale sign/topology/normal tests,
+precision/determinism checks; classes A/B/C/D; only validated/conservative-bounded operators used
+for safe stepping, empirical-only operators restricted with fallback, invalid rejected. Never
+claim mathematical guarantees beyond proof assumptions.
+\item \textbf{Language evolution}: outer vocabulary-level evolution (add/remove/compose/
+specialize/generalize/simplify/merge/prune) over multi-asset held-out corpora, inner per-asset/
+regional expression optimization reusing existing NSGA/MOEA/D/active-learning/selection/
+dictionary machinery; cap vocabulary/usage/size/compile cost; versioned definitions/assets.
+\item \textbf{GPU compilation}: optimize jointly for serialized size, memory, instruction count/
+registers/branches, memory indirection, compile time and actual ray time; flatten/inline short
+macros into existing formats, cluster by operator family, compact parameter blocks, avoid
+general-purpose interpreter/unbounded pipeline variants; measure real cost on target GPU rather
+than relying on heuristics.
+\item \textbf{Regional/hierarchical integration}: discovered vocabulary becomes additional
+candidates inside existing adaptive/self-opt/type-14 regional selection and hierarchical residual
+model, with per-region parameters/vocabulary subsets, shared dictionary references and existing
+LOD/evaluation-precision/topology/ray-safety controls preserved; no duplicate codec/hierarchy;
+new runtime opcodes only later if proven necessary and versioned/compatible.
+\end{enumerate}
+
+\subsection{Why GLDCL is preferable to alternatives}
+
+\begin{itemize}
+\item \emph{Only extend existing GP/trainer with more mutations}: cannot discover genuinely new
+operator semantics or shared cross-asset vocabularies; fixed grammar limits expressiveness and
+dictionary bloat/complexity persists. GLDCL adds typed operator definitions/vocabulary-level
+evolution/validation/compiler while reusing existing trainer infrastructure.
+\item \emph{General-purpose symbolic/generative runtime language}: high risk to SDF/Lipschitz/
+topology safety, nondeterminism, GPU branching/interpretation cost, unbounded pipeline/format
+complexity. Keep discovery/validation offline and compile to bounded existing structures first.
+\item \emph{Neural runtime model}: current trainer deliberately distills neural students to
+analytical FLDD; adding runtime neural inference would be slower and less interpretable/bounded.
+Use neural only as offline proposal/teacher/distillation source.
+\item \emph{New codec per discovered operator}: registry/format/shader proliferation; GLDCL
+expresses operators in existing instruction/model families or a small validated extension only
+when indispensable.
+\item \emph{Cross-asset dictionary without validation/cost gating}: risk of bloat, indirection,
+false equivalence and overfit; GLDCL requires net-positive usage across assets and exact/
+validated equivalence.
+\end{itemize}
+
+\hypothesis\ Strongest potential advantages of GLDCL are:
+\begin{itemize}
+\item discovery of compact reusable higher-level operators/macros/deformations that reduce
+instruction/parameter/expression duplication beyond fixed primitives and smooth CSG;
+\item amortized multi-asset vocabulary/dictionary sharing that lowers total dataset bytes and
+improves repeated/structured geometry compression;
+\item GPU compilation of validated operators into straight-line compact programs/parameter blocks
+that improve execution cost relative to generic/branchy models;
+\item systematic mathematical classification/bounds making discovered functions usable in safe
+conservative traversal or honestly restricted/fallback, unlike pure surface-fit synthesis;
+\item versioned vocabulary/extensibility without abandoning existing assets/workflow or creating
+isolated research code.
+\end{itemize}
+
+\section{Implementation Roadmap}
+
+\proposed\ Phased plan after this research report; each phase is gated by measurable validation/
+benchmark criteria and preserves existing codec/format behavior.
+
+\begin{longtable}{@{}p{0.075\linewidth}p{0.19\linewidth}p{0.38\linewidth}p{0.28\linewidth}@{}}
+\toprule
+Phase & Scope & Deliverables & Exit criteria / validation \\
+\midrule
+0 & Corpus, baseline harness and diagnostics &
+Build multi-asset synthetic/held-out baseline dataset; instrument discovery/compile/load/GPU
+time and quality/topology/bounds tests; extend trainer logging for operator/subtree/dictionary
+usage and real cost; preserve existing assets. & Reproducible baselines for fixed vocabulary;
+negative controls; no production codec/format changes. \\
+1 & Typed operator IR, canonicalization, structural hashing, versioned schema &
+Implement offline typed IR/operator definitions/parameter schemas/bounds/canonical normalization;
+canonical structural hash with collision check; flatten/compile to existing FLDD/type-14
+instructions and local model forms; equivalence/semantic roundtrip tests. & Existing primitives/
+ops/dictionaries reconstruct identically or within declared tolerance; existing opcode limits
+respected; deterministic canonicalization; no runtime schema change. \\
+2 & Mathematical analysis and validation harness &
+Implement AD/dual derivative propagation, interval/affine/Lipschitz/error bound analyzer,
+parameter/domain/singularity checks, GPU/CPU precision/determinism and multi-scale sign/topology/
+normal tests; class A/B/C/D reporting/fallback hooks. & Known primitives/ops classified
+correctly; unsafe negative controls rejected; conservative bounds validated against
+samples/adversarial tests with explicit assumptions/looseness metrics; validation cost measured. \\
+3 & Candidate operator synthesis and discovery experiments &
+Integrate symbolic regression/typed GP/sparse-basis/equation discovery/decomposition into the
+trainer; mine residuals/feature patterns; synthesize/factor reusable macro/operator candidates
+including smooth CSG variants, bounded warps, repetition/symmetry/detail operators; test on
+held-out regions/assets. & Discovered operators pass class validation and improve held-out
+quality/bytes/evaluation trade-off vs fixed vocabulary on at least some target classes; no
+unvalidated operator admitted; report negative results/rediscovery. \\
+4 & Outer vocabulary evolution and hierarchical canonical dictionary &
+Implement dataset-level vocabulary evolution (add/remove/compose/specialize/generalize/simplify/
+merge/prune), usage/ref-count cost-positive retention, multi-objective/MDL objective, held-out
+asset validation, versioned entries/manifests and optional per-asset/shared library prototypes
+(no master format change; inline/asset-local fallback). &
+Vocabulary remains bounded/pruned; repeats/useful operators amortize cost across assets; merges
+validated; old assets load unchanged; held-out cross-asset gains measured; deterministic
+reproducibility/versioning tests pass. \\
+5 & GPU compilation and performance calibration &
+Lower selected macros/operators to existing evaluator families/straight-line FLDD blocks; compact
+parameter pools/descriptor layouts/family clustering; measure compile/load/GPU time vs
+instruction/access estimates; evaluate optional fixed specialized kernels only if justified;
+retain fallback. & Measured ray time/GPU memory/bytes improvements or parity on target workloads;
+no shader/pipeline explosion; instruction/parameter/stack/limits respected; GPU/CPU precision
+and normal/bound behavior verified; no regression on baseline fixed-vocab assets. \\
+6 & Regional/LOD/topology integration and multi-asset evaluation &
+Integrate validated vocabulary candidates into existing regional selection/hierarchical residual
+models (offline trainer/compiler first, then selective integration after review); verify
+per-region/vocab subsets, dictionary sharing, LOD/all-transition/boundary/topology/bounds safety;
+update benchmark reports/docs and only change production format/runtime if separately approved. &
+End-to-end acceptance gates pass; existing codecs/assets/LOD modes/ray safety preserved; clear
+quantitative evidence for or against adoption; documented limitations/fallback. \\
+\bottomrule
+\end{longtable}
+
+\section{Risks and Limitations}
+
+\begin{itemize}
+\item \textbf{Novelty/value risk.} Symbolic regression/generative search may mostly rediscover
+existing primitives/CSG/smooth ops or produce equivalent rewrites rather than genuinely better
+operators; implementation effort may exceed compression/latency gains. Require residual-driven
+targeting, held-out tests, negative-control baselines and cost-positive adoption gates.
+\item \textbf{Search/compilation cost.} GP/symbolic/neural synthesis and outer vocabulary
+evolution can be expensive; learned vocabulary may cost more to discover/validate/compile than
+it saves on a small asset. Separate offline training cost from amortized multi-asset benefit,
+budget searches, cache, and do not force discovery into online compression/runtime.
+\item \textbf{Mathematical safety and bounds.} Arbitrary discovered expressions may lose SDF
+properties, have undefined singularities, unbounded gradients/normals near edges/thin features,
+or violate conservative bounds; interval/Lipschitz bounds may be loose/fail for complex functions;
+finite validation cannot prove global guarantees. Strict A/B/C/D classes, fallback, honest
+empirical labelling and ray-safety testing are mandatory; reject unsafe operators from safe use.
+\item \textbf{Topology and geometry fidelity.} New smooth combos/deformations/detail operators
+can merge components, open/close tunnels, create cavities/self-intersections or erase thin
+features; evaluating only RMS/surface samples can miss these. Multi-scale topology/sign/seam/LOD
+validation and feature-aware policy are necessary; empirical topology proxies are not formal
+proofs.
+\item \textbf{Determinism, precision and reproducibility.} Floating-point/AD/interval analysis
+and GP training can vary across hardware/precision/config; quantized parameters/compiled
+instructions and approximate equivalence merges may change results. Versioned definitions,
+fixed seeds/config hashes/tolerant validation and declared precision assumptions are needed;
+stochastic/procedural or neural inference outputs should not silently define deterministic
+assets.
+\item \textbf{GPU runtime/compiler limitations.} General operator execution risks interpreter
+overhead, branch divergence, register/stack pressure, larger SPIR-V/pipeline cache/compile time
+and poor cache use; dictionary/operator indirection can cost more than inline code. Unbounded
+per-asset shader/opcode variants are unacceptable; fixed kernels/straight-line compilation/real
+GPU measurement and fallback are essential. Existing baseline already shows compact symbolic
+models can be much slower than dense fields.
+\item \textbf{Dictionary bloat and over-sharing.} Cross-asset vocabulary can grow uncontrollably,
+duplicate near-equivalent definitions, bloat metadata/lookup or overfit benchmark assets;
+approximate equivalence can merge geometrically different operators. Use canonical hashing,
+strict exact/tolerance validation, MDL/usage/cost-positive pruning, held-out asset validation
+and bounded dictionary sizes.
+\item \textbf{Compatibility, versioning and maintenance.} New definitions/opcodes/metadata could
+break old assets/loaders/runtime semantics or create isolated products; keep master format
+unchanged for initial compile-to-existing path, version definitions/artifacts, preserve old
+evaluators/fallbacks, gate format/runtime extensions through separate review and avoid new codec
+duplication. Training/research tools can evolve independently only with stable output contracts.
+\item \textbf{Benchmark limits.} Existing baseline is one GPU/rabbit; estimated traffic is not
+hardware bandwidth; topology diagnostics empirical; compile/load/discovery times not yet
+measured; \code{-O0} shaders may distort comparisons. New claims need multi-asset/hardware,
+held-out/cold/warm protocol, measured end-to-end cost and raw distributions.
+\end{itemize}
+
+\section{Quantitative Acceptance Criteria}
+
+The following are \proposed\ gates for future work, not measured claims. Measure on identical
+assets/hardware/quality constraints with held-out train/test splits, multiple seeds/runs and raw
+reporting.
+
+\begin{longtable}{@{}p{0.155\linewidth}p{0.40\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Area & Proposed criterion & Measurement / enforcement \\
+\midrule
+Compatibility and determinism &
+Existing assets/formats/codecs/evaluators/fallback remain unchanged and all existing tests pass;
+old assets load/render identically without migration; compiled discovered-operator output
+reproduces validated definition within declared tolerance across repeated runs/precision tiers;
+canonical structural hashes stable for equivalent definitions; no required serialization change
+for initial path. &
+Regression/asset golden tests, cross-run/device tolerance checks, canonicalization/round-trip
+tests, version/backward-compatibility audit. \\
+Mathematical validity and ray safety &
+Every admitted operator has class A/B/C/D with parameter/domain checks, derivative analysis,
+value/normal/topology validation and recorded bound assumptions; class A/B conservative bounds
+hold on adversarial/sampled audits with declared margin/looseness; unsafe negative controls are
+rejected (zero documented false accepts in controlled test); empirical-only operators never
+bypass fallback/safe stepping; topology/thin/gap/component tests do not regress beyond 2\%
+relative or declared tolerance; no ray overshoot/false hit/miss against reference under
+validated safety policy. &
+Validation harness reports, adversarial operator tests, bound/a-posteriori audits, topology/ray
+auditor, GPU/CPU precision/determinism tests, fallback/class enforcement checks. \\
+Discovery expressiveness / quality &
+On a held-out multi-asset suite at equal quality/normal/topology gates, discovered-vocabulary
+assets achieve at least 10--15\% lower total serialized+GPU bytes or at least 10\% lower
+evaluated instruction/ray time than fixed-vocabulary/per-asset baselines, with surface RMS/max
+and normal error no worse than 2\% relative regression; at least some discovered operators are
+reused across $\ge2$ assets/regions with positive net savings after definition/compile/lookup
+cost; vocabulary size bounded (e.g., $\le64$ operators or configured cap) and redundant/negative
+operators pruned. &
+Multi-asset benchmark with held-out split, ablated fixed-vocab/per-asset/global vocabulary
+comparisons, operator usage/cost accounting, Pareto/MDL metrics, quality/topology validation. \\
+GPU compilation and runtime &
+Discovered-operator instructions stay within existing/new bounded budgets, compile/load time
+within configured budget (e.g., no more than 20\% increase at equal quality or absolute
+configured cap), no unbounded pipeline/shader explosion (fixed family count), GPU ray time/SDF
+evaluation count/memory no worse than 3\% on non-using assets, and dictionary indirection cost
+accounted; measured GPU cost supports modeled savings. &
+Compile/runtime instrumentation, cold/warm load and GPU timing distributions, instruction/
+parameter/descriptor budgets, pipeline cache count/size, ablation inline vs lookup, end-to-end
+total cost including discovery/compile. \\
+Multi-asset dictionary / cross-asset reuse &
+Hierarchical/global vocabulary reduces total dataset bytes/compile metadata vs independent
+per-asset dictionaries or improves held-out quality/runtime at matched total cost on multi-asset
+suite; duplicate/equivalent entries merged only with validation; zero/negative-net entries
+removed; cross-asset references counted and lookup overhead bounded. &
+Multi-asset ablation/held-out validation, bytes/usage/refcount/cache reports, approximate-merge
+equivalence tests, dictionary-size/cost curve, held-out failure/fallback analysis. \\
+Validation/cost of discovery &
+Offline discovery/validation cost recorded separately; not baked into per-asset runtime claims;
+reproducible seeds/config/dataset hashes; negative-control/rediscovery rate reported; failure/
+fallback of candidate operators bounded; operators whose reconstruction/validation fails are
+rejected/fallback, no asset becomes unrenderable. &
+Discovery logs/checkpoints/provenance, reproducibility reruns, rejection/failure cause table,
+end-to-end cost and fallback tests. \\
+Versioning / evolution &
+v1/v2 vocabulary with additions/merges/removals/re-parameterizations preserves old assets
+bit-for-bit/within existing tolerance; assets record exact operator/version/hash; unknown-op/
+mismatch fallback works; deterministic migration/replay; no in-place mutation of existing
+definitions. &
+Version fixture suite, old/new asset cross-load tests, hash/manifest/schema audits, migration/
+rollback/replay tests, format compatibility review for any future extension. \\
+Regional/LOD integration &
+Discovered operators selected per region only when cost-positive; shared references avoid
+duplicate adjacent functions; conservative/topology/LOD/boundary/transition checks pass all
+existing modes/overrides; LOD quality monotonic/tolerance and evaluation precision independence
+preserved; no regression on fixed-vocab baselines. &
+Region-usage/duplication/boundary audits, all-LOD/transition validation, manual/auto/distance/
+continuous tests, per-region cost/quality comparison, fallback tests. \\
+\bottomrule
+\end{longtable}
+
+\appendix
+\section{Exact Source File and Function References}
+
+Line ranges refer to HEAD \code{0306aa5}; function names are provided for durable lookup.
+
+\begin{longtable}{@{}p{0.29\linewidth}p{0.67\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\
+\midrule
+\path{src/core/Config.hpp} lines 15--97, 136--190, 219--349, 394--485 &
+\code{PrimType} 9 primitive enum, \code{ExprOp} 7 ops, \code{PrimitiveDef}/\code{PrimitiveInstance}/
+\code{GpuPrimDef}/\code{GpuPrimInstance}/\code{GpuExprInst} layouts, fold flags/symmetry info,
+codec enums/config, adaptive/self-opt/symbol/evolutionary options. \\
+\path{shaders/common/primitives.glsl} lines 1--127 &
+Exact local primitive formulas (\code{sdSphere}, \code{sdEllipsoid}, \code{sdBox},
+\code{sdRoundedBox}, \code{sdCapsuleY}, \code{sdCylinderY}, \code{sdCappedCone}, \code{sdTorusY},
+\code{sdPlaneY}), primitive bound radius, fold application, instance transform/scaling/evaluation. \\
+\path{shaders/common/expr_buffers.glsl} lines 1--70; \path{shaders/expr_eval_batch.comp};
+\path{shaders/expr_eval_samples.comp}; \path{shaders/common/field_eval.glsl} &
+Fixed postfix expression-chain evaluation; smooth min/max/CSG combine; GPU batch/sample kernels
+used by primitive discovery/compression; global cutoff field evaluation. \\
+\path{src/compression/PrimitiveDiscovery.cpp} lines 10--131, 210--320, 357--817; \path{src/compression/PrimitiveDiscovery.hpp} &
+GPU analytical primitive specification, PCA/shape initialization, batch evaluation/Huber
+loss, random pattern search, greedy primitive addition/pruning, fixed primitive/chain-op search. \\
+\path{src/compression/Serialization.hpp} lines 10--16; \path{src/compression/Serialization.cpp} lines 89--430, 654--1043 &
+Format version 1.6 header/sections/CRC; expression validation/left-deep chain; field payloads/
+dictionaries; save/load; backward compatibility/version rules; current no operator-definition
+schema. \\
+\path{src/compression/Representation.hpp} lines 12--52, 230--389, 358--575, 577--743 &
+FLDD model/descriptor definitions: self-optimizing model types/flags, symbol families/residuals,
+recursive model types, adaptive codec ids/flags, neural opcodes/instructions/dictionaries,
+metadata/CompressedAsset. \\
+\path{shaders/common/neural_field.glsl} lines 1--405; \path{src/compression/NeuralEvolutionaryBuilder.cpp} lines 160--255, 585--811, 1075--1575 &
+Type-14 executable language: bounded postfix instruction evaluation (primitive, dict ref, CSG,
+smooth ops, add, polynomial/template), parameter pools, dictionary header/limits/validation,
+built-in hierarchy and NEVS import, no general operator definition/custom opcode. \\
+\path{shaders/common/recursive_field.glsl} lines 1--275; \path{shaders/common/self_opt_field.glsl} lines 1--399; \path{shaders/common/symbol_field.glsl} lines 1--409; \path{shaders/common/adaptive_field.glsl} lines 1--426; \path{shaders/common/block_field.glsl} lines 1--200 &
+Existing local model vocabulary/evaluation: parent residuals, polynomial/spectral/wavelet/primitive/
+composed models, symbol dictionary+residuals, adaptive mixed models, block/DCT/BC4/TT/cache
+evaluation. \\
+\path{shaders/raymarch.comp} lines 69--160, 172--318, 431--900+; \path{shaders/field_query.comp} lines 1--132; \path{shaders/lod_select.comp}; \path{shaders/lod_activate.comp} &
+Runtime evaluation/fallback/ray stepping/normals; query dispatch; LOD activation; conservative
+and empirical bound usage; independently controllable LOD/eval precision. \\
+\path{tools/neural_sdf_trainer/model.py} lines 12--43, 102--160, 250--495, 515--760, 760--860 &
+Fixed primitive/op enums (matching C++/GLSL), node classes (Primitive/DictRef/LocalPolyDict/Poly/
+Operator/NodeRecord/SDFModel/ExprTree), conservative ellipsoid/window helpers, FLDD exporter
+(instruction/parameter/dictionary limits 96/32/16-stack). \\
+\path{tools/neural_sdf_trainer/evolution.py} lines 15--30, 155--430, 446--599, 642--1010, 1019--1530, 1550--1900, 2009--2110 &
+Existing structural evolution: individual/tree utilities, primitive proposals, parameter/operator/
+type/add/remove/split/duplicate/symmetry/repetition/dictionary/simplify mutations, crossover,
+Pareto/NSGA-II objectives/metrics, dictionary extraction/merge/prune, local/spatial refinement,
+LOD/bounds finalization, profile selection, fixed-vocabulary GP export/artifacts. \\
+\path{tools/neural_sdf_trainer/ehsc.py} lines 55--230, 260--430, 442--1010, 1060--1165, 1174--1310, 1332--1800, 1952--2300, 2500--2900, 3160--3260 &
+Structural hashing/canonicalization/simplification, exact model size/GPU cost estimates,
+composite subtree extraction/templates/residual polynomial templates and cost-aware prune,
+symmetry/repetition discovery, neural/geometry proposals, adaptive refinement/LOD/rate-distortion
+pruning, EHSC evolution/mutations and Pareto selection. \\
+\path{tools/neural_sdf_trainer/lod_mimic.py} lines 30--80, 354--818, 954--1268, 1758--1974; \path{tools/neural_sdf_trainer/neural.py} lines 131--230; \path{tools/neural_sdf_trainer/advanced/} &
+Per-LOD neural students/distillation, normal/Lipschitz/interpolation refits, MLP training;
+advanced NSGA-III/MOEA-D/islands/MAP-Elites/novelty/mutation bandit/active learning/staged
+evaluation/LOD/topology proxy/simplification/parameter optimizers. \\
+\path{src/compression/AdaptiveBuilder.cpp} lines 231--319, 436--507, 873--1339, 1403--1990, 2151--2570; \path{src/compression/SelfOptimizingBuilder.cpp} lines 330--533, 535--1003, 1060--1753, 1755--2100; \path{src/compression/SymbolBuilder.cpp} lines 304--444, 613--1064, 1067--1620, 1884--2140; \path{src/compression/OctreeBuilder.cpp} lines 72--605 &
+Existing regional vocabulary/selection/dictionary/recursive/bounds machinery: adaptive candidate
+family fitting/Pareto/DP/dictionary; self-opt candidate families/hard constraints/Pareto/shared
+coefficient canonicalization; symbol dictionary learning/matching/residuals/prune/reassign;
+hybrid octree shared-vertex residuals/feature stats/bounds. \\
+\path{src/compression/Symmetry.cpp}; \path{src/compression/Spectral.cpp}; \path{src/core/Vulkan.cpp}; \path{src/runtime/Runtime.cpp} &
+Global symmetry/repetition/spectral analysis feeding compression; GPU runtime descriptor/upload/
+dispatch/evaluation and memory behavior; existing no cross-asset vocabulary/learning runtime. \\
+\path{assets/algorithms/comparison.json}; \path{docs/ALGORITHM_BENCHMARK.md} lines 15--42, 98--127, 262--289, 380--406; \path{docs/ARCHITECTURE.md}; \path{docs/FORMAT.md}; \path{Makefile} lines 1, 44--56 &
+Committed baseline measurements, documented codec/model architecture/format and caveats; shader
+build flags; benchmark/loader constraints for proposed evaluation. \\
+\bottomrule
+\end{longtable}
+
+\end{document}

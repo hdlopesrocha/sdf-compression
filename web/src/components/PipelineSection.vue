@@ -35,7 +35,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
   <section id="pipeline" class="section" aria-labelledby="pipeline-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--lime">04 — Pipeline &amp; tooling</p>
+        <p class="eyebrow eyebrow--lime">05 — Pipeline &amp; tooling</p>
         <h2 id="pipeline-title" class="section-title">From triangle mesh to <em>GPU-executable SDF</em></h2>
         <p class="section-lede">
           Reference construction, primitive discovery, spectral analysis, validation and runtime

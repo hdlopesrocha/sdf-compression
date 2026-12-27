@@ -25,6 +25,13 @@ struct RuntimeParams {
     vec4 refMax;
     vec4 extra;
     ivec4 evalFlags[7]; // x = conservativeFallback enabled
+    // Continuous-time rigid/similarity motion ABI.
+    // motionTime.x = timestamp t (s), y = world scale s(t), z = active flag, w = reserved.
+    // Rows encode the inverse similarity affine y = A*x + t for closed-form random access.
+    vec4 motionTime;
+    vec4 motionInvRow0;
+    vec4 motionInvRow1;
+    vec4 motionInvRow2;
 };
 
 #endif

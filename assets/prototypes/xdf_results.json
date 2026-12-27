@@ -1,0 +1,1240 @@
+{
+  "report": "docs/EXECUTION_AWARE_COMPRESSION.md",
+  "algorithm": "XDF offline/CPU prototype: sparse parent-predictive local quadratic cell hierarchy, state-carrying traversal, calibrated execution-cost model, compact page/cell byte accounting",
+  "status": "completed_prototype",
+  "code": "tools/report_prototypes/xdf/xdf_prototype.py",
+  "results_md": "tools/report_prototypes/xdf/RESULTS.md",
+  "metrics": {
+    "environment": {
+      "kind": "CPU/offline Python/NumPy standalone prototype",
+      "python": "3.12.4",
+      "numpy": "2.5.3",
+      "reference_grid": "assets/algorithms/none.sdfc FLDD dense 128^3 FP32 (decoded)",
+      "domain_min": [
+        -0.6200000047683716,
+        -0.6200000047683716,
+        -0.6200000047683716
+      ],
+      "domain_max": [
+        0.6200000047683716,
+        0.6200000047683716,
+        0.6200000047683716
+      ],
+      "mesh_or_grid_resolution": 128,
+      "build_sec": 0.4704118669978925,
+      "runtime_sec": 6.375416054004745
+    },
+    "hierarchy": {
+      "type": "sparse parent-predictive quadratic octree, additive inherited correction",
+      "tolerance_max_validation_err": 0.0015,
+      "max_depth": 5,
+      "nodes": 20433,
+      "leaves": 17879,
+      "level_counts": [
+        1,
+        8,
+        64,
+        512,
+        3728,
+        16120
+      ],
+      "leaf_counts": [
+        0,
+        0,
+        0,
+        46,
+        1713,
+        16120
+      ],
+      "mean_local_model_coefficients": 10,
+      "accuracy_float": {
+        "random_query_rms_vs_dense": 0.000567425874567184,
+        "random_query_max_vs_dense": 0.007007988400150496,
+        "random_query_p99_abs_vs_dense": 0.002167355474615445,
+        "surface_band_rms_vs_dense": 0.000956417238000377,
+        "surface_band_max_vs_dense": 0.008980743939122696,
+        "surface_band_points": 12000,
+        "query_points": 20000
+      }
+    },
+    "traversal": {
+      "label": "CPU/offline measured prototype traversal (not GPU)",
+      "state_carrying_vs_ancestor_reeval": {
+        "point_queries": {
+          "5000": {
+            "points": 5000,
+            "state": {
+              "counters": {
+                "field_evals": 5000,
+                "model_evals": 26965,
+                "node_visits": 26965,
+                "coeff_loads": 269650,
+                "mean_depth": 5.393
+              },
+              "median_ms": 3.090352001891006,
+              "min_ms": 3.0694809975102544,
+              "ms_per_1k_fields": 0.6180704003782012
+            },
+            "ancestor": {
+              "counters": {
+                "field_evals": 5000,
+                "model_evals": 87262,
+                "node_visits": 87262,
+                "coeff_loads": 872620,
+                "mean_depth": 5.393
+              },
+              "median_ms": 6.171435998112429,
+              "min_ms": 6.09928499761736,
+              "ms_per_1k_fields": 1.2342871996224858
+            },
+            "model_eval_reduction": 3.23612089745967,
+            "time_speedup": 1.9970009870513419,
+            "max_value_diff": 0.0
+          },
+          "20000": {
+            "points": 20000,
+            "state": {
+              "counters": {
+                "field_evals": 20000,
+                "model_evals": 107953,
+                "node_visits": 107953,
+                "coeff_loads": 1079530,
+                "mean_depth": 5.39765
+              },
+              "median_ms": 10.55054600146832,
+              "min_ms": 10.484958998858929,
+              "ms_per_1k_fields": 0.527527300073416
+            },
+            "ancestor": {
+              "counters": {
+                "field_evals": 20000,
+                "model_evals": 349546,
+                "node_visits": 349546,
+                "coeff_loads": 3495460,
+                "mean_depth": 5.39765
+              },
+              "median_ms": 23.481737000111025,
+              "min_ms": 22.93167099560378,
+              "ms_per_1k_fields": 1.1740868500055512
+            },
+            "model_eval_reduction": 3.237946143228998,
+            "time_speedup": 2.225641876433985,
+            "max_value_diff": 0.0
+          },
+          "40000": {
+            "points": 40000,
+            "state": {
+              "counters": {
+                "field_evals": 40000,
+                "model_evals": 216173,
+                "node_visits": 216173,
+                "coeff_loads": 2161730,
+                "mean_depth": 5.404325
+              },
+              "median_ms": 23.82499200029997,
+              "min_ms": 21.618754995870404,
+              "ms_per_1k_fields": 0.5956248000074993
+            },
+            "ancestor": {
+              "counters": {
+                "field_evals": 40000,
+                "model_evals": 700572,
+                "node_visits": 700572,
+                "coeff_loads": 7005720,
+                "mean_depth": 5.404325
+              },
+              "median_ms": 49.516243998368736,
+              "min_ms": 46.915891995013226,
+              "ms_per_1k_fields": 1.2379060999592184
+            },
+            "model_eval_reduction": 3.2407932535515536,
+            "time_speedup": 2.078332030405101,
+            "max_value_diff": 0.0
+          }
+        },
+        "ray_march": {
+          "96x72": {
+            "width": 96,
+            "height": 72,
+            "total_pixels": 6912,
+            "rays_in_grid": 4624,
+            "dense_trilinear": {
+              "counters": {
+                "field_evals": 23765,
+                "model_evals": 0,
+                "node_visits": 0,
+                "coeff_loads": 0,
+                "batch_calls": 48,
+                "elapsed_ms": 9.492473996942863,
+                "hit_rate": 0.15552662037037038,
+                "avg_steps": 3.4382233796296298,
+                "avg_model_evals_per_field": 0.0
+              },
+              "hit_count": 1075
+            },
+            "state": {
+              "counters": {
+                "field_evals": 23849,
+                "model_evals": 132606,
+                "node_visits": 132606,
+                "coeff_loads": 1326060,
+                "batch_calls": 48,
+                "elapsed_ms": 26.530328002991155,
+                "hit_rate": 0.15480324074074073,
+                "avg_steps": 3.4503761574074074,
+                "avg_model_evals_per_field": 5.560233133464716
+              },
+              "median_ms": 26.530328002991155,
+              "min_ms": 26.480681000975892,
+              "hit_count": 1070,
+              "hit_mask_agreement": 0.9986979166666666
+            },
+            "ancestor": {
+              "counters": {
+                "field_evals": 23849,
+                "model_evals": 439318,
+                "node_visits": 439318,
+                "coeff_loads": 4393180,
+                "batch_calls": 48,
+                "elapsed_ms": 54.818053999042604,
+                "hit_rate": 0.15480324074074073,
+                "avg_steps": 3.4503761574074074,
+                "avg_model_evals_per_field": 18.420814289907334
+              },
+              "median_ms": 55.01881300006062,
+              "min_ms": 54.818053999042604,
+              "hit_count": 1070,
+              "hit_mask_agreement": 0.9986979166666666
+            },
+            "model_eval_reduction": 3.3129571814246717,
+            "time_speedup": 2.0738082466925225,
+            "state_vs_dense_ms_ratio": 2.794880240023358
+          },
+          "160x120": {
+            "width": 160,
+            "height": 120,
+            "total_pixels": 19200,
+            "rays_in_grid": 12996,
+            "dense_trilinear": {
+              "counters": {
+                "field_evals": 66313,
+                "model_evals": 0,
+                "node_visits": 0,
+                "coeff_loads": 0,
+                "batch_calls": 48,
+                "elapsed_ms": 14.679651001642924,
+                "hit_rate": 0.155,
+                "avg_steps": 3.453802083333333,
+                "avg_model_evals_per_field": 0.0
+              },
+              "hit_count": 2976
+            },
+            "state": {
+              "counters": {
+                "field_evals": 66254,
+                "model_evals": 368080,
+                "node_visits": 368080,
+                "coeff_loads": 3680800,
+                "batch_calls": 48,
+                "elapsed_ms": 48.18140699353535,
+                "hit_rate": 0.15489583333333334,
+                "avg_steps": 3.4507291666666666,
+                "avg_model_evals_per_field": 5.555589096507381
+              },
+              "median_ms": 48.18140699353535,
+              "min_ms": 48.07130299741402,
+              "hit_count": 2974,
+              "hit_mask_agreement": 0.9992708333333333
+            },
+            "ancestor": {
+              "counters": {
+                "field_evals": 66254,
+                "model_evals": 1218689,
+                "node_visits": 1218689,
+                "coeff_loads": 12186890,
+                "batch_calls": 48,
+                "elapsed_ms": 105.37073700106703,
+                "hit_rate": 0.15489583333333334,
+                "avg_steps": 3.4507291666666666,
+                "avg_model_evals_per_field": 18.394195067467624
+              },
+              "median_ms": 110.48180700163357,
+              "min_ms": 105.37073700106703,
+              "hit_count": 2974,
+              "hit_mask_agreement": 0.9992708333333333
+            },
+            "model_eval_reduction": 3.3109351227993913,
+            "time_speedup": 2.293038204892133,
+            "state_vs_dense_ms_ratio": 3.282190222924439
+          }
+        },
+        "analytic_gradient_normal": {
+          "points": 10000,
+          "analytic_ms": 8.049446005315986,
+          "four_tap_full_field_ms": 21.08527100062929,
+          "speedup": 2.6194685928328774,
+          "analytic_field_evals": 10000,
+          "four_tap_field_evals": 40000,
+          "normal_error_vs_dense_deg_mean": 4.324943620928018,
+          "normal_error_vs_dense_deg_median": 2.6952623361437222,
+          "normal_error_vs_dense_deg_p90": 9.458028136882248
+        }
+      }
+    },
+    "execution_cost_model": {
+      "label": "calibrated from measured CPU/offline kernel timings + traversal timings; GPU comparison data labelled separately",
+      "microbenchmarks": {
+        "constant": {
+          "ns_per_eval_median": 1.15780625,
+          "ns_per_eval_min": 1.13025,
+          "ns_per_eval_std": 0.13723600364022148
+        },
+        "linear": {
+          "ns_per_eval_median": 17.4341125,
+          "ns_per_eval_min": 15.898825,
+          "ns_per_eval_std": 1.718205048088985
+        },
+        "quadratic": {
+          "ns_per_eval_median": 64.17880625,
+          "ns_per_eval_min": 59.27661875,
+          "ns_per_eval_std": 2.7653593392511095
+        },
+        "trilinear": {
+          "ns_per_eval_median": 50.86393125,
+          "ns_per_eval_min": 48.3577,
+          "ns_per_eval_std": 3.4004702238428757
+        },
+        "spectralK4": {
+          "ns_per_eval_median": 49.964875,
+          "ns_per_eval_min": 47.562025,
+          "ns_per_eval_std": 1.597224017013364
+        },
+        "spectralK8": {
+          "ns_per_eval_median": 81.51874375,
+          "ns_per_eval_min": 76.45279375,
+          "ns_per_eval_std": 15.09972204539738
+        },
+        "spectralK12": {
+          "ns_per_eval_median": 124.09866875,
+          "ns_per_eval_min": 113.67039375,
+          "ns_per_eval_std": 8.657813164112788
+        }
+      },
+      "calibrated_family_units_quadratic_eq_5": {
+        "constant": 0.09020160374204529,
+        "linear": 1.3582453085904822,
+        "quadratic": 5.0,
+        "trilinear": 3.962673522772169,
+        "spectral": 6.350908384962365
+      },
+      "hand_eval_cost_constants_from_adaptive_selfopt_source": {
+        "constant": 1.0,
+        "linear": 2.0,
+        "quadratic": 5.0,
+        "predictive_trilinear": 12.0,
+        "spectral": 21.0
+      },
+      "cost_model_fit": {
+        "op_feature_names": [
+          "const_base",
+          "coeff_load",
+          "arith_term",
+          "trig_call"
+        ],
+        "op_weights_ns": [
+          0.0,
+          2.209603251068877,
+          1.9618555487970208,
+          6.808351748879445
+        ],
+        "op_fit_r2": 0.984201652438668,
+        "op_fit_mae_ns": 4.278868369095691,
+        "op_loo": [
+          {
+            "family": "constant",
+            "measured_ns": 1.15780625,
+            "loo_pred_ns": 2.3202202751581233,
+            "rel_error": 1.0039797463160383
+          },
+          {
+            "family": "linear",
+            "measured_ns": 17.4341125,
+            "loo_pred_ns": 21.632295505081725,
+            "rel_error": 0.24080279423926645
+          },
+          {
+            "family": "quadratic",
+            "measured_ns": 64.17880625,
+            "loo_pred_ns": 80.48687836857523,
+            "rel_error": 0.2541036998265333
+          },
+          {
+            "family": "trilinear",
+            "measured_ns": 50.86393125,
+            "loo_pred_ns": 38.33672106197069,
+            "rel_error": -0.24628867411874122
+          },
+          {
+            "family": "spectralK4",
+            "measured_ns": 49.964875,
+            "loo_pred_ns": 56.04180768730748,
+            "rel_error": 0.12162409467265721
+          },
+          {
+            "family": "spectralK8",
+            "measured_ns": 81.51874375,
+            "loo_pred_ns": 87.02739659167331,
+            "rel_error": 0.06757529113263978
+          },
+          {
+            "family": "spectralK12",
+            "measured_ns": 124.09866875,
+            "loo_pred_ns": 108.93587266974404,
+            "rel_error": -0.12218339030535295
+          }
+        ],
+        "op_family_features": {
+          "constant": [
+            1,
+            1,
+            0,
+            0
+          ],
+          "linear": [
+            1,
+            4,
+            6,
+            0
+          ],
+          "quadratic": [
+            1,
+            10,
+            25,
+            0
+          ],
+          "trilinear": [
+            1,
+            8,
+            14,
+            0
+          ],
+          "spectralK4": [
+            1,
+            4,
+            12,
+            3
+          ],
+          "spectralK8": [
+            1,
+            8,
+            24,
+            3
+          ],
+          "spectralK12": [
+            1,
+            12,
+            36,
+            3
+          ]
+        },
+        "traversal_model": {
+          "features": [
+            "intercept",
+            "field_evals",
+            "model_evals",
+            "outer_calls"
+          ],
+          "weights": [
+            -0.26217577508765466,
+            9.56131310689505e-05,
+            6.951221860146997e-05,
+            0.38528884631092364
+          ],
+          "r2": 0.9919587161037388,
+          "mae_ms": 2.3294100520094183,
+          "loo": [
+            {
+              "name": "query_5000_state",
+              "measured_ms": 3.090352001891006,
+              "loo_pred_ms": 2.2602186388334187,
+              "rel_error": -0.26862097345209324
+            },
+            {
+              "name": "query_5000_ancestor",
+              "measured_ms": 6.171435998112429,
+              "loo_pred_ms": 6.8415283153606135,
+              "rel_error": 0.10857964296366944
+            },
+            {
+              "name": "query_20000_state",
+              "measured_ms": 10.55054600146832,
+              "loo_pred_ms": 9.296607532809354,
+              "rel_error": -0.11885057593080538
+            },
+            {
+              "name": "query_20000_ancestor",
+              "measured_ms": 23.481737000111025,
+              "loo_pred_ms": 27.018895062459002,
+              "rel_error": 0.1506344297413455
+            },
+            {
+              "name": "query_40000_state",
+              "measured_ms": 23.82499200029997,
+              "loo_pred_ms": 15.905536051517025,
+              "rel_error": -0.3324012007510112
+            },
+            {
+              "name": "query_40000_ancestor",
+              "measured_ms": 49.516243998368736,
+              "loo_pred_ms": 54.54952050698186,
+              "rel_error": 0.10164899641376145
+            },
+            {
+              "name": "ray_96x72_state",
+              "measured_ms": 26.530328002991155,
+              "loo_pred_ms": 32.273241140823295,
+              "rel_error": 0.216465968200041
+            },
+            {
+              "name": "ray_96x72_ancestor",
+              "measured_ms": 55.01881300006062,
+              "loo_pred_ms": 47.95490897524955,
+              "rel_error": -0.1283907020095705
+            },
+            {
+              "name": "ray_160x120_state",
+              "measured_ms": 48.18140699353535,
+              "loo_pred_ms": 55.129178737684335,
+              "rel_error": 0.14420026681830175
+            },
+            {
+              "name": "ray_160x120_ancestor",
+              "measured_ms": 110.48180700163357,
+              "loo_pred_ms": 106.04000164769245,
+              "rel_error": -0.04020395279989804
+            }
+          ]
+        }
+      },
+      "existing_payload_comparison": {
+        "adaptive_nodes": 6457,
+        "selfopt_nodes": 29681,
+        "adaptive_hand_cost_mean": 10.78457487997522,
+        "selfopt_hand_cost_mean": 7.0049425945228645,
+        "adaptive_hand_cost_total": 69636.0,
+        "selfopt_hand_cost_total": 207913.70114803314,
+        "adaptive_calibrated_units_mean": 4.262931101514437,
+        "selfopt_calibrated_units_mean": 4.810538004686829,
+        "adaptive_calibrated_units_total": 27525.74612247872,
+        "selfopt_calibrated_units_total": 142781.57851710977,
+        "measured_gpu_finest_ms_ratio_selfopt_over_adaptive": 1.50471951922898,
+        "hand_mean_cost_ratio_adaptive_over_selfopt": 1.539566489582318,
+        "hand_total_cost_ratio_adaptive_over_selfopt": 0.3349274223655883,
+        "calibrated_total_units_ratio_adaptive_over_selfopt": 0.19278219507273664,
+        "note": "GPU finestRayMs from assets/algorithms/comparison.json; hand evalCost parsed from encoded adaptive/self-optimizing FLDD descriptors; calibrated units use measured CPU/offline kernel timings anchored to quadratic=5 and are a CPU surrogate, not a GPU calibration."
+      },
+      "adaptive_encoded_payload": {
+        "asset": "adaptive.sdfc",
+        "evaluator_type": 13,
+        "nodes": 6457,
+        "hand_eval_cost_mean": 10.78457487997522,
+        "hand_eval_cost_median": 12.0,
+        "hand_eval_cost_min": 8.0,
+        "hand_eval_cost_max": 12.0,
+        "hand_eval_cost_total": 69636.0,
+        "storage_bytes_mean": 114.08951525476228,
+        "families": {
+          "hybrid": {
+            "nodes": 1581,
+            "hand_eval_cost_mean": 8.0,
+            "hand_eval_cost_total": 12648.0,
+            "storage_bytes_mean": 84.0,
+            "payload_words_mean": 5.0
+          },
+          "recursive": {
+            "nodes": 288,
+            "hand_eval_cost_mean": 10.0,
+            "hand_eval_cost_total": 2880.0,
+            "storage_bytes_mean": 84.0,
+            "payload_words_mean": 5.0
+          },
+          "predictive": {
+            "nodes": 4351,
+            "hand_eval_cost_mean": 12.0,
+            "hand_eval_cost_total": 52212.0,
+            "storage_bytes_mean": 128.0,
+            "payload_words_mean": 16.0
+          },
+          "gpu_texture": {
+            "nodes": 237,
+            "hand_eval_cost_mean": 8.0,
+            "hand_eval_cost_total": 1896.0,
+            "storage_bytes_mean": 96.0,
+            "payload_words_mean": 8.0
+          }
+        },
+        "calibrated_units_mean": 4.262931101514437,
+        "calibrated_units_total": 27525.74612247872
+      },
+      "self_optimizing_encoded_payload": {
+        "asset": "self_optimizing.sdfc",
+        "nodes": 29681,
+        "hand_eval_cost_mean": 7.0049425945228645,
+        "hand_eval_cost_median": 5.0,
+        "hand_eval_cost_min": 1.0,
+        "hand_eval_cost_max": 41.900001525878906,
+        "hand_eval_cost_total": 207913.70114803314,
+        "families": {
+          "constant": {
+            "nodes": 138,
+            "hand_eval_cost_mean": 1.0,
+            "hand_eval_cost_total": 138.0,
+            "coeff_count_mean": 1.0
+          },
+          "linear": {
+            "nodes": 840,
+            "hand_eval_cost_mean": 2.0,
+            "hand_eval_cost_total": 1680.0,
+            "coeff_count_mean": 4.0
+          },
+          "quadratic": {
+            "nodes": 19440,
+            "hand_eval_cost_mean": 5.0,
+            "hand_eval_cost_total": 97200.0,
+            "coeff_count_mean": 10.0
+          },
+          "spectral": {
+            "nodes": 3219,
+            "hand_eval_cost_mean": 21.0,
+            "hand_eval_cost_total": 67599.0,
+            "coeff_count_mean": 8.0
+          },
+          "expression": {
+            "nodes": 1,
+            "hand_eval_cost_mean": 41.900001525878906,
+            "hand_eval_cost_total": 41.900001525878906,
+            "coeff_count_mean": 0.0
+          },
+          "primitive": {
+            "nodes": 26,
+            "hand_eval_cost_mean": 6.538461538461538,
+            "hand_eval_cost_total": 170.0,
+            "coeff_count_mean": 13.0
+          },
+          "wavelet_trilinear": {
+            "nodes": 6011,
+            "hand_eval_cost_mean": 6.800000190734863,
+            "hand_eval_cost_total": 40874.80114650726,
+            "coeff_count_mean": 8.0
+          },
+          "composed": {
+            "nodes": 6,
+            "hand_eval_cost_mean": 35.0,
+            "hand_eval_cost_total": 210.0,
+            "coeff_count_mean": 27.0
+          }
+        },
+        "calibrated_units_mean": 4.810538004686829,
+        "calibrated_units_total": 142781.57851710977
+      },
+      "gpu_reference_from_comparison_json": {
+        "adaptive": {
+          "coreBytes": 1268702,
+          "storedFieldBytes": 736740,
+          "runtimeFieldBytes": 1052584,
+          "gpuAssetBuffersBytes": 1623512,
+          "octreeBytes": 529474,
+          "descriptorBytes": 413248,
+          "adaptiveDescriptorBytes": 413248,
+          "adaptivePoolBytes": 323428,
+          "adaptiveRuntimeBytes": 1052584,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 6457,
+          "adaptiveLeaves": 5650,
+          "finestRayMs": 134.3675,
+          "autoRayMs": 83.242,
+          "avgTraversalSteps": 59.5039,
+          "avgCorrectionEvals": 14.6327,
+          "fallbackHitFrac": 1.0,
+          "avgSteps": 18.7935,
+          "surfaceRms": 0.0011159,
+          "surfaceMax": 0.0058658,
+          "iou": 0.98981,
+          "lods": 5,
+          "evaluatorType": 13,
+          "compressSec": 20.3675,
+          "adaptiveHandCostStats": {
+            "nodes": 6457,
+            "hand_eval_cost_mean": 10.78457487997522,
+            "hand_eval_cost_total": 69636.0,
+            "calibrated_units_mean": 4.262931101514437,
+            "calibrated_units_total": 27525.74612247872
+          }
+        },
+        "self_optimizing": {
+          "coreBytes": 4168450,
+          "storedFieldBytes": 1732120,
+          "runtimeFieldBytes": 1732120,
+          "gpuAssetBuffersBytes": 4346760,
+          "octreeBytes": 2433842,
+          "descriptorBytes": 0,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 544816,
+          "octreeNodeCount": 29681,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 202.1854,
+          "autoRayMs": 134.2908,
+          "avgTraversalSteps": 38.1285,
+          "avgCorrectionEvals": 33.6565,
+          "fallbackHitFrac": 1.0,
+          "avgSteps": 8.3648,
+          "surfaceRms": 0.0009215,
+          "surfaceMax": 0.0060152,
+          "iou": 0.99298,
+          "lods": 5,
+          "evaluatorType": 6,
+          "compressSec": 12.7266,
+          "selfOptHandCostStats": {
+            "nodes": 29681,
+            "hand_eval_cost_mean": 7.0049425945228645,
+            "hand_eval_cost_total": 207913.70114803314,
+            "calibrated_units_mean": 4.810538004686829,
+            "calibrated_units_total": 142781.57851710977
+          }
+        },
+        "hybrid": {
+          "coreBytes": 6915242,
+          "storedFieldBytes": 0,
+          "runtimeFieldBytes": 0,
+          "gpuAssetBuffersBytes": 7279344,
+          "octreeBytes": 4972562,
+          "descriptorBytes": 0,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 60641,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 28.7761,
+          "autoRayMs": 13.9276,
+          "avgTraversalSteps": 10.2921,
+          "avgCorrectionEvals": 8.742,
+          "fallbackHitFrac": 0.0,
+          "avgSteps": 3.8032,
+          "surfaceRms": 0.0015112,
+          "surfaceMax": 0.0130711,
+          "iou": 0.98983,
+          "lods": 5,
+          "evaluatorType": 0,
+          "compressSec": 1.611
+        },
+        "symbol": {
+          "coreBytes": 666563,
+          "storedFieldBytes": 358449,
+          "runtimeFieldBytes": 445552,
+          "gpuAssetBuffersBytes": 776492,
+          "octreeBytes": 307090,
+          "descriptorBytes": 0,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 3745,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 239.1757,
+          "autoRayMs": 166.3051,
+          "avgTraversalSteps": 61.2006,
+          "avgCorrectionEvals": 15.7044,
+          "fallbackHitFrac": 1.0,
+          "avgSteps": 17.1793,
+          "surfaceRms": 0.0015396,
+          "surfaceMax": 0.0083525,
+          "iou": 0.98702,
+          "lods": 5,
+          "evaluatorType": 7,
+          "compressSec": 4.5859
+        },
+        "block_transform": {
+          "coreBytes": 517490,
+          "storedFieldBytes": 516396,
+          "runtimeFieldBytes": 12582976,
+          "gpuAssetBuffersBytes": 12584452,
+          "octreeBytes": 70,
+          "descriptorBytes": 196608,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 1,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 14.1605,
+          "autoRayMs": 6.9474,
+          "avgTraversalSteps": 1.5807,
+          "avgCorrectionEvals": 0.0,
+          "fallbackHitFrac": 0.0,
+          "avgSteps": 3.7732,
+          "surfaceRms": 0.0005262,
+          "surfaceMax": 0.0050664,
+          "iou": 0.9964,
+          "lods": 3,
+          "evaluatorType": 9,
+          "compressSec": 3.7835
+        },
+        "tensor_train": {
+          "coreBytes": 593584,
+          "storedFieldBytes": 592496,
+          "runtimeFieldBytes": 8388672,
+          "gpuAssetBuffersBytes": 8390148,
+          "octreeBytes": 64,
+          "descriptorBytes": 196608,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 1,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 13.6753,
+          "autoRayMs": 7.1317,
+          "avgTraversalSteps": 1.5817,
+          "avgCorrectionEvals": 0.0,
+          "fallbackHitFrac": 0.0,
+          "avgSteps": 3.7713,
+          "surfaceRms": 0.0004302,
+          "surfaceMax": 0.0051327,
+          "iou": 0.99837,
+          "lods": 2,
+          "evaluatorType": 12,
+          "compressSec": 1.8464
+        },
+        "gpu_texture": {
+          "coreBytes": 1049722,
+          "storedFieldBytes": 1048640,
+          "runtimeFieldBytes": 1048640,
+          "gpuAssetBuffersBytes": 1050116,
+          "octreeBytes": 58,
+          "descriptorBytes": 64,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 1,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 17.3991,
+          "autoRayMs": 9.3677,
+          "avgTraversalSteps": 1.582,
+          "avgCorrectionEvals": 0.0,
+          "fallbackHitFrac": 0.0,
+          "avgSteps": 3.7368,
+          "surfaceRms": 0.0007401,
+          "surfaceMax": 0.0047487,
+          "iou": 0.99418,
+          "lods": 1,
+          "evaluatorType": 10,
+          "compressSec": 1.6147
+        },
+        "neural_lod_mimic": {
+          "coreBytes": 353388,
+          "storedFieldBytes": 172052,
+          "runtimeFieldBytes": 172052,
+          "gpuAssetBuffersBytes": 361984,
+          "octreeBytes": 180312,
+          "descriptorBytes": 98352,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 2049,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 644.7338,
+          "autoRayMs": 433.9138,
+          "avgTraversalSteps": 118.5188,
+          "avgCorrectionEvals": 31.3687,
+          "fallbackHitFrac": 1.0,
+          "avgSteps": 31.2903,
+          "surfaceRms": 0.0016998356395826956,
+          "surfaceMax": 0.007520805212470145,
+          "iou": 0.9983388704318937,
+          "lods": 6,
+          "evaluatorType": 14,
+          "compressSec": 10.1614
+        },
+        "none": {
+          "coreBytes": 8389696,
+          "storedFieldBytes": 8388672,
+          "runtimeFieldBytes": 8388672,
+          "gpuAssetBuffersBytes": 8390148,
+          "octreeBytes": 0,
+          "descriptorBytes": 0,
+          "adaptiveDescriptorBytes": 0,
+          "adaptivePoolBytes": 0,
+          "adaptiveRuntimeBytes": 0,
+          "selfOptModelBytes": 0,
+          "octreeNodeCount": 1,
+          "adaptiveLeaves": 0,
+          "finestRayMs": 5.3249,
+          "autoRayMs": 3.135,
+          "avgTraversalSteps": 1.5834,
+          "avgCorrectionEvals": 0.0,
+          "fallbackHitFrac": 0.0,
+          "avgSteps": 3.7712,
+          "surfaceRms": 0.0003003,
+          "surfaceMax": 0.0045897,
+          "iou": 1.0,
+          "lods": 1,
+          "evaluatorType": 1,
+          "compressSec": 1.2331
+        }
+      }
+    },
+    "model_selection": {
+      "hand_cost": {
+        "selected_counts": {
+          "constant": 2477,
+          "linear": 7346,
+          "quadratic": 8056
+        },
+        "selected_fraction": {
+          "constant": 0.13854242407293474,
+          "linear": 0.4108730913362045,
+          "quadratic": 0.4505844845908608
+        },
+        "raw_bytes": 545698,
+        "zlib_bytes": 403781,
+        "bytes_per_node": 26.706699946165518,
+        "mean_leaf_validation_err": 0.001441812935908217,
+        "mean_leaf_validation_err_hand_cost_weighted": 0.001441812935908217,
+        "evaluated_query_rms_vs_dense": 0.0006574782840936814,
+        "evaluated_query_max_vs_dense": 0.005912841046340198,
+        "measured_query_ms": 13.234628997452091,
+        "measured_query_min_ms": 12.632693003979512,
+        "counters": {
+          "field_evals": 20000,
+          "model_evals": 107953,
+          "node_visits": 107953,
+          "coeff_loads": 1013038,
+          "order_counts": [
+            2578,
+            7215,
+            98160
+          ],
+          "mean_depth": 5.39765
+        },
+        "mean_hand_cost_units": 3.2132110296996474,
+        "mean_calibrated_cost_units": 2.8234856205254615,
+        "predicted_calibrated_work_units_total": 500832.27963592735,
+        "predicted_calibrated_work_units_per_field": 25.041613981796367
+      },
+      "calibrated_cost": {
+        "selected_counts": {
+          "constant": 3398,
+          "linear": 7752,
+          "quadratic": 6729
+        },
+        "selected_fraction": {
+          "constant": 0.19005537222439733,
+          "linear": 0.43358129649309246,
+          "quadratic": 0.3763633312825102
+        },
+        "raw_bytes": 526090,
+        "zlib_bytes": 380717,
+        "bytes_per_node": 25.747075808740764,
+        "mean_leaf_validation_err": 0.0015175403251856709,
+        "mean_leaf_validation_err_hand_cost_weighted": 0.0015175403251856709,
+        "evaluated_query_rms_vs_dense": 0.000698927152942507,
+        "evaluated_query_max_vs_dense": 0.005912841046340198,
+        "measured_query_ms": 12.915640996652655,
+        "measured_query_min_ms": 12.57293700473383,
+        "counters": {
+          "field_evals": 20000,
+          "model_evals": 107953,
+          "node_visits": 107953,
+          "coeff_loads": 1001212,
+          "order_counts": [
+            3444,
+            7887,
+            96622
+          ],
+          "mean_depth": 5.39765
+        },
+        "mean_hand_cost_units": 2.9390346216231333,
+        "mean_calibrated_cost_units": 2.487869717641305,
+        "predicted_calibrated_work_units_total": 494133.1350721407,
+        "predicted_calibrated_work_units_per_field": 24.706656753607035
+      },
+      "calibrated_over_hand_measured_query_speedup": 1.024697806394751,
+      "calibrated_over_hand_predicted_work_reduction": 1.0135573676167429,
+      "measured_time_ratio_calibrated_over_hand": 0.9758974731470865,
+      "raw_byte_reduction_pct": 3.593196236746332,
+      "setup": {
+        "target_err": 0.004,
+        "weights": {
+          "error": 0.5,
+          "storage": 0.25,
+          "eval": 0.6,
+          "memory": 0.05,
+          "boundary": 0.1
+        },
+        "hand_eval_cost_units": [
+          1.0,
+          2.0,
+          5.0
+        ],
+        "calibrated_eval_cost_units": [
+          0.09020160374204529,
+          1.3582453085904822,
+          5.0
+        ],
+        "leaves": 17879,
+        "objective": "SelfOptimizingBuilder-style J = wE*err/target + wS*bytes/256 + wC*evalCost/16 + wM*bytes/256 + wB*boundaryErr/target (speed preset weights)",
+        "note": "Leaf corrections are fitted to residual from fixed inherited parent state; internal nodes remain quadratic; calibrated costs come from measured CPU/offline NumPy kernel timings anchored to quadratic=5."
+      }
+    },
+    "compact_byte_accounting": {
+      "xdf_proto": {
+        "nodes": 20433,
+        "leaves": 17879,
+        "level_counts": [
+          1,
+          8,
+          64,
+          512,
+          3728,
+          16120
+        ],
+        "pages": 463,
+        "raw_bytes": 673482,
+        "zlib_bytes": 537266,
+        "bytes_per_node": 32.96050506533549,
+        "breakdown_bytes": {
+          "header": 32,
+          "level_tables_bitsets": 4778,
+          "page_directory": 3704,
+          "page_headers": 7408,
+          "page_presence_masks": 3704,
+          "cell_records": 245196,
+          "coefficient_pool": 408660
+        },
+        "breakdown_pct": {
+          "header": 0.004751426170261417,
+          "level_tables_bitsets": 0.7094473200471579,
+          "page_directory": 0.549977579207759,
+          "page_headers": 1.099955158415518,
+          "page_presence_masks": 0.549977579207759,
+          "cell_records": 36.40720910135683,
+          "coefficient_pool": 60.678681835594716
+        },
+        "quantization": "per-cell int16 symmetric, float32 per-cell scale stored in 12-B cell record",
+        "accuracy_float": {
+          "query_rms": 0.000567425874567184,
+          "query_max": 0.007007988400150496,
+          "surface_rms": 0.000956417238000377,
+          "surface_max": 0.008980743939122696
+        },
+        "accuracy_quantized": {
+          "query_rms": 0.0005674132839891115,
+          "query_max": 0.007006508943066356,
+          "surface_rms": 0.0009562892665323376,
+          "surface_max": 0.008982330009123433
+        },
+        "layout": {
+          "global_header": 32,
+          "level_header": 16,
+          "page_header": 16,
+          "page_presence_mask": 8,
+          "cell_record": 12,
+          "page_directory_entry": 8,
+          "coefficient_quant": "int16 aligned 4B"
+        }
+      },
+      "existing_codecs_comparison_json": {
+        "adaptive": {
+          "core_bytes": 1268702,
+          "stored_field_bytes": 736740,
+          "runtime_field_bytes": 1052584,
+          "gpu_asset_buffers_bytes": 1623512,
+          "octree_bytes": 529474,
+          "descriptor_bytes": 413248,
+          "adaptive_descriptor_bytes": 413248,
+          "adaptive_pool_bytes": 323428,
+          "selfopt_model_bytes": 0,
+          "node_count": 6457,
+          "bytes_per_node_runtime": 163.01440297351712,
+          "runtime_over_stored": 1.428704834812824,
+          "finest_ray_ms_gpu": 134.3675,
+          "surface_rms": 0.0011159,
+          "iou": 0.98981,
+          "lods": 5
+        },
+        "self_optimizing": {
+          "core_bytes": 4168450,
+          "stored_field_bytes": 1732120,
+          "runtime_field_bytes": 1732120,
+          "gpu_asset_buffers_bytes": 4346760,
+          "octree_bytes": 2433842,
+          "descriptor_bytes": 0,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 544816,
+          "node_count": 29681,
+          "bytes_per_node_runtime": 58.357872039351776,
+          "runtime_over_stored": 1.0,
+          "finest_ray_ms_gpu": 202.1854,
+          "surface_rms": 0.0009215,
+          "iou": 0.99298,
+          "lods": 5
+        },
+        "hybrid": {
+          "core_bytes": 6915242,
+          "stored_field_bytes": 0,
+          "runtime_field_bytes": 0,
+          "gpu_asset_buffers_bytes": 7279344,
+          "octree_bytes": 4972562,
+          "descriptor_bytes": 0,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 0,
+          "node_count": 60641,
+          "bytes_per_node_runtime": 0.0,
+          "runtime_over_stored": null,
+          "finest_ray_ms_gpu": 28.7761,
+          "surface_rms": 0.0015112,
+          "iou": 0.98983,
+          "lods": 5
+        },
+        "symbol": {
+          "core_bytes": 666563,
+          "stored_field_bytes": 358449,
+          "runtime_field_bytes": 445552,
+          "gpu_asset_buffers_bytes": 776492,
+          "octree_bytes": 307090,
+          "descriptor_bytes": 0,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 0,
+          "node_count": 3745,
+          "bytes_per_node_runtime": 118.97249666221629,
+          "runtime_over_stored": 1.2429997014917045,
+          "finest_ray_ms_gpu": 239.1757,
+          "surface_rms": 0.0015396,
+          "iou": 0.98702,
+          "lods": 5
+        },
+        "block_transform": {
+          "core_bytes": 517490,
+          "stored_field_bytes": 516396,
+          "runtime_field_bytes": 12582976,
+          "gpu_asset_buffers_bytes": 12584452,
+          "octree_bytes": 70,
+          "descriptor_bytes": 196608,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 0,
+          "node_count": 1,
+          "bytes_per_node_runtime": 12582976.0,
+          "runtime_over_stored": 24.366912214656967,
+          "finest_ray_ms_gpu": 14.1605,
+          "surface_rms": 0.0005262,
+          "iou": 0.9964,
+          "lods": 3
+        },
+        "tensor_train": {
+          "core_bytes": 593584,
+          "stored_field_bytes": 592496,
+          "runtime_field_bytes": 8388672,
+          "gpu_asset_buffers_bytes": 8390148,
+          "octree_bytes": 64,
+          "descriptor_bytes": 196608,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 0,
+          "node_count": 1,
+          "bytes_per_node_runtime": 8388672.0,
+          "runtime_over_stored": 14.158191785260998,
+          "finest_ray_ms_gpu": 13.6753,
+          "surface_rms": 0.0004302,
+          "iou": 0.99837,
+          "lods": 2
+        },
+        "gpu_texture": {
+          "core_bytes": 1049722,
+          "stored_field_bytes": 1048640,
+          "runtime_field_bytes": 1048640,
+          "gpu_asset_buffers_bytes": 1050116,
+          "octree_bytes": 58,
+          "descriptor_bytes": 64,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 0,
+          "node_count": 1,
+          "bytes_per_node_runtime": 1048640.0,
+          "runtime_over_stored": 1.0,
+          "finest_ray_ms_gpu": 17.3991,
+          "surface_rms": 0.0007401,
+          "iou": 0.99418,
+          "lods": 1
+        },
+        "neural_lod_mimic": {
+          "core_bytes": 353388,
+          "stored_field_bytes": 172052,
+          "runtime_field_bytes": 172052,
+          "gpu_asset_buffers_bytes": 361984,
+          "octree_bytes": 180312,
+          "descriptor_bytes": 98352,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 0,
+          "node_count": 2049,
+          "bytes_per_node_runtime": 83.96876525134212,
+          "runtime_over_stored": 1.0,
+          "finest_ray_ms_gpu": 644.7338,
+          "surface_rms": 0.0016998356395826956,
+          "iou": 0.9983388704318937,
+          "lods": 6
+        },
+        "none": {
+          "core_bytes": 8389696,
+          "stored_field_bytes": 8388672,
+          "runtime_field_bytes": 8388672,
+          "gpu_asset_buffers_bytes": 8390148,
+          "octree_bytes": 0,
+          "descriptor_bytes": 0,
+          "adaptive_descriptor_bytes": 0,
+          "adaptive_pool_bytes": 0,
+          "selfopt_model_bytes": 0,
+          "node_count": 1,
+          "bytes_per_node_runtime": 8388672.0,
+          "runtime_over_stored": 1.0,
+          "finest_ray_ms_gpu": 5.3249,
+          "surface_rms": 0.0003003,
+          "iou": 1.0,
+          "lods": 1
+        }
+      }
+    }
+  },
+  "notes": [
+    "This is a standalone CPU/offline Python/NumPy prototype under tools/report_prototypes/xdf/; it does not modify or ship a GPU codec/shader and does not replace assets/algorithms/comparison.json.",
+    "The rabbit reference grid is decoded directly from the existing none.sdfc FLDD dense 128^3 FP32 payload; all field accuracy numbers compare against its trilinear interpolation.",
+    "State-carrying traversal evaluates each correction on the root->leaf path once and passes inherited state; ancestor re-evaluation mimics adaptive_field.glsl by recomputing absolute values via ancestor chains for every visited node.",
+    "Cost-model kernel timings are measured CPU/offline NumPy timings; adaptive/self-optimizing hand evalCost values are parsed from the actual encoded FLDD descriptors in assets/algorithms/adaptive.sdfc and self_optimizing.sdfc, and GPU ray times are quoted from assets/algorithms/comparison.json and labelled GPU.",
+    "Compact XDF byte accounting uses a concrete page layout (32-B global header, per-level 16-B header + sparse presence bitset, 4x4x4 cell pages with 16-B header + 8-B presence mask + 8-B page directory entry, 12-B cell record, 4-B-aligned int16 coefficient pool) and reports both raw runtime bytes and a zlib-compressed prototype stream.",
+    "The model-selection experiment uses fixed leaves of the built hierarchy with const/linear/quadratic correction candidates and the source speed-preset weights/target error; selection differs slightly because measured CPU cost ratios differ from hand constants."
+  ],
+  "figures": [
+    "docs/report/figures/prototypes/xdf_traversal.png",
+    "docs/report/figures/prototypes/xdf_cost_model.png",
+    "docs/report/figures/prototypes/xdf_byte_accounting.png",
+    "docs/report/figures/prototypes/xdf_selection.png"
+  ],
+  "limitations": [
+    "CPU/offline Python/NumPy timings do not measure GPU latency, warp divergence, register pressure, cache coalescing or hardware texture sampling; calibrated weights are an offline surrogate, not a RADV GPU calibration.",
+    "The prototype hierarchy uses one canonical quadratic model family for traversal experiments and only fit-sample validation (27 fit points + 64 validation points per cell) for build error; it does not implement certified conservative bounds, sign classification, smooth midplane C1 blending, temporal LOD activation, or all XDF XIR/SPIR-V specialization paths.",
+    "The ray marcher is a simple sphere tracer on the reference grid, not the repository GPU renderer; hit mask agreement is against dense trilinear marching with the same camera/eps/steps, not against repo GPU render baselines.",
+    "The calibrated kernel microbenchmarks use synthetic coefficients in cache-resident NumPy arrays and Python/NumPy overhead; per-node cost mapping for existing adaptive/self_optimizing families not directly microbenchmarked (primitive/expression/composed/BC4/predictive details) is approximate proxy mapping and covers <4% of adaptive nodes and <0.2% of self_optimizing nodes.",
+    "Compact byte accounting is a prototype serialization layout estimate; it does not include a full FLDD/CDEC container, CRC, loader validation, cold sections, or GPU SPIR-V payload metadata.",
+    "Selection experiment uses one rabbit grid, one fixed hierarchy, one target error (0.004) and one objective preset (speed weights); results should be re-validated on multiple scenes, depths, tolerances, GPUs and actual renderer timings."
+  ],
+  "runtime_sec": 6.375416054004745
+}
