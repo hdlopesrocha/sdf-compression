@@ -2,6 +2,24 @@
 
 LOD-Aware Hierarchical SDF Compression — a GPU-accelerated C++20 / Vulkan framework with a Vue 3 + Vite showcase in `web/`, published to GitHub Pages at <https://hdlopesrocha.github.io/sdf-compression/> from the `gh-pages` branch by `.github/workflows/pages.yml`.
 
+## Mandatory: every new algorithm follows the same comparison rules
+
+These rules are not optional. Whenever a new algorithm, codec, prototype or optimisation layer is added:
+
+1. **Same problem class → the exact same experiment.** Use one scene/input, one validation protocol, one metric definition set, one hardware/render protocol and identical baselines for every algorithm being compared. Add the algorithm to the existing single-scene benchmark (for production codecs that is `sdfc compare` and `assets/algorithms/comparison.json` → `algorithms`) and regenerate all charts/tables from that run. **Never merge heterogeneous experiments or prototype records into `assets/algorithms/comparison.json`.** That file is only the single same-experiment production-codec benchmark unless the new algorithm is genuinely run through that exact experiment.
+2. **Different problem class → a new problem-class section.** If an algorithm solves a different problem from the existing benchmark (e.g. certification, compiler/IR, traversal, perceptual allocation, topology, temporal motion, runtime policy), do not force it into the production codec comparison. Create a compact new section for that problem class with its own **single scene/input experiment** that compares the algorithms in that class under identical conditions. Keep its raw results in its own file (e.g. `assets/prototypes/<slug>_results.json`) and clearly label the experiment/class.
+3. **Keep the same page structure and template.** The web app is a comparison dashboard, not a place to dump all findings or an infinite reading page. Preserve the existing section order, styling, compact layout and interaction patterns. New problem classes may add compact section(s), but never long method/notes/limitations text, investigation prose or walls of dozens of result figures/cards. Investigation, methods, caveats and full findings always stay in the reports, `docs/*.md` and raw JSON; the web shows only the comparison charts/media/key metrics and links to the reports.
+4. **Update everything in the same change.** When an algorithm is added or changed, refresh:
+   - **Data**: same-experiment benchmark JSON/prototype result JSON; never hand-edit generated web JSON.
+   - **Charts**: regenerate all frontier/scatter/Pareto/timing/error/other comparison charts from the fresh data; no chart may remain stale or show only the old algorithm set when a same-class algorithm was added.
+   - **Images and videos**: all comparable renders, difference maps, LOD maps, glass views, LOD animations, motion clips and prototype media; run `python3 scripts/optimize_web_images.py` and keep WebP/MP4 derivatives in sync.
+   - **Web**: tables, filters, legends, families/problem classes, copy, counts, metadata, links, README and `web/README.md`; rebuild and verify locally.
+   - **Reports**: the unified technical report (`bash scripts/build_consolidated_report.sh`), the new/updated standalone report PDF and every individual report PDF (`bash scripts/build_individual_reports.sh`).
+5. **Publish all reports to `~/timeline`.** Copy every new/updated PDF to `~/timeline/reports/` with a dated descriptive filename, add/update both English and European Portuguese timeline entries with page count, byte size, title, subtitle, summary, tags, category, status and source path, update the timeline README project counts, build and verify the timeline.
+6. **Publish both sites.** Push `main` and ensure `gh-pages` is updated and verified live for both `sdf-compression` and `~/timeline`; verify the live PDFs/media and page bundles. Sync `~/hdlopesrocha.github.io` when user-facing capabilities/descriptions change.
+
+Do not finish a task involving a new algorithm until data, charts, images/videos, web, reports, timeline and gh-pages are all updated consistently.
+
 ## Mandatory: always keep the web page in sync with code changes
 
 Whenever you change anything in this repository that affects behavior, codecs, metrics, screenshots, materials, presets, commands, counts, formats, docs or user-facing features, **update and rebuild the showcase in the same change**. The published site must never be behind the code.
