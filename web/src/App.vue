@@ -57,15 +57,15 @@ onBeforeUnmount(() => window.clearTimeout(deepLinkTimer))
     <SiteHeader />
 
     <main>
-      <HeroSection :benchmark="benchmark" />
-      <LodHierarchySection :benchmark="benchmark" />
-      <AlgorithmSection :benchmark="benchmark" />
-      <ResultsSection :benchmark="benchmark" />
+      <HeroSection :benchmark="benchmark" :prototypes="prototypes" />
+      <LodHierarchySection :benchmark="benchmark" :prototypes="prototypes" />
+      <AlgorithmSection :benchmark="benchmark" :prototypes="prototypes" />
+      <ResultsSection :benchmark="benchmark" :prototypes="prototypes" />
       <PrototypeResultsSection :prototypes="prototypes" />
       <PipelineSection />
       <MaterialLabSection />
       <RuntimeSection />
-      <ResourcesSection :benchmark="benchmark" />
+      <ResourcesSection :benchmark="benchmark" :prototypes="prototypes" />
     </main>
 
     <SiteFooter />

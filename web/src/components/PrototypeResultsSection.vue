@@ -13,6 +13,14 @@ const totalFigures = computed(() =>
 const totalMetrics = computed(() =>
   props.prototypes.reduce((n, p) => n + (p.metrics?.length ?? 0), 0)
 )
+const totalAnimations = computed(() =>
+  props.prototypes.reduce((n, p) => n + (p.animations?.length ?? 0), 0)
+)
+const animations = computed(() =>
+  props.prototypes.flatMap((p) =>
+    (p.animations ?? []).map((a) => ({ ...a, slug: p.slug, short: p.short, titleFallback: p.title }))
+  )
+)
 
 function figureSrc(fig) {
   const path = typeof fig === 'string' ? fig : fig?.src || ''
@@ -37,10 +45,11 @@ function reportHref(p) {
         <p class="section-lede">
           Every research/design report proposed a new algorithm or runtime layer but deliberately stopped at
           architecture. This section reports the implemented prototype runs for all thirteen proposals:
-          {{ prototypes.length }} algorithms, {{ totalMetrics }} recorded metrics and {{ totalFigures }}
-          generated figures from real experiments, source assets, decoded reference data and the Vulkan runtime.
-          Each card links to its standalone result JSON and Markdown evidence; the unified PDF paper contains
-          the same measured results and figures in its new prototype section.
+          {{ prototypes.length }} algorithms, {{ totalMetrics }} recorded metrics, {{ totalFigures }}
+          generated figures and {{ totalAnimations }} GPU motion clips from real experiments, source assets,
+          decoded reference data and the Vulkan runtime. Each card links to its standalone result JSON and
+          Markdown evidence; the unified PDF paper contains the same measured results and figures in its
+          prototype section.
         </p>
       </div>
 
@@ -48,6 +57,7 @@ function reportHref(p) {
         <div class="proto-stat"><strong>{{ prototypes.length }}</strong><span class="mono">prototype algorithms</span></div>
         <div class="proto-stat"><strong>{{ totalFigures }}</strong><span class="mono">measured figures</span></div>
         <div class="proto-stat"><strong>{{ totalMetrics }}</strong><span class="mono">reported metrics</span></div>
+        <div class="proto-stat"><strong>{{ totalAnimations }}</strong><span class="mono">GPU motion clips</span></div>
         <div class="proto-stat"><strong>13 / 13</strong><span class="mono">reports with results</span></div>
         <div class="proto-summary-actions">
           <a class="btn btn--primary" :href="`${REPO_BLOB}/docs/PROTOTYPE_RESULTS.md`" target="_blank" rel="noopener noreferrer">
@@ -56,6 +66,42 @@ function reportHref(p) {
           <a class="btn" :href="`${REPO_BLOB}/assets/prototypes`" target="_blank" rel="noopener noreferrer">
             Raw prototype JSON
           </a>
+        </div>
+      </div>
+
+      <div v-if="animations.length" class="proto-animation-block" v-reveal>
+        <div class="proto-preview-head">
+          <div>
+            <span class="tag mono">Prototype GPU animations · {{ animations.length }}</span>
+            <h3>Continuous-time motion rendered live by the Vulkan runtime</h3>
+          </div>
+          <a class="btn btn--sm" :href="`${REPO_BLOB}/tools/report_prototypes/temporal/render_temporal_animation.py`" target="_blank" rel="noopener noreferrer">
+            Reproduce animation script ↗
+          </a>
+        </div>
+        <div class="proto-animation-grid">
+          <article v-for="a in animations" :key="`${a.slug}-${a.id}`" class="proto-animation-card panel">
+            <div class="proto-animation-head">
+              <span class="tag mono">{{ a.short }} · GPU motion loop</span>
+              <span class="mono">{{ a.frames }} frames · {{ a.fps }} fps · {{ a.durationSec.toFixed(1) }} s loop</span>
+            </div>
+            <video
+              :src="asset(a.src)"
+              :poster="a.poster ? asset(a.poster) : undefined"
+              :width="a.width"
+              :height="a.height"
+              controls
+              muted
+              loop
+              playsinline
+              autoplay
+              preload="metadata"
+              :aria-label="a.title"
+            ></video>
+            <h4>{{ a.title }}</h4>
+            <p>{{ a.description }}</p>
+            <span class="mono proto-animation-size">{{ (a.bytes / 1024).toFixed(1) }} KB · {{ a.frames }}-frame deterministic GPU render</span>
+          </article>
         </div>
       </div>
 
@@ -69,7 +115,7 @@ function reportHref(p) {
         >
           <header class="proto-head">
             <span class="tag mono">{{ p.short || p.slug.toUpperCase() }}</span>
-            <span class="proto-status mono" :class="{ ok: String(p.status || '').toLowerCase().includes('pass') || String(p.status || '').toLowerCase().includes('complete') }">
+            <span class="proto-status mono" :class="{ ok: /pass|complete|ok|measured/.test(String(p.status || '').toLowerCase()) }">
               {{ p.status || 'prototype measured' }}
             </span>
           </header>
@@ -152,6 +198,67 @@ function reportHref(p) {
   flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
+}
+.proto-animation-block {
+  margin-bottom: 22px;
+}
+.proto-preview-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.proto-preview-head h3 {
+  margin: 7px 0 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.proto-animation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.proto-animation-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.proto-animation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 9.5px;
+  color: var(--faint);
+}
+.proto-animation-card video {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 11px;
+  border: 1px solid var(--stroke);
+  background: #03060d;
+  object-fit: cover;
+}
+.proto-animation-card h4 {
+  margin: 2px 0 0;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+.proto-animation-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.proto-animation-size {
+  margin-top: auto;
+  font-size: 9.5px;
+  color: var(--faint);
 }
 .proto-grid {
   display: grid;
@@ -305,7 +412,8 @@ function reportHref(p) {
   color: var(--cyan);
 }
 @media (max-width: 980px) {
-  .proto-grid {
+  .proto-grid,
+  .proto-animation-grid {
     grid-template-columns: 1fr;
   }
 }

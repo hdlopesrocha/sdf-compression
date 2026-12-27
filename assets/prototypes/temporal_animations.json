@@ -1,0 +1,43 @@
+{
+  "slug": "temporal",
+  "gpu": "AMD Radeon Graphics (RADV REMBRANDT)",
+  "method": "Vulkan GPU sdfc render with --motion-sidecar at 24 fps over one 0.5 Hz oscillator period",
+  "animations": [
+    {
+      "id": "rabbit_rigid",
+      "title": "Rabbit hybrid \u2014 rigid motion",
+      "description": "Continuous-time rigid oscillator (0.5 Hz, 30\u00b0 yaw, 0.12 translation) decoded by the Vulkan runtime from a 185-byte motion sidecar; 48 timestamp renders at 480\u00d7360.",
+      "path": "docs/web/media/prototypes/animations/temporal_motion_rabbit.mp4",
+      "poster": "docs/web/media/prototypes/animations/temporal_motion_rabbit_poster.webp",
+      "asset": "assets/algorithms/hybrid.sdfc",
+      "sidecar": "assets/prototypes/temporal_rigid.motion",
+      "width": 480,
+      "height": 360,
+      "fps": 24,
+      "frames": 48,
+      "duration_sec": 2.0,
+      "loop": true,
+      "bytes": 33210,
+      "sha256": "167ff9784478b9fcb8c29e1c9c09d5f545313f4e6693e4db3f9def409a9ea365",
+      "render_wall_s": 124.11
+    },
+    {
+      "id": "analytical_similarity",
+      "title": "Analytical CSG \u2014 rigid + uniform scale",
+      "description": "Continuous-time rigid + similarity oscillator (0.5 Hz, 30\u00b0 yaw, 0.12 translation, \u00b10.08 uniform scale) decoded from a 191-byte motion sidecar at 480\u00d7360.",
+      "path": "docs/web/media/prototypes/animations/temporal_motion_analytical.mp4",
+      "poster": "docs/web/media/prototypes/animations/temporal_motion_analytical_poster.webp",
+      "asset": "assets/algorithms/analytical.sdfc",
+      "sidecar": "assets/prototypes/temporal_similarity.motion",
+      "width": 480,
+      "height": 360,
+      "fps": 24,
+      "frames": 48,
+      "duration_sec": 2.0,
+      "loop": true,
+      "bytes": 33926,
+      "sha256": "ba8370ccc59c564c087eb149576c827283a3d4156d3821dbf4459e94e7ba7d63",
+      "render_wall_s": 4.186
+    }
+  ]
+}

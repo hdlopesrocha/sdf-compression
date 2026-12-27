@@ -60,12 +60,12 @@ Rabbit interval bound / dense (median) & 19.9703 & & \\
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/certified_tightness.png}
-\caption{certified tightness}
+\caption{Bound tightness ratios, certified-vs-dense-error scatter, false-reject curves, and generation/verification times.}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/certified_covering_audit.png}
-\caption{certified covering audit}
+\caption{Legacy vs true covering-radius witness and committed recursive/self-optimizing rabbit asset bound corrections and certificate overhead.}
 \end{subfigure}
 \caption{CASL measured prototype figures.}
 \label{fig:proto_certified}
@@ -546,23 +546,23 @@ Neutral LOD1 640x480 cache (ms) & 4.5459 & & \\
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/runtime_break_even.png}
-\caption{runtime break even}
+\caption{Cumulative ray-march cost curves, measured break-even frames and per-workload saving.}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/runtime_profile_timing.png}
-\caption{runtime profile timing}
+\caption{Measured GPU --profile-batches direct vs cache timing and non-march/update pass overhead across five workload/resolution profiles.}
 \end{subfigure}
 \par\vspace{4pt}
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/runtime_memory_storage.png}
-\caption{runtime memory storage}
+\caption{Serialized bytes vs runtime field/GPU asset memory and host prepare/cold-start overhead.}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/runtime_threshold_sweeps.png}
-\caption{runtime threshold sweeps}
+\caption{Deterministic cost-model threshold sweeps over expected frames, change period, safety factor and online trigger threshold.}
 \end{subfigure}
 \par\vspace{4pt}
 \caption{OER measured prototype figures.}
@@ -608,25 +608,24 @@ Full INT8 surface RMS & 1.254e-05 & & \\
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/self_refining_refinement_frontier.png}
-\caption{self refining refinement frontier}
-\end{subfigure}\hfill
-\begin{subfigure}[t]{0.48\textwidth}
-\centering
-\includegraphics[width=\linewidth]{figures/prototypes/self_refining_refinement_frontier.png}
-\caption{refinement frontier}
-\end{subfigure}
-\par\vspace{4pt}
-\begin{subfigure}[t]{0.48\textwidth}
-\centering
-\includegraphics[width=\linewidth]{figures/prototypes/self_refining_value_slices.png}
-\caption{self refining value slices}
+\caption{refinement\_frontier}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.48\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/prototypes/self_refining_value_slices.png}
-\caption{value slices}
+\caption{value\_slices}
 \end{subfigure}
 \par\vspace{4pt}
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/self_refining_on_demand.png}
+\caption{on\_demand}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/self_refining_external_comparison.png}
+\caption{external\_comparison}
+\end{subfigure}
 \caption{SRHP measured prototype figures.}
 \label{fig:proto_self_refining}
 \end{figure}
@@ -760,6 +759,8 @@ Rabbit hybrid rigid t=0.25 / 0.50 / 0.75 (ms) & 9.5802 / 9.8663 / 9.7008 & Rever
 \caption{MVT measured prototype figures.}
 \label{fig:proto_temporal}
 \end{figure}
+
+\noindent\textbf{Web animation.} Rabbit hybrid --- rigid motion: Continuous-time rigid oscillator (0.5 Hz, 30\$\textasciicircum{}\textbackslash{}circ\$ yaw, 0.12 translation) decoded by the Vulkan runtime from a 185-byte motion sidecar; 48 timestamp renders at 480\$\textbackslash{}times\$360. (48 GPU frames, 24 fps, 2.0 s loop); Analytical CSG --- rigid + uniform scale: Continuous-time rigid + similarity oscillator (0.5 Hz, 30\$\textasciicircum{}\textbackslash{}circ\$ yaw, 0.12 translation, \$\textbackslash{}pm\$0.08 uniform scale) decoded from a 191-byte motion sidecar at 480\$\textbackslash{}times\$360. (48 GPU frames, 24 fps, 2.0 s loop)\par\smallskip
 
 \noindent\textbf{Limitations / scope.} Prototype applies one global rigid/similarity transform around the asset root center to the whole static field; no per-instance/articulated hierarchy, skinning, non-rigid deformation, temporal residual, or topology events. Trajectory is a single sinusoidal oscillator (translation/rotation/uniform scale); spline/Fourier/spline-keyframe authoring and offline motion fitting are not implemented. Motion is exact for rigid/similarity transforms of the compressed field, so residual/field approximation error relative to the original mesh is unchanged up to the uniform world scale; no new approximation error is introduced. General non-rigid motion would require conservative bounds and residual validation. The motion sidecar is an optional separate config file; .sdfc serialization format and existing 24 algorithm payload semantics are untouched. No asset embeds motion metadata, and temporal LOD/motion-aware LOD error terms are not implemented. Validation uses the same GPU evaluator for static baseline and motion field (with explicit CPU inverse transform), and finite-difference normals; it does not compare to a separately reconstructed mesh-refit sequence at every frame. Performance timings are best-of-three 5-frame best GPU raymarch durations on the local AMD RADV device; first-time shader pipeline compilation can be slow and is excluded by warmup.
 

@@ -5,7 +5,15 @@ import { kb, integer } from '../utils/format.js'
 
 const props = defineProps({
   benchmark: { type: Object, required: true },
+  prototypes: { type: Array, default: () => [] },
 })
+const prototypeCount = computed(() => props.prototypes.length)
+const prototypeFigures = computed(() =>
+  props.prototypes.reduce((n, p) => n + (p.figures?.length ?? 0), 0)
+)
+const prototypeAnimations = computed(() =>
+  props.prototypes.reduce((n, p) => n + (p.animations?.length ?? 0), 0)
+)
 
 const source = computed(() => props.benchmark.source ?? 'rabbit.obj')
 const gpu = computed(() => props.benchmark.gpu ?? 'AMD Radeon (RADV Rembrandt)')
@@ -23,8 +31,8 @@ const count = computed(() => props.benchmark.algorithms.length)
         <p class="section-lede">
           Every design decision, algorithm derivation, benchmark table and honest limitation is
           written down in one consolidated LaTeX report with complete all-algorithm and all-LOD
-          picture galleries, plus Markdown engineering docs and raw JSON measurements in the public
-          repository.
+          picture galleries plus the measured research-prototype section, Markdown engineering docs
+          and raw JSON measurements in the public repository.
         </p>
       </div>
 
@@ -76,8 +84,8 @@ const count = computed(() => props.benchmark.algorithms.length)
             <div><dt class="mono">Validation</dt><dd>12,000 area-weighted surface samples</dd></div>
             <div><dt class="mono">Render bench</dt><dd>640×480, camera distance 2.2, primary rays, finest LOD</dd></div>
             <div><dt class="mono">LOD animation</dt><dd>480×360 · 24 fps · H.264 ping-pong MP4 · Basic + Glass 8+8 · 1 s linear field blend per transition</dd></div>
-            <div><dt class="mono">Codecs compared</dt><dd>{{ count }} including the uncompressed baseline</dd></div>
-            <div><dt class="mono">Research prototypes</dt><dd>13 follow-on design reports implemented as measured prototypes · figures + raw JSON + unified paper section</dd></div>
+            <div><dt class="mono">Codecs compared</dt><dd>{{ count }} production codecs including the uncompressed baseline</dd></div>
+            <div><dt class="mono">Research prototypes</dt><dd>{{ prototypeCount }} measured algorithms · {{ prototypeFigures }} figures · {{ prototypeAnimations }} Vulkan GPU motion clips · raw JSON + unified paper section</dd></div>
           </dl>
         </div>
       </div>

@@ -31,13 +31,13 @@ This index mirrors the Research Prototype section of the unified paper and the l
 | Certificate record bytes (runtime/indexed/full) | 16/24/48 |
 | Prototype total runtime (s) | 5.2721 |
 
-![certified tightness](report/figures/prototypes/certified_tightness.png)
+![Bound tightness ratios, certified-vs-dense-error scatter, false-reject curves, and generation/verification times.](report/figures/prototypes/certified_tightness.png)
 
-*certified tightness*
+*Bound tightness ratios, certified-vs-dense-error scatter, false-reject curves, and generation/verification times.*
 
-![certified covering audit](report/figures/prototypes/certified_covering_audit.png)
+![Legacy vs true covering-radius witness and committed recursive/self-optimizing rabbit asset bound corrections and certificate overhead.](report/figures/prototypes/certified_covering_audit.png)
 
-*certified covering audit*
+*Legacy vs true covering-radius witness and committed recursive/self-optimizing rabbit asset bound corrections and certificate overhead.*
 
 **Limitations / scope:** Dense sampled errors (17^3 synthetic, 21^3 rabbit) are high-resolution empirical references, not exact global maxima; certificates remain sound upper bounds over the full cell under the stated assumptions. Certificates cover real-valued stored models; no GPU binary32/transcendental or shader evaluation proof is provided (CPU float64 prototype). Interval subdivision is naive/centered-poor and deliberately loose; Taylor models, branch-and-bound and spectral/wavelet/type-14 AST abstract interpretation were not implemented. Only degree-2 local polynomial fits on a 5^3 lattice are certified; parent/residual composition, LOD blending, sign/topology/normal guarantees and adaptive/symbol/type-14 assets are out of scope. Rabbit tests use a surface-band subset of aligned grid cells, not all octree cells; the committed recursive/self-optimizing audit checks stored descriptors/metadata and covering-term correction, not re-evaluation of the full compressed field. Lref in the covering formula is the builder's global grid-difference bound; better local/trilinear derivative bounds could tighten it. Prototype timings are Python/NumPy wall-clock measurements on the reported CPU and are not comparable to optimized C++/GPU times.
 
@@ -473,25 +473,25 @@ Code/results: [`tools/report_prototypes/compiler/`](../tools/report_prototypes/c
 | Random-query 1024 RMS diff | 6.703e-05 |
 | Visual equiv 640x480 max channel diff | 1 |
 
-![runtime break even](report/figures/prototypes/runtime_break_even.png)
+![Cumulative ray-march cost curves, measured break-even frames and per-workload saving.](report/figures/prototypes/runtime_break_even.png)
 
-*runtime break even*
+*Cumulative ray-march cost curves, measured break-even frames and per-workload saving.*
 
-![runtime profile timing](report/figures/prototypes/runtime_profile_timing.png)
+![Measured GPU --profile-batches direct vs cache timing and non-march/update pass overhead across five workload/resolution profiles.](report/figures/prototypes/runtime_profile_timing.png)
 
-*runtime profile timing*
+*Measured GPU --profile-batches direct vs cache timing and non-march/update pass overhead across five workload/resolution profiles.*
 
-![runtime memory storage](report/figures/prototypes/runtime_memory_storage.png)
+![Serialized bytes vs runtime field/GPU asset memory and host prepare/cold-start overhead.](report/figures/prototypes/runtime_memory_storage.png)
 
-*runtime memory storage*
+*Serialized bytes vs runtime field/GPU asset memory and host prepare/cold-start overhead.*
 
-![runtime threshold sweeps](report/figures/prototypes/runtime_threshold_sweeps.png)
+![Deterministic cost-model threshold sweeps over expected frames, change period, safety factor and online trigger threshold.](report/figures/prototypes/runtime_threshold_sweeps.png)
 
-*runtime threshold sweeps*
+*Deterministic cost-model threshold sweeps over expected frames, change period, safety factor and online trigger threshold.*
 
-![runtime storyboard](report/figures/prototypes/runtime_storyboard.png)
+![Storyboard-style comparison: direct/cache renders, amplified pixel difference, memory/timing charts and policy pipeline.](report/figures/prototypes/runtime_storyboard.png)
 
-*runtime storyboard*
+*Storyboard-style comparison: direct/cache renders, amplified pixel difference, memory/timing charts and policy pipeline.*
 
 **Limitations / scope:** Single GPU/driver (RADV/REMBRANDT) and one canonical tensor-train rabbit asset; results are not universal hardware claims. GPU timings are timestamp measurements from --profile-batches (best of 3 batches of 5 frames after warm-up) on a shared machine; transient load can cause run-to-run variation. Host prepare/cold-start timings are subprocess wall-time medians and include process startup, file load and Vulkan/shader initialization; only the direct-vs-cache delta is used. No in-engine runtime OER manager, buffer versioning, double-buffered activation, validation gate, persistence profile or rollback are implemented or timed; the policy is a host-side deterministic decision script. No pure per-evaluation random-access microbenchmark: `sdfc query` timing is CLI process-wall based (if available) and includes printing/upload/readback; it is not a hardware counter measurement. Policy threshold sweeps assume the measured per-frame saving stays constant over the session; real workloads with mixed camera/material/LOD changes would require periodic re-profiling and invalidating/changing conditions is represented only by the change_period_frames sweep parameter. No energy, thermal or multi-asset sharing measurements; validation cost is not separated from loadAsset. FP16 cache quantization is not bit-exact vs direct FP32 dequantized cores: random query SDF values differ slightly (max ~2e-4 in this run) and glass refractive pixels can diverge on rare paths despite near-identical neutral renders.
 
@@ -530,37 +530,21 @@ Code/results: [`tools/report_prototypes/runtime/`](../tools/report_prototypes/ru
 | Full plan block node generations | 2,097,152 |
 | Lazy-vs-full max abs diff | 5.399e-09 |
 
-![self refining refinement frontier](report/figures/prototypes/self_refining_refinement_frontier.png)
+![refinement_frontier](report/figures/prototypes/self_refining_refinement_frontier.png)
 
-*self refining refinement frontier*
+*refinement_frontier*
 
-![refinement frontier](report/figures/prototypes/self_refining_refinement_frontier.png)
+![value_slices](report/figures/prototypes/self_refining_value_slices.png)
 
-*refinement frontier*
+*value_slices*
 
-![self refining value slices](report/figures/prototypes/self_refining_value_slices.png)
+![on_demand](report/figures/prototypes/self_refining_on_demand.png)
 
-*self refining value slices*
+*on_demand*
 
-![value slices](report/figures/prototypes/self_refining_value_slices.png)
+![external_comparison](report/figures/prototypes/self_refining_external_comparison.png)
 
-*value slices*
-
-![self refining on demand](report/figures/prototypes/self_refining_on_demand.png)
-
-*self refining on demand*
-
-![on demand](report/figures/prototypes/self_refining_on_demand.png)
-
-*on demand*
-
-![self refining external comparison](report/figures/prototypes/self_refining_external_comparison.png)
-
-*self refining external comparison*
-
-![external comparison](report/figures/prototypes/self_refining_external_comparison.png)
-
-*external comparison*
+*external_comparison*
 
 **Limitations / scope:** CPU NumPy prototype on a single 128^3 rabbit grid; not a GPU implementation, shader, codec change or serialization format change. Refinement pages are encoded at compile time from the reference grid and then materialized on demand; this is stored sparse residual pages plus a deterministic functional predictor, not fully procedural/generative detail with zero stored residual information. Metrics are prototypes: field errors at lattice nodes, surface errors vs the reference grid (not the original mesh) at the 12,000 REFSURF positions, and normal errors from central-difference gradients. Other definitions (e.g. meshes, ray hits, topology components, thin-feature recall) are not evaluated. No topology certificate, component/cavity check, conservative Lipschitz/omission envelope, or ray-marching safety guarantee is implemented; the module does not run ray marching. On-demand workloads evaluate sampled query points (REFSURF surface positions and deterministic uniform points), not a rendered camera frame or actual ray requests; surface queries are best-case localized and uniform queries touch many blocks. Priority orders are computed offline from reference residual energy and surface-band occupancy; no online visibility, multi-view, temporal, or memory-pressure eviction policy is simulated. CLI timing is Python/NumPy wall time on CPU and includes Python overhead; it is not comparable to external GPU ray-time figures. External codec values from assets/algorithms/comparison.json use a different validation/rendering pipeline and are contextual comparisons only, not numerically identical measurements. Payload byte comparisons use zlib level 6 over prototype sections (headers included) vs raw dense values or external stored/core bytes; byte accounting conventions differ slightly. Per task scope, no existing source, report, or web files were modified and no GitHub Pages publish was performed.
 
@@ -695,6 +679,10 @@ Code/results: [`tools/report_prototypes/topology/`](../tools/report_prototypes/t
 ![temporal field normal error](report/figures/prototypes/temporal_field_normal_error.png)
 
 *temporal field normal error*
+
+**Web animation:** [Rabbit hybrid — rigid motion](web/media/prototypes/animations/temporal_motion_rabbit.mp4) — Continuous-time rigid oscillator (0.5 Hz, 30° yaw, 0.12 translation) decoded by the Vulkan runtime from a 185-byte motion sidecar; 48 timestamp renders at 480×360. (480×360, 24 fps, 48 frames, 2.0 s loop).
+
+**Web animation:** [Analytical CSG — rigid + uniform scale](web/media/prototypes/animations/temporal_motion_analytical.mp4) — Continuous-time rigid + similarity oscillator (0.5 Hz, 30° yaw, 0.12 translation, ±0.08 uniform scale) decoded from a 191-byte motion sidecar at 480×360. (480×360, 24 fps, 48 frames, 2.0 s loop).
 
 **Limitations / scope:** Prototype applies one global rigid/similarity transform around the asset root center to the whole static field; no per-instance/articulated hierarchy, skinning, non-rigid deformation, temporal residual, or topology events. Trajectory is a single sinusoidal oscillator (translation/rotation/uniform scale); spline/Fourier/spline-keyframe authoring and offline motion fitting are not implemented. Motion is exact for rigid/similarity transforms of the compressed field, so residual/field approximation error relative to the original mesh is unchanged up to the uniform world scale; no new approximation error is introduced. General non-rigid motion would require conservative bounds and residual validation. The motion sidecar is an optional separate config file; .sdfc serialization format and existing 24 algorithm payload semantics are untouched. No asset embeds motion metadata, and temporal LOD/motion-aware LOD error terms are not implemented. Validation uses the same GPU evaluator for static baseline and motion field (with explicit CPU inverse transform), and finite-difference normals; it does not compare to a separately reconstructed mesh-refit sequence at every frame. Performance timings are best-of-three 5-frame best GPU raymarch durations on the local AMD RADV device; first-time shader pipeline compilation can be slow and is excluded by warmup.
 

@@ -57,13 +57,14 @@
       "figures": [
         {
           "path": "docs/report/figures/prototypes/certified_tightness.png",
-          "caption": "certified tightness"
+          "caption": "Bound tightness ratios, certified-vs-dense-error scatter, false-reject curves, and generation/verification times."
         },
         {
           "path": "docs/report/figures/prototypes/certified_covering_audit.png",
-          "caption": "certified covering audit"
+          "caption": "Legacy vs true covering-radius witness and committed recursive/self-optimizing rabbit asset bound corrections and certificate overhead."
         }
       ],
+      "animations": [],
       "notes": [
         "All interval bounds use outward rounding via math.nextafter; Bernstein bounds add an explicit float64 forward-error pad.",
         "Certificates bound the exported FP32/16-bit quantized stored model (decoded coefficients) relative to the stated reference; quantization budget is separately measured as an audit of the raw fit.",
@@ -164,6 +165,7 @@
           "caption": "mesp comparison"
         }
       ],
+      "animations": [],
       "notes": [
         "All numbers are measured by tools/report_prototypes/mesp/run_mesp.py in this run; runtime printed in metrics.runtime_sec.",
         "Analytic target is a known composed SDF program (primitive/CSG/transform/polynomial) with deterministic independent volume and Newton-projected surface/normal held-out sets.",
@@ -280,6 +282,7 @@
           "caption": "gldcl smooth union"
         }
       ],
+      "animations": [],
       "notes": [
         "All numbers are measured by tools/report_prototypes/gldcl/run_prototype.py; no hand-entered measurements.",
         "Synthetic analytic reference shapes are used (no rabbit data needed); reference field and gradients are analytic.",
@@ -398,6 +401,7 @@
           "caption": "cpsr validation timing"
         }
       ],
+      "animations": [],
       "notes": [
         "Offline compiler is implemented in Python under tools/report_prototypes/cpsr/ and emits real serialized CPSR bundles (magic CPSR0001, 512 B header, 80 B directory entries, 256 B page alignment, 16 B packed hot nodes, 8 B instruction records, 40 B adaptive/neural descriptors, 24 B recursive descriptors, 32 B transform/TT block descriptors, page-local coefficient/payload streams).",
         "All metadata comparisons are exact against the original .sdfc payload decoder semantics: node coordinates/depth/flags/center/half/explanation, parent/child topology, cold primitiveCount/residualIndex, per-node per-LOD error bounds and raw RMS half values, descriptors, coefficients, payload words, instructions/parameters, expression defs/instances/ops, dictionary-free assumptions verified for selected assets.",
@@ -499,6 +503,7 @@
           "caption": "hrrc model mix"
         }
       ],
+      "animations": [],
       "notes": [
         "All numbers are measured from decoded assets/algorithms/none.sdfc rabbit data (128^3 FP32 grid + 12,000 reference surface samples); no synthetic data.",
         "Selected hierarchies are serialized to a real header+descriptor+FP16-coefficient byte stream, deserialized, and evaluated from the decoded records.",
@@ -604,6 +609,7 @@
           "caption": "metrics"
         }
       ],
+      "animations": [],
       "notes": [
         "All values are real measurements produced by tools/report_prototypes/traversal/run_prototype.py.",
         "CPU prototype only: single-threaded Python scalar ray tracing over the decoded 128^3 FP32 rabbit reference grid from assets/algorithms/none.sdfc; not a GPU/Vulkan runtime benchmark.",
@@ -728,6 +734,7 @@
           "caption": "selected comparison"
         }
       ],
+      "animations": [],
       "notes": [
         "All numeric values are measured by tools/report_prototypes/perceptual/run_perceptual_prototype.py from the existing build/sdfc render CLI, rendered PNG pixels, and assets/algorithms/comparison.json; no values are synthetic or hand-entered.",
         "Images are 320x240 8-bit tone-mapped sRGB display-referred PNGs; metrics are computed on those display values, not on linear HDR radiance.",
@@ -858,6 +865,7 @@
           "caption": "compiler model slice"
         }
       ],
+      "animations": [],
       "notes": [
         "command: PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/compiler/run_prototype.py",
         "report: docs/report/sdf_compiler_architecture.tex (MVC: typed hash-consed IR, pass manager, derivative compilation, lowering)",
@@ -970,25 +978,26 @@
       "figures": [
         {
           "path": "docs/report/figures/prototypes/runtime_break_even.png",
-          "caption": "runtime break even"
+          "caption": "Cumulative ray-march cost curves, measured break-even frames and per-workload saving."
         },
         {
           "path": "docs/report/figures/prototypes/runtime_profile_timing.png",
-          "caption": "runtime profile timing"
+          "caption": "Measured GPU --profile-batches direct vs cache timing and non-march/update pass overhead across five workload/resolution profiles."
         },
         {
           "path": "docs/report/figures/prototypes/runtime_memory_storage.png",
-          "caption": "runtime memory storage"
+          "caption": "Serialized bytes vs runtime field/GPU asset memory and host prepare/cold-start overhead."
         },
         {
           "path": "docs/report/figures/prototypes/runtime_threshold_sweeps.png",
-          "caption": "runtime threshold sweeps"
+          "caption": "Deterministic cost-model threshold sweeps over expected frames, change period, safety factor and online trigger threshold."
         },
         {
           "path": "docs/report/figures/prototypes/runtime_storyboard.png",
-          "caption": "runtime storyboard"
+          "caption": "Storyboard-style comparison: direct/cache renders, amplified pixel difference, memory/timing charts and policy pipeline."
         }
       ],
+      "animations": [],
       "notes": [
         "All GPU timing and memory figures were parsed from actual runs of build/sdfc on the GPU reported in metrics.hardware_gpu: `AMD Radeon Graphics (RADV REMBRANDT) (type=1, api=1.4.318, timestamps=1)`.",
         "The recorded run used the clean HEAD snapshot binary listed in metrics.binary (built from git HEAD with the repository Makefile) because the shared working-tree build/ was concurrently being modified by other prototype work; run_prototype.py defaults to build/sdfc + build/shaders on a clean checkout and accepts --bin/--shader-dir.",
@@ -1098,37 +1107,22 @@
       "figures": [
         {
           "path": "docs/report/figures/prototypes/self_refining_refinement_frontier.png",
-          "caption": "self refining refinement frontier"
-        },
-        {
-          "path": "docs/report/figures/prototypes/self_refining_refinement_frontier.png",
-          "caption": "refinement frontier"
+          "caption": "refinement_frontier"
         },
         {
           "path": "docs/report/figures/prototypes/self_refining_value_slices.png",
-          "caption": "self refining value slices"
-        },
-        {
-          "path": "docs/report/figures/prototypes/self_refining_value_slices.png",
-          "caption": "value slices"
+          "caption": "value_slices"
         },
         {
           "path": "docs/report/figures/prototypes/self_refining_on_demand.png",
-          "caption": "self refining on demand"
-        },
-        {
-          "path": "docs/report/figures/prototypes/self_refining_on_demand.png",
-          "caption": "on demand"
+          "caption": "on_demand"
         },
         {
           "path": "docs/report/figures/prototypes/self_refining_external_comparison.png",
-          "caption": "self refining external comparison"
-        },
-        {
-          "path": "docs/report/figures/prototypes/self_refining_external_comparison.png",
-          "caption": "external comparison"
+          "caption": "external_comparison"
         }
       ],
+      "animations": [],
       "notes": [
         "reproduce: python3 tools/report_prototypes/self_refining/run_self_refining.py",
         "runtime_sec: 7.098788783994678",
@@ -1272,6 +1266,7 @@
           "caption": "topology runtime overhead"
         }
       ],
+      "animations": [],
       "notes": [
         "Provenance: metrics.synthetic_analytic_shapes, metrics.rabbit_decoded_grids, metrics.sampling_refinement and metrics.runtime_overhead_estimator are measured/computed by this prototype; metrics.committed_codec_artifact_analysis is derived only from the committed assets/algorithms/comparison.json.",
         "Synthetic analytic suite: all 7 shapes match expected (beta0,beta1,beta2) at 64^3; resolution failures at 16^3: R=16:thin_bridge.",
@@ -1402,6 +1397,36 @@
           "caption": "temporal field normal error"
         }
       ],
+      "animations": [
+        {
+          "id": "rabbit_rigid",
+          "title": "Rabbit hybrid \u2014 rigid motion",
+          "description": "Continuous-time rigid oscillator (0.5 Hz, 30\u00b0 yaw, 0.12 translation) decoded by the Vulkan runtime from a 185-byte motion sidecar; 48 timestamp renders at 480\u00d7360.",
+          "path": "docs/web/media/prototypes/animations/temporal_motion_rabbit.mp4",
+          "poster": "docs/web/media/prototypes/animations/temporal_motion_rabbit_poster.webp",
+          "width": 480,
+          "height": 360,
+          "fps": 24,
+          "frames": 48,
+          "duration_sec": 2.0,
+          "bytes": 33210,
+          "loop": true
+        },
+        {
+          "id": "analytical_similarity",
+          "title": "Analytical CSG \u2014 rigid + uniform scale",
+          "description": "Continuous-time rigid + similarity oscillator (0.5 Hz, 30\u00b0 yaw, 0.12 translation, \u00b10.08 uniform scale) decoded from a 191-byte motion sidecar at 480\u00d7360.",
+          "path": "docs/web/media/prototypes/animations/temporal_motion_analytical.mp4",
+          "poster": "docs/web/media/prototypes/animations/temporal_motion_analytical_poster.webp",
+          "width": 480,
+          "height": 360,
+          "fps": 24,
+          "frames": 48,
+          "duration_sec": 2.0,
+          "bytes": 33926,
+          "loop": true
+        }
+      ],
       "notes": [
         "Runtime measured on GPU via existing Vulkan timestamp queries using build/sdfc render --profile-batches 3 --profile-frames 5 at 640x480, material=neutral, sky=gradient, eval-effort=1.",
         "Motion sidecars are separate text config files (not .sdfc serialization); motion is a closed-form 0.5 Hz oscillator evaluated at timestamp t and uploaded through RuntimeParams.",
@@ -1508,6 +1533,7 @@
           "caption": "xdf selection"
         }
       ],
+      "animations": [],
       "notes": [
         "This is a standalone CPU/offline Python/NumPy prototype under tools/report_prototypes/xdf/; it does not modify or ship a GPU codec/shader and does not replace assets/algorithms/comparison.json.",
         "The rabbit reference grid is decoded directly from the existing none.sdfc FLDD dense 128^3 FP32 payload; all field accuracy numbers compare against its trilinear interpolation.",

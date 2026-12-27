@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -543,15 +544,16 @@ def algorithm_of(data, default):
 def flatten_figures(raw):
     out = []
     if isinstance(raw, dict):
-        for v in raw.values():
-            out.extend(flatten_figures(v))
+        if any(k in raw for k in ("path", "file", "src", "name")):
+            out.append(raw)
+        else:
+            for v in raw.values():
+                out.extend(flatten_figures(v))
     elif isinstance(raw, list):
         for v in raw:
             out.extend(flatten_figures(v))
     elif isinstance(raw, str):
         out.append({"path": raw})
-    elif isinstance(raw, dict):
-        out.append(raw)
     return out
 
 
@@ -571,6 +573,7 @@ def figures_of(data):
     elif isinstance(raw, list):
         entries.extend(flatten_figures(raw))
     out = []
+    seen = set()
     for f in entries:
         if not isinstance(f, dict):
             continue
@@ -585,8 +588,50 @@ def figures_of(data):
                 p = candidates[0]
             else:
                 continue
+        real = p.resolve()
+        if real in seen:
+            continue
+        seen.add(real)
         cap = f.get("caption") or f.get("description") or f.get("title") or f.get("kind") or stem.replace("_", " ")
-        out.append((stem, p, str(cap)))
+        out.append((p.stem, p, str(cap)))
+    return out
+
+
+def animations_of(data, slug=""):
+    """Optional prototype web animation metadata (currently temporal motion clips)."""
+    raw = data.get("animations")
+    if not raw and slug:
+        anim_file = PROTO / f"{slug}_animations.json"
+        if anim_file.exists():
+            try:
+                raw = json.loads(anim_file.read_text()).get("animations", [])
+            except Exception:
+                raw = []
+    if isinstance(raw, dict):
+        raw = raw.get("animations", [])
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for a in raw:
+        if not isinstance(a, dict):
+            continue
+        path = a.get("path") or a.get("file") or a.get("src") or ""
+        if not path:
+            continue
+        out.append({
+            "id": str(a.get("id") or Path(path).stem),
+            "title": str(a.get("title") or Path(path).stem.replace("_", " ")),
+            "description": str(a.get("description") or a.get("caption") or ""),
+            "path": str(path),
+            "poster": str(a.get("poster") or ""),
+            "width": int(a.get("width") or 480),
+            "height": int(a.get("height") or 360),
+            "fps": int(a.get("fps") or 24),
+            "frames": int(a.get("frames") or 0),
+            "duration_sec": float(a.get("duration_sec") or a.get("durationSec") or 0),
+            "bytes": int(a.get("bytes") or 0),
+            "loop": bool(a.get("loop", True)),
+        })
     return out
 
 
@@ -713,6 +758,14 @@ def build_tex(items):
                 r"\end{figure}",
                 "",
             ]
+            anims = animations_of(data, slug)
+            if anims:
+                lines.append(
+                    r"\noindent\textbf{Web animation.} "
+                    + tex("; ".join(f"{a['title']}: {a['description']} ({a['frames']} GPU frames, {a['fps']} fps, {a['duration_sec']:.1f} s loop)" for a in anims))
+                    + r"\par\smallskip"
+                )
+                lines.append("")
         if limitations:
             lines += [r"\noindent\textbf{Limitations / scope.} " + tex(" ".join(limitations)), ""]
     TEX_OUT.write_text("\n".join(lines) + "\n")
@@ -746,6 +799,12 @@ def build_md(items):
         for stem, p, cap in figures_of(data):
             rel = p.relative_to(ROOT / "docs").as_posix()
             lines += [f"![{cap}]({rel})", "", f"*{cap}*", ""]
+        for anim in animations_of(data, slug):
+            apath = ROOT / anim["path"]
+            rel = os.path.relpath(apath, ROOT / "docs").replace(os.sep, "/") if apath.exists() else anim["path"]
+            lines += [f"**Web animation:** [{anim['title']}]({rel}) — {anim['description']} "
+                      f"({anim['width']}×{anim['height']}, {anim['fps']} fps, {anim['frames']} frames, "
+                      f"{anim['duration_sec']:.1f} s loop).", ""]
         lim = to_list(data.get("limitations"))
         if lim:
             lines += ["**Limitations / scope:** " + " ".join(lim), ""]
@@ -772,6 +831,7 @@ def write_index(items):
             "description": str(data.get("description", "")).strip() or blurb,
             "metrics": [{"label": k, "value": v} for k, v in curate_metrics(slug, data)],
             "figures": figs,
+            "animations": animations_of(data, slug),
             "notes": to_list(data.get("notes")),
             "limitations": to_list(data.get("limitations")),
         })

@@ -182,6 +182,33 @@ function algorithmText(raw, fallback) {
   return String(raw || fallback)
 }
 
+function mediaWebPath(raw) {
+  const s = String(raw || '').replace(/\\/g, '/').replace(/^\/+/, '')
+  if (!s) return ''
+  if (s.startsWith('docs/web/media/')) return `media/${s.slice('docs/web/media/'.length)}`
+  if (s.startsWith('media/')) return s
+  if (s.startsWith('docs/report/')) return `media/${s.slice('docs/report/'.length).replace(/\.png$/i, '.webp')}`
+  return s
+}
+
+function normalizeAnimations(list) {
+  if (!Array.isArray(list)) return []
+  return list.map((a) => ({
+    id: String(a.id || a.slug || ''),
+    title: String(a.title || ''),
+    description: String(a.description || ''),
+    src: mediaWebPath(a.path || a.src || a.file),
+    poster: mediaWebPath(a.poster || ''),
+    width: Number(a.width) || 480,
+    height: Number(a.height) || 360,
+    fps: Number(a.fps) || 24,
+    frames: Number(a.frames) || 0,
+    durationSec: Number(a.duration_sec ?? a.durationSec) || 0,
+    bytes: Number(a.bytes) || 0,
+    loop: a.loop !== false,
+  })).filter((a) => a.src)
+}
+
 const prototypes = []
 const curatedIndexPath = path.join(prototypesDir, 'index.json')
 if (fs.existsSync(curatedIndexPath)) {
@@ -209,6 +236,7 @@ if (fs.existsSync(curatedIndexPath)) {
         value: String(m.value ?? ''),
       })),
       figures,
+      animations: normalizeAnimations(p.animations),
       notes: toList(p.notes),
       limitations: toList(p.limitations),
     })
@@ -250,6 +278,7 @@ if (fs.existsSync(curatedIndexPath)) {
       description: data.description || '',
       metrics,
       figures,
+      animations: normalizeAnimations(data.animations),
       notes: toList(data.notes),
       limitations: toList(data.limitations),
     })
@@ -262,7 +291,8 @@ fs.mkdirSync(path.dirname(benchmarkDst), { recursive: true })
 fs.writeFileSync(benchmarkDst, JSON.stringify(benchmark, null, 2) + '\n', 'utf8')
 
 console.log(
-  `Synced ${imageCount} WebP images and ${videoCount} LOD animation MP4s -> web/public/media, ` +
+  `Synced ${imageCount} WebP images and ${videoCount} MP4s (48 LOD loops + 2 prototype motion clips) -> web/public/media, ` +
     `${benchmark.algorithms.length} benchmark algorithms -> benchmark.generated.json, ` +
-    `${prototypes.length} research prototypes -> prototypes.generated.json`
+    `${prototypes.length} research prototypes (` +
+    `${prototypes.reduce((n, p) => n + p.animations.length, 0)} animations) -> prototypes.generated.json`
 )

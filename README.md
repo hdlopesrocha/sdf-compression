@@ -3,9 +3,10 @@
 A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (default benchmark:
 `rabbit.obj`, the Stanford bunny) into a compact, **executable hierarchical signed distance field**
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
-**twenty-four SDF compression algorithms** (including a no-compression baseline), each measured by the same
+**24 production SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
-editor. A single unified scientific paper with one title, abstract, table of contents and bibliography,
+editor, plus **13 implemented and measured research-prototype algorithms** from the follow-on design
+reports (37 measured algorithms in total). A single unified scientific paper with one title, abstract, table of contents and bibliography,
 literature citations, public-domain figures, measured results, complete individual picture galleries
 for every algorithm result and every exported LOD (378 gallery images across all 24 codecs, including
 per-LOD difference maps and glass 8+8 renders), 48 continuous L0→Ln→L0 ping-pong linear
@@ -23,9 +24,16 @@ Multi-codec v1.5 and Photosphere \& Material Lab designs into a conventional pap
 results, discussion, conclusion, appendices) with one linear table of contents. Original specialist
 LaTeX sources remain in `docs/` for reference; `scripts/build_consolidated_report.sh` compiles only
 the unified `docs/report/technical_report.tex` and syncs the compact web copy. For an immediately browsable visual comparison of all
-algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (24 algorithms and
+algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (24 production codecs and
 all 94 exported LODs in basic, difference-map and glass 8+8 views, plus 24 auto-LOD maps and 48 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
-metrics, GPU ray-march render times, compression times and estimated FLOPs per frame). See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md), the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md), the execution-aware compression research/design report [`docs/EXECUTION_AWARE_COMPRESSION.md`](docs/EXECUTION_AWARE_COMPRESSION.md), and the measured research-prototype results index [`docs/PROTOTYPE_RESULTS.md`](docs/PROTOTYPE_RESULTS.md) covering all thirteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT and XDF) with generated figures and raw JSON measurements.
+metrics, GPU ray-march render times, compression times and estimated FLOPs per frame), and the
+measured research-prototype results index [`docs/PROTOTYPE_RESULTS.md`](docs/PROTOTYPE_RESULTS.md)
+covering all thirteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
+TACP, MVT and XDF) with 63 generated figures, 212 reported metrics, raw JSON measurements and two
+live Vulkan GPU motion clips rendered by `tools/report_prototypes/temporal/render_temporal_animation.py`.
+The web showcase presents the hero, algorithm benchmark and unified viewer for the 24 production
+codecs plus the 13 measured research prototypes (37 algorithms total).
+See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md), the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md), and the execution-aware compression research/design report [`docs/EXECUTION_AWARE_COMPRESSION.md`](docs/EXECUTION_AWARE_COMPRESSION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing
 the project, rendered from the measured benchmark data (source in [`web/`](web/README.md), published

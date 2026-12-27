@@ -6,6 +6,7 @@ import { kb, ratio, fixed, deg, ms } from '../utils/format.js'
 
 const props = defineProps({
   benchmark: { type: Object, required: true },
+  prototypes: { type: Array, default: () => [] },
 })
 
 const byName = computed(() => {
@@ -24,26 +25,37 @@ const lodInterp = computed(() => byName.value.neural_lod_mimic_lipschitz_interp)
 const nevoNlm = computed(() => byName.value.neural_evolutionary_lod_mimic)
 const nevoMixedNlm = computed(() => byName.value.neural_evolutionary_mixed_lod_mimic)
 const nevoSkeletonNlm = computed(() => byName.value.neural_evolutionary_skeleton_lod_mimic)
+const prototypeCount = computed(() => props.prototypes.length)
+const prototypeFigureCount = computed(() =>
+  props.prototypes.reduce((n, p) => n + (p.figures?.length ?? 0), 0)
+)
+const prototypeMetricCount = computed(() =>
+  props.prototypes.reduce((n, p) => n + (p.metrics?.length ?? 0), 0)
+)
+const prototypeAnimationCount = computed(() =>
+  props.prototypes.reduce((n, p) => n + (p.animations?.length ?? 0), 0)
+)
+const totalAlgorithmCount = computed(() => props.benchmark.algorithms.length + prototypeCount.value)
 const stats = computed(() => [
   {
-    value: String(props.benchmark.algorithms.length),
-    label: 'compression codecs',
-    detail: 'One .sdfc container, one GPU runtime, one validation pipeline',
+    value: String(totalAlgorithmCount.value),
+    label: 'algorithms measured',
+    detail: `${props.benchmark.algorithms.length} production GPU codecs + ${prototypeCount.value} measured research prototypes in one showcase`,
   },
   {
-    value: String(Math.max(...props.benchmark.algorithms.map((a) => a.lods))),
-    label: 'LOD levels',
-    detail: 'Per-region screen-space selection with hysteresis and transitions',
+    value: String(prototypeCount.value),
+    label: 'research prototypes',
+    detail: `${prototypeFigureCount.value} measured figures · ${prototypeMetricCount.value} recorded metrics · ${prototypeAnimationCount.value} GPU motion clips`,
   },
   {
     value: `${ratio(symbol.value?.ratioVsGrid)}×`,
     label: 'vs 128³ FP32 grid',
-    detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
+    detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core · up to ${Math.max(...props.benchmark.algorithms.map((a) => a.lods))} LOD levels`,
   },
   {
     value: '241',
     label: 'automated checks',
-    detail: 'Current full run: 241 passed, 0 failed — includes continuous LOD interpolation, Basic/Glass ping-pong MP4 export, skeleton-overlay render/video and neural(all NLM, mixed-shape and rabbit-skeleton root) + glass checks',
+    detail: '241 passed, 0 failed — includes all 24 production codecs, continuous LOD interpolation, Basic/Glass ping-pong MP4 export and neural NLM variants; 13 prototype result suites are measured separately',
   },
 ])
 
@@ -71,6 +83,52 @@ const showcase = [
     image: 'media/algorithms/neural_evolutionary_render.webp',
     alt: 'Stanford bunny ray-marched from the neural-evolutionary compressed SDF asset',
     live: `${ratio(neural.value?.ratioVsGrid)}× vs grid · ${kb(neural.value?.coreBytes)} KB`,
+  },
+  {
+    id: 'temporal_motion',
+    label: 'Temporal motion',
+    chip: 'MVT prototype · continuous rigid/similarity motion · live GPU loop',
+    image: 'media/prototypes/animations/temporal_motion_rabbit_poster.webp',
+    video: 'media/prototypes/animations/temporal_motion_rabbit.mp4',
+    alt: 'Continuous-time rigid motion of the compressed rabbit hybrid asset decoded from a 185-byte motion sidecar',
+    live: '0 sign mismatches · 185 B sidecar · 5.9999× modeled storage reduction',
+    foot: 'MVT research prototype · closed-form 0.5 Hz oscillator · 48 GPU frames · 480×360',
+  },
+  {
+    id: 'proto_self_refining',
+    label: 'SRHP self-refining',
+    chip: 'SRHP prototype · compact foundation + staged refinement',
+    image: 'media/prototypes/self_refining_value_slices.webp',
+    alt: 'Self-refining hierarchical program value slices and staged refinement results',
+    live: '7,212 B foundation · full INT8 RMS 1.53e-5 · on-demand 7.35% blocks',
+    foot: 'SRHP research prototype · measured figures and raw JSON in prototype section',
+  },
+  {
+    id: 'proto_perceptual',
+    label: 'PRDL perceptual',
+    chip: 'PRDL prototype · perceptual rate–distortion layer',
+    image: 'media/prototypes/perceptual_codec_renders.webp',
+    alt: 'Perceptual multi-view codec renders comparing geometry-guided and perceptual allocation',
+    live: '312 renders · Spearman −0.934 · 500 KB budget PQS 0.758',
+    foot: 'PRDL research prototype · multi-view/material perceptual measurements',
+  },
+  {
+    id: 'proto_traversal',
+    label: 'SAIT traversal',
+    chip: 'SAIT prototype · conservative octree interval traversal',
+    image: 'media/prototypes/traversal_cpu_renders.webp',
+    alt: 'Surface-aware interval traversal CPU reference renders and hierarchy-first comparison',
+    live: '44.0% fewer field evals · 99.9997% hit agreement · 61.25 dB PSNR',
+    foot: 'SAIT research prototype · CPU octree interval traversal benchmark',
+  },
+  {
+    id: 'proto_topology',
+    label: 'TACP topology',
+    chip: 'TACP prototype · topology-aware compression policy',
+    image: 'media/prototypes/topology_rabbit_slices.webp',
+    alt: 'Topology-aware compression rabbit slices and Betti-number preservation results',
+    live: '7/7 exact topology · 414-leaf semantic score 0.945 vs 0.441',
+    foot: 'TACP research prototype · topology metrics, sampling and protected features',
   },
   {
     id: 'neural_evolutionary_lod_mimic',
@@ -174,20 +232,24 @@ onBeforeUnmount(stopTimer)
         <p class="hero-lede" v-reveal="120">
           A GPU-accelerated framework that turns a triangle mesh into a compact,
           <strong>executable signed distance field</strong> — ray-marched directly on the GPU,
-          never reconstructed as a mesh. Twenty-four compression codecs, per-region level of detail,
-          continuous L0→Ln linear field interpolation with MP4 export and a live Vulkan editor
-          share one versioned <code class="inline-code">.sdfc</code> format. Basic and Glass 8+8
-          ping-pong LOD loop videos are the default per-material views, with every LOD selectable.
+          never reconstructed as a mesh. <strong>Twenty-four production compression codecs and
+          thirteen measured research-prototype algorithms</strong> now share one versioned
+          <code class="inline-code">.sdfc</code> story: per-region level of detail, continuous
+          L0→Ln linear field interpolation, Basic and Glass 8+8 ping-pong MP4 loops, a live
+          Vulkan editor, continuous-time rigid/similarity motion and measured prototype results.
         </p>
 
         <div class="hero-ctas" v-reveal="180">
           <a class="btn btn--primary" href="#algorithms">
-            Explore the 24 codecs
+            Explore all {{ totalAlgorithmCount }} algorithms
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+          </a>
+          <a class="btn" href="#prototypes">
+            {{ prototypeCount }} measured prototypes
           </a>
           <a class="btn" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
-            Unified paper · 212 pages
+            Unified paper · 213 pages
           </a>
           <a class="btn btn--ghost" :href="REPO_URL" target="_blank" rel="noopener noreferrer">
             Source on GitHub
@@ -197,10 +259,10 @@ onBeforeUnmount(stopTimer)
         <ul class="hero-badges" v-reveal="220">
           <li>Vulkan compute</li>
           <li>ImGui + GLFW editor</li>
-          <li>GLSL 450 · SPIR-V</li>
-          <li>Versioned <span class="mono">.sdfc</span> v1.6</li>
+          <li>24 production codecs + 13 measured prototypes</li>
           <li>Continuous LOD interpolation · Basic + Glass MP4 loops</li>
-          <li>Backward-compatible v1.1+</li>
+          <li>Continuous-time rigid/similarity motion prototype</li>
+          <li>Versioned <span class="mono">.sdfc</span> v1.6 · backward-compatible v1.1+</li>
         </ul>
       </div>
 
@@ -213,18 +275,34 @@ onBeforeUnmount(stopTimer)
           </div>
 
           <div class="viewport-image">
-            <img
-              v-for="(item, i) in showcase"
-              :key="item.id"
-              :src="asset(item.image)"
-              :alt="item.alt"
-              width="640"
-              height="480"
-              class="shot"
-              :class="{ active: activeShowcase === i }"
-              :loading="i === 0 ? 'eager' : 'lazy'"
-              decoding="async"
-            />
+            <template v-for="(item, i) in showcase" :key="item.id">
+              <video
+                v-if="item.video"
+                :src="asset(item.video)"
+                :poster="asset(item.image)"
+                :aria-label="item.alt"
+                width="640"
+                height="480"
+                class="shot"
+                :class="{ active: activeShowcase === i }"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="metadata"
+              ></video>
+              <img
+                v-else
+                :src="asset(item.image)"
+                :alt="item.alt"
+                width="640"
+                height="480"
+                class="shot"
+                :class="{ active: activeShowcase === i }"
+                :loading="i === 0 ? 'eager' : 'lazy'"
+                decoding="async"
+              />
+            </template>
             <div class="hud hud-tl mono" aria-hidden="true">
               <span>{{ showcase[activeShowcase].chip }}</span>
             </div>
@@ -253,9 +331,14 @@ onBeforeUnmount(stopTimer)
           </div>
 
           <div class="viewport-foot mono">
-            <span>GPU <strong>AMD RADV Rembrandt</strong></span>
-            <span>rabbit.obj · 69,674 tris</span>
-            <span>640×480</span>
+            <template v-if="showcase[activeShowcase].foot">
+              <span>{{ showcase[activeShowcase].foot }}</span>
+            </template>
+            <template v-else>
+              <span>GPU <strong>AMD RADV Rembrandt</strong></span>
+              <span>rabbit.obj · 69,674 tris</span>
+              <span>640×480</span>
+            </template>
           </div>
         </div>
 
@@ -444,6 +527,7 @@ onBeforeUnmount(stopTimer)
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background: #03060d;
   opacity: 0;
   transform: scale(1.025);
   transition: opacity 0.7s var(--ease-out), transform 1.1s var(--ease-out);
@@ -489,11 +573,14 @@ onBeforeUnmount(stopTimer)
   padding: 10px 12px;
   border-top: 1px solid var(--stroke);
   background: rgba(8, 13, 25, 0.72);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 190, 245, 0.3) transparent;
 }
 
 .shot-tab {
-  flex: 1;
-  padding: 8px 8px;
+  flex: 0 0 auto;
+  padding: 8px 10px;
   border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;

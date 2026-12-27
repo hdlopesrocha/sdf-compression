@@ -114,7 +114,9 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
               validation, CRC corruption, all 48 debug views, LOD selection and transitions,
               continuous L0→Ln field interpolation and MP4 export, overrides, progressive assets,
               every codec, synthetic geometry suites, format compatibility, interactive editor
-              smoke tests and the material lab.
+              smoke tests and the material lab. The 13 prototype experiments are reproduced
+              separately by scripts under <span class="mono">tools/report_prototypes/</span>,
+              with raw JSON results in <span class="mono">assets/prototypes/</span>.
             </p>
           </article>
         </div>
