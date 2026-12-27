@@ -7,22 +7,12 @@ import {
   REPO_BLOB,
 } from '../data/content.js'
 import ScatterChart from './ScatterChart.vue'
-import { asset } from '../utils/asset.js'
 import { selectViewerAlgorithm, viewerState } from '../state/viewer.js'
 import { kb, ratio, fixed, deg, ms, approxFlops } from '../utils/format.js'
 
 const props = defineProps({
   benchmark: { type: Object, required: true },
-  prototypes: { type: Array, default: () => [] },
 })
-
-const protoFigureCount = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.figures?.length ?? 0), 0)
-)
-function previewFigure(p) {
-  const src = p.figures?.[0]?.src || ''
-  return src ? asset(src) : ''
-}
 
 const algos = computed(() =>
   ALGORITHM_ORDER.map((name, order) => {
@@ -39,7 +29,7 @@ const byName = computed(() => {
 })
 
 const filters = [
-  { id: 'all', label: 'All 24 codecs' },
+  { id: 'all', label: 'All 24' },
   { id: 'baseline', label: 'Grid baselines' },
   { id: 'transform', label: 'Transforms' },
   { id: 'hierarchical', label: 'Hierarchical' },
@@ -221,63 +211,16 @@ function renderTooltip(p) {
     <div class="container">
       <div class="section-head" v-reveal>
         <p class="eyebrow eyebrow--amber">02 — Algorithm benchmark</p>
-        <h2 id="algorithms-title" class="section-title">One benchmark, <em>37 measured algorithms</em></h2>
+        <h2 id="algorithms-title" class="section-title">One format, <em>twenty-four strategies</em></h2>
         <p class="section-lede">
-          Twenty-four production codecs are compressed from the same Stanford bunny and measured by
-          the same GPU validation pipeline: 12,000 surface samples, geometry, normals, topology and
-          exact serialized sizes. Thirteen additional research-prototype algorithms are implemented
-          and measured with their own protocols, figures and raw JSON in the next sections. Two
-          log–log frontiers compare the 24 codecs' compressed size and finest-LOD render time against
-          surface RMS — pick a point or row to open it in the unified viewer panel above.
+          Every production codec is compressed from the same Stanford bunny and measured by the same
+          GPU validation pipeline: 12,000 surface samples, geometry, normals, topology and exact
+          serialized sizes. Two log–log frontiers compare compressed size and finest-LOD render time
+          against surface RMS. Pick a point or row to open it in the unified viewer panel above, with
+          render, difference-map, LOD-map, Basic/Glass and Material Lab views. The 13 research
+          prototypes — different problem classes — have their own compact
+          <a class="inline-link" href="#prototypes">comparison section ↓</a>.
         </p>
-      </div>
-
-      <div class="algo-union panel" v-reveal>
-        <div class="union-stats">
-          <div class="union-stat"><strong>{{ algos.length }}</strong><span class="mono">production codecs</span></div>
-          <span class="union-op mono">+</span>
-          <div class="union-stat"><strong>{{ prototypes.length }}</strong><span class="mono">research prototypes</span></div>
-          <span class="union-op mono">=</span>
-          <div class="union-stat union-stat--accent"><strong>{{ algos.length + prototypes.length }}</strong><span class="mono">measured algorithms</span></div>
-        </div>
-        <div class="union-copy">
-          <span class="tag mono">24 production codecs + 13 measured research prototypes</span>
-          <p>
-            The frontier charts and sortable GPU comparison table below cover the 24 production
-            <span class="mono">.sdfc</span> codecs. The 13 follow-on algorithms from the research
-            reports — with {{ protoFigureCount }} measured figures, raw JSON and method notes — are
-            previewed here and reported in full in the
-            <a class="inline-link" href="#prototypes">Research prototypes section ↓</a>.
-          </p>
-        </div>
-        <div class="union-chips">
-          <a v-for="p in prototypes" :key="p.slug" class="chip" :href="`#prototype-${p.slug}`">{{ p.short }}</a>
-        </div>
-      </div>
-
-      <div class="proto-preview-head" v-reveal>
-        <div>
-          <span class="tag mono">Research prototype algorithms · 13</span>
-          <h3>Thirteen more measured algorithms, with figures</h3>
-        </div>
-        <a class="btn btn--sm" href="#prototypes">Jump to full prototype results ↓</a>
-      </div>
-      <div class="proto-preview-grid" v-reveal>
-        <a
-          v-for="p in prototypes"
-          :key="`preview-${p.slug}`"
-          class="proto-preview-card panel"
-          :href="`#prototype-${p.slug}`"
-        >
-          <div class="proto-preview-media">
-            <img v-if="previewFigure(p)" :src="previewFigure(p)" :alt="`${p.short} measured prototype figure`" loading="lazy" decoding="async" />
-          </div>
-          <div class="proto-preview-body">
-            <span class="mono proto-preview-tag">{{ p.short }}</span>
-            <strong>{{ p.title }}</strong>
-            <small v-if="p.metrics?.length" class="mono">{{ p.metrics[0].label }}: {{ p.metrics[0].value }}</small>
-          </div>
-        </a>
       </div>
 
       <!-- Scatter plots -->
@@ -410,132 +353,7 @@ function renderTooltip(p) {
 </template>
 
 <style scoped>
-.algo-union {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 18px 26px;
-  align-items: center;
-  padding: 20px 22px;
-  margin-bottom: 20px;
-  border-color: rgba(69, 240, 208, 0.22);
-  background: linear-gradient(115deg, rgba(69, 240, 208, 0.055), rgba(255, 190, 85, 0.035));
-}
-.union-stats {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.union-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 78px;
-}
-.union-stat strong {
-  font-size: clamp(26px, 2.8vw, 36px);
-  line-height: 1;
-  letter-spacing: -0.04em;
-  color: #f4fbff;
-}
-.union-stat span {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--faint);
-}
-.union-stat--accent strong { color: var(--cyan); }
-.union-op {
-  font-size: 22px;
-  color: var(--faint);
-}
-.union-copy p {
-  margin: 7px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.55;
-  max-width: 78ch;
-}
-.union-copy .inline-link { color: var(--cyan); text-decoration: underline; text-underline-offset: 2px; }
-.union-chips {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.proto-preview-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin: 26px 0 12px;
-}
-.proto-preview-head h3 {
-  margin: 7px 0 0;
-  font-size: 19px;
-  letter-spacing: -0.02em;
-}
-.proto-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px;
-  margin-bottom: 30px;
-}
-.proto-preview-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-  text-decoration: none;
-  transition: transform 0.18s var(--ease-out), border-color 0.18s, background 0.18s;
-}
-.proto-preview-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(69, 240, 208, 0.42);
-  background: rgba(69, 240, 208, 0.04);
-}
-.proto-preview-media {
-  aspect-ratio: 16 / 9;
-  background: #03060d;
-  border-bottom: 1px solid var(--stroke);
-  overflow: hidden;
-}
-.proto-preview-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.proto-preview-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 11px 11px;
-  min-width: 0;
-}
-.proto-preview-tag {
-  font-size: 9.5px;
-  color: var(--cyan);
-  letter-spacing: 0.08em;
-}
-.proto-preview-body strong {
-  font-size: 12.5px;
-  line-height: 1.3;
-  color: var(--text);
-  font-weight: 600;
-}
-.proto-preview-body small {
-  font-size: 9.5px;
-  color: var(--faint);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 820px) {
-  .algo-union {
-    grid-template-columns: 1fr;
-  }
-}
+.inline-link { color: var(--cyan); text-decoration: underline; text-underline-offset: 2px; }
 .hint {
   margin-top: 5px;
   font-size: 10.5px;

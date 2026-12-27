@@ -26,36 +26,27 @@ const nevoNlm = computed(() => byName.value.neural_evolutionary_lod_mimic)
 const nevoMixedNlm = computed(() => byName.value.neural_evolutionary_mixed_lod_mimic)
 const nevoSkeletonNlm = computed(() => byName.value.neural_evolutionary_skeleton_lod_mimic)
 const prototypeCount = computed(() => props.prototypes.length)
-const prototypeFigureCount = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.figures?.length ?? 0), 0)
-)
-const prototypeMetricCount = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.metrics?.length ?? 0), 0)
-)
-const prototypeAnimationCount = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.animations?.length ?? 0), 0)
-)
-const totalAlgorithmCount = computed(() => props.benchmark.algorithms.length + prototypeCount.value)
+const totalAlgorithms = computed(() => props.benchmark.algorithms.length + prototypeCount.value)
 const stats = computed(() => [
   {
-    value: String(totalAlgorithmCount.value),
+    value: String(totalAlgorithms.value),
     label: 'algorithms measured',
-    detail: `${props.benchmark.algorithms.length} production GPU codecs + ${prototypeCount.value} measured research prototypes in one showcase`,
+    detail: `${props.benchmark.algorithms.length} production GPU codecs + ${prototypeCount.value} research prototypes`,
   },
   {
     value: String(prototypeCount.value),
     label: 'research prototypes',
-    detail: `${prototypeFigureCount.value} measured figures · ${prototypeMetricCount.value} recorded metrics · ${prototypeAnimationCount.value} GPU motion clips`,
+    detail: 'Different problem classes compared with compact charts and GPU clips',
   },
   {
     value: `${ratio(symbol.value?.ratioVsGrid)}×`,
     label: 'vs 128³ FP32 grid',
-    detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core · up to ${Math.max(...props.benchmark.algorithms.map((a) => a.lods))} LOD levels`,
+    detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
     value: '241',
     label: 'automated checks',
-    detail: '241 passed, 0 failed — includes all 24 production codecs, continuous LOD interpolation, Basic/Glass ping-pong MP4 export and neural NLM variants; 13 prototype result suites are measured separately',
+    detail: 'Current full run: 241 passed, 0 failed — includes continuous LOD interpolation, Basic/Glass ping-pong MP4 export and all codec families',
   },
 ])
 
@@ -92,43 +83,16 @@ const showcase = [
     video: 'media/prototypes/animations/temporal_motion_rabbit.mp4',
     alt: 'Continuous-time rigid motion of the compressed rabbit hybrid asset decoded from a 185-byte motion sidecar',
     live: '0 sign mismatches · 185 B sidecar · 5.9999× modeled storage reduction',
-    foot: 'MVT research prototype · closed-form 0.5 Hz oscillator · 48 GPU frames · 480×360',
+    foot: 'MVT research prototype · 0.5 Hz oscillator · 48 GPU frames · 480×360',
   },
   {
     id: 'proto_self_refining',
-    label: 'SRHP self-refining',
-    chip: 'SRHP prototype · compact foundation + staged refinement',
-    image: 'media/prototypes/self_refining_value_slices.webp',
-    alt: 'Self-refining hierarchical program value slices and staged refinement results',
-    live: '7,212 B foundation · full INT8 RMS 1.53e-5 · on-demand 7.35% blocks',
-    foot: 'SRHP research prototype · measured figures and raw JSON in prototype section',
-  },
-  {
-    id: 'proto_perceptual',
-    label: 'PRDL perceptual',
-    chip: 'PRDL prototype · perceptual rate–distortion layer',
-    image: 'media/prototypes/perceptual_codec_renders.webp',
-    alt: 'Perceptual multi-view codec renders comparing geometry-guided and perceptual allocation',
-    live: '312 renders · Spearman −0.934 · 500 KB budget PQS 0.758',
-    foot: 'PRDL research prototype · multi-view/material perceptual measurements',
-  },
-  {
-    id: 'proto_traversal',
-    label: 'SAIT traversal',
-    chip: 'SAIT prototype · conservative octree interval traversal',
-    image: 'media/prototypes/traversal_cpu_renders.webp',
-    alt: 'Surface-aware interval traversal CPU reference renders and hierarchy-first comparison',
-    live: '44.0% fewer field evals · 99.9997% hit agreement · 61.25 dB PSNR',
-    foot: 'SAIT research prototype · CPU octree interval traversal benchmark',
-  },
-  {
-    id: 'proto_topology',
-    label: 'TACP topology',
-    chip: 'TACP prototype · topology-aware compression policy',
-    image: 'media/prototypes/topology_rabbit_slices.webp',
-    alt: 'Topology-aware compression rabbit slices and Betti-number preservation results',
-    live: '7/7 exact topology · 414-leaf semantic score 0.945 vs 0.441',
-    foot: 'TACP research prototype · topology metrics, sampling and protected features',
+    label: 'SRHP refinement',
+    chip: 'SRHP prototype · foundation + staged refinement',
+    image: 'media/prototypes/self_refining_refinement_frontier.webp',
+    alt: 'Self-refining hierarchical program refinement frontier comparison chart',
+    live: '7,212 B foundation · full INT8 field RMS 1.53e-5',
+    foot: 'SRHP research prototype · comparison chart · full investigation in the report',
   },
   {
     id: 'neural_evolutionary_lod_mimic',
@@ -232,20 +196,20 @@ onBeforeUnmount(stopTimer)
         <p class="hero-lede" v-reveal="120">
           A GPU-accelerated framework that turns a triangle mesh into a compact,
           <strong>executable signed distance field</strong> — ray-marched directly on the GPU,
-          never reconstructed as a mesh. <strong>Twenty-four production compression codecs and
-          thirteen measured research-prototype algorithms</strong> now share one versioned
-          <code class="inline-code">.sdfc</code> story: per-region level of detail, continuous
-          L0→Ln linear field interpolation, Basic and Glass 8+8 ping-pong MP4 loops, a live
-          Vulkan editor, continuous-time rigid/similarity motion and measured prototype results.
+          never reconstructed as a mesh. Twenty-four production codecs and thirteen measured
+          research-prototype algorithms, per-region level of detail, continuous L0→Ln linear field
+          interpolation with MP4 export and a live Vulkan editor share one versioned
+          <code class="inline-code">.sdfc</code> story. Basic and Glass 8+8 ping-pong LOD loop videos
+          are the default per-material views, with every LOD selectable.
         </p>
 
         <div class="hero-ctas" v-reveal="180">
           <a class="btn btn--primary" href="#algorithms">
-            Explore all {{ totalAlgorithmCount }} algorithms
+            Explore the 24 codecs
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
           </a>
           <a class="btn" href="#prototypes">
-            {{ prototypeCount }} measured prototypes
+            {{ prototypeCount }} prototype comparisons
           </a>
           <a class="btn" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
@@ -259,9 +223,9 @@ onBeforeUnmount(stopTimer)
         <ul class="hero-badges" v-reveal="220">
           <li>Vulkan compute</li>
           <li>ImGui + GLFW editor</li>
-          <li>24 production codecs + 13 measured prototypes</li>
+          <li>GLSL 450 · SPIR-V</li>
+          <li>24 codecs + 13 measured prototypes</li>
           <li>Continuous LOD interpolation · Basic + Glass MP4 loops</li>
-          <li>Continuous-time rigid/similarity motion prototype</li>
           <li>Versioned <span class="mono">.sdfc</span> v1.6 · backward-compatible v1.1+</li>
         </ul>
       </div>

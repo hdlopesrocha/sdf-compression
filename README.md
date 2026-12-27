@@ -31,8 +31,10 @@ measured research-prototype results index [`docs/PROTOTYPE_RESULTS.md`](docs/PRO
 covering all thirteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
 TACP, MVT and XDF) with 63 generated figures, 212 reported metrics, raw JSON measurements and two
 live Vulkan GPU motion clips rendered by `tools/report_prototypes/temporal/render_temporal_animation.py`.
-The web showcase presents the hero, algorithm benchmark and unified viewer for the 24 production
-codecs plus the 13 measured research prototypes (37 algorithms total).
+The web showcase keeps the original benchmark template: hero, unified viewer, algorithm frontier
+charts/table and results for the 24 production codecs, plus one compact problem-class comparison
+section for the 13 research prototypes (37 algorithms total). Full prototype investigations remain
+in the unified paper, `docs/PROTOTYPE_RESULTS.md` and `assets/prototypes/*_results.json`.
 See also the EHSC usage guide [`docs/EHSC.md`](docs/EHSC.md), the advanced trainer guide [`docs/ADVANCED_OPTIMIZATION.md`](docs/ADVANCED_OPTIMIZATION.md), and the execution-aware compression research/design report [`docs/EXECUTION_AWARE_COMPRESSION.md`](docs/EXECUTION_AWARE_COMPRESSION.md).
 
 **Live showcase:** <https://hdlopesrocha.github.io/sdf-compression/> — a Vue 3 + Vite site describing

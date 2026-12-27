@@ -15,15 +15,6 @@ const props = defineProps({
 })
 
 const prototypeCount = computed(() => props.prototypes.length)
-const prototypeFigures = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.figures?.length ?? 0), 0)
-)
-const prototypeMetrics = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.metrics?.length ?? 0), 0)
-)
-const prototypeAnimations = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.animations?.length ?? 0), 0)
-)
 
 const byName = computed(() => {
   const map = {}
@@ -55,16 +46,14 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
     <div class="container">
       <div class="section-head" v-reveal>
         <p class="eyebrow eyebrow--amber">03 — Results &amp; complete paper</p>
-        <h2 id="results-title" class="section-title">37 measured algorithms. <em>One paper.</em></h2>
+        <h2 id="results-title" class="section-title">All algorithms. All LODs. <em>One paper.</em></h2>
         <p class="section-lede">
           The complete comparison for all 24 production codecs, every exported LOD in basic,
           difference-map and glass views, continuous L0→Ln→L0 ping-pong field-interpolation MP4
-          animations for both Basic and Glass 8+8 materials, plus measured implementations and
-          {{ prototypeFigures }} figures for all {{ prototypeCount }} research-prototype algorithms are
-          integrated into one unified scientific paper with one title, abstract, table of contents and
-          bibliography. The web showcase additionally includes {{ prototypeAnimations }} GPU motion
-          clips for the temporal prototype. Open the PDF, browse the results indexes on GitHub, or
-          jump straight to the unified viewer, galleries and measured prototypes.
+          animations for both Basic and Glass 8+8 materials, and the measured results for all
+          {{ prototypeCount }} research prototypes are integrated into one unified scientific paper
+          with one title, abstract, table of contents and bibliography. Open the PDF, browse the
+          results indexes on GitHub, or jump straight to the unified viewer and galleries.
         </p>
       </div>
 
@@ -75,12 +64,11 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
           <p>
             One title, abstract, table of contents and bibliography, integrating the technical report,
             the Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design &amp; benchmark,
-            Recursive parent-predicted, Self-optimizing, Symbol dictionary, Multi-codec v1.5 and
-            Photosphere &amp; Material Lab studies as internal sections, 48 continuous LOD
-            interpolation MP4 loops for all 24 production codecs (Basic + Glass 8+8), a complete
-            appendix containing {{ totalGalleryImages }} labeled codec/LOD result images, and the
-            measured Research Prototype Algorithms section covering all {{ prototypeCount }} follow-on
-            algorithms with {{ prototypeFigures }} figures and {{ prototypeMetrics }} reported metrics.
+            Recursive parent-predicted, Self-optimizing, Symbol dictionary, Multi-codec v1.5,
+            Photosphere &amp; Material Lab and measured Research Prototype studies as internal
+            sections, with 48 continuous LOD interpolation MP4 loops for all 24 production codecs
+            (Basic + Glass 8+8) and a complete appendix containing {{ totalGalleryImages }} labeled
+            result images.
           </p>
           <div class="results-actions">
             <a class="btn btn--primary" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
@@ -96,30 +84,22 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
               Open unified viewer
             </a>
             <a class="btn btn--ghost" href="#prototypes">
-              {{ prototypeCount }} measured prototypes · {{ prototypeFigures }} figures
+              Prototype comparisons
             </a>
           </div>
         </div>
         <div class="results-stats">
           <div class="result-stat">
             <strong>{{ rows.length + prototypeCount }}</strong>
-            <span class="mono">algorithms total</span>
-          </div>
-          <div class="result-stat">
-            <strong>{{ rows.length }}</strong>
-            <span class="mono">production codecs</span>
-          </div>
-          <div class="result-stat">
-            <strong>{{ prototypeCount }}</strong>
-            <span class="mono">measured prototypes</span>
+            <span class="mono">algorithms measured</span>
           </div>
           <div class="result-stat">
             <strong>{{ lodImageCount }}</strong>
-            <span class="mono">exported LOD levels</span>
+            <span class="mono">LOD levels</span>
           </div>
           <div class="result-stat">
-            <strong>{{ totalGalleryImages + prototypeFigures }}</strong>
-            <span class="mono">figures + gallery images</span>
+            <strong>{{ totalGalleryImages }}</strong>
+            <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
             <strong>213</strong>
@@ -133,14 +113,12 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
           <span class="tag mono">Full visual galleries</span>
           <h3>All {{ lodImageCount }} exported LOD levels across basic, difference and glass views are in the unified paper and unified viewer</h3>
           <p>
-            The unified viewer panel above is the interactive home for every production codec, LOD,
+            The unified viewer panel above is the interactive home for every algorithm, LOD,
             LOD animation, difference map, auto-LOD map, Basic/Glass switch and Material Lab
             preset — with no separate image grids. All {{ lodImageCount }} exported levels (88 levels across the
             eighteen multi-LOD codecs plus LOD 0 for the six single-LOD codecs), every basic,
             difference-map and glass 8+8 variant, and 48 continuous LOD animation MP4 loops
-            (24 Basic + 24 Glass 8+8) are included in the unified paper and public web bundle. The
-            {{ prototypeCount }} research prototypes add {{ prototypeFigures }} measured figures and
-            {{ prototypeAnimations }} GPU motion clips ({{ prototypeMetrics }} metrics) below.
+            (24 Basic + 24 Glass 8+8) are also included in the unified paper and the public web bundle.
           </p>
         </div>
         <div class="results-links-actions">
@@ -182,7 +160,6 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  align-content: start;
 }
 .result-stat {
   display: flex;

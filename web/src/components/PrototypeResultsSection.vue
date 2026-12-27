@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { asset } from '../utils/asset.js'
 import { REPO_BLOB } from '../data/content.js'
 
@@ -7,28 +7,63 @@ const props = defineProps({
   prototypes: { type: Array, required: true },
 })
 
+const GROUP_ORDER = [
+  'Representation synthesis',
+  'Certification & compiler',
+  'Hierarchical & runtime representation',
+  'Traversal & runtime policy',
+  'Perceptual & topology',
+  'Temporal motion',
+]
+const groups = computed(() => {
+  const byGroup = new Map()
+  for (const p of props.prototypes) {
+    const name = p.group || 'Other problem classes'
+    if (!byGroup.has(name)) byGroup.set(name, [])
+    byGroup.get(name).push(p)
+  }
+  const ordered = GROUP_ORDER.filter((name) => byGroup.has(name)).map((name) => ({
+    name,
+    prototypes: byGroup.get(name),
+  }))
+  for (const [name, prototypes] of byGroup) {
+    if (!GROUP_ORDER.includes(name)) ordered.push({ name, prototypes })
+  }
+  return ordered
+})
+const activeGroup = ref(groups.value[0]?.name ?? '')
+const activeSlug = ref(groups.value[0]?.prototypes?.[0]?.slug ?? props.prototypes[0]?.slug ?? '')
+const activeFigure = ref(0)
+const classProtos = computed(
+  () => groups.value.find((g) => g.name === activeGroup.value)?.prototypes ?? props.prototypes
+)
+const activeProto = computed(
+  () => classProtos.value.find((p) => p.slug === activeSlug.value) ?? classProtos.value[0]
+)
+const activeFigureObj = computed(
+  () => activeProto.value?.figures?.[activeFigure.value] ?? activeProto.value?.figures?.[0] ?? null
+)
 const totalFigures = computed(() =>
   props.prototypes.reduce((n, p) => n + (p.figures?.length ?? 0), 0)
-)
-const totalMetrics = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.metrics?.length ?? 0), 0)
 )
 const totalAnimations = computed(() =>
   props.prototypes.reduce((n, p) => n + (p.animations?.length ?? 0), 0)
 )
-const animations = computed(() =>
-  props.prototypes.flatMap((p) =>
-    (p.animations ?? []).map((a) => ({ ...a, slug: p.slug, short: p.short, titleFallback: p.title }))
-  )
-)
 
-function figureSrc(fig) {
-  const path = typeof fig === 'string' ? fig : fig?.src || ''
-  return asset(String(path).replace(/^\/+/, ''))
+watch(activeSlug, () => {
+  activeFigure.value = 0
+})
+watch(activeGroup, () => {
+  activeSlug.value = classProtos.value[0]?.slug ?? ''
+})
+
+function selectGroup(name) {
+  activeGroup.value = name
 }
-function figureCaption(fig) {
-  return typeof fig === 'string' ? '' : fig?.caption || ''
+function select(slug) {
+  activeSlug.value = slug
 }
+
 function reportHref(p) {
   const r = String(p.report || '')
   const rel = r.startsWith('../') ? `docs/${r.slice(3)}` : `docs/report/${r}`
@@ -40,51 +75,63 @@ function reportHref(p) {
   <section id="prototypes" class="section" aria-labelledby="prototypes-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--cyan">04 — Research prototypes &amp; measured results</p>
-        <h2 id="prototypes-title" class="section-title">Thirteen missing algorithms. <em>Measured prototypes.</em></h2>
+        <p class="eyebrow">Research prototypes · different problem classes</p>
+        <h2 id="prototypes-title" class="section-title">Thirteen follow-on algorithms. <em>Compared by problem class.</em></h2>
         <p class="section-lede">
-          Every research/design report proposed a new algorithm or runtime layer but deliberately stopped at
-          architecture. This section reports the implemented prototype runs for all thirteen proposals:
-          {{ prototypes.length }} algorithms, {{ totalMetrics }} recorded metrics, {{ totalFigures }}
-          generated figures and {{ totalAnimations }} GPU motion clips from real experiments, source assets,
-          decoded reference data and the Vulkan runtime. Each card links to its standalone result JSON and
-          Markdown evidence; the unified PDF paper contains the same measured results and figures in its
-          prototype section.
+          The {{ props.prototypes.length }} research prototypes solve problems beyond the 24-codec
+          SDF-compression benchmark. Each tab is a compact comparison of its measured charts, GPU
+          clips and key numbers. Methods, full investigations and limitations live in the reports.
         </p>
       </div>
 
-      <div class="proto-summary panel" v-reveal>
-        <div class="proto-stat"><strong>{{ prototypes.length }}</strong><span class="mono">prototype algorithms</span></div>
-        <div class="proto-stat"><strong>{{ totalFigures }}</strong><span class="mono">measured figures</span></div>
-        <div class="proto-stat"><strong>{{ totalMetrics }}</strong><span class="mono">reported metrics</span></div>
-        <div class="proto-stat"><strong>{{ totalAnimations }}</strong><span class="mono">GPU motion clips</span></div>
-        <div class="proto-stat"><strong>13 / 13</strong><span class="mono">reports with results</span></div>
-        <div class="proto-summary-actions">
-          <a class="btn btn--primary" :href="`${REPO_BLOB}/docs/PROTOTYPE_RESULTS.md`" target="_blank" rel="noopener noreferrer">
-            Results index on GitHub
-          </a>
-          <a class="btn" :href="`${REPO_BLOB}/assets/prototypes`" target="_blank" rel="noopener noreferrer">
-            Raw prototype JSON
-          </a>
-        </div>
+      <div class="proto-groups" role="tablist" aria-label="Prototype problem classes" v-reveal>
+        <button
+          v-for="g in groups"
+          :key="g.name"
+          type="button"
+          role="tab"
+          class="chip proto-group-chip"
+          :class="{ 'is-active': g.name === activeGroup }"
+          :aria-selected="g.name === activeGroup ? 'true' : 'false'"
+          @click="selectGroup(g.name)"
+        >
+          {{ g.name }}
+          <span class="mono">{{ g.prototypes.length }}</span>
+        </button>
+      </div>
+      <div class="proto-tabs" role="tablist" aria-label="Algorithms in selected problem class" v-reveal>
+        <button
+          v-for="p in classProtos"
+          :key="p.slug"
+          type="button"
+          role="tab"
+          class="proto-tab"
+          :class="{ active: p.slug === activeSlug }"
+          :aria-selected="p.slug === activeSlug ? 'true' : 'false'"
+          :title="p.title"
+          @click="select(p.slug)"
+        >
+          <strong class="mono">{{ p.short }}</strong>
+          <span>{{ p.problemClass }}</span>
+        </button>
       </div>
 
-      <div v-if="animations.length" class="proto-animation-block" v-reveal>
-        <div class="proto-preview-head">
-          <div>
-            <span class="tag mono">Prototype GPU animations · {{ animations.length }}</span>
-            <h3>Continuous-time motion rendered live by the Vulkan runtime</h3>
+      <div v-if="activeProto" class="proto-panel panel" v-reveal>
+        <div class="proto-head">
+          <div class="proto-head-copy">
+            <span class="tag mono">{{ activeProto.problemClass }}</span>
+            <h3>{{ activeProto.title }}</h3>
+            <p>{{ activeProto.comparison }}</p>
           </div>
-          <a class="btn btn--sm" :href="`${REPO_BLOB}/tools/report_prototypes/temporal/render_temporal_animation.py`" target="_blank" rel="noopener noreferrer">
-            Reproduce animation script ↗
-          </a>
+          <div class="proto-links">
+            <a :href="reportHref(activeProto)" target="_blank" rel="noopener noreferrer">report ↗</a>
+            <a :href="`${REPO_BLOB}/assets/prototypes/${activeProto.slug}_results.json`" target="_blank" rel="noopener noreferrer">results JSON ↗</a>
+            <a :href="`${REPO_BLOB}/tools/report_prototypes/${activeProto.slug}/RESULTS.md`" target="_blank" rel="noopener noreferrer">methods ↗</a>
+          </div>
         </div>
-        <div class="proto-animation-grid">
-          <article v-for="a in animations" :key="`${a.slug}-${a.id}`" class="proto-animation-card panel">
-            <div class="proto-animation-head">
-              <span class="tag mono">{{ a.short }} · GPU motion loop</span>
-              <span class="mono">{{ a.frames }} frames · {{ a.fps }} fps · {{ a.durationSec.toFixed(1) }} s loop</span>
-            </div>
+
+        <div v-if="activeProto.animations?.length" class="proto-videos">
+          <figure v-for="a in activeProto.animations" :key="a.id" class="proto-video-card">
             <video
               :src="asset(a.src)"
               :poster="a.poster ? asset(a.poster) : undefined"
@@ -98,331 +145,282 @@ function reportHref(p) {
               preload="metadata"
               :aria-label="a.title"
             ></video>
-            <h4>{{ a.title }}</h4>
-            <p>{{ a.description }}</p>
-            <span class="mono proto-animation-size">{{ (a.bytes / 1024).toFixed(1) }} KB · {{ a.frames }}-frame deterministic GPU render</span>
-          </article>
+            <figcaption class="mono">{{ a.title }} · {{ a.frames }} frames · {{ a.fps }} fps</figcaption>
+          </figure>
         </div>
-      </div>
 
-      <div class="proto-grid">
-        <article
-          v-for="(p, i) in prototypes"
-          :key="p.slug"
-          class="proto-card panel"
-          v-reveal="(i % 3) * 55"
-          :id="`prototype-${p.slug}`"
-        >
-          <header class="proto-head">
-            <span class="tag mono">{{ p.short || p.slug.toUpperCase() }}</span>
-            <span class="proto-status mono" :class="{ ok: /pass|complete|ok|measured/.test(String(p.status || '').toLowerCase()) }">
-              {{ p.status || 'prototype measured' }}
-            </span>
-          </header>
-          <h3>{{ p.title }}</h3>
-          <p class="proto-algo">{{ p.algorithm }}</p>
-          <p v-if="p.description" class="proto-desc">{{ p.description }}</p>
+        <div class="proto-grid">
+          <figure v-if="activeFigureObj" class="proto-chart">
+            <a :href="asset(activeFigureObj.src)" target="_blank" rel="noopener noreferrer">
+              <img
+                :src="asset(activeFigureObj.src)"
+                :alt="activeFigureObj.caption || `${activeProto.short} measured comparison chart`"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+            <figcaption class="mono">
+              {{ activeFigureObj.caption }}
+              <span v-if="activeProto.figures?.length > 1"> · {{ activeFigure + 1 }} / {{ activeProto.figures.length }}</span>
+            </figcaption>
+          </figure>
 
-          <div v-if="p.metrics?.length" class="proto-metrics">
-            <span v-for="m in p.metrics.slice(0, 8)" :key="m.label" class="metric-chip">
-              <b class="mono">{{ m.value }}</b>
-              <small>{{ m.label }}</small>
-            </span>
-          </div>
+          <aside class="proto-metrics" aria-label="Key measurements">
+            <span class="tag mono">Key measurements</span>
+            <table class="proto-metric-table">
+              <tbody>
+                <tr v-for="m in activeProto.metrics" :key="m.label">
+                  <th>{{ m.label }}</th>
+                  <td class="mono">{{ m.value }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </aside>
+        </div>
 
-          <div v-if="p.figures?.length" class="proto-figures" :class="{ single: p.figures.length === 1 }">
-            <figure v-for="(fig, fi) in p.figures" :key="fi" class="proto-figure">
-              <a :href="figureSrc(fig)" target="_blank" rel="noopener noreferrer">
-                <img :src="figureSrc(fig)" :alt="figureCaption(fig) || `${p.short} figure ${fi + 1}`" loading="lazy" />
-              </a>
-              <figcaption v-if="figureCaption(fig)">{{ figureCaption(fig) }}</figcaption>
-            </figure>
-          </div>
+        <div v-if="activeProto.figures?.length > 1" class="proto-chart-strip" role="group" aria-label="Prototype charts">
+          <button
+            v-for="(f, i) in activeProto.figures"
+            :key="`${activeProto.slug}-fig-${i}`"
+            type="button"
+            class="proto-thumb"
+            :class="{ active: i === activeFigure }"
+            :aria-pressed="i === activeFigure ? 'true' : 'false'"
+            :title="f.caption || `Chart ${i + 1}`"
+            @click="activeFigure = i"
+          >
+            <img :src="asset(f.src)" :alt="f.caption || `Chart ${i + 1}`" loading="lazy" decoding="async" />
+          </button>
+        </div>
 
-          <details v-if="p.notes?.length || p.limitations?.length || p.metrics?.length > 8" class="proto-details">
-            <summary class="mono">method, evidence &amp; limitations</summary>
-            <ul v-if="p.notes?.length" class="proto-notes">
-              <li v-for="(n, ni) in p.notes" :key="ni">{{ n }}</li>
-            </ul>
-            <div v-if="p.metrics?.length > 8" class="proto-more-metrics">
-              <span v-for="m in p.metrics.slice(8)" :key="`all-${m.label}`" class="metric-line mono">
-                {{ m.label }}: {{ m.value }}
-              </span>
-            </div>
-            <p v-if="p.limitations?.length" class="proto-limits">
-              <strong>Limitations:</strong>
-              <span v-for="(l, li) in p.limitations" :key="li">{{ li }}<template v-if="li < p.limitations.length - 1">; </template></span>
-            </p>
-          </details>
-
-          <footer class="proto-links">
-            <a :href="reportHref(p)" target="_blank" rel="noopener noreferrer">source report ↗</a>
-            <a :href="`${REPO_BLOB}/assets/prototypes/${p.slug}_results.json`" target="_blank" rel="noopener noreferrer">results JSON ↗</a>
-            <a :href="`${REPO_BLOB}/tools/report_prototypes/${p.slug}/RESULTS.md`" target="_blank" rel="noopener noreferrer">method &amp; commands ↗</a>
-          </footer>
-        </article>
+        <p class="proto-foot mono">
+          {{ prototypes.length }} prototypes · {{ totalFigures }} charts · {{ totalAnimations }} GPU motion
+          clips · full investigation in the reports
+        </p>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.proto-summary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 22px;
-  padding: 22px 24px;
-  margin-bottom: 20px;
-}
-.proto-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 130px;
-}
-.proto-stat strong {
-  font-size: 26px;
-  line-height: 1;
-  color: var(--cyan);
-  letter-spacing: -0.03em;
-}
-.proto-stat span {
-  font-size: 10px;
-  color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-}
-.proto-summary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-}
-.proto-animation-block {
-  margin-bottom: 22px;
-}
-.proto-preview-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-.proto-preview-head h3 {
-  margin: 7px 0 0;
-  font-size: 19px;
-  letter-spacing: -0.02em;
-}
-.proto-animation-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-.proto-animation-card {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-.proto-animation-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 9.5px;
-  color: var(--faint);
-}
-.proto-animation-card video {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 4 / 3;
-  border-radius: 11px;
-  border: 1px solid var(--stroke);
-  background: #03060d;
-  object-fit: cover;
-}
-.proto-animation-card h4 {
-  margin: 2px 0 0;
-  font-size: 16px;
-  letter-spacing: -0.015em;
-}
-.proto-animation-card p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.proto-animation-size {
-  margin-top: auto;
-  font-size: 9.5px;
-  color: var(--faint);
-}
-.proto-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.proto-card {
-  padding: 20px 20px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.proto-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.proto-status {
-  font-size: 10px;
-  color: var(--faint);
-  border: 1px solid var(--stroke);
-  border-radius: 99px;
-  padding: 3px 8px;
-}
-.proto-status.ok {
-  color: var(--ok);
-  border-color: rgba(101, 245, 156, 0.32);
-  background: rgba(101, 245, 156, 0.06);
-}
-.proto-card h3 {
-  margin: 2px 0 0;
-  font-size: 20px;
-  letter-spacing: -0.02em;
-}
-.proto-algo {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text);
-  line-height: 1.5;
-}
-.proto-desc {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.55;
-}
-.proto-metrics {
+.proto-groups {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-bottom: 10px;
 }
-.metric-chip {
+.proto-group-chip {
   display: inline-flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--stroke);
-  background: rgba(5, 9, 18, 0.48);
-  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
 }
-.metric-chip b {
-  font-size: 11px;
-  color: var(--cyan);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.metric-chip small {
-  font-size: 9px;
+.proto-group-chip span {
   color: var(--faint);
-  overflow-wrap: anywhere;
+  font-size: 9.5px;
 }
-.proto-figures {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.proto-figures.single {
-  grid-template-columns: 1fr;
-}
-.proto-figure {
-  margin: 0;
-  border: 1px solid var(--stroke);
-  border-radius: 10px;
-  overflow: hidden;
-  background: rgba(2, 5, 12, 0.55);
-}
-.proto-figure img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.proto-figure figcaption {
-  padding: 6px 8px;
-  font-size: 10px;
-  line-height: 1.35;
-  color: var(--faint);
-}
-.proto-details {
-  border-top: 1px dashed var(--stroke);
-  padding-top: 8px;
-}
-.proto-details summary {
-  cursor: pointer;
-  font-size: 10px;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.proto-notes {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-.proto-more-metrics {
+.proto-tabs {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
 }
-.metric-line {
-  font-size: 10px;
+.proto-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--stroke);
+  background: rgba(10, 17, 31, 0.5);
   color: var(--muted);
-  overflow-wrap: anywhere;
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
 }
-.proto-limits {
-  margin: 8px 0 0;
-  font-size: 11px;
+.proto-tab strong {
+  color: var(--cyan);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.proto-tab span {
   color: var(--faint);
+  font-size: 10px;
+}
+.proto-tab:hover {
+  color: var(--text);
+  border-color: var(--stroke-strong);
+}
+.proto-tab.active {
+  border-color: rgba(69, 240, 208, 0.42);
+  background: rgba(69, 240, 208, 0.08);
+}
+.proto-tab.active span { color: var(--muted); }
+
+.proto-panel {
+  padding: 20px;
+}
+.proto-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.proto-head-copy {
+  min-width: 0;
+}
+.proto-head h3 {
+  margin: 8px 0 5px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.proto-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
   line-height: 1.5;
+  max-width: 78ch;
 }
 .proto-links {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--stroke);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 10px;
 }
-.proto-links a {
-  color: var(--muted);
+.proto-links a { color: var(--muted); }
+.proto-links a:hover { color: var(--cyan); }
+
+.proto-videos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
 }
-.proto-links a:hover {
-  color: var(--cyan);
+.proto-video-card {
+  margin: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+  overflow: hidden;
+  background: rgba(2, 5, 12, 0.55);
 }
-@media (max-width: 980px) {
-  .proto-grid,
-  .proto-animation-grid {
-    grid-template-columns: 1fr;
-  }
+.proto-video-card video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #03060d;
+}
+.proto-video-card figcaption {
+  padding: 7px 9px;
+  font-size: 9.5px;
+  color: var(--faint);
+}
+
+.proto-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: 16px;
+  align-items: start;
+}
+.proto-chart {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+  overflow: hidden;
+  background: rgba(2, 5, 12, 0.55);
+}
+.proto-chart a { display: block; }
+.proto-chart img {
+  display: block;
+  width: 100%;
+  max-height: 430px;
+  object-fit: contain;
+  background: #03060d;
+}
+.proto-chart figcaption {
+  padding: 7px 9px;
+  font-size: 9.5px;
+  color: var(--faint);
+  line-height: 1.4;
+}
+.proto-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.proto-metric-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+.proto-metric-table tr {
+  border-bottom: 1px solid rgba(128, 170, 225, 0.12);
+}
+.proto-metric-table tr:last-child { border-bottom: 0; }
+.proto-metric-table th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--faint);
+  padding: 5px 8px 5px 0;
+  vertical-align: top;
+  line-height: 1.35;
+}
+.proto-metric-table td {
+  text-align: right;
+  color: #dce9f8;
+  padding: 5px 0;
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+.proto-chart-strip {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.proto-thumb {
+  flex: 0 0 88px;
+  height: 56px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--stroke);
+  background: #03060d;
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0.58;
+  transition: opacity 0.16s, border-color 0.16s;
+}
+.proto-thumb:hover { opacity: 0.85; }
+.proto-thumb.active {
+  opacity: 1;
+  border-color: var(--cyan);
+}
+.proto-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.proto-foot {
+  margin: 12px 0 0;
+  font-size: 9.5px;
+  color: var(--faint);
+}
+@media (max-width: 900px) {
+  .proto-grid { grid-template-columns: 1fr; }
+  .proto-chart img { max-height: none; }
 }
 @media (max-width: 640px) {
-  .proto-summary-actions {
-    margin-left: 0;
-  }
-  .proto-figures {
-    grid-template-columns: 1fr;
-  }
+  .proto-videos { grid-template-columns: 1fr; }
 }
 </style>

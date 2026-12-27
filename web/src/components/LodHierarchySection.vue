@@ -16,13 +16,6 @@ const props = defineProps({
   benchmark: { type: Object, required: true },
   prototypes: { type: Array, default: () => [] },
 })
-const prototypeCount = computed(() => props.prototypes.length)
-const prototypeFigureCount = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.figures?.length ?? 0), 0)
-)
-const prototypeAnimationCount = computed(() =>
-  props.prototypes.reduce((n, p) => n + (p.animations?.length ?? 0), 0)
-)
 
 const byName = computed(() => {
   const map = {}
@@ -405,13 +398,12 @@ const features = [
         <p class="eyebrow">01 — Unified viewer &amp; hierarchical representation</p>
         <h2 id="lod-title" class="section-title">One viewer for <em>every algorithm and LOD</em></h2>
         <p class="section-lede">
-          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the 24
-          production codecs across every exported LOD and every view mode: Basic material and
-          Glass 8+8 continuous L0→Ln→L0 ping-pong MP4 loops (the default per-material view, with
-          clickable LOD frames), static per-LOD renders, reference-grid difference maps and auto-LOD
-          maps. The {{ prototypeCount }} additional measured research-prototype algorithms are
-          presented with their {{ prototypeFigureCount }} figures and {{ prototypeAnimationCount }} GPU
-          motion clips in the <a class="inline-link" href="#prototypes">Research Prototypes section ↓</a>.
+          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the 24 production
+          codecs across every exported LOD and every view mode: Basic material and Glass 8+8
+          continuous L0→Ln→L0 ping-pong MP4 loops (the default per-material view, with clickable
+          LOD frames), static per-LOD renders, reference-grid difference maps and auto-LOD maps.
+          The {{ prototypes.length }} follow-on research prototypes, which address different problem
+          classes, are compared in the <a class="inline-link" href="#prototypes">research prototypes section ↓</a>.
         </p>
       </div>
 
@@ -854,9 +846,9 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>24 production codecs · 94 exported LOD levels · 48 LOD animation MP4s · 378 gallery images.</strong>
+          <strong>24 assets · 94 exported LOD levels · 48 LOD animation MP4s · 378 gallery images.</strong>
           Every representation is rendered at every exported LOD in basic neutral, difference-map and
-          glass 8+8 modes, alongside automatic LOD maps for all 24 production codecs and continuous
+          glass 8+8 modes, alongside automatic LOD maps for all twenty-four codecs and continuous
           L0→Ln→L0 ping-pong MP4 loops for both <strong>Basic material</strong> and
           <strong>Glass 8+8</strong> (24 basic + 24 glass clips). The rabbit-skeleton codec's Basic and Glass videos additionally draw its color-coded 69-joint/68-bone skeleton overlay. The video is the default view for
           each material; six single-LOD codecs show a static LOD 0 clip, while the other eighteen
@@ -864,9 +856,7 @@ const features = [
           clickable LOD frames that pause the loop at each LOD. (For hybrid, surface RMS drops from
           <span class="mono">0.0287</span> at LOD 0 to <span class="mono">0.0015</span> at LOD 4
           across 60,631 residuals, with safe LOD 3↔4 transition blending.) The older standalone
-          algorithm inspector has been merged into this viewer panel. The 13 research-prototype
-          algorithms add {{ prototypeFigureCount }} measured figures and {{ prototypeAnimationCount }}
-          live Vulkan motion clips in the <a class="inline-link" href="#prototypes">prototypes section ↓</a>.
+          algorithm inspector has been merged into this viewer panel.
         </p>
       </div>
 

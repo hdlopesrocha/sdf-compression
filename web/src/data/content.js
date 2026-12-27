@@ -439,7 +439,7 @@ export const PIPELINE_STAGES = [
   {
     step: '04',
     title: 'Hierarchical compression',
-    text: 'One CodecRegistry routes to all 24 production strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection, neural-evolved or per-LOD neural-mimic analytical FLDD. The 13 follow-on research-prototype algorithms (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF) are measured in tools/report_prototypes/ with raw JSON results and figures.',
+    text: 'One CodecRegistry routes to all twenty-four strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection, neural-evolved or per-LOD neural-mimic analytical FLDD.',
   },
   {
     step: '05',
@@ -454,7 +454,7 @@ export const PIPELINE_STAGES = [
   {
     step: '07',
     title: 'GPU runtime + LOD interpolation',
-    text: 'lod_select, lod_activate, raymarch and field_query evaluate every production codec through one runtime — including neural-evolutionary FLDD type 14, continuous linear field interpolation between adjacent LODs (one second per transition), and the temporal prototype inverse rigid/similarity transform in the runtime parameter block — with no mesh reconstruction or CPU readback.',
+    text: 'lod_select, lod_activate, raymarch and field_query evaluate every algorithm through one runtime — including neural-evolutionary FLDD type 14 and continuous linear field interpolation between adjacent LODs (one second per transition), with no mesh reconstruction or CPU readback.',
   },
   {
     step: '08',
@@ -641,32 +641,6 @@ export const COMMANDS = [
     ],
   },
   {
-    id: 'temporal',
-    label: 'Temporal motion',
-    prompt: '$',
-    lines: [
-      './build/sdfc render --asset assets/algorithms/hybrid.sdfc --out motion_t05.png \\',
-      '    --motion-sidecar assets/prototypes/temporal_rigid.motion --motion-t 0.5 \\',
-      '    --width 480 --height 360 --material neutral --sky gradient --eval-effort 1',
-      'python3 tools/report_prototypes/temporal/render_temporal_animation.py  # 2 real GPU motion MP4 loops',
-      'python3 tools/report_prototypes/temporal/run_temporal_prototype.py    # measurements + validation',
-    ],
-  },
-  {
-    id: 'prototypes',
-    label: '13 prototypes',
-    prompt: '$',
-    lines: [
-      '# each report prototype is standalone and reproducible under tools/report_prototypes/<slug>/:',
-      'python3 tools/report_prototypes/certified/run_prototype.py    # CASL',
-      'python3 tools/report_prototypes/traversal/run_prototype.py    # SAIT',
-      'python3 tools/report_prototypes/temporal/run_temporal_prototype.py  # MVT (GPU)',
-      '# regenerate unified PDF prototype section + Markdown index + web index:',
-      'python3 scripts/generate_prototype_report.py',
-      'python3 scripts/optimize_web_images.py',
-    ],
-  },
-  {
     id: 'test',
     label: 'Tests',
     prompt: '$',
@@ -680,8 +654,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression paper',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · unified scientific paper with integrated specialist sections · 213 pages · 24 codecs + 13 prototypes',
-    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 24 codecs in basic, difference-map and glass views (378 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-four codecs in both Basic material and Glass 8+8 (48 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, all specialist designs and benchmarks integrated as internal sections, and a measured Research Prototype Algorithms section covering CASL certification, MESP programs, GLDCL language discovery, CPSR paged runtime, HRRC heterogeneous regions, SAIT traversal, PRDL perceptual compression, SDF-IR compilation, OER runtime policy, SRHP self-refining programs, TACP topology awareness, continuous-time MVT temporal motion and XDF execution-aware hierarchy results with figures.',
+    kind: 'PDF · unified scientific paper with integrated specialist sections · 213 pages',
+    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 24 codecs in basic, difference-map and glass views (378 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-four codecs in both Basic material and Glass 8+8 (48 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab. A measured Research Prototype Algorithms section covers all thirteen follow-on designs (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT and XDF) with their full figures, metrics, methods and limitations.',
   },
 ]
 
@@ -696,10 +670,10 @@ export const DOC_LINKS = [
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Research prototype results (13 measured algorithms)', file: 'docs/PROTOTYPE_RESULTS.md' },
+  { label: 'Research prototype results (13 algorithms)', file: 'docs/PROTOTYPE_RESULTS.md' },
   { label: 'Testing (241 C++/GPU + 54 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
-  { label: 'Execution-aware compression research/design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
+  { label: 'Execution-aware compression design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON', file: 'assets/algorithms/comparison.json' },
 ]

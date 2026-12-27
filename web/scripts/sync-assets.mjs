@@ -105,19 +105,71 @@ const prototypeOrder = [
   'temporal', 'xdf',
 ]
 const prototypeMeta = {
-  certified: { short: 'CASL', title: 'Certificate-Aware SDF Layer', report: 'certified_sdf_compression.tex' },
-  mesp: { short: 'MESP', title: 'Minimal Executable SDF Programs', report: 'evolutionary_minimal_sdf.tex' },
-  gldcl: { short: 'GLDCL', title: 'Geometric Language Discovery & Compilation', report: 'geometric_language_discovery.tex' },
-  cpsr: { short: 'CPSR', title: 'Compiled Paged SDF Runtime', report: 'gpu_native_sdf_architecture.tex' },
-  hrrc: { short: 'HRRC', title: 'Heterogeneous Regional Representation Compiler', report: 'heterogeneous_sdf_representation.tex' },
-  traversal: { short: 'SAIT', title: 'Surface-Aware Interval Traversal', report: 'intelligent_sdf_traversal.tex' },
-  perceptual: { short: 'PRDL', title: 'Perceptual Rate-Distortion Layer', report: 'perceptual_sdf_compression.tex' },
-  compiler: { short: 'SDF-IR', title: 'SDF Compiler IR, Passes & Derivatives', report: 'sdf_compiler_architecture.tex' },
-  runtime: { short: 'OER', title: 'Self-Optimizing Runtime Policy', report: 'self_optimizing_sdf_runtime.tex' },
-  self_refining: { short: 'SRHP', title: 'Self-Refining Hierarchical Program', report: 'self_refining_sdf_architecture.tex' },
-  topology: { short: 'TACP', title: 'Topology-Aware Compression Policy', report: 'topology_aware_sdf_compression.tex' },
-  temporal: { short: 'MVT', title: 'Continuous-Time Temporal SDF Runtime', report: 'temporal_sdf_compression.tex' },
-  xdf: { short: 'XDF', title: 'Execution-Aware Predictive Cell Hierarchy', report: '../EXECUTION_AWARE_COMPRESSION.md' },
+  certified: {
+    short: 'CASL', title: 'Certificate-Aware SDF Layer', report: 'certified_sdf_compression.tex',
+    group: 'Certification & compiler', problemClass: 'Certified bounds',
+    comparison: 'Interval, corrected-Lipschitz and Bernstein bounds versus dense error and certificate bytes.',
+  },
+  mesp: {
+    short: 'MESP', title: 'Minimal Executable SDF Programs', report: 'evolutionary_minimal_sdf.tex',
+    group: 'Representation synthesis', problemClass: 'Program synthesis',
+    comparison: 'Minimal executable programs versus target size and held-out field and surface error.',
+  },
+  gldcl: {
+    short: 'GLDCL', title: 'Geometric Language Discovery & Compilation', report: 'geometric_language_discovery.tex',
+    group: 'Representation synthesis', problemClass: 'Language discovery',
+    comparison: 'Discovered operator programs versus fixed vocabulary in bytes and held-out error.',
+  },
+  cpsr: {
+    short: 'CPSR', title: 'Compiled Paged SDF Runtime', report: 'gpu_native_sdf_architecture.tex',
+    group: 'Hierarchical & runtime representation', problemClass: 'Paged runtime',
+    comparison: 'Compiled paged bundles versus original runtime payload and upload bytes across 11 assets.',
+  },
+  hrrc: {
+    short: 'HRRC', title: 'Heterogeneous Regional Representation Compiler', report: 'heterogeneous_sdf_representation.tex',
+    group: 'Hierarchical & runtime representation', problemClass: 'Regional compression',
+    comparison: 'Feature-guided regional portfolio versus baseline across fixed byte budgets.',
+  },
+  traversal: {
+    short: 'SAIT', title: 'Surface-Aware Interval Traversal', report: 'intelligent_sdf_traversal.tex',
+    group: 'Traversal & runtime policy', problemClass: 'Interval traversal',
+    comparison: 'Hierarchy-first versus baseline sphere traversal: field evaluations, steps, agreement and PSNR.',
+  },
+  perceptual: {
+    short: 'PRDL', title: 'Perceptual Rate-Distortion Layer', report: 'perceptual_sdf_compression.tex',
+    group: 'Perceptual & topology', problemClass: 'Perceptual allocation',
+    comparison: 'Perceptual versus geometric allocation across multi-view and multi-material renders.',
+  },
+  compiler: {
+    short: 'SDF-IR', title: 'SDF Compiler IR, Passes & Derivatives', report: 'sdf_compiler_architecture.tex',
+    group: 'Certification & compiler', problemClass: 'Compiler & derivatives',
+    comparison: 'Baseline versus optimized SDF-IR nodes, serialized bytes, equivalence and timing.',
+  },
+  runtime: {
+    short: 'OER', title: 'Self-Optimizing Runtime Policy', report: 'self_optimizing_sdf_runtime.tex',
+    group: 'Traversal & runtime policy', problemClass: 'Runtime policy',
+    comparison: 'Tensor-train direct versus cached GPU execution: latency, memory and break-even frames.',
+  },
+  self_refining: {
+    short: 'SRHP', title: 'Self-Refining Hierarchical Program', report: 'self_refining_sdf_architecture.tex',
+    group: 'Hierarchical & runtime representation', problemClass: 'Self-refining representation',
+    comparison: 'Foundation plus staged detail: bytes versus field and surface RMS and on-demand coverage.',
+  },
+  topology: {
+    short: 'TACP', title: 'Topology-Aware Compression Policy', report: 'topology_aware_sdf_compression.tex',
+    group: 'Perceptual & topology', problemClass: 'Topology-aware compression',
+    comparison: 'Topology-aware versus uniform refinement: exact Betti matches and semantic score.',
+  },
+  temporal: {
+    short: 'MVT', title: 'Continuous-Time Temporal SDF Runtime', report: 'temporal_sdf_compression.tex',
+    group: 'Temporal motion', problemClass: 'Continuous-time motion',
+    comparison: 'Rigid/similarity motion: storage, GPU timings, field and normal error with live clips.',
+  },
+  xdf: {
+    short: 'XDF', title: 'Execution-Aware Predictive Cell Hierarchy', report: '../EXECUTION_AWARE_COMPRESSION.md',
+    group: 'Hierarchical & runtime representation', problemClass: 'Execution-aware hierarchy',
+    comparison: 'State-carrying versus ancestor re-evaluation: model evaluations, timing, bytes and cost model.',
+  },
 }
 
 function formatMetricValue(v) {
@@ -228,17 +280,16 @@ if (fs.existsSync(curatedIndexPath)) {
       short: p.short || meta.short || String(p.slug).toUpperCase(),
       title: p.title || meta.title || p.slug,
       report: normalizeReportPath(p.report || meta.report || ''),
-      algorithm: typeof p.algorithm === 'string' ? p.algorithm : algorithmText(p.algorithm, p.title || p.slug),
-      status: String(p.status || 'measured prototype'),
-      description: p.description || '',
+      group: meta.group || 'Other problem classes',
+      problemClass: meta.problemClass || 'Research prototype',
+      comparison: meta.comparison || '',
+      status: String(p.status || 'measured prototype').replace(/_/g, ' '),
       metrics: (p.metrics || []).map((m) => ({
         label: String(m.label || 'metric'),
         value: String(m.value ?? ''),
       })),
       figures,
       animations: normalizeAnimations(p.animations),
-      notes: toList(p.notes),
-      limitations: toList(p.limitations),
     })
   }
 } else if (fs.existsSync(prototypesDir)) {
@@ -273,14 +324,13 @@ if (fs.existsSync(curatedIndexPath)) {
       short: meta.short,
       title: meta.title,
       report: normalizeReportPath(data.report || meta.report),
-      algorithm: algorithmText(data.algorithm, meta.title),
+      group: meta.group || 'Other problem classes',
+      problemClass: meta.problemClass || 'Research prototype',
+      comparison: meta.comparison || '',
       status: String(data.status || 'measured prototype').replace(/_/g, ' '),
-      description: data.description || '',
       metrics,
       figures,
       animations: normalizeAnimations(data.animations),
-      notes: toList(data.notes),
-      limitations: toList(data.limitations),
     })
   }
 }

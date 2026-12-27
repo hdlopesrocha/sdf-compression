@@ -35,7 +35,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
   <section id="pipeline" class="section" aria-labelledby="pipeline-title">
     <div class="container">
       <div class="section-head" v-reveal>
-        <p class="eyebrow eyebrow--lime">05 — Pipeline &amp; tooling</p>
+        <p class="eyebrow eyebrow--lime">04 — Pipeline &amp; tooling</p>
         <h2 id="pipeline-title" class="section-title">From triangle mesh to <em>GPU-executable SDF</em></h2>
         <p class="section-lede">
           Reference construction, primitive discovery, spectral analysis, validation and runtime
@@ -114,9 +114,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
               validation, CRC corruption, all 48 debug views, LOD selection and transitions,
               continuous L0→Ln field interpolation and MP4 export, overrides, progressive assets,
               every codec, synthetic geometry suites, format compatibility, interactive editor
-              smoke tests and the material lab. The 13 prototype experiments are reproduced
-              separately by scripts under <span class="mono">tools/report_prototypes/</span>,
-              with raw JSON results in <span class="mono">assets/prototypes/</span>.
+              smoke tests and the material lab.
             </p>
           </article>
         </div>
