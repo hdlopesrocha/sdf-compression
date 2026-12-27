@@ -23,7 +23,9 @@ Multi-codec v1.5 and Photosphere \& Material Lab designs into a conventional pap
 (introduction, related work, theory, system, methods, rendering/interactive system, methodology,
 results, discussion, conclusion, appendices) with one linear table of contents. Original specialist
 LaTeX sources remain in `docs/` for reference; `scripts/build_consolidated_report.sh` compiles only
-the unified `docs/report/technical_report.tex` and syncs the compact web copy. For an immediately browsable visual comparison of all
+the unified `docs/report/technical_report.tex` and syncs the compact web copy. Standalone PDFs for
+each individual report are built by `scripts/build_individual_reports.sh` under `docs/report/` and
+`docs/` (21 reports plus the unified paper). For an immediately browsable visual comparison of all
 algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (24 production codecs and
 all 94 exported LODs in basic, difference-map and glass 8+8 views, plus 24 auto-LOD maps and 48 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
 metrics, GPU ray-march render times, compression times and estimated FLOPs per frame), and the
