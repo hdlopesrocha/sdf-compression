@@ -1,0 +1,2608 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,hyperref,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em}
+\setlist[enumerate]{leftmargin=1.35em}
+\setlength{\tabcolsep}{3.0pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.03}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\established}{\textbf{[Established]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\proposed}{\textbf{[Proposed design]}}
+\newcommand{\experiment}{\textbf{[Proposed experiment]}}
+\newcommand{\cIF}{\textbf{Immediately feasible}}
+\newcommand{\cSE}{\textbf{Feasible with significant engineering}}
+\newcommand{\cRP}{\textbf{Research prototype}}
+\newcommand{\cTI}{\textbf{Theoretically interesting, currently impractical}}
+\newcommand{\IF}{\textsf{\textbf{IF}}}
+\newcommand{\SE}{\textsf{\textbf{SE}}}
+\newcommand{\RP}{\textsf{\textbf{RP}}}
+\newcommand{\TI}{\textsf{\textbf{TI}}}
+\newcommand{\R}{\mathbb{R}}
+
+\title{\textbf{Temporal SDF Compression: Mathematical Motion, Deformation and Continuous-Time Geometry}\\[0.35em]
+\large Compressing the Rules of Shape Change for GPU Ray-Marched Implicit Geometry}
+\author{SDF Compression Project}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A compressed signed distance field asset currently describes one static geometry $F_0(\mathbf{x})=0$.
+This report investigates how to compress time-dependent geometry as a compact mathematical object
+$F(\mathbf{x},t;\theta)=0$ rather than as a sequence of independent static fields. The repository at
+HEAD \code{0306aa5} already contains a compact canonical format (\code{.sdfc} v1.6), analytical
+primitive/expression hierarchies, local polynomial/spectral/wavelet/dictionary models, adaptive
+multi-codec hierarchies, progressive spatial LODs, per-operation evaluation quality controls, and
+deterministic load-time construction of GPU layouts. It has \emph{no} time-varying geometry: no
+temporal parameter in any codec payload, evaluator, serialization section or validation test. Its
+only continuous scalar called ``time'' drives spatial LOD blending and transition progress, and the
+standalone \code{animate} command renders that LOD sweep to video. A rabbit-skeleton asset stores
+procedural sinusoidal animation-rule metadata, but the runtime never evaluates the rules and only
+draws the static skeleton overlay.
+
+The central proposal is a \emph{temporal SDF layer} that augments the static canonical asset with
+compact motion descriptions while preserving the static asset as an independently decodable,
+deterministic fallback. Motion is expressed through a small ladder of representations: rigid and
+similarity transform trajectories for primitive instances (the only deformations that preserve the
+exact distance property directly), hierarchical articulated transforms, time-dependent local model
+coefficients, temporal residuals/basis functions (splines, Fourier, wavelets, low-rank spatial modes),
+compact procedural motion, and piecewise discrete-event segments for topology change. A temporal
+runtime evaluates $F(\mathbf{x},t)$ at arbitrary timestamps by combining a small time parameter with
+stationary motion data, avoiding sequential frame decoding and avoiding full-field reconstruction.
+An offline discovery pipeline analyzes geometry sequences in field space, segments regions by motion
+complexity, fits compact bases and procedural rules, assigns storage jointly across space and time
+under explicit rate-distortion and GPU-cost objectives, and validates temporal geometry, normals,
+motion vectors and continuity. Offline neural teachers can propose compact analytical/procedural
+motion; runtime neural inference is not assumed.
+
+Feasibility is staged explicitly: rigid/similarity transforms, time parameters and closed-form
+random-access evaluation are immediately feasible; articulated/hierarchical motion, spline/Fourier
+coefficients, temporal LOD, split coefficient buffers and joint rate-distortion selection require
+significant engineering; general skinning/soft-body compression, automatic symbolic/neural motion
+discovery, topology-event hybrids and shared cross-asset motion libraries are research prototypes;
+a universally exact distance-preserving representation of arbitrary deformation, topology and
+fracture within a single compact smooth field is theoretically interesting but currently
+impractical. The first practical experiment is an offline+GPU prototype that animates a small set
+of existing primitive instances with closed-form rigid/similarity trajectories in a separate motion
+buffer, validates against independent static-frame ground truth, and measures storage, evaluation,
+random-access and playback-stability costs. No temporal measurements are fabricated here, and no
+C++, shaders, build files, serialization formats, assets or existing reports were modified.
+\end{abstract}
+
+\noindent\textbf{Evidence, proposal and classification key.}
+\established\ marks a mathematical or systems fact stated under its hypotheses.
+\verified\ marks a source, shader or committed-artifact check at HEAD \code{0306aa5}.
+\proposed\ marks an architectural or algorithmic design. \hypothesis\ marks an expectation not yet
+measured. \experiment\ marks a proposed experiment. Classification tags used in tables are
+\IF{} (immediately feasible), \SE{} (feasible with significant engineering), \RP{} (research
+prototype) and \TI{} (theoretically interesting, currently impractical). No temporal runtime,
+format extension or measurement exists in the repository.
+
+\tableofcontents
+\newpage
+
+\section{Executive Summary}
+
+\verified\ \textbf{What the repository does today.} The project is a C++20/Vulkan 1.2 compute
+framework with GLSL 450 shaders compiled offline by \code{glslc -O0 --target-env=vulkan1.2}
+(\code{Makefile} lines 1--5, 44--54). Compression loads one OBJ mesh, builds a reference BVH and
+sampled signed-distance grid, optionally analyzes symmetry/spectrum/primitives, constructs one of
+24 algorithm payloads plus an octree/LOD hierarchy, validates the static geometry, and serializes a
+version-1.6 \code{.sdfc} asset (\code{Serialization.hpp} line 10; \code{Compressor.cpp} lines
+99--430; \code{docs/ALGORITHM_BENCHMARK.md} lines 3--11). On load, deterministic codec preparation
+turns compact on-disk words into direct layouts, lowered analytical instruction streams, or per-LOD
+FP16 cache grids (\code{Serialization.cpp} lines 660--1042; \code{BlockCodecs.cpp} lines 160--197,
+2114--2202; \code{AdaptiveBuilder.cpp} lines 2151--2358). Runtime upload creates static GPU
+buffers for primitive definitions, instances, expression ops, octree nodes, residuals, bounds,
+LOD state/activation and algorithm words (\code{Runtime.cpp} lines 46--109). Four fixed compute
+pipelines perform LOD selection, activation, ray marching/field evaluation and point queries on a
+single queue with synchronous submission and wait (\code{Runtime.cpp} lines 10--18, 274--369;
+\code{Vulkan.cpp} lines 244--269, 421--455).
+
+\verified\ \textbf{No temporal geometry exists.} The serialized asset has no time domain, motion
+descriptor, keyframe, temporal basis, event schedule or per-timestamp data. Every evaluator reads
+spatial position and static payloads; primitive instances hold one fixed $3\times4$ transform and
+folds; local models store fixed coefficients; grid/block/wavelet/tensor-train caches contain static
+per-LOD fields. \code{RuntimeConfig.lodTime} and \code{useLodInterpolation} only map a scalar time
+onto a linear blend between adjacent spatial LOD fields (\code{Config.hpp} lines 175--179;
+\code{Runtime.cpp} lines 199--217), and \code{lod_select.comp} lines 45--60 writes that blend into
+the existing \code{GpuLodState}. The \code{animate} command renders this LOD sweep to video
+(\code{main.cpp} lines 843--987); its summary explicitly labels the animation as linear field blend
+(\code{main.cpp} line 982). The only geometry ``animation rules'' are 11 sinusoidal metadata rules
+for the rabbit skeleton saved in \code{skeleton.py} lines 282--315 and parsed by
+\code{SkeletonOverlay.hpp} lines 70--73; the overlay renderer draws only static joints and bones
+(\code{SkeletonOverlay.hpp} lines 202--266). Procedural noise explicitly uses no time
+(\code{proc_noise.glsl} lines 4--5), point queries have no timestamp argument
+(\code{Runtime.cpp} lines 439--464), and validation is single-geometry.
+
+\proposed\ \textbf{Core architecture: separate geometry, motion, execution and discovery.}
+\begin{enumerate}
+\item \textbf{Canonical static core and optional temporal extension.} Keep the existing compact
+static payload as the immutable, independently decodable source of truth at a reference time.
+Represent time-varying geometry as a separate, versioned temporal description (either an optional
+extension of the canonical asset or a derived sidecar/profile): time domain, motion kind per
+primitive/region/node, compact parameters/coefficients, support/bounds, event boundaries and
+validation metadata. A consumer that ignores temporal data renders the static core exactly as
+today.
+\item \textbf{Motion representation ladder.} (a) rigid/similarity transform trajectories per
+primitive or component, which preserve the SDF contract for the transformed local shape; (b)
+hierarchical articulated transforms, expressions and local-model coefficients varying with time;
+(c) temporal residual bases and low-rank space-time decompositions; (d) compact procedural motion;
+(e) piecewise continuous segments with explicit discrete events for topology change. Hybrid
+assets choose a motion family independently per region in the same spirit as existing adaptive
+spatial codec selection.
+\item \textbf{Time-query GPU runtime.} Pass an explicit timestamp $t$ (and playback/shutter
+information) in runtime parameters plus a separate motion/coefficient buffer. Evaluate closed-form
+procedural or spline/basis descriptions directly at $t$ in the shader so arbitrary timestamps,
+seeking, reverse playback and variable speed need no sequential frame decode. Keep static
+geometry buffers resident; update only timestamp parameters and, when a representation requires it,
+the small active coefficient window. Spatial LOD selection gains a motion-aware error term and
+hysteresis; spatial normals, temporal derivatives, surface velocities and motion vectors are
+produced from the same time-aware evaluator or validated finite-difference fallbacks.
+\item \textbf{Offline discovery and rate-distortion optimization.} Build sequences of reference
+SDFs from sample times, analyze field-space temporal coherence, fit rigid/articulated/procedural
+motion, low-rank residual bases and sparse spline/Fourier temporal coefficients, segment regions
+by motion family, and allocate bits jointly across geometry and motion using a spatio-temporal
+error model plus GPU evaluation/update/memory costs. Topology-changing sequences are partitioned
+into segments and events rather than forced into one smooth warp.
+\end{enumerate}
+
+\proposed\ \textbf{Feasibility summary.}
+\begin{itemize}
+\item \cIF: an explicit timestamp parameter and read-only time query in the runtime; closed-form
+rigid/similarity transform trajectories for existing primitive instances; linear/piecewise-linear
+or cubic-Hermite temporal interpolation of scalar parameters with local support; temporal bounds
+validation harness; offline rigid-motion fitting; separate small motion buffers and parameter
+updates. These reuse the existing 40-byte primitive definitions, 76-byte affine instances,
+hierarchical LOD and per-operation evaluator structures.
+\item \cSE: hierarchical skeletal/articulated transform stacks and time-dependent local models;
+spline/Fourier/wavelet temporal coefficients with on-GPU random-access evaluation; split
+motion buffer and descriptor-set changes; precompiled motion-family shader variants; temporal LOD
+and motion-aware error bounds; offline temporal SVD/DMD/PCA with hierarchical motion segmentation;
+joint spatiotemporal rate-distortion selection; analytic derivative/motion-vector output and
+validated finite-difference fallback; non-rigid conservative Lipschitz scaling and cached
+deformation handling.
+\item \cRP: automatic discovery of procedural/symbolic motion programs that generalize across
+animated objects; general skinning/soft-body/elastic compression with tight distance/error bounds;
+hybrid fracture/topology-event reconstruction and validation; cross-asset shared motion
+dictionaries and multi-object runtime libraries; dynamic time-specialized shader generation or
+background compilation; predictive temporal caching; offline neural motion teachers distilled to
+compact programs (offline distillation itself is closer to engineering, runtime neural inference
+remains a prototype).
+\item \cTI: a single smooth compact formula that preserves exact signed-distance, Lipschitz,
+normal, topology and arbitrary fracture/merging behavior for every animated geometry with
+zero evaluation overhead; guaranteed optimal joint spatial-temporal program synthesis; universally
+valid distance estimates during arbitrary topology change from sampled sequences alone.
+\end{itemize}
+
+\proposed\ \textbf{Credible route and first experiment.} The shortest path to continuous-time
+executable SDF geometry is not a full motion compiler. Introduce a temporal query path for
+existing primitive instances and scalar model parameters, with a separate motion/coefficient buffer,
+closed-form spline/procedural evaluation in the shader, conservative bounds for non-rigid motion
+and validation against static reference frames. The first experiment should animate a small
+existing primitive subset (for example, a sphere/capsule/rabbit root component) with rigid or
+similarity trajectories, compare independent static frames against the continuous trajectory,
+and measure serialized motion bytes, GPU memory, evaluation/update time, temporal field/surface/
+normal error, random-access latency and playback-time stability. It directly demonstrates that
+paying for a compact motion description instead of $K$ independent static fields can reduce
+storage while keeping random-access evaluation practical.
+
+\section{Verified Analysis of the Current Implementation}
+
+\subsection{Repository state and scope}
+
+\verified\ This report was prepared at commit \code{0306aa5}. The working tree already contained
+pre-existing modifications (\code{README.md}, \code{web/src/data/content.js}) and several prior
+untracked reports; this report adds only \code{docs/report/temporal_sdf_compression.tex} and leaves
+all other files untouched. The source is C++20/Vulkan 1.2 compute with GLSL 450 shaders compiled
+offline by \code{glslc -O0 --target-env=vulkan1.2} (\code{Makefile} lines 44--54). The canonical
+serialized format is version 1.6, encoded as \code{(1u << 16) | 6u} (\code{Serialization.hpp}
+line 10). It defines 24 compression algorithms and evaluator types 0--14
+(\code{Config.hpp} lines 136--162; \code{Algorithms.hpp} lines 8--63; \code{Representation.hpp}
+lines 207--228).
+
+\subsection{Lifecycle and where time would enter}
+
+\verified\ Table~\ref{tab:lifecycle} traces the current static pipeline and marks every interface
+where a time parameter would need to enter. Nothing in the compression, serialization,
+preparation, upload, evaluation or validation path currently carries a geometry timestamp.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.14\linewidth}p{0.31\linewidth}p{0.27\linewidth}p{0.24\linewidth}@{}}
+\toprule
+Stage & Verified implementation & Current output / state & Temporal relevance / gap \\
+\midrule
+Mesh/reference & \code{Compressor::compress} loads one OBJ (\code{Compressor.cpp} lines 105--118);
+GPU BVH and sampled reference grid in \code{GpuBvh.cpp} / \code{GpuReference::build} &
+One static mesh, BVH, $128^3$ or $160^3$ reference grid and surface samples & No sequence of
+meshes, timestamps, velocities or correspondences; temporal sampling and ground truth must be
+added offline \\
+Static analysis & \code{SpectralAnalyzer}, \code{SymmetryDetector}, \code{PrimitiveDiscovery}
+and builders run on one reference grid (\code{Compressor.cpp} lines 120--430) & Symmetry, spectral
+metadata, candidate models and payloads at one configuration & No motion spectrum, temporal
+segmentation, trajectory fitting or time-dependent residual discovery \\
+Codec construction & 24 codecs build compact \code{diskWords}/payloads, octree residual hierarchy,
+primitive expressions, local models, block/wavelet/TT grids and adaptive trees
+(\code{Algorithms.cpp}; \code{BlockCodecs.cpp}; \code{AdaptiveBuilder.cpp}; \code{Compressor.cpp}
+lines 330--430) & Static geometry at a single time; per-LOD error/storage/eval-cost candidate
+selection & A temporal extension must add motion descriptors/parameters without breaking static
+codec semantics or validation \\
+Serialization & \code{saveAsset} writes header and sections \code{INFO}, \code{EXPR},
+\code{OCTREE}, \code{BOUNDS}, \code{META}, \code{VALID}, optional \code{REFSURF}/\code{REFGRID},
+\code{FLDD}, \code{CDEC}, \code{END!} (\code{Serialization.cpp} lines 385--430) & \code{.sdfc}
+v1.6 byte stream; CRC protects bytes after header & No temporal section, time domain, event
+schedule, motion words or motion metadata; unknown optional sections are skipped but no writer or
+runtime consumer exists \\
+Load and runtime preparation & \code{loadAsset} validates CRC/sections and calls codec validators
+plus deterministic \code{prepareRuntime}; new codecs convert compact disk words to direct/cache
+layouts (\code{Serialization.cpp} lines 660--1042; \code{BlockCodecs.cpp} lines 160--197,
+2114--2202; \code{AdaptiveBuilder.cpp} lines 2151--2358) & Validated asset plus static prepared
+GPU words; tensor-train direct contraction or per-LOD cache can be chosen & No time-dependent
+preparation, temporal interpolation, motion-buffer allocation or temporal validation \\
+GPU upload & \code{GpuRuntime::loadAsset} packs primitive defs/instances/expression ops/nodes/
+residuals/error bounds and creates device-local buffers plus host-visible LOD/params/output
+buffers (\code{Runtime.cpp} lines 46--109) & All geometry and algorithm payloads are static
+buffers; memory accounting is sum of buffer allocations (\code{Runtime.cpp} lines 423--437) & No
+separate motion/coefficient buffer, no partial update path, no double-buffered temporal state; load
+destroys/recreates all asset buffers \\
+Per-frame parameters & \code{GpuRuntime::buildParams} fills 656-byte \code{RuntimeParams}: camera,
+LOD mode, per-operation quality configs, symmetry, interpolation alpha (\code{Runtime.hpp} lines
+10--35; \code{Runtime.cpp} lines 164--262) & One scalar \code{dt} in \code{imgInfo.z} (used only
+for LOD transitions) and one LOD blend alpha in \code{refInfo.y} & No geometry time $t$, time
+origin, playback rate, shutter interval, event/segment selection, velocity or motion-bounds fields \\
+LOD and evaluation & \code{lod_select.comp} (mode 3 continuous LOD blend), \code{lod_activate.comp},
+\code{raymarch.comp} and \code{field_query.comp}; evaluator dispatch in \code{field_eval.glsl} and
+codec shaders & Static field $F_0(\mathbf{x})$ evaluated at spatial points; spatial LOD field blend
+and 4-tap spatial normals & No $F(\mathbf{x},t)$, time derivative, velocity, motion vectors,
+temporal coefficients, time-dependent LOD error or temporal history \\
+Animation command & \code{sdfc animate} renders a ping-pong or forward LOD sweep to MP4 by setting
+\code{frameRc.lodTime = t} (\code{main.cpp} lines 843--987) & Video of spatial LOD sweeps; output
+line says \code{interpolation=linear-field-blend} (line 982) & Does not animate geometry; no motion
+playback, seeking by geometry time, reverse geometry playback or speed control \\
+Skeleton metadata & \code{skeleton.py} defines 11 sinusoidal joint rules and saves JSON + text
+overlay (\code{skeleton.py} lines 282--315, 438--464); \code{SkeletonOverlay.hpp} parses them &
+\code{animation_rules} metadata and static joints/bones; parser stores \code{R} rules
+(\code{SkeletonOverlay.hpp} lines 70--73) but drawing uses only joints/bones (lines 202--266) &
+A useful procedural-motion authoring precedent, not an evaluated temporal SDF; no skinning,
+kinematics or time-dependent field \\
+Validation & \code{Validator::validateAllLods} checks static field/surface/normal/topology/
+transition metrics at a fixed geometry (\code{Validation.cpp} lines 106--478) & Static geometric
+metrics and empirical thresholds; no temporal continuity, motion-vector or topology-event suite &
+No temporal ground truth, no subframe test, no velocity error, no frame-to-frame popping check;
+temporal tests in \code{main.cpp} lines 1649--1729 verify only LOD blending and transition timing \\
+\bottomrule
+\caption{Verified lifecycle and current temporal status. Every stage is single-geometry and
+timestamp-free except LOD transition/blend state.}
+\label{tab:lifecycle}
+\end{longtable}}
+
+\subsection{Existing ``time'' is spatial-LOD blending, not geometry motion}
+
+\verified\ The only runtime scalar that resembles animation time is the LOD interpolation
+timeline. \code{RuntimeConfig} contains fields \code{useLodInterpolation}, \code{lodTime},
+\code{useTransitions} and \code{transitionDuration} (\code{Config.hpp} lines 166--195). In
+\code{buildParams}, if \code{useLodInterpolation} is true, time is clamped to $[0,N-1]$ and mapped
+to adjacent LOD indices $\mathrm{lodA}=\lfloor t\rfloor$, $\mathrm{lodB}=\mathrm{lodA}+1$ and
+$\alpha=t-\lfloor t\rfloor$; the packed values are written to \code{lodInfo.w} and
+\code{refInfo.y} and the mode is set to 3 (\code{Runtime.cpp} lines 199--217).
+\code{lod_select.comp} lines 45--60 writes this directly as \code{prevLod}, \code{selectedLod},
+\code{transition}. Existing evaluators then linearly blend the two spatial LOD field values, for
+example \code{field_eval.glsl} lines 111--130 and \code{field_query.comp} lines 88--109. The
+remaining time-dependent mechanism uses \code{imgInfo.z} as a frame delta to advance
+\code{GpuLodState.transition} during LOD changes (\code{lod_select.comp} lines 105--116). Unit tests
+in \code{main.cpp} lines 1649--1729 verify that transition progress completes and that continuous
+LOD interpolation matches exact linear blends of adjacent static fields; they are explicitly not
+geometry-animation tests.
+
+\verified\ \code{cmdAnimate} lines 843--987 is a video-encoding driver for that LOD sweep. It
+enables \code{useLodInterpolation}, computes \code{baseDuration=(lods-1)*lodSeconds}, loops frames,
+sets \code{frameRc.lodTime=t}, and writes RGBA frames into \code{ffmpeg} (lines 888--982). The
+Interactive UI similarly advances \code{rcfg.lodTime} with real-time \code{dt}
+(\code{Interactive.cpp} lines 870--900, 1981--1992). There is no per-frame object transformation
+applied outside LOD blending and no geometry timestamp passed into any shader.
+
+\verified\ \textbf{Skeleton animation metadata is not executed.} The offline trainer constructs a
+detailed rabbit skeleton with 69 joints/68 bones and 11 sinusoidal rules (\code{head_yaw},
+\code{arm_L_swing}, \code{leg_R_swing}, \code{tail_wag}, etc.) with axis, amplitude, frequency and
+phase (\code{tools/neural_sdf_trainer/skeleton.py} lines 282--294). These are saved in
+\code{skeleton.json} and as \code{R} lines in \code{skeleton.overlay}
+(\code{skeleton.py} lines 438--464). C++ \code{loadSkeletonOverlay} parses the rule fields into
+\code{SkeletonOverlay::Rule} (\code{SkeletonOverlay.hpp} lines 21--84), but
+\code{applySkeletonOverlay} only projects and draws fixed joint and bone positions
+(\code{SkeletonOverlay.hpp} lines 202--266); no rule is evaluated at a time, no joint hierarchy is
+posed, and no geometry/SDF is deformed. This is metadata for visualization, not runtime temporal
+geometry.
+
+\verified\ \textbf{Other ``time'' fields are compression budgets or timestamps.} Many
+\code{CompressionConfig} fields ending in \code{TimeSec} (for example
+\code{selfOptTimeBudgetSec}, \code{adaptiveTimeSec}, \code{neuralTimeBudgetSec} in
+\code{Config.hpp} lines 237--239, 362, 143--160) bound offline compression/search time.
+\code{PrimitiveDiscoveryResult::timeSec} and similar metadata measure build duration. The CLI
+\code{--time} option maps to \code{--time-limit} for training/search (\code{main.cpp} lines
+2392, 2580, 2600--2670), not to animation. None of these is a geometry coordinate $t$.
+
+\subsection{Static representation families and their natural temporal pressure points}
+
+\verified\ Table~\ref{tab:representations-temporal} summarizes actual payload and evaluator
+structures and what a temporal parameter would naturally attach to. It distinguishes data that can
+be transformed directly in space from data whose coefficients would have to vary with time or be
+recomputed.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.15\linewidth}p{0.29\linewidth}p{0.31\linewidth}p{0.21\linewidth}@{}}
+\toprule
+Representation & Verified static form & Evaluator / current behavior & Natural temporal attachment \\ \midrule
+Primitive expression (\code{EXPR}, type 0) & \code{GpuPrimDef} 40 B ($p[8]$), \code{GpuPrimInstance}
+76 B (affine \code{invM[12]}, \code{distScale}, \code{foldParams[4]}, fold flags),
+\code{GpuExprInst} 16 B; left-deep chain of 9 primitive types and 7 operators; shared definitions/
+instances (\code{Config.hpp} lines 26--49; \code{Representation.hpp} lines 54--93) &
+\code{evalExpression} walks ops in order; \code{evalPrimInstance} maps world point by
+\code{invM} + folds then calls \code{primitiveSDF}; \code{applyInstanceFolds} mirrors/repeats/
+radially folds coordinates (\code{expr_buffers.glsl} lines 34--55; \code{primitives.glsl} lines
+58--125) & Per-instance rigid/similarity transform trajectory, per-primitive shape parameters
+$p_i(t)$ or per-op smooth width $k_i(t)$; the affine instance layout is the most direct hook,
+especially because rigid transforms preserve exact distances \\
+Octree residual hierarchy (\code{OCTREE}, type 0/5/6/7/13/14) & \code{GpuNode} 48 B
+(\code{centerHalf}, child/parent/residual indices, LOD/depth/primitive count);
+\code{ResidualData} 32 B with 8 trilinear corner floats; error bounds per node$\times$LOD;
+shared traversal stacks (\code{Representation.hpp} lines 12--52, 148--187; \code{types.glsl})
+& Ray march/query traverses nodes by octants, adds active trilinear residuals; LOD cutoff/
+transition selects or blends nodes (\code{raymarch.comp} lines 69--160; \code{field_eval.glsl}
+lines 18--69) & Per-node residual fields could be weighted by temporal coefficients, moved with
+rigid transforms, or spatial hierarchy split into temporal complexity levels; fractional
+activation already provides a blend precedent but has no time coordinate \\
+Recursive, self-optimizing and symbol local models (types 5, 6, 7) & Type 5: 8-word model descriptor/node
+plus quantized coefficients; type 6: 10-word descriptors/node and shared coefficient pool with
+local primitives, polynomials, spectral, wavelet, composed and expression families; type 7: 12-word node
+descriptors, 8-word dictionary entries, 4$^3$/cosine patterns, transform/residual layers
+(\code{Representation.hpp} lines 230--356; \code{RecursiveBuilder.cpp}; \code{SelfOptimizingBuilder.cpp};
+\code{SymbolBuilder.cpp}) & Type-tagged per-region evaluation with constant, linear, quadratic,
+spectral, primitive, wavelet and expression combinations and smooth octant blending; shared coefficients
+and transforms; CPU fitter selects by error/storage/eval-cost Pareto objectives
+(\code{self_opt_field.glsl}; \code{symbol_field.glsl}) & Make model parameters or coefficients
+functions of time; add a temporal residual term to leaf models; use existing per-region Pareto
+selection to choose static versus temporal families, with extra time-evaluation cost and temporal
+error terms \\
+Adaptive multi-codec tree (type 13) & Per-node 16-word descriptors, shared dictionary entries and
+per-node direct/cache payloads for analytical, hybrid, recursive, predictive, block/DCT, BC4,
+lifting, symbol, TT and direct fallback codecs (\code{AdaptiveBuilder.cpp} lines 1454--1481,
+2019--2358; \code{Representation.hpp} lines 465--525; \code{adaptive_field.glsl}) & Per-node codec
+dispatch; runtime preparation decodes compact payloads into direct/cached pools; local models can
+be evaluated directly or decoded from caches & Most flexible spatial container for per-region
+motion selection: assign rigid, procedural, coefficient, residual or event motion labels per adaptive
+region and share motion functions \\
+Neural-evolutionary FLDD (type 14) & Fixed 11-opcode postfix interpreter; 12-word node
+descriptors; dictionary entries/templates; parameter pool (16/32-bit); max 96 instructions/node,
+32/dictionary entry, 16-deep stack (\code{neural_field.glsl} lines 9--10, 159--236;
+\code{Representation.hpp} lines 527--575; \code{NeuralEvolutionaryBuilder.cpp} lines
+1222--1575) & Analytical primitive/CSG/add/polynomial/template execution with hierarchical
+blending; no runtime neural inference; deterministic load-time lowering of composite templates
+& Add a time register/motion opcodes or time-varying primitive transforms/parameters to
+precompiled/extension interpreter; could hold compact procedural motion expressions, but current
+stack/instruction limits and static opcode set need extension/validation \\
+Dense, narrow-band, wavelet, BC4, block and tensor-train fields (types 1--4, 8--12) & Dense FP32/FP16 grids; sparse
+narrow-band bricks + sign bits + coarse proxy; sparse Haar/WHT levels; BC4 direct blocks;
+predictive/block-transform/lifting/TT compact blocks with optional prepared per-LOD cache grids
+(\code{Algorithms.cpp}; \code{BlockCodecs.cpp} lines 160--197, 2114--2202; \code{alg_field.glsl};
+\code{block_field.glsl}) & Trilinear grid/brick lookup, wavelet coefficient prefix decode,
+BC4 texel decode, TT direct contraction or cache lookup; \code{prepareTensorTrainRuntimeFromDisk}
+rebuilds static per-LOD grids at load (\code{BlockCodecs.cpp} lines 2114--2169) & Per-frame grid
+caches are wasteful at runtime; use temporal bases/local residuals or time-varying block
+coefficients; for rigid motion, sample the static field in the inverse-transformed coordinate frame
+instead of rebuilding the grid; topology/non-rigid motion requires re-fit or event segments \\
+Skeleton data & 69 joints, 68 bones, 25 shapes and 11 sinusoidal rules stored as JSON/overlay text, not
+as a codec payload (trainer \code{skeleton.py} lines 282--315; \code{SkeletonOverlay.hpp}
+lines 21--84) & Static root shapes created during compression; overlay parser stores rules but
+renderer ignores them; no skinning/kinematics & Ready-made offline authoring template for
+articulated/procedural motion; runtime needs hierarchy, joint transform evaluators, skinned
+geometry or component transforms, and validation \\
+\bottomrule
+\caption{Verified static representation families and natural places a time parameter can attach.}
+\label{tab:representations-temporal}
+\end{longtable}}
+
+\subsection{Serialization, validation and GPU execution constraints}
+
+\verified\ \textbf{Format.} \code{saveAsset} writes a 20-byte header (magic \code{SDFC}, version,
+flags, CRC32, section count) and sections \code{INFO}, \code{EXPR}, \code{OCTREE}, \code{BOUNDS},
+\code{META}, \code{VALID}, optional \code{REFSURF}/\code{REFGRID}, \code{FLDD}, \code{CDEC} and
+\code{END!} (\code{Serialization.cpp} lines 89--103, 385--430). Load checks CRC and required
+sections, rejects unsupported major versions and required-section versions newer than 1, and
+skips unknown optional sections (\code{Serialization.cpp} lines 660--705). The \code{FLDD} section
+stores compact disk words or legacy runtime words and codec metadata; \code{CDEC} stores codec/
+capability/selection statistics; no temporal semantics exist in any section.
+
+\verified\ \textbf{Runtime preparation is deterministic, not temporal.} For new cache-backed codecs,
+\code{loadAsset} moves payload words to \code{diskWords}, calls
+\code{validateNewCodecDiskPayload} and \code{prepareNewCodecRuntime}, then rebuilds
+\code{gpuWords} (\code{Serialization.cpp} lines 989--1005). Preparation functions such as
+\code{preparePredictiveRuntime}, \code{prepareBlockTransformRuntime},
+\code{prepareLiftingWaveletRuntime}, \code{prepareTensorTrainRuntime}, \code{prepareAdaptiveRuntime}
+and \code{prepareNeuralEvolutionaryRuntime} decode built-in data into the same static layouts used
+by the shaders. Tensor-train explicitly offers both compact direct contraction and a prepared
+per-LOD FP16 cache (\code{BlockCodecs.cpp} lines 2114--2202). These functions are deterministic
+translations from one canonical static asset, not session-dependent motion learning.
+
+\verified\ \textbf{GPU execution has no temporal data path.} \code{GpuRuntime::loadAsset} creates
+device-local buffers for defs/instances/ops/nodes/residuals/error bounds/algorithm words and
+host-visible LOD state/output buffers; \code{renderFrame} clears activation, dispatches exactly
+three passes (LOD select, activate, raymarch) in one command buffer, and submits synchronously via
+\code{endSingleTime} and \code{vkQueueWaitIdle} (\code{Runtime.cpp} lines 274--369;
+\code{Vulkan.cpp} lines 244--269). Point evaluation creates temporary point/output buffers and
+dispatches \code{field_query.comp} synchronously (\code{Runtime.cpp} lines 439--464).
+\code{ComputePipeline::create} reads a precompiled \code{.spv}, creates modules and pipeline layouts,
+and calls \code{vkCreateComputePipelines} with a null pipeline-cache handle; there are no
+specialization constants, runtime shaders, per-motion variants, asynchronous upload or
+double-buffered temporal resources (\code{Vulkan.cpp} lines 421--455). Any temporal runtime needs
+at least a time parameter path and a motion/coefficient data path; engineering feasibility is high
+for parameters and small motion buffers, but temporal updates must avoid the current full asset
+reload and frame-stall tendencies.
+
+\verified\ \textbf{Validation is static.} \code{Validator::validateAllLods} evaluates field,
+surface, normal, topology and LOD transition metrics on one geometry at a time
+(\code{Validation.cpp} lines 106--478). It has sampled volume/surface error, normal/grad metrics,
+topology/component/thin-feature proxies, and transition checks. It does not test a sequence of
+timestamps, motion-vector accuracy, shape continuity under deformation, temporal normal error,
+event timing or subframe topology. Existing temporal tests verify only LOD transition progress and
+exact linear LOD blending (\code{main.cpp} lines 1649--1729).
+
+\verified\ \textbf{Committed static benchmark context.} The committed static comparison report
+uses 24 algorithms on one RADV GPU and reports compact payloads versus runtime caches and
+single-frame timing; for example \code{docs/ALGORITHM_BENCHMARK.md} lines 15--41 report
+8,192.1 KB for the uncompressed dense grid, 4,096.1 KB for FP16, 505.4/583.1 KB stored for block/
+lifting wavelet with 12,288.1 KB runtime field caches, 579.7 KB stored for tensor-train with an
+8,192.1 KB cache mode, and 472--473 KB class compact analytical assets. These are static
+artifacts, not temporal measurements, but they illustrate that spatial storage is already heavily
+decoupled from runtime layout and that GPU evaluation cost can dominate. Any temporal system must
+control both temporal bits and the runtime evaluation/update cost rather than minimizing disk bytes
+alone.
+
+\section{Mathematical Motion Representations}
+
+\subsection{Formal contract}
+
+\proposed\ A temporal SDF asset is a parameterized implicit field
+\begin{equation}
+F:\R^3\times T\times\Theta\to\R,\qquad F(\mathbf{x},t;\theta)=0,\qquad t\in T\subset\R,
+\label{eq:temporal-field}
+\end{equation}
+where $\mathbf{x}$ is world space, $t$ is time, and $\theta$ is a compact parameter vector or
+program. The canonical static core can be regarded as $F_0(\mathbf{x})=F(\mathbf{x},t_0;\theta_0)$
+at a reference time $t_0$. A temporal representation must state:
+\begin{enumerate}
+\item \textbf{Domain and time interval}: spatial domain, valid $t$ interval, active segment/event
+boundaries and whether the representation is periodic.
+\item \textbf{Geometric contract}: field sign/inside-outside convention; target surface accuracy,
+normal/gradient tolerance, Lipschitz/distortion behavior and whether the value is an exact distance,
+a conservative bound, an empirical approximation, or a value-only implicit field.
+\item \textbf{Continuity and random access}: $C^0/C^1/C^2$ in time, support of each coefficient,
+ability to evaluate at arbitrary $t$ without decoding all earlier times, and behavior at event
+boundaries.
+\item \textbf{Fallback}: the static payload/time fallback to use if a temporal segment is invalid,
+unsupported, exceeds memory/error budgets, or contains topology events not representable by the
+chosen motion family.
+\end{enumerate}
+The spatial contract used by the existing evaluators is not uniformly an exact distance: some
+codecs track conservative Lipschitz bounds, others are empirical value approximations, and
+evaluation quality varies by operation. Temporal proposals must therefore \emph{not} assume that
+every existing static field is an exact SDF or that ordinary coordinate warping preserves SDF
+properties. Temporal validation must test both field values and geometric/normal/velocity
+behavior at sampled and held-out times.
+
+\subsection{Parametric deformation}
+
+\proposed\ The simplest temporal model deforms coordinates,
+\begin{equation}
+F(\mathbf{x},t)=F_0\!\left(D(\mathbf{x},t)\right),
+\label{eq:parametric-deformation}
+\end{equation}
+where $D(\cdot,t):\R^3\to\R^3$ is a time-dependent coordinate map. The zero set is the inverse image
+of the static zero set under $D$. If $D$ is not injective, multiple preimages/overlaps or collapsed
+sheets can appear; if $D$ is non-smooth or non-diffeomorphic, sign and topology may change in ways
+that are difficult to validate. Even for smooth injective $D$, $F$ is generally not a signed
+distance and its gradient magnitude varies with the Jacobian.
+
+\established\ \textbf{Jacobian and Lipschitz facts.} Let $J_D(\mathbf{x},t)=\partial D/\partial\mathbf{x}$
+and let $\sigma_{\max}(J_D)$ be its largest singular value. If $F_0$ is $L_0$-Lipschitz, then
+\begin{equation}
+\|\nabla_{\mathbf{x}} F\| \le L_0\|J_D\|_2
+   = L_0\sigma_{\max}(J_D),
+\qquad
+F_{\mathrm{safe}} = \frac{F_0(D(\mathbf{x},t))}{\max(1,L_0\sigma_{\max}(J_D))}
+\label{eq:lipschitz-deformation}
+\end{equation}
+is $1$-Lipschitz wherever the bound holds. For $F_0$ exact distance ($L_0=1$), dividing by a
+global bound $L_D=\sup\|J_D\|_2$ preserves the zero set and sign but reduces field magnitude and
+therefore sphere-tracing step length. A tight local bound is preferable when available.
+
+\established\ \textbf{Transform special cases.}
+\begin{itemize}
+\item \emph{Rigid isometry} (rotation $R(t)\in SO(3)$ and translation $\mathbf{c}(t)$):
+$D(\mathbf{x},t)=R(t)^\top(\mathbf{x}-\mathbf{c}(t))$ has $J_D=R^\top$ orthogonal,
+$\sigma_{\max}=1$, and $\|\nabla F\|=\|\nabla F_0\|$. Applying a rigid inverse transform to the
+query point preserves exact signed distances of the local shape, normals rotate back, and no
+Lipschitz rescaling is needed. Reflections are similarly isometric if orientation/sign conventions
+are handled. This is the safest and highest-confidence temporal deformation.
+\item \emph{Similarity} (uniform scale $s(t)>0$): $D=(\mathbf{x}-\mathbf{c}(t))/s(t)$ has
+$J_D=I/s$ and $\sigma_{\max}=1/s$. $F(\mathbf{x},t)=s(t)F_0(D)$ has the zero set of the uniformly
+scaled shape and exact distance if $F_0$ is exact; again no conservative loss if the exact scale is
+known.
+\item \emph{Anisotropic scale, shear, bend, twist, taper, or arbitrary diffeomorphism}:
+$J_D$ is non-orthogonal and spatially varying. The warped zero set is meaningful but field
+values are not distances; use a conservative Lipschitz/error multiplier, smaller stepping, and
+validation of gradients/normals/topology. For a periodic or bounded deformation, an analytic
+upper bound on $\|J_D\|$ can be stored or computed from parameters; if the bound is loose, ray
+marching loses speed even though storage stays small.
+\item \emph{Non-injective maps} (folds, pinching, collisions, self-intersection): sign/topology
+may duplicate or lose surfaces and the zero set can become ill-defined near folds. Such maps
+should not be used as a single global SDF; partition into valid regions or treat the event as a
+topology-changing hybrid segment (Section~\ref{sec:topology}).
+\end{itemize}
+
+\established\ \textbf{Time derivatives of warped fields.} For $F(\mathbf{x},t)=F_0(D(\mathbf{x},t))$,
+\begin{equation}
+\nabla_{\mathbf{x}} F = J_D^\top \nabla F_0(D),\qquad
+\partial_t F = \partial_t D\cdot \nabla F_0(D),
+\label{eq:warp-derivatives}
+\end{equation}
+and a material point following the map has world velocity
+$\mathbf{v}_m=-\left.J_D^{-1}\partial_t D\right|_{D^{-1}(\mathbf{y})}$ when $J_D$ is invertible.
+Analytic evaluation of $D$ and its derivatives therefore yields both field gradients and motion
+vectors without a second full field evaluation when the map is simple enough.
+
+\proposed\ Table~\ref{tab:parametric-families} compares representative parametric deformation
+families. These are proposals built on the existing coordinate-transform precedent
+(\code{applyInstanceFolds} and \code{evalPrimInstance} in \code{primitives.glsl} lines 92--125);
+only rigid/similarity transforms and static primitive evaluation exist today.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.2\linewidth}p{0.29\linewidth}p{0.28\linewidth}p{0.18\linewidth}@{}}
+\toprule
+Family & Formula / mechanism & Distance/geometry behavior & Storage, eval, class \\ \midrule
+Rigid translation/rotation & $\mathbf{c}(t)$, quaternion $q(t)$ or $R(t)$; inverse transform per
+instance & Exact distance preservation for local SDF; normals rotate; no new distortion if local
+field is valid & 3--7 floats per keyframe/instance plus temporal coeffs; very cheap; \IF\ for
+keyframe/spline instances \\
+Similarity scale & $\mathbf{c}(t), q(t), s(t)$; $s F_0((\mathbf{x}-\mathbf{c})/s)$ & Exact if
+$s>0$ and local field exact; uniform scale is not a source of anisotropy; check $s$ bounds &
+1 extra scalar; cheap; \IF--\SE \\
+Anisotropic scale/taper & Diagonal scale $(a(t),b(t),c(t))$; conservative
+$F/\max\sigma_{\max}$ & Preserves zero set/invertibility for positive scales; values not true
+distance; bound may be loose by aspect ratio & Few parameters; cheap to medium; \SE \\
+Bend/twist & Axis-aligned angle $\theta(t,u_z)=\kappa(t)u_z$; rotate coordinates around an axis
+with angle depending on another coordinate & Smooth twist/bend, non-isometric; Jacobian known
+analytically; can create large distortion near axis/extremes; normals and bounds need validation &
+2--6 parameters; moderate transcendental cost; \SE\ (bounded) / \RP\ (general) \\
+Shear/wave/FFD & Coordinate shear or interpolation through a coarse control lattice/cage & Very
+expressive; highly non-isometric; inverse/localization may be nontrivial; cage/lattice total
+deformation avoids simple global warps & Lattice/weights dominate; heavier eval; \SE\ for
+precomputed local lattices, \RP\ for dynamic inverse/contact \\
+Free-form nonlinear map & Learned/analytic vector displacement $D(\mathbf{x},t)$ & General
+diffeomorphism only if invertibility and Jacobian verified; otherwise fold/topology risk;
+Lipschitz bound can be very conservative & Large unless regime/shape model is compact;
+\RP\ for general, \TI\ for exact universal preservation \\
+\bottomrule
+\caption{Parametric deformation families. Rigid and uniform similarity are special because
+coordinate isometries preserve SDF magnitude; general maps require conservative bounds and can
+change topology.}
+\label{tab:parametric-families}
+\end{longtable}}
+
+\subsection{Temporal residuals and low-rank space-time fields}
+
+\proposed\ A complementary representation keeps the static shape as a base and adds or modulates
+spatial fields with time-dependent coefficients:
+\begin{equation}
+F(\mathbf{x},t)=F_0(\mathbf{x}) + \sum_{i=1}^{r} a_i(t)\,R_i(\mathbf{x})
+\label{eq:temporal-residual}
+\end{equation}
+or, more generally, a coefficient-vector trajectory $\mathbf{c}(t)$ in an existing spatial basis
+(polynomial/spectral/primitive/local model descriptors/cache grids):
+$F(\mathbf{x},t)=F_0(\mathbf{x};\mathbf{c}(t))$. In data form, a sequence of fields can be arranged
+as a space-time matrix or tensor
+\begin{equation}
+X\in\R^{N_s\times K},\qquad X_{s,k}=F(\mathbf{x}_s,t_k),
+\label{eq:spacetime-matrix}
+\end{equation}
+and approximated by a truncated SVD/PCA $X\approx \bar F\mathbf{1}^\top + \sum_{i=1}^{r}
+\mathbf{u}_i\mathbf{a}_i^\top$, where $\mathbf{u}_i$ are spatial modes and $\mathbf{a}_i$ are
+temporal coefficient functions sampled at $K$ times. The time functions can then be compressed
+with splines, Fourier/Chebyshev coefficients, wavelets or event-segmented low-order polynomials.
+This is a mathematical proposal; the repository does not currently perform temporal SVD,
+DMD or basis learning.
+
+\established\ \textbf{What linear residual mixing does to geometry.} Summation of SDF values is
+not the same as interpolation of surface points. Even when every $R_i$ is small, adding a residual
+can change the zero set nonlinearly: it can shrink, dilate, create local zero crossings, move
+surfaces by a distance depending on gradient magnitude, and generate new components if the
+residual is large relative to $|F_0|$. If $R_i$ are smooth spatial basis functions with known
+derivative/Lipschitz bounds and $|a_i(t)|$ are constrained, a conservative bound on the zero-set
+displacement and topology change can be derived (for example via gradient and residual bounds),
+but global topology or exact correspondence is not guaranteed. Validation must therefore measure
+surface displacement, normals, sign/topology and temporal behavior, not just coefficient error.
+An important benefit is locality: local residuals need only be non-zero in a small spatial region
+(wavelet/patch/local polynomial support), allowing a small group of nodes or a single material
+region to deform without duplicating the whole asset.
+
+\proposed\ Table~\ref{tab:temporal-bases} compares temporal basis choices independent of the
+spatial representation.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.17\linewidth}p{0.29\linewidth}p{0.28\linewidth}p{0.21\linewidth}@{}}
+\toprule
+Temporal basis / model & Formula and properties & Strengths / costs & Good use and class \\ \midrule
+Piecewise constant/linear keyframes & Values $c_k$ at times $t_k$, linear between adjacent keys;
+$C^0$, local support in two intervals & Tiny overhead, exact random access by binary search;
+velocity jumps at knots (visible in fast motion/normal velocity); frame-rate independent & Simple
+parameter motion, low-motion or event-adjacent segments; \IF\ for scalar parameters \\
+Cubic Hermite / Catmull-Rom & $c(t)$ from values and tangent/time derivative at the bracketing
+knots, $C^1$, local 2-interval support & Smooth velocity, compact and random access $O(1)$ given
+knot lookup; tangent estimation noise can overshoot; clipping/limiting needed near events &
+Rigid/procedural trajectories, local model parameters, motion vectors; \SE\ (validation) \\
+B-spline / nonuniform spline & $\sum_i N_{i,p}(t)c_i$; local support of degree $p+1$ knots,
+$C^{p-1}$; nonuniform knots adapt to fast periods/events & Excellent local control and
+compression, natural adaptive knots; knot/basis table lookup, boundary extrapolation must be
+defined & Smooth trajectories with varying speed, spline dense reconstruction; \SE \\
+Fourier / DCT cosine basis & $c(t)=\sum_{k=0}^{K_f-1} c_k \cos(2\pi k t/T)$ or sine/cos pairs;
+natural for periodic motion, smooth, global support & Very compact for periodic/oscillatory
+motion, closed-form derivative, easy random access; Gibbs ringing around sudden changes/events,
+long support and global basis can over-smooth topology changes & Looping/wag/breathing/orbit
+motion, periodic procedural rhythms; \IF--\SE\ for period motion, \RP\ for arbitrary events \\
+Polynomial / Chebyshev & Low-degree polynomial in normalized time; $C^\infty$, global support &
+Very cheap, compact for smooth slow motion; poor global approximation of long/complex motion,
+Runge/overflow risk and large derivatives & Short smooth segments, small intervals; \IF--\SE \\
+Wavelet temporal detail & Time-localized coefficients at scales; sparse detail supports events &
+Tracks sharp changes and multiscale timing; irregular support, pyramid/prefix metadata, random
+access cost and quantization complexity & Long sequences with sparse high-frequency detail;
+\SE--\RP \\
+Low-rank SVD/PCA/DMD & Spatial modes $\mathbf{u}_i$ with temporal coefficients; DMD adds linear
+mode dynamics $\mathbf{a}_k\approx A^k\mathbf{a}_0$ & Strong global compression for coherent
+motion; global modes can blur local motion, topology changes and fast contacts; decomposition
+cost is offline; random access for DMD can be matrix exponentiation only under linear assumptions &
+Global deformable/rigid sequence compression, discovery stage; \SE\ for offline fit/basis coeffs,
+\RP\ for online/topology-changing general use \\
+Learned temporal latent & Neural encoder/decoder maps time/latent to field; offline trained &
+Potentially compact and flexible; opaque, runtime neural inference not present, interpolation/
+extrapolation and topology/physics uncontrolled; hard to validate & Offline teacher/distillation
+only in current architecture; \RP\ as runtime, \TI\ for guaranteed exact geometry \\
+Procedural program & Closed-form $c(t)$ built from sin/cos, splines, rotations, conditionals,
+spring/oscillator expressions & Extremely compact for authored/periodic motion, exact arbitrary
+time, cheap derivative; manual/symbolic discovery is hard and event logic can become branchy &
+Oscillations, rotations, bending/twist/wag; \SE\ for parametric family, \RP\ for automatic general
+program discovery \\
+\bottomrule
+\caption{Temporal basis and model comparison. ``Class'' refers to the proposal to use each basis
+with the current static SDF architecture.}
+\label{tab:temporal-bases}
+\end{longtable}}
+
+\subsection{Hierarchical motion}
+
+\proposed\ Motion should be hierarchical in space and in time, mirroring the existing octree/LOD
+and adaptive codec structure:
+\begin{enumerate}
+\item \textbf{Global/root motion}: a rigid transform or low-order trajectory shared by the whole
+asset, group or repeated component. This is the cheapest and easiest to validate; repeated
+instances can share the same trajectory with per-instance phase/offset.
+\item \textbf{Component/articulated motion}: a tree of local transforms or joint angles; each
+child's world transform is composed from ancestors. Regions/nodes inherit parent motion and add
+local corrections.
+\item \textbf{Local non-rigid/residual motion}: per-node/per-region coefficient trajectories,
+low-rank temporal residual coefficients or small deformation fields, active only where needed.
+\item \textbf{Temporal hierarchy}: long smooth trends with keyframes/spline, high-frequency or
+event detail with local wavelets/procedural terms; adaptive temporal LOD selects a coarser time
+basis when motion is subpixel/slow or screen-space error permits.
+\end{enumerate}
+This decomposition can represent most real motion with a few shared global/low-frequency
+coefficients plus sparse local detail, and it aligns with existing \code{GpuNode} parent/child
+traversal, LOD cutoffs, adaptive per-region codec selection and shared coefficient pools. The
+repository currently stores static node centers/parents and no transform hierarchy; the skeleton
+metadata is not used as a runtime kinematic tree.
+
+\subsection{Procedural motion}
+
+\proposed\ Procedural motion is a compact mathematical program or set of closed-form primitives
+whose time dependence is explicit. Representative families include:
+\begin{itemize}
+\item \emph{Rigid oscillation/orbit}: $\mathbf{c}(t)=\mathbf{c}_0+\sum_j
+A_j\sin(2\pi f_j t+\phi_j)\mathbf{d}_j$; quaternion rotation
+$q(t)=q_0\otimes\exp(\frac{1}{2}\theta(t)\mathbf{a})$ with
+$\theta(t)=\sum_j \theta_j\sin(2\pi f_jt+\phi_j)$. This directly generalizes the stored rabbit
+skeleton's sinusoidal rule format (\code{skeleton.py} lines 282--294), but applies equations to
+geometry transforms rather than only overlaying labels.
+\item \emph{Uniform scale/breathing}: $s(t)=s_0+\sum_j s_j\sin(\cdot)$; use similarity field
+$s(t)F_0((\mathbf{x}-\mathbf{c})/s(t))$ in valid scale bounds.
+\item \emph{Twist/bend}: twist $\theta(\mathbf{x},t)=\kappa(t)x_\parallel$ around an axis (often
+with axis-dependent falloff), bend via a curvature/radius parameter; local Jacobian known,
+non-isometric; conservative bounds required.
+\item \emph{Soft wave/ripple/skin-like deformation}: displacement along normals or directions as a
+sum of localized/profile waves; displacement magnitude controlled relative to local feature size;
+distance validity becomes approximate and needs error/Lipschitz checks.
+\item \emph{Composite procedural compounds}: compose rigid hierarchy, scale, bend/twist and local
+residual fields; evaluate and differentiate with chain rule; prune parameters by offline fit and
+validate on held-out times.
+\end{itemize}
+These runtime formulas are cheap to evaluate (a few operations or transcendental calls) and offer
+excellent storage reduction for authored or periodic motion. However, a general nonlinear
+procedural deformation can create self-intersections, singular Jacobians, large distortion and
+topology artifacts. Table~\ref{tab:procedural-motion} compares families on storage/evaluation,
+continuity, geometric accuracy and topology flexibility.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.18\linewidth}p{0.2\linewidth}p{0.16\linewidth}p{0.2\linewidth}p{0.16\linewidth}@{}}
+\toprule
+Procedural family & Storage & Eval cost & Continuity / accuracy & Topology flexibility / class \\ \midrule
+Rigid translation/rotation & Very small (3--7 params per component) & Very low (affine inverse
+per eval; shared per instance) & $C^\infty$; exact distance preserved for rigid map & Rigid
+motion only; \IF\ for rigid trajectories \\
+Uniform scale/similarity & Very small (+1 scalar) & Very low & $C^\infty$; exact for $s>0$ and
+exact local field & No shape topology change; valid scaled geometry; \IF--\SE \\
+Oscillatory single-axis & Small (amplitude, frequency, phase, axis) & Low--moderate
+(trig per instance) & Smooth; accuracy exact only for rigid, approximate for shape params & Can
+vary blend widths/primitive parameters, but not arbitrary topology; \IF--\SE \\
+Bend/twist & Small (axis, angle, profile params) & Moderate (trig/atan/sqrt per eval) & Smooth;
+non-isometric; conservative scaling/error needed & Can open/close cavities/bends; topology
+handled indirectly; \SE \\
+Shear/taper/FFD wave & Small--medium (lattice or profile) & Moderate (lattice interpolation) &
+Smooth; high distortion if strong; validated approx & Flexible smooth deformation but no robust
+fracture; \SE--\RP \\
+General symbolic/neural program & Potentially tiny; fitting/training cost & Arbitrary; runtime
+neural inference absent & Depends on learned/analytic expression; no general guarantees &
+Can approximate complex motion; event/discontinuity handling hard; \RP\ / \TI\ for guarantees \\
+\bottomrule
+\caption{Procedural motion comparison. Storage can be tiny, but geometry/distance preservation
+is the limiting issue, not parameter count.}
+\label{tab:procedural-motion}
+\end{longtable}}
+
+\section{Automatic Motion Discovery}
+
+\proposed\ Automatic discovery observes a set of sampled geometries $\{F_k\}_{k=0}^{K-1}$ (reference
+SDF grids, sampled surface/volume values, or meshes) at timestamps $t_k$, and chooses a compact
+temporal representation $\theta$, spatial motion segmentation and temporal basis. The goal is to
+discover reusable motion rules rather than memorize every frame. Feasibility depends strongly on
+whether the input provides a consistent correspondence between surface points and whether
+topology is preserved.
+
+\subsection{Inputs, sampling and temporal coherence}
+
+\begin{itemize}
+\item \textbf{Sampled fields versus meshes.} If outputs of an external simulator/renderer are
+already SDF grids over a shared domain, temporal differences and coefficient changes can be
+computed directly in field space without vertex correspondence. Meshes require point
+correspondence or surface-distance-based fitting; the current repository accepts one OBJ at a
+time and has no sequence loader.
+\item \textbf{Temporal coherence.} For small $\Delta t$ and smooth motion, $F(\mathbf{x},t_k)$
+and $F(\mathbf{x},t_{k+1})$ are close away from rapidly deforming regions, so local temporal
+differences are sparse in space-time. Regions with large residual energy indicate fast motion,
+non-rigid deformation, creation/destruction of surfaces or a motion-family mismatch; adaptive
+temporal/regional refinement should focus there.
+\item \textbf{Reference time normalization.} Normalize domain, units and root transform per
+sample; estimate translation/scale/rotation drift separately before fitting deformation. Separate
+global rigid motion from local motion so a turning object does not force the local residual fit
+to absorb the entire moving frame.
+\end{itemize}
+
+\subsection{Correspondence and deformation-field discovery}
+
+\proposed\ Table~\ref{tab:discovery} summarizes methods. They can be combined hierarchically:
+first estimate global rigid/similarity motion, then fit articulated/skinning/deformation fields or
+field-space residuals, then segment/localize and refine.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.17\linewidth}p{0.3\linewidth}p{0.26\linewidth}p{0.21\linewidth}@{}}
+\toprule
+Discovery method & Mechanism & Strengths / costs & Topology-change behavior / class \\ \midrule
+Surface correspondence and tracking & Closest-surface projection/BVH nearest point, optical-flow/
+tangent matching, ICP/Procrustes, correspondence-preserving vertex flow & Natural for rigid/
+articulated/skinned mesh sequences; outliers and sliding/crease correspondence need robust
+weights; high sample cost & Breaks at births, deaths, merging/splitting, cracks; requires
+segmentation/events; \SE\ for fixed topology, \RP\ for evolving topology \\
+Field-space residual fitting & Sample $F_k(\mathbf{x})$ on common grids; fit low-rank spatial
+modes and temporal coefficients; compute residuals near zero set and inside/outside weights &
+No explicit point correspondence needed; SDF sign preserves side; still needs temporal basis and
+topology/error validation & Can represent smooth merging/cavities as sign/topology evolution if
+the field form supports it; exact event detection is approximate; \SE\ (analysis), \RP\ (general
+topology) \\
+Temporal coherence and sparse differences & Difference fields $\Delta F_k$, threshold temporal
+residuals, select keyframes at high curvature/velocity or error; adaptive temporal sampling &
+Cheap discovery and keyframe placement; fails if motion is fast enough to break small-step
+coherence; requires reference domain & Valuable for events (residual spikes); keyframe+residual
+hybrid; \IF--\SE \\
+Low-rank SVD/PCA & Center fields and compute rank-$r$ spatial modes $U$ and temporal coefficients
+$A$; retain modes explaining surface-weighted energy; compress $A(t)$ with spline/Fourier &
+Excellent global coherence and storage reduction; decomposition and dense mode storage can be
+costly; rank truncation blurs local motion and can create ghost surfaces; choose $r$ by joint
+error/rate & Global modes may approximate smooth topology change poorly; local/spatial-block
+variants and event segments needed; \SE\ offline, \RP\ local/topology robust \\
+Dynamic mode decomposition (DMD) / Koopman-style fits & Approximate $X_{k+1}\approx A X_k$ in reduced
+subspace; eigenvalues/eigenvectors yield oscillatory/growing/decaying time evolution & Finds
+compact linear dynamics/frequencies and enables closed-form time extrapolation; only valid for
+linear/sampled dynamics; model order and noise sensitivity; extrapolation can diverge & Useful for
+periodic/wave-like motion segments; not a general topology/contact model; \RP\ for general
+sequences \\
+Temporal Fourier/DCT/wavelet analysis & Transform temporal coefficient sequences; choose sparse
+frequency/level coefficients; discover dominant frequency/phase/periodicity & Natural for
+oscillation, breathing, gait cycles; nonperiodic/event motion suffers Gibbs/edge effects;
+adaptive segmentation/windowing needed & Periodic/smooth motion \IF--\SE; event spikes handled by
+wavelet/segment pieces, not global Fourier; \SE\ for segmented periodic motion \\
+Sparse temporal representation & Choose a sparse subset of spatial modes/keyframes or coefficients
+and solve sparse regression/orthogonal matching pursuit; store sparse indices plus quantized
+values & Great compression for low intrinsic motion/degrees of freedom and fixed topology;
+dictionary/basis selection and least-squares cost; may overfit if validation lacks held-out times &
+Good for local deformation residuals; events become sparse temporal spikes, still need event
+semantics; \SE--\RP \\
+Procedural/symbolic regression & Fit amplitude/frequency/phase, polynomial/spline or expression
+trees with time variable $t$ using sparse regression/SINDy, GP/evolutionary search; prune
+complexity and validate & Very compact interpretable formulas; search cost, nonlinear/high-dim
+parameters, local minima, event/topology conditionals; extrapolation needs constraints &
+Can encode oscillators, rotations, simple growth; fracture/contact needs explicit event grammar
+or hybrid segments; \SE\ for parametric templates, \RP\ for general symbolic motion discovery \\
+Neural motion modeling / distillation & Train sequence/latent/neural field models offline; use as
+teacher to fit procedural/spline/local models & Can capture complex nonlinear deformation; cost,
+data hunger, extrapolation/interpretability; runtime neural inference is not present and would
+be expensive & Strong candidate for complex soft/organic motion; current engine should distill
+to compact executable programs; offline \SE--\RP, runtime neural \RP \\
+Hierarchical motion decomposition & Cluster/segment regions by rigid/non-rigid response; fit
+root motion, articulated hierarchy, local residual bases; split octree/regions where residual
+exceeds budget; joint Pareto selection & Mirrors current adaptive builder; scales to complex
+multi-motion objects; segmentation errors, node/basis overhead, coupling/blending at boundaries &
+Can isolate local topology events into subregions; event components/fallback; \SE--\RP \\
+\bottomrule
+\caption{Automatic motion-discovery strategies, costs, topology-change behavior and proposed
+classification. No such temporal discovery pipeline exists currently.}
+\label{tab:discovery}
+\end{longtable}}
+
+\subsection{Motion segmentation and hierarchical fitting}
+
+\proposed\ A practical discovery pipeline should follow the structure of existing spatial
+builders (reference sampling, per-region candidate fitting, Pareto/DP selection, residual
+refinement, dictionary/shared-pool extraction):
+\begin{enumerate}
+\item \textbf{Rigid/similarity pre-segmentation}: propose dominant global/rigid transforms via
+Procrustes/ICP/feature matching; compute per-point residual velocities after removing them; cluster
+residuals in space/velocity/curvature to seed moving components.
+\item \textbf{Articulated chain extraction}: fit a kinematic tree/Jacobian to rigid clusters
+using joint axis/angle observations; if only field samples are available, fit local rigid
+polynomial/linear models in spatial blocks and infer connected transform chains.
+\item \textbf{Deformation residual fitting}: subtract best rigid/similarity motion; fit low-rank
+field residual or local spline/Fourier coefficients on the remaining per-region fields; keep
+sparse detail where motion is localized.
+\item \textbf{Per-region temporal family selection}: extend existing
+\code{SelfOptimizingBuilder} / \code{AdaptiveBuilder} candidate scoring with temporal candidates
+(static core + transform trajectory, local parameter spline, low-rank residual, procedural
+template, event segment). Score each candidate by spatiotemporal field/surface/normal/topology
+error plus serialized motion bytes, expected GPU evaluation/update cost and memory; keep Pareto
+frontiers and bicriteria selection.
+\item \textbf{Validation and refinement}: evaluate held-out intermediate times and subframes,
+split regions/segments or add knots/rank where error or temporal discontinuity is large; reject
+candidate programs that fail sign/normal/Lipschitz/topology/error budgets or violate memory
+budgets.
+\end{enumerate}
+This fits the repository's preference for deterministic bounded candidate search and explicit
+Pareto objectives, though temporal search increases data volume, candidate count and validation
+cost; time budgets and coarse-to-fine sampling are mandatory.
+
+\subsection{Difficulty of correspondence under topology change}
+
+\established\ When geometry splits, merges, tears, opens a cavity or develops a hole, there is no
+global one-to-one vertex correspondence between adjacent frames. A velocity/displacement field
+defined from nearest points can be discontinuous at cracks/contact boundaries; a diffeomorphic
+warp cannot represent a cut without folding or infinite strain. Three practical consequences
+follow:
+\begin{itemize}
+\item \textbf{Correspondence-free field fitting} (treat $F_k$ as scalar fields over a fixed
+domain, use signed differences/low-rank modes) is more robust than vertex tracking for merges/
+splits, because the zero-level set can undergo topology change continuously while $F$ remains a
+continuous function. However, linear/low-rank spatial modes may fail to represent the appearing
+or disappearing lobe locally without enough modes or a piecewise/event model.
+\item \textbf{Event segmentation} is needed for fractures, cuts, contact clicks and discontinuous
+material changes. Detect intervals where topology/sign/component count or residual energy jumps;
+store discrete event metadata (time interval, affected components/planes) and fit smooth or static
+models within each segment. Subframe ordering helps prevent flicker.
+\item \textbf{Semantic/object correspondence} (which fragment is which) may be ambiguous even if
+spatial fields are continuous; preserve stable component IDs when possible for animation/rendering
+consistency, but do not depend on them for field evaluation correctness.
+\end{itemize}
+Proposals for topology-change discovery are research prototypes; practical first systems should
+combine continuous field-space fitting for smooth changes with explicit segmented events/fallback
+for sharp topology changes.
+
+\section{Articulated and Deformable Geometry}
+
+\proposed\ Time-dependent geometry spans rigid bodies, articulated mechanisms, skinning,
+soft/elastic deformation and fracture. The key design rule is to distinguish operations whose
+local SDF semantics can be preserved exactly (rigid/similarity transforms of an exact local SDF,
+Boolean intersection/union of valid local SDFs) from approximations that alter distance/metric
+properties (non-uniform scale, non-rigid warps, linear-blend skinning, constraint/projection
+simulation). The latter are useful and can be conservative or empirical, but must not be labeled
+exact without proof.
+
+\subsection{Rigid transforms and articulated components}
+
+\established\ For a rigid body with local SDF $d_{\mathrm{local}}$ and world pose
+$(R(t),\mathbf{c}(t))$,
+\begin{equation}
+F(\mathbf{x},t)=d_{\mathrm{local}}\!\left(R(t)^\top(\mathbf{x}-\mathbf{c}(t))\right)
+\label{eq:rigid-world-sdf}
+\end{equation}
+is an exact signed distance if $d_{\mathrm{local}}$ is exact, because the inverse map is an
+isometry; gradients transform as $\nabla_{\mathbf{x}}F=R(t)\nabla d_{\mathrm{local}}$ and normals
+as $R(t)n_{\mathrm{local}}$. This fits the existing \code{GpuPrimInstance.invM[12]} affine layout
+(\code{Config.hpp} lines 33--41; \code{primitives.glsl} lines 118--125) after adding a
+time-dependent transform evaluation. A rigid body with multiple primitives can share one pose
+matrix across its local primitives; an articulated hierarchy composes joint transforms along a
+parent chain:
+\begin{equation}
+X_j(t)=X_{\mathrm{parent}(j)}(t)\,T_j(\mathbf{q}_j(t))\,\Delta X_j,
+\label{eq:forward-kinematics}
+\end{equation}
+where $X_j$ maps local primitive/body coordinates to world, $\mathbf{q}_j$ are joint rotations/
+translations and $\Delta X_j$ is the rest offset. The inverse chain gives the world-to-local
+transform at evaluation time. Union/intersection/smooth union of valid local SDFs retains the
+hierarchical spatial semantics already used by \code{Expression} and octree nodes; rigid motion
+does not drain or distort local distance, though blending widths/part behavior at joints still need
+validation.
+
+\proposed\ A runtime could attach a motion descriptor to groups of \code{GpuPrimInstance}s or
+adaptive/octree nodes: a compact parent index plus per-joint time functions (spline/sinusoidal),
+eval per ray intersection via inverse forward kinematics. The skeleton data generated by the
+traversal trainer is a useful authoring/starting point but currently only stores joint positions,
+rotations and static root shapes; it has no skinning weights, joint DOF trajectories evaluated at
+runtime, or skinned field. Classification: rigid per-instance/component motion \IF--\SE;
+articulated transform hierarchy and procedural joints \SE; automatic skeleton/kinematic extraction
+from arbitrary meshes \RP.
+
+\subsection{Skeletal deformation, skinning and muscle-like motion}
+
+\proposed\ Skinning maps a rest-space point/vertex $\mathbf{x}_0$ to a deformed position using
+weighted bone transforms:
+\begin{equation}
+\mathbf{x} = \sum_{j=1}^{n_b} w_j(\mathbf{x}_0)\,T_j(t)\,\mathbf{x}_0,
+\qquad \sum_j w_j=1,\quad w_j\ge 0.
+\label{eq:linear-blend-skinning}
+\end{equation}
+For rendering an implicit field after skinning, the usable world-space function is
+$F(\mathbf{x},t)=d_{\mathrm{rest}}(\mathbf{x}_0)$ where $\mathbf{x}_0$ is a rest point mapped to
+$\mathbf{x}$ by the skinning map. Inverting $\mathbf{x}=\sum_j w_j(\mathbf{x}_0)T_j(t)\mathbf{x}_0$
+is nonlinear and may be non-unique if the map folds/collapses; one can approximate the inverse by
+fixed-point/Newton iteration, by using closest-point/rest-field lookup, or (more commonly) by
+re-evaluating/refitting the deformed SDF per frame/region. Linear blend skinning can cause
+volume loss/candy-wrapper artifacts under large rotations; dual-quaternion or normalized/
+implicit skinning reduces collapse but still does not preserve distance exactly. The Jacobian
+$J_{\mathrm{skin}}$ varies in space/time; the local field after composition must carry a
+conservative Lipschitz factor or be treated as an empirical value approximation with validation.
+
+\proposed\ \textbf{Muscle-like and soft deformation.} Add shape primitives or localized
+deformation fields attached to bones/muscles: radial/axial bulge/cross-section scaling driven by
+joint activation, bending of local volumes, noise-free procedural bulges, or cage/FFD around
+muscle groups. These can be compact parameter trajectories (activation signals convolved into
+deformation), evaluated analytically; they approximate distance and may locally create
+self-intersections. A practical route is per-muscle procedural template parameters (position,
+axis, activation function) layered on top of articulated rigid primitives, with validation
+against a reference simulation. Generalized skinning weights and muscle fields are
+rigid-body/skeleton-adjacent; extracting weights and skeletons from arbitrary sequences is
+a research prototype, while authored/template-driven skeletal/procedural muscles are feasible with
+significant engineering.
+
+\proposed\ \textbf{Soft-body and elastic deformation.} Continuum simulation or model reduction
+(lattice/coarse FEM/modal/shape-matching) produces a displacement field per time. A compact
+runtime representation can store a coarse cage/control lattice or low-rank mode trajectories and a
+local SDF approximation, rather than full per-frame grids. Elasticity constraints/bounds and
+self-contact generally require runtime overlap/constraint checks not currently present; exact
+reconstruction of nonlinear simulation from reduced coefficients is approximate. Static precomputed
+or parametric soft deformation templates are \SE--\RP; simulating and evaluating arbitrary
+elastic/contact-rich bodies with certified distances is \RP--\TI.
+
+\subsection{Distance bounds, topology and storage comparison}
+
+\proposed\ Table~\ref{tab:deform-classes} summarizes which operations preserve valid distance
+bounds and what approximations/budgets are required. Rigid isometries and uniform similarity of
+an exact local SDF are exact; non-rigid maps are approximate/generalized distance estimates and
+need conservative scaling and error checks. Topology-changing effects are treated in
+Section~\ref{sec:topology}.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.17\linewidth}p{0.27\linewidth}p{0.25\linewidth}p{0.23\linewidth}@{}}
+\toprule
+Deformation class & Field/representation & Distance/Lipschitz preservation & Storage/update/class \\ \midrule
+Rigid body & Inverse rigid transform per primitive/body; hierarchy chain & Exact for exact local SDF;
+Jacobian orthogonal, normals rotate cleanly & Very small pose trajectory per body; cheap eval;
+\IF--\SE \\
+Articulated rigid skeleton & Joint tree, quaternion/translation trajectories; forward/inverse
+kinematics; local rigid primitives & Exact per rigid primitive; seams/joints and smooth unions
+still require normal/blending validation & Joint count $\times$ trajectory; eval proportional to
+depth; \SE; extraction \RP \\
+Linear blend skinning & Weights per vertex/point + bone matrices; inverse/rest lookup or refit &
+Not exact; volume loss/self-intersection; conservative Lipschitz/error required; validation near
+bends/joints & Weights dominate (sparse/compact possible); changing weights/queries costly; \SE\
+for authored, \RP\ for arbitrary fitted sequences \\
+Muscle-like/procedural bulges & Parametric bulge/axis/activation + skeleton; optional local
+residuals & Approximate; may change local distance/sign; validate bulge amplitude and intersections &
+Small activation functions + templates; cheap; \SE\ authored, \RP\ inferred \\
+Soft/elastic/FFD cage & Coarse control lattice/cage or reduced modal bases; usable with local SDF &
+Approximate/non-isometric; inversion and folds possible; conservative bound likely loose; need
+contact/self-intersection validation & Lattice/weights storage; eval/update grows with cage/basis;
+\SE\ offline, \RP\ online/contact \\
+Fracture/tearing & Component partition, event log, local crack plane/CSG/visibility; not a single
+smooth skin & Discontinuous topology; cannot preserve one global distance across break event;
+piecewise exact component SDFs possible & Event schedule + fragments (fragment shapes can be
+expensive/unbounded); \SE\ simple scripted, \RP\ general fracture simulation \\
+Merging/separation & Smooth union/intersection with time-varying overlap/CSG params; components
+join/split when zero set topology changes & Boolean min/max of 1-Lipschitz SDFs preserves
+1-Lipschitz (smooth blend convex combination also bounded); true distance only within assumptions;
+validate near saddle & Small parameters/event schedule; cheap to moderate eval; \SE\ simple
+procedural, \RP\ general contact/topology \\
+\bottomrule
+\caption{Articulated/deformable geometry classes, preservation properties and proposed
+classification. Exact distance behavior is the exception, not the rule, for nonlinear class.}
+\label{tab:deform-classes}
+\end{longtable}}
+
+\section{Continuous-Time Evaluation}
+\label{sec:eval}
+
+\subsection{Query requirements and random access}
+
+\proposed\ The runtime should evaluate $F(\mathbf{x},t)$ directly for arbitrary $t$ in the valid
+domain, without requiring sequential playback of preceding frames. This supports:
+\begin{itemize}
+\item \textbf{Forward playback} at arbitrary frame rates and time scales;
+\item \textbf{Reverse playback}, slow/fast motion and scrubbing/seeking: map display/player time
+$\tau$ through a time-warp function $t=\phi(\tau)$ (piecewise linear/playback speed function,
+clamp/loop/ping-pong behavior) and evaluate the field at resulting $t$;
+\item \textbf{Arbitrary timestamp queries}: point/field queries, collision/rendering at time $t$,
+motion-blur subframe times, off-line analysis and edit previews;
+\item \textbf{Temporal LOD} and explicit segment/event selection independent of frame count.
+\end{itemize}
+The current \code{animate} command already demonstrates time-indexed queries at the LOD level:
+\code{renderFrameAt(t)} writes \code{lodTime=t} and renders independent frames
+(\code{main.cpp} lines 904--933). That architecture is a useful precedent for stateless random
+access, but it evaluates static geometry with a linear LOD blend, not temporal geometry.
+
+\proposed\ Table~\ref{tab:query-methods} compares random-access costs and properties for the
+proposed temporal representations. Here $r$ is rank/mode count, $d$ spline degree, $k$ number of
+nearby knots, $K$ number of stored samples/frames, and $N_s$ spatial sample count; all are
+proposals, not current runtime capabilities.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.18\linewidth}p{0.24\linewidth}p{0.22\linewidth}p{0.28\linewidth}@{}}
+\toprule
+Temporal model & Evaluation at arbitrary $t$ & Continuity / support & Random-access and cost notes \\ \midrule
+Rigid/similarity transform spline & Find knot interval/segment, evaluate quaternion/position/
+scale spline; compose inverse transform & $C^0/C^1$ depending on spline; local support & $O(1)$
+interval lookup if uniform knots; $O(k+d)$; no frame dependency; ideal for seeking \\
+Procedural closed-form & Evaluate sin/cos/quaternion/polynomial at $t$ directly & Smooth if formula
+smooth; event conditionals can reduce continuity & $O(1)$ eval, no stored frames; derivatives
+analytic; frequency/precision bounded by domain \\
+Local model coefficients & Each node/region coefficient vector $\mathbf{c}(t)$ from spline/Fourier;
+evaluate spatial model with current coefficients & Depends on coefficient basis; local spatial
+support, temporal support depends on knots/global Fourier & Per-node temporal lookup plus existing
+spatial model cost; can share temporal coefficients across nodes \\
+Temporal residual/low-rank & $F_0(\mathbf{x})+\sum_{i=1}^r a_i(t)R_i(\mathbf{x})$, closed-form
+$a_i(t)$ & Smoothness from basis; global modes can have global support; topology approximate &
+$O(r)$ spatial mode evaluations per field query plus temporal basis; random access direct if
+$a_i(t)$ closed form; SVD mode storage $N_s$ can dominate \\
+Keyframe+residual & Locate bracketing keys, interpolate keyframe SDF/residual, evaluate detail/
+residual function & $C^0$ linear or $C^1$ Hermite; support interval & $O(\log K)$ or $O(1)$ via
+uniform key index; no cumulative decode; residual spatial evaluation cost; memory for nearby keys
+(not all frames required) \\
+Temporal wavelet/detail & Select level and support interval; accumulate coarse+detail terms & Local
+in time; wavelet smoothness/vanishing moments; event spikes well localized & Reconstruction may
+need chain of ancestors/coarse nodes but not all frames; $O(\text{active coeffs})$; pyramid
+metadata; random access less simple than spline/Fourier \\
+Discrete event/segment hybrid & Binary search/global index for segment, then segment-local spline/
+program; event state deterministic & Piecewise continuity within segments; jumps/one-sided events
+explicit & $O(\log E)$ segment lookup + local evaluate; robust random access; event ordering and
+subframe handling required \\
+Learned/neural latent decoder & MLP/decoder takes $t$ (or latent interpolation) and point; offline
+teacher only currently & Arbitrary network smoothness; discontinuities need gating & Runtime
+neural inference not present and expensive; random access possible in principle in $O(1)$
+network evals; \RP\ runtime, beyond current scope \\
+\bottomrule
+\caption{Continuous-time query methods, continuity and random-access properties.}
+\label{tab:query-methods}
+\end{longtable}}
+
+\subsection{Temporal interpolation, rotations and spline details}
+
+\established\ For scalar parameters $c(t)$ with knot values $c_i$ and tangents $m_i$ at knots
+$t_i$, cubic Hermite interpolation on $[t_i,t_{i+1}]$ is
+\begin{equation}
+c(t)=h_{00}(u)c_i+h_{10}(u)\Delta t_i m_i+h_{01}(u)c_{i+1}+h_{11}(u)\Delta t_i m_{i+1},
+\quad u=\frac{t-t_i}{\Delta t_i},
+\label{eq:hermite}
+\end{equation}
+with $h_{00}=2u^3-3u^2+1$, $h_{10}=u^3-2u^2+u$, $h_{01}=-2u^3+3u^2$,
+$h_{11}=u^3-u^2$. This is $C^1$ and local. Catmull-Rom estimates tangents from neighbor values;
+clamped/limited tangents avoid overshoot around fast events. Uniform cubic B-splines offer local
+control with $C^2$ continuity at the cost of solving/using a small basis; nonuniform knots allow
+adaptive temporal resolution where motion is fast or non-smooth.
+
+\established\ Rotations cannot be linearly interpolated component-wise without artifacts. For
+unit quaternions $q_0,q_1$, normalized linear interpolation (nlerp) is cheap but has non-constant
+angular velocity; spherical linear interpolation (slerp)
+$\mathrm{slerp}(q_0,q_1,u)=q_0\,(q_0^{-1}q_1)^u$ (with shortest-arc sign handling) has constant
+angular velocity and $C^0$ at keys; cubic quaternion splines (Shoemake's squad or log-space
+Hermite/B-spline) provide $C^1/C^2$ smooth rotation trajectories. If only a single axis with angle
+$\theta(t)$ is used, scalar spline/Fourier angle interpolation and quaternion axis-angle
+exponentiation is simple and exact-angle; for multi-axis rotations, quaternion splines or Lie-group
+interpolation avoid Euler singularities. The existing skeleton data stores fixed pose quaternions,
+not time-dependent quaternion curves.
+
+\established\ Fourier series $c(t)=c_0+\sum_{k=1}^{K_f}(a_k\cos(2\pi kt/T)+b_k\sin(2\pi kt/T))$ and
+its derivative are closed form and periodic with period $T$. They are excellent for periodic
+motion but global support means changing one coefficient affects all times; abrupt events cause
+ringing unless windowed/piecewise. Spline/local wavelet descriptions are preferable for event-rich
+timelines. Linear field blending $F=(1-\alpha)F_A+\alpha F_B$ is $C^0$ in $t$ and does not preserve
+surface arc-length/velocity; cubic Hermite field blending (interpolating field values and time
+derivatives) can be $C^1$ but growth of opposing signs/ghost fields must be checked.
+
+\subsection{Adaptive temporal sampling and temporal LOD}
+
+\proposed\ Temporal sampling should be adaptive and budgeted. For a segment with known motion
+amplitude/velocity/acceleration or measured error, define a temporal approximation error
+$E(t)$ and refine knots/intervals where curvature, velocity, residual error or topology-event
+proximity is high. An interval can be accepted if the estimated maximum field/surface error over
+$[t_i,t_{i+1}]$ is below a domain budget; otherwise split the interval, increase spline degree/
+Fourier modes, or mark an event boundary. Evaluate field/normal/topology at midpoint/subframe
+probes, not only endpoints, to detect overshoot/interpolation artifacts.
+
+\proposed\ \textbf{Temporal LOD} extends spatial LOD with motion-dependent error. If an object's
+movement is small relative to its screen footprint and exposure time, a coarser spatial field may
+suffice at that time/distance; if an object moves fast, screen-space temporal smearing and motion
+vector error become dominant, requiring more accurate velocity/temporal sampling (or motion-blur
+subframes) even if spatial error is acceptable. A motion-aware screen-space error estimate can
+combine static spatial screen error with temporal projection/curvature error:
+\begin{equation}
+e_{\mathrm{screen}} \lesssim
+e_{\mathrm{spatial,screen}} +
+\frac{\|\mathbf{v}_{\mathrm{screen}}\|\Delta t_{\mathrm{frame}}}{2}
++ \text{higher-order temporal/rotation terms},
+\label{eq:motion-lod}
+\end{equation}
+where $\mathbf{v}_{\mathrm{screen}}$ includes viewpoint/camera motion and shape/rotation relative
+projection; exact coefficients depend on geometry, exposure and sampling. Use conservative
+estimates based on max velocity/angular velocity and motion envelopes. Temporal LOD should blend
+smoothly in time (hysteresis/cross-fade) to avoid flicker between temporal bases; it should not
+interfere with existing spatial LOD transition state in a way that creates double-blending or
+popping. The current runtime has only spatial LOD cutoffs/blending; motion-aware LOD is a new
+additive policy.
+
+\subsection{Stability during fast motion}
+
+\begin{itemize}
+\item \textbf{Separate object time from ray-march time.} At a fixed instant, sphere tracing advances
+along spatial ray distance using the field at that time. For motion blur/exposure, evaluate at
+multiple object times across the shutter, not by integrating geometry/ray-march time incorrectly.
+\item \textbf{Subframe bounds}: if surface speed is high relative to step/feature size, temporal
+sampling must be finer than motion aliasing scale; bounds on $|F_t|$ and $|v_n|$ help choose
+subframe count and exposure. Non-rigid/topology segments may need adaptive substepping/fallback.
+\item \textbf{Numerical continuity}: keep time interpolation deterministic and bounded; when
+timestamps exceed a segment's valid time, clamp or select a defined fallback rather than
+extrapolating without limits. Quantized temporal coefficients need deadbands/smoothing to avoid
+jitter of thin features/normals.
+\item \textbf{Evaluation cost}: a closed-form query avoids sequential decoding but may add
+trigonometric/quaternion or multiple spatial mode evaluations per ray step. Cache region/instance
+invariants, use precompiled variants or spatial hierarchy to avoid paying full cost where static,
+and measure cost per field evaluation versus storage savings.
+\end{itemize}
+
+\section{Temporal Rate-Distortion Optimization}
+
+\subsection{Distortion and cost objectives}
+
+\proposed\ Temporal compression should minimize a joint objective over representation parameters
+$\theta$, spatial partition $\mathcal{P}$, temporal basis/partition $\mathcal{T}$ and updates:
+\begin{align}
+\min_{\theta,\mathcal{P},\mathcal{T}}\;
+J ={}&
+\mathbb{E}_{\mathbf{x},t}\!\left[
+w_f \,\ell_F(F(\mathbf{x},t),\,F_{\mathrm{ref}}(\mathbf{x},t))
++ w_s \,\ell_{\mathrm{surf}}(\mathbf{x},t)
++ w_n \,\ell_{\mathrm{normal}}(\mathbf{x},t)
++ w_v \,\ell_{\mathrm{motion}}(\mathbf{x},t)
+\right] \notag\\
+& + \lambda_s B_{\mathrm{serialized}}
++ \lambda_m M_{\mathrm{GPU}}
++ \lambda_u U_{\mathrm{update}}
++ \lambda_g T_{\mathrm{GPU}}
++ \lambda_e E_{\mathrm{event/topology}},
+\label{eq:temporal-rd}
+\end{align}
+subject to hard constraints on sign/topology where required, max field/surface/normal error,
+Lipschitz/distortion bounds, memory budget, time-domain support and fallback validity. Here
+$\ell_F$ is a weighted field error (surface/near-surface weighted, because far-field error has
+different importance than zero-set error), $\ell_{\mathrm{surface}}$ is actual geometric surface
+displacement/symmetric distance (mean/RMS/max over surface/time), $\ell_{\mathrm{normal}}$ is
+normal/angular/gradient deviation, $\ell_{\mathrm{motion}}$ measures velocity/motion-vector or
+temporal displacement error, $B$ includes geometry plus motion bytes/metadata, $M$ is temporal
+buffer/cache memory, $U$ is per-frame CPU/GPU update cost, $T_{\mathrm{GPU}}$ is evaluation time
+and $E_{\mathrm{event/topology}}$ penalizes wrong event timing/topology/sign. Distortion must be
+evaluated over time, including intermediate times not used to fit, and should distinguish temporal
+artifacts (popping, strobing, lag, ghosting) from static-frame error. Existing static validation
+metrics (field RMS/max, surface/normal, topology proxies) can seed the spatial terms but lack
+temporal and velocity terms.
+
+\subsection{Allocating bits across geometry and motion}
+
+\proposed\ Table~\ref{tab:storage-tradeoffs} compares candidate temporal storage architectures.
+Let $K$ frames, $N_s$ spatial coefficients/samples per frame, $r$ spatial modes/rank and $K_t$
+temporal coefficients per mode; raw independent frames cost approximately $K N_s$ before spatial
+compression, while low-rank costs $r N_s + r K_t$ plus spatial-mode compression. These are
+accounting formulas, not measured compression claims.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.19\linewidth}p{0.3\linewidth}p{0.27\linewidth}p{0.2\linewidth}@{}}
+\toprule
+Storage strategy & Byte model / representation & Strengths and weaknesses & Proposed use / class \\ \midrule
+Independent static SDF frames & $K$ independent spatial compressed assets; bytes $\approx
+\sum_k B_{\mathrm{static},k}$ & Reuses best static codec, exact per-frame static validation,
+trivial random access per key; no temporal redundancy reduction; storage scales with frames;
+temporal inconsistencies between compressed frames & Baseline; fallback/keyframes; \IF \\
+Static geometry + deformation & One static core + compact transform/parameter trajectories
+(rigid/articulated/procedural) & Excellent storage savings for motion with low DOF; exact for
+rigid; approximated for non-rigid; cannot represent arbitrary deformation/topology without residual/
+hybrid; evaluation cost of transform & Recommended primary target for object/rigid/articulated
+animation; \IF--\SE \\
+Keyframes + temporal residuals & $S$ keyframe spatial fields plus $(K-S)$ residual fields
+(possibly sparse/low-rank) relative to bounded keyframes & Simple, random-access local keys,
+supports topology via residuals; storage grows with residual detail; residual representation adds
+evaluation cost and can create ghost/zero-crossing artifacts & Complex/deforming surfaces with
+periodic keyframe refresh; \SE \\
+Low-rank space-time & $r$ spatial modes + temporal coefficients/compressed curves (+ mean); choose
+$r$ by RD; optionally local spatial blocks & Strong coherent-motion compression; global rank may
+blur local motion/events; mode storage can dominate for large $N_s$; SVD offline cost & Smooth
+global/organic deformation; local-block variant for locality; \SE\ / \RP\ for topology-rich \\
+Procedural motion & Few analytic parameters/program; tiny bytes & Very high compression for
+authored periodic/rigid/simple non-rigid motion; limited vocabulary/fit difficulty; non-isometric
+distortion/validation; branch/event cost & Stylized motion, oscillation, rigs; \SE\ templates,
+\RP\ discovery \\
+Hierarchical temporal representation & Spatial regions share global/core motion + local
+coefficient/detail bases; temporal multiresolution coefficients & Localizes storage/eval where
+motion is complex, aligns with existing octree/adaptive; metadata and blending complexity; need
+cross-region continuity and temporal LOD & Recommended scalable architecture for complex
+objects; \SE--\RP \\
+Shared dictionaries / libraries & Motion functions/templates/bases stored once; per-object
+parameters/indices; external references & Amortizes bytes across repeated objects/animations;
+cross-object load/version/indirection/cache cost; only helps if repetition & Groups of similar
+objects/instanced scenes; \SE\ offline, \RP\ runtime library \\
+Neural temporal compression & Trained latent/network or neural field; small network/decoder may
+compress complex motion & Research frontier; runtime inference absent in current engine and slow/
+opaque; generalization/extrapolation/topology/validation weaknesses & Offline teacher/distillation
+to compact temporal model; \RP\ runtime, \TI\ for guarantees \\
+\bottomrule
+\caption{Storage architectures for temporal SDFs. Independent frames are the only verified
+existing capability; other rows are proposals.}
+\label{tab:storage-tradeoffs}
+\end{longtable}}
+
+\proposed\ \textbf{Joint spatial-temporal bit allocation.} A temporal extension should not first
+compress each frame independently and then fit motion to the resulting artifacts; static spatial
+compression and temporal fitting interact. For example, temporal PCA modes may need surface-aware
+spatial quantization, while low-rank rank selection/quantization of temporal coefficients changes
+zero-set error locally. Extend existing per-region Pareto selection:
+\begin{itemize}
+\item partition spatial domain (octree/adaptive regions) and, where needed, time (segments/
+keyframes/event intervals);
+\item generate candidates that include static core + motion family, local temporal basis and
+shared motion; estimate spatial+temporal error at probes and exploratory subframes;
+\item quantize motion parameters/coefficients and allocate bits jointly: spatial detail/residual
+bits versus motion basis/rank bits, using surface-weighted error sensitivity and GPU eval/update
+cost;
+\item enforce total bytes, GPU memory, evaluation-time and temporal-update budgets; prefer compact
+motion where quality is equivalent; reject candidates that only reduce frame count/storage while
+causing flicker or huge update spikes.
+\end{itemize}
+Arithmetic illustration (not a measurement): a $128^3$ FP32 grid is
+$128^3\times4=8{,}388{,}608$ bytes $=8192$ KiB per frame; 100 independent frames would be about
+800 MiB before compression. A rigid trajectory with a handful of spline control points per body
+costs tens to hundreds of bytes and evaluates by transforming the lookup coordinates into the
+static field. This illustrates why motion compression is potentially orders of magnitude more
+storage-efficient for rigid/low-DOF motion; for arbitrary non-rigid sequences, the true compact
+storage depends on residual structure, rank and topology events and must be measured.
+
+\subsection{Temporal artifacts and diagnostics}
+
+\proposed\ Per-frame RMS is insufficient. Temporal fitting can introduce:
+\begin{itemize}
+\item \textbf{Breathing/volume drift}: linear SDF blends or truncated low-rank bases move the zero
+set unevenly, causing shrinking/expansion in high-curvature regions while field error stays
+moderate.
+\item \textbf{Ghosting/over-smoothing}: global SVD/Fourier truncation averages two surfaces through
+a transition or rings around fast events, producing translucent/double surfaces or delayed motion.
+\item \textbf{Popping/flicker}: coefficient quantization, temporal LOD switches, segment/event
+boundaries and spatial LOD transitions can cause visible jumps/flicker in geometry/normals or
+lighting; requires hysteresis and temporal continuity checks.
+\item \textbf{Strobing/aliasing}: under-sampled fast rotation/oscillation produces apparent
+reverse motion/wagon-wheel or temporal flicker; playback rate and subframe motion blur affect
+visibility.
+\item \textbf{Event lag/order errors}: late fracture/merge transition, wrong component split time
+or normals collapsing near a saddle/critical point.
+\item \textbf{Normal/shading flicker}: temporal noise/quantization and inconsistent derivative
+approximation change normals frame to frame even when positions are close.
+\end{itemize}
+Diagnostics should include temporal midpoint/subframe errors, frame-to-frame surface/normal/field
+differences, velocity/acceleration error, residual energy maps, event timing error, topology/
+component continuity, temporal LOD transition history and visual inspection at slow/fast/reverse
+playback. Only then can rate-distortion optimization avoid trading static frame error for bad
+animation behavior.
+
+\section{GPU Architecture for Temporal SDF Evaluation}
+
+\subsection{Verified GPU baseline}
+
+\verified\ Table~\ref{tab:gpu-baseline} records the exact current execution architecture and the
+minimal temporal extensions needed. The repository has one device, one compute queue, one command
+pool and synchronous per-frame submission.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.2\linewidth}p{0.37\linewidth}p{0.36\linewidth}@{}}
+\toprule
+Component & Verified current implementation & Temporal implication / gap \\ \midrule
+Runtime parameters & \code{RuntimeParams} is 656 bytes (\code{Runtime.hpp} lines 10--35): camera
+basis, root box, image info (\code{imgInfo}, with \code{z=dt}), LOD pointers, per-op eval configs,
+symmetry, ref grid info and \code{refInfo.y} LOD alpha (\code{Runtime.cpp} lines 164--262) &
+No geometry $t$, time range/origin, shutter/subframe times, motion-buffer index or segment/event
+state; adding a few vec4 fields is straightforward, but shader ABI layout/version must stay
+consistent (\code{runtime_params.glsl} mirrors \code{RuntimeParams}) \\
+Asset buffers & Device-local definitions, instances, ops, nodes, residuals, error bounds and algorithm payloads;
+host-visible LOD state/params/render settings/output; created/destroyed on load
+(\code{Runtime.cpp} lines 46--109, 423--437) & No separate motion/coefficient buffer; no
+time-dependent layout; load recreates all buffers; any temporal extension must bind an optional
+motion buffer and define fallback when absent \\
+Evaluator dispatch & Four precompiled pipelines (\code{lod_select}, \code{lod_activate},
+\code{raymarch}, \code{field_query}); inside raymarch/query, \code{gAlg[0]} branches to codec
+evaluators and expression/octree/local models (\code{Runtime.cpp} lines 10--18, 274--369;
+\code{field_eval.glsl}; codec shaders) & No time-dependent primitive/model/expression path; fixed
+pipeline programs; temporal motion adds either generic shader branches (cheap first prototype) or
+precompiled time/motion-family variants (engineering) \\
+Synchronization and updates & \code{beginSingleTime}/\code{endSingleTime} submits one command
+buffer and waits idle; point query creates/destroys point/output buffers synchronously
+(\code{Vulkan.cpp} lines 244--269; \code{Runtime.cpp} lines 439--464) & No double-buffered motion
+updates, frame overlap, persistent coefficient upload or timeline state; host-visible parameter
+writes happen before submission, so small per-frame timestamp updates are cheap but large
+coefficient uploads/recreation can stall \\
+Micro-profiling & Four GPU timestamps per frame (LOD select/activate/raymarch), aggregate 16
+atomic counters per frame, host-visible LOD state (\code{Runtime.cpp} lines 303--363;
+\code{raymarch.comp} lines 1086--1091) & No per-timestamp / per-motion-family / coefficient-update
+/ temporal-memory or motion-vector error counters; temporal benchmarking must add time/update/
+visibility metrics and avoid confusing static frame timing with animation update cost \\
+\bottomrule
+\caption{Verified GPU runtime baseline and temporal extension points.}
+\label{tab:gpu-baseline}
+\end{longtable}}
+
+\subsection{Temporal data layout and memory placement}
+
+\proposed\ Place time data in separate buffers from static geometry and optimize for update
+frequency:
+\begin{enumerate}
+\item \textbf{Per-frame uniform/state parameters}: a small \code{TemporalParams} block (or extended
+\code{RuntimeParams}) containing time $t$, segment/epoch, playback rate, shutter interval/subframe
+count, active temporal-LOD/index scale and flags. Updated by host write or small transfer each
+frame/query. Cost $O(1)$ per query.
+\item \textbf{Stationary motion program/descriptor buffer}: per-instance/region/joint motion kind,
+parent/index, transform index, spline/Fourier/procedural parameter offsets, knot/interval lookup
+tables, time bounds, Lipschitz/error scale. Read-only during playback; bound like definitions and
+expression ops. Can be built at asset load or from the compact temporal payload.
+\item \textbf{Temporal coefficient storage}: choose based on update vs random-access pattern.
+ Time-major arrays $c[k][i]$ (fast upload of a single frame/window, good for video-like
+sequential playback) versus object/node-major arrays $c[i][*]$ (good for random access and local
+node updates, contiguous trajectory per region). Closed-form spline/Fourier/procedural parameters
+can be fully stationary: shader evaluates basis at arbitrary $t$, so per-frame updates only change
+the timestamp; no coefficient upload is required. For discrete keyframes/windows, use a compact
+page/atlas with active-key-frame window and upload only changed pages.
+\item \textbf{Double-buffered update slots}: if CPU changes active coefficient sets or event
+segments, stage to a second slot and switch at a frame boundary using command/fence ordering;
+never mutate descriptors/buffers concurrently with in-flight commands. Current one-shot synchronous
+submission makes a first single-slot prototype possible, but production robustness requires
+versioned motion buffers.
+\item \textbf{Bounds/fallback buffer}: store per-region/time bounds, distortion/error estimates,
+conservative scaling, valid segment intervals and fallback IDs. Shaders/ray marching can read
+conservative bounds to choose step factors/fallback without CPU stalls.
+\end{enumerate}
+This achieves incremental updates: static geometry, expression, residual and cache buffers do not
+change as a function of time; only $t$ and a small or active temporal coefficient window change.
+For rigid/similarity motion, even the per-instance motion data is stationary (spline coefficients
+and transform formula); the frame update is essentially \code{t}. For frame-driven low-rank
+coefficients computed on CPU, upload only the active rank/coefficient vector (a fraction of a
+frame grid). For local models with static spatial descriptors, share spatial descriptors and vary
+only active temporal coefficients.
+
+\subsection{Motion-aware evaluator architecture and specialization}
+
+\proposed\ A hierarchy of evaluator implementations keeps the first version simple and avoids
+combinatorial shader explosion:
+\begin{itemize}
+\item \textbf{Generic time-aware evaluator}: add time $t$ and optional motion-buffer binding to
+existing shaders; at instance/primitive/region evaluation, decode motion kind and evaluate
+transform/parameters/spline/Fourier. For rigid instances, evaluate a quaternion/translation from
+spline at $t$ and form the inverse world-to-local transform. For local models, evaluate parameter
+vectors at $t$ (or keyframe interpolation) before existing spatial model logic. Branching per
+pixel/region can be costly if many motion families coexist in one warp, but it is a low-risk
+prototype and preserves static fallback.
+\item \textbf{Precompiled motion-family variants}: generate offline shader variants (or use
+specialization constants if added later) for common motion combinations: rigid/similarity
+instances, spline-driven scalar parameters, Fourier oscillators, articulated root, keyframe +
+residual, procedural bend/twist. Variant selection occurs per region/instance and hopefully per
+coherent workgroup, avoiding inner-loop branches and constant propagation; variants are bounded by
+catalog size and pipeline-cache memory. This is \SE\ and matches existing offline compilation
+(\code{Makefile} lines 44--54; \code{ComputePipeline::create} in \code{Vulkan.cpp} lines
+421--455).
+\item \textbf{Runtime time-specialized program generation}: generating specialized SPIR-V/GLSL per
+asset/motion at runtime is a research prototype; the current engine has no shader generator,
+specialization constants, pipeline cache or background compiler. Even with it, compile latency,
+driver variability, validation/security and cache-size costs must be justified by measured
+evaluation time savings.
+\item \textbf{Operation-aware temporal paths}: primary ray marching, reflection/refraction,
+shadow, collision and physics already have distinct quality/step budgets
+(\code{Config.hpp} lines 106--140; \code{Runtime.cpp} lines 242--255). Motion evaluation can use
+cheaper temporal approximations for secondary/shadow rays where validated, while primary rays/
+motion-vector outputs use higher accuracy; each operation may have a temporal error/quality budget
+rather than one global setting.
+\end{itemize}
+
+\proposed\ \textbf{Shared computations inside a frame.} Many pixels/rays query the same
+primitive/region at the same timestamp. Transform evaluations and spline parameters for an
+instance/node are uniform across rays and can be computed once per workgroup/instance or hoisted
+outside inner loops where the shader/branch structure permits; spatial basis evaluations remain
+per-point. Cache decoded parameter tables/blocks in shared memory when a workgroup accesses a
+common model/region; avoid storing large per-pixel histories. Multiple objects with identical
+motion functions can share descriptor/program data and constant parameter values; per-object
+parameters/transforms remain separate. GPU thread divergence increases if interleaved pixels hit
+different motion families/segments; spatially coherent region traversal, grouping by object/
+motion, or separate passes for distinct motion classes may be necessary and must be profiled.
+Current shaders already use shared memory for traversal stacks (\code{recursive_field.glsl}
+lines 118--125), providing a model for small per-workgroup temporal caches (bounds, knot/transform
+header, shared coefficients).
+
+\subsection{Motion-aware LOD, caching and avoiding full-field reconstruction}
+
+\proposed\ \textbf{Avoiding frame-by-frame full reconstruction.} Storing or recomputing a full
+SDF grid for every timestamp destroys the storage/runtime benefit. Temporal evaluation should
+instead evaluate at the query point/time:
+\begin{itemize}
+\item For \textbf{rigid/similarity} motion, keep the static field/cache and transform the query
+point; no cache rebuild, exact geometry, minimal update.
+\item For \textbf{local model/expression coefficient} motion, evaluate the smooth spatial model
+with time-varying coefficients; static descriptor/layout arrays and shared pools remain resident;
+only coefficient trajectories/current values change.
+\item For \textbf{temporal residual/low-rank} motion, evaluate $F_0(\mathbf{x})$ plus a small
+rank-$r$ set of spatial residual functions at $t$; cost scales with active rank, not full grid
+size; residual modes/coefficients can be quantized/streamed.
+\item For \textbf{grid/block/TT caches}, a time-dependent coefficient/basis expansion over the
+existing blocks can evaluate at arbitrary $t$ without decoding all frames; if deformation destroys
+the static grid's local geometry, move the lookup coordinates for rigid maps or re-fit/split into
+event/keyframe segments for non-rigid maps. Full-grid per-frame cache reconstruction is only a
+fallback for a short segment where evaluation cost outweighs re-fit/upload and memory allows.
+\item For \textbf{multiple moving parts}, only active instances/regions of the hierarchy are
+evaluated; spatial traversal/LOD culling and temporal validity/visibility skip inactive regions.
+\end{itemize}
+
+\proposed\ \textbf{Motion-aware spatial LOD and temporal cache.} Each LOD node/region can carry a
+motion envelope/error bound; LOD selection uses spatial+screen-space error plus a temporal error
+term from motion speed/rotation/exposure (Section~\ref{sec:eval}). LOD transitions should
+hysteresis-blend spatial fields and temporal models coherently; if a region transitions to a
+coarser spatial model whose temporal error differs, validation must ensure no popping. Cache
+decoded knots/coefficients for the current segment/window and node/instance; evict old segments/
+windows on seek or when memory pressure demands. Multiple objects sharing motion functions can
+share program/descriptor tables, but differing parameters/visibility still need per-object
+evaluation; cross-object sharing in the current single-asset runtime requires an asset/resource
+manager not present.
+
+\subsection{GPU prototype ladder and classification}
+
+\proposed\ Table~\ref{tab:gpu-ladder} summarizes staged implementation and feasibility.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.19\linewidth}p{0.35\linewidth}p{0.25\linewidth}p{0.17\linewidth}@{}}
+\toprule
+GPU feature & Proposed implementation & Key cost/risk & Classification \\ \midrule
+Timestamp parameter path & Add time fields to \code{RuntimeParams}, mirror in
+\code{runtime_params.glsl}; pass explicit $t$ to raymarch/query shaders; keep static behavior when
+absent & ABI/version consistency, replay/query determinism; negligible runtime cost & \IF \\
+Rigid/similarity instance motion & Separate motion buffer with per-instance spline/procedural
+transform; inverse transform before local primitive evaluation; static field fallback & Buffer
+descriptor changes; spline/quat math per eval; exactness easier & \IF--\SE \\
+Coefficient-state / local-model temporal motion & Time-varying parameter/coefficient vectors for
+local models/expressions, formula or keyframe window; static spatial descriptors & Data layout,
+quantization, update traffic, larger register pressure; error validation & \SE \\
+Precompiled temporal shader variants & Offline variants for rigid/spline/Fourier/procedural/
+articulated/keyframe evaluators; selection per region/instance & Variant/code/pipeline-cache
+size, warp divergence across families, maintenance & \SE \\
+Motion-aware LOD/update control & Motion error in LOD selection, temporal transition blending,
+bounded active-window incremental coefficient upload/double buffers & Extra state/validation,
+hysteresis, sync/complexity; requires metric tuning & \SE \\
+Articulated hierarchy/skinning & Parent/child transform chain and skinned/local SDF evaluation;
+conservative distortion bounds & Depth/register cost, inverse/skinning ambiguity, weight storage,
+self-intersection validation & \SE--\RP \\
+Topology events/piecewise temporal buffers & Event schedule + segment-local motion slots;
+fallbacks near transitions & Subframe/event validation, branchy control, discontinuity handling & \RP \\
+Runtime-generated temporal shaders & Per-asset SPIR-V/GLSL specialization/JIT with pipeline cache &
+No existing compiler/cache, compile stalls, driver/security/validation; uncertain payoff & \RP \\
+Cross-asset shared motion GPU library & Shared programs/bases/coefficients + per-object
+parameters/descriptors & Multi-asset runtime/residency/cache/versioning absent; indirection & \RP \\
+\bottomrule
+\caption{GPU temporal feature ladder with classifications.}
+\label{tab:gpu-ladder}
+\end{longtable}}
+
+\section{Topology-Changing Geometry}
+\label{sec:topology}
+
+\subsection{Smooth implicit topology change}
+
+\established\ If $F(\mathbf{x},t)$ is a continuous family of functions and $0$ is a regular value,
+the zero-level set evolves smoothly; topology can change only when $t$ passes a critical value where
+$F=0$ and $\nabla_{\mathbf{x}}F=0$ (or at domain boundary/non-smooth pieces). At such events, local
+implicit-surface topology can change: a component can split/merge, a cavity can appear/disappear,
+a passage can open/close, features can pinch. SDF/level-set simulation commonly represents
+merging/splitting/growth this way through a time-dependent field, but the field at/around the event
+is ill-conditioned as a distance field: the gradient can vanish or change rapidly, normal
+estimation becomes unstable, second derivatives/curvature blow up in small neighborhoods, and
+sphere tracing may slow or require smaller steps. A continuous time-varying expression (for
+example, time-dependent union/intersection offsets, primitive radii/centers, smooth blend widths,
+or field texture/local residuals) can represent many such qualitative changes compactly, but
+only if the field remains bounded and validation checks subframe behavior near critical points.
+
+\proposed\ \textbf{Representations for growing/merging/separating/cavities/passages.}
+\begin{itemize}
+\item \emph{Growth/shrink/erosion}: time-dependent primitive radii, offsets, scaling or smooth
+union/min operations; exact for rigid/similarity transforms, approximate/conservative for
+morphological offset fields (offsetting an SDF by a scalar preserves distance only under
+assumptions/true distance; truncated/quantized fields need bounds).
+\item \emph{Merging/separating}: union/intersection/smooth union of component fields with
+time-varying overlap or blend width $k(t)$. Boolean min/max of $1$-Lipschitz functions remains
+$1$-Lipschitz; smooth polynomial min/max is a convex combination-like blend with bounded local
+Lipschitz factor if inputs are Lipschitz, though it is still an approximate field and needs
+validation near the saddle. Component IDs can appear/disappear as topology changes.
+\item \emph{Cavities/passages}: constructive subtraction of time-scaled/moving shapes (sphere,
+torus, box, capsule) or time-varying local residual fields; sign flips/negative regions are
+naturally represented by CSG expression trees and local models; near opening/closing, junction
+geometry and normals need adaptive temporal sampling/refinement.
+\item \emph{Breaking/tearing/fracture}: not a smooth invertible transform; use discrete event
+state and component geometry (see below). A single continuous scalar field can approximate a
+split only with sharp spatial gradients or direct CSG pieces; the event itself is fundamentally
+topological/discontinuous for material connectivity even if the rendered zero set is continuous.
+\end{itemize}
+
+\subsection{Discrete events and hybrid continuous/discrete representations}
+
+\proposed\ For fracture, tearing, component birth/death, material removal or sudden merging, use a
+hybrid timeline:
+\begin{itemize}
+\item \textbf{Segments}: intervals $[t_s,t_{s+1})$ each with a valid continuous temporal motion
+family (rigid/articulated/procedural/low-rank/local model) and its own active component set.
+\item \textbf{Events}: explicit records at event times with type (split, merge, crack/fracture,
+birth/death, cavity open/close, parameter jump), affected component/region IDs, local event
+geometry/predicate (plane/cutter shape/CSG op), interpolation/subframe window and fallback/onset
+state. Event tables are tiny compared with field frames unless fracture generates many fragments/
+geometry; fragment shape data can be referenced/shared rather than duplicated.
+\item \textbf{Event-local transition}: optional continuous smoothing/cross-fade/local blend over a
+short window for rendering; material connectivity/topology semantics follow the explicit event
+logic, not an uncontrolled warp. If a visual continuous deformation is desired, allow a local
+field transform/blend only in a bounded region with error validation; otherwise use discrete
+visibility/component activation with subframe sampling to avoid popping/strobing.
+\item \textbf{Subframe ordering}: for timestamps between stored event keys/subframes, linearly
+progress event parameters or evaluate a short event-local spline; ensure events are monotonic and
+deterministic. Avoid displaying a half-cut or ambiguous saddle state without bounded error/visual
+handling.
+\end{itemize}
+Classification: explicit event scheduling with scripted rigid/CSG fragments \SE--\RP\ depending
+on generality; automatic event detection from mesh/field sequences \RP; physically simulated
+fracture/contact with guaranteed continuous-distance bounds \RP--\TI; arbitrary exact topology
+history within one smooth compact analytical field \TI.
+
+\subsection{Distance estimates during transitions}
+
+\proposed\ Preserve valid ray-march behavior using explicit conservative metadata:
+\begin{itemize}
+\item If a field is built from exact/1-Lipschitz primitives and Boolean min/max, a conservative
+$1$-Lipschitz property can be maintained (with local modeling/quantization error margins);
+smooth blends/quantized/approximate fields require their existing certificate/error/Lipschitz
+metadata and time-dependent propagation. Near topology events or newly formed thin features,
+gradient/bound estimates can become loose; the runtime should reduce step scale, refine locally,
+or fall back to a validated segment/keyframe representation.
+\item Do not treat zero-set continuity as proof of valid shape/topology interpolation: a blended
+field can pass through zero/empty state, create transient ghost components, or shrink thin parts
+between sampled times. Sample subframes, track sign/zero-crossings and component/cavity metrics,
+and validate surface/normal error on both sides of events.
+\item Report topology transition state as empirical/validated where applicable; the existing
+repository has empirical topology proxies and some Lipschitz/error metadata, not general
+homology/certified topology verification. Claims of ``safe topology change'' require explicit
+tests/budgets and fallback; formal certification for arbitrary topology is out of current reach.
+\end{itemize}
+
+\section{Temporal Derivatives and Motion-Aware Rendering}
+
+\subsection{Analytic space-time derivatives}
+
+\established\ For a field $F(\mathbf{x},t)$, spatial gradient $\mathbf{g}=\nabla_{\mathbf{x}}F$
+defines the (unnormalized) normal; on a regular surface $F=0$, differentiating the trajectory
+$\mathbf{x}(t)$ that stays on the surface gives $\mathbf{g}\cdot\dot{\mathbf{x}}+F_t=0$. Thus the
+normal component of surface velocity is
+\begin{equation}
+v_n = \dot{\mathbf{x}}\cdot\mathbf{n}
+   = -\frac{F_t}{\|\mathbf{g}\|},
+\qquad \mathbf{n}=\frac{\mathbf{g}}{\|\mathbf{g}\|}
+\label{eq:surface-velocity-normal}
+\end{equation}
+and a minimal-norm world velocity field consistent with the implicit motion is
+\begin{equation}
+\mathbf{v}_{\min}(\mathbf{x},t)
+= -\frac{F_t}{\|\mathbf{g}\|^2}\mathbf{g}.
+\label{eq:surface-velocity-min}
+\end{equation}
+This determines motion normal to the surface; tangential motion depends on a material
+correspondence/gauge (for example a parametric deformation map) and is invisible to the implicit
+zero set unless texture/material coordinates are tracked. For parametric $F(\mathbf{x},t)=F_0(D(\mathbf{x},t))$,
+Eq.~\eqref{eq:warp-derivatives} gives the field derivatives and material velocity directly from
+$D$ and its derivatives without evaluating nearby fields; for an articulated rigid skeleton,
+quaternion/transform derivatives yield velocity/angular velocity. Hierarchical chain rule
+accumulates parent/child motion and local non-rigid deformation derivatives.
+
+\proposed\ Additional quantities:
+\begin{itemize}
+\item \textbf{Spatial derivatives/gradients/normals}: analytic for primitives/transforms/CSG
+(away from min/max ties/smooth blend kinks), splines/Fourier/polynomial local models; finite
+difference fallback for arbitrary/quantized/neural-distilled fields. Current runtime uses a fixed
+four-tap tetrahedral finite difference with $e=0.03$ for normals (\code{raymarch.comp} lines
+297--318); it has no analytic gradient or time derivative path.
+\item \textbf{Temporal derivatives/acceleration/curvature}: $F_t$, $\partial_t^2 F$,
+surface acceleration/curvature terms and mixed derivatives $J_t=\partial_t\nabla F$; analytic for
+closed-form temporal bases/rigid transformations/tensor models; finite difference in time for
+non-differentiable/CSG/lookup fields. Temporal curvature/bounds help adaptive temporal sampling
+and motion blur quality.
+\item \textbf{Motion vectors/deformation rates}: project material/parametric velocity into screen
+space for reprojection/TAA/motion blur; for local model/residual fields where only $F_t$ is
+available, use $\mathbf{v}_{\min}$ as a normal-flow proxy and flag missing tangential/material
+motion; validate motion-vector error against ground truth when available.
+\item \textbf{Non-differentiable cases}: min/max CSG ties, sharp cracks/events, quantization,
+discrete LOD switches, event transitions and fractures have no unique smooth derivative. Use
+one-sided/subgradient or conservative finite-difference fallback, avoid claiming analytic motion
+vectors at events, and ensure rendering/validation does not produce NaN/unbounded normals when
+$\|\mathbf{g}\|$ is near zero near critical/saddle points.
+\end{itemize}
+
+\subsection{Numerical derivatives and temporal bounds}
+
+\proposed\ When analytic derivatives are unavailable or need validation, use time-centered
+differences
+\begin{equation}
+F_t(\mathbf{x},t)\approx\frac{F(\mathbf{x},t+h)-F(\mathbf{x},t-h)}{2h},
+\qquad
+v_n\approx -\frac{F_t}{\|\nabla F\|}
+\label{eq:temporal-fd}
+\end{equation}
+with $h$ adapted to motion frequency/speed and spatial resolution; time-window/subframe sampling
+controls truncation versus noise. For fast motion, a fixed small $h$ can amplify quantization/
+temporal interpolation noise; for slow motion, large $h$ biases motion. Second-order/adaptive-step
+finite differences and bound estimates (from stored temporal derivative envelopes) help choose
+substeps. Validate finite-difference velocity/motion vectors against analytic ground truth on
+procedural/rigid tests and against high-resolution reference finite differences on general
+assets; treat space-time normal consistency $F_t+\nabla F\cdot\mathbf{v}=0$ as a diagnostic.
+
+\proposed\ Table~\ref{tab:derivatives} compares quantities, best evaluation method and fallback.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.2\linewidth}p{0.32\linewidth}p{0.28\linewidth}p{0.15\linewidth}@{}}
+\toprule
+Quantity & Analytic path & Numerical/fallback path & Classification \\ \midrule
+Spatial gradient/normal & Chain rule through primitive transforms, CSG (subgradient), polynomial/
+Fourier/spline/local models and hierarchical blends & Current 4-tap finite difference
+(\code{raymarch.comp} lines 297--318); larger/adaptive stencil near kinks & Analytic \SE\ for
+extended models; FD baseline \IF \\
+Temporal derivative $F_t$ & Closed-form derivative of spline/Fourier/procedural/rigid transform/
+time-varying coefficients & Centered time finite differences with adaptive step; query requires
+temporal $F(\mathbf{x},t\pm h)$ & Closed-form \SE; FD \IF--\SE \\
+Normal velocity $v_n$ & $-F_t/\|\nabla F\|$ on regular surface; careful near critical points &
+Finite-difference estimate from $F_t$ and gradient; clamp/flag $\|\nabla F\|$ small & \SE\ / \RP\
+for certified near-event behavior \\
+World/material velocity & Chain rule from deformation map/rigid/articulated hierarchy; Jacobian
+inverse/pose derivatives & For implicit-only fields, minimal-norm normal velocity; optional
+correspondence/ground truth for validation & Rigid/spline \SE; general \RP \\
+Motion vectors/deformation rate & Project material velocity/rotation into screen space/time delta;
+analytic from transform/basis derivatives & Compare screen-space positions at $t$ and $t+\Delta t$;
+use normal-flow proxy if no material map & \SE\ for rigid/procedural; \RP\ general \\
+Temporal curvature / mixed derivative & Second temporal derivative/mixed space-time Hessian from
+closed-form models/rigid transforms & Multi-tap time differences; expensive; use adaptively for
+curvature/sampling bounds & \RP\ general; \SE\ closed-form models \\
+Event/jump derivatives & Event schedule supplies one-sided/impulse semantics; no finite derivative
+across discontinuity & Finite differences yield spikes/ambiguity; gate by event window/fallback &
+\RP\ / \TI\ for complete semantics \\
+\bottomrule
+\caption{Derivative/motion quantities: analytic methods, numerical fallbacks and feasibility.}
+\label{tab:derivatives}
+\end{longtable}}
+
+\subsection{Motion-aware rendering applications}
+
+\proposed\ Temporal fields enable several rendering capabilities, none of which exist in the
+current engine (which is stateless per frame, has no frame history, motion vectors, TAA or motion
+blur; only spatial LOD state persists):
+\begin{itemize}
+\item \textbf{Motion blur}: sample object/field times $t+\xi\Delta t_{\mathrm{shutter}}$ within a
+pixel shutter interval and average radiance/coverage (distributed ray/field sampling), or
+reproject using motion vectors. For analytic trajectories, shutter sub-times are random-access
+queries; for keyframe/spline fields, evaluate local basis at sub-times. Cost scales with
+subsample count; adaptive sampling where screen-space motion is high can control noise/cost.
+Existing \code{renderFrame} renders one static time per frame and \code{animate} uses 1/fps
+outside motion blur; no shutter/subframe concept exists.
+\item \textbf{Temporal antialiasing/reprojection}: reproject previous frame using motion vectors and
+clamp/reject disoccluded/event pixels; needs motion vectors, history buffers and temporal
+consistency; can improve stability/performance at low sample counts but introduces ghosting/input
+lag risks. With fields changing topology/events, rejection and fallback are essential.
+\item \textbf{Predictive evaluation}: use velocity/acceleration and previous timestamps to prefetch/
+warm motion pages or predict next camera/object state; for random-access analytic fields
+prediction mainly matters for coefficient/output caching, not correctness. Prediction errors must
+fall back rather than corrupt geometry.
+\item \textbf{Temporal LOD/adaptive shading}: motion-aware LOD and shading effort allocation based
+on screen velocity/exposure; secondary rays/shadow/reflection paths can evaluate cheaper temporal
+models within quality bounds; derivative/motion-vector budget can be separate per operation.
+\item \textbf{Motion vector outputs}: store per-pixel screen motion/velocity/depth/time info for
+compositing/denoising/TAA; requires new output buffers/render settings and validation of vector
+errors (zero-motion static fields, large rotations/translation, disocclusion, event pixels).
+\end{itemize}
+Classification: motion-vector/velocity analytic output for rigid/procedural/spline fields \SE;
+adaptive motion blur with random-access field/time samples \SE--\RP (cost/noise control); TAA with
+reprojection/history and topology robustness \RP; guaranteed physically/geometrically correct
+temporal derivatives for arbitrary approximated/topology-changing fields \TI.
+
+\section{Shared Temporal Dictionaries}
+
+\verified\ \textbf{Current sharing is static and mostly per-asset.} The repository already has
+per-asset spatial reuse: primitive definition/instance deduplication and shared instantiation
+(\code{Expression::dedupe}, \code{Representation.hpp} lines 54--79); symbol dictionaries of
+normalized 4$^3$/cosine patterns with signed-axis transformations and residual layers
+(\code{SymbolBuilder.cpp}; \code{Representation.hpp} lines 275--356); self-optimizing shared
+coefficient pools/flags and canonical transforms (\code{SelfOptimizingBuilder.cpp});
+adaptive per-region dictionaries/codec pools (\code{AdaptiveBuilder.cpp} lines 2019--2082);
+type-14 dictionary entries/templates (\code{NeuralEvolutionaryBuilder.cpp} lines 1222--1575);
+and symmetry/repetition folding metadata. These reduce bytes/duplicate definitions inside one
+static asset. Runtime \code{GpuRuntime} loads one asset at a time and destroys/recreates its
+buffers on load (\code{Runtime.cpp} lines 46--109); there is no cross-asset runtime library,
+multi-object resource manager or motion dictionary. Skeleton animation-rule metadata is per-asset
+JSON/overlay only and not executed.
+
+\proposed\ \textbf{Shared temporal dictionary architecture.} Extend the static dictionary
+concept over time and optionally across objects:
+\begin{itemize}
+\item \textbf{Motion function library}: canonical reusable procedural atoms (oscillation, orbit,
+rotation spline, breathing scale, bend/twist, pulse, gait cycles) parameterized by amplitude/
+frequency/phase/axis/duration. Many objects share the program/template and supply small parameter
+records. In a precompiled variant world, the evaluator implementation/pipeline is also shared
+across all objects using the same family.
+\item \textbf{Temporal basis/dictionary}: shared spline/Fourier/wavelet bases or learned temporal
+bases; objects store coefficient vectors/indices, not basis definitions. Basis version, knot
+layout and time domain are metadata; shared dictionary entries can be referenced by compact IDs.
+\item \textbf{Deformation/skinning templates}: shared skeleton hierarchy/weight/FFD/cage templates
+for similar characters or mechanical families; per-object geometry/parameters vary. Shared
+programs/templates can be stored once; bytes for unique residual fits remain per object.
+\item \textbf{Canonical asset independence}: the canonical asset must remain self-contained or
+carry a deterministic local fallback. Cross-asset dictionary references are optional acceleration
+data: if the library/version is missing, the loader either regenerates a local dictionary/program
+from the asset or uses a static fallback. Do not make one asset's decodability depend silently on
+hidden mutable session state.
+\item \textbf{GPU layout}: shared dictionary tables/program descriptors in read-only buffers,
+per-object/instance parameter slices and transform indices in separate buffers; bind both for
+evaluation. Batch/group objects by shared motion family to reuse constants/programs and reduce
+divergence; do not assume all objects in a pixel/warp share motion. For repeated instances inside
+one asset (e.g., wheels, chains, crowd), share trajectories with phase/offset/parameter overrides;
+for multiple top-level assets, current runtime needs multi-asset loading/residency/descriptor
+management.
+\end{itemize}
+
+\proposed\ Table~\ref{tab:shared-motion} compares sharing levels and trade-offs.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.19\linewidth}p{0.31\linewidth}p{0.28\linewidth}p{0.16\linewidth}@{}}
+\toprule
+Sharing level & What is shared & Benefits / costs & Classification \\ \midrule
+Intra-asset repeated instances & One transform trajectory/program + per-instance phase/offset/
+scale; existing definition/instance dedupe & High reuse for patterned/repeated geometry; lookup/
+index cost small; phase/offset storage minimal & \IF--\SE \\
+Intra-asset per-region motion dictionary & Shared procedural/spline/deformation templates among
+octree/adaptive regions; per-region coefficients chosen by builder & Mirrors existing symbol/
+self-opt/adaptive sharing; local fit may produce many unique residuals; metadata/indirection cost &
+\SE \\
+Temporal basis shared across one animation & One basis/knot set for many node/primitive
+coefficients & Saves basis metadata and GPU descriptors; coefficient vectors dominate;
+heterogeneous motion may need multiple bases & \SE \\
+Cross-object authored motion library & Shared procedural rig/skeleton/motion templates or reference
+clips; per-object parameters & Good compression for repeated/similar animations; authoring/
+retargeting/versioning; missing-library fallback needed & \SE--\RP \\
+Cross-asset runtime shared GPU library & Shared programs/pipelines/dictionaries/coeff pools across
+loaded objects; versioned resolver/residency/eviction & Amortizes compile/upload/memory across many
+objects; requires multi-asset runtime/resources; indirection/VRAM/cache pressure, batch grouping &
+\RP \\
+Universal temporal motion dictionary/compiler & Single compact shared basis/program represents all
+animated geometry optimally & Theoretically appealing compression; geometry/motion diversity,
+topology events and locality likely defeat universality & \TI \\
+\bottomrule
+\caption{Shared temporal dictionary levels, trade-offs and classifications.}
+\label{tab:shared-motion}
+\end{longtable}}
+
+\proposed\ \textbf{Resource/cache constraints.} Shared motion data can improve bytes and pipeline
+startup but adds indirection, cache pressure, version coupling and potential GPU divergence.
+Measure share/use frequency, extra memory traffic/indirection cost and frame time versus local
+duplication; duplicate small hot data/tables if locality wins. Runtime shared-library presence
+must be optional/evictable with deterministic regeneration/fallback; enforce total VRAM/disk quotas
+and avoid permanent accumulation of stale motion data. This mirrors the persistent profile/cache
+concerns of future runtime optimization but is specific to temporal bases/programs.
+
+\section{Experimental Methodology}
+
+\proposed\ Compare the following temporal configurations under identical assets, scenes,
+resolution, quality/error constraints and hardware:
+\begin{enumerate}
+\item \textbf{Independent static SDF frames}: compress each time sample with an existing static
+codec; this is the baseline. It measures per-frame storage/quality/runtime and the cost of storing
+every frame independently; it is already implementable with current compression, apart from
+sequence tooling.
+\item \textbf{Keyframe interpolation}: store sparse keyframes and linearly/Hermite-interpolate
+field values or parameters; evaluate interpolation artifacts, temporal error, storage, random
+access and GPU cost.
+\item \textbf{Temporal residual compression}: keyframes plus spatial residual bases/modes and
+temporal coefficients; test SVD/PCA/low-rank, sparse temporal residuals and quantization.
+\item \textbf{Parametric deformation}: rigid/similarity and articulated transform hierarchies,
+procedural bend/twist/scale; test exact rigid versus approximate non-rigid conservative scaling,
+storage/eval/bounds/normal accuracy.
+\item \textbf{Low-rank temporal representations}: offline SVD/DMD/PCA (global and local-block)
+with spline/Fourier coefficients; test rank/distortion/time behavior, ghosting/overshoot and GPU
+evaluation cost.
+\item \textbf{Procedural motion}: authored/symbolic parameter trajectories (oscillation, rotation,
+twist, scale, articulated rules) with compact parameters; test storage, arbitrary-time/derivative
+cost, continuity and failure modes.
+\item \textbf{Hybrid temporal representations}: per-region selection among static core + motion,
+keyframe/residual, low-rank/procedural and event segments; test whether adaptive selection beats
+homogeneous encodings and whether overhead/blending are justified.
+\end{enumerate}
+Controls should include: static-time $t_0$ current asset behavior (must match existing renderer/
+validators), frozen-motion variants, exact analytic moving primitives with known ground truth, a
+rigidly transformed/rotated version of the rabbit asset, articulated multi-limb chain, organic/
+soft deformation, merging/splitting objects, growing cavities/open passages, fracture/event
+sequence, slow/fast/periodic/nonperiodic motion, and (where available) multiple resolutions/GPUs.
+
+\proposed\ \textbf{Test suite categories.}
+\begin{itemize}
+\item \textbf{Rigid}: translating/rotating sphere/box/capsule/rabbit root; exact distance/normal
+ground truth; multi-object independent and shared trajectories; high angular speed.
+\item \textbf{Articulated}: 2-link arm, multi-joint rabbit skeleton using existing 11-rule template
+but actually applied to rigid components/fields; joint limits, fast rotations, contact-like near
+intersections; shared skeletons.
+\item \textbf{Organic/deformable}: breathing/scaling, squash/stretch, bend/twist, FFD wave,
+skeletal skinning, muscle-like bulges, soft-body-like low-rank deformation; compare against mesh/
+field sequence ground truth; static topology.
+\item \textbf{Topology-changing}: growing/eroding sphere, two merging/splitting smooth blobs,
+cavity/passage opening/closing, fracture/cut sequence, component birth/death; subframe probes.
+\item \textbf{Workload/playback}: stable/fast camera, 1$\times$/slow/reverse/random seek playback,
+variable frame rates, collision/physics point queries, glass/secondary ray workloads using
+existing Material Lab/operation paths.
+\item \textbf{Control data}: static assets should incur zero temporal overhead in non-temporal
+mode; switching temporal data off must reproduce current static outputs/timings exactly (within
+measurement noise).
+\end{itemize}
+
+\proposed\ \textbf{Metrics (clearly separating measured, estimated and analytic ground truth).}
+\begin{itemize}
+\item \textbf{Storage}: total serialized geometry+motion+metadata bytes; bytes per field/time
+sample; temporal basis/parameter bytes versus keyframe/residual bytes; dictionary/shared bytes;
+on-disk total and compression/authoring time; for static baseline, sum of independent asset
+sizes. Report arithmetic models separately from measured file sizes.
+\item \textbf{GPU resource}: peak/steady GPU memory; static geometry buffer, motion/coefficient
+buffer, temporal index/knot buffer, output/temporal history buffer sizes; allocation/upload
+bytes per frame; buffer update/allocation frequency.
+\item \textbf{Time/evaluation}: per-field-eval time, per-frame GPU raymarch/pass times, CPU
+preparation/upload/update time, animation update cost per frame, initial/best/p95/max frame time
+and spikes; playback frame-time stability across slow/fast/reverse/seek; timestamp/counter stats
+(evals, steps, fallbacks, traversals) where instrumented. Distinguish GPU timestamp measures from
+wall time and estimates.
+\item \textbf{Temporal reconstruction}: time-integrated field error (surface-weighted RMS/max),
+surface displacement symmetric error, normal angular error over time and temporal normal
+variation, velocity/motion-vector error, temporal derivative/trajectory error, topology/component/
+sign/occupancy/thin-feature errors at frames and subframes; event timing error; temporal
+discontinuities/jumps (field/normal/velocity/frame-to-frame) and visual temporal artifacts
+(ghosting/popping/flicker) via controlled visual/metric analysis.
+\item \textbf{Random access/playback}: seek latency to arbitrary $t$ at beginning/middle/end
+compared with timeline length, independence from sequential decoding; memory/page miss behavior
+for keyframe windows; reverse/slow/fast playback timing; determinism/repeatability.
+\item \textbf{Compression/discovery overhead}: offline fitting/decomposition/SVD/DMD/GP/neural
+teacher time, temporal validation time, solver memory, number of candidate fits, manual tuning
+effort; total lifecycle cost including offline preparation must be amortized/justified where
+relevant (offline authoring vs runtime asset loading distinctions reported separately).
+\item \textbf{Baseline/control}: committed static artifact values used only as static context
+(single RADV GPU, fixed protocol, no temporal data); rerun static baselines on the same machine
+when comparing temporal runs. Do not fabricate or assume temporal speedups/ratios.
+\end{itemize}
+
+\proposed\ \textbf{Protocol and statistical discipline.} Use deterministic seeds and fixed test
+sequences; sample time densely enough for subframe validation and held-out timestamps for quality
+(do not fit and evaluate only on the same frames); separate training/authoring times, playback
+times and offline compression costs; randomize or interleave run order, repeat runs and report
+distributions/confidence intervals rather than single best values; control thermal/background GPU
+state; fix resolution, camera, material/operation quality, scene bounding domain and error budgets
+across representations; compare at equal quality/constraints (a smaller motion representation that
+fails surface/normal/topology budgets is not a valid win). For topology change, include subframe
+rendering/field queries and event timing checks; for fast motion include motion blur/subframe
+sampling as a separate rendering cost. Report negative results (for example, low-rank/motion
+compression worse than independent static frames for complex/topology-rich sequences or GPU
+evaluation slower despite storage savings) and note single-GPU/generalization limitations.
+
+\proposed\ \textbf{Practical measurement definitions.} Record, per configuration $c$ and test
+sequence $\mathcal{S}$:
+\begin{align}
+B_{\mathrm{total}}(c,\mathcal{S}) &= B_{\mathrm{geometry}}+B_{\mathrm{motion}}+B_{\mathrm{meta}},
+\\
+E_{\mathrm{temporal}}(c,\mathcal{S}) &=
+\frac{1}{|\mathcal{Q}|}\sum_{(t,\mathbf{x})\in\mathcal{Q}} w(\mathbf{x},t)
+\left|F_c(\mathbf{x},t)-F_{\mathrm{ref}}(\mathbf{x},t)\right|^p,
+\\
+T_{\mathrm{seek}}(c,t) &= \text{measured time from query issue to evaluated field/frame at }t,
+\\
+J_{\mathrm{frame}}(c,\mathcal{S}) &= \text{distribution of frame times across playback rates},
+\end{align}
+where $\mathcal{Q}$ is dense/held-out space-time validation samples and $p=1,2,\infty$ variants
+report mean/RMS/max; surface/normal/velocity/topology metrics are computed separately with
+declared thresholds. Random access should be tested by querying times in random order, including
+seeking to the last segment first; sequential-only playback is insufficient. These definitions
+are proposals; no temporal values are claimed in this report.
+
+\section{Limitations and Risks}
+
+\begin{itemize}
+\item \textbf{No current temporal implementation.} Temporal geometry, motion formats, temporal
+validation and GPU temporal state do not exist. Any prototype must add data structures/format/
+serialization version rules and shaders while preserving existing static assets/codecs; this
+report only designs them. The format is versioned with conservative required-section checks and
+unknown optional skipping (\code{Serialization.cpp} lines 660--705), but adding temporal semantics
+requires careful compatibility/versioning and test coverage, not just an ignored section.
+\item \textbf{Fundamental geometry/metric limitations.} General coordinate deformation does not
+preserve signed-distance magnitude, normals or topology; non-rigid skinning/FFD/elastic maps can
+fold, self-intersect and suffer candy-wrapper/volume collapse. Conservative Lipschitz scaling can
+be very loose (large aspect ratio/distortion), reducing sphere-tracing step size and GPU speed;
+error/Lipschitz/bounds metadata from static codecs is empirical or limited and cannot automatically
+certify temporal/non-isometric transforms. Rigid/similarity transforms are the only broad
+exactly-preserving family; most deformable geometry will require conservative/approximate
+classification and validation/fallback.
+\item \textbf{Topology change and discontinuity.} Fractures, tears, merging/splitting, cavity
+opening/closing and contact events are discontinuous or ill-conditioned in a single smooth field.
+Events can be missed between sampled timestamps, subframe popping/ghosting can occur, normals/
+gradients can vanish or explode near critical points, and discrete component identity can be
+ambiguous. Hybrid event schedules/segments are needed, plus subframe/topology validation; exact
+topology preservation across arbitrary transitions is not guaranteed by compression samples.
+\item \textbf{Correspondence and discovery ambiguity.} Automatic motion discovery from sequences
+faces ill-posed correspondences at sliding surfaces, cracks, emerging/vanishing components,
+self-intersection and contact. Low-rank/SVD/DMD/global Fourier bases over-smooth or ring around
+local/fast/event motion; sparse/procedural/symbolic fits can overfit, need careful held-out
+validation and can fail to generalize across topology/scale/time extrapolation. Motion
+segmentation/blending boundaries can create seams; learned neural motion models add opacity,
+extrapolation and cost risks and are not runtime-available in the current engine.
+\item \textbf{Storage/runtime cost trade-offs.} Motion compression can shift cost from disk to
+GPU evaluation/update (spline/basis/matrix evaluation, quaternion/trig, extra buffer reads, branch
+divergence across motion families/segments, register pressure/occupancy). Closed-form per-query
+evaluation avoids sequential decoding but may still be more expensive than a static field lookup;
+linear field blends/low-rank modes can introduce artifacts. Coefficients/time windows/event data
+can bloat files or VRAM if not quantized/budgeted; random-access keyframe windows/pyramids need
+memory/eviction management. Dynamic coefficient upload can cause frame spikes; the current
+synchronous one-queue frame/upload path provides no overlap/async safety.
+\item \textbf{GPU/system architecture gaps.} There is no time ABI in \code{RuntimeParams}, no
+separate motion/coefficient buffer/descriptor layout, no partial-update API, no double-buffered
+temporal resources, no async queue/fence management, no shader specialization/pipeline cache,
+and no multi-asset runtime. Implementing coefficient updates naively via buffer destruction/
+recreation (as load/query currently does) would stall frames; adding variants risks shader/pipeline
+cache explosion and divergence. Temporal GPU/CPU synchronization, fallback/version selection and
+memory accounting must be designed carefully.
+\item \textbf{Validation and rendering gaps.} Current validation is static and empirical, normals
+use a fixed 4-tap finite difference (\code{raymarch.comp} lines 297--318), and there is no
+temporal ground-truth/velocity/topology-event test suite. Temporal interpolation can create
+between-frame errors invisible to endpoint checks; motion blur/TAA/motion-vector rendering require
+history/shutter/subframe outputs absent from the renderer. Hardware counters/driver timing vary;
+temporal animation introduces additional variance/thermal/playback-rate effects; fair claims need
+repeated measurements and held-out timestamps. Sampled validation is not a proof of correctness.
+\item \textbf{Multi-object and sharing complexity.} Shared temporal dictionaries/functions require
+multi-asset loading/residency/version/fallback infrastructure absent today; indirection/cache
+pressure can negate storage/compile savings, and shared templates may not fit heterogeneous
+motions. Cross-object reference invalidation/eviction/privacy/quota concerns arise; shared motion
+libraries cannot make canonical assets silently non-self-contained.
+\item \textbf{Research/benchmark limitations.} There is no standard temporal SDF compression
+benchmark in this repository, only static single-GPU artifacts; proposed metrics/experiments
+have no measured results yet. The repository's existing codecs are optimized/evaluated for fixed
+static geometry; conclusions about temporal GPU performance, rank/storage savings, skinning
+quality and topology-event stability must come from real experiments across multiple assets,
+machines/drivers and playback workloads. Avoid overclaiming speedups or exactness from small/demo
+tests.
+\item \textbf{Scope and complexity of a general solution.} A general animation compiler would need
+geometry/motion segmentation, multiple representations, event modeling, robust optimization/
+quantization, derivative/motion-vector generation, temporal LOD/caching and validation. This is
+substantial engineering; the report's first prototype deliberately limits scope to rigid/
+similarity/procedural/parameter trajectories and a small validation suite to obtain real data
+before investing in research-frontier general deformation/topology compilation.
+\end{itemize}
+
+\section{Prioritized Implementation Roadmap}
+
+\proposed\ Table~\ref{tab:roadmap} stages the route toward continuous-time executable SDF
+geometry, preserving the current static canonical asset/fallback and avoiding a full motion
+compiler first. Each phase has explicit classification and exit gates.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.04\linewidth}p{0.1\linewidth}p{0.33\linewidth}p{0.15\linewidth}p{0.3\linewidth}@{}}
+\toprule
+\# & Priority & Scope / deliverables & Classification & Exit criteria / gates \\ \midrule
+0 & P0 baseline & Build temporal test corpus and offline validation harness: synthetic analytic
+moving primitives, rigidly transformed/rotated static assets, articulated/deformable/topology
+sequences; static per-frame compression baseline using existing codecs; temporal metrics
+(field, surface, normal, velocity, topology, event, seek and playback metrics) and reference SDF sampling. No runtime
+format changes. & \IF/\SE & Reproducible static baseline; temporal reference data/ground truth and
+metric implementation; verify current static behavior unaffected; identify asset/motion cases
+where temporal compression could help. \\
+1 & P1 minimal continuous-time runtime & Add explicit timestamp $t$/$dt$/playback rate to
+\code{RuntimeParams} ABI and query paths; add optional read-only motion buffer + descriptor
+bindings; implement closed-form rigid/similarity transform trajectories for primitive instances
+with spline/procedural pose functions; static fallback when temporal data absent; conservative
+scale/validation metadata hooks. Keep canonical static payload unchanged/decodable. & \IF\
+(timestamp/rigid path); \SE\ (format/serialization extension, validation) & On the P0 corpus,
+rigid motion reproduces independent-frame reference field/normals at held-out/subframe times within
+budget; exact SDF/shape behavior verified for rigid/similarity; arbitrary seeks/slow/reverse/fast
+playback evaluate correctly; storage/time/update/random-access measurements; zero overhead/static
+output match when disabled. \\
+2 & P1 GPU temporal layout & Separate stationary motion program/descriptor and coefficient
+buffers; optimize AoS/SoA/time-major vs node-major layout for chosen prototype; bounded incremental
+coefficient updates and double-buffer/version handling when needed; precompiled generic/selected
+motion-family variants; motion-aware evaluation cost profiling. & \SE & Measured static geometry
+unchanged resident; per-frame update traffic proportional to changed motion/active window; no
+buffer recreation/frame spikes beyond budget; GPU eval/update overhead and memory measured against
+static/independent-frame baselines; descriptor lifetime/synchronization tests pass. \\
+3 & P1 temporal local models and bases & Extend primitive shape parameters and existing local model/
+coefficient structures with time-varying coefficients; add spline/Fourier/local-support temporal
+evaluation and optional low-rank temporal residual/spatial block modes; conservative Lipschitz/
+error bounds and quantization; extend per-region builders with temporal candidates + Pareto/DP
+selection. & \SE & Lower storage at equal temporal error than independent frames on suited
+assets; field/surface/normal/Lipschitz/topology budgets validated on held-out/subframes; GPU
+evaluation cost measured; artifacts (ghosting/ringing/popping) bounded; adaptive selection chooses
+static core for assets/workloads where temporal gain does not justify cost. \\
+4 & P2 motion discovery & Offline field-space temporal analysis (PCA/SVD/DMD, sparse
+keyframes/residuals, temporal Fourier/wavelet), rigid/articulated grouping/segmentation, procedural
+template fitting, hierarchical root+local motion; neural teacher optional offline distillation to
+compact programs; objective-driven model/rate selection. & \SE\ for field-space/template fitting
+and structured rigid/articulated; \RP\ for general symbolic/neural/topology discovery & Fit quality
+and storage gains on held-out sequences/time; motion segmentation boundaries validated; symbolic/
+learned programs distilled to executable compact models; failure cases/negative results reported;
+no runtime neural inference required. \\
+5 & P2 articulated/deformable + derivatives & Kinematic tree evaluator, authored/learned skinning
+weights and local muscle/FFD templates with conservative distortion bounds; analytic/validated
+finite-difference temporal derivatives, normals, surface velocity/motion vectors; subframe/
+topology-transition validation; optional motion vector output/history for motion blur/TAA;
+motion-aware LOD. & \SE\ core articulated/procedural/derivatives; \RP\ arbitrary skinning/soft-body
+and robust TAA & Higher-fidelity articulated/deforming corpus meets temporal field/normal/velocity/
+topology thresholds; body intersection/collapse cases detected/fallback; motion-vector/velocity
+accuracy measured; subframe/motion-blur stability validated; motion-aware LOD improves cost without
+temporal popping. \\
+6 & P3 topology/events, shared libraries and research frontier & Explicit event/segment hybrid
+timeline for fracture/merge/cavity/passage scripts; topology-event detection/refinement; shared
+temporal dictionaries/bases/templates and optionally multi-asset shared GPU runtime; background
+coefficient streaming/time-specialized shader generation/caching; predictive temporal caching;
+formally certified distance/topology bounds for restricted transforms. & \RP\ (events, shared
+runtime, dynamic JIT/caching); \TI\ (universal exact topology/joint synthesis) & Topology events
+render/query stably at subframes with event timing/topology metrics; shared-library bytes/GPU
+performance measured vs independent assets with fallback/versioning; dynamic compilation only if
+measured payoff justifies complexity; avoid never-break-even optimizations. \\
+\bottomrule
+\caption{Prioritized temporal SDF roadmap with classifications and exit gates.}
+\label{tab:roadmap}
+\end{longtable}}
+
+\subsection{Minimum viable temporal architecture (MVT)}
+
+\proposed\ The smallest credible architecture that adds continuous-time geometry without replacing
+the static codec ecosystem:
+\begin{enumerate}
+\item \textbf{Canonical static core + optional temporal payload.} Keep \code{.sdfc} v1.6 static
+format/decoder behavior intact. A future optional temporal section/sidecar (versioned, CRC/validated)
+stores a time domain, per-primitive/group/region motion descriptors, compact temporal coefficients,
+bounds/error/validity classes and event schedule. Missing/unsupported temporal data falls back to
+the static field at a defined time.
+\item \textbf{Explicit time query ABI.} Extend \code{RuntimeParams}/shader interface with
+timestamp $t$, playback/shutter state and temporal segment/flags; add a separate motion/coefficient
+storage buffer and descriptor binding. Static vertex/geometry/algorithm buffers remain resident.
+\item \textbf{Closed-form time evaluation.} Start with rigid/similarity per-instance transforms and
+time-varying scalar primitive/local-model parameters using local splines/procedural functions;
+evaluate at arbitrary $t$ directly in the shader. Later add Fourier/low-rank/local residual terms
+and keyframe windows if measurement justifies them.
+\item \textbf{Conservative geometry contract.} Rigid/similarity paths preserve exact local SDF
+semantics where verified; non-rigid warps/time-varying model changes carry conservative Lipschitz/
+error scale and fallback; topology-changing scripts use event segments rather than forcing one
+warp. Validate field/surface/normal/velocity/topology at held-out times/subframes.
+\item \textbf{Offline authoring/discovery.} Use reference SDF sampling and deterministic fitting
+(field-space low-rank/spline/procedural templates, rigid/articulated segmentation) with existing
+per-region Pareto/objective ideas; initial models can be authored, while automatic discovery is
+added incrementally and validated against held-out times.
+\item \textbf{Minimal GPU update model.} For closed-form trajectories only $t$ changes per frame;
+for CPU-computed temporal coefficients, double-buffer a small active coefficient window and
+preserve static buffers. Use precompiled/generic temporal evaluator variants initially; runtime
+JIT/pipeline cache is an optional research prototype.
+\end{enumerate}
+This is the recommended target because it gives measurable storage reduction and random-access
+continuous-time behavior using the repository's existing primitive-instance hierarchy and
+evaluator architecture, while leaving the harder deformable/topology/general motion compiler for
+later phases.
+
+\subsection{Practical first implementation experiment}
+
+\experiment\ \textbf{Experiment: ``Must the object be stored 100 times?'' Continuous rigid/
+similarity motion from one static compressed asset.} Use the existing rabbit asset/primitive
+instances and analytic primitives (sphere/capsule/box) in a controlled sequence. Baseline
+configuration: produce $K$ independent static compressed assets at $K$ sample times and render/
+query each with current codecs. Prototype configuration: keep one static canonical asset at
+$t_0$ and store compact per-instance rigid/similarity pose trajectories (for example cubic Hermite
+or sinusoidal rotation/translation/scale with a handful of parameters; each body/group has a small
+descriptor+coefficients); add $t$ to the runtime parameter block and a small motion buffer bound to
+the raymarch/field-query shader; evaluate the inverse pose at $t$ before local field evaluation;
+keep static buffers unchanged and evaluate arbitrary timestamps directly.
+
+\begin{itemize}
+\item \textbf{Test cases}: (a) analytic sphere/ellipsoid/box/primitive chain moving and rotating
+with a closed-form trajectory; (b) rabbit root/instances undergoing a prescribed rigid transform
+(or a subset of rigid components for an articulated smoke test); (c) slow/fast/periodic and
+nonperiodic paths, forward/reverse/slow/fast playback and random timestamp queries; (d) static
+control (must match current renderer exactly).
+\item \textbf{Compare}: independent static frames at $K=1,10,100$ (or more as memory allows)
+versus one static core + motion trajectory; include motion storage bytes, total file bytes, GPU
+memory/static+motion buffers, per-field-eval and raymarch time, animation update time per frame,
+random-access/seek latency (time order random, including last time first), temporal field/surface/
+normal error vs analytic/mesh reference, temporal continuity/discontinuity and playback frame-time
+stability. For the analytic and rigid rabbit case, rigid exactness provides an additional known
+reference for normals/fields.
+\item \textbf{Success gates}: (1) rigid/similarity trajectory matches independent-frame geometry
+values/normals within declared comparison tolerance at held-out times and subframes; (2) motion
+bytes are much smaller than $K$ static frames for $K\gg 1$ and total serialized size is reduced at
+equal quality; (3) random-access/seek to arbitrary $t$ does not depend on timeline length and
+playback frame times remain stable within a stated budget; (4) incremental timestamp update requires
+no static-geometry reupload and GPU memory is accounted/bounded; (5) static mode output matches
+current behavior and no invalid/unsupported timestamp leaves an undefined state. Negative results
+(e.g., evaluation-time overhead erases storage win on small assets) are reported with the raw
+distributions and used to decide whether to proceed to Phase 3.
+\end{itemize}
+This experiment requires no new codec, no runtime shader compiler and no neural inference, but it
+directly establishes the key quantitative facts: how many bytes motion rules save versus
+independent frames, what evaluation/update overhead they add, and whether continuous-time
+executable SDF geometry can be practical on the current GPU runtime.
+
+\subsection{Roadmap risks and decision points}
+
+\begin{itemize}
+\item \textbf{Do not start with topology/fracture or general JIT.} They are high-risk; establish
+rigid/spline infrastructure and measurements first. If rigid/similarity motion cannot show net
+benefit on representative assets, general temporal compression is unlikely to justify a large
+system without narrower assumptions.
+\item \textbf{Stop/gate decisions}: after Phase 1--2 verify exactness/ABI/update/synchronization and
+measure actual costs; after Phase 3 require held-out temporal quality and net storage/evaluation
+benefit; before Phase 5 require articulated/deformable quality gains over keyframes/low-rank and
+stable motion-vector/LOD behavior; before Phase 6 require clear need for events/shared libraries/
+runtime shaders and explicit storage/performance benefit.
+\item \textbf{Keep canonical compatibility}: static assets must remain decodable/validated by old
+and new readers according to version policy; temporal payload/format work must preserve fallback
+and deterministic reconstruction. Do not embed session/GPU-specific temporal caches into canonical
+assets; external profiles/pipeline caches stay optional and versioned.
+\end{itemize}
+
+\section{Relevant Academic and Technical References}
+
+\begin{thebibliography}{99}
+
+\bibitem{hart1996}
+J.~C. Hart.
+\newblock Sphere tracing: a geometric method for the antialiased ray tracing of implicit surfaces.
+\newblock \emph{The Visual Computer}, 12(10):527--545, 1996.
+
+\bibitem{bloomenthal1997}
+J.~Bloomenthal (editor).
+\newblock \emph{Introduction to Implicit Surfaces}.
+\newblock Morgan Kaufmann, 1997.
+
+\bibitem{osher2003}
+S.~Osher and R.~P. Fedkiw.
+\newblock \emph{Level Set Methods and Dynamic Implicit Surfaces}.
+\newblock Springer, 2003.
+
+\bibitem{sethian1999}
+J.~A. Sethian.
+\newblock \emph{Level Set Methods and Fast Marching Methods}.
+\newblock Cambridge University Press, 2nd edition, 1999.
+
+\bibitem{baerentzen2005}
+J.~A. B{\ae}rentzen and H.~Aan{\ae}s.
+\newblock Signed distance computation using the angle weighted pseudonormal.
+\newblock \emph{IEEE Transactions on Visualization and Computer Graphics}, 11(3):243--253, 2005.
+
+\bibitem{pharr2023}
+M.~Pharr, W.~Jakob, and G.~Humphreys.
+\newblock \emph{Physically Based Rendering: From Theory to Implementation}, 4th edition.
+\newblock MIT Press, 2023.
+
+\bibitem{akenine2018}
+T.~Akenine-M{\"o}ller, E.~Haines, and N.~Hoffman.
+\newblock \emph{Real-Time Rendering}, 4th edition.
+\newblock CRC Press, 2018.
+
+\bibitem{vulkanspec}
+The Khronos Group.
+\newblock \emph{Vulkan Specification} and \emph{SPIR-V Specification}.
+\newblock Khronos, accessed 2026.
+
+\bibitem{sederberg1986}
+T.~W. Sederberg and S.~R. Parry.
+\newblock Free-form deformation of solid geometric models.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 151--160, 1986.
+
+\bibitem{macCracken1996}
+R.~MacCracken and K.~I. Joy.
+\newblock Free-form deformations with lattices of arbitrary topology.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 181--188, 1996.
+
+\bibitem{ju2005}
+T.~Ju, S.~Schaefer, and J.~Warren.
+\newblock Mean value coordinates for closed triangular meshes.
+\newblock \emph{ACM Transactions on Graphics}, 24(3):561--566, 2005.
+
+\bibitem{thallmann1988}
+N.~Magnenat-Thalmann and D.~Thalmann.
+\newblock The direction of synthetic actors in the film Rendezvous {\`a} Montr{\'e}al.
+\newblock \emph{IEEE Computer Graphics and Applications}, 7(12):9--19, 1987; see also
+N.~Magnenat-Thalmann and D.~Thalmann, \emph{Computer Animation: Theory and Practice}, Springer, 1990.
+
+\bibitem{kavan2007}
+L.~Kavan, S.~Collins, J.~{\v Z}{\'a}ra, and C.~O'Sullivan.
+\newblock Skinning with dual quaternions.
+\newblock In \emph{Proceedings of ACM SIGGRAPH Symposium on Interactive 3D Graphics and Games},
+pages 39--46, 2007.
+
+\bibitem{lewis2000}
+J.~P. Lewis, M.~Cordes, and R.~Donnelly.
+\newblock Pose space deformation: a unified approach to shape interpolation and skeleton-driven
+deformation.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 165--172, 2000.
+
+\bibitem{jacobson2011}
+A.~Jacobson, I.~Baran, J.~Popovi{\'c}, and O.~Sorkine.
+\newblock Bounded biharmonic weights for real-time deformation.
+\newblock \emph{ACM Transactions on Graphics}, 30(4):78:1--78:8, 2011.
+
+\bibitem{obrien1999}
+J.~F. O'Brien and J.~K. Hodgins.
+\newblock Graphical modeling and animation of brittle fracture.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 137--146, 1999.
+
+\bibitem{obrien2002}
+J.~F. O'Brien, A.~W. Bargteil, and J.~K. Hodgins.
+\newblock Graphical modeling and animation of ductile fracture.
+\newblock \emph{ACM Transactions on Graphics}, 21(3):291--294, 2002.
+
+\bibitem{parker2009}
+E.~G. Parker and J.~F. O'Brien.
+\newblock Real-time deformation and fracture in a game environment.
+\newblock In \emph{Proceedings of the ACM SIGGRAPH/Eurographics Symposium on Computer Animation},
+pages 165--175, 2009.
+
+\bibitem{muller2005}
+M.~M{\"u}ller, B.~Heidelberger, M.~Teschner, and M.~Gross.
+\newblock Meshless deformations based on shape matching.
+\newblock \emph{ACM Transactions on Graphics}, 24(3):471--478, 2005.
+
+\bibitem{botsch2010}
+M.~Botsch, L.~Kobbelt, M.~Pauly, P.~Alliez, and B.~L{\'e}vy.
+\newblock \emph{Polygon Mesh Processing}.
+\newblock CRC Press, 2010.
+
+\bibitem{alexa2002}
+M.~Alexa.
+\newblock Recent advances in mesh morphing.
+\newblock \emph{Computer Graphics Forum}, 21(2):173--196, 2002.
+
+\bibitem{alexa2000}
+M.~Alexa, D.~Cohen-Or, and D.~Levin.
+\newblock As-rigid-as-possible shape interpolation.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 157--164, 2000.
+
+\bibitem{turk2002}
+G.~Turk and J.~F. O'Brien.
+\newblock Modelling with implicit surfaces that interpolate.
+\newblock \emph{ACM Transactions on Graphics}, 21(4):855--873, 2002.
+
+\bibitem{witkin1988}
+A.~Witkin and M.~Kass.
+\newblock Spacetime constraints.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 159--168, 1988.
+
+\bibitem{unuma1995}
+M.~Unuma, K.~Anjyo, and R.~Takeuchi.
+\newblock Fourier principles for emotion-based human figure animation.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 91--96, 1995.
+
+\bibitem{rose1998}
+C.~Rose, M.~F. Cohen, and B.~Bodenheimer.
+\newblock Verbs and adverbs: multidimensional motion interpolation.
+\newblock \emph{IEEE Computer Graphics and Applications}, 18(5):32--40, 1998.
+
+\bibitem{shoemake1985}
+K.~Shoemake.
+\newblock Animating rotation with quaternion curves.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 245--254, 1985.
+
+\bibitem{deboor1978}
+C.~de Boor.
+\newblock \emph{A Practical Guide to Splines}.
+\newblock Springer, 1978.
+
+\bibitem{schmid2010}
+P.~J. Schmid.
+\newblock Dynamic mode decomposition of numerical and experimental data.
+\newblock \emph{Journal of Fluid Mechanics}, 656:5--28, 2010.
+
+\bibitem{tu2014}
+J.~H. Tu, C.~W. Rowley, D.~M. Luchtenburg, S.~L. Brunton, and J.~N. Kutz.
+\newblock On dynamic mode decomposition: theory and applications.
+\newblock \emph{Journal of Computational Dynamics}, 1(2):391--421, 2014.
+
+\bibitem{kutz2016}
+J.~N. Kutz, S.~L. Brunton, B.~W. Brunton, and J.~L. Proctor.
+\newblock \emph{Dynamic Mode Decomposition: Data-Driven Modeling of Complex Systems}.
+\newblock SIAM, 2016.
+
+\bibitem{eckart1936}
+C.~Eckart and G.~Young.
+\newblock The approximation of one matrix by another of lower rank.
+\newblock \emph{Psychometrika}, 1(3):211--218, 1936.
+
+\bibitem{brunton2016}
+S.~L. Brunton, J.~L. Proctor, and J.~N. Kutz.
+\newblock Discovering governing equations from data by sparse identification of nonlinear dynamical
+systems.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 113(15):3932--3937, 2016.
+
+\bibitem{bongard2007}
+H.~Lipson and J.~Bongard.
+\newblock Automated reverse engineering of nonlinear dynamical systems.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 104(24):9943--9948, 2007.
+
+\bibitem{schmidt2009}
+M.~Schmidt and H.~Lipson.
+\newblock Distilling free-form natural laws from experimental data.
+\newblock \emph{Science}, 324(5923):81--85, 2009.
+
+\bibitem{cranmer2020}
+M.~Cranmer, S.~Sanchez-Gonzalez, P.~Battaglia, R.~Xu, K.~Cranmer, D.~H. Lee, and S.~Ho.
+\newblock Discovering symbolic models from deep learning with inductive biases.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem{koza1992}
+J.~R. Koza.
+\newblock \emph{Genetic Programming: On the Programming of Computers by Means of Natural
+Selection}.
+\newblock MIT Press, 1992.
+
+\bibitem{deb2002}
+K.~Deb, A.~Pratap, S.~Agarwal, and T.~Meyarivan.
+\newblock A fast and elitist multiobjective genetic algorithm: NSGA-II.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 6(2):182--197, 2002.
+
+\bibitem{zhang2007moead}
+Q.~Zhang and H.~Li.
+\newblock MOEA/D: a multiobjective evolutionary algorithm based on decomposition.
+\newblock \emph{IEEE Transactions on Evolutionary Computation}, 11(6):712--731, 2007.
+
+\bibitem{mallat2008}
+S.~G. Mallat.
+\newblock \emph{A Wavelet Tour of Signal Processing: The Sparse Way}, 3rd edition.
+\newblock Academic Press, 2008.
+
+\bibitem{oseledets2011}
+I.~V. Oseledets.
+\newblock Tensor-train decomposition.
+\newblock \emph{SIAM Journal on Scientific Computing}, 33(5):2295--2317, 2011.
+
+\bibitem{grasedyck2013}
+L.~Grasedyck, D.~Kressner, and C.~Tobler.
+\newblock A literature survey of low-rank tensor approximation techniques.
+\newblock \emph{GAMM-Mitteilungen}, 36(1):53--78, 2013.
+
+\bibitem{perlin1985}
+K.~Perlin.
+\newblock An image synthesizer.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 287--296, 1985.
+
+\bibitem{perlin2002}
+K.~Perlin.
+\newblock Improving noise.
+\newblock \emph{ACM Transactions on Graphics}, 21(3):681--682, 2002.
+
+\bibitem{cook1984}
+R.~L. Cook, T.~Porter, and L.~Carpenter.
+\newblock Distributed ray tracing.
+\newblock In \emph{Proceedings of SIGGRAPH}, pages 137--145, 1984.
+
+\bibitem{karis2014}
+B.~Karis.
+\newblock High-quality temporal supersampling.
+\newblock In \emph{Advances in Real-Time Rendering in Games}, SIGGRAPH course, 2014.
+
+\bibitem{park2019}
+J.~J. Park, P.~Florence, J.~Straub, R.~Newcombe, and S.~Lovegrove.
+\newblock DeepSDF: learning continuous signed distance functions for shape representation.
+\newblock In \emph{Proceedings of IEEE/CVF Conference on Computer Vision and Pattern Recognition
+(CVPR)}, 2019.
+
+\bibitem{sitzmann2020}
+V.~Sitzmann, J.~N.~P. Martel, A.~W.~R. Lindell, and G.~Wetzstein.
+\newblock Implicit neural representations with periodic activation functions.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem{mildenhall2020}
+B.~Mildenhall, P.~P. Srinivasan, M.~Tancik, J.~T. Barron, R.~Ramamoorthi, and R.~Ng.
+\newblock NeRF: representing scenes as neural radiance fields for view synthesis.
+\newblock In \emph{European Conference on Computer Vision (ECCV)}, 2020.
+
+\bibitem{pumarola2021}
+A.~Pumarola, E.~Corona, G.~Pons-Moll, and F.~Moreno-Noguer.
+\newblock D-NeRF: neural radiance fields for dynamic scenes.
+\newblock In \emph{Proceedings of IEEE/CVF CVPR}, 2021.
+
+\bibitem{park2021nerfies}
+K.~Park, U.~Sinha, J.~T. Barron, S.~Bouaziz, D.~B. Goldman, S.~M. Seitz, and R.~Martin-Brualla.
+\newblock Nerfies: deformable neural radiance fields.
+\newblock In \emph{Proceedings of IEEE/CVF International Conference on Computer Vision (ICCV)},
+2021.
+
+\bibitem{atzmon2020}
+M.~Atzmon and Y.~Lipman.
+\newblock SAL: sign agnostic learning of shapes from raw data.
+\newblock In \emph{Proceedings of IEEE/CVF CVPR}, 2020.
+
+\bibitem{alexa2002pca}
+M.~Alexa and W.-C. M{\"u}ller.
+\newblock Representing animations by principal components.
+\newblock \emph{Computer Graphics Forum}, 19(3):411--418, 2000.
+
+\bibitem{karni2004}
+Z.~Karni and C.~Gotsman.
+\newblock Compression of soft-body animation sequences.
+\newblock \emph{Computers \& Graphics}, 28(1):25--34, 2004.
+
+\bibitem{berger1971}
+T.~Berger.
+\newblock \emph{Rate Distortion Theory: A Mathematical Basis for Data Compression}.
+\newblock Prentice-Hall, 1971.
+
+\bibitem{ortega1998}
+A.~Ortega and K.~Ramchandran.
+\newblock Rate-distortion methods for image and video compression.
+\newblock \emph{IEEE Signal Processing Magazine}, 15(6):23--50, 1998.
+
+\bibitem{cover2006}
+T.~M. Cover and J.~A. Thomas.
+\newblock \emph{Elements of Information Theory}, 2nd edition.
+\newblock Wiley, 2006.
+
+\bibitem{higham2002}
+N.~J. Higham.
+\newblock \emph{Accuracy and Stability of Numerical Algorithms}, 2nd edition.
+\newblock SIAM, 2002.
+
+\bibitem{tucker2011}
+W.~Tucker.
+\newblock \emph{Validated Numerics: A Short Introduction to Rigorous Computations}.
+\newblock Princeton University Press, 2011.
+
+\end{thebibliography}
+
+\appendix
+\section{Exact Source and Function References}
+
+Line numbers refer to HEAD \code{0306aa5}; function/identifier names are included for durable
+lookup. This appendix is a verified navigation aid, not a claim that any proposed temporal feature
+exists.
+
+{\footnotesize
+\begin{longtable}{@{}p{0.36\linewidth}p{0.58\linewidth}@{}}
+\toprule
+File and function / region & Verified relevance \\ \midrule
+\code{AGENTS.md} & Read and followed; repository instruction requires showcase sync for code
+changes; this task is report-only and modifies no code/assets/existing reports. \\
+\code{Makefile} lines 1--5, 44--54; \code{src/core/Vulkan.cpp} lines 244--269, 292--386, 421--455;
+\code{src/core/Vulkan.hpp} & C++20/Vulkan 1.2, offline \code{glslc -O0} shader compilation; single
+queue synchronous upload/submit/wait; pipeline creation with null pipeline cache and no
+specialization constants/runtime JIT. \\
+\code{src/core/Config.hpp} lines 15--49, 106--140, 136--162, 166--195, 197--395, 490--525 &
+Primitive/operation/fold/GPU primitive layouts; 24 algorithms; per-operation quality configs;
+\code{RuntimeConfig} LOD time/interpolation fields; compression/search budgets; camera and
+validation metric structures. \\
+\code{src/compression/Representation.hpp} lines 12--52, 54--93, 148--228, 230--356, 391--463,
+465--575, 577--743 & \code{GpuNode}/residual/LOD state layouts; expression primitives/instances/
+ops; octree error/LOD data; algorithm payloads; local model dictionary/adaptive/neural
+descriptors; codec/compression metadata; \code{CompressedAsset} fields (no temporal fields). \\
+\code{src/compression/Serialization.hpp} line 10; \code{src/compression/Serialization.cpp} lines
+89--103, 385--430, 660--705, 960--1042 & Format v1.6 header/CRC/section layout; save/load,
+version/CRC/section checks; deterministic codec runtime preparation and validation; no temporal
+section/data. \\
+\code{src/compression/Compressor.cpp} lines 99--140, 330--430 & Single OBJ/mesh/reference-grid
+compression lifecycle; static builders, adaptive/recursive/self-opt/symbol/neural branches; no
+motion/sequence input. \\
+\code{src/compression/Algorithms.hpp} lines 8--70; \code{src/compression/Algorithms.cpp} lines
+41--52, 71--121, 142--250, 415--427 & 16-word algorithm payload header and dense/narrow-band/
+wavelet payloads; \code{packAlgWordsForAsset}; reference-grid extraction; static spatial fields
+only. \\
+\code{src/compression/BlockCodecs.cpp} lines 160--197, 2114--2202 & \code{buildCacheRuntimeWords}/
+\code{validateCacheRuntimeWords} per-LOD FP16 static cache; tensor-train direct vs prepared cache
+runtime paths; no time dimension. \\
+\code{src/compression/AdaptiveBuilder.cpp} lines 1454--1481, 2019--2082, 2151--2358;
+\code{Representation.hpp} & Adaptive per-region
+Pareto/DP codec selection, dictionaries/pools and runtime direct/cache preparation; static
+spatial candidate model precedent for proposed spatiotemporal selection. \\
+\code{src/compression/SelfOptimizingBuilder.cpp} lines 430--700, 1180--1300, 1853--2050;
+\code{src/compression/RecursiveBuilder.cpp}; \code{src/compression/SymbolBuilder.cpp} &
+Existing per-region model family fitting (constant/linear/quadratic/spectral/primitive/composed/
+expression), shared coefficients/dictionary transforms, error/gradient/Pareto checks; spatial
+only, no time variable. \\
+\code{src/compression/NeuralEvolutionaryBuilder.cpp} lines 1075--1575;
+\code{src/app/main.cpp} lines 2340--2350 & Type-14 FLDD validation/lowering and skeleton summary
+metadata; skeleton JSON/overlay paths; runtime never performs neural inference. \\
+\code{tools/neural_sdf_trainer/skeleton.py} lines 282--335, 425--464 &
+69-joint/68-bone/25-shape skeleton, 11 sinusoidal animation rules with axis/amplitude/frequency/
+phase, JSON and text overlay export; metadata/authoring only. \\
+\code{src/render/SkeletonOverlay.hpp} lines 21--84, 200--266 & Parser stores joints/bones/R rules;
+\code{applySkeletonOverlay} draws only static joints/bones; rules are not evaluated/posed and do
+not affect SDF geometry. \\
+\code{src/runtime/Runtime.hpp} lines 10--35, 37--138; \code{src/runtime/Runtime.cpp} lines
+10--109, 135--262, 274--437, 439--464 & 656-byte \code{RuntimeParams} with only \code{imgInfo.z}
+(delta) and \code{refInfo.y} LOD blend alpha; fixed four pipelines; static GPU buffers and GPU
+memory accounting; continuous LOD interpolation mode 3; synchronous frame/upload/query execution;
+\code{FrameStats} aggregate timers/counters. \\
+\code{shaders/common/runtime_params.glsl} lines 4--28; \code{shaders/lod_select.comp} lines
+12--120; \code{shaders/lod_activate.comp} lines 18--47 & Runtime parameter mirror; LOD screen
+error/hysteresis/transition progress using \code{imgInfo.z}; mode 3 direct LOD blend state;
+activation bitset; no geometry time/transform trajectory. \\
+\code{shaders/common/types.glsl} lines 4--59; \code{shaders/common/primitives.glsl} lines 6--125;
+\code{shaders/common/expr_buffers.glsl} lines 15--55 & GPU primitive/instance/expression layouts,
+primitive SDFs, affine inverse transforms/folds, left-deep expression evaluation; no time. \\
+\code{shaders/common/field_eval.glsl} lines 18--69, 111--130; \code{shaders/common/alg_field.glsl};
+\code{shaders/common/block_field.glsl} & Evaluator dispatch and LOD field blending; dense/brick/
+wavelet/BC4/TT direct/cache decode; all static spatial data. \\
+\code{shaders/common/recursive_field.glsl} lines 1--275; \code{self_opt_field.glsl} lines 1--180;
+\code{symbol_field.glsl}; \code{adaptive_field.glsl} lines 1--160; \code{neural_field.glsl} lines
+1--260 & Fixed type-tagged local model evaluators, shared-memory traversal stacks, descriptor/
+coefficient pools; neural type-14 fixed 11-opcode interpreter with 96 instruction/16 stack limits;
+no time register/coordinate/derivative. \\
+\code{shaders/raymarch.comp} lines 39--160, 172--318, 431--1092;
+\code{shaders/field_query.comp} lines 1--132 & Static field ray march/normal 4-tap finite
+difference/shading/picking/stats; query dispatch; no timestamp, motion vectors, velocity, shutter/
+subframe or temporal history. \\
+\code{shaders/common/proc_noise.glsl} lines 4--5 & Explicitly no time, frame counter or external
+texture in shared procedural noise. \\
+\code{src/compression/Validation.cpp} lines 106--478; \code{docs/ALGORITHM_BENCHMARK.md} lines
+3--11, 15--41 & Static geometry/surface/normal/topology validation; committed static benchmark
+context on one RADV GPU; no temporal/velocity/topology-event measurements. \\
+\code{src/app/main.cpp} lines 75--110, 843--987, 1625--1740, 2600--2670;
+\code{src/app/Interactive.cpp} lines 870--912, 1893--1909, 1981--1992 & CLI animation/LOD
+timeline controls, \code{cmdAnimate} video sweep setting \code{frameRc.lodTime}; temporal tests
+check LOD transition progress/linear LOD blend; UI advances only \code{rcfg.lodTime}; no geometry
+animation/evaluator. \\
+\bottomrule
+\end{longtable}}
+
+\end{document}
