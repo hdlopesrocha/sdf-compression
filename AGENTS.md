@@ -20,6 +20,12 @@ These rules are not optional. Whenever a new algorithm, codec, prototype or opti
 
 Do not finish a task involving a new algorithm until data, charts, images/videos, web, reports, timeline and gh-pages are all updated consistently.
 
+### Never fake or skip a benchmark update
+
+- If asked to rerun experiments or update `assets/algorithms/comparison.json`, actually execute the full corresponding benchmark command in that session (e.g. `./build/sdfc compare --input rabbit.obj --preset balanced --validation-samples 12000 --out-assets assets/algorithms --out docs/ALGORITHM_BENCHMARK.md --images docs/report/figures/algorithms`). Do not copy, merge, hand-edit or merely reformat existing result JSON and claim it was regenerated.
+- After the run, verify `assets/algorithms/comparison.json` has a fresh modification time/content and regenerate every derived artifact: glass measurements, per-LOD variants, image metrics, results page, web images/data/build, unified report, all individual report PDFs, timeline archive/translations, and both `gh-pages` sites.
+- Never stop early with stale `comparison.json`, stale charts or stale report PDFs. If a full run fails or times out, report the failure honestly instead of claiming success.
+
 ## Mandatory: always keep the web page in sync with code changes
 
 Whenever you change anything in this repository that affects behavior, codecs, metrics, screenshots, materials, presets, commands, counts, formats, docs or user-facing features, **update and rebuild the showcase in the same change**. The published site must never be behind the code.

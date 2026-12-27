@@ -167,52 +167,52 @@
   },
   "algorithms": {
     "none": {
-      "compressSec": 1.2331,
+      "compressSec": 0.7499,
       "finest": {
-        "renderMs": 5.3249,
+        "renderMs": 4.3847,
         "renderEstimated": false,
-        "compressSec": 1.2331,
+        "compressSec": 0.7499,
         "flops": 128368116,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 0.0,
-        "renderMs": 5.5733,
+        "renderMs": 4.6729,
         "renderEstimated": true,
-        "measuredRayMs480": 3.135,
-        "compressSec": 1.2331,
+        "measuredRayMs480": 2.6285,
+        "compressSec": 0.7499,
         "flops": 128368116,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 5.3249,
+          "renderMs": 4.3847,
           "renderEstimated": false,
-          "compressSec": 1.2331,
+          "compressSec": 0.7499,
           "flops": 128368116,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 5.3249,
+          "renderMs": 4.3847,
           "renderEstimated": false,
-          "compressSec": 1.2331,
+          "compressSec": 0.7499,
           "flops": 128368116,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1.8611,
+          "renderMs": 1.6665,
           "renderEstimated": false,
-          "compressSec": 1.2331,
+          "compressSec": 0.7499,
           "flops": 128368116,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 23.6254,
+          "renderMs": 14.0217,
           "renderEstimated": false,
-          "compressSec": 1.2331,
+          "compressSec": 0.7499,
           "flops": 505971157,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -221,23 +221,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 5.3249,
+          "renderMs": 4.3847,
           "renderEstimated": false,
-          "compressSec": 1.2331,
+          "compressSec": 0.7499,
           "flops": 128368116,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 5.3249,
+            "renderMs": 4.3847,
             "renderEstimated": false,
-            "compressSec": 1.2331,
+            "compressSec": 0.7499,
             "flops": 128368116,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 23.6254,
+            "renderMs": 14.0217,
             "renderEstimated": false,
-            "compressSec": 1.2331,
+            "compressSec": 0.7499,
             "flops": 505971157,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -246,52 +246,52 @@
       ]
     },
     "uniform16": {
-      "compressSec": 1.1334,
+      "compressSec": 0.6349,
       "finest": {
-        "renderMs": 6.0031,
+        "renderMs": 4.3015,
         "renderEstimated": false,
-        "compressSec": 1.1334,
+        "compressSec": 0.6349,
         "flops": 128362217,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 0.0,
-        "renderMs": 5.8316,
+        "renderMs": 4.6428,
         "renderEstimated": true,
-        "measuredRayMs480": 3.2803,
-        "compressSec": 1.1334,
+        "measuredRayMs480": 2.6116,
+        "compressSec": 0.6349,
         "flops": 128362217,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 6.0031,
+          "renderMs": 4.3015,
           "renderEstimated": false,
-          "compressSec": 1.1334,
+          "compressSec": 0.6349,
           "flops": 128362217,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 6.0031,
+          "renderMs": 4.3015,
           "renderEstimated": false,
-          "compressSec": 1.1334,
+          "compressSec": 0.6349,
           "flops": 128362217,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1.8807,
+          "renderMs": 1.6477,
           "renderEstimated": false,
-          "compressSec": 1.1334,
+          "compressSec": 0.6349,
           "flops": 128362217,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 18.2778,
+          "renderMs": 14.146,
           "renderEstimated": false,
-          "compressSec": 1.1334,
+          "compressSec": 0.6349,
           "flops": 505951144,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -300,23 +300,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 6.0031,
+          "renderMs": 4.3015,
           "renderEstimated": false,
-          "compressSec": 1.1334,
+          "compressSec": 0.6349,
           "flops": 128362217,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 6.0031,
+            "renderMs": 4.3015,
             "renderEstimated": false,
-            "compressSec": 1.1334,
+            "compressSec": 0.6349,
             "flops": 128362217,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 18.2778,
+            "renderMs": 14.146,
             "renderEstimated": false,
-            "compressSec": 1.1334,
+            "compressSec": 0.6349,
             "flops": 505951144,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -325,52 +325,52 @@
       ]
     },
     "deflate16": {
-      "compressSec": 1.3134,
+      "compressSec": 0.7194,
       "finest": {
-        "renderMs": 5.3532,
+        "renderMs": 4.1135,
         "renderEstimated": false,
-        "compressSec": 1.3134,
+        "compressSec": 0.7194,
         "flops": 128362217,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 0.0,
-        "renderMs": 5.1627,
+        "renderMs": 4.1513,
         "renderEstimated": true,
-        "measuredRayMs480": 2.904,
-        "compressSec": 1.3134,
+        "measuredRayMs480": 2.3351,
+        "compressSec": 0.7194,
         "flops": 128362217,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 5.3532,
+          "renderMs": 4.1135,
           "renderEstimated": false,
-          "compressSec": 1.3134,
+          "compressSec": 0.7194,
           "flops": 128362217,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 5.3532,
+          "renderMs": 4.1135,
           "renderEstimated": false,
-          "compressSec": 1.3134,
+          "compressSec": 0.7194,
           "flops": 128362217,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1.7599,
+          "renderMs": 1.3131,
           "renderEstimated": false,
-          "compressSec": 1.3134,
+          "compressSec": 0.7194,
           "flops": 128362217,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 18.0159,
+          "renderMs": 14.122,
           "renderEstimated": false,
-          "compressSec": 1.3134,
+          "compressSec": 0.7194,
           "flops": 505951144,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -379,23 +379,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 5.3532,
+          "renderMs": 4.1135,
           "renderEstimated": false,
-          "compressSec": 1.3134,
+          "compressSec": 0.7194,
           "flops": 128362217,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 5.3532,
+            "renderMs": 4.1135,
             "renderEstimated": false,
-            "compressSec": 1.3134,
+            "compressSec": 0.7194,
             "flops": 128362217,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 18.0159,
+            "renderMs": 14.122,
             "renderEstimated": false,
-            "compressSec": 1.3134,
+            "compressSec": 0.7194,
             "flops": 505951144,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -404,52 +404,52 @@
       ]
     },
     "narrowband": {
-      "compressSec": 1.1663,
+      "compressSec": 0.5998,
       "finest": {
-        "renderMs": 6.2756,
+        "renderMs": 4.366,
         "renderEstimated": false,
-        "compressSec": 1.1663,
+        "compressSec": 0.5998,
         "flops": 188852847,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 0.0,
-        "renderMs": 7.1378,
+        "renderMs": 4.7687,
         "renderEstimated": true,
-        "measuredRayMs480": 4.015,
-        "compressSec": 1.1663,
+        "measuredRayMs480": 2.6824,
+        "compressSec": 0.5998,
         "flops": 188852847,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 6.2756,
+          "renderMs": 4.366,
           "renderEstimated": false,
-          "compressSec": 1.1663,
+          "compressSec": 0.5998,
           "flops": 188852847,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 6.2756,
+          "renderMs": 4.366,
           "renderEstimated": false,
-          "compressSec": 1.1663,
+          "compressSec": 0.5998,
           "flops": 188852847,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 2.2506,
+          "renderMs": 2.1272,
           "renderEstimated": false,
-          "compressSec": 1.1663,
+          "compressSec": 0.5998,
           "flops": 188852847,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 24.7934,
+          "renderMs": 15.8814,
           "renderEstimated": false,
-          "compressSec": 1.1663,
+          "compressSec": 0.5998,
           "flops": 730489304,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -458,23 +458,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 6.2756,
+          "renderMs": 4.366,
           "renderEstimated": false,
-          "compressSec": 1.1663,
+          "compressSec": 0.5998,
           "flops": 188852847,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 6.2756,
+            "renderMs": 4.366,
             "renderEstimated": false,
-            "compressSec": 1.1663,
+            "compressSec": 0.5998,
             "flops": 188852847,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 24.7934,
+            "renderMs": 15.8814,
             "renderEstimated": false,
-            "compressSec": 1.1663,
+            "compressSec": 0.5998,
             "flops": 730489304,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -483,52 +483,52 @@
       ]
     },
     "wavelet": {
-      "compressSec": 1.3252,
+      "compressSec": 0.6691,
       "finest": {
-        "renderMs": 39.7561,
+        "renderMs": 26.3081,
         "renderEstimated": false,
-        "compressSec": 1.3252,
+        "compressSec": 0.6691,
         "flops": 983576740,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 4.0,
-        "renderMs": 45.8018,
+        "renderMs": 30.4025,
         "renderEstimated": true,
-        "measuredRayMs480": 25.7635,
-        "compressSec": 1.3252,
+        "measuredRayMs480": 17.1014,
+        "compressSec": 0.6691,
         "flops": 983576740,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 39.7561,
+          "renderMs": 26.3081,
           "renderEstimated": false,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 983576740,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 39.7561,
+          "renderMs": 26.3081,
           "renderEstimated": false,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 983576740,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 26.4086,
+          "renderMs": 23.6218,
           "renderEstimated": false,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 983576740,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 130.6368,
+          "renderMs": 124.9507,
           "renderEstimated": false,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 3889645508,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -537,23 +537,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 19.0138,
+          "renderMs": 12.5821,
           "renderEstimated": true,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 470406267,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 12.7495,
+            "renderMs": 5.2672,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 470406267,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 89.7526,
+            "renderMs": 82.7203,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 3185800987,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -561,23 +561,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 24.1994,
+          "renderMs": 16.0136,
           "renderEstimated": true,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 598698885,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 14.0311,
+            "renderMs": 7.9403,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 598698885,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 127.4106,
+            "renderMs": 124.5189,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 3177793765,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -585,23 +585,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 29.3849,
+          "renderMs": 19.4451,
           "renderEstimated": true,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 726991503,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 20.7065,
+            "renderMs": 13.1869,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 726991503,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 172.061,
+            "renderMs": 169.7294,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 3387918543,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -609,23 +609,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 34.5705,
+          "renderMs": 22.8766,
           "renderEstimated": true,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 855284122,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 23.3308,
+            "renderMs": 18.0272,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 855284122,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 171.5141,
+            "renderMs": 168.3636,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 3614671770,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -633,23 +633,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 39.7561,
+          "renderMs": 26.3081,
           "renderEstimated": false,
-          "compressSec": 1.3252,
+          "compressSec": 0.6691,
           "flops": 983576740,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 39.7561,
+            "renderMs": 26.3081,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 983576740,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 130.6368,
+            "renderMs": 124.9507,
             "renderEstimated": false,
-            "compressSec": 1.3252,
+            "compressSec": 0.6691,
             "flops": 3889645508,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -658,52 +658,52 @@
       ]
     },
     "recursive": {
-      "compressSec": 5.6699,
+      "compressSec": 2.7284,
       "finest": {
-        "renderMs": 93.2373,
+        "renderMs": 61.9436,
         "renderEstimated": false,
-        "compressSec": 5.6699,
+        "compressSec": 2.7284,
         "flops": 588970598,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.2396,
-        "renderMs": 109.299,
+        "renderMs": 73.41,
         "renderEstimated": true,
-        "measuredRayMs480": 61.4807,
-        "compressSec": 5.6699,
+        "measuredRayMs480": 41.2931,
+        "compressSec": 2.7284,
         "flops": 565968448,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 93.2373,
+          "renderMs": 61.9436,
           "renderEstimated": false,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 588970598,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 93.2373,
+          "renderMs": 61.9436,
           "renderEstimated": false,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 588970598,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 63.2323,
+          "renderMs": 59.6931,
           "renderEstimated": false,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 565968448,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 391.2734,
+          "renderMs": 387.1158,
           "renderEstimated": false,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 1874094176,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -712,23 +712,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 64.5048,
+          "renderMs": 42.8547,
           "renderEstimated": true,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 407470203,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 13.0862,
+            "renderMs": 9.5582,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 407470203,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 62.0874,
+            "renderMs": 58.5102,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 2084978007,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -736,23 +736,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 74.0823,
+          "renderMs": 49.2177,
           "renderEstimated": true,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 467970335,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 28.0358,
+            "renderMs": 23.0046,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 467970335,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 146.9459,
+            "renderMs": 142.0863,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 2013092959,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -760,23 +760,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 78.871,
+          "renderMs": 52.3992,
           "renderEstimated": true,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 498220401,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 32.1897,
+            "renderMs": 32.246,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 498220401,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 199.4189,
+            "renderMs": 196.5247,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 1872236766,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -784,23 +784,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 88.4485,
+          "renderMs": 58.7621,
           "renderEstimated": true,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 558720532,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 59.407,
+            "renderMs": 57.9633,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 558720532,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 369.9328,
+            "renderMs": 362.8997,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 1881213017,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -808,23 +808,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 93.2373,
+          "renderMs": 61.9436,
           "renderEstimated": false,
-          "compressSec": 5.6699,
+          "compressSec": 2.7284,
           "flops": 588970598,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 93.2373,
+            "renderMs": 61.9436,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 588970598,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 391.2734,
+            "renderMs": 387.1158,
             "renderEstimated": false,
-            "compressSec": 5.6699,
+            "compressSec": 2.7284,
             "flops": 1874094176,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -833,52 +833,52 @@
       ]
     },
     "self_optimizing": {
-      "compressSec": 12.7266,
+      "compressSec": 8.1208,
       "finest": {
-        "renderMs": 202.1854,
+        "renderMs": 133.7908,
         "renderEstimated": false,
-        "compressSec": 12.7266,
+        "compressSec": 8.1208,
         "flops": 986440704,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.2515,
-        "renderMs": 238.7392,
+        "renderMs": 160.1728,
         "renderEstimated": true,
-        "measuredRayMs480": 134.2908,
-        "compressSec": 12.7266,
+        "measuredRayMs480": 90.0972,
+        "compressSec": 8.1208,
         "flops": 912153940,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 202.1854,
+          "renderMs": 133.7908,
           "renderEstimated": false,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 986440704,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 202.1854,
+          "renderMs": 133.7908,
           "renderEstimated": false,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 986440704,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 134.5577,
+          "renderMs": 131.2916,
           "renderEstimated": false,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 912153940,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 595.8236,
+          "renderMs": 584.7605,
           "renderEstimated": false,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 2577142039,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -887,23 +887,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 80.1321,
+          "renderMs": 53.0253,
           "renderEstimated": true,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 390955622,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 23.8807,
+            "renderMs": 19.7334,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 390955622,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 78.1269,
+            "renderMs": 77.7306,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 2638625143,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -911,23 +911,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 120.8165,
+          "renderMs": 79.9471,
           "renderEstimated": true,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 589450650,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 67.9437,
+            "renderMs": 58.2636,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 589450650,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 249.7024,
+            "renderMs": 216.8856,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 2838780405,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -935,23 +935,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 141.1587,
+          "renderMs": 93.408,
           "renderEstimated": true,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 688698163,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 101.3541,
+            "renderMs": 86.2163,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 688698163,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 349.1068,
+            "renderMs": 327.2022,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 2588482869,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -959,23 +959,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 181.8432,
+          "renderMs": 120.3299,
           "renderEstimated": true,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 887193190,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 151.0346,
+            "renderMs": 142.8866,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 887193190,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 707.3983,
+            "renderMs": 560.039,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 2556768730,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -983,23 +983,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 202.1854,
+          "renderMs": 133.7908,
           "renderEstimated": false,
-          "compressSec": 12.7266,
+          "compressSec": 8.1208,
           "flops": 986440704,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 202.1854,
+            "renderMs": 133.7908,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 986440704,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 595.8236,
+            "renderMs": 584.7605,
             "renderEstimated": false,
-            "compressSec": 12.7266,
+            "compressSec": 8.1208,
             "flops": 2577142039,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1008,52 +1008,52 @@
       ]
     },
     "symbol": {
-      "compressSec": 4.5859,
+      "compressSec": 2.7797,
       "finest": {
-        "renderMs": 239.1757,
+        "renderMs": 150.7699,
         "renderEstimated": false,
-        "compressSec": 4.5859,
+        "compressSec": 2.7797,
         "flops": 658204324,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 1.8276,
-        "renderMs": 295.6535,
+        "renderMs": 204.0901,
         "renderEstimated": true,
-        "measuredRayMs480": 166.3051,
-        "compressSec": 4.5859,
+        "measuredRayMs480": 114.8007,
+        "compressSec": 2.7797,
         "flops": 519330341,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 239.1757,
+          "renderMs": 150.7699,
           "renderEstimated": false,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 658204324,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 239.1757,
+          "renderMs": 150.7699,
           "renderEstimated": false,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 658204324,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 201.8687,
+          "renderMs": 147.6463,
           "renderEstimated": false,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 519330341,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 404.0168,
+          "renderMs": 396.5052,
           "renderEstimated": false,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 1410012462,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1062,23 +1062,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 23.9613,
+          "renderMs": 15.1045,
           "renderEstimated": true,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 65940664,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 19.1,
+            "renderMs": 9.0707,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 65940664,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 34.4173,
+            "renderMs": 28.544,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 784110648,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1086,23 +1086,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 153.0899,
+          "renderMs": 96.5038,
           "renderEstimated": true,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 421298860,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 134.7776,
+            "renderMs": 122.8905,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 421298860,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 289.4288,
+            "renderMs": 274.2254,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 1175487050,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1110,23 +1110,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 196.1328,
+          "renderMs": 123.6368,
           "renderEstimated": true,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 539751592,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 238.7636,
+            "renderMs": 155.5964,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 539751592,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 571.4275,
+            "renderMs": 390.2157,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 1294124844,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1134,23 +1134,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 239.1757,
+          "renderMs": 150.7699,
           "renderEstimated": true,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 658204324,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 208.3566,
+            "renderMs": 148.5184,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 658204324,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 401.5178,
+            "renderMs": 397.7388,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 1410012462,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1158,23 +1158,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 239.1757,
+          "renderMs": 150.7699,
           "renderEstimated": false,
-          "compressSec": 4.5859,
+          "compressSec": 2.7797,
           "flops": 658204324,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 239.1757,
+            "renderMs": 150.7699,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 658204324,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 404.0168,
+            "renderMs": 396.5052,
             "renderEstimated": false,
-            "compressSec": 4.5859,
+            "compressSec": 2.7797,
             "flops": 1410012462,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1183,52 +1183,52 @@
       ]
     },
     "analytical": {
-      "compressSec": 1.1211,
+      "compressSec": 0.6599,
       "finest": {
-        "renderMs": 25.0237,
+        "renderMs": 9.9652,
         "renderEstimated": false,
-        "compressSec": 1.1211,
+        "compressSec": 0.6599,
         "flops": 375523000,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 0.0,
-        "renderMs": 26.5705,
+        "renderMs": 11.1049,
         "renderEstimated": true,
-        "measuredRayMs480": 14.9459,
-        "compressSec": 1.1211,
+        "measuredRayMs480": 6.2465,
+        "compressSec": 0.6599,
         "flops": 375523000,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 25.0237,
+          "renderMs": 9.9652,
           "renderEstimated": false,
-          "compressSec": 1.1211,
+          "compressSec": 0.6599,
           "flops": 375523000,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 25.0237,
+          "renderMs": 9.9652,
           "renderEstimated": false,
-          "compressSec": 1.1211,
+          "compressSec": 0.6599,
           "flops": 375523000,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 7.2504,
+          "renderMs": 7.5773,
           "renderEstimated": false,
-          "compressSec": 1.1211,
+          "compressSec": 0.6599,
           "flops": 375523000,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 53.6598,
+          "renderMs": 51.8538,
           "renderEstimated": false,
-          "compressSec": 1.1211,
+          "compressSec": 0.6599,
           "flops": 1483665619,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1237,23 +1237,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 25.0237,
+          "renderMs": 9.9652,
           "renderEstimated": false,
-          "compressSec": 1.1211,
+          "compressSec": 0.6599,
           "flops": 375523000,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 25.0237,
+            "renderMs": 9.9652,
             "renderEstimated": false,
-            "compressSec": 1.1211,
+            "compressSec": 0.6599,
             "flops": 375523000,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 53.6598,
+            "renderMs": 51.8538,
             "renderEstimated": false,
-            "compressSec": 1.1211,
+            "compressSec": 0.6599,
             "flops": 1483665619,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1262,52 +1262,52 @@
       ]
     },
     "hybrid": {
-      "compressSec": 1.611,
+      "compressSec": 0.9273,
       "finest": {
-        "renderMs": 28.7761,
+        "renderMs": 12.113,
         "renderEstimated": false,
-        "compressSec": 1.611,
+        "compressSec": 0.9273,
         "flops": 452485571,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.0907,
-        "renderMs": 24.7602,
+        "renderMs": 12.846,
         "renderEstimated": true,
-        "measuredRayMs480": 13.9276,
-        "compressSec": 1.611,
+        "measuredRayMs480": 7.2259,
+        "compressSec": 0.9273,
         "flops": 402920697,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 28.7761,
+          "renderMs": 12.113,
           "renderEstimated": false,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 452485571,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 28.7761,
+          "renderMs": 12.113,
           "renderEstimated": false,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 452485571,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 8.8115,
+          "renderMs": 9.1755,
           "renderEstimated": false,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 402920697,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 98.0904,
+          "renderMs": 94.0425,
           "renderEstimated": false,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 1696667464,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1316,23 +1316,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 22.2643,
+          "renderMs": 9.3719,
           "renderEstimated": true,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 350091756,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 9.7529,
+            "renderMs": 9.6586,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 350091756,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 65.3792,
+            "renderMs": 65.8107,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 1782340697,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1340,23 +1340,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 23.5097,
+          "renderMs": 9.8962,
           "renderEstimated": true,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 369674464,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 9.0974,
+            "renderMs": 9.3976,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 369674464,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 79.7366,
+            "renderMs": 80.1483,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 1648661783,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1364,23 +1364,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 24.1027,
+          "renderMs": 10.1458,
           "renderEstimated": true,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 378999947,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 8.5447,
+            "renderMs": 9.0103,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 378999947,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 83.4603,
+            "renderMs": 84.0389,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 1631807083,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1388,23 +1388,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 25.3096,
+          "renderMs": 10.6538,
           "renderEstimated": true,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 397976747,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 8.7944,
+            "renderMs": 8.957,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 397976747,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 89.1702,
+            "renderMs": 89.9909,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 1644482385,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1412,23 +1412,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 28.7761,
+          "renderMs": 12.113,
           "renderEstimated": false,
-          "compressSec": 1.611,
+          "compressSec": 0.9273,
           "flops": 452485571,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 28.7761,
+            "renderMs": 12.113,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 452485571,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 98.0904,
+            "renderMs": 94.0425,
             "renderEstimated": false,
-            "compressSec": 1.611,
+            "compressSec": 0.9273,
             "flops": 1696667464,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1437,52 +1437,52 @@
       ]
     },
     "predictive": {
-      "compressSec": 2.7644,
+      "compressSec": 3.1757,
       "finest": {
-        "renderMs": 10.8912,
+        "renderMs": 4.6589,
         "renderEstimated": false,
-        "compressSec": 2.7644,
+        "compressSec": 3.1757,
         "flops": 149759361,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 1.0,
-        "renderMs": 12.2156,
+        "renderMs": 5.1163,
         "renderEstimated": true,
-        "measuredRayMs480": 6.8713,
-        "compressSec": 2.7644,
+        "measuredRayMs480": 2.8779,
+        "compressSec": 3.1757,
         "flops": 149759361,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 10.8912,
+          "renderMs": 4.6589,
           "renderEstimated": false,
-          "compressSec": 2.7644,
+          "compressSec": 3.1757,
           "flops": 149759361,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 10.8912,
+          "renderMs": 4.6589,
           "renderEstimated": false,
-          "compressSec": 2.7644,
+          "compressSec": 3.1757,
           "flops": 149759361,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1.6152,
+          "renderMs": 1.6879,
           "renderEstimated": false,
-          "compressSec": 2.7644,
+          "compressSec": 3.1757,
           "flops": 149759361,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 19.9561,
+          "renderMs": 15.5938,
           "renderEstimated": false,
-          "compressSec": 2.7644,
+          "compressSec": 3.1757,
           "flops": 590318641,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1491,23 +1491,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 10.8912,
+          "renderMs": 4.6589,
           "renderEstimated": true,
-          "compressSec": 2.7644,
+          "compressSec": 3.1757,
           "flops": 149759361,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1.4009,
+            "renderMs": 2.0504,
             "renderEstimated": false,
-            "compressSec": 2.7644,
+            "compressSec": 3.1757,
             "flops": 149759361,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 15.3508,
+            "renderMs": 16.5462,
             "renderEstimated": false,
-            "compressSec": 2.7644,
+            "compressSec": 3.1757,
             "flops": 589782833,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1515,23 +1515,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 10.8912,
+          "renderMs": 4.6589,
           "renderEstimated": false,
-          "compressSec": 2.7644,
+          "compressSec": 3.1757,
           "flops": 149759361,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 10.8912,
+            "renderMs": 4.6589,
             "renderEstimated": false,
-            "compressSec": 2.7644,
+            "compressSec": 3.1757,
             "flops": 149759361,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 19.9561,
+            "renderMs": 15.5938,
             "renderEstimated": false,
-            "compressSec": 2.7644,
+            "compressSec": 3.1757,
             "flops": 590318641,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1540,52 +1540,52 @@
       ]
     },
     "block_transform": {
-      "compressSec": 3.7835,
+      "compressSec": 3.2277,
       "finest": {
-        "renderMs": 14.1605,
+        "renderMs": 4.6506,
         "renderEstimated": false,
-        "compressSec": 3.7835,
+        "compressSec": 3.2277,
         "flops": 149819228,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 2.0,
-        "renderMs": 12.3509,
+        "renderMs": 4.5502,
         "renderEstimated": true,
-        "measuredRayMs480": 6.9474,
-        "compressSec": 3.7835,
+        "measuredRayMs480": 2.5595,
+        "compressSec": 3.2277,
         "flops": 149819228,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 14.1605,
+          "renderMs": 4.6506,
           "renderEstimated": false,
-          "compressSec": 3.7835,
+          "compressSec": 3.2277,
           "flops": 149819228,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 14.1605,
+          "renderMs": 4.6506,
           "renderEstimated": false,
-          "compressSec": 3.7835,
+          "compressSec": 3.2277,
           "flops": 149819228,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1.4347,
+          "renderMs": 1.9766,
           "renderEstimated": false,
-          "compressSec": 3.7835,
+          "compressSec": 3.2277,
           "flops": 149819228,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 19.443,
+          "renderMs": 16.0626,
           "renderEstimated": false,
-          "compressSec": 3.7835,
+          "compressSec": 3.2277,
           "flops": 589769228,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1594,23 +1594,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 14.1605,
+          "renderMs": 4.6506,
           "renderEstimated": true,
-          "compressSec": 3.7835,
+          "compressSec": 3.2277,
           "flops": 149819228,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1.6201,
+            "renderMs": 1.958,
             "renderEstimated": false,
-            "compressSec": 3.7835,
+            "compressSec": 3.2277,
             "flops": 149819228,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 15.9686,
+            "renderMs": 17.8075,
             "renderEstimated": false,
-            "compressSec": 3.7835,
+            "compressSec": 3.2277,
             "flops": 588743756,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1618,23 +1618,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 14.1605,
+          "renderMs": 4.6506,
           "renderEstimated": true,
-          "compressSec": 3.7835,
+          "compressSec": 3.2277,
           "flops": 149819228,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1.689,
+            "renderMs": 2.1573,
             "renderEstimated": false,
-            "compressSec": 3.7835,
+            "compressSec": 3.2277,
             "flops": 149819228,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 15.3981,
+            "renderMs": 16.2699,
             "renderEstimated": false,
-            "compressSec": 3.7835,
+            "compressSec": 3.2277,
             "flops": 589800588,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1642,23 +1642,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 14.1605,
+          "renderMs": 4.6506,
           "renderEstimated": false,
-          "compressSec": 3.7835,
+          "compressSec": 3.2277,
           "flops": 149819228,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 14.1605,
+            "renderMs": 4.6506,
             "renderEstimated": false,
-            "compressSec": 3.7835,
+            "compressSec": 3.2277,
             "flops": 149819228,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 19.443,
+            "renderMs": 16.0626,
             "renderEstimated": false,
-            "compressSec": 3.7835,
+            "compressSec": 3.2277,
             "flops": 589769228,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1667,52 +1667,52 @@
       ]
     },
     "gpu_texture": {
-      "compressSec": 1.6147,
+      "compressSec": 1.1518,
       "finest": {
-        "renderMs": 17.3991,
+        "renderMs": 6.1253,
         "renderEstimated": false,
-        "compressSec": 1.6147,
+        "compressSec": 1.1518,
         "flops": 424661484,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 0.0,
-        "renderMs": 16.6537,
+        "renderMs": 6.6654,
         "renderEstimated": true,
-        "measuredRayMs480": 9.3677,
-        "compressSec": 1.6147,
+        "measuredRayMs480": 3.7493,
+        "compressSec": 1.1518,
         "flops": 424661484,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 17.3991,
+          "renderMs": 6.1253,
           "renderEstimated": false,
-          "compressSec": 1.6147,
+          "compressSec": 1.1518,
           "flops": 424661484,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 17.3991,
+          "renderMs": 6.1253,
           "renderEstimated": false,
-          "compressSec": 1.6147,
+          "compressSec": 1.1518,
           "flops": 424661484,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 3.0608,
+          "renderMs": 3.5754,
           "renderEstimated": false,
-          "compressSec": 1.6147,
+          "compressSec": 1.1518,
           "flops": 424661484,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 34.5382,
+          "renderMs": 30.5628,
           "renderEstimated": false,
-          "compressSec": 1.6147,
+          "compressSec": 1.1518,
           "flops": 1683129965,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1721,23 +1721,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 17.3991,
+          "renderMs": 6.1253,
           "renderEstimated": false,
-          "compressSec": 1.6147,
+          "compressSec": 1.1518,
           "flops": 424661484,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 17.3991,
+            "renderMs": 6.1253,
             "renderEstimated": false,
-            "compressSec": 1.6147,
+            "compressSec": 1.1518,
             "flops": 424661484,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 34.5382,
+            "renderMs": 30.5628,
             "renderEstimated": false,
-            "compressSec": 1.6147,
+            "compressSec": 1.1518,
             "flops": 1683129965,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1746,52 +1746,52 @@
       ]
     },
     "lifting_wavelet": {
-      "compressSec": 6.9503,
+      "compressSec": 5.3067,
       "finest": {
-        "renderMs": 14.4352,
+        "renderMs": 4.4446,
         "renderEstimated": false,
-        "compressSec": 6.9503,
+        "compressSec": 5.3067,
         "flops": 149552923,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 2.0,
-        "renderMs": 17.2276,
+        "renderMs": 4.8276,
         "renderEstimated": true,
-        "measuredRayMs480": 9.6905,
-        "compressSec": 6.9503,
+        "measuredRayMs480": 2.7155,
+        "compressSec": 5.3067,
         "flops": 149552923,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 14.4352,
+          "renderMs": 4.4446,
           "renderEstimated": false,
-          "compressSec": 6.9503,
+          "compressSec": 5.3067,
           "flops": 149552923,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 14.4352,
+          "renderMs": 4.4446,
           "renderEstimated": false,
-          "compressSec": 6.9503,
+          "compressSec": 5.3067,
           "flops": 149552923,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1.5209,
+          "renderMs": 2.0906,
           "renderEstimated": false,
-          "compressSec": 6.9503,
+          "compressSec": 5.3067,
           "flops": 149552923,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 23.5643,
+          "renderMs": 15.8756,
           "renderEstimated": false,
-          "compressSec": 6.9503,
+          "compressSec": 5.3067,
           "flops": 589283628,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1800,23 +1800,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 14.4352,
+          "renderMs": 4.4446,
           "renderEstimated": true,
-          "compressSec": 6.9503,
+          "compressSec": 5.3067,
           "flops": 149552923,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1.6511,
+            "renderMs": 2.01,
             "renderEstimated": false,
-            "compressSec": 6.9503,
+            "compressSec": 5.3067,
             "flops": 149552923,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 17.991,
+            "renderMs": 19.1053,
             "renderEstimated": false,
-            "compressSec": 6.9503,
+            "compressSec": 5.3067,
             "flops": 592518076,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1824,23 +1824,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 14.4352,
+          "renderMs": 4.4446,
           "renderEstimated": true,
-          "compressSec": 6.9503,
+          "compressSec": 5.3067,
           "flops": 149552923,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1.6149,
+            "renderMs": 1.9371,
             "renderEstimated": false,
-            "compressSec": 6.9503,
+            "compressSec": 5.3067,
             "flops": 149552923,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 15.3442,
+            "renderMs": 16.3337,
             "renderEstimated": false,
-            "compressSec": 6.9503,
+            "compressSec": 5.3067,
             "flops": 589357436,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1848,23 +1848,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 14.4352,
+          "renderMs": 4.4446,
           "renderEstimated": false,
-          "compressSec": 6.9503,
+          "compressSec": 5.3067,
           "flops": 149552923,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 14.4352,
+            "renderMs": 4.4446,
             "renderEstimated": false,
-            "compressSec": 6.9503,
+            "compressSec": 5.3067,
             "flops": 149552923,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 23.5643,
+            "renderMs": 15.8756,
             "renderEstimated": false,
-            "compressSec": 6.9503,
+            "compressSec": 5.3067,
             "flops": 589283628,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1873,52 +1873,52 @@
       ]
     },
     "tensor_train": {
-      "compressSec": 1.8464,
+      "compressSec": 0.8465,
       "finest": {
-        "renderMs": 13.6753,
+        "renderMs": 4.3542,
         "renderEstimated": false,
-        "compressSec": 1.8464,
+        "compressSec": 0.8465,
         "flops": 149757985,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 1.0,
-        "renderMs": 12.6786,
+        "renderMs": 5.0718,
         "renderEstimated": true,
-        "measuredRayMs480": 7.1317,
-        "compressSec": 1.8464,
+        "measuredRayMs480": 2.8529,
+        "compressSec": 0.8465,
         "flops": 149757985,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 13.6753,
+          "renderMs": 4.3542,
           "renderEstimated": false,
-          "compressSec": 1.8464,
+          "compressSec": 0.8465,
           "flops": 149757985,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 13.6753,
+          "renderMs": 4.3542,
           "renderEstimated": false,
-          "compressSec": 1.8464,
+          "compressSec": 0.8465,
           "flops": 149757985,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1.5678,
+          "renderMs": 2.0876,
           "renderEstimated": false,
-          "compressSec": 1.8464,
+          "compressSec": 0.8465,
           "flops": 149757985,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 22.9794,
+          "renderMs": 16.3085,
           "renderEstimated": false,
-          "compressSec": 1.8464,
+          "compressSec": 0.8465,
           "flops": 589973202,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1927,23 +1927,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 13.6753,
+          "renderMs": 4.3542,
           "renderEstimated": true,
-          "compressSec": 1.8464,
+          "compressSec": 0.8465,
           "flops": 149757985,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1.4071,
+            "renderMs": 2.1324,
             "renderEstimated": false,
-            "compressSec": 1.8464,
+            "compressSec": 0.8465,
             "flops": 149757985,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 19.4826,
+            "renderMs": 20.5084,
             "renderEstimated": false,
-            "compressSec": 1.8464,
+            "compressSec": 0.8465,
             "flops": 588004914,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1951,23 +1951,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 13.6753,
+          "renderMs": 4.3542,
           "renderEstimated": false,
-          "compressSec": 1.8464,
+          "compressSec": 0.8465,
           "flops": 149757985,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 13.6753,
+            "renderMs": 4.3542,
             "renderEstimated": false,
-            "compressSec": 1.8464,
+            "compressSec": 0.8465,
             "flops": 149757985,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 22.9794,
+            "renderMs": 16.3085,
             "renderEstimated": false,
-            "compressSec": 1.8464,
+            "compressSec": 0.8465,
             "flops": 589973202,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -1976,52 +1976,52 @@
       ]
     },
     "adaptive": {
-      "compressSec": 20.3675,
+      "compressSec": 3.9278,
       "finest": {
-        "renderMs": 134.3675,
+        "renderMs": 85.2569,
         "renderEstimated": false,
-        "compressSec": 20.3675,
+        "compressSec": 3.9278,
         "flops": 644884070,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.175,
-        "renderMs": 147.9858,
+        "renderMs": 89.8656,
         "renderEstimated": true,
-        "measuredRayMs480": 83.242,
-        "compressSec": 20.3675,
+        "measuredRayMs480": 50.5494,
+        "compressSec": 3.9278,
         "flops": 570121946,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 134.3675,
+          "renderMs": 85.2569,
           "renderEstimated": false,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 644884070,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 134.3675,
+          "renderMs": 85.2569,
           "renderEstimated": false,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 644884070,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 81.463,
+          "renderMs": 81.5654,
           "renderEstimated": false,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 570121946,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 232.685,
+          "renderMs": 225.4021,
           "renderEstimated": false,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 1360372588,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2030,23 +2030,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 39.9592,
+          "renderMs": 25.3543,
           "renderEstimated": true,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 191780291,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 27.7186,
+            "renderMs": 28.1397,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 191780291,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 94.9366,
+            "renderMs": 95.6152,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 927320564,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2054,23 +2054,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 77.7225,
+          "renderMs": 49.3153,
           "renderEstimated": true,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 373021802,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 26.349,
+            "renderMs": 26.3894,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 373021802,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 62.666,
+            "renderMs": 62.9656,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 1040831931,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2078,23 +2078,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 96.6042,
+          "renderMs": 61.2959,
           "renderEstimated": true,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 463642558,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 46.4399,
+            "renderMs": 46.9226,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 463642558,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 115.8237,
+            "renderMs": 116.167,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 1175751993,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2102,23 +2102,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 115.4858,
+          "renderMs": 73.2764,
           "renderEstimated": true,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 554263314,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 71.3826,
+            "renderMs": 71.818,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 554263314,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 185.0621,
+            "renderMs": 185.2041,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 1270014708,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2126,23 +2126,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 134.3675,
+          "renderMs": 85.2569,
           "renderEstimated": false,
-          "compressSec": 20.3675,
+          "compressSec": 3.9278,
           "flops": 644884070,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 134.3675,
+            "renderMs": 85.2569,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 644884070,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 232.685,
+            "renderMs": 225.4021,
             "renderEstimated": false,
-            "compressSec": 20.3675,
+            "compressSec": 3.9278,
             "flops": 1360372588,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2151,52 +2151,52 @@
       ]
     },
     "neural_evolutionary": {
-      "compressSec": 15.8674,
+      "compressSec": 0.7091,
       "finest": {
-        "renderMs": 618.7656,
+        "renderMs": 632.6314,
         "renderEstimated": false,
-        "compressSec": 15.8674,
+        "compressSec": 0.7091,
         "flops": 1519524342,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 4.284,
-        "renderMs": 619.9889,
+        "renderMs": 632.0381,
         "renderEstimated": false,
-        "measuredRayMs480": 417.573,
-        "compressSec": 15.8674,
+        "measuredRayMs480": 426.4016,
+        "compressSec": 0.7091,
         "flops": 1331095954,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 618.7656,
+          "renderMs": 632.6314,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 1519524342,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 618.7656,
+          "renderMs": 632.6314,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 1519524342,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 618.5855,
+          "renderMs": 629.7749,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 1331095954,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 1636.4781,
+          "renderMs": 1653.6456,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 2944959691,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2205,23 +2205,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 30.9724,
+          "renderMs": 31.9657,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 203683645,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 28.232,
+            "renderMs": 29.0018,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 203683645,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 85.26,
+            "renderMs": 89.143,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 1244798149,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2229,23 +2229,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 105.7456,
+          "renderMs": 108.3552,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 466851785,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 103.4047,
+            "renderMs": 105.4688,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 466851785,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 334.6148,
+            "renderMs": 346.7619,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 2347059366,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2253,23 +2253,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 231.1968,
+          "renderMs": 236.2222,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 730019924,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 229.5745,
+            "renderMs": 233.999,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 730019924,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 672.4477,
+            "renderMs": 693.0236,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 2590378730,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2277,23 +2277,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 365.4381,
+          "renderMs": 373.2483,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 993188063,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 364.3585,
+            "renderMs": 370.7479,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 993188063,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1049.1096,
+            "renderMs": 1076.3299,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 2659530911,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2301,23 +2301,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 545.6771,
+          "renderMs": 558.0855,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 1256356202,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 545.8282,
+            "renderMs": 555.6764,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 1256356202,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1439.3661,
+            "renderMs": 1474.1785,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 2723222303,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2325,23 +2325,23 @@
         },
         {
           "lod": 5,
-          "renderMs": 618.7656,
+          "renderMs": 632.6314,
           "renderEstimated": false,
-          "compressSec": 15.8674,
+          "compressSec": 0.7091,
           "flops": 1519524342,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 618.7656,
+            "renderMs": 632.6314,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 1519524342,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1636.4781,
+            "renderMs": 1653.6456,
             "renderEstimated": false,
-            "compressSec": 15.8674,
+            "compressSec": 0.7091,
             "flops": 2944959691,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2350,52 +2350,52 @@
       ]
     },
     "neural_lod_mimic": {
-      "compressSec": 10.1614,
+      "compressSec": 0.7591,
       "finest": {
-        "renderMs": 644.6416,
+        "renderMs": 657.229,
         "renderEstimated": false,
-        "compressSec": 10.1614,
+        "compressSec": 0.7591,
         "flops": 1269231710,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.5521,
-        "renderMs": 644.5152,
+        "renderMs": 656.9921,
         "renderEstimated": false,
-        "measuredRayMs480": 433.9138,
-        "compressSec": 10.1614,
+        "measuredRayMs480": 443.0128,
+        "compressSec": 0.7591,
         "flops": 1005668712,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 644.6416,
+          "renderMs": 657.229,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 1269231710,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 644.6416,
+          "renderMs": 657.229,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 1269231710,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 643.4712,
+          "renderMs": 655.1798,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 1005668712,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 2049.6309,
+          "renderMs": 2067.6012,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 2756656262,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2404,23 +2404,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 47.7292,
+          "renderMs": 48.8075,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 177044410,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 45.1553,
+            "renderMs": 46.3126,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 177044410,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 137.8897,
+            "renderMs": 141.8296,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 1075460599,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2428,23 +2428,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 85.536,
+          "renderMs": 87.4402,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 359075627,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 83.4061,
+            "renderMs": 85.1424,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 359075627,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 254.3235,
+            "renderMs": 260.2848,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 1327463053,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2452,23 +2452,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 213.0045,
+          "renderMs": 216.8746,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 541106844,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 210.6574,
+            "renderMs": 214.7789,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 541106844,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 727.0714,
+            "renderMs": 745.8625,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 1994604955,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2476,23 +2476,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 567.7211,
+          "renderMs": 580.1829,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 905169277,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 567.4094,
+            "renderMs": 578.034,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 905169277,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1757.355,
+            "renderMs": 1795.3939,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 2409558598,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2500,23 +2500,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 641.8033,
+          "renderMs": 655.4454,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 1087200494,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 642.088,
+            "renderMs": 653.2062,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 1087200494,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2017.038,
+            "renderMs": 2056.5168,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 2575058885,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2524,23 +2524,23 @@
         },
         {
           "lod": 5,
-          "renderMs": 644.6416,
+          "renderMs": 657.229,
           "renderEstimated": false,
-          "compressSec": 10.1614,
+          "compressSec": 0.7591,
           "flops": 1269231710,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 644.6416,
+            "renderMs": 657.229,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 1269231710,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2049.6309,
+            "renderMs": 2067.6012,
             "renderEstimated": false,
-            "compressSec": 10.1614,
+            "compressSec": 0.7591,
             "flops": 2756656262,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2549,52 +2549,52 @@
       ]
     },
     "neural_lod_mimic_normal": {
-      "compressSec": 37.8045,
+      "compressSec": 0.7783,
       "finest": {
-        "renderMs": 655.9354,
+        "renderMs": 669.4651,
         "renderEstimated": false,
-        "compressSec": 37.8045,
+        "compressSec": 0.7783,
         "flops": 1272381696,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.5521,
-        "renderMs": 656.1976,
+        "renderMs": 669.5916,
         "renderEstimated": false,
-        "measuredRayMs480": 444.8975,
-        "compressSec": 37.8045,
+        "measuredRayMs480": 455.1796,
+        "compressSec": 0.7783,
         "flops": 1008161795,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 655.9354,
+          "renderMs": 669.4651,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 1272381696,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 655.9354,
+          "renderMs": 669.4651,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 1272381696,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 656.2364,
+          "renderMs": 666.8439,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 1008161795,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 2064.5957,
+          "renderMs": 2079.3917,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 2768650599,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2603,23 +2603,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 47.6228,
+          "renderMs": 49.0919,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 177472236,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 45.2288,
+            "renderMs": 46.2606,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 177472236,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 138.0297,
+            "renderMs": 141.4062,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 1075946969,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2627,23 +2627,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 85.1942,
+          "renderMs": 87.4276,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 359957146,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 83.5434,
+            "renderMs": 84.6882,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 359957146,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 254.721,
+            "renderMs": 260.0184,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 1328407675,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2651,23 +2651,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 212.4567,
+          "renderMs": 217.0519,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 542442056,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 211.6624,
+            "renderMs": 214.5176,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 542442056,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 726.7142,
+            "renderMs": 744.1301,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 1996267172,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2675,23 +2675,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 577.5456,
+          "renderMs": 590.1875,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 907411876,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 578.7448,
+            "renderMs": 587.7451,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 907411876,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1777.9415,
+            "renderMs": 1812.4315,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 2422150866,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2699,23 +2699,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 654.4786,
+          "renderMs": 668.0927,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 1089896786,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 654.4425,
+            "renderMs": 665.8377,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 1089896786,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2031.415,
+            "renderMs": 2070.035,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 2586574650,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2723,23 +2723,23 @@
         },
         {
           "lod": 5,
-          "renderMs": 655.9354,
+          "renderMs": 669.4651,
           "renderEstimated": false,
-          "compressSec": 37.8045,
+          "compressSec": 0.7783,
           "flops": 1272381696,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 655.9354,
+            "renderMs": 669.4651,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 1272381696,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2064.5957,
+            "renderMs": 2079.3917,
             "renderEstimated": false,
-            "compressSec": 37.8045,
+            "compressSec": 0.7783,
             "flops": 2768650599,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2748,54 +2748,52 @@
       ]
     },
     "neural_lod_mimic_lipschitz": {
-      "compressSec": 107.7206,
+      "compressSec": 1.0233,
       "finest": {
-        "renderMs": 693.7737,
+        "renderMs": 695.5575,
         "renderEstimated": false,
-        "compressSec": 107.7206,
+        "compressSec": 1.0233,
         "flops": 1348301402,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.5521,
-        "renderMs": 694.1846,
+        "renderMs": 695.6567,
         "renderEstimated": false,
-        "measuredRayMs480": 459.273,
-        "compressSec": 107.7206,
+        "measuredRayMs480": 460.6138,
+        "compressSec": 1.0233,
         "flops": 1043388611,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 693.7737,
+          "renderMs": 695.5575,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 1348301402,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 693.7737,
+          "renderMs": 695.5575,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 1348301402,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "lod": 3.5521,
-          "renderMs": 694.1846,
+          "renderMs": 693.1732,
           "renderEstimated": false,
-          "measuredRayMs480": 459.273,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 1043388611,
           "flopsEstimated": true,
-          "basis": "auto-LOD map measured ray-march pass (640x480)"
+          "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 3122.5853,
+          "renderMs": 3113.1213,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 3708574961,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2804,23 +2802,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 88.2279,
+          "renderMs": 88.7392,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 84763349,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 85.1163,
+            "renderMs": 85.7463,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 84763349,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 207.0933,
+            "renderMs": 209.4706,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 3743597705,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2828,23 +2826,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 161.114,
+          "renderMs": 161.8549,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 295353025,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 158.5275,
+            "renderMs": 159.0771,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 295353025,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 395.1495,
+            "renderMs": 396.5796,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 3777897416,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2852,23 +2850,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 276.0665,
+          "renderMs": 277.3476,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 505942700,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 273.9922,
+            "renderMs": 275.3076,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 505942700,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 775.3859,
+            "renderMs": 774.3528,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 3407046591,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2876,23 +2874,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 598.7132,
+          "renderMs": 600.3961,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 927122051,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 596.2572,
+            "renderMs": 597.3804,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 927122051,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2558.083,
+            "renderMs": 2552.7397,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 3322773285,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2900,23 +2898,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 693.1824,
+          "renderMs": 694.8502,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 1137711727,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 691.0486,
+            "renderMs": 692.741,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 1137711727,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3097.9607,
+            "renderMs": 3089.1883,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 3500348570,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2924,23 +2922,23 @@
         },
         {
           "lod": 5,
-          "renderMs": 693.7737,
+          "renderMs": 695.5575,
           "renderEstimated": false,
-          "compressSec": 107.7206,
+          "compressSec": 1.0233,
           "flops": 1348301402,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 693.7737,
+            "renderMs": 695.5575,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 1348301402,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3122.5853,
+            "renderMs": 3113.1213,
             "renderEstimated": false,
-            "compressSec": 107.7206,
+            "compressSec": 1.0233,
             "flops": 3708574961,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -2949,52 +2947,52 @@
       ]
     },
     "neural_lod_mimic_lipschitz_interp": {
-      "compressSec": 297.4051,
+      "compressSec": 1.017,
       "finest": {
-        "renderMs": 945.6288,
+        "renderMs": 946.5681,
         "renderEstimated": false,
-        "compressSec": 297.4051,
+        "compressSec": 1.017,
         "flops": 1794546414,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 3.4255,
-        "renderMs": 945.8144,
+        "renderMs": 946.3592,
         "renderEstimated": false,
-        "measuredRayMs480": 628.0573,
-        "compressSec": 297.4051,
+        "measuredRayMs480": 628.4296,
+        "compressSec": 1.017,
         "flops": 1353985686,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 945.6288,
+          "renderMs": 946.5681,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 1794546414,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 945.6288,
+          "renderMs": 946.5681,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 1794546414,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 940.7632,
+          "renderMs": 943.6113,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 1353985686,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 3776.4889,
+          "renderMs": 3763.394,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 4529668560,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3003,23 +3001,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 119.922,
+          "renderMs": 120.8697,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 115686863,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 116.9278,
+            "renderMs": 117.6995,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 115686863,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 264.7278,
+            "renderMs": 267.6924,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 4865636534,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3027,23 +3025,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 369.2274,
+          "renderMs": 369.2647,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 675306713,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 365.5348,
+            "renderMs": 367.3174,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 675306713,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1029.5028,
+            "renderMs": 1028.3528,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 4482184183,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3051,23 +3049,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 612.5095,
+          "renderMs": 612.8336,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 955116638,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 609.2464,
+            "renderMs": 611.3008,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 955116638,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2036.9996,
+            "renderMs": 2028.4325,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 4233587478,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3075,23 +3073,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 841.5257,
+          "renderMs": 841.8285,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 1234926563,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 839.1705,
+            "renderMs": 840.68,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 1234926563,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3113.7402,
+            "renderMs": 3103.7549,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 4031740494,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3099,23 +3097,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 945.3072,
+          "renderMs": 944.976,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 1514736488,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 940.9092,
+            "renderMs": 943.8564,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 1514736488,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3754.659,
+            "renderMs": 3744.8687,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 4252903784,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3123,23 +3121,23 @@
         },
         {
           "lod": 5,
-          "renderMs": 945.6288,
+          "renderMs": 946.5681,
           "renderEstimated": false,
-          "compressSec": 297.4051,
+          "compressSec": 1.017,
           "flops": 1794546414,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 945.6288,
+            "renderMs": 946.5681,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 1794546414,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3776.4889,
+            "renderMs": 3763.394,
             "renderEstimated": false,
-            "compressSec": 297.4051,
+            "compressSec": 1.017,
             "flops": 4529668560,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3148,52 +3146,52 @@
       ]
     },
     "neural_evolutionary_lod_mimic": {
-      "compressSec": 384.0548,
+      "compressSec": 1.018,
       "finest": {
-        "renderMs": 1948.0888,
+        "renderMs": 1947.9795,
         "renderEstimated": false,
-        "compressSec": 384.0548,
+        "compressSec": 1.018,
         "flops": 2202739673,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 4.284,
-        "renderMs": 1945.7361,
+        "renderMs": 1948.3408,
         "renderEstimated": false,
-        "measuredRayMs480": 1299.6845,
-        "compressSec": 384.0548,
+        "measuredRayMs480": 1301.5471,
+        "compressSec": 1.018,
         "flops": 1919329650,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 1948.0888,
+          "renderMs": 1947.9795,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 2202739673,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 1948.0888,
+          "renderMs": 1947.9795,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 2202739673,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 1944.0545,
+          "renderMs": 1944.9418,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 1919329650,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 5520.0442,
+          "renderMs": 5489.6167,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 4705815265,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3202,23 +3200,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 684.1077,
+          "renderMs": 504.7641,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 223619402,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 500.2878,
+            "renderMs": 501.9618,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 223619402,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1002.4399,
+            "renderMs": 1003.909,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 6353830762,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3226,23 +3224,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 719.2136,
+          "renderMs": 674.8279,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 619443456,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 671.3727,
+            "renderMs": 672.5868,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 619443456,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1449.8523,
+            "renderMs": 1446.3029,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 5533641035,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3250,23 +3248,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 931.0838,
+          "renderMs": 933.2125,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 1015267510,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 929.6675,
+            "renderMs": 930.9714,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 1015267510,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2016.5666,
+            "renderMs": 2010.6575,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 4790400120,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3274,23 +3272,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 1311.8612,
+          "renderMs": 1313.7148,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 1411091565,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1310.3264,
+            "renderMs": 1312.1887,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 1411091565,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3338.1222,
+            "renderMs": 3324.1573,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 4567264669,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3298,23 +3296,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 1740.8143,
+          "renderMs": 1741.2508,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 1806915619,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1737.0483,
+            "renderMs": 1739.7939,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 1806915619,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 4741.7339,
+            "renderMs": 4722.7103,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 4416515738,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3322,23 +3320,23 @@
         },
         {
           "lod": 5,
-          "renderMs": 1948.0888,
+          "renderMs": 1947.9795,
           "renderEstimated": false,
-          "compressSec": 384.0548,
+          "compressSec": 1.018,
           "flops": 2202739673,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1948.0888,
+            "renderMs": 1947.9795,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 2202739673,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 5520.0442,
+            "renderMs": 5489.6167,
             "renderEstimated": false,
-            "compressSec": 384.0548,
+            "compressSec": 1.018,
             "flops": 4705815265,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3347,52 +3345,52 @@
       ]
     },
     "neural_evolutionary_mixed_lod_mimic": {
-      "compressSec": 803.2293,
+      "compressSec": 1.2697,
       "finest": {
-        "renderMs": 2828.0345,
+        "renderMs": 2828.1116,
         "renderEstimated": false,
-        "compressSec": 803.2293,
+        "compressSec": 1.2697,
         "flops": 1639051312,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 4.284,
-        "renderMs": 2828.0425,
+        "renderMs": 2828.9397,
         "renderEstimated": false,
-        "measuredRayMs480": 1889.5918,
-        "compressSec": 803.2293,
+        "measuredRayMs480": 1889.8401,
+        "compressSec": 1.2697,
         "flops": 1425687377,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 2828.0345,
+          "renderMs": 2828.1116,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 1639051312,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 2828.0345,
+          "renderMs": 2828.1116,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 1639051312,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 2827.1441,
+          "renderMs": 2827.4315,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 1425687377,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 9878.3848,
+          "renderMs": 9846.2824,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 3828506272,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3401,23 +3399,23 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 597.3659,
+          "renderMs": 595.056,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 149079703,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 594.9776,
+            "renderMs": 592.7203,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 149079703,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1512.0938,
+            "renderMs": 1505.114,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 4309454811,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3425,23 +3423,23 @@
         },
         {
           "lod": 1,
-          "renderMs": 879.6616,
+          "renderMs": 877.7263,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 447074024,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 877.6452,
+            "renderMs": 874.4149,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 447074024,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 2386.9386,
+            "renderMs": 2372.014,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 4319175624,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3449,23 +3447,23 @@
         },
         {
           "lod": 2,
-          "renderMs": 1299.48,
+          "renderMs": 1298.3536,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 745068346,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1297.947,
+            "renderMs": 1296.3366,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 745068346,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3809.8598,
+            "renderMs": 3786.3295,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 4125981899,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3473,23 +3471,23 @@
         },
         {
           "lod": 3,
-          "renderMs": 1919.0954,
+          "renderMs": 1917.811,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 1043062668,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1918.2897,
+            "renderMs": 1917.0873,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 1043062668,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 5891.6057,
+            "renderMs": 5861.0526,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 3900196562,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3497,23 +3495,23 @@
         },
         {
           "lod": 4,
-          "renderMs": 2498.2542,
+          "renderMs": 2496.8463,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 1341056990,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 2494.5451,
+            "renderMs": 2494.208,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 1341056990,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 8084.4836,
+            "renderMs": 8059.5015,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 3648736623,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3521,23 +3519,23 @@
         },
         {
           "lod": 5,
-          "renderMs": 2828.0345,
+          "renderMs": 2828.1116,
           "renderEstimated": false,
-          "compressSec": 803.2293,
+          "compressSec": 1.2697,
           "flops": 1639051312,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 2828.0345,
+            "renderMs": 2828.1116,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 1639051312,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 9878.3848,
+            "renderMs": 9846.2824,
             "renderEstimated": false,
-            "compressSec": 803.2293,
+            "compressSec": 1.2697,
             "flops": 3828506272,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
@@ -3546,53 +3544,53 @@
       ]
     },
     "neural_evolutionary_skeleton_lod_mimic": {
-      "compressSec": 815.6656,
+      "compressSec": 1.4876,
       "finest": {
-        "renderMs": 3631.7531,
+        "renderMs": 3631.54,
         "renderEstimated": false,
-        "compressSec": 815.6656,
+        "compressSec": 1.4876,
         "flops": 1629174697,
         "flopsEstimated": true
       },
       "auto": {
         "lod": 4.284,
-        "renderMs": 3631.4633,
+        "renderMs": 3631.9507,
         "renderEstimated": false,
-        "measuredRayMs480": 2450.7305,
-        "compressSec": 815.6656,
+        "measuredRayMs480": 2448.6444,
+        "compressSec": 1.4876,
         "flops": 1414679823,
         "flopsEstimated": true
       },
       "images": {
         "render": {
-          "renderMs": 3631.7531,
+          "renderMs": 3631.54,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 1629174697,
           "flopsEstimated": true,
           "basis": "measured finest-LOD ray-march pass (640x480)"
         },
         "diff": {
-          "renderMs": 3631.7531,
+          "renderMs": 3631.54,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 1629174697,
           "flopsEstimated": true,
           "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
         },
         "lodmap": {
-          "renderMs": 3630.1522,
+          "renderMs": 3630.2644,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 1414679823,
           "flopsEstimated": true,
           "basis": "measured auto-LOD map ray-march pass (640x480, debug mode 5, target 1.0 px)"
         },
         "glass": {
-          "renderMs": 13858.14,
+          "renderMs": 14805.7,
           "renderEstimated": false,
-          "compressSec": 815.6656,
-          "flops": 3928443000,
+          "compressSec": 1.4876,
+          "flops": 3928442553,
           "flopsEstimated": true,
           "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
         }
@@ -3600,144 +3598,144 @@
       "lods": [
         {
           "lod": 0,
-          "renderMs": 767.1975,
+          "renderMs": 766.2312,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 131305467,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 765.14,
+            "renderMs": 762.6514,
             "renderEstimated": false,
-            "compressSec": 815.6656,
+            "compressSec": 1.4876,
             "flops": 131305467,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 1993.21,
+            "renderMs": 2100.82,
             "renderEstimated": false,
-            "compressSec": 815.6656,
-            "flops": 4350228806,
+            "compressSec": 1.4876,
+            "flops": 4350226573,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
           }
         },
         {
           "lod": 1,
-          "renderMs": 1153.5434,
+          "renderMs": 1153.2591,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 430879313,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1151.46,
+            "renderMs": 1149.841,
             "renderEstimated": false,
-            "compressSec": 815.6656,
+            "compressSec": 1.4876,
             "flops": 430879313,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 3287.14,
+            "renderMs": 3550.96,
             "renderEstimated": false,
-            "compressSec": 815.6656,
-            "flops": 4608730175,
+            "compressSec": 1.4876,
+            "flops": 4608717445,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
           }
         },
         {
           "lod": 2,
-          "renderMs": 1650.971,
+          "renderMs": 1650.9991,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 730453159,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 1649.09,
+            "renderMs": 1647.987,
             "renderEstimated": false,
-            "compressSec": 815.6656,
+            "compressSec": 1.4876,
             "flops": 730453159,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 5003.28,
+            "renderMs": 5504.63,
             "renderEstimated": false,
-            "compressSec": 815.6656,
-            "flops": 4242020480,
+            "compressSec": 1.4876,
+            "flops": 4242029190,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
           }
         },
         {
           "lod": 3,
-          "renderMs": 2279.7154,
+          "renderMs": 2281.1051,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 1030027005,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 2277.43,
+            "renderMs": 2277.0741,
             "renderEstimated": false,
-            "compressSec": 815.6656,
+            "compressSec": 1.4876,
             "flops": 1030027005,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 7995.55,
+            "renderMs": 8583.9,
             "renderEstimated": false,
-            "compressSec": 815.6656,
-            "flops": 3977380149,
+            "compressSec": 1.4876,
+            "flops": 3977318955,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
           }
         },
         {
           "lod": 4,
-          "renderMs": 3256.3646,
+          "renderMs": 3255.4404,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 1329600851,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 3253.77,
+            "renderMs": 3253.6848,
             "renderEstimated": false,
-            "compressSec": 815.6656,
+            "compressSec": 1.4876,
             "flops": 1329600851,
             "flopsEstimated": true,
             "basis": "measured per-LOD reference difference ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 11544.24,
+            "renderMs": 12410.7,
             "renderEstimated": false,
-            "compressSec": 815.6656,
-            "flops": 3740155565,
+            "compressSec": 1.4876,
+            "flops": 3740198446,
             "flopsEstimated": true,
             "basis": "measured per-LOD glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
           }
         },
         {
           "lod": 5,
-          "renderMs": 3631.7531,
+          "renderMs": 3631.54,
           "renderEstimated": false,
-          "compressSec": 815.6656,
+          "compressSec": 1.4876,
           "flops": 1629174697,
           "flopsEstimated": true,
           "diff": {
-            "renderMs": 3631.7531,
+            "renderMs": 3631.54,
             "renderEstimated": false,
-            "compressSec": 815.6656,
+            "compressSec": 1.4876,
             "flops": 1629174697,
             "flopsEstimated": true,
             "basis": "same finest-LOD ray-march pass (debug mode 11, 640x480)"
           },
           "glass": {
-            "renderMs": 13858.14,
+            "renderMs": 14805.7,
             "renderEstimated": false,
-            "compressSec": 815.6656,
-            "flops": 3928443000,
+            "compressSec": 1.4876,
+            "flops": 3928442553,
             "flopsEstimated": true,
             "basis": "measured glass ray-march pass (640x480, 8 reflection/8 refraction steps, effort 2); FLOPs adds estimated secondary ray-step work"
           }

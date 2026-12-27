@@ -97,10 +97,18 @@ def render_tiled_fallback(cmd: list[str], bands: int = 2, timeout: int = 600):
     """Render a slow 640x480 still as horizontal GPU bands when a single
     submission exceeds the RADV ~10 s watchdog (e.g. skeleton glass 8+8)."""
     tiled = strip_profile_args(cmd) + ["--tile-bands", str(bands)]
-    p = subprocess.run([str(BIN)] + tiled, cwd=ROOT, stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    p = None
+    for attempt in range(3):
+        p = subprocess.run([str(BIN)] + tiled, cwd=ROOT, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, timeout=timeout)
+        if p.returncode == 0:
+            break
+        if attempt < 2:
+            import time
+            print(f"    tiled render attempt {attempt + 1} failed; retrying after GPU settle...", flush=True)
+            time.sleep(4)
     if p.returncode != 0:
-        raise RuntimeError(f"tiled render failed ({p.returncode}): {' '.join(tiled)}\n{p.stdout[-4000:]}")
+        raise RuntimeError(f"tiled render failed ({p.returncode}): {' '.join(tiled)}\n{p.stdout[:1500]}\n...\n{p.stdout[-2000:]}")
     line = next((x for x in p.stdout.splitlines() if x.startswith("Render ")), None)
     if line is None:
         raise RuntimeError(f"no Render line in tiled output for {' '.join(tiled)}\n{p.stdout[-3000:]}")
@@ -109,7 +117,7 @@ def render_tiled_fallback(cmd: list[str], bands: int = 2, timeout: int = 600):
         return cast(m.group(1)) if m else default
     def opt(pattern):
         m = re.search(pattern, line)
-        return dict(re.findall(r"(\w+)=([^\s]+)", m.group(1))) if m else {}
+        return dict(re.findall(r"(\w+)=([^\s]+)", m.group(0))) if m else {}
     mat_kv = opt(r"\| material=.*$")
     return {
         "width": grab(r"Render (\d+)x\d+", int), "height": grab(r"Render \d+x(\d+)", int),
@@ -225,11 +233,18 @@ def main():
                     "--eval-effort", "2", "--settle", "1",
                     "--profile-batches", "3", "--profile-frames", "5",
                 ]
-                try:
-                    prof = render_profile(cmd, timeout=600)
-                except RuntimeError as exc:
-                    print(f"    profiling batch failed ({str(exc).splitlines()[0]}); retrying with --tile-bands 2", flush=True)
-                    prof = render_tiled_fallback(cmd, bands=2, timeout=600)
+                if name == "neural_evolutionary_skeleton_lod_mimic":
+                    prof = render_tiled_fallback(cmd, bands=3, timeout=900)
+                else:
+                    try:
+                        prof = render_profile(cmd, timeout=600)
+                    except RuntimeError as exc:
+                        print(f"    profiling batch failed ({str(exc).splitlines()[0]}); retrying with --tile-bands 2", flush=True)
+                        try:
+                            prof = render_tiled_fallback(cmd, bands=2, timeout=600)
+                        except RuntimeError:
+                            print(f"    tile-bands 2 failed for {name} LOD {lod}; retrying with --tile-bands 3", flush=True)
+                            prof = render_tiled_fallback(cmd, bands=3, timeout=900)
                 lod_entry["glass"] = prof
                 print(f"    glass {prof['renderMs']:.2f} ms", flush=True)
 

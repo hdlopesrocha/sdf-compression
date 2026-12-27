@@ -30,13 +30,24 @@ def profile_render(alg: str, asset: Path, finest: int, out_png: Path):
            "--lod", "manual", "--manual-lod", str(finest),
            "--eval-effort", "2",
            "--settle", "1", "--profile-batches", "3", "--profile-frames", "5"]
+    if alg == "neural_evolutionary_skeleton_lod_mimic":
+        # Full 640x480 glass frame exceeds the RADV ~10 s per-submission watchdog;
+        # render exact horizontal GPU bands directly instead of first losing the device context.
+        from render_lod_variants import render_tiled_fallback
+        g = render_tiled_fallback(cmd[1:], bands=3, timeout=900)
+        g["finestLod"] = int(finest)
+        return g
     p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
     if p.returncode != 0:
         # Very heavy 640x480 glass frames can exceed the RADV ~10 s per-submission
         # watchdog before a profiling batch finishes; retry as exact horizontal bands.
         print(f"    profiling batch failed for {alg}; retrying with --tile-bands 2", flush=True)
         from render_lod_variants import render_tiled_fallback
-        g = render_tiled_fallback(cmd, bands=2, timeout=900)
+        try:
+            g = render_tiled_fallback(cmd[1:], bands=2, timeout=900)
+        except RuntimeError:
+            print(f"    tile-bands 2 failed for {alg}; retrying with --tile-bands 3", flush=True)
+            g = render_tiled_fallback(cmd[1:], bands=3, timeout=1200)
         g["finestLod"] = int(finest)
         return g
     prof = None
@@ -93,6 +104,8 @@ def main():
         a["glassMs"] = g["renderMs"]
         print(f"    {g['renderMs']:.2f} ms | refl {g['reflectionRays']} rays/{g['reflectionSteps']} steps | "
               f"trans {g['transmissionRays']} rays/{g['transmissionSteps']} steps | fallbacks {g['transmissionFallbacks']}", flush=True)
+        # Persist incrementally so a later heavy codec failure cannot discard completed measurements.
+        COMP.write_text(json.dumps(data, indent=2) + "\n")
     data["glassExperiment"] = {
         "material": "glass", "sky": "photosphere",
         "reflectionSteps": REFLECTION_STEPS, "refractionSteps": REFRACTION_STEPS,

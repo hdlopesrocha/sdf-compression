@@ -323,30 +323,30 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 
 | Algorithm | Representation | LODs | Core payload | Ratio vs 128³ grid | Surface RMS | Surface max | Normal mean | Ray ms (finest) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 8.83 |
-| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 5.39 |
-| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 7.34 |
-| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 7.41 |
-| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 5.35° | 39.59 |
-| `recursive` | Recursive parent-predicted octree of quantized local polynomial/spectral/root-expression models with smooth blending and certified bounds | 5 | 3573.2 KB | 2.29× | 0.001164 | 0.006015 | 10.75° | 82.68 |
-| `self_optimizing` | Self-optimizing function discovery: primitives/composed CSG/polynomial/spectral/wavelet cells, Pareto rate-distortion selection, global hierarchy optimization, shared templates, certified bounds | 5 | 4070.8 KB | 2.01× | 0.000922 | 0.006015 | 8.69° | 112.87 |
-| `symbol` | JPEG-inspired learned SDF symbol dictionary: 4³ block and sparse 3³ cosine symbols, gradient-aligned quaternion rotations/reflections, offsets, amplitude, sparse 4³ DCT residual layers, local block/polynomial/root fallbacks, global dictionary optimization, certified bounds | 5 | 650.9 KB | 12.58× | 0.001540 | 0.008353 | 9.87° | 203.53 |
-| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 20.82 |
-| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 17.82 |
-| `predictive` | Causal/adaptive block vector predictor (first/linear/gradient/second), signed 8–24-bit residuals, RLE/zlib disk streams, progressive layers, per-LOD FP16 runtime cache | 2 | 3256.6 KB stored / 8192.1 KB runtime | 2.52× | 0.000300 | 0.004590 | 4.47° | 8.08 |
-| `block_transform` | Block-adaptive 3D DCT-II/Haar/lifting with sparse coefficients, quantization matrix and progressive layers | 3 | 505.4 KB stored / 12288.1 KB runtime | 16.21× | 0.000526 | 0.005066 | 6.08° | 9.07 |
-| `gpu_texture` | Direct BC4 4×4 slice-block texture codec with Vulkan format capability query, affine mapping and fallback metadata | 1 | 1025.1 KB stored/runtime | 7.99× | 0.000740 | 0.004749 | 9.27° | 13.16 |
-| `lifting_wavelet` | Multilevel CDF 5/3 / CDF 9/7 / Haar lifting wavelet blocks with sparse coefficients and progressive cache layers | 3 | 584.2 KB stored / 12288.1 KB runtime | 14.02× | 0.000670 | 0.005465 | 6.78° | 9.69 |
-| `tensor_train` | Per-block TT-SVD with adaptive ranks, quantized cores, rank LODs, direct contraction or cache runtime | 2 | 579.7 KB stored / 8192.1 KB runtime | 14.13× | 0.000430 | 0.005133 | 5.44° | 12.66 |
-| `adaptive` | Per-region multi-codec hierarchy (analytical/hybrid/recursive/predictive/block/BC4/lifting/symbol/TT/fallback) with Pareto + global DP, shared dictionary accounting, certified bounds and smooth blending | 5 | 1239.0 KB stored / 1027.9 KB runtime | 6.61× | 0.001116 | 0.005866 | 7.56° | 96.80 |
-| `neural_evolutionary` | Neural-guided evolutionary hierarchy: root analytical expression tree over primitives/CSG/smooth ops plus local quadratic residuals on an octree (standalone NumPy/PyTorch trainer; runtime executes FLDD type 14 only) | 6 | 471.6 KB | 17.37× | 0.001121 | 0.009030 | 9.45° | 618.76 |
-| `neural_lod_mimic` | Per-octree-LOD neural SDF mimic distillation: one neural student per LOD against the original SDF, student-disagreement guided octree refinement + local quadratic residuals (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001700 | 0.007521 | 11.40° | 644.73 |
-| `neural_lod_mimic_normal` | Normal-aware Neural LOD Mimic: auxiliary surface-normal head per LOD student + normal-constrained leaf quadratic refits (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001477 | 0.006808 | 9.63° | 655.23 |
-| `neural_lod_mimic_lipschitz` | Lipschitz-constrained normal-aware Neural LOD Mimic: analytic 1-Lipschitz/eikonal student penalties, conservative 1-Lipschitz ellipsoid root, 2,037 node value+normal+Lipschitz hinge refits, linear blending + audited descriptor lip bound (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.004779 | 0.017240 | 12.70° | 693.97 |
-| `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 octree blending, coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.006525 (vs 0.011917 Lipschitz NLM), descriptor lip 2.6315 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.001547 | 0.007482 | 10.36° | 944.73 |
-| `neural_evolutionary_lod_mimic` | Neural evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, six-pass endpoint/interpolation 1-Lipschitz hinge refits and audited descriptor lip bound covering endpoints and interpolated fields; continuous interp mean surface RMS 0.094379→0.009563 before→after refit (vs evolved baseline 0.025506→0.009563), descriptor lip 6.8820 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.1 KB | 17.35× | 0.001244 | 0.009887 | 9.67° | 1947.22 |
-| `neural_evolutionary_mixed_lod_mimic` | Neural evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (ellipsoid, sphere, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 blending, six-pass endpoint/interpolation residual refits and audited descriptor lip covering endpoints and interpolated fields; continuous interp mean surface RMS 0.091667→0.007069 before→after refit (vs evolved baseline 0.025506→0.007069), descriptor lip 4.1806 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.8 KB | 17.33× | 0.001441 | 0.008127 | 12.94° | 2828.75 |
-| `neural_evolutionary_skeleton_lod_mimic` | Neural evolutionary octree warm start + detailed 69-joint/68-bone rabbit-skeleton-anchored LOD-0 root (19-vertebra vertebral column, five rib pairs, rotated head/arms/legs; 25 shapes placed around bones using all nine basic SDF primitive types with non-uniform scale and quaternion rotations within a 0.12 bone-anchor radius, loss 2.467e-4) + all NLM techniques; color-coded skeleton overlay drawn in basic renders and embedded in Basic + Glass 8+8 MP4 videos; continuous interp mean surface RMS 0.090009→0.007101 before→after refit (vs evolved baseline 0.025506→0.007101), descriptor lip 3.6118 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 473.4 KB | 17.30× | 0.001323 | 0.007760 | 10.08° | 3629.60 |
+| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 4.38 |
+| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 4.30 |
+| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 4.11 |
+| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 4.37 |
+| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 4.11° | 26.31 |
+| `recursive` | Recursive parent-predicted octree of quantized local polynomial/spectral/root-expression models with smooth blending and certified bounds | 5 | 3573.2 KB | 2.29× | 0.001164 | 0.006015 | 10.75° | 61.94 |
+| `self_optimizing` | Self-optimizing function discovery: primitives/composed CSG/polynomial/spectral/wavelet cells, Pareto rate-distortion selection, global hierarchy optimization, shared templates, certified bounds | 5 | 4070.8 KB | 2.01× | 0.000922 | 0.006015 | 8.69° | 133.79 |
+| `symbol` | JPEG-inspired learned SDF symbol dictionary: 4³ block and sparse 3³ cosine symbols, gradient-aligned quaternion rotations/reflections, offsets, amplitude, sparse 4³ DCT residual layers, local block/polynomial/root fallbacks, global dictionary optimization, certified bounds | 5 | 650.9 KB | 12.58× | 0.001540 | 0.008353 | 9.87° | 150.77 |
+| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 9.97 |
+| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 12.11 |
+| `predictive` | Causal/adaptive block vector predictor (first/linear/gradient/second), signed 8–24-bit residuals, RLE/zlib disk streams, progressive layers, per-LOD FP16 runtime cache | 2 | 3256.6 KB stored / 8192.1 KB runtime | 2.52× | 0.000300 | 0.004590 | 4.47° | 4.66 |
+| `block_transform` | Block-adaptive 3D DCT-II/Haar/lifting with sparse coefficients, quantization matrix and progressive layers | 3 | 505.4 KB stored / 12288.1 KB runtime | 16.21× | 0.000526 | 0.005066 | 6.08° | 4.65 |
+| `gpu_texture` | Direct BC4 4×4 slice-block texture codec with Vulkan format capability query, affine mapping and fallback metadata | 1 | 1025.1 KB stored/runtime | 7.99× | 0.000740 | 0.004749 | 9.27° | 6.13 |
+| `lifting_wavelet` | Multilevel CDF 5/3 / CDF 9/7 / Haar lifting wavelet blocks with sparse coefficients and progressive cache layers | 3 | 584.2 KB stored / 12288.1 KB runtime | 14.02× | 0.000670 | 0.005465 | 6.78° | 4.44 |
+| `tensor_train` | Per-block TT-SVD with adaptive ranks, quantized cores, rank LODs, direct contraction or cache runtime | 2 | 579.7 KB stored / 8192.1 KB runtime | 14.13× | 0.000430 | 0.005133 | 5.44° | 4.35 |
+| `adaptive` | Per-region multi-codec hierarchy (analytical/hybrid/recursive/predictive/block/BC4/lifting/symbol/TT/fallback) with Pareto + global DP, shared dictionary accounting, certified bounds and smooth blending | 5 | 1239.0 KB stored / 1027.9 KB runtime | 6.61× | 0.001116 | 0.005866 | 7.56° | 85.26 |
+| `neural_evolutionary` | Neural-guided evolutionary hierarchy: root analytical expression tree over primitives/CSG/smooth ops plus local quadratic residuals on an octree (standalone NumPy/PyTorch trainer; runtime executes FLDD type 14 only) | 6 | 471.6 KB | 17.37× | 0.001121 | 0.009030 | 9.45° | 632.32 |
+| `neural_lod_mimic` | Per-octree-LOD neural SDF mimic distillation: one neural student per LOD against the original SDF, student-disagreement guided octree refinement + local quadratic residuals (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001693 | 0.008400 | 10.92° | 657.57 |
+| `neural_lod_mimic_normal` | Normal-aware Neural LOD Mimic: auxiliary surface-normal head per LOD student + normal-constrained leaf quadratic refits (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001486 | 0.008984 | 9.79° | 669.89 |
+| `neural_lod_mimic_lipschitz` | Lipschitz-constrained normal-aware Neural LOD Mimic: analytic 1-Lipschitz/eikonal student penalties, conservative 1-Lipschitz ellipsoid root, 2,037 node value+normal+Lipschitz hinge refits, linear blending + audited descriptor lip bound (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.004765 | 0.017872 | 11.39° | 696.29 |
+| `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 octree blending, coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.006525 (vs 0.011917 Lipschitz NLM), descriptor lip 2.6315 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.001555 | 0.007987 | 9.09° | 944.92 |
+| `neural_evolutionary_lod_mimic` | Neural evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, six-pass endpoint/interpolation 1-Lipschitz hinge refits and audited descriptor lip bound covering endpoints and interpolated fields; continuous interp mean surface RMS 0.094379→0.009563 before→after refit (vs evolved baseline 0.025506→0.009563), descriptor lip 6.8820 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.1 KB | 17.35× | 0.001200 | 0.007047 | 9.22° | 1947.56 |
+| `neural_evolutionary_mixed_lod_mimic` | Neural evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (ellipsoid, sphere, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 blending, six-pass endpoint/interpolation residual refits and audited descriptor lip covering endpoints and interpolated fields; continuous interp mean surface RMS 0.091667→0.007069 before→after refit (vs evolved baseline 0.025506→0.007069), descriptor lip 4.1806 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.8 KB | 17.33× | 0.001444 | 0.009850 | 10.60° | 2827.50 |
+| `neural_evolutionary_skeleton_lod_mimic` | Neural evolutionary octree warm start + detailed 69-joint/68-bone rabbit-skeleton-anchored LOD-0 root (19-vertebra vertebral column, five rib pairs, rotated head/arms/legs; 25 shapes placed around bones using all nine basic SDF primitive types with non-uniform scale and quaternion rotations within a 0.12 bone-anchor radius, loss 2.467e-4) + all NLM techniques; color-coded skeleton overlay drawn in basic renders and embedded in Basic + Glass 8+8 MP4 videos; continuous interp mean surface RMS 0.090009→0.007101 before→after refit (vs evolved baseline 0.025506→0.007101), descriptor lip 3.6118 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 473.4 KB | 17.30× | 0.001318 | 0.008707 | 9.90° | 3632.32 |
 
 Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
 `predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
@@ -383,11 +383,11 @@ revalidating every LOD): FLDD evaluator type 14, 16-feature two-tanh-hidden-laye
 2,049 nodes (1,793 leaves, 256 subdivided), 4 shared root primitives, 2,044 instructions, 16-bit
 parameters, 168.0 KB FLDD field + 176.1 KB octree/bounds = 345.1 KB core (23.74× vs grid, 6.82×
 vs OBJ; 349.7 KB on disk), training 10.16 s CPU. Standalone deterministic CPU/dense-surface
-validation (3,000 exact surface samples, 800 validation samples) gives surface RMS 0.001700, max
-0.007521, mean 0.001278, normal mean 11.40°, grad deviation 0.095, IoU 0.9983, thin recall 0.969,
+validation (3,000 exact surface samples, 800 validation samples) gives surface RMS 0.001693, max
+0.008400, mean 0.001278, normal mean 10.92°, grad deviation 0.095, IoU 0.9983, thin recall 0.969,
 components 2/2, SDF RMS 0.003358 / max 0.032630, measured thresholds SATISFIED; per-LOD surface RMS
-decreases 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001700. Fresh full-raymarch ray times are 47.73/85.54/213.00/567.72/641.80/644.64 ms per LOD, with
-auto-LOD 433.91 ms at 480×360 (avg LOD 3.55) and 644.52 ms at 640×480 (est. ~1.27 GFLOP finest frame); FLDD type-14 renders use an extended convergence budget (at least 1024 primary iterations and up to 256 secondary steps).
+decreases 0.025758 → 0.025210 → 0.012021 → 0.002273 → 0.001717 → 0.001693. Fresh full-raymarch ray times are 47.73/85.54/213.00/567.72/641.80/644.64 ms per LOD, with
+auto-LOD 443.01 ms at 480×360 (avg LOD 3.55) and 644.52 ms at 640×480 (est. ~1.27 GFLOP finest frame); FLDD type-14 renders use an extended convergence budget (at least 1024 primary iterations and up to 256 secondary steps).
 The committed artifact's validation metrics were produced with the standalone deterministic CPU/dense-surface evaluator; GPU runtime imagery and hardware timestamp timings were generated with the full raymarch pipeline on the RADV device. Full GPU validation can be regenerated with `sdfc compare --algorithms all` on a working Vulkan host. `neural_lod_mimic` is selectable with
 `--algorithm neural_lod_mimic` (aliases `neural_lod`, `lod_mimic`, `neural_mimic`, `nlm`) and
 `--neural-model` / `--neural-pareto`; `train-lod-mimic`/`lod-mimic` train models, and
@@ -400,9 +400,9 @@ then warm-starts the 2,049-node hierarchy from `models/rabbit_lod_mimic/model.js
 leaf local quadratic residuals with value-plus-gradient constraints against 60,000 exact surface
 samples and 30,000 near-surface probes (850 leaves accepted, 66 rejected, 363 skipped). The
 exported artifact keeps the same 345.1 KB core, 2,049 nodes, 4 primitives and 6 LODs, while
-improving finest surface RMS from 0.001700 to 0.001477, max error from 0.007521 to 0.006808,
-normal mean error from 11.40° to 9.63°, thin recall to 0.990 and IoU to 1.0000; training takes
-37.80 s CPU and fresh basic ray time is 655.23 ms finest / 444.90 ms auto-LOD. It is selectable
+improving finest surface RMS from 0.001693 to 0.001486, max error from 0.008400 to 0.008984,
+normal mean error from 10.92° to 9.79°, thin recall to 0.990 and IoU to 1.0000; training takes
+37.80 s CPU and fresh basic ray time is 669.89 ms finest / 455.18 ms auto-LOD. It is selectable
 with `--algorithm neural_lod_mimic_normal` (aliases `neural_lod_normal`, `lod_mimic_normal`,
 `nlm_normal`) and `train-lod-mimic-normal`.
 
@@ -424,9 +424,9 @@ gradient max 1.6634 across LODs and 1.3553 at the finest LOD, p99 1.1465, >1.05 
 so sphere tracing steps are conservatively bounded by `d / lip` with no overshoot. The asset keeps
 the same 345.1 KB core (23.74× vs grid), 2,049 nodes, 4 root primitives and six LODs
 (`models/rabbit_lod_mimic_lipschitz/`, 107.72 s CPU training). Standalone dense-surface validation
-gives finest surface RMS 0.004779, max 0.017240 (limit 0.025), normal mean 12.70° (limit 35°),
-gradient deviation 0.130, IoU 0.9884, thin recall 0.854; fresh GPU ray times are 693.97 ms finest /
-459.27 ms auto-LOD (480×360) and 3122.59 ms glass 8+8. The trainer exposes
+gives finest surface RMS 0.004765, max 0.017872 (limit 0.025), normal mean 11.39° (limit 35°),
+gradient deviation 0.130, IoU 0.9884, thin recall 0.854; fresh GPU ray times are 696.29 ms finest /
+460.61 ms auto-LOD (480×360) and 3113.12 ms glass 8+8. The trainer exposes
 `train-lod-mimic-lipschitz` (alias `lod-mimic-lipschitz`), `--lipschitz-weight`,
 `--lipschitz-eikonal-weight`, `--lipschitz-cap`, `--lipschitz-refit-weight`,
 `--lipschitz-blend-delta`, `--lipschitz-residual-scale`, `--lipschitz-linear-blend` and
@@ -469,14 +469,14 @@ depths 0→2), 0.010872→0.008263 (2→3), 0.006704→0.004067 (3→4), 0.00537
 audited endpoint maximum 2.5549 at LOD 1; finest endpoint max 2.0583, interpolated-field max
 2.3614 with p99 1.5624 and >1.05 fraction 13.89%), so sphere tracing remains conservatively
 bounded by `d/lip` for both endpoints and interpolated fields. Standalone dense-surface validation
-gives finest surface RMS **0.001547**, max **0.007482**, mean 0.001140, normal **10.36°**, grad
+gives finest surface RMS **0.001555**, max **0.007987**, mean 0.001140, normal **9.09°**, grad
 deviation 0.1110, IoU **0.9983**, thin recall 0.969, SDF RMS 0.003988 / max 0.028996, thresholds
-SATISFIED; per-LOD surface RMS is 0.020528, 0.011090, 0.004110, 0.002047, 0.001544, 0.001547 with
-normal error 34.40°, 25.43°, 16.59°, 12.27°, 10.38°, 10.36° at cutoffs 0, 2, 3, 4, 5, 6. Training
+SATISFIED; per-LOD surface RMS is 0.020528, 0.011090, 0.004110, 0.002047, 0.001544, 0.001555 with
+normal error 34.40°, 25.43°, 16.59°, 12.27°, 10.38°, 9.09° at cutoffs 0, 2, 3, 4, 5, 6. Training
 takes 297.41 s CPU (2.9 s mesh/BVH, 24.7 s students including coupled fine-tuning, 167.6 s
 four-pass refit, 62.5 s evaluation); fresh GPU ray times are 119.92, 369.23, 612.51, 841.53,
-945.31 and 945.63 ms per LOD, 944.73 ms finest render, 628.06 ms auto-LOD at 480×360 (avg LOD
-3.43), 945.81 ms auto 640×480, and 3776.49 ms glass 8+8. The trainer exposes
+945.31 and 945.63 ms per LOD, 944.92 ms finest render, 628.43 ms auto-LOD at 480×360 (avg LOD
+3.43), 945.81 ms auto 640×480, and 3763.39 ms glass 8+8. The trainer exposes
 `train-lod-mimic-lipschitz-interp` (alias `lod-mimic-lipschitz-interp`) with defaults
 `--interp-refit-weight 0.5`, `--interp-endpoint-weight 1.0`, `--interp-refit-passes 4`,
 `--lipschitz-domain-weight 0.85` and smoothstep blend for the interpolation-aware variant; the
@@ -502,11 +502,11 @@ rows plus endpoint/interpolation blend constraints over 90,000 surface, 45,000 n
 five α samples). The six passes fit 2,795/2,798/2,800/2,800/2,800/2,800 of the 2,800 residual nodes
 (5/2/0/0/0/0 rejected; 16,793 fits, 7 rejects) in 302.0 s; the analytic non-blended audit after
 refit has gradient max 1.0020, p99 0.9978 and 0% >1.05 over 178,400 samples. Dense-surface
-validation reaches surface RMS **0.001244**, max **0.009887**, mean 0.000903, normal **9.67°**,
+validation reaches surface RMS **0.001200**, max **0.007047**, mean 0.000903, normal **9.22°**,
 grad deviation 0.1495, IoU **1.0000**, thin recall 0.958, SDF RMS 0.004636 / max 0.052065,
 thresholds SATISFIED; per-LOD surface RMS is 0.017003, 0.015748, 0.009016, 0.003943, 0.001921,
-0.001244 with max 0.061877, 0.065607, 0.038635, 0.018126, 0.021090, 0.009887 and normal error
-42.54°, 39.35°, 32.01°, 22.42°, 13.46°, 9.67°. Continuous interpolation validation over every
+0.001200 with max 0.061877, 0.065607, 0.038635, 0.018126, 0.021090, 0.007047 and normal error
+42.54°, 39.35°, 32.01°, 22.42°, 13.46°, 9.22°. Continuous interpolation validation over every
 adjacent pair and nine α samples improves mean surface RMS from 0.094379 to **0.009563**
 before→after refit (−89.9%) and mean SDF RMS 0.105135→0.022883 (−78.2%); versus the pure evolved
 baseline (mean surface RMS 0.025506, SDF RMS 0.029240) the final model improves interpolation
@@ -517,8 +517,8 @@ gradient audit max is 6.6816 (LOD 2; finest 3.9879) and interpolated-field audit
 remains bounded by `d/lip` for endpoints and interpolated fields. Training takes 384.05 s CPU
 (2.9 s mesh/BVH, 33.4 s students, 2.8 s NLM root fit, 302.0 s six-pass refit, 23.7 s evaluation);
 fresh GPU basic ray times are 684.11, 719.21, 931.08, 1311.86, 1740.81 and 1948.09 ms per LOD,
-1947.22 ms finest, 1299.68 ms auto-LOD at 480×360 (avg LOD 4.28), 1945.74 ms auto 640×480, and
-5520.04 ms glass 8+8. The trainer exposes `train-neural-evolutionary-lod-mimic` (aliases
+1947.56 ms finest, 1301.55 ms auto-LOD at 480×360 (avg LOD 4.28), 1945.74 ms auto 640×480, and
+5489.62 ms glass 8+8. The trainer exposes `train-neural-evolutionary-lod-mimic` (aliases
 `neural-evolutionary-lod-mimic`, `train-evolved-nlm`, `evolved-nlm`); the codec accepts
 `--algorithm neural_evolutionary_lod_mimic` (aliases `neural_evolutionary_nlm`,
 `evolved_lod_mimic`, `evolved_nlm`, `nevo_lod_mimic`, `nevo_nlm`, `nelm`) and `--neural-model`;
@@ -537,12 +537,12 @@ interp surface RMS 0.039445→0.037547), smoothstep C1 blending (`blend_delta = 
 blending stays linear), and six-pass endpoint/interpolation residual refits over 90,000 surface +
 45,000 near-surface + 42,000 lattice/domain probes (2,796/2,798/2,799/2,799/2,799/2,799 fitted,
 4/2/1/1/1/1 rejected, 16,790 fits, 10 rejects, 447.1 s; post-refit non-blended analytic audit max
-1.6779, p99 0.9984, violation 0.0003). Dense-surface validation reaches surface RMS **0.001441**,
-max **0.008127**, mean 0.001036, normal **12.94°**, grad dev 0.1197, IoU **1.0000**, thin recall
+1.6779, p99 0.9984, violation 0.0003). Dense-surface validation reaches surface RMS **0.001444**,
+max **0.009850**, mean 0.001036, normal **10.60°**, grad dev 0.1197, IoU **1.0000**, thin recall
 0.969, SDF RMS 0.003443 / max 0.029453, thresholds SATISFIED; per-LOD surface RMS is 0.010257,
-0.010499, 0.007876, 0.004200, 0.002050 and 0.001441 at cutoffs 0/1/2/3/4/5 (coarse LODs improve
+0.010499, 0.007876, 0.004200, 0.002050 and 0.001444 at cutoffs 0/1/2/3/4/5 (coarse LODs improve
 over Nevo + NLM; LOD 1 is slightly above LOD 0 rather than strictly monotone), with normal error
-23.84°, 23.90°, 23.07°, 22.44°, 16.94° and 12.94° and IoU 0.9203, 0.9103, 0.9369, 0.9751, 0.9934
+23.84°, 23.90°, 23.07°, 22.44°, 16.94° and 10.60° and IoU 0.9203, 0.9103, 0.9369, 0.9751, 0.9934
 and 1.0000. Continuous interpolation over five pairs and nine α samples improves mean surface RMS
 0.091667→0.007069 before→after refit (−92.3%) and mean SDF RMS 0.095762→0.011358 (−88.1%); versus
 the pure evolved baseline (0.025506 surface, 0.029240 SDF) final surface RMS is 72.3% lower and SDF
@@ -550,8 +550,8 @@ RMS 61.2% lower; per-pair after-refit surface RMS is 0.011645, 0.010215, 0.00694
 0.002451. Endpoint blended audit max 4.0588 (LOD 4/5) and interpolated-field audit max 4.0588
 (p99 1.6016, >1.05 fraction 9.82%) are covered by the exported conservative descriptor lip
 **4.1806**. The 17-primitive mixed root raises per-step GPU cost: fresh basic ray times are 597.37,
-879.66, 1299.48, 1919.10, 2498.25 and 2828.03 ms per LOD; 2828.75 ms finest, 1889.59 ms auto-LOD
-at 480×360 (avg LOD 4.28), 2828.04 ms auto 640×480, and 9878.38 ms glass 8+8. Training takes
+879.66, 1299.48, 1919.10, 2498.25 and 2828.03 ms per LOD; 2827.50 ms finest, 1889.84 ms auto-LOD
+at 480×360 (avg LOD 4.28), 2828.04 ms auto 640×480, and 9846.28 ms glass 8+8. Training takes
 803.23 s CPU (3.0 s mesh/BVH, 52.0 s students, 212.9 s mixed root fit, 447.1 s six-pass refit,
 46.7 s evaluation). The trainer exposes `train-neural-evolutionary-mixed-lod-mimic` (aliases
 `neural-evolutionary-mixed-lod-mimic`, `train-evolved-mixed-nlm`, `evolved-mixed-nlm`,
@@ -583,11 +583,11 @@ lattice/domain probes (2,797/2,800/2,800/2,800/2,800/2,800 fitted, 3/0/0/0/0/0 r
 fits, 3 rejects, 582.6 s). The non-blended post-refit analytic audit has gradient max 1.0019,
 p99 0.9992 and violation 0; endpoint blended audit max is 3.5066 at LOD 3 (finest 3.2070, p99
 2.0410) and interpolated-field audit max 3.2070 (p99 1.7011, 9.90% >1.05), covered by the exported
-conservative descriptor lip **3.6118**. Dense-surface validation reaches surface RMS **0.001323**,
-max **0.007760**, mean 0.000953, normal **10.08°**, grad dev 0.1245, IoU **0.9983**, thin recall
+conservative descriptor lip **3.6118**. Dense-surface validation reaches surface RMS **0.001318**,
+max **0.008707**, mean 0.000953, normal **9.90°**, grad dev 0.1245, IoU **0.9983**, thin recall
 0.958, SDF RMS 0.003763 / max 0.049114, thresholds SATISFIED; per-LOD surface RMS is 0.010341,
-0.009794, 0.007477, 0.004152, 0.001917 and 0.001323 with max 0.042944, 0.043815, 0.036469,
-0.025180, 0.017316 and 0.007760, normal error 22.64°, 22.84°, 21.33°, 19.08°, 13.95° and 10.08° and
+0.009794, 0.007477, 0.004152, 0.001917 and 0.001318 with max 0.042944, 0.043815, 0.036469,
+0.025180, 0.017316 and 0.008707, normal error 22.64°, 22.84°, 21.33°, 19.08°, 13.95° and 9.90° and
 IoU 0.9186, 0.9219, 0.9402, 0.9801, 0.9934 and 0.9983 at cutoffs 0/1/2/3/4/5. Continuous
 interpolation over five pairs and nine α samples improves mean surface RMS 0.090009→0.007101
 before→after refit (−92.1%) and mean SDF RMS 0.093140→0.010683 (−88.5%); versus the pure evolved
@@ -597,8 +597,8 @@ The skeleton is serialized as `skeleton.json` + `skeleton.overlay`; `sdfc render
 --skeleton-overlay PATH` projects the 69 joints, 68 bones and 11 rules with the exact camera basis
 and draws a color-coded, dark-outlined skeleton over the frames, and the skeleton codec's Basic and
 Glass 8+8 MP4s embed the overlay on every frame. Fresh basic ray times are 767.20, 1153.54, 1650.97, 2279.72, 3256.36, 3631.75 ms per
-LOD, 3629.60 ms finest, 2450.73 ms auto-LOD 480×360 (avg LOD 4.28) and
-3631.46 ms auto 640×480; glass 8+8 is 13858.14 ms. Training takes 815.67 s CPU
+LOD, 3632.32 ms finest, 2448.64 ms auto-LOD 480×360 (avg LOD 4.28) and
+3631.46 ms auto 640×480; glass 8+8 is 14805.70 ms. Training takes 815.67 s CPU
 (2.9 s mesh/BVH, 34.2 s students, 69.1 s skeleton root fit, 582.6 s six-pass refit, 67.5 s
 evaluation). The trainer exposes `train-neural-evolutionary-skeleton-lod-mimic` (aliases
 `neural-evolutionary-skeleton-lod-mimic`, `train-evolved-skeleton-nlm`, `evolved-skeleton-nlm`,
@@ -610,12 +610,12 @@ neural_evolutionary_skeleton_lod_mimic` (aliases `neural_evolutionary_skeleton_n
 `--neural-model`; artifacts are in `models/rabbit_neural_evolutionary_skeleton_lod_mimic/`.
 
 The glass material experiment renders all 24 algorithm variants with 8 reflection steps and 8
-refraction steps (basic vs glass toggle in the web showcase); glass ray times range from 18.02 ms
-(deflate16) to 13858.14 ms (neural_evolutionary_skeleton_lod_mimic, best of three two-band tiled renders with `--tile-bands 2` because its ~13.86 s full frame exceeds the RADV ~10 s per-submission watchdog),
-with neural_evolutionary_mixed_lod_mimic at 9878.38 ms,
-neural_evolutionary_lod_mimic at 5520.04 ms, neural_lod_mimic_lipschitz_interp at 3776.49 ms,
-neural_lod_mimic_lipschitz at 3122.59 ms, neural_lod_mimic_normal at 2064.60 ms, Hybrid at 98.09 ms,
-Neural LOD mimic at 2049.63 ms and Neural evolutionary at 1636.48 ms.
+refraction steps (basic vs glass toggle in the web showcase); glass ray times range from 14.12 ms
+(deflate16) to 14805.70 ms (neural_evolutionary_skeleton_lod_mimic, best of three two-band tiled renders with `--tile-bands 2` because its ~13.86 s full frame exceeds the RADV ~10 s per-submission watchdog),
+with neural_evolutionary_mixed_lod_mimic at 9846.28 ms,
+neural_evolutionary_lod_mimic at 5489.62 ms, neural_lod_mimic_lipschitz_interp at 3763.39 ms,
+neural_lod_mimic_lipschitz at 3113.12 ms, neural_lod_mimic_normal at 2079.39 ms, Hybrid at 94.04 ms,
+Neural LOD mimic at 2067.60 ms and Neural evolutionary at 1653.65 ms.
 
 **Advanced hybrid evolutionary trainer.** The standalone trainer was redesigned as a modular
 training-time optimization framework under `tools/neural_sdf_trainer/advanced/`: NSGA-II,
