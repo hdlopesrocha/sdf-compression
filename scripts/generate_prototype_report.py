@@ -24,7 +24,7 @@ MD_OUT = ROOT / "docs" / "PROTOTYPE_RESULTS.md"
 ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
-    "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure",
+    "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -61,6 +61,8 @@ META = {
                  "Interval/Bernstein/Taylor/quantization/sign/isotopy certification, topology suite, LOD/GPU checks and ablations A-K"),
     "structure": ("STRC", "Hierarchical Shape Intelligence & Structural Compression", "hierarchical_shape_intelligence.tex",
                   "Geometry discovery, typed structural grammar, composite dictionary, neural-guided search, residual hierarchy and structural LOD"),
+    "multiresolution": ("MRSC", "Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression", "multiresolution_sdf_intelligence.tex",
+                        "Procedural aircraft benchmark, scale-space probes, cross-scale prediction, anisotropic cells, adaptive representation selection, certification-aware allocation and progressive LOD"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -134,6 +136,10 @@ PROTOTYPE_INFO = {
         "Structural shape intelligence", "Structural compression",
         "Primitive/symmetry/repetition discovery, typed SDF grammar, composite dictionary, neural-guided search, local residual hierarchy and structural LOD ablations F-M.",
     ),
+    "multiresolution": (
+        "Multi-resolution representation", "Multi-resolution compression",
+        "Adaptive structural bases, anisotropic cells, cross-scale prediction, adaptive selection and progressive LOD in methods A-M with aircraft benchmark ablations 1-10.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -155,6 +161,7 @@ PREFERRED = {
     "adaptive2": ["core", "runtime", "finest", "calibration", "search", "deterministic", "reduction", "speedup", "pareto", "mode"],
     "certtopo": ["geometry", "covering", "certif", "quant", "topology", "isotopy", "gpu", "record", "exact", "runtime"],
     "structure": ["primitive", "symmetry", "repetition", "dictionary", "ablation", "lod", "neural", "residual", "bytes", "runtime"],
+    "multiresolution": ["aircraft", "scale", "basis", "method", "ablation", "lod", "anisotropic", "certif", "bytes", "runtime"],
 }
 
 
@@ -267,6 +274,8 @@ def gp(data, path, default=None):
 def curate_metrics(slug, data):
     """Return curated measured key/value pairs; fall back to flattened leaves."""
     m = data.get("metrics", {})
+    if slug in ("temporal", "multiresolution") and not m:
+        m = {k: v for k, v in data.items() if k not in ("notes", "limitations", "figures", "report", "algorithm", "status", "schema")}
     if slug == "temporal" and not m:
         # The temporal prototype writes its measurement blocks at the JSON top level.
         m = {k: v for k, v in data.items() if k not in ("notes", "limitations", "figures", "report", "algorithm", "status")}
@@ -491,6 +500,21 @@ def curate_metrics(slug, data):
         add("Residual-only rabbit field RMSE / bytes", lambda: f"{gp(m,'per_shape_methods.rabbit.residual_only_baseline.field_rmse'):.4f} / {gp(m,'per_shape_methods.rabbit.residual_only_baseline.total_bytes')} B")
         add("Existing production same-point rabbit symbol field RMSE", lambda: gp(m,'existing_production_same_points_rabbit.symbol.field_rmse'))
         add("LOD interpolation pairs finite", lambda: gp(m,'checks.lod_all_interpolations_finite'))
+        add("Prototype runtime (s)", lambda: gp(m,'runtime_seconds.total'))
+    elif slug == "multiresolution":
+        add("Common inputs / aircraft levels", lambda: f"{len(gp(m,'dataset.shapes',[]) or [])} shapes (aircraft low/medium/high + rabbit)")
+        add("Aircraft watertight meshes (low/medium/high)", lambda: f"{gp(m,'checks.aircraft_meshes_watertight_all_levels')} (={gp(m,'dataset.aircraft_meshes.high.components')} high components)")
+        add("Scale-space component-change shapes", lambda: f"{gp(m,'scale_space.component_change_shapes')}/{len(gp(m,'dataset.shapes',[]) or [])}")
+        add("High-freq Hermite cubic median field RMSE / bytes", lambda: f"{gp(m,'high_frequency_basis.aggregate.hermite_cubic.field_rmse.median'):.4f} / {gp(m,'high_frequency_basis.aggregate.hermite_cubic.bytes.median'):.0f} B")
+        add("Method A median field RMSE / bytes", lambda: f"{gp(m,'methods.summary.A_single_analytical.field_rmse.median'):.4f} / {gp(m,'methods.summary.A_single_analytical.bytes_total.median'):.0f} B")
+        add("Method G median field RMSE / bytes", lambda: f"{gp(m,'methods.summary.G_xdf_multilevel.field_rmse.median'):.4f} / {gp(m,'methods.summary.G_xdf_multilevel.bytes_total.median'):.0f} B")
+        add("Method M median field / surface / bytes", lambda: f"{gp(m,'methods.summary.M_complete_adaptive.field_rmse.median'):.4f} / {gp(m,'methods.summary.M_complete_adaptive.surface_rmse.median'):.4f} / {gp(m,'methods.summary.M_complete_adaptive.bytes_total.median'):.0f} B")
+        add("M aircraft high field RMSE / bytes", lambda: f"{gp(m,'methods.per_shape.aircraft_high.M_complete_adaptive.field_rmse'):.4f} / {gp(m,'methods.per_shape.aircraft_high.M_complete_adaptive.bytes_total'):.0f} B")
+        add("Ablation 2 / 3 median field RMSE", lambda: f"{gp(m,'ablation_summary.2_base_plus_medium.field_rmse.median'):.4f} / {gp(m,'ablation_summary.3_base_plus_fine_residuals.field_rmse.median'):.4f}")
+        add("Anisotropic L vs isotropic I median field RMSE", lambda: f"{gp(m,'methods.summary.L_anisotropic_multires.field_rmse.median'):.4f} / {gp(m,'methods.summary.I_spatial_poly_hierarchy.field_rmse.median'):.4f}")
+        add("M quantization-certified leaf fraction (median)", lambda: gp(m,'methods.summary.M_complete_adaptive.quantization_certified_fraction.median'))
+        add("LOD interpolation finite / monotone shapes", lambda: f"{gp(m,'lod.summary.shapes_all_interpolations_finite')}/{len(gp(m,'dataset.shapes',[]) or [])} finite, {gp(m,'lod.summary.shapes_monotone')} monotone")
+        add("Scale-boundary probe max jump", lambda: gp(m,'checks.scale_boundary_continuity_probe.max_jump'))
         add("Prototype runtime (s)", lambda: gp(m,'runtime_seconds.total'))
     elif slug == "cpsr":
         s = m.get("summary", {})

@@ -978,3 +978,64 @@ Code/results: [`tools/report_prototypes/certtopo/`](../tools/report_prototypes/c
 
 Code/results: [`tools/report_prototypes/structure/`](../tools/report_prototypes/structure/) · [`assets/prototypes/structure_results.json`](../assets/prototypes/structure_results.json)
 
+## MRSC — Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression
+
+- **Report source:** [`multiresolution_sdf_intelligence.tex`](report/multiresolution_sdf_intelligence.tex)
+- **Algorithm:** Prompt 07 multi-resolution SDF intelligence and adaptive cross-scale compression prototype
+- **Status:** success
+- **Method:** Procedural aircraft benchmark, scale-space probes, cross-scale prediction, anisotropic cells, adaptive representation selection, certification-aware allocation and progressive LOD
+- Methods A--M and ablations 1--10 use the exact same disjoint train/validation/test splits and test metrics per shape.
+- Production codec context (rabbit benchmark) is stored separately and never merged into prototype tables.
+- Scale-space/probing uses a 19^3 grid; topology metrics use an 18^3 occupancy grid (components/cavities/thin recall).
+- Complete M uses a bounded deterministic 4-candidate portfolio (anisotropic/octree x predictive/non-predictive x structural-base inheritance) selected on validation error with byte tie-break.
+- Dense calibration grid for metrics is 128^3 FP32 bytes = 8,388,608 B.
+
+| Metric | Value |
+|---|---:|
+| Common inputs / aircraft levels | 14 shapes (aircraft low/medium/high + rabbit) |
+| Aircraft watertight meshes (low/medium/high) | True (=2 high components) |
+| Scale-space component-change shapes | 14/14 |
+| High-freq Hermite cubic median field RMSE / bytes | 0.0250 / 416 B |
+| Method A median field RMSE / bytes | 0.0471 / 74 B |
+| Method G median field RMSE / bytes | 0.0140 / 1982 B |
+| Method M median field / surface / bytes | 0.0092 / 0.0141 / 2012 B |
+| M aircraft high field RMSE / bytes | 0.0156 / 2046 B |
+| Ablation 2 / 3 median field RMSE | 0.0302 / 0.0172 |
+| Anisotropic L vs isotropic I median field RMSE | 0.0155 / 0.0186 |
+| M quantization-certified leaf fraction (median) | 0.9844 |
+| LOD interpolation finite / monotone shapes | 14/14 finite, 13 monotone |
+| Scale-boundary probe max jump | 3.297e-04 |
+| Prototype runtime (s) | 96.4589 |
+
+![multiresolution aircraft benchmark](report/figures/prototypes/multiresolution_aircraft_benchmark.png)
+
+*multiresolution aircraft benchmark*
+
+![multiresolution scale space](report/figures/prototypes/multiresolution_scale_space.png)
+
+*multiresolution scale space*
+
+![multiresolution basis comparison](report/figures/prototypes/multiresolution_basis_comparison.png)
+
+*multiresolution basis comparison*
+
+![multiresolution method pareto](report/figures/prototypes/multiresolution_method_pareto.png)
+
+*multiresolution method pareto*
+
+![multiresolution ablation](report/figures/prototypes/multiresolution_ablation.png)
+
+*multiresolution ablation*
+
+![multiresolution lod progression](report/figures/prototypes/multiresolution_lod_progression.png)
+
+*multiresolution lod progression*
+
+![multiresolution anisotropic certification](report/figures/prototypes/multiresolution_anisotropic_certification.png)
+
+*multiresolution anisotropic certification*
+
+**Limitations / scope:** Standalone Python/NumPy CPU research prototype; no production C++/Vulkan codec integration, no new GPU shader, and no GPU timestamp timings for the new representation. GPU memory/access metrics are byte/access accounting on the compact representation, not measured kernel timings. Certification bounds cover stored-field quantization/sparse truncation relative to the fitted local polynomial only; they do not certify approximation error against the reference field, which remains empirical on held-out samples. The aircraft benchmark is an original deterministic CSG design extracted with standard Kuhn marching tetrahedra; it is not a proprietary aircraft and its analytic reference is a CSG SDF, not a certified engineering model. The simplified baseline reimplementations D (fixed-grid sparse Haar), E (patch symbol dictionary), F (global TT) and C/G approximate the corresponding production strategies for this common experiment and are not production codec benchmarks. Production benchmark values are reported separately and never merged. Gaussian scale-space smoothing changes distance and sign/topology properties; probe results are reported separately and smoothing is not used as a topology certificate. Quantization-aware allocation uses conservative coefficient-difference bounds for int8/int16/FP16 decoded coefficients; sparse term masks and polynomial conditioning are bounded conservatively in that limited sense. Greedy adaptive cell splitting and portfolio candidate selection are deterministic but bounded; test-field generalization can lag validation selection and deep progressive LOD error is not guaranteed monotone on every shape. The prototype did not clear the production-integration gate for replacing or extending XDF: production promotion would require the measured advantages, full GPU execution/validation, and same-experiment production benchmark runs.
+
+Code/results: [`tools/report_prototypes/multiresolution/`](../tools/report_prototypes/multiresolution/) · [`assets/prototypes/multiresolution_results.json`](../assets/prototypes/multiresolution_results.json)
+

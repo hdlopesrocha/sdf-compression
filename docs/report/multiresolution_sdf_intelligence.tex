@@ -1,0 +1,391 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[numbers,sort&compress]{natbib}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+\newcommand{\conditional}{\textbf{[Conditional]}}
+\newcommand{\unresolved}{\textbf{[Unresolved]}}
+
+\title{\textbf{Multi-Resolution SDF Intelligence}\\
+\large Cross-Scale Geometry Decomposition, Hierarchical Field Fusion and Progressive Structural Compression\\
+\small Global and medium-scale structure, high-frequency residuals, scale-space analysis, cross-scale prediction, anisotropic cells, adaptive representation selection, progressive LOD and a procedural aircraft benchmark}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Multi-Resolution SDF Intelligence}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+Geometry carries information at fundamentally different scales, and no single mathematical representation is optimal at every scale. This report audits the repository's existing XDF predictive cell hierarchy, CPSR paged runtime, Adaptive Compression 2.0, CASL/TACP certification, MESP/GLDCL structural discovery, Symbol dictionary, recursive/self-optimizing models, wavelets, block transforms, tensor trains, neural LOD mimic, LOD interpolation, SDF-IR and Vulkan evaluators, then develops an independent reproducible prototype under \code{tools/report_prototypes/multiresolution/}. The prototype implements an original deterministic procedural aircraft benchmark at three complexity levels (watertight meshes of 4{,}128, 8{,}484 and 15{,}748 triangles from 8, 13 and 34 CSG parts), a 14-shape common dataset with the Stanford bunny, Gaussian scale-space probes, global analytical/quadratic and medium-scale structural ellipsoid bases, a ten-way high-frequency residual basis comparison, exact cross-scale value/gradient/curvature polynomial transport, isotropic octree and anisotropic kd-tree hierarchies with oriented PCA bases, overlapping C1 smooth partition-of-unity leaf activation, sparse adaptive quantization, certification-aware precision allocation and progressive packed LOD states. Under identical splits, metrics and a 2048~B budget over all 14 inputs, the complete adaptive representation M reaches median held-out field RMSE $0.0092$, surface RMSE $0.0141$, normal error $9.9^\circ$, occupancy IoU $0.929$ and thin-feature recall $0.953$, versus $0.0151$/$0.0163$ for Hermite multi-resolution octree J, $0.0155$/$0.0149$ for anisotropic L, $0.0140$/$0.0149$ for XDF-style predictive G and $0.0191$/$0.0180$ for recursive parent-predicted C; methods M is best on 10 of 14 inputs. Controlled ablations show structural components reduce median field error from $0.0471$ to $0.0302$ at 114~B, adaptive basis selection and anisotropic subdivision improve over their fixed/isotropic controls, continuing certification-aware precision allocation raises quantization-certified leaf coverage from 0\% to a median $98.4\%$ at a modest error/byte cost, and a shared residual dictionary saves bytes only where leaf templates repeat (e.g., 36~B on the sphere). All 14 progressive LOD interpolation series are finite, 13 of 14 are monotone non-increasing, and spatial boundary probes show $3.3\times10^{-4}$ maximum jump (versus jumps $>1$ for unblended sibling cells). The report is explicit that this is an offline CPU Python/NumPy prototype: no production codec, shader, \code{.sdfc} format or 25-codec benchmark was changed; no new GPU timing is claimed; certification bounds cover stored-field quantization/sparsity relative to fitted polynomials, not approximation error against arbitrary mesh references; baseline D/E/F/C/G are simplified common-experiment reimplementations, and production context is reported separately and never merged.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{Existing Implementation Audit}
+\label{sec:audit}
+
+\verified\ At the inspected repository HEAD (Prompt~06 commit \code{12821e8}), the following multi-resolution, structural and runtime machinery already exists:
+\begin{itemize}
+\item \textbf{XDF} (\code{src/compression/XdfBuilder.cpp}, \code{shaders/raymarch_xdf.comp}, FLDD evaluator type~15) is the production execution-aware predictive cell hierarchy: sparse parent-predicted quadratic residuals with adaptive per-cell term masks, Morton-ordered 64-cell pages, 8/16/32-bit page-shared quantization scales, packed coefficient pools, state-carrying traversal, smooth sibling blending, analytic gradients and certified expanded-cell bounds. On the production rabbit benchmark it uses 27{,}289 cells (3{,}411 internal, 23{,}878 leaves) in 1{,}007 pages, 80{,}469 active 16-bit coefficients, 848.7~KB hot paged payload plus 1{,}918.8~KB cold selection metadata (2{,}875.1~KB core) and reaches surface RMS $0.001274$ in 32.87~ms finest ray time.
+\item \textbf{CPSR} (\code{tools/report_prototypes/cpsr/}) compiles paged bundles and metadata with upload accounting; \textbf{Adaptive Compression 2.0} (\code{src/compression/AdaptiveBuilder.cpp}, \code{AdaptiveCalibration.cpp}) provides Vulkan-timestamp calibrated costs, regional Pareto records, bounded beam search, shared dictionaries, homogeneous pages, mixed-codec blending and certification profiles.
+\item \textbf{CASL/TACP} (\code{tools/report_prototypes/certified/}, \code{certtopo/}) provide interval/Bernstein/Taylor/quantization/sign/isotopy certification, true covering-radius correction, topology suites and LOD/GPU checks.
+\item \textbf{MESP/GLDCL} (\code{tools/report_prototypes/mesp/}, \code{gldcl/}) provide typed executable SDF programs, warp/operator discovery and conservative Lipschitz bounds; \textbf{SDF-IR/compiler} provides canonicalization, CSE, DCE, folding and derivative compilation.
+\item \textbf{Symbol} (FLDD type~7) learns shared local $4^3$ block and cosine symbols with transforms and residual layers; \textbf{recursive} (type~5), \textbf{self-optimizing} (type~6), \textbf{predictive} (type~8), \textbf{block\_transform} (type~9), \textbf{gpu\_texture} (type~10), \textbf{lifting\_wavelet} (type~11), \textbf{tensor\_train} (type~12), \textbf{adaptive} (type~13) and \textbf{neural\_evolutionary}/neural-LOD-mimic (type~14) cover parent-predicted residuals, wavelets, block transforms, tensor trains, neural distillation and progressive LOD blending.
+\item \textbf{Existing LOD and interpolation:} the runtime supports continuous linear temporal LOD blending and per-region cutoffs; 50 Basic/Glass ping-pong MP4 loops are exported; neural-LOD-mimic variants add normal, Lipschitz and interpolation-aware refits. The production codecs already have Vulkan ray-marching, analytic field evaluators and CPU/GPU agreement checks (e.g., XDF gradient/query agreement).
+\item \textbf{Prior research prototypes:} Prompt~05 certification, Prompt~06 structural grammar/discovery/dictionary/residual LOD, and the mathematical basis laboratory (\code{tools/report_prototypes/basis/}) provide reusable local-basis, residual-hierarchy and certificate lessons. Primitive/symmetry discovery in production (\code{PrimitiveDiscovery.cpp}, \code{Symmetry.cpp}) is limited to fixed axes/periods and local grid searches; no existing component performs cross-scale representation selection, anisotropic principal-direction subdivision, scale-space allocation, oriented local frames, overlapping smooth leaf activation, or exact polynomial value/gradient/curvature transport.
+\end{itemize}
+
+\paragraph{Gap and interfaces.} The repository lacks an end-to-end study that (i) examines different mathematical representations at different spatial scales under one common experiment, (ii) combines analytical/structural bases, local polynomial/Hermite/Chebyshev/spectral residuals, adaptive cells and cross-scale prediction in one coherent hierarchy, (iii) compares isotropic/anisotropic decomposition and overlapping support blending with measurable storage, accuracy and execution evidence, and (iv) includes a reproducible complex aircraft benchmark. The interface for a unified representation is the existing FLDD paged-cell descriptor plus type-14/15 evaluators: compact cell records, Morton page ordering, shared coefficient pools and optional structural-base records could be added as an extension without changing existing codecs or \code{.sdfc} compatibility. This prototype explores those interfaces offline and deliberately stops at a production gate rather than altering the format or duplicating XDF.
+
+% ============================================================================
+\section{Related Mathematical Work}
+\label{sec:related}
+
+Signed distance fields and sphere tracing~\cite{hart1996sphere}, adaptive distance fields~\cite{frisken2000adfs}, sparse volumetric hierarchies~\cite{museth2013vdb,houston2006hrle,laine2010svo}, octrees~\cite{meagher1980octree,clark1976hierarchical}, adaptive mesh refinement~\cite{berger1984amr} and multiresolution distance volumes~\cite{laney2002multiresolution} form the numerical substrate. Level-of-detail and progressive rendering~\cite{luebke2003lod,hoppe1996progressive,deering1995geometry} motivate progressive scale activation. Wavelets and lifting~\cite{mallat1989theory,daubechies1988orthonormal,sweldens1998lifting,haar1910theorie} motivate high-frequency residual bases; tensor decompositions~\cite{oseledets2011tensor,tucker1966,kolda2009,hackbusch2009,grasedyck2010,grasedyck2013} motivate low-rank global/local representations. Hermite/tricubic interpolation~\cite{hermite1878,lekien2005tricubic,birkhoff1967hermite,farin2002curves}, Chebyshev/Legendre spectral expansions~\cite{clenshaw1955,trefethen2019approximation,shen2011spectral,gottlieb1977spectral,bungartz2004sparse,chkifa2015sparse} and compact radial basis functions~\cite{wendland1995,wendland1998,wendland2005,buhmann2003,wu1993,franke1980,shepard1968} motivate the local basis comparison. Bernstein polynomials and rounding analysis~\cite{prautzsch2002,farouki1987,farouki1988,garloff1986,ray2012,lane1980,marco2010,gray1998,higham2002,ieee754} motivate monotone quantization bounds.
+
+Constructive solid geometry and smooth implicit blending~\cite{ricci1973constructive,wyvill1986soft}, primitive fitting~\cite{schnabel2007ransac}, segmentation~\cite{shamir2008segmentation,kalogerakis2010learning}, symmetry/repetition~\cite{podolak2006symmetry,mitra2006symmetry}, symbolic program synthesis~\cite{schmidt2009distilling,stiny1980shape,willsey2021egg,tate2009equality} and minimum description length~\cite{rissanen1978modeling,grunwald2007mdl} motivate the structural base, adaptive representation selection and discrete optimization. Neural implicit representations~\cite{park2019deepsdf,mescheder2019occupancy,mildenhall2020nerf,takikawa2021nglod,muller2022instant} motivate cross-scale prediction and progressive detail but are not required at runtime here. Multi-resolution extraction uses marching tetrahedra/cubes ideas~\cite{lorensen1987marching}; the Stanford bunny reference is the repository's committed sampling~\cite{stanfordbunny}. Vulkan execution follows~\cite{khronosvulkan}. Gaussian scale-space is treated as a measurement probe, not as a distance-preserving transform; the report separates sign/topology effects explicitly.
+
+% ============================================================================
+\section{Multi-Resolution Field Theory}
+\label{sec:theory}
+
+We represent a field as a hierarchy of scale contributions
+\begin{equation}
+D(x) = B_0(x) + \sum_{r=0}^{R} \sum_{k} A_{r,k}(x)\, R_{r,k}(x),
+\qquad \sum_k A_{r,k}(x) = 1,
+\label{eq:hierarchy}
+\end{equation}
+where $B_0$ is a compact global/structural base, $r$ is the spatial/scale level, $R_{r,k}$ is a local residual polynomial/basis contribution and $A_{r,k}$ is a smooth non-negative activation weight. In the prototype the spatial partition at level set $\mathcal{L}$ is either an isotropic octree or an anisotropic kd-tree. Each active leaf $i$ carries a local basis polynomial $R_i$ in normalised coordinates $u=(x-c_i)/h_i$ (optionally rotated by a PCA frame $R$ with scale $h^{\mathrm{rot}}$). The activation weights are the product of one-dimensional $C^1$ cubic-smoothstep kernels over local box coordinates:
+\begin{equation}
+\phi(t)=
+\begin{cases}
+1, & |t|\le 1,\\
+s^2(3-2s), & s=\operatorname{clip}\!\left(\frac{1+m-|t|}{m},0,1\right),\\
+0, & |t|\ge 1+m,
+\end{cases}
+\qquad
+A_i(x)=\frac{\prod_j\phi(q_{i,j})}{\sum_k \prod_j\phi(q_{k,j})},
+\end{equation}
+with $q_i=(x-c_i)/h_i$ and overlap margin $m=0.22$. Inside a leaf $A_i=1$; near faces overlapping leaf supports contribute and weights are normalised to unity. Because every $\phi$ and its derivative are continuous, $D$ is continuous across leaf faces and scale transitions; the scheme yields a compact overlapping partition of unity without storing parent coefficients. Hard-support partitioning ($m=0$) gave a direct sibling jump of $2.0$ on a controlled constant-polynomial test; with blending the jump is $<10^{-5}$ and a probe across real model faces gives maximum $3.3\times10^{-4}$ jump at $\epsilon=10^{-4}$.
+
+\paragraph{Design choices.} We evaluated the seven axes requested by the prompt. Global/local decomposition: global bases are compact but restrict topology; local residuals restore detail at higher storage. Frequency/spatial decomposition: Gaussian band probes allocate depth; spatially local polynomials polish local curvature. Structural/numerical: discovered component ellipsoids explain medium-scale assemblies cheaply, while residual cells approximate arbitrary detail. Predictive/independent: predictive hierarchies transport parent value/gradient/curvature into child coordinates; independent leaves avoid storing internal coefficients and are cheaper when residuals are dense. Nested/overlapping support: nested adaptive cells give multiresolution addressing; overlapping smooth support gives continuity without extra parent storage. Isotropic/anisotropic: octree subdivision is symmetric in all axes; kd subdivision splits along the most heterogeneous/elongated direction. Uniform/adaptive activation: progressive activation truncates packed tree depth and blends overlapping leaves; adaptive basis selection chooses linear/quadratic/Hermite/Chebyshev per node. A separate scale component is beneficial only when its validation error reduction exceeds its serialized descriptor/coefficient cost: each 2-byte coefficient and 16-byte node record is charged to the 2048~B budget.
+
+% ============================================================================
+\section{Global and Medium-Scale Representations}
+\label{sec:global}
+
+\paragraph{Global bases.} Method A fits one oriented ellipsoid (PCA-initialised center/radii/quaternion refined by bounded coordinate search) at 74~B; method B fits a global quadratic polynomial at 52~B. Across all 14 inputs their median held-out test errors are field $0.0471$/$0.0571$ and surface $0.0560$/$0.0312$ with IoU $0.433$/$0.378$ (Table~\ref{tab:methods}). They are tiny coarse approximations, not accurate representations of wings, cavities, disconnected parts or organic geometry; a global quadratic can create spurious zero surfaces and incorrect interiors. Global TT/tensor and sparse-Haar baselines also struggle with detail at 1--2~KB (median field $0.0373$), confirming that global low-order/low-rank bases cannot carry fine geometry alone.
+
+\paragraph{Medium-scale structural discovery.} \code{discover_structural_primitives} clusters surface training points by deterministic farthest-point k-means and fits oriented ellipsoids by moments plus bounded coordinate search on held-out training field samples; no semantic labels are used. Selected models contain 1--6 components, cost 74--274~B, and reduce median field error from $0.0471$ (global A) to $0.0302$ (structural base only, 114~B) in ablation~2 (Table~\ref{tab:ablation}). For the aircraft, hidden reflection symmetry is recovered automatically on low/medium (best reflection plane $y$, reflection RMSE $0.0$) and is broken on the high-detail design by the disconnected asymmetric sensor pod (no plane below threshold). Structural dictionary reuse of repeated mirrored components is not forced into a semantic program; the residual leaf dictionary (Section~\ref{sec:selection}) provides measured byte savings only where local templates repeat (e.g., 36~B on the sphere; zero on unique aircraft cells).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/multiresolution_aircraft_benchmark.png}
+\caption{Original deterministic procedural aircraft benchmark: 2-D field slices at the three complexity levels (left: $x$--$y$ plane at $z=0.01$; right: $x$--$z$ plane at $y=0.25$), showing fuselage, swept wings, stabilizers, engine nacelles and finer details. All three extracted meshes are watertight; the high-detail mesh intentionally has two components due to the external sensor pod.}
+\label{fig:aircraft}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Procedural aircraft levels: deterministic original CSG parts, watertight marching-tetrahedra meshes and geometry generator parameters (see \code{assets/aircraft/README.md}).}
+\label{tab:aircraft}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+Level & Parts & Grid & Vertices & Triangles & Components & Watertight \\
+\midrule
+Low & 8 & $36^3$ (36$\times$28$\times$28) & 2{,}066 & 4{,}128 & 1 & yes \\
+Medium & 13 & 48$\times$36$\times$36 & 4{,}244 & 8{,}484 & 1 & yes \\
+High & 34 & 64$\times$48$\times$44 & 7{,}860 & 15{,}748 & 2 & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{High-Frequency Residual Representations}
+\label{sec:highfreq}
+
+A controlled local residual benchmark fits ten basis families on identical $2\times2\times2$ coarse cells over four high-frequency inputs (\code{aircraft_high}, \code{aircraft_medium}, \code{curved_ripple}, \code{rabbit}) with a common held-out field/surface/normal protocol (Table~\ref{tab:hfb}). Hermite cubic value+gradient fitting gives the best median field RMSE $0.0250$ at 416~B; Chebyshev cubic is close at $0.0264$ with better surface error $0.0181$; adaptive fine cells with 8 quadratic subcells per cell give $0.0249$ field/$0.0142$ surface at 1376~B. Quadratic cells cost 256~B with $0.0300$ field error; sparse Haar wavelets ($0.0353$) and local TT rank-2 ($0.0381$) are weaker at these local smoothness levels and cost more bytes; compact Wendland RBFs require 27 coefficients and still give $0.0494$; the shared patch dictionary with only 3 symbols is weak ($0.1048$) because these high-frequency local patches have diverse shapes. Bernstein degree-2 gives excellent surface error $0.0179$ at 528~B. These measurements justify the adaptive basis pool (linear/quadratic/Hermite/Chebyshev) in complete M and the use of sparse term masks/int8--int16 quantization rather than forcing one residual basis everywhere.
+
+\begin{table}[H]
+\centering\small
+\caption{High-frequency local residual basis benchmark (medians over four high-frequency shapes, 8 coarse cells per shape). Field/surface RMSE, normal angle, serialized bytes, non-zero coefficients and CPU evaluation time per point.}
+\label{tab:hfb}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Representation & Field & Surface & Normal$^\circ$ & Bytes & NZ coeff. & Eval $\mu$s/pt \\
+\midrule
+Poly quadratic & 0.0300 & 0.0242 & 38.0 & 256 & 80 & 3.45 \\
+Sparse poly cubic & 0.0405 & 0.0434 & 40.4 & 288 & 80 & 5.51 \\
+Hermite cubic & 0.0250 & 0.0185 & 34.0 & 416 & 160 & 5.56 \\
+Chebyshev cubic & 0.0264 & 0.0181 & 35.1 & 416 & 160 & 4.25 \\
+Bernstein deg-2 & 0.0285 & 0.0179 & 36.0 & 528 & 216 & 7.40 \\
+Wendland 27 RBF & 0.0494 & 0.0207 & 38.2 & 528 & 216 & 4.80 \\
+Sparse Haar wavelet & 0.0353 & 0.0412 & 36.2 & 576 & 160 & 9.60 \\
+Local TT rank-2 & 0.0381 & 0.0369 & 39.7 & 608 & 256 & 12.36 \\
+Shared patch dictionary & 0.1048 & 0.1193 & 61.2 & 488 & 512 & 9.73 \\
+Adaptive fine cells & 0.0249 & 0.0142 & 34.7 & 1376 & 640 & 24.70 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\linewidth]{figures/prototypes/multiresolution_basis_comparison.png}
+\caption{High-frequency residual basis benchmark: median field RMSE and storage/accuracy trade-off across ten local representations.}
+\label{fig:basis}
+\end{figure}
+
+% ============================================================================
+\section{Scale-Space Analysis}
+\label{sec:scalespace}
+
+The prototype evaluates each shape on a $19^3$ grid and applies separable Gaussian filtering at 0, 1, 2 and 4 grid-cell sigmas. It measures band energy (differences between smoothed fields), near-surface gradient statistics, Laplacian/curvature proxies, Fourier radial power content, near-surface sign flips and connected-component changes. Median high-frequency power fraction is $0.0016$ (range $0.00055$--$0.0113$), median detail surface-band RMS is $0.120$, and the finest band carries a median $81.5\%$ of band energy. Smoothing changes connected components on all 14 inputs in at least one scale (the coarse 4-cell sigma shrinks thin/thin-like regions and removes components); near-surface sign flips reach a median of $22.0\%$ and gradient magnitude decreases with scale. These results are reported as separate properties: Gaussian-smoothed SDFs are not exact distance functions and do not preserve sign/topology, so scale-space information is used only as allocation guidance (depth suggestion and band weights), never as a certificate. The prototype combines this guidance with residual validation error when choosing cells to split.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/multiresolution_scale_space.png}
+\caption{Scale-space probes: gradient magnitude, near-surface sign flips and inside connected components versus Gaussian smoothing scale for representative shapes. Smoothing is measured separately as a non-certified probe.}
+\label{fig:scalespace}
+\end{figure}
+
+% ============================================================================
+\section{Cross-Scale Prediction}
+\label{sec:prediction}
+
+A parent polynomial defined in parent-normalised coordinates is transported exactly into a child cell by evaluating on a deterministic probe lattice and refitting the child basis. For aligned nested cells this transport reproduces quadratic fields to $7.6\times10^{-13}$ and mixed cubic Hermite-to-Chebyshev conversion to $7.6\times10^{-13}$ (verified in tests); the transported value, gradient and Hessian at a child centre are recorded for diagnostics and quantization/cross-scale decisions. In the tree builder, full value+gradient+curvature prediction is compared with value-only parent prediction and independent leaves:
+\begin{itemize}
+\item \textbf{C (value-only recursive octree):} median field RMSE $0.0191$, surface $0.0180$, $1834$~B, $23.3^\circ$ normal; 49 nodes / 43 leaves.
+\item \textbf{G (XDF-style full transport + adaptive quantization + sparse masks):} median field $0.0140$, surface $0.0149$, $1982$~B, $16.9^\circ$ normal; predictive parents cut residual energy and enable int8/int16 sparse coding, improving field error by $27\%$ over C at similar-ish bytes.
+\item \textbf{M portfolio:} predictive candidate was evaluated on every shape together with independent-leaf candidates; validation selection chose independent adaptive leaves on most shapes, showing that recursive internal coefficients are not universally worthwhile when residual leaves are dense and byte-charged. Structural-base inheritance (base as parent scale) is chosen automatically on shapes where it pays (sphere, ellipsoid, disconnected parts, repeated structures, capsule, curved ripple) and skipped where the base bytes are better spent on cells (aircraft, rabbit).
+\end{itemize}
+Forward/backward cross-scale prediction reduces coefficient dynamic range and enables int8 sparse storage; measured residual coefficient bytes and bit-depth choices are recorded per node in the JSON. Cross-scale prediction is therefore retained for base-to-leaf inheritance and as a portfolio candidate, but not assumed optimal for every hierarchy.
+
+% ============================================================================
+\section{Anisotropic Spatial Decomposition}
+\label{sec:anisotropic}
+
+Method L replaces octree subdivision with an anisotropic binary kd-tree: each split chooses the axis maximizing the product of local point spread and remaining cell extent (falling back to the largest extent). Cells become elongated along wings/fuselages and other thin structures. At the same 2048~B budget, median over all inputs is L field $0.0155$/surface $0.0149$ versus isotropic I $0.0186$/$0.0174$; on aircraft high L reaches $0.0219$ versus I $0.0250$, and on the hollow shell L $0.0150$ versus I $0.0297$. Because kd splits add internal nodes with fewer children than octrees, L uses slightly more descriptor bytes (2038~B median vs 1982~B); its accuracy gain is nevertheless consistent and drives complete M's preference for kd partitions on most inputs. Oriented PCA local frames are supported (48 extra bytes per oriented node for rotation and rotated half-extents); gradient chain-rule propagation agrees with finite differences to $2.4\times10^{-12}$ in tests. Complete M's oriented-basis option is disabled in the selected canonical candidate because orientation metadata cost did not universally outweigh accuracy at the 2~KB budget; it remains an available interface and is verified for addressing/derivative propagation. Overlapping smooth supports preserve addressing and boundaries: every random point belongs to exactly one partition box, and finite-$\epsilon$ face probes give maximum boundary jump $3.3\times10^{-4}$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/multiresolution_anisotropic_certification.png}
+\caption{Left: isotropic octree I versus anisotropic kd-tree L field RMSE at the same 2048~B budget across all inputs. Right: fraction of M leaves whose stored-field quantization/sparsity bound passes the $2\times10^{-4}$ tolerance (reference-fit error remains uncertified).}
+\label{fig:aniso}
+\end{figure}
+
+% ============================================================================
+\section{Aircraft Benchmark Design}
+\label{sec:aircraft}
+
+The benchmark is an original, licence-free, deterministic procedural twin-engine swept-wing aircraft generated by \code{aircraft_generator.py}; it contains no proprietary data. The analytic field is an ordered CSG union/subtraction of primitive parts on $[-0.72,0.72]^3$: capsule/ellipsoid fuselage + nose + tail cone; swept rounded-box main wings; horizontal and vertical stabilizers; cockpit canopy; engine nacelles and pylons; and, at high detail, wingtip pods, tilted winglets, engine inlet recesses + torus lips, exhausts, aileron/elevator/rudder control gaps, dorsal antenna, nose probe and an intentionally disconnected external sensor pod. The same normalised base design is used at low (8 parts), medium (13 parts) and high (34 parts) complexity. Meshes are extracted with standard Kuhn 6-tetrahedron marching tetrahedra on fixed uniform grids with shared edge keys; all three are watertight with zero boundary/nonmanifold edges, and high has exactly two connected components because of the sensor pod (Figure~\ref{fig:aircraft}, Table~\ref{tab:aircraft}). The generator does not depend on any compression algorithm, and no aircraft-specific knowledge is passed to the compressor. The experimental test points include wing tips, stabilizer, nacelle, inlet/exhaust and other near-surface samples; feature-region validation confirms wing tips, nacelles, stabilizers and the disconnected pod survive bounded compression (thin recall $0.953$, component exact rate $0.86$ median across all 14 shapes, and the aircraft high complete M field RMSE $0.0156$).
+
+% ============================================================================
+\section{Adaptive Representation Selection}
+\label{sec:selection}
+
+Method M is a deterministic bounded representation-selection system. Its cost model is
+\begin{equation}
+C_{\mathrm{total}} = C_{\mathrm{storage}} + C_{\mathrm{metadata}} + C_{\mathrm{eval}} + \lambda_{\mathrm{err}} C_{\mathrm{error}} + C_{\mathrm{transition}},
+\end{equation}
+with storage/metadata charged in actual serialized bytes, evaluation cost measured in CPU microseconds per point (not claimed as GPU time), error measured on validation splits, and transition cost represented by overlapping-support blend margin and LOD transition validation. Per node it selects among linear, quadratic, Hermite-cubic and Chebyshev-cubic bases, sparse term masks using a greedy top-$k$ reduction with error tolerance, quantization mode among int8/int16/FP16 subject to stored-field error tolerance and optionally a certification bound, and optional residual leaf dictionary templates. It builds four candidates (anisotropic kd vs isotropic octree, recursive predictive vs independent leaves, with/without structural-base inheritance when a base is available) under the same 2048~B budget and picks the candidate minimizing validation field RMSE plus a tiny byte tie-break. On all 14 inputs, selection chooses \code{kd_nonpred_nobase} for 9 shapes and \code{octree_nonpred_base} for 5 shapes; the resulting M model is best on 10/14 inputs and second on 4/14 (Table~\ref{tab:methods}). M is the only method with median field error below $0.01$ ($0.0092$), median surface $0.0141$, normal $9.9^\circ$, IoU $0.929$ and thin recall $0.953$. Validation selection can occasionally disagree with held-out test ordering; this is reported rather than hidden. Measured complete-M build time median is $1.86$~s (all four candidates included) versus $<0.2$~s for single-candidate baselines; storage dominates the design, and bounded search prevents unbounded optimization.
+
+\begin{table}[H]
+\centering\small
+\caption{Methods A--M medians over all 14 inputs on independent test splits at the common 2048~B budget (test field/surface RMSE, normal error, serialized bytes, occupancy IoU, thin-feature recall, build time and CPU field evaluation time). Production codecs are not in this table.}
+\label{tab:methods}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Method & Field & Surface & Normal$^\circ$ & Bytes & IoU & Thin & Build s & Eval $\mu$s \\
+\midrule
+A single analytical & 0.0471 & 0.0560 & 35.9 & 74 & 0.433 & 0.695 & 0.00 & 0.2 \\
+B single quadratic & 0.0571 & 0.0312 & 42.4 & 52 & 0.378 & 0.728 & 0.00 & 0.3 \\
+C parent predicted & 0.0191 & 0.0180 & 23.3 & 1834 & 0.798 & 0.842 & 0.05 & 22.3 \\
+D wavelet hierarchy & 0.0373 & 0.0323 & 28.7 & 2046 & 0.527 & 0.783 & 0.00 & 0.8 \\
+E symbol dictionary & 0.0311 & 0.0369 & 28.6 & 1739 & 0.602 & 0.756 & 0.01 & 36.3 \\
+F tensor train & 0.0373 & 0.0323 & 28.7 & 1314 & 0.527 & 0.783 & 0.00 & 2.3 \\
+G XDF multilevel & 0.0140 & 0.0149 & 16.9 & 1982 & 0.856 & 0.891 & 0.16 & 31.7 \\
+H structural+resid. & 0.0179 & 0.0194 & 24.1 & 1916 & 0.844 & 0.874 & 0.06 & 23.1 \\
+I spatial poly & 0.0186 & 0.0174 & 20.2 & 1982 & 0.834 & 0.864 & 0.04 & 25.9 \\
+J multires Hermite & 0.0151 & 0.0163 & 18.6 & 1758 & 0.884 & 0.888 & 0.05 & 20.7 \\
+K spectral Chebyshev & 0.0159 & 0.0180 & 19.5 & 1758 & 0.874 & 0.854 & 0.03 & 17.4 \\
+L anisotropic & 0.0155 & 0.0149 & 18.3 & 2038 & 0.876 & 0.883 & 0.09 & 21.2 \\
+M complete adaptive & \textbf{0.0092} & 0.0141 & \textbf{9.9} & 2012 & \textbf{0.929} & \textbf{0.953} & 1.86 & 20.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/prototypes/multiresolution_method_pareto.png}
+\caption{Memory-versus-accuracy Pareto sweeps for methods A--M on aircraft high, aircraft medium and the bunny at 512/1024/2048~B serialized budgets under identical splits and metrics.}
+\label{fig:pareto}
+\end{figure}
+
+% ============================================================================
+\section{Progressive LOD}
+\label{sec:lod}
+
+Progressive LOD is implemented as activation of packed truncated trees rather than independent recompressions: each state contains base coefficients (when selected) plus all coarse/internal node snapshots up to depth $d$, and each state is independently serialized and evaluated. On aircraft high the packed state bytes and held-out field RMSE are $106$~B/$0.0545$ (depth 0), $178$~B/$0.0493$, $322$~B/$0.0401$, $590$~B/$0.0233$, $1086$~B/$0.0205$, $1642$~B/$0.0176$, $1954$~B/$0.0157$ and $2046$~B/$0.0156$ (depth 7); aircraft medium runs $106$~B/$0.0580$ to $2006$~B/$0.0139$, rabbit $126$~B/$0.0545$ to $2010$~B/$0.0140$, and sphere starts from a 112~B base-only state ($0.0114$) to $2168$~B/$0.0007$. Adjacent states were interpolated at $\alpha\in\{0.25,0.5,0.75\}$ on held-out points: all 14 shapes have finite interpolations, 13/14 have non-increasing error across depth states (one shape has a small non-monotone transition), and median max midpoint field RMSE is $0.048$. Sign-mismatch and topology/IoU metrics are recorded per state; interpolation/truncation is empirically validated, not a topology certificate. Spatial leaf boundaries are continuous via overlapping support blending (Section~\ref{sec:theory}); LOD transitions are checked separately in Section~\ref{sec:cert}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/prototypes/multiresolution_lod_progression.png}
+\caption{Progressive multi-resolution LOD: packed state bytes vs field RMSE, per-depth progression and adjacent-state linear interpolation midpoints for aircraft and bunny/sphere. One shape is non-monotone and reported honestly.}
+\label{fig:lod}
+\end{figure}
+
+% ============================================================================
+\section{GPU Execution Architecture}
+\label{sec:gpu}
+
+The prototype is designed for direct GPU execution and serialized with a compact deterministic binary format, though no new Vulkan kernel was added in this work. Each model is a 52-byte header (magic/version/type/flags/counts/domain bounds), optional structural primitive records (40 bytes per oriented ellipsoid), optional shared residual dictionary entries (basis byte + FP16 coefficients), a page directory (8 bytes per 64-cell Morton page), 16-byte node descriptors (flags, basis, split axis, level, child/coefficient pointers, quantization scale, optional 48-byte orientation frame) and a compact coefficient pool with sparse masks, int8/int16 or FP16 values. No dense global grid is created or stored for any tree/function representation; the only hidden dense scratch is the simplified D wavelet baseline (8$^3$ FP32 reconstruct at load, explicitly flagged in JSON and report). Overlapping support evaluation can be implemented as a small fixed-size neighborhood gather in the same page-local traversal model as XDF; oriented cells require only 3$\times$3 frame multiplication per evaluated node; derivative propagation is analytic through basis gradients, frame scaling/rotation and activation weights (verified to $<10^{-4}$ against finite differences under blending). Morton page ordering groups spatially coherent cells; measured prototype access statistics for M are medians of 5.77 visited nodes, 5.77 traversal depth, 1.0 residual polynomial evaluation per point, 86 coefficient accesses, 1.04 page touches, zero fallback; G predictive has 2.9 nodes, 20 coefficient accesses and 1.15 page touches. Median serialized bytes for M decompose into 904~B residual coefficient pool, 1024~B structural descriptors/records, 76~B metadata and (when selected) base records; compression ratio versus a 128$^3$ FP32 grid is $\approx 4169\times$ (2012~B median), while the grid is the uncompressed reference, not a stored runtime prerequisite. All reported execution timings are CPU Python/NumPy measurements (median M field $20.5~\mu$s/point, gradient $59.6~\mu$s/point); GPU timestamps for the new representation were not measured and are never claimed.
+
+% ============================================================================
+\section{Certification and Topology}
+\label{sec:cert}
+
+Certification is deliberately separated from empirical geometry error. For every decoded node we compute a conservative coefficient-difference bound
+\begin{equation}
+\epsilon_{\mathrm{stored}} = \sum_j |\hat c_j - c_j|\,M_j, \qquad M_j=\max_{u\in[-1,1]^3}|b_j(u)|\le 1,
+\end{equation}
+where $\hat c$ is the stored sparse int8/int16/FP16 decoded polynomial and $c$ is the fitted unquantized polynomial; for int8/int16 an additional coefficient rounding term is included. This bounds stored-field quantization/sparsity error relative to the fitted local polynomial; it does \emph{not} bound approximation error to the arbitrary mesh reference, which remains empirical and unresolved. Certification-aware precision allocation chooses the cheapest quantization mode satisfying $\epsilon_{\mathrm{stored}}\le 2\times10^{-4}$. Complete M achieves median quantization-certified leaf coverage $98.4\%$ (range $77.4\%$--$100\%$) while ablation~9 without certification-aware allocation has $0\%$ certification at slightly lower field error ($0.0079$ vs $0.0092$); this is an honest accuracy/coverage trade-off. The JSON flag \code{reference_approximation_certified=false} is always set; unresolved reference-wrapper regions are never reported as certified. Topology metrics on an $18^3$ grid measure occupancy IoU, sign mismatch, connected components, cavities (Betti$_2$ for solid volumes), exact component match and thin-band recall; Betti$_1$ is not computed. Complete M reaches median IoU $0.929$, thin-feature recall $0.953$ and exact-component rate $0.86$; hollow shells and disconnected parts preserve cavities/components (tests confirm shell cavities and two disconnected components). LOD state and midpoint topology/sign metrics are stored per shape; all interpolations are finite but not certified, and Gaussian smoothing is never treated as topology preserving.
+
+% ============================================================================
+\section{Experimental Methodology}
+\label{sec:method}
+
+\measured\ All methods and ablations share one exact protocol. Dataset: 14 inputs (sphere, ellipsoid, rounded box, torus, capsule, thin slab, hollow spherical shell, two disconnected parts, six repeated smoothly-unioned spokes, curved radial ripple, procedural aircraft low/medium/high, Stanford bunny committed $128^3$ trilinear FP32 grid + 12{,}000 RSFC samples/normals) in the common domain $[-0.68,0.68]^3$. Per shape, disjoint deterministic splits use 1{,}360 field-train points (520 uniform, 520 near-surface, 320 surface), 580 field-validation points, 480 field-test points (220 uniform + 260 near-surface), 320/160/192 surface train/val/test points, and 480 field points entirely disjoint from train/validation. Normals are finite-difference field gradients; reference surfaces for simple shapes are analytic, for aircraft analytic CSG field + watertight marching-tetrahedra mesh, and for the bunny the committed grid/RSFC reference. Models are fitted on train, tuned/selected on validation, and all reported field/surface/normal/sign/IoU/topology metrics use test splits only. All adaptive and global prototypes use a common serialized-byte budget of 2048~B (implemented by stopping/quantizing based on packed byte accounting); Pareto sweeps use 512/1024/2048~B on aircraft high/medium and bunny. Reported CPU times are medians of repeated batch evaluations; no arithmetic count is presented as GPU time. Production benchmark values are loaded from \code{assets/algorithms/comparison.json} as a separate protocol context. The prototype experiment runs in $96.5$~s on this machine and is reproducible with \code{python3 tools/report_prototypes/multiresolution/run_multiresolution.py}; the dedicated suite \code{tests/test_multiresolution.py} adds 34 passing checks.
+
+% ============================================================================
+\section{Ablation Results}
+\label{sec:ablation}
+
+Table~\ref{tab:ablation} reports controlled ablations 1--10 under the common protocol. Adding discovered medium-scale components to a global base reduces median field error from $0.0471$ to $0.0302$ at only 114~B; adding fine local residuals reduces it to $0.0172$ at 1982~B. Around the canonical adaptive representation, toggling adaptive basis selection off increases error from $0.0092$ to $0.0146$; anisotropic subdivision off gives $0.0130$ at fewer bytes (1910~B), showing the storage/accuracy trade-off of kd descriptors; disabling the shared leaf residual dictionary increases median bytes from 2012 to 2027~B (the dictionary saves 15~B median, 36~B on sphere where 18 linear leaves share 8 templates, and honestly saves zero when unique). Enabling recursive cross-scale prediction in the canonical candidate gives $0.0149$ at 2016~B versus complete portfolio $0.0092$ at 2012~B on this dataset, while G predictive improves over C by $27\%$ in field error; prediction is therefore helpful when internal coefficients replace dense leaf storage and structural base inheritance is cheaper, and the portfolio selects accordingly. Certification-aware allocation (ablation 9 off) reduces error $0.0092\to0.0079$ but drops quantization-certified coverage from $98\%$ to $0\%$; progressive activation adds packed multi-depth states with 14/14 finite interpolations and one non-monotone shape. Complete M is the best overall compromise on geometric quality, topology, thin recall and compact storage, at a higher build cost due to bounded portfolio selection.
+
+\begin{table}[H]
+\centering\small
+\caption{Controlled ablations 1--10: medians across all 14 inputs on independent test splits. Certification column is the fraction of M leaves passing the stored-field quantization/sparsity bound (reference fit remains uncertified).}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Ablation & Field & Surface & Bytes & IoU & Thin & Quant-cert. \\
+\midrule
+1 Global base only & 0.0471 & 0.0560 & 74 & 0.433 & 0.695 & 0.00 \\
+2 Base + medium components & 0.0302 & 0.0334 & 114 & 0.735 & 0.801 & 0.00 \\
+3 Base + fine residuals & 0.0172 & 0.0166 & 1982 & 0.859 & 0.883 & 0.00 \\
+4 Cross-scale prediction & 0.0149 & 0.0160 & 2016 & 0.894 & 0.916 & 1.00 \\
+5 Adaptive basis off & 0.0146 & 0.0144 & 2033 & 0.894 & 0.916 & 1.00 \\
+6 Anisotropic off & 0.0130 & 0.0139 & 1910 & 0.892 & 0.927 & 0.99 \\
+7 Dictionary off & 0.0092 & 0.0141 & 2027 & 0.929 & 0.953 & 0.98 \\
+8 Progressive activation & 0.0092 & 0.0141 & 2012 & 0.929 & 0.953 & 0.98 \\
+9 Certification-aware off & 0.0079 & 0.0127 & 2024 & 0.937 & 0.955 & 0.00 \\
+10 Complete adaptive & \textbf{0.0092} & 0.0141 & 2012 & 0.929 & 0.953 & 0.98 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/multiresolution_ablation.png}
+\caption{Controlled ablations 1--10: median field RMSE and serialized bytes across all inputs.}
+\label{fig:ablation}
+\end{figure}
+
+% ============================================================================
+\section{Comparison Against Existing Codecs}
+\label{sec:comparison}
+
+The multi-resolution experiment is a different problem class from the production 25-codec single-scene rabbit benchmark, so production numbers are kept separate and never merged into methods A--M or ablation tables. Table~\ref{tab:prod} reports the measured production context from \code{assets/algorithms/comparison.json}. On the production rabbit benchmark, XDF uses 2{,}875.1~KB core (848.7~KB hot paged payload, 1{,}007 Morton pages, 27{,}289 cells) with surface RMS $0.001274$, normal $9.58^\circ$, finest ray $32.6$~ms; block\_transform reaches surface RMS $0.000526$ in 517.5~KB core with 4.27~ms finest ray; tensor\_train $0.000430$ in 593.6~KB; adaptive $0.001735$ in 610.7~KB core; symbol $0.001540$ in 666.6~KB; recursive $0.001166$ in 3{,}656~KB; analytical $0.0287$ in 2.5~KB core with 10.3~ms ray. The prototype's simplified baselines D/E/F/C/G are not the production implementations and are included only for common-experiment comparison: on the prototype's 14 shapes, G reaches median field $0.0140$ at 1982~B and M reaches $0.0092$ at 2012~B, which is meaningful compact research evidence on a different analytic/aircraft/bunny suite, not a claim of beating production codecs on the production rabbit benchmark. The existing production evaluator agreement check (GPU query of \code{none.sdfc} versus committed CPU trilinear reference on three points) matches to $4.2\times10^{-7}$; no new Vulkan kernel was added and production promotion is not claimed.
+
+\begin{table}[H]
+\centering\small
+\caption{Separate production context on the repository's single-scene rabbit benchmark (never merged into prototype results).}
+\label{tab:prod}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Production codec & Core KB & Surface RMS & Normal$^\circ$ & IoU & Finest ray ms \\
+\midrule
+block\_transform & 517.5 & 0.000526 & 6.08 & 0.996 & 4.27 \\
+tensor\_train & 593.6 & 0.000430 & 5.44 & 0.998 & 4.70 \\
+adaptive (2.0) & 610.7 & 0.001735 & 8.81 & 0.983 & 67.57 \\
+symbol & 666.6 & 0.001540 & 9.87 & 0.987 & 150.74 \\
+neural\_evolutionary & 483.0 & 0.001121 & 9.45 & 0.991 & 631.91 \\
+recursive & 3{,}656.3 & 0.001166 & 10.75 & 0.989 & 62.02 \\
+lifting\_wavelet & 598.2 & 0.000670 & 6.78 & 0.995 & 4.55 \\
+wavelet & 1{,}957.0 & 0.001057 & 5.35 & 0.991 & 26.40 \\
+XDF (paged) & 2{,}875.1 & 0.001274 & 9.58 & 0.989 & 32.62 \\
+analytical & 2.5 & 0.028704 & 42.60 & 0.690 & 10.33 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+\item \textbf{Prototype scope.} Offline Python/NumPy CPU research prototype. No production C++/Vulkan runtime integration, no new shader, no GPU timestamp measurements for the new representation; GPU memory/access figures are byte accounting and access statistics for the compact serialized structure.
+\item \textbf{Certification scope.} Bounds certify only stored-field quantization/sparse truncation relative to fitted local polynomials. Approximation error to arbitrary mesh references remains empirical and unresolved; no reference-fit certificate is claimed. Betti$_1$/higher homology is not computed; topology metrics use an $18^3$ grid.
+\item \textbf{Baseline fidelity.} D (fixed-grid sparse Haar), E (patch dictionary), F (global TT) and C/G are simplified common-experiment reimplementations of existing strategy families, not production codecs; production numbers use a separate protocol and are never merged.
+\item \textbf{Scale-space.} Gaussian smoothing changes distance, signs and connected components (14/14 shapes changed components in at least one scale); it is used only as heuristic allocation guidance.
+\item \textbf{Structure and selection.} Structural base discovery uses deterministic clustering/moment fits and bounded pattern search; it can over/under-segment, and selected validation candidates can differ from test ordering. Dictionary reuse saves bytes only for repeated local templates (36~B on sphere; zero on unique aircraft cells). Portfolio build cost is higher than single-configuration baselines.
+\item \textbf{Progressive LOD and blending.} One of 14 shapes shows a small non-monotone depth transition; interpolation checks are empirical, not topology certificates. Blended leaf supports add evaluation cost (overlapping neighbor evaluations) and margin width is fixed in the prototype rather than spatially adapted.
+\item \textbf{Aircraft benchmark.} Original deterministic CSG design and bounding-grid marching-tetrahedra meshes; the analytic reference is a CSG field and the mesh extraction has grid-resolution limits (some sub-grid thin features are represented in the analytic field/reference samples rather than resolved as distinct mesh triangles). It is not a proprietary or engineering-certified aircraft model.
+\item \textbf{Production gate.} The prototype does not establish replacement of XDF or any new production format; promotion requires full GPU implementation/validation, register/occupancy/bandwidth measurement, and same-experiment production comparison under the repository's strict rules.
+\end{itemize}
+
+% ============================================================================
+\section{Future Work and Final Recommendation}
+\label{sec:future}
+
+\paragraph{Future work.} Promising next steps are: (i) implement the selected adaptive cell/anisotropic descriptor extension inside the XDF paged evaluator with GPU timestamp validation and register/cache instrumentation; (ii) spatially adaptive overlapping margin width and hierarchical C1 blending rather than fixed margin; (iii) learned/perceptual scale-space allocation with true persistent homology/topology certificates; (iv) robust symmetry-aware structural dictionaries for repeated aircraft/machine assemblies with exact mirrored template encoding; (v) production-grade BVH/marching-CSG aircraft variants at higher resolution including resolved control-surface slits; (vi) joint rate--distortion--execution optimization with real Vulkan-calibrated costs (extending Adaptive~2.0); and (vii) neural guidance for basis/anisotropic frame selection with all proposals validated and no runtime neural inference.
+
+\paragraph{Ranked recommendation (measured evidence, no universal winner).}
+\begin{enumerate}
+\item \textbf{Best global base:} fitted analytical ellipsoid (A) for extreme compactness ($74$~B, median field $0.0471$) or global quadratic (B, $52$~B, surface $0.0312$), but neither is sufficient alone; global TT/wavelet at 1--2~KB is too inaccurate for fine geometry.
+\item \textbf{Best medium-scale structural representation:} discovered oriented ellipsoid component union (median $0.0302$ at 114~B base+medium, vs $0.0471$ single base); symmetry/reflection is discovered automatically; dictionary reuse is worthwhile only for genuinely repeated templates.
+\item \textbf{Best fine-detail representation:} Hermite cubic local residuals (median field $0.0250$ at 416~B in the basis benchmark) and Chebyshev cubic (surface $0.0181$) are strongest; adaptive fine cells give the lowest surface error ($0.0142$) at much higher bytes ($1376$~B); sparse Haar/Wendland/TT/dictionary are weaker at these scales.
+\item \textbf{Best cross-scale prediction:} full parent value+gradient+curvature polynomial transport with adaptive quantization (G: $0.0140$ field vs C value-only $0.0191$, at $\sim$1982~B); structural-base inheritance is the most valuable parent scale for simple decomposable shapes, while recursive prediction is a portfolio candidate rather than universally optimal.
+\item \textbf{Best anisotropic representation:} anisotropic kd-tree principal-direction subdivision (L: median field $0.0155$ vs isotropic I $0.0186$; aircraft high $0.0219$ vs $0.0250$); oriented PCA bases are supported and derivative-verified but their 48~B metadata does not universally pay off at 2~KB.
+\item \textbf{Best scale-space decomposition:} Gaussian multi-scale band-energy/gradient/sign probes as allocation guidance only (separate topology/sign reporting; smoothing never assumed distance-preserving).
+\item \textbf{Best GPU-executable combination:} compact adaptive cells with 16-byte descriptors, sparse int8/int16/FP16 coefficient pools, Morton pages, overlapping smooth support activation and optional oriented frames; no dense global reconstruction is allowed. Recommended for integration as an optional extension of XDF's paged cell evaluator after GPU validation, not as a new redundant codec.
+\item \textbf{Best architecture for aircraft geometry:} complete M with anisotropic kd adaptive linear/quadratic/Hermite/Chebyshev cells and automatic base inheritance: field $0.0132$/$0.0139$/$0.0156$ at 2014--2046~B on low/medium/high, thin recall $0.953$, components exact rate $0.86$; feature regions (wing tips, nacelles, stabilizers, pod) survive compression and progressive LOD.
+\item \textbf{Best architecture for irregular organic geometry:} complete M (bunny field $0.0140$ at 2010~B; median normal $9.9^\circ$ across dataset), with Hermite/Chebyshev adaptive leaves and overlapping smooth blending; production symbol/XDF/neural codecs still dominate absolute accuracy at hundreds of KB, so production metrics remain separate.
+\item \textbf{Best overall representation for XDF integration:} structural base (when validation-cheap) + anisotropic adaptive cell tree with per-node linear/quadratic/Hermite/Chebyshev basis selection, sparse adaptive quantization and certification-aware precision bounds, overlapping C1 support blending and progressive packed coarse states. The measured strongest combination is this complete representation M; it delivers the best median error/IoU/thin-recall at the common budget, while G is the best pure predictive-hierarchy option. Integration should extend XDF without breaking existing codecs, formats or the 25-codec benchmark, and only after full GPU execution, certification and same-experiment production validation.
+\end{enumerate}
+
+\paragraph{Conclusions.} A 3D object should not be represented with one mathematical resolution everywhere. On our common experiment, combining compact structural bases with adaptive anisotropic cells, mixed local bases, cross-scale base inheritance, sparse quantization and smooth overlap blending materially outperforms every single family: complete M halves median field error relative to isotropic/spectral baselines and improves IoU and thin-feature recall, while using $\sim$2~KB and achieving median normal error $9.9^\circ$. The gains come from selecting the right representation at each scale and paying only for the residual information actually needed; the negative results (weak global low-rank/wavelet approximations, weak patch dictionary on diverse detail, weak Wendland at 27 coefficients, zero dictionary savings on unique cells, non-monotone LOD on one shape, and the reference-fit certification gap) are reported with the positive ones. The prototype therefore ends at a reproducible research gate with a clear, evidence-based XDF integration recommendation rather than a production claim.
+
+% ============================================================================
+\section{Complete Bibliography}
+\label{sec:bibliography}
+\begingroup
+\renewcommand{\refname}{}
+\bibliographystyle{plainnat}
+\bibliography{references}
+\endgroup
+
+\end{document}

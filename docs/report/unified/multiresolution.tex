@@ -1,0 +1,148 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/multiresolution_sdf_intelligence.tex / .pdf; raw data:
+% assets/prototypes/multiresolution_results.json.
+\section{Multi-Resolution SDF Intelligence and Adaptive Cross-Scale Compression}
+\label{sec:multiresolution_intelligence}
+
+Prompt~07 investigates how different mathematical representations should be
+combined across spatial scales in one progressively executable SDF hierarchy.
+The full standalone report is
+\code{docs/report/multiresolution_sdf_intelligence.tex} (PDF
+\code{docs/report/multiresolution_sdf_intelligence.pdf}); reproducible sources
+live under \code{tools/report_prototypes/multiresolution/} and raw
+measurements in \code{assets/prototypes/multiresolution_results.json}. No
+production codec, shader, \code{.sdfc} format or 25-codec benchmark was changed.
+
+\paragraph{Audit, theory and implementation.} The audit covers XDF's paged
+parent-predicted quadratic hierarchy, CPSR compilation, Adaptive Compression
+2.0 calibration/Pareto/beam search, CASL/TACP certification, MESP/GLDCL
+structural programs, the Symbol dictionary, recursive/self-optimizing models,
+wavelets/lifting/block transforms, tensor trains, neural LOD mimic,
+continuous LOD interpolation, SDF-IR and Vulkan evaluators. The prototype
+implements a common 14-shape dataset (10 analytic/reference geometries,
+procedural aircraft low/medium/high and the Stanford bunny) plus a new original
+deterministic watertight procedural aircraft benchmark: low (8 parts, 4{,}128
+triangles), medium (13 parts, 8{,}484 triangles) and high (34 parts, 15{,}748
+triangles including swept wings, stabilizers, nacelles/pylons, winglets,
+wingtip pods, inlet recesses/lips, exhausts, control gaps, antenna, nose probe
+and an intentionally disconnected sensor pod). Geometry is represented as
+$D(x)=B_0(x)+\sum_{r,k}A_{r,k}(x)R_{r,k}(x)$ with discovered oriented-ellipsoid
+structural bases, isotropic octree or anisotropic kd-tree cells, oriented PCA
+local frames, analytic linear/quadratic/(value+gradient) Hermite/Chebyshev
+bases, exact cross-scale value/gradient/curvature polynomial transport,
+overlapping $C^1$ smooth partition-of-unity leaf activation (fixed margin 0.22,
+which reduces a controlled sibling jump from 2.0 to $<10^{-5}$ and gives
+$3.3\times10^{-4}$ maximum real-model face-probe jump), sparse int8/int16/FP16
+quantization, certification-aware precision allocation, shared leaf residual
+dictionary templates, Morton-page byte accounting and deterministic
+CRC-protected serialization. Gaussian scale-space probes measure band energy,
+gradient/curvature proxies and separately report sign/connected-component
+changes (all 14 inputs change components at some smoothing scale; smoothing is
+never assumed distance- or topology-preserving).
+
+\paragraph{Measured results.} All methods and ablations share disjoint
+deterministic train/validation/test splits, common normalisation
+$[-0.68,0.68]^3$, the same metrics and a 2{,}048~B serialized budget. Over all
+14 inputs (test field/surface RMSE, medians) the single-scale analytical (A)
+and quadratic (B) bases reach $0.0471/0.0560$ at 74~B and $0.0571/0.0312$ at
+52~B; parent-predicted octree C reaches $0.0191/0.0180$ at 1{,}834~B; sparse
+wavelet D and global TT F reach $0.0373/0.0323$; size-dictionary baseline E
+reaches $0.0311/0.0369$; XDF-style predictive G with full parent transport and
+adaptive sparse int8/int16 quantization reaches $0.0140/0.0149$ at 1{,}982~B;
+structural-base plus residual H reaches $0.0179/0.0194$; spatial quadratic I
+$0.0186/0.0174$; Hermite J $0.0151/0.0163$; Chebyshev K $0.0159/0.0180$;
+anisotropic kd-tree L $0.0155/0.0149$; and the complete adaptive
+representation M reaches $\mathbf{0.0092}/0.0141$ field/surface RMSE,
+$9.9^\circ$ normal, $0.929$ occupancy IoU and $0.953$ thin-feature recall at
+2{,}012~B median, best on 10/14 inputs. M is a deterministic bounded portfolio
+selection over anisotropic/octree partitions, predictive/independent leaves
+and structural-base inheritance, with per-node basis, sparse-mask and
+quantization selection. On the aircraft levels M reaches field RMSE
+0.0132/0.0139/0.0156 at 2{,}014/2{,}006/2{,}046~B. The high-frequency local
+basis benchmark (four high-frequency shapes, identical coarse cells) finds
+Hermite cubic best for field error ($0.0250$ at 416~B), Chebyshev/Bernstein
+strong on surface/normal error, adaptive fine cells lowest surface error
+($0.0142$ at 1{,}376~B), and compact Wendland/tensor/dictionary weaker for
+these diverse local details. Ablations 1--10 show structural medium components
+cut field error $0.0471\to0.0302$ at 114~B; adaptive basis off raises error
+$0.0092\to0.0146$; anisotropic off gives $0.0130$ at 1{,}910~B (slightly lower
+bytes, higher error); dictionary off costs 15~B median (36~B on the sphere
+where 18 linear leaves share 8 templates); certification-aware allocation
+raises stored-field quantization-cer\-ti\-fied leaf coverage from 0\% to a
+median 98.4\% (at modest error/byte trade-off; reference-fit error remains
+uncertified); and all 14 progressive packed LOD interpolation series are
+finite (13/14 monotone; median max midpoint field RMSE 0.048).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/prototypes/multiresolution_aircraft_benchmark.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/prototypes/multiresolution_method_pareto.png}
+\caption{Left: original procedural aircraft benchmark slices at low/medium/high detail (watertight meshes; high has an intentionally disconnected sensor pod). Right: memory--accuracy Pareto sweeps for methods A--M on aircraft high/medium and the bunny at 512/1024/2048~B budgets.}
+\label{fig:multires_overview}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Multi-resolution methods A--M medians over all 14 inputs at the common 2{,}048~B budget (test splits). Production codecs are reported separately in their own rabbit benchmark protocol and never merged.}
+\label{tab:multires_methods}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & Field RMSE & Surface RMSE & Normal$^\circ$ & Bytes & IoU & Thin recall \\
+\midrule
+A analytical base & 0.0471 & 0.0560 & 35.9 & 74 & 0.433 & 0.695 \\
+B global quadratic & 0.0571 & 0.0312 & 42.4 & 52 & 0.378 & 0.728 \\
+C parent-predicted & 0.0191 & 0.0180 & 23.3 & 1{,}834 & 0.798 & 0.842 \\
+D sparse wavelet & 0.0373 & 0.0323 & 28.7 & 2{,}046 & 0.527 & 0.783 \\
+E symbol dictionary & 0.0311 & 0.0369 & 28.6 & 1{,}739 & 0.602 & 0.756 \\
+F tensor train & 0.0373 & 0.0323 & 28.7 & 1{,}314 & 0.527 & 0.783 \\
+G XDF-style predictive & 0.0140 & 0.0149 & 16.9 & 1{,}982 & 0.856 & 0.891 \\
+H structural+residual & 0.0179 & 0.0194 & 24.1 & 1{,}916 & 0.844 & 0.874 \\
+I spatial polynomial & 0.0186 & 0.0174 & 20.2 & 1{,}982 & 0.834 & 0.864 \\
+J multi-res Hermite & 0.0151 & 0.0163 & 18.6 & 1{,}758 & 0.884 & 0.888 \\
+K spectral Chebyshev & 0.0159 & 0.0180 & 19.5 & 1{,}758 & 0.874 & 0.854 \\
+L anisotropic kd & 0.0155 & 0.0149 & 18.3 & 2{,}038 & 0.876 & 0.883 \\
+M complete adaptive & \textbf{0.0092} & 0.0141 & \textbf{9.9} & 2{,}012 & \textbf{0.929} & \textbf{0.953} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/prototypes/multiresolution_ablation.png}\hfill
+\includegraphics[width=0.48\textwidth]{figures/prototypes/multiresolution_lod_progression.png}
+\caption{Left: controlled ablations 1--10 median field error and bytes. Right: progressive multi-resolution LOD state bytes/errors and adjacent-state interpolation checks.}
+\label{fig:multires_ablod}
+\end{figure}
+
+\paragraph{Execution, certification and boundaries.} Models serialize with a
+52-byte header, optional structural base records, shared dictionaries, an
+8-byte-per-64-cell Morton page directory, 16-byte node descriptors and compact
+sparse/int8/int16/FP16 coefficient pools; no dense global grid is stored for
+tree/function models (only the simplified D wavelet baseline reconstructs an
+explicit $8^3$ scratch grid, flagged in JSON). Median incomplete-model access
+statistics for M are 5.77 visited nodes, 1.0 stored polynomial evaluation,
+86 coefficient accesses and 1.04 Morton page touches; median byte breakdown is
+904~B residual coefficients, 1{,}024~B structural descriptors, 76~B metadata
+(plus base when selected). All timings are CPU Python/NumPy prototype
+measurements (M median $20.5~\mu$s/point field, $59.6~\mu$s/point gradient);
+no new Vulkan kernel or GPU timestamp was added, and the production GPU query
+check only verifies the existing \code{none.sdfc} evaluator against CPU
+trilinear reference ($4.2\times10^{-7}$ max difference). Certification bounds
+cover only stored-field quantization/sparsity relative to fitted local
+polynomials; reference-fit error remains empirical/unresolved
+(\code{reference_approximation_certified=false}). Simplified baseline
+implementations C--G are not production codecs; production XDF
+(2{,}875.1~KB core, 848.7~KB hot paged payload, surface RMS 0.001274, finest
+ray 32.6~ms), adaptive, symbol, block-transform and tensor-train context are
+reported separately. The ranked recommendation selects complete adaptive M
+(anisotropic adaptive cells, mixed local bases, structural base inheritance,
+sparse adaptive quantization, overlapping C1 blending and progressive packed
+LOD) as the best measured architecture for XDF integration after full GPU
+validation rather than as a new production codec. Dedicated tests in
+\code{tests/test_multiresolution.py} add 34 checks (full automated suite 374
+checks) covering aircraft watertightness/components/detail survival, normalized
+splits, scale-space properties, basis gradients/fits, exact cross-scale
+transport, anisotropic addressing and oriented frames, smooth boundary
+continuity, residual reconstruction, scale activation/LOD, quantization bounds,
+deterministic serialization/CRC/malformed payloads, dictionary reuse, topology
+metrics, deterministic rebuilds and committed-result consistency.

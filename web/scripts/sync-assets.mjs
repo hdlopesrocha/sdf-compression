@@ -102,7 +102,7 @@ const prototypesDir = path.join(repoRoot, 'assets', 'prototypes')
 const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
-  'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure',
+  'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution',
 ]
 const prototypeMeta = {
   certified: {
@@ -189,6 +189,11 @@ const prototypeMeta = {
     short: 'STRC', title: 'Hierarchical Shape Intelligence & Structural Compression', report: 'hierarchical_shape_intelligence.tex',
     group: 'Structural shape intelligence', problemClass: 'Structural compression',
     comparison: 'Primitive/symmetry/repetition discovery, typed SDF grammar, composite dictionary, neural-guided search, local residual hierarchy and structural LOD ablations F-M.',
+  },
+  multiresolution: {
+    short: 'MRSC', title: 'Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression', report: 'multiresolution_sdf_intelligence.tex',
+    group: 'Multi-resolution representation', problemClass: 'Multi-resolution compression',
+    comparison: 'Procedural aircraft benchmark, scale-space probes, cross-scale prediction, anisotropic cells, adaptive representation selection, certification-aware allocation and progressive LOD in methods A-M and ablations 1-10.',
   },
 }
 

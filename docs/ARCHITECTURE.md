@@ -755,3 +755,11 @@ midpoint checks and ping-pong MP4 export checks for multi-LOD and single-LOD ass
   lowering analysis, not a deployed codec. Production integration remains gated on same-experiment
   evidence and full GPU validation; existing production codecs, `.sdfc` format/version and the
   25-codec benchmark are unchanged.
+
+* Prompt 07 multi-resolution prototype (`tools/report_prototypes/multiresolution/`) is likewise
+  isolated from production runtime: scale-space probes, global/structural bases, cross-scale
+  polynomial transport, anisotropic kd-tree cells with overlapping smooth leaf support,
+  adaptive basis/quantization selection, certification-aware precision bounds, progressive packed
+  LOD and the procedural aircraft benchmark are Python/NumPy research code with deterministic
+  serialization tests. No production codec, shader, `.sdfc` format/version or 25-codec benchmark
+  changed; production integration is gated on full GPU validation and same-experiment evidence.

@@ -8,6 +8,7 @@ make test
 #                && python3 tests/test_xdf.py && python3 tests/test_adaptive2.py
 #                && python3 tests/test_certification.py
 #                                && python3 tests/test_structure.py
+#                                && python3 tests/test_multiresolution.py
 ```
 
 The suite builds/runs the real CLI and checks:
@@ -273,6 +274,10 @@ hierarchy reconstruction, sign/topology metrics, structural LOD truncation and
 interpolation finiteness, malformed compiled bytes, neural guidance probability
 bounds, and consistency of the committed `assets/prototypes/structure_results.json`.
 
+## Multi-resolution SDF intelligence dedicated test coverage (Prompt 07)
+
+`make test` also runs `tests/test_multiresolution.py` (34 checks) for the standalone multi-resolution prototype. It covers procedural aircraft watertightness/manifoldness/components across low/medium/high levels, deterministic marching-tetrahedra regeneration, feature-part presence, common normalized splits, Gaussian scale-space constant-field identity and separate band/sign/topology probes, analytic gradients and exact fits for linear/quadratic/cubic/Hermite/Chebyshev/Bernstein/Wendland bases, FP16/int16/int8 quantization, exact cross-scale polynomial transport and Hessian diagnostics, anisotropic kd-tree addressing/partition uniqueness, oriented PCA frame derivative propagation, overlapping smooth support boundary continuity versus hard-cell jumps, base-plus-residual reconstruction, progressive truncated-tree equivalence, stored-field certification bounds (explicitly not reference-fit certificates), deterministic CRC-protected serialization and rejection of corrupt/truncated/malformed payloads, shared leaf dictionary savings/roundtrip, topology component/cavity/thin-feature metrics, deterministic rebuilds, analytic gradient finite-difference agreement, aircraft feature preservation under bounded compression, progressive LOD interpolation finiteness, existing production Vulkan/CPU evaluator agreement, and committed `assets/prototypes/multiresolution_results.json` consistency.
+
 ## Runtime selftest details
 
 `sdfc selftest <asset.sdfc>` prints PASS/FAIL lines and exits non-zero on failure. It uses the same
@@ -280,7 +285,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite, **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`), **19 passed, 0 failed** Adaptive Compression 2.0 checks (`tests/test_adaptive2.py`), **22 passed, 0 failed** certification checks (`tests/test_certification.py`) and **34 passed, 0 failed** structural checks (`tests/test_structure.py`) in the current full run (340 checks total; shared-machine runtime varies with load), including all twenty-five algorithms, Adaptive 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification/audit/topology/GPU/profile checks, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
+`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite, **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`), **19 passed, 0 failed** Adaptive Compression 2.0 checks (`tests/test_adaptive2.py`), **22 passed, 0 failed** certification checks (`tests/test_certification.py`), **34 passed, 0 failed** structural checks (`tests/test_structure.py`) and **34 passed, 0 failed** multi-resolution checks (`tests/test_multiresolution.py`) in the current full run (374 checks total; shared-machine runtime varies with load), including all twenty-five algorithms, Adaptive 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification/audit/topology/GPU/profile checks, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
 Lipschitz-constrained Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.6 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/

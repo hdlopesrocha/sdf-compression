@@ -1,0 +1,759 @@
+{
+  "schema": "procedural-aircraft-level-v1",
+  "level": "high",
+  "obj": "aircraft_high.obj",
+  "mesh": {
+    "vertices": 7860,
+    "triangles": 15748,
+    "edges": 23622,
+    "boundary_edges": 0,
+    "nonmanifold_edges": 0,
+    "watertight": true,
+    "volume": 0.027943186840851408,
+    "euler_characteristic": -14,
+    "grid_dims": [
+      64,
+      48,
+      44
+    ],
+    "grid_extent": 0.68,
+    "marching": "Kuhn 6-tetrahedron marching tetrahedra with welded edge keys",
+    "level": "high",
+    "primitive_parts": 34
+  },
+  "parts": [
+    {
+      "name": "fuselage_body",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.0,
+      "a": [
+        -0.36,
+        0.0,
+        0.0
+      ],
+      "b": [
+        0.27,
+        0.0,
+        0.006
+      ],
+      "radius": 0.079,
+      "index": 0
+    },
+    {
+      "name": "nose",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.045,
+      "center": [
+        0.415,
+        0.0,
+        0.0
+      ],
+      "radii": [
+        0.155,
+        0.062,
+        0.06
+      ],
+      "quat": null,
+      "index": 1
+    },
+    {
+      "name": "tail_cone",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.03,
+      "center": [
+        -0.455,
+        0.0,
+        0.002
+      ],
+      "radii": [
+        0.145,
+        0.048,
+        0.048
+      ],
+      "quat": null,
+      "index": 2
+    },
+    {
+      "name": "cockpit_canopy",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.024,
+      "center": [
+        0.255,
+        0.0,
+        0.057
+      ],
+      "radii": [
+        0.09,
+        0.04,
+        0.04
+      ],
+      "quat": [
+        0.0,
+        0.0697564737441253,
+        0.0,
+        0.9975640502598242
+      ],
+      "index": 3
+    },
+    {
+      "name": "dorsal_antenna",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.004,
+      "a": [
+        -0.285,
+        0.0,
+        0.07
+      ],
+      "b": [
+        -0.315,
+        0.0,
+        0.128
+      ],
+      "radius": 0.009,
+      "index": 4
+    },
+    {
+      "name": "nose_probe",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.003,
+      "a": [
+        0.585,
+        0.0,
+        0.0
+      ],
+      "b": [
+        0.64,
+        0.0,
+        0.0
+      ],
+      "radius": 0.008,
+      "index": 5
+    },
+    {
+      "name": "external_sensor_pod",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.0,
+      "center": [
+        0.06,
+        -0.34,
+        -0.135
+      ],
+      "radii": [
+        0.055,
+        0.026,
+        0.024
+      ],
+      "quat": null,
+      "index": 6
+    },
+    {
+      "name": "sensor_pylon_stub",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.0,
+      "a": [
+        0.06,
+        -0.34,
+        -0.095
+      ],
+      "b": [
+        0.06,
+        -0.34,
+        -0.115
+      ],
+      "radius": 0.009,
+      "index": 7
+    },
+    {
+      "name": "main_wing_L",
+      "type": "box",
+      "op": "union",
+      "k": 0.022,
+      "center": [
+        0.015,
+        -0.255,
+        -0.015
+      ],
+      "half": [
+        0.112,
+        0.225,
+        0.023
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.009,
+      "index": 8
+    },
+    {
+      "name": "control_gap_-1.0_0.1",
+      "type": "box",
+      "op": "subtract",
+      "k": 0.003,
+      "center": [
+        -0.014370837043739045,
+        -0.08533163544328562,
+        -0.015
+      ],
+      "half": [
+        0.014,
+        0.065,
+        0.035
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.001,
+      "index": 9
+    },
+    {
+      "name": "control_gap_-1.0_0.29",
+      "type": "box",
+      "op": "subtract",
+      "k": 0.003,
+      "center": [
+        -0.06674193464896888,
+        -0.2679713576715662,
+        -0.015
+      ],
+      "half": [
+        0.014,
+        0.065,
+        0.035
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.001,
+      "index": 10
+    },
+    {
+      "name": "wingtip_pod_-1.0",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.012,
+      "center": [
+        -0.050863451842578095,
+        -0.47018133216285374,
+        -0.015
+      ],
+      "radii": [
+        0.07,
+        0.019,
+        0.019
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.13917310096006544,
+        0.9902680687415704
+      ],
+      "index": 11
+    },
+    {
+      "name": "winglet_-1.0",
+      "type": "box",
+      "op": "union",
+      "k": 0.01,
+      "center": [
+        -0.050863451842578095,
+        -0.47218133216285374,
+        0.03
+      ],
+      "half": [
+        0.046,
+        0.014,
+        0.046
+      ],
+      "quat": [
+        0.2143332384936562,
+        -0.030122572242365177,
+        -0.13587414276581125,
+        0.9667947614907628
+      ],
+      "rounding": 0.004,
+      "index": 12
+    },
+    {
+      "name": "main_wing_R",
+      "type": "box",
+      "op": "union",
+      "k": 0.022,
+      "center": [
+        0.015,
+        0.255,
+        -0.015
+      ],
+      "half": [
+        0.112,
+        0.225,
+        0.023
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.009,
+      "index": 13
+    },
+    {
+      "name": "control_gap_1.0_0.1",
+      "type": "box",
+      "op": "subtract",
+      "k": 0.003,
+      "center": [
+        -0.014370837043739045,
+        0.08533163544328562,
+        -0.015
+      ],
+      "half": [
+        0.014,
+        0.065,
+        0.035
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.001,
+      "index": 14
+    },
+    {
+      "name": "control_gap_1.0_0.29",
+      "type": "box",
+      "op": "subtract",
+      "k": 0.003,
+      "center": [
+        -0.06674193464896888,
+        0.2679713576715662,
+        -0.015
+      ],
+      "half": [
+        0.014,
+        0.065,
+        0.035
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.001,
+      "index": 15
+    },
+    {
+      "name": "wingtip_pod_1.0",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.012,
+      "center": [
+        -0.050863451842578095,
+        0.47018133216285374,
+        -0.015
+      ],
+      "radii": [
+        0.07,
+        0.019,
+        0.019
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.13917310096006544,
+        0.9902680687415704
+      ],
+      "index": 16
+    },
+    {
+      "name": "winglet_1.0",
+      "type": "box",
+      "op": "union",
+      "k": 0.01,
+      "center": [
+        -0.050863451842578095,
+        0.47218133216285374,
+        0.03
+      ],
+      "half": [
+        0.046,
+        0.014,
+        0.046
+      ],
+      "quat": [
+        -0.2143332384936562,
+        -0.030122572242365177,
+        0.13587414276581125,
+        0.9667947614907628
+      ],
+      "rounding": 0.004,
+      "index": 17
+    },
+    {
+      "name": "horizontal_stabilizer_L",
+      "type": "box",
+      "op": "union",
+      "k": 0.014,
+      "center": [
+        -0.47,
+        -0.135,
+        0.018
+      ],
+      "half": [
+        0.062,
+        0.125,
+        0.018
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.17364817766693033,
+        0.984807753012208
+      ],
+      "rounding": 0.006,
+      "index": 18
+    },
+    {
+      "name": "elevator_gap_-1.0",
+      "type": "box",
+      "op": "subtract",
+      "k": 0.003,
+      "center": [
+        -0.478,
+        -0.19,
+        0.018
+      ],
+      "half": [
+        0.01,
+        0.05,
+        0.028
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.17364817766693033,
+        0.984807753012208
+      ],
+      "rounding": 0.001,
+      "index": 19
+    },
+    {
+      "name": "horizontal_stabilizer_R",
+      "type": "box",
+      "op": "union",
+      "k": 0.014,
+      "center": [
+        -0.47,
+        0.135,
+        0.018
+      ],
+      "half": [
+        0.062,
+        0.125,
+        0.018
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.17364817766693033,
+        0.984807753012208
+      ],
+      "rounding": 0.006,
+      "index": 20
+    },
+    {
+      "name": "elevator_gap_1.0",
+      "type": "box",
+      "op": "subtract",
+      "k": 0.003,
+      "center": [
+        -0.478,
+        0.19,
+        0.018
+      ],
+      "half": [
+        0.01,
+        0.05,
+        0.028
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.17364817766693033,
+        0.984807753012208
+      ],
+      "rounding": 0.001,
+      "index": 21
+    },
+    {
+      "name": "vertical_stabilizer",
+      "type": "box",
+      "op": "union",
+      "k": 0.016,
+      "center": [
+        -0.478,
+        0.0,
+        0.105
+      ],
+      "half": [
+        0.064,
+        0.02,
+        0.105
+      ],
+      "quat": [
+        0.0,
+        -0.1908089953765448,
+        0.0,
+        0.981627183447664
+      ],
+      "rounding": 0.006,
+      "index": 22
+    },
+    {
+      "name": "rudder_gap",
+      "type": "box",
+      "op": "subtract",
+      "k": 0.003,
+      "center": [
+        -0.512,
+        0.0,
+        0.108
+      ],
+      "half": [
+        0.01,
+        0.032,
+        0.055
+      ],
+      "quat": [
+        0.0,
+        -0.1908089953765448,
+        0.0,
+        0.981627183447664
+      ],
+      "rounding": 0.001,
+      "index": 23
+    },
+    {
+      "name": "nacelle_-1.0",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.012,
+      "a": [
+        -0.07,
+        -0.215,
+        -0.085
+      ],
+      "b": [
+        0.115,
+        -0.215,
+        -0.085
+      ],
+      "radius": 0.042,
+      "index": 24
+    },
+    {
+      "name": "pylon_-1.0",
+      "type": "box",
+      "op": "union",
+      "k": 0.01,
+      "center": [
+        0.018,
+        -0.211,
+        -0.05
+      ],
+      "half": [
+        0.06,
+        0.011,
+        0.036
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rounding": 0.004,
+      "index": 25
+    },
+    {
+      "name": "inlet_-1.0",
+      "type": "ellipsoid",
+      "op": "subtract",
+      "k": 0.0,
+      "center": [
+        0.11,
+        -0.215,
+        -0.085
+      ],
+      "radii": [
+        0.058,
+        0.025,
+        0.025
+      ],
+      "quat": null,
+      "index": 26
+    },
+    {
+      "name": "exhaust_-1.0",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.008,
+      "center": [
+        -0.093,
+        -0.215,
+        -0.085
+      ],
+      "radii": [
+        0.042,
+        0.023,
+        0.023
+      ],
+      "quat": null,
+      "index": 27
+    },
+    {
+      "name": "inlet_lip_-1.0",
+      "type": "torus",
+      "op": "union",
+      "k": 0.006,
+      "center": [
+        0.125,
+        -0.215,
+        -0.085
+      ],
+      "major": 0.031,
+      "minor": 0.0045,
+      "quat": [
+        0.0,
+        0.7071067811865475,
+        0.0,
+        0.7071067811865476
+      ],
+      "index": 28
+    },
+    {
+      "name": "nacelle_1.0",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.012,
+      "a": [
+        -0.07,
+        0.215,
+        -0.085
+      ],
+      "b": [
+        0.115,
+        0.215,
+        -0.085
+      ],
+      "radius": 0.042,
+      "index": 29
+    },
+    {
+      "name": "pylon_1.0",
+      "type": "box",
+      "op": "union",
+      "k": 0.01,
+      "center": [
+        0.018,
+        0.211,
+        -0.05
+      ],
+      "half": [
+        0.06,
+        0.011,
+        0.036
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rounding": 0.004,
+      "index": 30
+    },
+    {
+      "name": "inlet_1.0",
+      "type": "ellipsoid",
+      "op": "subtract",
+      "k": 0.0,
+      "center": [
+        0.11,
+        0.215,
+        -0.085
+      ],
+      "radii": [
+        0.058,
+        0.025,
+        0.025
+      ],
+      "quat": null,
+      "index": 31
+    },
+    {
+      "name": "exhaust_1.0",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.008,
+      "center": [
+        -0.093,
+        0.215,
+        -0.085
+      ],
+      "radii": [
+        0.042,
+        0.023,
+        0.023
+      ],
+      "quat": null,
+      "index": 32
+    },
+    {
+      "name": "inlet_lip_1.0",
+      "type": "torus",
+      "op": "union",
+      "k": 0.006,
+      "center": [
+        0.125,
+        0.215,
+        -0.085
+      ],
+      "major": 0.031,
+      "minor": 0.0045,
+      "quat": [
+        0.0,
+        0.7071067811865475,
+        0.0,
+        0.7071067811865476
+      ],
+      "index": 33
+    }
+  ],
+  "parameters": {
+    "domain_half": 0.72,
+    "design": "original generic twin-engine swept-wing aircraft; no proprietary data",
+    "normalisation": "box [-0.72,0.72]^3; nose +x, span +/-y, up +z"
+  },
+  "reproduce": "python3 tools/report_prototypes/multiresolution/aircraft_generator.py"
+}

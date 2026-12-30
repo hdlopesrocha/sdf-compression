@@ -1037,3 +1037,28 @@ residual-only 0.0309 at 552 B), and same-point production rabbit queries for
 context. No production codec/format/benchmark changed; the standalone report is
 `docs/report/hierarchical_shape_intelligence.pdf` and raw data are in
 `assets/prototypes/structure_results.json`.
+
+
+## Research prototype: multi-resolution SDF intelligence (Prompt 07)
+
+The standalone prototype under `tools/report_prototypes/multiresolution/` studies cross-scale
+representation selection without modifying any production codec. It adds an original deterministic
+procedural aircraft benchmark (low 8 parts / 4,128 triangles; medium 13 parts / 8,484 triangles;
+high 34 parts / 15,748 triangles with winglets, wingtip pods, inlet recesses/lips, exhausts,
+control gaps, antennae, nose probe and an intentionally disconnected sensor pod; all watertight
+marching-tetrahedra meshes), a 14-shape common dataset with disjoint splits, Gaussian scale-space
+probes with separately reported sign/component changes, high-frequency basis benchmarking
+(quadratic/sparse cubic/Hermite/Chebyshev/Bernstein/Wendland/Haar/TT/dictionary/adaptive fine
+cells), global analytical/quadratic and discovered structural ellipsoid bases, exact cross-scale
+value/gradient/curvature polynomial transport, isotropic octrees versus anisotropic kd-trees with
+oriented PCA local frames, overlapping C1 smooth leaf-support blending, sparse int8/int16/FP16
+adaptive quantization, certification-aware precision allocation, shared leaf residual dictionary,
+Morton-page byte accounting, deterministic CRC-protected serialization and progressive packed LOD
+states. Under identical splits and a 2,048 B budget over 14 inputs, complete adaptive M reaches
+median field/surface RMSE 0.0092/0.0141, normal 9.9 degrees, IoU 0.929 and thin-feature recall
+0.953; aircraft high M field RMSE is 0.0156 at 2,046 B; ablation 2 base+medium reaches 0.0302 at
+114 B vs 0.0471 global base; anisotropic L 0.0155 vs isotropic I 0.0186; 14/14 LOD interpolation
+series finite; quantization-certified leaf coverage median 98.4% (stored-field bound only;
+reference-fit error unresolved). No production codec/format/benchmark changed; report is
+`docs/report/multiresolution_sdf_intelligence.pdf`, raw JSON in
+`assets/prototypes/multiresolution_results.json`.

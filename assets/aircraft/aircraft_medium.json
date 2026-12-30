@@ -1,0 +1,313 @@
+{
+  "schema": "procedural-aircraft-level-v1",
+  "level": "medium",
+  "obj": "aircraft_medium.obj",
+  "mesh": {
+    "vertices": 4244,
+    "triangles": 8484,
+    "edges": 12726,
+    "boundary_edges": 0,
+    "nonmanifold_edges": 0,
+    "watertight": true,
+    "volume": 0.028321043932775163,
+    "euler_characteristic": 2,
+    "grid_dims": [
+      48,
+      36,
+      36
+    ],
+    "grid_extent": 0.68,
+    "marching": "Kuhn 6-tetrahedron marching tetrahedra with welded edge keys",
+    "level": "medium",
+    "primitive_parts": 13
+  },
+  "parts": [
+    {
+      "name": "fuselage_body",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.0,
+      "a": [
+        -0.36,
+        0.0,
+        0.0
+      ],
+      "b": [
+        0.27,
+        0.0,
+        0.006
+      ],
+      "radius": 0.079,
+      "index": 0
+    },
+    {
+      "name": "nose",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.045,
+      "center": [
+        0.415,
+        0.0,
+        0.0
+      ],
+      "radii": [
+        0.155,
+        0.062,
+        0.06
+      ],
+      "quat": null,
+      "index": 1
+    },
+    {
+      "name": "tail_cone",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.03,
+      "center": [
+        -0.455,
+        0.0,
+        0.002
+      ],
+      "radii": [
+        0.145,
+        0.048,
+        0.048
+      ],
+      "quat": null,
+      "index": 2
+    },
+    {
+      "name": "cockpit_canopy",
+      "type": "ellipsoid",
+      "op": "union",
+      "k": 0.024,
+      "center": [
+        0.255,
+        0.0,
+        0.057
+      ],
+      "radii": [
+        0.09,
+        0.04,
+        0.04
+      ],
+      "quat": [
+        0.0,
+        0.0697564737441253,
+        0.0,
+        0.9975640502598242
+      ],
+      "index": 3
+    },
+    {
+      "name": "main_wing_L",
+      "type": "box",
+      "op": "union",
+      "k": 0.022,
+      "center": [
+        0.015,
+        -0.255,
+        -0.015
+      ],
+      "half": [
+        0.112,
+        0.225,
+        0.023
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.009,
+      "index": 4
+    },
+    {
+      "name": "main_wing_R",
+      "type": "box",
+      "op": "union",
+      "k": 0.022,
+      "center": [
+        0.015,
+        0.255,
+        -0.015
+      ],
+      "half": [
+        0.112,
+        0.225,
+        0.023
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.13917310096006544,
+        0.9902680687415704
+      ],
+      "rounding": 0.009,
+      "index": 5
+    },
+    {
+      "name": "horizontal_stabilizer_L",
+      "type": "box",
+      "op": "union",
+      "k": 0.014,
+      "center": [
+        -0.47,
+        -0.135,
+        0.018
+      ],
+      "half": [
+        0.062,
+        0.125,
+        0.018
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        -0.17364817766693033,
+        0.984807753012208
+      ],
+      "rounding": 0.006,
+      "index": 6
+    },
+    {
+      "name": "horizontal_stabilizer_R",
+      "type": "box",
+      "op": "union",
+      "k": 0.014,
+      "center": [
+        -0.47,
+        0.135,
+        0.018
+      ],
+      "half": [
+        0.062,
+        0.125,
+        0.018
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.17364817766693033,
+        0.984807753012208
+      ],
+      "rounding": 0.006,
+      "index": 7
+    },
+    {
+      "name": "vertical_stabilizer",
+      "type": "box",
+      "op": "union",
+      "k": 0.016,
+      "center": [
+        -0.478,
+        0.0,
+        0.105
+      ],
+      "half": [
+        0.064,
+        0.02,
+        0.105
+      ],
+      "quat": [
+        0.0,
+        -0.1908089953765448,
+        0.0,
+        0.981627183447664
+      ],
+      "rounding": 0.006,
+      "index": 8
+    },
+    {
+      "name": "nacelle_-1.0",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.012,
+      "a": [
+        -0.07,
+        -0.215,
+        -0.085
+      ],
+      "b": [
+        0.115,
+        -0.215,
+        -0.085
+      ],
+      "radius": 0.042,
+      "index": 9
+    },
+    {
+      "name": "pylon_-1.0",
+      "type": "box",
+      "op": "union",
+      "k": 0.01,
+      "center": [
+        0.018,
+        -0.211,
+        -0.05
+      ],
+      "half": [
+        0.06,
+        0.011,
+        0.036
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rounding": 0.004,
+      "index": 10
+    },
+    {
+      "name": "nacelle_1.0",
+      "type": "capsule",
+      "op": "union",
+      "k": 0.012,
+      "a": [
+        -0.07,
+        0.215,
+        -0.085
+      ],
+      "b": [
+        0.115,
+        0.215,
+        -0.085
+      ],
+      "radius": 0.042,
+      "index": 11
+    },
+    {
+      "name": "pylon_1.0",
+      "type": "box",
+      "op": "union",
+      "k": 0.01,
+      "center": [
+        0.018,
+        0.211,
+        -0.05
+      ],
+      "half": [
+        0.06,
+        0.011,
+        0.036
+      ],
+      "quat": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rounding": 0.004,
+      "index": 12
+    }
+  ],
+  "parameters": {
+    "domain_half": 0.72,
+    "design": "original generic twin-engine swept-wing aircraft; no proprietary data",
+    "normalisation": "box [-0.72,0.72]^3; nose +x, span +/-y, up +z"
+  },
+  "reproduce": "python3 tools/report_prototypes/multiresolution/aircraft_generator.py"
+}

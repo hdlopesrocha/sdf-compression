@@ -1,0 +1,79 @@
+{
+  "schema": "procedural-aircraft-v1",
+  "seed_parameters": {
+    "domain_half": 0.72,
+    "design": "original generic twin-engine swept-wing aircraft; no proprietary data",
+    "normalisation": "box [-0.72,0.72]^3; nose +x, span +/-y, up +z"
+  },
+  "levels": {
+    "low": {
+      "obj": "aircraft_low.obj",
+      "mesh": {
+        "vertices": 2066,
+        "triangles": 4128,
+        "edges": 6192,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "watertight": true,
+        "volume": 0.022761997025117303,
+        "euler_characteristic": 2,
+        "grid_dims": [
+          36,
+          28,
+          28
+        ],
+        "grid_extent": 0.68,
+        "marching": "Kuhn 6-tetrahedron marching tetrahedra with welded edge keys",
+        "level": "low",
+        "primitive_parts": 8
+      },
+      "part_count": 8
+    },
+    "medium": {
+      "obj": "aircraft_medium.obj",
+      "mesh": {
+        "vertices": 4244,
+        "triangles": 8484,
+        "edges": 12726,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "watertight": true,
+        "volume": 0.028321043932775163,
+        "euler_characteristic": 2,
+        "grid_dims": [
+          48,
+          36,
+          36
+        ],
+        "grid_extent": 0.68,
+        "marching": "Kuhn 6-tetrahedron marching tetrahedra with welded edge keys",
+        "level": "medium",
+        "primitive_parts": 13
+      },
+      "part_count": 13
+    },
+    "high": {
+      "obj": "aircraft_high.obj",
+      "mesh": {
+        "vertices": 7860,
+        "triangles": 15748,
+        "edges": 23622,
+        "boundary_edges": 0,
+        "nonmanifold_edges": 0,
+        "watertight": true,
+        "volume": 0.027943186840851408,
+        "euler_characteristic": -14,
+        "grid_dims": [
+          64,
+          48,
+          44
+        ],
+        "grid_extent": 0.68,
+        "marching": "Kuhn 6-tetrahedron marching tetrahedra with welded edge keys",
+        "level": "high",
+        "primitive_parts": 34
+      },
+      "part_count": 34
+    }
+  }
+}

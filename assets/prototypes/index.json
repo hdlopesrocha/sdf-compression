@@ -2045,6 +2045,124 @@
         "Neural guidance is trained on synthetic analytic shapes and predicts heuristic family/symmetry/repetition likelihoods; it is not used at runtime and does not guarantee improved search on arbitrary meshes.",
         "MESP/GLDCL/other prototype records are external context from different experiments and are not merged into a single numeric comparison; existing production codecs are reported separately under their own protocol note."
       ]
+    },
+    {
+      "slug": "multiresolution",
+      "short": "MRSC",
+      "title": "Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression",
+      "report": "multiresolution_sdf_intelligence.tex",
+      "group": "Multi-resolution representation",
+      "problemClass": "Multi-resolution compression",
+      "comparison": "Adaptive structural bases, anisotropic cells, cross-scale prediction, adaptive selection and progressive LOD in methods A-M with aircraft benchmark ablations 1-10.",
+      "algorithm": "Prompt 07 multi-resolution SDF intelligence and adaptive cross-scale compression prototype",
+      "status": "success",
+      "description": "Procedural aircraft benchmark, scale-space probes, cross-scale prediction, anisotropic cells, adaptive representation selection, certification-aware allocation and progressive LOD",
+      "metrics": [
+        {
+          "label": "Common inputs / aircraft levels",
+          "value": "14 shapes (aircraft low/medium/high + rabbit)"
+        },
+        {
+          "label": "Aircraft watertight meshes (low/medium/high)",
+          "value": "True (=2 high components)"
+        },
+        {
+          "label": "Scale-space component-change shapes",
+          "value": "14/14"
+        },
+        {
+          "label": "High-freq Hermite cubic median field RMSE / bytes",
+          "value": "0.0250 / 416 B"
+        },
+        {
+          "label": "Method A median field RMSE / bytes",
+          "value": "0.0471 / 74 B"
+        },
+        {
+          "label": "Method G median field RMSE / bytes",
+          "value": "0.0140 / 1982 B"
+        },
+        {
+          "label": "Method M median field / surface / bytes",
+          "value": "0.0092 / 0.0141 / 2012 B"
+        },
+        {
+          "label": "M aircraft high field RMSE / bytes",
+          "value": "0.0156 / 2046 B"
+        },
+        {
+          "label": "Ablation 2 / 3 median field RMSE",
+          "value": "0.0302 / 0.0172"
+        },
+        {
+          "label": "Anisotropic L vs isotropic I median field RMSE",
+          "value": "0.0155 / 0.0186"
+        },
+        {
+          "label": "M quantization-certified leaf fraction (median)",
+          "value": "0.9844"
+        },
+        {
+          "label": "LOD interpolation finite / monotone shapes",
+          "value": "14/14 finite, 13 monotone"
+        },
+        {
+          "label": "Scale-boundary probe max jump",
+          "value": "3.297e-04"
+        },
+        {
+          "label": "Prototype runtime (s)",
+          "value": "96.4589"
+        }
+      ],
+      "figures": [
+        {
+          "path": "docs/report/figures/prototypes/multiresolution_aircraft_benchmark.png",
+          "caption": "multiresolution aircraft benchmark"
+        },
+        {
+          "path": "docs/report/figures/prototypes/multiresolution_scale_space.png",
+          "caption": "multiresolution scale space"
+        },
+        {
+          "path": "docs/report/figures/prototypes/multiresolution_basis_comparison.png",
+          "caption": "multiresolution basis comparison"
+        },
+        {
+          "path": "docs/report/figures/prototypes/multiresolution_method_pareto.png",
+          "caption": "multiresolution method pareto"
+        },
+        {
+          "path": "docs/report/figures/prototypes/multiresolution_ablation.png",
+          "caption": "multiresolution ablation"
+        },
+        {
+          "path": "docs/report/figures/prototypes/multiresolution_lod_progression.png",
+          "caption": "multiresolution lod progression"
+        },
+        {
+          "path": "docs/report/figures/prototypes/multiresolution_anisotropic_certification.png",
+          "caption": "multiresolution anisotropic certification"
+        }
+      ],
+      "animations": [],
+      "notes": [
+        "Methods A--M and ablations 1--10 use the exact same disjoint train/validation/test splits and test metrics per shape.",
+        "Production codec context (rabbit benchmark) is stored separately and never merged into prototype tables.",
+        "Scale-space/probing uses a 19^3 grid; topology metrics use an 18^3 occupancy grid (components/cavities/thin recall).",
+        "Complete M uses a bounded deterministic 4-candidate portfolio (anisotropic/octree x predictive/non-predictive x structural-base inheritance) selected on validation error with byte tie-break.",
+        "Dense calibration grid for metrics is 128^3 FP32 bytes = 8,388,608 B."
+      ],
+      "limitations": [
+        "Standalone Python/NumPy CPU research prototype; no production C++/Vulkan codec integration, no new GPU shader, and no GPU timestamp timings for the new representation. GPU memory/access metrics are byte/access accounting on the compact representation, not measured kernel timings.",
+        "Certification bounds cover stored-field quantization/sparse truncation relative to the fitted local polynomial only; they do not certify approximation error against the reference field, which remains empirical on held-out samples.",
+        "The aircraft benchmark is an original deterministic CSG design extracted with standard Kuhn marching tetrahedra; it is not a proprietary aircraft and its analytic reference is a CSG SDF, not a certified engineering model.",
+        "The simplified baseline reimplementations D (fixed-grid sparse Haar), E (patch symbol dictionary), F (global TT) and C/G approximate the corresponding production strategies for this common experiment and are not production codec benchmarks. Production benchmark values are reported separately and never merged.",
+        "Gaussian scale-space smoothing changes distance and sign/topology properties; probe results are reported separately and smoothing is not used as a topology certificate.",
+        "Quantization-aware allocation uses conservative coefficient-difference bounds for int8/int16/FP16 decoded coefficients; sparse term masks and polynomial conditioning are bounded conservatively in that limited sense.",
+        "Greedy adaptive cell splitting and portfolio candidate selection are deterministic but bounded; test-field generalization can lag validation selection and deep progressive LOD error is not guaranteed monotone on every shape.",
+        "The prototype did not clear the production-integration gate for replacing or extending XDF: production promotion would require the measured advantages, full GPU execution/validation, and same-experiment production benchmark runs."
+      ]
     }
   ]
 }
