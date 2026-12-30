@@ -1,0 +1,29 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/universal_procedural_geometry_discovery.tex / .pdf; raw data:
+% assets/prototypes/procedural_discovery_results.json; methods:
+% tools/report_prototypes/procedural_discovery/RESULTS.md.
+\providecommand{\code}[1]{\texttt{\detokenize{#1}}}
+\section{Universal Procedural Geometry Discovery and Synthesis}
+\label{sec:procedural_discovery}
+
+Prompt~15 investigates automatic discovery of compact executable mathematical programs reconstructing 3D geometry and automatic selection between procedural and existing codecs. The isolated prototype under \code{tools/report_prototypes/procedural_discovery/} defines a typed, hash-consed program DAG with 53 registered operators: analytic/2D/gyroid primitives, hard and smooth CSG, exact/approximate transforms, finite translation/radial repetition, symmetry folding, sparse polynomial/rational/Fourier/RBF/spline/piecewise math fields, structural definitions/instances, recursive grids and compact-support local polynomial residuals. Every operator declares exact, conservative, approximate, generic-implicit or residual semantics. Deterministic binary/asset serialization with CRC32/SHA-256 validates round-trip and rejects malformed streams. Discovery combines multi-view clustering and primitive fitting with greedy CSG assembly, symbolic regression, recursive kd-tree decomposition, symmetry/repetition detection and folding, hybrid residuals, DAG/e-graph optimization and offline neural guidance. All methods share one deterministic 25-shape dataset (hash \code{2ad05b339430b657c47a2fa5}...), identical splits and test protocol with target surface RMS $\le 0.025$ and max $\le 0.09$.
+
+\paragraph{Discovery, folding and optimization.} Primitive/rule discovery reaches mean test surface RMS 0.0191 with 16/25 test target passes and mean 528 complete zlib bytes. Symbolic regression contributes sparse polynomial/Fourier/RBF/spline programs (mean test RMS 0.0335, 9/25 passes); recursive decomposition and local/grid residuals provide additional candidates. Symmetry folding is accepted on 2 shapes and repetition folding on 4 shapes, saving 548 raw bytes on accepted folds. On redundant equivalent programs, linear cleanup plus bounded e-graph saturation removes 11282 raw bytes with verified equivalence. A cross-object PDL1 skeleton library reduces independent 12,542~B to 6,240~B (cross-object shared-skeleton reuse 16.0\%, verified True). Offline neural guidance trains a synthetic shallow MLP (top-3 89.4\%) and serializes zero neural parameters into programs. Actual Vulkan/SPIR-V execution compiles 25/25 evaluation and 25/25 ray-march shaders with maximum CPU/GPU field difference 0.00000044 and mean hit-mask IoU 1.0000.
+
+\paragraph{Automatic selection, ablations and failures.} Validation-based selection compares procedural candidates against seven existing codecs (grid/quantized/USIR/polynomial/RBF/structural) on identical test points and complete container bytes. It selects procedural representations on 19/25 shapes, averaging 1,227~B versus 4,276~B for the best existing codec, with 19 test passes versus 25 for best existing; oracle test-feasible selection averages 2,290~B (signed difference -1,063~B; 6 validation-feasible selections fail test). Multi-seed runs and component ablations expose variance and regressions; genuine failures remain on organic scanned/high-curvature/adversarial shapes, recursive/semantic symmetry expectations and some assemblies (10 procedural final failures/mismatches, calibration Brier 0.0811). All 15 figures, raw measurements, full derivations and tests are included; no production codec, shader, runtime, \code{.sdfc} asset or prior artifact is modified.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/procedural_discovery_overview.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/procedural_discovery_selection_frontier.png}
+\caption{Procedural discovery/selection overview (left) and representation-selection frontier (right) on the shared 25-shape protocol.}
+\label{fig:pd_unified_overview}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/procedural_discovery_primitive_discovery.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/procedural_discovery_gpu_execution.png}
+\caption{Primitive/rule discovery target errors (left) and actual Vulkan/SPIR-V execution agreement/timings (right).}
+\label{fig:pd_unified_gpu}
+\end{figure}

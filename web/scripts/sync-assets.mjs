@@ -104,7 +104,7 @@ const prototypeOrder = [
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
   'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
   'universal_compiler', 'runtime_scheduler', 'autonomous_research', 'universal_geometry',
-  'universal_geometry_compiler', 'information_theory',
+  'universal_geometry_compiler', 'information_theory', 'procedural_discovery',
 ]
 const prototypeMeta = {
   certified: {
@@ -231,6 +231,11 @@ const prototypeMeta = {
     short: 'IT14', title: 'Geometry Compression at the Information-Theoretic Limit', report: 'geometry_compression_information_theoretic_limits.tex',
     group: 'Information-theoretic limits', problemClass: 'Information-theoretic geometry compression',
     comparison: 'Conditional packing bounds, entropy estimates, MDL selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization, joint rate-distortion and actual Vulkan storage/execution trade-offs on one 14-shape protocol.',
+  },
+  procedural_discovery: {
+    short: 'PDG', title: 'Universal Procedural Geometry Discovery & Synthesis', report: 'universal_procedural_geometry_discovery.tex',
+    group: 'Representation synthesis', problemClass: 'Procedural geometry discovery',
+    comparison: 'Typed procedural synthesis, symbolic/recursive/symmetry/repetition/hybrid discovery, e-graph/library/neural offline guidance and actual Vulkan execution versus validation-based procedural-vs-codec selection on one 25-shape protocol.',
   },
 }
 

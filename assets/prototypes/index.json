@@ -3225,6 +3225,153 @@
         "The MDL selection experiment uses a finite candidate pool and a small residual grid; it improves the error/rate trade-off under the tested pool but is not a globally optimal MDL encoder.",
         "No production codec, shader, runtime, .sdfc/FLDD asset, or prior prompt artifact is modified; this is an isolated research prototype."
       ]
+    },
+    {
+      "slug": "procedural_discovery",
+      "short": "PDG",
+      "title": "Universal Procedural Geometry Discovery & Synthesis",
+      "report": "universal_procedural_geometry_discovery.tex",
+      "group": "Representation synthesis",
+      "problemClass": "Procedural geometry discovery",
+      "comparison": "Typed procedural synthesis, symbolic/recursive/symmetry/repetition/hybrid discovery, e-graph/library/neural offline guidance and actual Vulkan execution versus validation-based procedural-vs-codec selection on one 25-shape protocol.",
+      "algorithm": "Universal Procedural Geometry Discovery & Synthesis",
+      "status": "measured prototype",
+      "description": "Universal procedural geometry discovery and synthesis on a shared 25-shape protocol: typed executable program grammar with exact/approximate semantics, automatic primitive/rule/symbolic/recursive/symmetry/repetition/hybrid discovery, DAG/e-graph optimization, cross-object library, offline neural guidance, actual Vulkan/SPIR-V execution and validation-based procedural-vs-existing codec selection.",
+      "metrics": [
+        {
+          "label": "Benchmark shapes / grammar operators",
+          "value": "25 / 53"
+        },
+        {
+          "label": "Primitive discovery test pass / mean test RMS",
+          "value": "16/25 / 0.0191"
+        },
+        {
+          "label": "Final procedural pass / mean zlib B / mean RMS",
+          "value": "16/25 / 519.6 B / 0.0191"
+        },
+        {
+          "label": "Symbolic / recursive test passes",
+          "value": "9/25 / 10/25"
+        },
+        {
+          "label": "Symmetry / repetition folding bytes saved",
+          "value": "86 / 462 raw B"
+        },
+        {
+          "label": "E-graph redundant-suite raw bytes saved",
+          "value": "11,282 B"
+        },
+        {
+          "label": "Cross-object library zlib saved / reuse / verified",
+          "value": "6,302 B / 16.0% / True"
+        },
+        {
+          "label": "Offline neural top1 / top3 / runtime params",
+          "value": "52.5% / 89.4% / 0"
+        },
+        {
+          "label": "Vulkan eval/march compiled / max CPU-GPU diff",
+          "value": "25/25 & 25/25 / 4.40e-07"
+        },
+        {
+          "label": "Selection procedural / mean zlib B / test passes",
+          "value": "19/25 / 1,226.6 B / 19/25"
+        },
+        {
+          "label": "Best existing mean zlib B / selection savings",
+          "value": "4,275.8 B / 3,049.2 B"
+        },
+        {
+          "label": "Multi-seed shapes/runs / calibration Brier / failures",
+          "value": "10/30 / 0.081 / 10"
+        },
+        {
+          "label": "Production baseline files / hash",
+          "value": "162 / b9a7c0382246"
+        }
+      ],
+      "figures": [
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_overview.png",
+          "caption": "Method overview: complete zlib bytes, test surface RMS and test target feasibility on the shared 25-shape protocol."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_dataset.png",
+          "caption": "Shared 25-shape benchmark dataset: category counts and train/validation/test surface split sizes."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_primitive_discovery.png",
+          "caption": "Automatic primitive/rule discovery: per-shape test error against the target budget, program bytes and selected primitive counts."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_symbolic_frontier.png",
+          "caption": "Symbolic regression candidates: validation surface RMS versus asset bytes by family, and selected symbolic programs per shape."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_symmetry_repetition.png",
+          "caption": "Symmetry/repetition discovery: accepted folding byte savings and ground-truth detection/folding counts."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_decomposition.png",
+          "caption": "Recursive kd-tree decomposition: validation RMS versus geometric-grammar leaf count and per-shape test RMS."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_hybrid_residual.png",
+          "caption": "Hybrid procedural+residual codes: local polynomial patch sweeps and local-versus-grid residual byte comparison."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_optimization.png",
+          "caption": "DAG/e-graph optimization: redundant equivalent programs before/after linear and bounded e-graph optimization."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_library.png",
+          "caption": "Cross-object procedural library: shared skeleton library savings, held-out transfer and primitive-template quantization trade-off."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_neural_guidance.png",
+          "caption": "Offline neural guidance: synthetic training curve and guided-versus-unguided discovery test RMS."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_gpu_execution.png",
+          "caption": "Vulkan/SPIR-V execution: compiled shader bytes, GPU timings and CPU/GPU ray-march hit-mask agreement."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_selection_frontier.png",
+          "caption": "Automatic representation selection: candidate byte/error scatter and selected-versus-best-existing codec bytes per shape."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_ablations.png",
+          "caption": "Ablations and component contributions: mean bytes, test RMS and target passes."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_confidence_failures.png",
+          "caption": "Confidence calibration and bootstrap test surface-RMS uncertainty intervals."
+        },
+        {
+          "path": "docs/report/figures/prototypes/procedural_discovery_organic_mechanical.png",
+          "caption": "Organic and mechanical group evaluation across procedural methods and automatic selection."
+        }
+      ],
+      "animations": [],
+      "notes": [
+        "Typed hash-consed procedural DAG with 53 operators, explicit exact/conservative/approximate/generic/residual semantics, deterministic CRC/SHA serialization and malformed-stream rejection.",
+        "Primitive/rule discovery, symbolic regression, recursive kd-tree decomposition, symmetry/repetition folding, local and grid residual hybrid codes measured on identical 25-shape splits.",
+        "Cross-object PDL1 skeleton library with verified reconstruction; offline synthetic MLP guidance with zero neural parameters in serialized programs.",
+        "Actual Vulkan/SPIR-V compilation/execution of every selected program with CPU/GPU agreement and RADV statistics.",
+        "Validation-based automatic representation selection against seven existing codecs; multi-seed variance, ablations, confidence calibration and genuine failure cases reported."
+      ],
+      "limitations": [
+        "Controlled deterministic 25-shape benchmark; results characterize this protocol, not arbitrary scanned/industrial geometry.",
+        "Primitive discovery uses heuristic segmentation, analytic fits and greedy search; it is not exhaustive program search and provides no optimality guarantee.",
+        "Symbolic/recursive/hybrid strategies are bounded families (polynomial/Fourier/RBF/spline, kd-tree leaves, local quadratic patches), not universal function classes.",
+        "Validation selects models; test is reported once. Held-out generalization failures occur on organic/high-curvature geometry and are reported individually.",
+        "Neural guidance is a small offline NumPy MLP trained on synthetic analytic primitive clouds; it is not used at runtime and does not guarantee candidate optimality.",
+        "Cross-object library savings are measured on serialized complete containers of the benchmark programs; savings are modest when parameter payloads dominate skeleton code.",
+        "GPU timings are single-machine AMD RADV observations subject to shared-machine noise; CPU/GPU agreement is measured on fixed field-evaluation grids.",
+        "Confidence calibration is a heuristic validation-margin logistic score, not a certified probabilistic guarantee; candidate rows are correlated by shape.",
+        "No production codec, shader, runtime, .sdfc/FLDD asset or prior Prompt 06-14 artifact is modified."
+      ]
     }
   ]
 }

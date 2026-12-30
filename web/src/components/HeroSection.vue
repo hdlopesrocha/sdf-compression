@@ -45,9 +45,9 @@ const stats = computed(() => [
     detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
-    value: '1221',
+    value: '1383',
     label: 'automated checks',
-    detail: 'Current full run: 1221 passed, 0 failed — includes Adaptive 2.0 calibrated/grouping/Pareto tests, Prompt 05 certification/geometry/topology checks, Prompt 06 structural grammar/dictionary/residual/LOD checks, Prompt 07 aircraft/scale-space/cross-scale/anisotropic/serialization checks, Prompt 08 evolutionary/neural/transfer/multifidelity/serialization checks, Prompt 12 universal-geometry, Prompt 13 universal-compiler contract/conversion/IR/serialization/Vulkan and Prompt 14 information-theory entropy/MDL/lower-bound/adaptive/GPU checks, XDF paged runtime, continuous LOD interpolation, Basic/Glass ping-pong MP4 export and all codec families',
+    detail: 'Current full run: 1383 passed, 0 failed — includes Adaptive 2.0 calibrated/grouping/Pareto tests, Prompt 05 certification/geometry/topology checks, Prompt 06 structural grammar/dictionary/residual/LOD checks, Prompt 07 aircraft/scale-space/cross-scale/anisotropic/serialization checks, Prompt 08 evolutionary/neural/transfer/multifidelity/serialization checks, Prompt 12 universal-geometry, Prompt 13 universal-compiler contract/conversion/IR/serialization/Vulkan and Prompt 14 information-theory entropy/MDL/lower-bound/adaptive/GPU checks, Prompt 15 procedural-geometry grammar/discovery/optimization/library/Vulkan/selection checks, XDF paged runtime, continuous LOD interpolation, Basic/Glass ping-pong MP4 export and all codec families',
   },
 ])
 
@@ -222,7 +222,7 @@ onBeforeUnmount(stopTimer)
           </a>
           <a class="btn" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
-            Unified paper · 275 pages
+            Unified paper · 277 pages
           </a>
           <a class="btn btn--ghost" :href="REPO_URL" target="_blank" rel="noopener noreferrer">
             Source on GitHub

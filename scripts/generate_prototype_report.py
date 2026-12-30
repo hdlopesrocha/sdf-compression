@@ -26,7 +26,7 @@ ORDER = [
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
     "universal_compiler", "runtime_scheduler", "autonomous_research", "universal_geometry",
-    "universal_geometry_compiler", "information_theory",
+    "universal_geometry_compiler", "information_theory", "procedural_discovery",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -79,6 +79,8 @@ META = {
                                     "Typed capability contracts, conversion graph/planning, five-layer IR, hybrid spatial composition/boundaries, automatic region selection with Pareto archives, execution planner, UGC1 serialization, precision/LOD and actual unified vs specialized Vulkan dispatch"),
     "information_theory": ("IT14", "Geometry Compression at the Information-Theoretic Limit", "geometry_compression_information_theoretic_limits.tex",
                            "Conditional geometric lower bounds, MDL selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization, joint rate-distortion and actual Vulkan storage/GPU execution limits analysis"),
+    "procedural_discovery": ("PDG", "Universal Procedural Geometry Discovery & Synthesis", "universal_procedural_geometry_discovery.tex",
+                             "Typed executable procedural programs, automatic rule/symbolic/recursive/symmetry/repetition/hybrid discovery, DAG/e-graph optimization, cross-object library, offline neural guidance, Vulkan execution and validation-based procedural-vs-codec selection"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -184,6 +186,10 @@ PROTOTYPE_INFO = {
         "Information-theoretic limits", "Information-theoretic geometry compression",
         "Conditional packing bounds, entropy estimates, MDL selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization, joint rate-distortion and actual Vulkan storage/execution trade-offs on one 14-shape protocol.",
     ),
+    "procedural_discovery": (
+        "Representation synthesis", "Procedural geometry discovery",
+        "Typed procedural synthesis, symbolic/recursive/symmetry/repetition/hybrid discovery, e-graph/library/neural offline guidance and actual Vulkan execution versus validation-based procedural-vs-codec selection on one 25-shape protocol.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -213,6 +219,7 @@ PREFERRED = {
     "universal_geometry": ["shapes", "families", "SDF baseline", "validation/test", "alternative byte", "best non-SDF", "adaptive selection", "patch seams", "shared dictionary", "actual GPU"],
     "universal_geometry_compiler": ["shapes", "contracts", "graph nodes", "E1 SDF-only", "E3 unified", "hybrid boundaries", "boundary links", "cross-rep", "unified GPU", "specialized GPU", "precision LOD", "serialization"],
     "information_theory": ["shapes", "conditional", "statistical", "baseline", "best practical", "MDL", "dictionary", "spatial", "adaptive", "sensitivity", "hierarchical", "rate-distortion", "GPU", "serialization"],
+    "procedural_discovery": ["shapes", "operators", "primitive", "folding", "symmetry", "repetition", "symbolic", "recursive", "hybrid", "egraph", "library", "neural", "Vulkan", "selection", "GPU"],
 }
 
 
@@ -870,6 +877,22 @@ def curate_metrics(slug, data):
         add("E10 GPU march ms fp32/fp16/int8/int4", lambda: " / ".join(f"{e10.get('formats', {}).get(k, {}).get('mean_gpu_march_ms', 0):.4f}" for k in ("fp32", "fp16", "int8", "int4")))
         add("E10 serialized zlib B fp32/int4", lambda: f"{e10.get('formats', {}).get('fp32', {}).get('mean_serialized_zlib_bytes', 0):,.0f} / {e10.get('formats', {}).get('int4', {}).get('mean_serialized_zlib_bytes', 0):,.0f} B")
         add("Production baseline files / hash", lambda: f"{data.get('production_baseline_hashes', {}).get('file_count')} / {str(data.get('production_baseline_hashes', {}).get('combined_sha256', ''))[:12]}")
+        return out[:20]
+    elif slug == "procedural_discovery":
+        s = data.get("summary", {})
+        add("Benchmark shapes / grammar operators", lambda: f"{s.get('shape_count')} / {s.get('grammar_ops')}")
+        add("Primitive discovery test pass / mean test RMS", lambda: f"{s.get('primitive_discovery_test_passed')}/{s.get('shape_count')} / {s.get('primitive_discovery_mean_test_rms', 0):.4f}")
+        add("Final procedural pass / mean zlib B / mean RMS", lambda: f"{s.get('procedural_final_test_passed')}/{s.get('shape_count')} / {s.get('procedural_final_mean_zlib_bytes', 0):,.1f} B / {s.get('procedural_final_mean_test_rms', 0):.4f}")
+        add("Symbolic / recursive test passes", lambda: f"{s.get('symbolic_test_passed')}/{s.get('shape_count')} / {s.get('recursive_test_passed')}/{s.get('shape_count')}")
+        add("Symmetry / repetition folding bytes saved", lambda: f"{s.get('symmetry_folding_savings_bytes_total', 0)} / {s.get('repetition_folding_savings_bytes_total', 0)} raw B")
+        add("E-graph redundant-suite raw bytes saved", lambda: f"{s.get('optimizer_egraph_bytes_saved_total_raw', 0):,} B")
+        add("Cross-object library zlib saved / reuse / verified", lambda: f"{s.get('library_full_zlib_saved_bytes', 0):,.0f} B / {s.get('library_full_reuse_fraction', 0)*100:.1f}% / {s.get('library_verified')}")
+        add("Offline neural top1 / top3 / runtime params", lambda: f"{s.get('neural_synthetic_top1', 0)*100:.1f}% / {s.get('neural_synthetic_top3', 0)*100:.1f}% / 0")
+        add("Vulkan eval/march compiled / max CPU-GPU diff", lambda: f"{s.get('gpu_eval_compiled_ok')}/{s.get('shape_count')} & {s.get('gpu_march_compiled_ok')}/{s.get('shape_count')} / {s.get('gpu_max_cpu_diff', 0):.2e}")
+        add("Selection procedural / mean zlib B / test passes", lambda: f"{s.get('selection_procedural_selected')}/{s.get('shape_count')} / {s.get('selection_selected_mean_zlib_bytes', 0):,.1f} B / {s.get('selection_test_passed')}/{s.get('shape_count')}")
+        add("Best existing mean zlib B / selection savings", lambda: f"{s.get('selection_best_existing_mean_zlib_bytes', 0):,.1f} B / {s.get('selection_savings_bytes_vs_best_existing', 0):,.1f} B")
+        add("Multi-seed shapes/runs / calibration Brier / failures", lambda: f"{s.get('multiseed_shapes')}/{s.get('multiseed_runs')} / {s.get('calibration_brier', 0):.3f} / {s.get('failure_case_count')}")
+        add("Production baseline files / hash", lambda: f"{data.get('production_inventory', {}).get('file_count')} / {str(data.get('production_inventory', {}).get('combined_sha256', ''))[:12]}")
         return out[:20]
     elif slug == "universal_geometry_compiler":
         ex = data.get("experiments", {})

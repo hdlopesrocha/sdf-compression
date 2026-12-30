@@ -1,0 +1,233 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{2.2pt}
+\renewcommand{\arraystretch}{1.03}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\title{\textbf{Universal Procedural Geometry Discovery and Synthesis}\\
+\large Typed Executable Programs, Rule/Symbolic/Recursive Discovery, Symmetry and Repetition Folding, Hybrid Residuals, E-Graph Optimization, Cross-Object Libraries, Offline Neural Guidance, Vulkan Execution and Automatic Representation Selection\\
+\small Isolated Prompt 15 research prototype on a unified 25-shape benchmark; production codecs, shaders, runtime and existing artifacts unchanged}
+\author{Henrique Lopes Rocha\\
+\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Universal Procedural Geometry Discovery and Synthesis}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section{Abstract}
+This report investigates whether compact executable mathematical programs can be discovered automatically for 3D geometry, and when such procedural programs should replace existing geometry codecs under an explicit error budget. An isolated prototype under \code{tools/report_prototypes/procedural_discovery/} implements a typed, hash-consed procedural DAG with analytic and 2D primitives, CSG composition, exact/approximate transforms, finite repetition, symmetry folding, mathematical fields (sparse polynomial, rational, Fourier, compact RBF, spline and piecewise maps), local residual nodes, recursive/structural nodes, deterministic binary/asset serialization with CRC/SHA validation and explicit distance/semantic guarantees. On a shared deterministic 25-shape benchmark (hash \code{2ad05b339430b657c47a2fa5}\ldots, covering analytic, mechanical, repeated, symmetric, architectural, terrain, organic and adversarial geometry), primitive/rule discovery reaches mean test surface RMS 0.0191 with 16/25 test target passes; symmetry/repetition folding reduces bytes on 2 and 4 shapes respectively; symbolic regression, recursive decomposition and hybrid residuals provide complementary candidates. Bounded e-graph optimization removes 11282 raw bytes across intentionally redundant equivalent programs with verified equivalence. A cross-object skeleton library reduces complete zlib bytes from 12,542 to 6,240 (cross-object shared-skeleton reuse 16.0\%, 25/25 objects stored via library skeletons, verified True). Offline neural guidance uses a 936-parameter synthetic MLP (top-1 52.5\%, top-3 89.4\%) only during discovery with zero neural parameters in serialized programs. Actual Vulkan/SPIR-V execution compiles 25/25 evaluation shaders and 25/25 ray-march shaders with maximum CPU/GPU field difference 0.00000044 and mean hit-mask IoU 1.0000. Validation-based automatic selection chooses procedural representations on 19/25 shapes, averaging 1,227~B versus 4,276~B for the best existing codec while reporting all failure cases. No production codec, shader, runtime, \code{.sdfc} asset or earlier prototype artifact is modified.
+\tableofcontents\newpage
+\section{Introduction, Repository Audit and Scope}
+The repository already contains twenty-five production SDF codecs and twenty-five isolated research prototypes covering structural grammars, multi-resolution/evolutionary/neural program synthesis, universal representation compilation, runtime scheduling, autonomous research, geometric representation discovery and information-theoretic coding. Those systems established pieces of the problem: typed SDF ASTs, primitive/symmetry/repetition discovery, evolutionary search, offline neural guidance, CMake/GLSL backends and shared geometric metrics. Prompt~15 asks for a universal procedural geometry discovery and synthesis system that integrates these pieces, broadens the executable language to mathematical/structural constructs, discovers rules automatically, optimizes shared programs and selects procedural versus existing representations under an explicit error budget. Existing code and infrastructure were inspected read-only; the new implementation is isolated under \code{tools/report_prototypes/procedural_discovery/}.
+\paragraph{Separate production context.} The production \code{sdfc compare rabbit.obj} benchmark is a different experiment and is never merged into this 25-shape protocol. All claimed comparisons use the same shapes, splits, test points, metrics, target (surface RMS $\le$ 0.025, max $\le$ 0.09) and complete container byte accounting. Production codecs, shaders, runtime and \code{.sdfc} assets remain unchanged.
+\paragraph{Research questions.} (RQ1) What typed procedural language can express analytic, CSG, repeated, symmetric, organic and adversarial geometry with explicit semantics? (RQ2) How accurately and compactly can automatic rule/primitive, symbolic, recursive, symmetry/repetition and hybrid discovery reconstruct geometry within a test error budget? (RQ3) What byte savings do DAG sharing, symmetry/repetition folding, e-graph rewriting, cross-object libraries and local residuals provide? (RQ4) Can offline neural guidance reduce search without any runtime neural inference? (RQ5) Do discovered programs compile and execute correctly on Vulkan/SPIR-V? (RQ6) When does validation-based selection choose procedural programs over existing codecs, and where do they fail?
+\section{Typed Procedural Program Representation and Semantics}
+The representation is a topological, hash-consed DAG of typed nodes (\code{pd_grammar.py}). It defines 53 registered operator/kind pairs across 6 node kinds (combine: 12, const: 1, math: 14, primitive: 13, structural: 3, transform: 10) and five semantic classes (generic\_implicit: 17, approximate\_sdf: 13, conservative\_sdf: 11, exact\_sdf: 11, residual: 1). Primitives include sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus and plane, 2D profiles (circle, box, rounded box), and a gyroid implicit field. Composition includes hard/smooth union/intersection/subtraction, addition, offset, shell, extrude, revolution and sweep. Transforms include translation, rotation, uniform/anisotropic scaling, reflection, shear, finite translation repetition, radial repetition, symmetry folding and procedural warp. Mathematical nodes implement sparse polynomials, rationals, Fourier sums, compact Wendtland-type RBFs, radial splines, piecewise scalar maps, elementary functions and scaling. Structural nodes implement shared definitions/instances, bounded recursive grids and compact-support local polynomial residuals.
+\paragraph{Exact versus approximate semantics.} Each operator declares whether it is an exact signed-distance field (e.g., sphere, capsule, isometric transforms), a conservative SDF (hard CSG union/intersection, offset, uniform scaling, finite repetition), an approximate SDF (ellipsoid magnitude, anisotropic scaling, smooth CSG, extrusion/revolution/sweep, warp), a generic implicit field (polynomial/Fourier/RBF/spline/gyroid) or a local residual. Sign convention (negative inside) and gradient availability are explicit; the system never treats a generic implicit zero set as an exact Euclidean distance. Deterministic binary program/asset serialization uses magic/version/length/CRC32 plus SHA-256 and rejects malformed streams. The validation suite builds 59 executable programs covering every registered (kind, op) (53/53); all evaluate finitely and round-trip through program and asset formats with maximum difference $<10^{-4}$ (all valid: True), and 9/9 malformed streams are rejected.
+\begin{table}[H]\centering\small\caption{Grammar operator/kind and semantic-class coverage.}\label{tab:pd_grammar}
+\begin{tabular}{@{}lrlr@{}}\toprule kind & ops & semantic class & ops\\\midrule
+combine & 12 & & \\
+const & 1 & & \\
+math & 14 & & \\
+primitive & 13 & & \\
+structural & 3 & & \\
+transform & 10 & & \\
+ & & approximate\_sdf & 13 \\
+ & & conservative\_sdf & 11 \\
+ & & exact\_sdf & 11 \\
+ & & generic\_implicit & 17 \\
+ & & residual & 1 \\
+\bottomrule\end{tabular}\end{table}
+\section{Automatic Rule and Primitive Discovery}
+Primitive discovery combines multi-view surface clustering (connected components, deterministic spatial k-means and normal/curvature feature k-means), analytic PCA/normal fits for all nine SDF primitives, bounded coordinate refinement of the top local fits, and multi-start greedy CSG assembly with hard union/intersection/subtraction and smooth-union kernels. Candidate scoring uses training field/surface points only; validation selects among prefixes and prunes obsolete/proxy items. On the shared protocol (Figure~\ref{fig:pd_primitive}), discovery selects a mean of 6.72 primitives, mean complete zlib bytes 528, mean validation surface RMS 0.0157 and mean test surface RMS 0.0191. It meets the test target on 16/25 shapes (64.0\%) and matches topology exactly on 16/25; total discovery time is 41.1~s.
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_primitive_discovery.png}\caption{Primitive/rule discovery test error, target budget, program bytes and primitive counts.}\label{fig:pd_primitive}\end{figure}
+\begin{table}[H]\centering\tiny\caption{Per-shape primitive/rule discovery test results.}\label{tab:pd_primitive}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lrrrrrl@{}}\toprule shape & prims & test RMS & test max & zlib B & pass & topology\\\midrule
+sphere & 1 & 0.0000 & 0.0000 & 253 & True & True \\
+torus & 5 & 0.0086 & 0.0222 & 480 & True & True \\
+aircraft\_assembly & 11 & 0.0251 & 0.0655 & 774 & False & False \\
+mechanical\_assembly & 11 & 0.0277 & 0.0824 & 742 & False & True \\
+repeated\_architecture & 11 & 0.0741 & 0.4048 & 802 & False & False \\
+terrain & 7 & 0.0524 & 0.3255 & 602 & False & False \\
+rabbit & 7 & 0.0326 & 0.1395 & 550 & False & False \\
+hollow\_shell & 10 & 0.0356 & 0.0959 & 748 & False & False \\
+mixed\_smooth\_sharp & 10 & 0.0194 & 0.0691 & 615 & True & True \\
+rounded\_box & 10 & 0.0241 & 0.0704 & 633 & True & True \\
+capsule & 1 & 0.0021 & 0.0113 & 286 & True & True \\
+cone & 5 & 0.0059 & 0.0211 & 453 & True & True \\
+composite\_smooth\_union & 2 & 0.0171 & 0.0527 & 340 & True & True \\
+nested\_shell & 10 & 0.0301 & 0.1499 & 705 & False & False \\
+linear\_repeated\_spheres & 5 & 0.0000 & 0.0000 & 343 & True & True \\
+rotational\_ring6 & 6 & 0.0000 & 0.0000 & 343 & True & True \\
+radial\_spokes6 & 6 & 0.0096 & 0.0370 & 549 & True & False \\
+grid\_2x3\_spheres & 6 & 0.0000 & 0.0000 & 350 & True & True \\
+bilateral\_symmetric & 8 & 0.0156 & 0.0498 & 617 & True & True \\
+near\_symmetric\_asymmetric & 5 & 0.0186 & 0.0478 & 466 & True & True \\
+deformed\_repeated & 6 & 0.0044 & 0.0212 & 440 & True & True \\
+high\_curvature\_ripple & 1 & 0.0075 & 0.0255 & 268 & True & True \\
+procedural\_tree & 5 & 0.0219 & 0.1149 & 508 & False & False \\
+humanoid\_figure & 9 & 0.0177 & 0.0847 & 668 & True & True \\
+adversarial\_rock & 10 & 0.0275 & 0.0847 & 671 & False & False \\
+\bottomrule\end{tabular}\end{adjustbox}\end{table}
+\section{Symbolic Regression and Mathematical Field Discovery}
+Symbolic discovery fits sparse polynomial fields (degrees 2--4, orthogonal matching pursuit with ridge least squares), Fourier series with bounded integer frequencies, compact RBF fields with farthest-point centers and radial splines. Candidates are swept over term counts and selected on validation; all are valid typed programs serialized through the same PDA1 container. Across the dataset the selected symbolic programs use families spline: 6, rbf: 14, poly: 5, with mean complete zlib bytes 725, mean validation surface RMS 0.0285, mean test surface RMS 0.0335 and 9/25 test target passes. Symbolic fields are most competitive on analytic/radial/smooth shapes and weaker on multi-part mechanical/architectural objects where discrete primitives and CSG are a better inductive bias; 650 candidates were actually evaluated and serialized (Figure~\ref{fig:pd_symbolic}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_symbolic_frontier.png}\caption{Symbolic regression rate--error candidates and per-shape selected programs.}\label{fig:pd_symbolic}\end{figure}
+\section{Symmetry, Repetition and Transform Discovery}
+Reflection planes and rotational axes are detected on the discovery cloud (separate fitting + training points; validation/test held out) with read-only structural detectors adapted to reference fields. Program folding replaces a verified half-space union by a \code{symmetry_fold} node, and groups of repeated primitives by \code{repeat_translate} or \code{repeat_radial}; every fold is verified numerically before acceptance. Across the dataset 21 shapes have a detected reflection and 13 a detected rotation; symmetry folding is attempted on 4 and accepted on 2 shapes (saving 86 raw bytes on accepted folds). Repetition detection finds 4 patterns (4 verified); repetition folding is accepted on 4 shapes, saving 462 raw bytes. Against ground truth, symmetry matches 10/10 checked shapes and repetition matches 4/7 (type 4, count 4); recursive-tree and semantic-bilateral expectations are reported as misses rather than counted as successes. Final procedural representations by variant: base: 21, repetition\_folded: 4 (Figure~\ref{fig:pd_symrep}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_symmetry_repetition.png}\caption{Symmetry/repetition folding byte savings and ground-truth detection counts.}\label{fig:pd_symrep}\end{figure}
+\begin{table}[H]\centering\tiny\caption{Symmetry and repetition folding per shape (selected variant and savings).}\label{tab:pd_symrep}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lrrrrrrl@{}}\toprule shape & refl. & rot. & sym fold & rep fold & rep count & saved B & final variant\\\midrule
+sphere & 16 & 16 & False & False &  & 0 & base \\
+torus & 16 & 8 & False & False &  & 0 & base \\
+aircraft\_assembly & 1 & 0 & False & False &  & 0 & base \\
+mechanical\_assembly & 2 & 1 & False & False &  & 0 & base \\
+repeated\_architecture & 2 & 0 & False & False &  & 0 & base \\
+terrain & 0 & 0 & False & False &  & 0 & base \\
+rabbit & 0 & 0 & False & False &  & 0 & base \\
+hollow\_shell & 16 & 16 & False & False &  & 0 & base \\
+mixed\_smooth\_sharp & 1 & 0 & False & False &  & 0 & base \\
+rounded\_box & 3 & 3 & False & False &  & 0 & base \\
+capsule & 13 & 5 & False & False &  & 0 & base \\
+cone & 9 & 1 & False & False &  & 0 & base \\
+composite\_smooth\_union & 0 & 0 & False & False &  & 0 & base \\
+nested\_shell & 16 & 1 & False & False &  & 0 & base \\
+linear\_repeated\_spheres & 7 & 5 & False & True & 5 & 103 & repetition\_folded \\
+rotational\_ring6 & 7 & 7 & True & True & 6 & 196 & repetition\_folded \\
+radial\_spokes6 & 7 & 7 & False & False &  & 0 & base \\
+grid\_2x3\_spheres & 3 & 3 & True & True & 6 & 180 & repetition\_folded \\
+bilateral\_symmetric & 1 & 0 & False & False &  & 0 & base \\
+near\_symmetric\_asymmetric & 1 & 0 & False & False &  & 0 & base \\
+deformed\_repeated & 9 & 0 & False & True & 4 & 69 & repetition\_folded \\
+high\_curvature\_ripple & 1 & 2 & False & False &  & 0 & base \\
+procedural\_tree & 1 & 0 & False & False &  & 0 & base \\
+humanoid\_figure & 1 & 0 & False & False &  & 0 & base \\
+adversarial\_rock & 0 & 0 & False & False &  & 0 & base \\
+\bottomrule\end{tabular}\end{adjustbox}\end{table}
+\section{Recursive Decomposition and Geometric Grammars}
+Recursive decomposition solves a bounded kd-tree split of discovery surface points, fits an analytic primitive to each leaf with local refinement and combines leaves by union, producing a compact geometric-grammar derivation with depth 0--3. Depth and leaf count are selected on validation with a byte/model penalty. The selected grammars average 422.3200 complete zlib bytes and 0.0312 test surface RMS, passing 10/25 test targets; depth choices are 0: 7, 2: 10, 3: 8. Decomposition improves local error on multi-part shapes but hard union of spatial leaves can introduce seams/proxy primitives, so it is retained as a candidate rather than blindly replacing rule discovery (Figure~\ref{fig:pd_decomp}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_decomposition.png}\caption{Recursive kd-tree decomposition error/grammar-size curves and test results.}\label{fig:pd_decomp}\end{figure}
+\section{Hybrid Procedural + Residual Codes}
+Hybrid coding augments a discovered procedural program with compact-support local polynomial residual nodes fitted by ridge least squares on training residuals, or with a quantized residual grid wrapped as a complete container. Patch counts 0/1/2/4/8 are swept and selected on validation with complete-byte cost; grid residuals at $8^3$ and $12^3$ with 6-bit blocks are compared under the same test protocol. The selected local-residual programs average 578 complete zlib bytes and test RMS 0.0179 with 16/25 target passes (selected patch counts 0: 19, 1: 2, 2: 1, 4: 3); the base procedural programs average 538 bytes and test RMS 0.0191. Grid residual codecs average 0 bytes and test RMS 0.0000. Local residual corrections help some smooth/composite shapes but can overfit on irregular geometry, and are accepted only when validation and serialized bytes justify them (Figure~\ref{fig:pd_hybrid}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_hybrid_residual.png}\caption{Local polynomial residual sweeps and local-versus-grid residual bytes.}\label{fig:pd_hybrid}\end{figure}
+\section{Program Optimization, DAG Sharing and E-Graphs}
+Programs are built with hash-consed DAG sharing and canonical commutative ordering. A deterministic linear pass performs constant folding, identity removal, transform-chain fusion, algebraic simplification and dead-code elimination; a bounded e-graph engine (union-find e-classes, canonical e-node index, bounded equality saturation with commutativity/associativity/idempotence/identity/fusion/constant/double-negation/smooth-zero rewrite rules and cost-based extraction) explores equivalent programs and verifies equivalence numerically. On an intentionally redundant equivalent program suite, linear optimization reduces mean raw bytes from 1,053 to 643, while adding the e-graph reduces to 602; total raw bytes saved by the e-graph pass is 11282 (zlib 2951) with all 25 programs verified equivalent: True. Direct optimization of already canonical delivered programs yields limited further savings (0 raw bytes), showing that hash-consing/canonical construction already performs most cleanup (Figure~\ref{fig:pd_opt}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_optimization.png}\caption{DAG/e-graph optimization on redundant equivalent programs.}\label{fig:pd_opt}\end{figure}
+\section{Cross-Object Procedural Library}
+A PDL1 skeleton library stores canonical typed program skeletons once and per-object parameter streams; decoding reconstructs executable programs and verifies field agreement. Across the full benchmark the independent PDA1 assets total 12,542 zlib bytes versus 6,240 bytes for the shared library, saving 6,302 bytes (50.2\%) with 4/25 shapes sharing a skeleton with another object (cross-object reuse 16.0\%; 25/25 shapes stored via library skeletons) and verified reconstruction True (maximum field difference 0.00000000). On a held-out split of 8 shapes using a library built from 17 objects, 0 shapes reuse train skeletons (fraction 0.0\%); independent held-out zlib bytes are 3,468 versus 2,233 including the shared skeleton table (incremental raw payload estimate 3,116~B), verified True. Primitive-template analysis additionally measures cross-object template reuse and the field error induced by quantizing templates to shared canonical dimensions (Figure~\ref{fig:pd_lib}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_library.png}\caption{Cross-object skeleton library savings, held-out transfer and template quantization error/reuse.}\label{fig:pd_lib}\end{figure}
+\section{Offline Neural-Guided Discovery}
+A small NumPy MLP (one hidden layer, 936 parameters, 3,744~B fp32 if stored offline) is trained on 480 synthetic analytic primitive surface clouds and tested on 160 held-out synthetic clouds (top-1 accuracy 52.5\%, top-3 89.4\%; training 0.86~s). Guidance ranks candidate primitive families for each shape; guided discovery restricting to predicted top-4 families is compared with unguided search on all shapes. Guided mean time is 1.71~s versus 1.64~s, mean test RMS 0.0212 versus 0.0191, with 2 regression(s) over 0.01 RMS. In this measured run the top-4 restriction did not reduce mean discovery time and slightly worsened mean test accuracy; restrictions can miss composite primitives. We report neural guidance as an offline candidate-prioritization study, not an established speedup. No neural weights or neural operations are serialized into discovered programs: runtime neural parameters in program = 0. Figure~\ref{fig:pd_neural} shows the training curve and guided-versus-unguided outcomes.
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_neural_guidance.png}\caption{Offline neural guidance training and guided-versus-unguided discovery test RMS.}\label{fig:pd_neural}\end{figure}
+\section{Vulkan/SPIR-V Compilation and GPU Execution}
+Discovered programs are emitted as GLSL node functions (fully unrolled typed DAG, including definitions/instances, repeats, symmetry folds, math nodes and local residuals), assembled into evaluation and sphere-tracing compute shaders, compiled with \code{glslc}/\code{spirv-val} and executed with the repository's existing Vulkan runner. All 25 selected procedural programs compile successfully (eval 25/25, march 25/25). Mean eval shader compile time is 111.6~ms and SPIR-V size 4,957~B; mean eval kernel time is 0.0043~ms and mean ray-march kernel time 0.0327~ms. CPU/GPU field agreement has maximum absolute difference 0.00000044; ray-march hit-mask IoU is 1.0000 on average (minimum 1.0000), depth MAE 0.000000. RADV statistics are available for 25/25 shapes (mean VGPRs 27.8, max VGPRs 32, max spilled VGPRs 0; Figure~\ref{fig:pd_gpu}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_gpu_execution.png}\caption{Vulkan/SPIR-V shader sizes, GPU timings and CPU/GPU hit-mask IoU.}\label{fig:pd_gpu}\end{figure}
+\section{Automatic Representation Selection}
+On the identical test protocol, validation-based selection compares procedural candidates (base primitive, final folded, symbolic, recursive, local hybrid and grid hybrid) against seven existing codecs (float32 grid, 6/8-bit quantized Huffman grids, USIR grid, degree-4 polynomial implicit, compact RBF and structural program) using complete serialized bytes and validation error/topology constraints. Under target-feasible validation minimum bytes, procedural candidates are selected on 19/25 shapes; mean complete zlib bytes are 1,227 versus 4,276 for the best existing codec (saving 3,049~B mean). Test target passes are 19/25 versus 25/25 for the best existing codec (the byte saving trades against some validation-to-test failures); validation MDL selection averages 679~B with 19 test passes; oracle test-feasible selection averages 2,290~B (oracle available on 25 shapes; signed selected-minus-oracle -1,063~B; regret when selected also passes test 0~B; 6 validation-feasible selections fail test). Methods chosen: procedural\_primitive\_base: 10, procedural\_recursive: 4, existing\_quantized\_grid\_N24\_b6\_huffman: 3, procedural\_symbolic: 2, existing\_structural\_program\_p2: 3, procedural\_final: 3. Validation/test gaps and failures are listed in Section~\ref{sec:pd_failures}; selection is never allowed to peek at test metrics (oracle is analysis only) (Figure~\ref{fig:pd_selection}).
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_selection_frontier.png}\caption{Representation candidates and selected-versus-best-existing bytes per shape.}\label{fig:pd_selection}\end{figure}
+\begin{table}[H]\centering\tiny\caption{Validation-feasible minimum-byte selection per shape.}\label{tab:pd_selection}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lrrrrrl@{}}\toprule shape & selected method & zlib B & test RMS & test max & passes & proc.\\ \midrule
+sphere & procedural\_primitive\_base & 253 & 0.0000 & 0.0000 & True & True \\
+torus & procedural\_recursive & 278 & 0.0171 & 0.0372 & True & True \\
+aircraft\_assembly & procedural\_primitive\_base & 774 & 0.0251 & 0.0655 & False & True \\
+mechanical\_assembly & procedural\_primitive\_base & 742 & 0.0277 & 0.0824 & False & True \\
+repeated\_architecture & existing\_quantized\_grid\_N24\_b6\_huffman & 4,123 & 0.0091 & 0.0271 & True & False \\
+terrain & procedural\_primitive\_base & 602 & 0.0524 & 0.3255 & False & True \\
+rabbit & existing\_quantized\_grid\_N24\_b6\_huffman & 8,555 & 0.0060 & 0.0195 & True & False \\
+hollow\_shell & procedural\_symbolic & 453 & 0.0038 & 0.0056 & True & True \\
+mixed\_smooth\_sharp & procedural\_primitive\_base & 615 & 0.0194 & 0.0691 & True & True \\
+rounded\_box & existing\_structural\_program\_p2 & 418 & 0.0038 & 0.0117 & True & False \\
+capsule & procedural\_recursive & 285 & 0.0079 & 0.0449 & True & True \\
+cone & procedural\_recursive & 285 & 0.0178 & 0.0506 & True & True \\
+composite\_smooth\_union & procedural\_primitive\_base & 340 & 0.0171 & 0.0527 & True & True \\
+nested\_shell & procedural\_symbolic & 455 & 0.0112 & 0.0303 & True & True \\
+linear\_repeated\_spheres & procedural\_final & 291 & 0.0000 & 0.0000 & True & True \\
+rotational\_ring6 & procedural\_final & 273 & 0.0000 & 0.0000 & True & True \\
+radial\_spokes6 & existing\_structural\_program\_p2 & 328 & 0.0178 & 0.1016 & False & False \\
+grid\_2x3\_spheres & procedural\_final & 296 & 0.0000 & 0.0000 & True & True \\
+bilateral\_symmetric & procedural\_recursive & 385 & 0.0197 & 0.0538 & True & True \\
+near\_symmetric\_asymmetric & procedural\_primitive\_base & 466 & 0.0186 & 0.0478 & True & True \\
+deformed\_repeated & existing\_structural\_program\_p2 & 393 & 0.0248 & 0.0928 & False & False \\
+high\_curvature\_ripple & procedural\_primitive\_base & 268 & 0.0075 & 0.0255 & True & True \\
+procedural\_tree & procedural\_primitive\_base & 508 & 0.0219 & 0.1149 & False & True \\
+humanoid\_figure & procedural\_primitive\_base & 668 & 0.0177 & 0.0847 & True & True \\
+adversarial\_rock & existing\_quantized\_grid\_N24\_b6\_huffman & 8,610 & 0.0094 & 0.0540 & True & False \\
+\bottomrule\end{tabular}\end{adjustbox}\end{table}
+\section{Shared Benchmark Protocol and Organic/Mechanical Evaluation}
+The benchmark contains 25 deterministic shapes (hash \code{2ad05b339430b657c47a2fa52613c84c}\ldots) with separate train/validation/test field and surface splits, surface-fit samples, a shared $14^3$ topology grid and reference fields. Discovery uses fitting and training points only; validation selects models and test is reported once. Groups are defined explicitly: organic = {adversarial\_rock, humanoid\_figure, procedural\_tree, rabbit, terrain} (5 shapes) and mechanical = {aircraft\_assembly, capsule, composite\_smooth\_union, mechanical\_assembly, mixed\_smooth\_sharp, nested\_shell, repeated\_architecture, rounded\_box} (8 shapes). Group-level results (Figure~\ref{fig:pd_groups}) show that primitive/final programs and automatic selection are strongest on mechanical/repeated/analytic objects and weaker on organic scanned/high-curvature/adversarial objects, where symbolic or existing codecs may win. Splits and categories are summarized in Figure~\ref{fig:pd_dataset}.
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_dataset.png}\caption{Shared 25-shape dataset categories and split counts.}\label{fig:pd_dataset}\end{figure}
+\begin{table}[H]\centering\small\caption{Organic and mechanical group evaluation (mean complete zlib bytes / mean test RMS / test passes).}\label{tab:pd_groups}
+\begin{tabular}{@{}llrrr@{}}\toprule group & method & zlib B & test RMS & passes\\\midrule
+organic & procedural\_final & 600 & 0.0304 & 1/5 \\
+organic & procedural\_primitive\_base & 600 & 0.0304 & 1/5 \\
+organic & procedural\_symbolic & 711 & 0.0452 & 0/5 \\
+organic & procedural\_recursive & 461 & 0.0410 & 0/5 \\
+organic & procedural\_hybrid\_local & 619 & 0.0304 & 1/5 \\
+organic & selected\_validation\_feasible\_min\_bytes & 3,789 & 0.0215 & 3/5 \\
+mechanical & procedural\_final & 612 & 0.0275 & 4/8 \\
+mechanical & procedural\_primitive\_base & 612 & 0.0275 & 4/8 \\
+mechanical & procedural\_symbolic & 673 & 0.0429 & 3/8 \\
+mechanical & procedural\_recursive & 399 & 0.0417 & 2/8 \\
+mechanical & procedural\_hybrid\_local & 716 & 0.0248 & 4/8 \\
+mechanical & selected\_validation\_feasible\_min\_bytes & 969 & 0.0152 & 6/8 \\
+\bottomrule\end{tabular}\end{table}
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_organic_mechanical.png}\caption{Organic and mechanical group evaluation across methods.}\label{fig:pd_groups}\end{figure}
+\section{Ablations and Multi-Seed Variance}
+Multi-seed discovery (seeds 0/1/2 on 10 representative shapes, 30 runs) yields overall mean test RMS 0.0224, mean within-shape standard deviation 0.0036 RMS and 42.3 bytes; 7/10 shapes have consistent pass/fail across seeds. Component ablations (Table~\ref{tab:pd_abl} and Figure~\ref{fig:pd_abl}) compare full final procedural programs against primitive-only (no symmetry/repetition folding), no-symmetry, no-repetition, local hybrid, and procedural-only/existing-only selection. Folding and selection changes are measured from actual programs, not estimated; removals that hurt bytes or accuracy are reported explicitly.
+\begin{table}[H]\centering\small\caption{Ablation summary on the shared dataset.}\label{tab:pd_abl}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lrrrr@{}}\toprule variant & mean zlib B & mean test RMS & test passes & shapes\\\midrule
+full\_procedural\_final & 520 & 0.0191 & 16 & 25 \\
+primitive\_only\_no\_folding & 528 & 0.0191 & 16 & 25 \\
+no\_symmetry\_folding & 520 & 0.0191 & 16 & 25 \\
+no\_repetition\_folding & 528 & 0.0191 & 16 & 25 \\
+no\_hybrid\_local\_residual & 520 & 0.0191 & 16 & 25 \\
+with\_hybrid\_local\_residual & 578 & 0.0179 & 16 & 25 \\
+selection\_procedural\_only & 436 & 0.0205 & 18 & 25 \\
+selection\_existing\_only & 3,100 & 0.0135 & 18 & 25 \\
+\bottomrule\end{tabular}\end{adjustbox}\end{table}
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_ablations.png}\caption{Component ablations: mean bytes, test RMS and target passes.}\label{fig:pd_abl}\end{figure}
+\section{Confidence, Calibration and Failure Cases}\label{sec:pd_failures}
+Bootstrap 95\% confidence intervals on test surface RMS (200 resamples over test surface points per shape) have mean width 0.0101. A heuristic validation-margin logistic confidence score over all 300 representation candidates has Brier score 0.0811 and expected calibration error 0.0638; reliability bins are shown in Figure~\ref{fig:pd_conf}. This score is a heuristic selection diagnostic, not a certified probabilistic guarantee, and candidate rows are correlated by shape.
+\paragraph{Genuine failure cases.} Procedural final programs fail or miss topology on 10 shapes: aircraft\_assembly (test RMS 0.0251, max 0.0655, target=False, topo=False); mechanical\_assembly (test RMS 0.0277, max 0.0824, target=False, topo=True); repeated\_architecture (test RMS 0.0741, max 0.4048, target=False, topo=False); terrain (test RMS 0.0524, max 0.3255, target=False, topo=False); rabbit (test RMS 0.0326, max 0.1395, target=False, topo=False); hollow\_shell (test RMS 0.0356, max 0.0959, target=False, topo=False); nested\_shell (test RMS 0.0301, max 0.1499, target=False, topo=False); radial\_spokes6 (test RMS 0.0096, max 0.0370, target=True, topo=False); procedural\_tree (test RMS 0.0219, max 0.1149, target=False, topo=False); adversarial\_rock (test RMS 0.0275, max 0.0847, target=False, topo=False). Symmetry ground-truth misses: none; repetition misses: radial\_spokes6; procedural\_tree; humanoid\_figure; validation-feasible selections that fail test: aircraft\_assembly; mechanical\_assembly; terrain; radial\_spokes6; deformed\_repeated; procedural\_tree; neural-guidance regressions over 0.01 RMS: aircraft\_assembly; nested\_shell.
+\begin{figure}[H]\centering\includegraphics[width=0.98\linewidth]{figures/prototypes/procedural_discovery_confidence_failures.png}\caption{Confidence calibration reliability and bootstrap test RMS intervals.}\label{fig:pd_conf}\end{figure}
+\section{Discussion, Recommendations and Limitations}
+\paragraph{What worked.} Typed analytic primitives plus multi-view segmentation and greedy verification recover exact compact programs for analytic and repeated/symmetric objects, with symmetry/repetition folding and DAG/e-graph cleanup providing real byte reductions. Symbolic fields and structured math nodes are useful complementary candidates for smooth/radial shapes. Automatic selection allows the system to choose procedural programs where validation feasibility and complete bytes favor them and existing codecs otherwise.
+\paragraph{What did not work uniformly.} Organic scanned geometry (e.g., rabbit, terrain, adversarial rock), high-curvature/irregular ripples and some mechanical/architectural assemblies with many small features often fail the tight 0.025/0.09 budget with a small primitive set; local polynomial residuals can overfit and increase validation error; repetition/symmetry ground-truth expectations for recursive trees and semantic bilateral parts are not matched by generic geometric detectors; neural guidance restricted to top-4 primitive families can regress when a shape needs a different family; e-graphs provide no major benefit on already canonical programs beyond cleanup of redundant inputs; and cross-object library savings are modest when per-object parameter payloads dominate skeleton code.
+\paragraph{Limitations.} This is a controlled 25-shape research benchmark, not a production asset evaluation. Discovery/refinement is heuristic and bounded, not exhaustive or optimal. All guarantees are empirical on shared splits; exact distance semantics apply only to the declared operator subset. GPU timings are single-machine RADV observations. Confidence calibration is heuristic and correlated across candidate rows. No production codec, shader, runtime, \code{.sdfc} asset or prior prototype artifact is modified.
+\paragraph{Recommendations.} (1) Use procedural discovery first for analytic/mechanical/repeated/symmetric objects, with validation-based selection against existing codecs for organic/adversarial geometry. (2) Keep symmetry/repetition folding and DAG/e-graph cleanup as separate measured passes; verify each fold numerically. (3) Treat local residuals and neural priors as optional candidates/accelerators, never as automatic wins. (4) Compile only verified programs to GPU shaders with CPU fallback and numeric agreement checks. (5) Publish failures and multi-seed variance alongside headline improvements.
+\section{Conclusion, Reproducibility, Figures and Tests}
+Prompt~15 demonstrates a complete offline pipeline for universal procedural geometry discovery and synthesis: 53 typed executable operators with explicit exact/approximate semantics, multi-strategy rule/symbolic/recursive/symmetry/repetition/hybrid discovery, DAG/e-graph optimization, cross-object libraries, zero-runtime-weight neural guidance, actual Vulkan/SPIR-V execution and validation-based selection on a shared 25-shape protocol. Headline measurements: primitive discovery passes 16/25 test targets at mean RMS 0.0191; final procedural programs pass 16/25 with mean bytes 520; selection averages 1,227~B versus 4,276~B for the best existing codec; GPU eval/march compile 25/25 and 25/25 with max CPU/GPU difference 0.00000044. All 15 figures are generated from the raw JSON.
+\paragraph{Reproducibility.} Run \code{python3 tools/report_prototypes/procedural_discovery/run_procedural_discovery.py}, then \code{python3 tools/report_prototypes/procedural_discovery/figures.py} and \code{python3 tools/report_prototypes/procedural_discovery/generate_report.py}; tests live in \code{tests/test_procedural_discovery.py}. Raw measurements are committed at \code{assets/prototypes/procedural_discovery_results.json} and the browsable summary at \code{docs/PROTOTYPE_RESULTS.md}.
+\paragraph{Complete results and figures.} All 15 figures are listed below; the raw JSON contains every per-shape record, candidate, rewrite, GPU measurement, selection candidate, ablation and failure case.
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_overview.png}\caption{Method overview: complete zlib bytes, test surface RMS and test target feasibility on the shared 25-shape protocol.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_dataset.png}\caption{Shared 25-shape benchmark dataset: category counts and train/validation/test surface split sizes.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_primitive_discovery.png}\caption{Automatic primitive/rule discovery: per-shape test error against the target budget, program bytes and selected primitive counts.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_symbolic_frontier.png}\caption{Symbolic regression candidates: validation surface RMS versus asset bytes by family, and selected symbolic programs per shape.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_symmetry_repetition.png}\caption{Symmetry/repetition discovery: accepted folding byte savings and ground-truth detection/folding counts.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_decomposition.png}\caption{Recursive kd-tree decomposition: validation RMS versus geometric-grammar leaf count and per-shape test RMS.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_hybrid_residual.png}\caption{Hybrid procedural+residual codes: local polynomial patch sweeps and local-versus-grid residual byte comparison.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_optimization.png}\caption{DAG/e-graph optimization: redundant equivalent programs before/after linear and bounded e-graph optimization.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_library.png}\caption{Cross-object procedural library: shared skeleton library savings, held-out transfer and primitive-template quantization trade-off.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_neural_guidance.png}\caption{Offline neural guidance: synthetic training curve and guided-versus-unguided discovery test RMS.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_gpu_execution.png}\caption{Vulkan/SPIR-V execution: compiled shader bytes, GPU timings and CPU/GPU ray-march hit-mask agreement.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_selection_frontier.png}\caption{Automatic representation selection: candidate byte/error scatter and selected-versus-best-existing codec bytes per shape.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_ablations.png}\caption{Ablations and component contributions: mean bytes, test RMS and target passes.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_confidence_failures.png}\caption{Confidence calibration and bootstrap test surface-RMS uncertainty intervals.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.96\linewidth]{figures/prototypes/procedural_discovery_organic_mechanical.png}\caption{Organic and mechanical group evaluation across procedural methods and automatic selection.}\end{figure}
+\end{document}

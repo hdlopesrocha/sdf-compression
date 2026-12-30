@@ -1632,3 +1632,95 @@ Code/results: [`tools/report_prototypes/universal_compiler/`](../tools/report_pr
 
 Code/results: [`tools/report_prototypes/information_theory/`](../tools/report_prototypes/information_theory/) · [`assets/prototypes/information_theory_results.json`](../assets/prototypes/information_theory_results.json)
 
+## PDG — Universal Procedural Geometry Discovery & Synthesis
+
+- **Report source:** [`universal_procedural_geometry_discovery.tex`](report/universal_procedural_geometry_discovery.tex)
+- **Algorithm:** Universal Procedural Geometry Discovery & Synthesis
+- **Status:** measured prototype
+- **Method:** Universal procedural geometry discovery and synthesis on a shared 25-shape protocol: typed executable program grammar with exact/approximate semantics, automatic primitive/rule/symbolic/recursive/symmetry/repetition/hybrid discovery, DAG/e-graph optimization, cross-object library, offline neural guidance, actual Vulkan/SPIR-V execution and validation-based procedural-vs-existing codec selection.
+- Typed hash-consed procedural DAG with 53 operators, explicit exact/conservative/approximate/generic/residual semantics, deterministic CRC/SHA serialization and malformed-stream rejection.
+- Primitive/rule discovery, symbolic regression, recursive kd-tree decomposition, symmetry/repetition folding, local and grid residual hybrid codes measured on identical 25-shape splits.
+- Cross-object PDL1 skeleton library with verified reconstruction; offline synthetic MLP guidance with zero neural parameters in serialized programs.
+- Actual Vulkan/SPIR-V compilation/execution of every selected program with CPU/GPU agreement and RADV statistics.
+- Validation-based automatic representation selection against seven existing codecs; multi-seed variance, ablations, confidence calibration and genuine failure cases reported.
+
+| Metric | Value |
+|---|---:|
+| Benchmark shapes / grammar operators | 25 / 53 |
+| Primitive discovery test pass / mean test RMS | 16/25 / 0.0191 |
+| Final procedural pass / mean zlib B / mean RMS | 16/25 / 519.6 B / 0.0191 |
+| Symbolic / recursive test passes | 9/25 / 10/25 |
+| Symmetry / repetition folding bytes saved | 86 / 462 raw B |
+| E-graph redundant-suite raw bytes saved | 11,282 B |
+| Cross-object library zlib saved / reuse / verified | 6,302 B / 16.0% / True |
+| Offline neural top1 / top3 / runtime params | 52.5% / 89.4% / 0 |
+| Vulkan eval/march compiled / max CPU-GPU diff | 25/25 & 25/25 / 4.40e-07 |
+| Selection procedural / mean zlib B / test passes | 19/25 / 1,226.6 B / 19/25 |
+| Best existing mean zlib B / selection savings | 4,275.8 B / 3,049.2 B |
+| Multi-seed shapes/runs / calibration Brier / failures | 10/30 / 0.081 / 10 |
+| Production baseline files / hash | 162 / b9a7c0382246 |
+
+![Method overview: complete zlib bytes, test surface RMS and test target feasibility on the shared 25-shape protocol.](report/figures/prototypes/procedural_discovery_overview.png)
+
+*Method overview: complete zlib bytes, test surface RMS and test target feasibility on the shared 25-shape protocol.*
+
+![Shared 25-shape benchmark dataset: category counts and train/validation/test surface split sizes.](report/figures/prototypes/procedural_discovery_dataset.png)
+
+*Shared 25-shape benchmark dataset: category counts and train/validation/test surface split sizes.*
+
+![Automatic primitive/rule discovery: per-shape test error against the target budget, program bytes and selected primitive counts.](report/figures/prototypes/procedural_discovery_primitive_discovery.png)
+
+*Automatic primitive/rule discovery: per-shape test error against the target budget, program bytes and selected primitive counts.*
+
+![Symbolic regression candidates: validation surface RMS versus asset bytes by family, and selected symbolic programs per shape.](report/figures/prototypes/procedural_discovery_symbolic_frontier.png)
+
+*Symbolic regression candidates: validation surface RMS versus asset bytes by family, and selected symbolic programs per shape.*
+
+![Symmetry/repetition discovery: accepted folding byte savings and ground-truth detection/folding counts.](report/figures/prototypes/procedural_discovery_symmetry_repetition.png)
+
+*Symmetry/repetition discovery: accepted folding byte savings and ground-truth detection/folding counts.*
+
+![Recursive kd-tree decomposition: validation RMS versus geometric-grammar leaf count and per-shape test RMS.](report/figures/prototypes/procedural_discovery_decomposition.png)
+
+*Recursive kd-tree decomposition: validation RMS versus geometric-grammar leaf count and per-shape test RMS.*
+
+![Hybrid procedural+residual codes: local polynomial patch sweeps and local-versus-grid residual byte comparison.](report/figures/prototypes/procedural_discovery_hybrid_residual.png)
+
+*Hybrid procedural+residual codes: local polynomial patch sweeps and local-versus-grid residual byte comparison.*
+
+![DAG/e-graph optimization: redundant equivalent programs before/after linear and bounded e-graph optimization.](report/figures/prototypes/procedural_discovery_optimization.png)
+
+*DAG/e-graph optimization: redundant equivalent programs before/after linear and bounded e-graph optimization.*
+
+![Cross-object procedural library: shared skeleton library savings, held-out transfer and primitive-template quantization trade-off.](report/figures/prototypes/procedural_discovery_library.png)
+
+*Cross-object procedural library: shared skeleton library savings, held-out transfer and primitive-template quantization trade-off.*
+
+![Offline neural guidance: synthetic training curve and guided-versus-unguided discovery test RMS.](report/figures/prototypes/procedural_discovery_neural_guidance.png)
+
+*Offline neural guidance: synthetic training curve and guided-versus-unguided discovery test RMS.*
+
+![Vulkan/SPIR-V execution: compiled shader bytes, GPU timings and CPU/GPU ray-march hit-mask agreement.](report/figures/prototypes/procedural_discovery_gpu_execution.png)
+
+*Vulkan/SPIR-V execution: compiled shader bytes, GPU timings and CPU/GPU ray-march hit-mask agreement.*
+
+![Automatic representation selection: candidate byte/error scatter and selected-versus-best-existing codec bytes per shape.](report/figures/prototypes/procedural_discovery_selection_frontier.png)
+
+*Automatic representation selection: candidate byte/error scatter and selected-versus-best-existing codec bytes per shape.*
+
+![Ablations and component contributions: mean bytes, test RMS and target passes.](report/figures/prototypes/procedural_discovery_ablations.png)
+
+*Ablations and component contributions: mean bytes, test RMS and target passes.*
+
+![Confidence calibration and bootstrap test surface-RMS uncertainty intervals.](report/figures/prototypes/procedural_discovery_confidence_failures.png)
+
+*Confidence calibration and bootstrap test surface-RMS uncertainty intervals.*
+
+![Organic and mechanical group evaluation across procedural methods and automatic selection.](report/figures/prototypes/procedural_discovery_organic_mechanical.png)
+
+*Organic and mechanical group evaluation across procedural methods and automatic selection.*
+
+**Limitations / scope:** Controlled deterministic 25-shape benchmark; results characterize this protocol, not arbitrary scanned/industrial geometry. Primitive discovery uses heuristic segmentation, analytic fits and greedy search; it is not exhaustive program search and provides no optimality guarantee. Symbolic/recursive/hybrid strategies are bounded families (polynomial/Fourier/RBF/spline, kd-tree leaves, local quadratic patches), not universal function classes. Validation selects models; test is reported once. Held-out generalization failures occur on organic/high-curvature geometry and are reported individually. Neural guidance is a small offline NumPy MLP trained on synthetic analytic primitive clouds; it is not used at runtime and does not guarantee candidate optimality. Cross-object library savings are measured on serialized complete containers of the benchmark programs; savings are modest when parameter payloads dominate skeleton code. GPU timings are single-machine AMD RADV observations subject to shared-machine noise; CPU/GPU agreement is measured on fixed field-evaluation grids. Confidence calibration is a heuristic validation-margin logistic score, not a certified probabilistic guarantee; candidate rows are correlated by shape. No production codec, shader, runtime, .sdfc/FLDD asset or prior Prompt 06-14 artifact is modified.
+
+Code/results: [`tools/report_prototypes/procedural_discovery/`](../tools/report_prototypes/procedural_discovery/) · [`assets/prototypes/procedural_discovery_results.json`](../assets/prototypes/procedural_discovery_results.json)
+
