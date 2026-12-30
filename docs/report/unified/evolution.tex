@@ -1,0 +1,75 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/neural_structural_evolution.tex / .pdf; raw data:
+% assets/prototypes/evolution_results.json.
+\section{Neural Structural Evolution: Evolutionary Program Synthesis and Neural-Guided Search}
+\label{sec:neural_structural_evolution}
+
+Prompt~08 studies offline evolutionary synthesis of executable SDF programs with neural-guided
+mutation selection, failure analysis, multi-fidelity evaluation, cross-object transfer,
+multi-resolution operators and GPU-calibrated cost awareness. The full standalone report is
+\code{docs/report/neural_structural_evolution.tex} (PDF
+\code{docs/report/neural_structural_evolution.pdf}); reproducible sources live under
+\code{tools/report_prototypes/evolution/} and raw measurements in
+\code{assets/prototypes/evolution_results.json}. No production codec, shader, \code{.sdfc}
+format or 25-codec benchmark was changed; exported programs are bounded mathematical SDF DAGs and
+contain no neural inference.
+
+\paragraph{Candidate representation and operators.} Candidates are canonical typed ASTs compiled
+to the repository's bounded structural DAG (primitives, boolean/smooth combinations, quaternion
+transforms, symmetry/repetition folds, local quadratic residuals and parameterized templates with
+up to eight definitions and 16 slots). The prototype provides bounds-checked compilation,
+analytic gradients, deterministic CRC32-protected \code{EVO1} serialization with canonical
+SHA-256 hashes, and strict malformed/adversarial validation. The search includes ten diverse
+initialization sources, 20 structural operators (primitive insert/delete/replace, booleans,
+transform/symmetry/repetition, template extract/duplicate/merge, residual insert/remove/basis/
+hierarchy/LOD, simplification), five multi-resolution residual/LOD operators, nine numerical
+operators and safe AST crossover. Selection supports scalar elitism, NSGA-II, MAP-Elites and a
+hybrid rule, with persistent Pareto/novelty/template archives. An offline NumPy MLP plus empirical
+mutation-operation prior is trained from measured pilot parent$\to$child improvements; failure
+classification, counterexample error-region targeting, staged F1$\to$F2$\to$F3 multi-fidelity
+promotion, training-shape-only template transfer with affine remapping/residual refitting, and a
+nonnegative linear GPU execution-cost surrogate calibrated to actual Vulkan timestamp rows
+complete the system.
+
+\paragraph{Experimental protocol and measured results.} All methods and ablations share the same
+15-shape experiment (analytic shapes, procedural aircraft low/medium/high, original mechanical
+assembly with through-bore and Stanford bunny; nine training and six held-out shapes), disjoint
+deterministic train/validation/test splits, a 32-candidate evaluation budget, and independent
+held-out test scoring. All 165 finalists validate; 156/165 (94.5\%) are FLDD type-14 lowering
+compatible (nine use symmetry folds requiring extension), fixed-seed and checkpoint-resumed runs
+reproduce identical hashes, and no exported asset contains neural inference. On all 15 shapes,
+complete hybrid K reaches median field RMSE \textbf{0.0334}, surface 0.0295, combined error
+(field$+0.5\,$surface) \textbf{0.0473}, serialized bytes 83, occupancy IoU \textbf{0.722},
+feasibility 0.87, mutation success \textbf{0.32}, Pareto front 14 and 45.7\% reference-query
+savings (about 5{,}750--5{,}980 vs.\ 11{,}008 queries). It is not uniformly best: multi-resolution
+I has the best all-shape median field/combined error (0.0328/0.0453) and normal error (17.4$^\circ$);
+failure-informed F has the best held-out median field/combined error (0.0323/0.0453); and K's
+held-out median degrades to 0.0487/0.0637 due to weak finalists on hollow shell and aircraft high.
+Neural guidance is honestly mixed: pilot validation accuracy is 0.883 vs.\ majority 0.844 (Brier
+0.083), but deployment-time prediction accuracy is 0.401 for E and 0.560 for K; E raises mutation
+success (0.25 vs.\ 0.21 for B) and K reaches 0.32, while K-without-neural worsens all-shape
+error but improves held-out error. Transfer H improves all-shape combined error over B
+(0.0464 vs.\ 0.0507) and K-without-transfer is worse on both scopes; multi-fidelity saves a median
+45.7\% of queries but G's held-out error is worse than B; GPU-aware J halves predicted cost
+(0.265 vs.\ 0.590~ns/point) at similar bytes/field error but worsens held-out median. The GPU
+surrogate fits 45 calibration rows with held-out validation $R^2=0.931$ (MAE 0.074~ns/point; train
+$R^2=0.695$) and provides ranking estimates only, not measured candidate GPU timings.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/prototypes/evolution_pareto_frontiers.png}\hfill
+\includegraphics[width=0.48\textwidth]{figures/prototypes/evolution_neural_guidance.png}
+\caption{Neural structural evolution: methods A--K accuracy/storage trade-offs (left) and offline
+neural guidance training curves plus per-shape mutation success versus random selection (right).}
+\label{fig:evolution_unified}
+\end{figure}
+
+\paragraph{Limitations and recommendation.} This is a pure Python/NumPy CPU prototype with a
+small 32-evaluation budget per method/shape and a 14$^3$ empirical topology grid; no candidate GPU
+execution was timed, and topology/feasibility probes are not certificates. Production context
+remains separate and is never merged into the prototype table. The measured recommendation is to
+retain the canonical bounded AST/serialization/validation pipeline, structural+multi-resolution
+operators, deterministic archives and multi-fidelity accounting as reusable research
+infrastructure, treat neural guidance and GPU surrogate weighting as optional heuristics requiring
+larger-budget calibration, and gate any production promotion behind type-14 lowering of symmetry
+folds, full GPU execution/certification and same-experiment production validation.

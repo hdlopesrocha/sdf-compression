@@ -24,7 +24,7 @@ MD_OUT = ROOT / "docs" / "PROTOTYPE_RESULTS.md"
 ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
-    "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution",
+    "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -63,6 +63,8 @@ META = {
                   "Geometry discovery, typed structural grammar, composite dictionary, neural-guided search, residual hierarchy and structural LOD"),
     "multiresolution": ("MRSC", "Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression", "multiresolution_sdf_intelligence.tex",
                         "Procedural aircraft benchmark, scale-space probes, cross-scale prediction, anisotropic cells, adaptive representation selection, certification-aware allocation and progressive LOD"),
+    "evolution": ("NSE", "Neural Structural Evolution", "neural_structural_evolution.tex",
+                  "Evolutionary typed-SDF program synthesis with offline neural guidance, failure targeting, multi-fidelity evaluation, transfer, multi-resolution and GPU-calibrated selection (methods A-K)"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -140,6 +142,10 @@ PROTOTYPE_INFO = {
         "Multi-resolution representation", "Multi-resolution compression",
         "Adaptive structural bases, anisotropic cells, cross-scale prediction, adaptive selection and progressive LOD in methods A-M with aircraft benchmark ablations 1-10.",
     ),
+    "evolution": (
+        "Evolutionary & neural synthesis", "Neural structural evolution",
+        "Methods A-K and ablations: evolved typed SDF programs under one 15-shape protocol, mutation success, Pareto fronts, query savings and held-out accuracy/storage/GPU-surrogate trade-offs.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -162,6 +168,7 @@ PREFERRED = {
     "certtopo": ["geometry", "covering", "certif", "quant", "topology", "isotopy", "gpu", "record", "exact", "runtime"],
     "structure": ["primitive", "symmetry", "repetition", "dictionary", "ablation", "lod", "neural", "residual", "bytes", "runtime"],
     "multiresolution": ["aircraft", "scale", "basis", "method", "ablation", "lod", "anisotropic", "certif", "bytes", "runtime"],
+    "evolution": ["field", "combined", "surface", "bytes", "feasible", "pareto", "mutation", "query", "neural", "gpu", "runtime"],
 }
 
 
@@ -274,7 +281,7 @@ def gp(data, path, default=None):
 def curate_metrics(slug, data):
     """Return curated measured key/value pairs; fall back to flattened leaves."""
     m = data.get("metrics", {})
-    if slug in ("temporal", "multiresolution") and not m:
+    if slug in ("temporal", "multiresolution", "evolution") and not m:
         m = {k: v for k, v in data.items() if k not in ("notes", "limitations", "figures", "report", "algorithm", "status", "schema")}
     if slug == "temporal" and not m:
         # The temporal prototype writes its measurement blocks at the JSON top level.
@@ -515,6 +522,45 @@ def curate_metrics(slug, data):
         add("M quantization-certified leaf fraction (median)", lambda: gp(m,'methods.summary.M_complete_adaptive.quantization_certified_fraction.median'))
         add("LOD interpolation finite / monotone shapes", lambda: f"{gp(m,'lod.summary.shapes_all_interpolations_finite')}/{len(gp(m,'dataset.shapes',[]) or [])} finite, {gp(m,'lod.summary.shapes_monotone')} monotone")
         add("Scale-boundary probe max jump", lambda: gp(m,'checks.scale_boundary_continuity_probe.max_jump'))
+        add("Prototype runtime (s)", lambda: gp(m,'runtime_seconds.total'))
+    elif slug == "evolution":
+        add("Shapes / train-held-out split", lambda: f"{len(gp(m,'dataset.shapes',[]))} shapes: {len(gp(m,'dataset.train_shapes',[]))} train / {len(gp(m,'dataset.heldout_shapes',[]))} held-out")
+        add("Method A field / combined RMSE (median)", lambda: f"{gp(m,'methods.A_existing_neural_evolutionary.summary.all_shapes.field_rmse.median'):.4f} / {gp(m,'methods.A_existing_neural_evolutionary.summary.all_shapes.combined_error.median'):.4f}")
+        add("Method B field / surface / bytes (median)", lambda: f"{gp(m,'methods.B_genetic_programming.summary.all_shapes.field_rmse.median'):.4f} / {gp(m,'methods.B_genetic_programming.summary.all_shapes.surface_rmse.median'):.4f} / {gp(m,'methods.B_genetic_programming.summary.all_shapes.bytes_total.median'):.0f} B")
+        add("Method E neural field / mutation success (median)", lambda: f"{gp(m,'methods.E_neural_guidance.summary.all_shapes.field_rmse.median'):.4f} / {gp(m,'methods.E_neural_guidance.summary.all_shapes.mutation_success_rate.median'):.2f}")
+        add("Method H transfer field / combined (median)", lambda: f"{gp(m,'methods.H_transfer_archive.summary.all_shapes.field_rmse.median'):.4f} / {gp(m,'methods.H_transfer_archive.summary.all_shapes.combined_error.median'):.4f}")
+        add("Method I multires field / combined (median)", lambda: f"{gp(m,'methods.I_multiresolution.summary.all_shapes.field_rmse.median'):.4f} / {gp(m,'methods.I_multiresolution.summary.all_shapes.combined_error.median'):.4f}")
+        add("Method K complete field / combined / bytes (median)", lambda: f"{gp(m,'methods.K_complete_hybrid.summary.all_shapes.field_rmse.median'):.4f} / {gp(m,'methods.K_complete_hybrid.summary.all_shapes.combined_error.median'):.4f} / {gp(m,'methods.K_complete_hybrid.summary.all_shapes.bytes_total.median'):.0f} B")
+        add("K mutation success / Pareto front / query savings", lambda: f"{gp(m,'methods.K_complete_hybrid.summary.all_shapes.mutation_success_rate.median'):.2f} / {gp(m,'methods.K_complete_hybrid.summary.all_shapes.pareto_front_size.median'):.0f} / {100*gp(m,'methods.K_complete_hybrid.summary.all_shapes.query_savings_fraction.median',0):.0f}%")
+        add("K held-out field / combined (median)", lambda: f"{gp(m,'methods.K_complete_hybrid.summary.heldout_shapes.field_rmse.median'):.4f} / {gp(m,'methods.K_complete_hybrid.summary.heldout_shapes.combined_error.median'):.4f}")
+        def best_heldout():
+            ms = gp(m, 'methods', {}) or {}
+            rows = []
+            for name, rec in ms.items():
+                h = rec.get('summary', {}).get('heldout_shapes', {})
+                f = h.get('field_rmse', {}).get('median')
+                c = h.get('combined_error', {}).get('median')
+                if f is not None and c is not None:
+                    rows.append((name.split('_')[0], f, c))
+            if not rows:
+                return None
+            bf = min(rows, key=lambda r: r[1]); bc = min(rows, key=lambda r: r[2])
+            return f"{bf[0]} ({bf[1]:.4f}) / {bc[0]} ({bc[2]:.4f})"
+        add("Best held-out field / combined method", best_heldout)
+        def no_neural_delta():
+            kn = gp(m, 'extra_ablations.K_no_neural.summary.all_shapes.field_rmse.median')
+            kc = gp(m, 'extra_ablations.K_no_neural.summary.all_shapes.combined_error.median')
+            kf = gp(m, 'methods.K_complete_hybrid.summary.all_shapes.field_rmse.median')
+            kkc = gp(m, 'methods.K_complete_hybrid.summary.all_shapes.combined_error.median')
+            if None in (kn, kc, kf, kkc):
+                return None
+            return f"{kn-kf:+.4f} / {kc-kkc:+.4f}"
+        add("K-no-neural all-shape field / combined Δ vs K", no_neural_delta)
+        add("K-no-multifidelity query savings (ablation)", lambda: f"{100*gp(m,'extra_ablations.K_no_multifidelity.summary.all_shapes.query_savings_fraction.median',0):.0f}% (vs {100*gp(m,'methods.K_complete_hybrid.summary.all_shapes.query_savings_fraction.median',0):.0f}%)")
+        add("Neural pilot validation acc / search-time acc", lambda: f"{gp(m,'neural_guidance.training.validation.accuracy'):.3f} / {gp(m,'neural_guidance.actual_search_prediction_eval.K_complete_hybrid.weighted_accuracy'):.3f}")
+        add("GPU surrogate held-out R2 / MAE ns", lambda: f"{gp(m,'gpu_cost_model.validation_metrics.r2'):.3f} / {gp(m,'gpu_cost_model.validation_metrics.mae_ns'):.3f}")
+        add("Finalists valid / type-14 compatible fraction", lambda: f"{gp(m,'checks.final_programs_checked')} / {gp(m,'checks.type14_compatible_fraction'):.3f}")
+        add("Determinism / checkpoint-resume equal", lambda: f"{gp(m,'checks.deterministic_fixed_seed_equal')} / {gp(m,'checks.checkpoint_resume_equal')}")
         add("Prototype runtime (s)", lambda: gp(m,'runtime_seconds.total'))
     elif slug == "cpsr":
         s = m.get("summary", {})

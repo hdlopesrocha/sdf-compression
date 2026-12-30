@@ -2163,6 +2163,142 @@
         "Greedy adaptive cell splitting and portfolio candidate selection are deterministic but bounded; test-field generalization can lag validation selection and deep progressive LOD error is not guaranteed monotone on every shape.",
         "The prototype did not clear the production-integration gate for replacing or extending XDF: production promotion would require the measured advantages, full GPU execution/validation, and same-experiment production benchmark runs."
       ]
+    },
+    {
+      "slug": "evolution",
+      "short": "NSE",
+      "title": "Neural Structural Evolution",
+      "report": "neural_structural_evolution.tex",
+      "group": "Evolutionary & neural synthesis",
+      "problemClass": "Neural structural evolution",
+      "comparison": "Methods A-K and ablations: evolved typed SDF programs under one 15-shape protocol, mutation success, Pareto fronts, query savings and held-out accuracy/storage/GPU-surrogate trade-offs.",
+      "algorithm": "Prompt 08 neural structural evolution prototype (evolutionary search, neural-guided program synthesis and self-improving SDF compression)",
+      "status": "success",
+      "description": "Evolutionary typed-SDF program synthesis with offline neural guidance, failure targeting, multi-fidelity evaluation, transfer, multi-resolution and GPU-calibrated selection (methods A-K)",
+      "metrics": [
+        {
+          "label": "Shapes / train-held-out split",
+          "value": "15 shapes: 9 train / 6 held-out"
+        },
+        {
+          "label": "Method A field / combined RMSE (median)",
+          "value": "0.0416 / 0.0635"
+        },
+        {
+          "label": "Method B field / surface / bytes (median)",
+          "value": "0.0351 / 0.0284 / 91 B"
+        },
+        {
+          "label": "Method E neural field / mutation success (median)",
+          "value": "0.0373 / 0.25"
+        },
+        {
+          "label": "Method H transfer field / combined (median)",
+          "value": "0.0351 / 0.0464"
+        },
+        {
+          "label": "Method I multires field / combined (median)",
+          "value": "0.0328 / 0.0453"
+        },
+        {
+          "label": "Method K complete field / combined / bytes (median)",
+          "value": "0.0334 / 0.0473 / 83 B"
+        },
+        {
+          "label": "K mutation success / Pareto front / query savings",
+          "value": "0.32 / 14 / 46%"
+        },
+        {
+          "label": "K held-out field / combined (median)",
+          "value": "0.0487 / 0.0637"
+        },
+        {
+          "label": "Best held-out field / combined method",
+          "value": "F (0.0323) / F (0.0453)"
+        },
+        {
+          "label": "K-no-neural all-shape field / combined \u0394 vs K",
+          "value": "+0.0039 / +0.0080"
+        },
+        {
+          "label": "K-no-multifidelity query savings (ablation)",
+          "value": "0% (vs 46%)"
+        },
+        {
+          "label": "Neural pilot validation acc / search-time acc",
+          "value": "0.883 / 0.560"
+        },
+        {
+          "label": "GPU surrogate held-out R2 / MAE ns",
+          "value": "0.931 / 0.074"
+        },
+        {
+          "label": "Finalists valid / type-14 compatible fraction",
+          "value": "165 / 0.945"
+        },
+        {
+          "label": "Determinism / checkpoint-resume equal",
+          "value": "True / True"
+        },
+        {
+          "label": "Prototype runtime (s)",
+          "value": "76.2895"
+        }
+      ],
+      "figures": [
+        {
+          "path": "docs/report/figures/prototypes/evolution_architecture.png",
+          "caption": "evolution architecture"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_geometry_benchmark.png",
+          "caption": "evolution geometry benchmark"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_population_operators.png",
+          "caption": "evolution population operators"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_pareto_frontiers.png",
+          "caption": "evolution pareto frontiers"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_neural_guidance.png",
+          "caption": "evolution neural guidance"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_failure_analysis.png",
+          "caption": "evolution failure analysis"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_multifidelity_transfer.png",
+          "caption": "evolution multifidelity transfer"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_gpu_costs.png",
+          "caption": "evolution gpu costs"
+        },
+        {
+          "path": "docs/report/figures/prototypes/evolution_search_convergence.png",
+          "caption": "evolution search convergence"
+        }
+      ],
+      "animations": [],
+      "notes": [
+        "Methods A-K share the same 15-shape splits and 32-candidate search budget; final reported metrics use the held-out test split via multiresolution_validation.",
+        "Training-shape pilot evolution and training archive are built before method evaluation; held-out shapes are never used to train the neural model or populate the transfer archive.",
+        "Production neural-evolutionary/XDF/etc. rabbit benchmark values are separate context and never merged into this prototype table.",
+        "Per-run Pareto archives, operator success histories, multi-fidelity logs and failure classes are retained in raw results for auditability."
+      ],
+      "limitations": [
+        "Standalone Python/NumPy CPU research prototype; no production C++/Vulkan codec, shader or .sdfc format change. Exported programs are bounded typed SDF DAGs with structure-grammar/type-14 lowering compatibility checks, not a new production runtime codec.",
+        "GPU execution objective uses a hardware-calibrated linear surrogate fitted to actual Vulkan timestamp microbenchmark rows in assets/calibration/current.json (held-out validation R2 ~0.93); no GPU timestamps were measured for evolved candidate programs. Actual production codec timings are reported only as separate context.",
+        "Neural guidance is a lightweight offline model trained on measured pilot parent-child improvements; its held-out mutation-success prediction is modest and calibration/higher-capacity graph/transformer models remain future work. Exported assets contain no neural weights or inference.",
+        "Evolution is bounded (32 candidate evaluations per method/shape); search can be outperformed by larger budgets and does not exhaust the structural design space. Transfer archive contains only training-shape discoveries; held-out shapes are never inserted before evaluation.",
+        "Topology/preservation constraints use signed near-surface offset probes, thin-feature sign recall and validation sign mismatch; coarse occupancy-grid components/cavities are reported as empirical metrics, not exact persistent homology or mathematical certificates.",
+        "Multi-fidelity promotion saves substantial reference queries but lower-fidelity screening may reject latent good candidates; intra-generation promotion is bounded and finalists are all independently validated on the held-out test split.",
+        "Mechanical/aircraft geometry references are analytic deterministic CSG fields; the bunny reference uses the committed 128^3 trilinear grid; metrics are on fixed deterministic splits and shared-machine timing varies."
+      ]
     }
   ]
 }

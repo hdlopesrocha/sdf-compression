@@ -680,7 +680,7 @@ export const COMMANDS = [
     id: 'test',
     label: 'Tests',
     prompt: '$',
-    lines: ['make test   # runs run_tests.py, test_xdf.py, test_adaptive2.py, test_certification.py, test_structure.py, test_multiresolution.py',
+    lines: ['make test   # runs run_tests.py, test_xdf.py, test_adaptive2.py, test_certification.py, test_structure.py, test_multiresolution.py, test_evolution.py',
             '# trainer suites (54 tests):', 'PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests -v'],
   },
 ]
@@ -690,8 +690,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression paper',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · unified scientific paper with integrated specialist sections · 242 pages',
-    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 25 codecs in basic, difference-map and glass views (394 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-five codecs in both Basic material and Glass 8+8 (50 clips, 1 s per transition), the XDF paged GPU runtime with analytic gradients and certified bounds, the Adaptive Compression 2.0 calibrated multi-objective hierarchy, the Prompt 05 certified geometry/topology preservation subsystem, the Hierarchical Shape Intelligence & Structural Compression structural prototype, the Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression structural prototype, the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Adaptive Compression 2.0, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression, Photosphere & Material Lab, XDF GPU Runtime Revolution and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all eighteen follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF, BASIS, Adaptive 2.0 ablations/search studies, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression and Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression) with their full figures, metrics, methods and limitations.',
+    kind: 'PDF · unified scientific paper with integrated specialist sections · 245 pages',
+    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 25 codecs in basic, difference-map and glass views (394 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-five codecs in both Basic material and Glass 8+8 (50 clips, 1 s per transition), the XDF paged GPU runtime with analytic gradients and certified bounds, the Adaptive Compression 2.0 calibrated multi-objective hierarchy, the Prompt 05 certified geometry/topology preservation subsystem, the Hierarchical Shape Intelligence & Structural Compression structural prototype, the Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression structural prototype, the Neural Structural Evolution prototype, the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Adaptive Compression 2.0, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression, Neural Structural Evolution, Photosphere & Material Lab, XDF GPU Runtime Revolution and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all nineteen follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF, BASIS, Adaptive 2.0 ablations/search studies, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression and Neural Structural Evolution) with their full figures, metrics, methods and limitations.',
   },
   {
     title: 'XDF GPU runtime revolution',
@@ -705,7 +705,7 @@ export const REPORT_LINKS = [
     file: 'docs/report/adaptive_compression_2.pdf',
     url: `${PAGES_URL}report/adaptive_compression_2.pdf`,
     kind: 'PDF · implementation, ablation and search study · 13 pages',
-    desc: 'Adaptive Compression 2.0 (FLDD type 13 v2): Vulkan-timestamp GPU calibration (19 kernel families, device/driver metadata, held-out-validated 12-feature cost model and portable fallback), measurable regional features, bounded diverse portfolio, complete 10-objective local/root Pareto records, deterministic bounded-beam global optimization without locked internal choices, homogeneous 256-word execution pages, dictionary pruning/frequency-sorted lookup, LOD-aware schedules, gradient/blending/topology/quantization safety bounds, controlled A–G ablations on the shared rabbit experiment, 12-strategy search/checkpoint study and verification within the current 374-check automated suite.',
+    desc: 'Adaptive Compression 2.0 (FLDD type 13 v2): Vulkan-timestamp GPU calibration (19 kernel families, device/driver metadata, held-out-validated 12-feature cost model and portable fallback), measurable regional features, bounded diverse portfolio, complete 10-objective local/root Pareto records, deterministic bounded-beam global optimization without locked internal choices, homogeneous 256-word execution pages, dictionary pruning/frequency-sorted lookup, LOD-aware schedules, gradient/blending/topology/quantization safety bounds, controlled A–G ablations on the shared rabbit experiment, 12-strategy search/checkpoint study and verification within the current 456-check automated suite.',
   },
   {
     title: 'Certified Geometry & Topology Preservation',
@@ -727,6 +727,13 @@ export const REPORT_LINKS = [
     url: `${PAGES_URL}report/multiresolution_sdf_intelligence.pdf`,
     kind: 'PDF · cross-scale geometry, anisotropic cells and progressive LOD report · 20 pages',
     desc: 'Prompt 07 standalone research prototype: audit of XDF/CPSR/Adaptive 2.0/CASL/TACP/MESP/GLDCL/Symbol/recursive/wavelets/block transforms/tensor train/neural LOD/IR/evaluators; original deterministic procedural aircraft benchmark at low/medium/high complexity with watertight meshes (4,128/8,484/15,748 triangles; 8/13/34 CSG parts, intentional disconnected pod in high); Gaussian scale-space probes; global analytical/quadratic and discovered structural ellipsoid bases; ten-way high-frequency residual basis comparison (Hermite, Chebyshev, Bernstein, Wendland, Haar, TT, dictionary, adaptive cells); exact cross-scale value/gradient/curvature polynomial transport; isotropic octree vs anisotropic kd-tree with oriented PCA bases; overlapping C1 smooth leaf support blending; sparse int8/int16/FP16 adaptive quantization; certification-aware precision allocation; Morton-page byte accounting and CRC serialization; progressive packed LOD/interpolation; methods A–M and ablations 1–10 across 14 shapes under identical splits and the 2,048 B budget; 7 figures and 34 tests; honest CPU-prototype, certification and production-gate boundaries.',
+  },
+  {
+    title: 'Neural Structural Evolution',
+    file: 'docs/report/neural_structural_evolution.pdf',
+    url: `${PAGES_URL}report/neural_structural_evolution.pdf`,
+    kind: 'PDF · evolutionary program synthesis, neural guidance and ablations report · 21 pages',
+    desc: 'Prompt 08 standalone research prototype: canonical typed SDF candidates compiled to bounded DAGs with analytic gradients and CRC32 EVO1 serialization; deterministic diverse initialization; 20 structural + 5 multi-resolution + 9 numerical operators; safe AST crossover; NSGA-II / MAP-Elites / Pareto / novelty archives; offline neural MLP + empirical operation prior trained from measured pilot parent-child changes (no runtime neural inference); failure classification and counterexample targeting; multi-fidelity F1-F3 promotion with query-savings accounting; training-only transfer archive with geometry-scaled template adaptation and residual refit; multi-resolution LOD integration; Vulkan-calibrated GPU cost surrogate; methods A-K and controlled K-minus-one/structural/numerical ablations across 15 shapes (9 train / 6 held-out); 9 figures, 82 tests and honest positive/negative results including mixed neural guidance and held-out generalization.',
   },
   {
     title: 'Mathematical basis benchmark laboratory',
@@ -755,8 +762,8 @@ export const DOC_LINKS = [
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Research prototype results (18 prototypes)', file: 'docs/PROTOTYPE_RESULTS.md' },
-  { label: 'Testing (374 automated checks + 54 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Research prototype results (19 prototypes)', file: 'docs/PROTOTYPE_RESULTS.md' },
+  { label: 'Testing (456 automated checks + 54 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Execution-aware compression design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
   { label: 'Local SDF mathematical basis research (PDF)', file: 'docs/report/local_sdf_basis_research.pdf' },
@@ -769,4 +776,5 @@ export const DOC_LINKS = [
   { label: 'Certified Geometry & Topology report (PDF)', file: 'docs/report/certified_geometry_topology.pdf' },
   { label: 'Hierarchical Shape Intelligence & Structural Compression report (PDF)', file: 'docs/report/hierarchical_shape_intelligence.pdf' },
   { label: 'Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression report (PDF)', file: 'docs/report/multiresolution_sdf_intelligence.pdf' },
+  { label: 'Neural Structural Evolution report (PDF)', file: 'docs/report/neural_structural_evolution.pdf' },
 ]

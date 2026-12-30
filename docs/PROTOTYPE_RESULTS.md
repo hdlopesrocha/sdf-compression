@@ -1039,3 +1039,74 @@ Code/results: [`tools/report_prototypes/structure/`](../tools/report_prototypes/
 
 Code/results: [`tools/report_prototypes/multiresolution/`](../tools/report_prototypes/multiresolution/) · [`assets/prototypes/multiresolution_results.json`](../assets/prototypes/multiresolution_results.json)
 
+## NSE — Neural Structural Evolution
+
+- **Report source:** [`neural_structural_evolution.tex`](report/neural_structural_evolution.tex)
+- **Algorithm:** Prompt 08 neural structural evolution prototype (evolutionary search, neural-guided program synthesis and self-improving SDF compression)
+- **Status:** success
+- **Method:** Evolutionary typed-SDF program synthesis with offline neural guidance, failure targeting, multi-fidelity evaluation, transfer, multi-resolution and GPU-calibrated selection (methods A-K)
+- Methods A-K share the same 15-shape splits and 32-candidate search budget; final reported metrics use the held-out test split via multiresolution_validation.
+- Training-shape pilot evolution and training archive are built before method evaluation; held-out shapes are never used to train the neural model or populate the transfer archive.
+- Production neural-evolutionary/XDF/etc. rabbit benchmark values are separate context and never merged into this prototype table.
+- Per-run Pareto archives, operator success histories, multi-fidelity logs and failure classes are retained in raw results for auditability.
+
+| Metric | Value |
+|---|---:|
+| Shapes / train-held-out split | 15 shapes: 9 train / 6 held-out |
+| Method A field / combined RMSE (median) | 0.0416 / 0.0635 |
+| Method B field / surface / bytes (median) | 0.0351 / 0.0284 / 91 B |
+| Method E neural field / mutation success (median) | 0.0373 / 0.25 |
+| Method H transfer field / combined (median) | 0.0351 / 0.0464 |
+| Method I multires field / combined (median) | 0.0328 / 0.0453 |
+| Method K complete field / combined / bytes (median) | 0.0334 / 0.0473 / 83 B |
+| K mutation success / Pareto front / query savings | 0.32 / 14 / 46% |
+| K held-out field / combined (median) | 0.0487 / 0.0637 |
+| Best held-out field / combined method | F (0.0323) / F (0.0453) |
+| K-no-neural all-shape field / combined Δ vs K | +0.0039 / +0.0080 |
+| K-no-multifidelity query savings (ablation) | 0% (vs 46%) |
+| Neural pilot validation acc / search-time acc | 0.883 / 0.560 |
+| GPU surrogate held-out R2 / MAE ns | 0.931 / 0.074 |
+| Finalists valid / type-14 compatible fraction | 165 / 0.945 |
+| Determinism / checkpoint-resume equal | True / True |
+| Prototype runtime (s) | 76.2895 |
+
+![evolution architecture](report/figures/prototypes/evolution_architecture.png)
+
+*evolution architecture*
+
+![evolution geometry benchmark](report/figures/prototypes/evolution_geometry_benchmark.png)
+
+*evolution geometry benchmark*
+
+![evolution population operators](report/figures/prototypes/evolution_population_operators.png)
+
+*evolution population operators*
+
+![evolution pareto frontiers](report/figures/prototypes/evolution_pareto_frontiers.png)
+
+*evolution pareto frontiers*
+
+![evolution neural guidance](report/figures/prototypes/evolution_neural_guidance.png)
+
+*evolution neural guidance*
+
+![evolution failure analysis](report/figures/prototypes/evolution_failure_analysis.png)
+
+*evolution failure analysis*
+
+![evolution multifidelity transfer](report/figures/prototypes/evolution_multifidelity_transfer.png)
+
+*evolution multifidelity transfer*
+
+![evolution gpu costs](report/figures/prototypes/evolution_gpu_costs.png)
+
+*evolution gpu costs*
+
+![evolution search convergence](report/figures/prototypes/evolution_search_convergence.png)
+
+*evolution search convergence*
+
+**Limitations / scope:** Standalone Python/NumPy CPU research prototype; no production C++/Vulkan codec, shader or .sdfc format change. Exported programs are bounded typed SDF DAGs with structure-grammar/type-14 lowering compatibility checks, not a new production runtime codec. GPU execution objective uses a hardware-calibrated linear surrogate fitted to actual Vulkan timestamp microbenchmark rows in assets/calibration/current.json (held-out validation R2 ~0.93); no GPU timestamps were measured for evolved candidate programs. Actual production codec timings are reported only as separate context. Neural guidance is a lightweight offline model trained on measured pilot parent-child improvements; its held-out mutation-success prediction is modest and calibration/higher-capacity graph/transformer models remain future work. Exported assets contain no neural weights or inference. Evolution is bounded (32 candidate evaluations per method/shape); search can be outperformed by larger budgets and does not exhaust the structural design space. Transfer archive contains only training-shape discoveries; held-out shapes are never inserted before evaluation. Topology/preservation constraints use signed near-surface offset probes, thin-feature sign recall and validation sign mismatch; coarse occupancy-grid components/cavities are reported as empirical metrics, not exact persistent homology or mathematical certificates. Multi-fidelity promotion saves substantial reference queries but lower-fidelity screening may reject latent good candidates; intra-generation promotion is bounded and finalists are all independently validated on the held-out test split. Mechanical/aircraft geometry references are analytic deterministic CSG fields; the bunny reference uses the committed 128^3 trilinear grid; metrics are on fixed deterministic splits and shared-machine timing varies.
+
+Code/results: [`tools/report_prototypes/evolution/`](../tools/report_prototypes/evolution/) · [`assets/prototypes/evolution_results.json`](../assets/prototypes/evolution_results.json)
+

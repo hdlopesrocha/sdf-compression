@@ -102,7 +102,7 @@ const prototypesDir = path.join(repoRoot, 'assets', 'prototypes')
 const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
-  'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution',
+  'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
 ]
 const prototypeMeta = {
   certified: {
@@ -194,6 +194,11 @@ const prototypeMeta = {
     short: 'MRSC', title: 'Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression', report: 'multiresolution_sdf_intelligence.tex',
     group: 'Multi-resolution representation', problemClass: 'Multi-resolution compression',
     comparison: 'Procedural aircraft benchmark, scale-space probes, cross-scale prediction, anisotropic cells, adaptive representation selection, certification-aware allocation and progressive LOD in methods A-M and ablations 1-10.',
+  },
+  evolution: {
+    short: 'NSE', title: 'Neural Structural Evolution', report: 'neural_structural_evolution.tex',
+    group: 'Evolutionary & neural synthesis', problemClass: 'Neural structural evolution',
+    comparison: 'Methods A-K and ablations: evolved typed SDF programs under one 15-shape protocol, mutation success, Pareto fronts, query savings and held-out accuracy/storage/GPU-surrogate trade-offs.',
   },
 }
 
