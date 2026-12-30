@@ -1724,3 +1724,96 @@ Code/results: [`tools/report_prototypes/information_theory/`](../tools/report_pr
 
 Code/results: [`tools/report_prototypes/procedural_discovery/`](../tools/report_prototypes/procedural_discovery/) · [`assets/prototypes/procedural_discovery_results.json`](../assets/prototypes/procedural_discovery_results.json)
 
+## GEA — Universal Geometry Evolution & Self-Improving Representations
+
+- **Report source:** [`universal_geometry_evolution_self_improving_representations.tex`](report/universal_geometry_evolution_self_improving_representations.tex)
+- **Algorithm:** Typed algorithm-graph evolution ecosystem (GEA1): contracts, multiobjective/Pareto/novelty/QD evolution, domain specialization, knowledge transfer, hypotheses, CEGIS refinement, mathematical composition, resource-aware orchestration, Vulkan validation, human-reviewed promotion gate and reusable library
+- **Status:** measured prototype
+- **Method:** Universal geometry evolution and self-improving representation ecosystem on a deterministic 25-shape protocol: typed contract-bearing algorithm graphs, deterministic GEA1 containers, multiobjective/Pareto and novelty/QD evolution, mutation/crossover, geometry-conditioned specialization, knowledge transfer, automated hypothesis generation/testing, counterexample-guided refinement, mathematical composition, resource-aware search, actual Vulkan/SPIR-V finalist validation, strict human-reviewed promotion gate and reusable algorithm library.
+- Typed DAG algorithm representation with 19 contract-bearing operations, type validation, deterministic CRC32/SHA-256 GEA1 serialization and malformed-stream rejection.
+- Main general evolution evaluated 96 candidates over 8 generations with Pareto, feasible, novelty and quality-diversity archives under explicit budgets.
+- Geometry-conditioned specialized evolution, cross-domain transfer, 8 tested hypotheses (1 supported / 7 rejected), CEGIS refinement and 11 mathematical compositions measured on identical splits.
+- Ten controlled ablations and actual Vulkan/SPIR-V finalist differential tests (21 rows) with calibrated GPU anchors and surrogate/actual correlation.
+- Strict promotion gate: automated checks never auto-promote (human_approved always false); reusable algorithm library and knowledge archive exported and reload-verified.
+
+| Metric | Value |
+|---|---:|
+| Benchmark shapes / typed operations | 25 / 19 |
+| Existing baselines / main candidates | 10 / 96 |
+| Main Pareto / feasible / QD bins | 48 / 64 / 33 |
+| Main best bytes / RMS / feasible | 3,880.8 B / 0.0186 / True |
+| Composition combos / meaningful / dominate | 11 / 3 / 2 |
+| Hypotheses tested / supported / rejected | 8 / 1 / 7 |
+| CEGIS RMS reduction / feasible gain | 0.0255 / 1 |
+| Transfer domains / templates | 2 / 24 |
+| Offline neural test corr / gain | 0.622 / 1.961 |
+| Final evolved finalists / ablation variants | 11 / 10 |
+| Vulkan rows / surrogate-actual corr | 21 / 0.293 |
+| Promotion statuses | blocked_automated_checks_failed, blocked_automated_checks_failed, pending_human_review |
+| Algorithm library verified | 11 / True |
+| Production baseline files / hash | 162 / b9a7c0382246 |
+
+![Final benchmark: complete bytes versus test surface RMS and target/topology coverage for evolved finalists.](report/figures/prototypes/geometry_evolution_overview.png)
+
+*Final benchmark: complete bytes versus test surface RMS and target/topology coverage for evolved finalists.*
+
+![Deterministic 25-shape evolution dataset by geometry domain and train/held-out partition.](report/figures/prototypes/geometry_evolution_dataset.png)
+
+*Deterministic 25-shape evolution dataset by geometry domain and train/held-out partition.*
+
+![Typed operation vocabulary (19 contracts across source/transform/composition kinds) and evolved program DAG.](report/figures/prototypes/geometry_evolution_architecture.png)
+
+*Typed operation vocabulary (19 contracts across source/transform/composition kinds) and evolved program DAG.*
+
+![General evolution trace: evaluated candidates, Pareto/novelty/QD archives, best feasible bytes and score.](report/figures/prototypes/geometry_evolution_search_trace.png)
+
+*General evolution trace: evaluated candidates, Pareto/novelty/QD archives, best feasible bytes and score.*
+
+![Main evolution Pareto and feasible archives with benchmarked finalists and the RMS target.](report/figures/prototypes/geometry_evolution_pareto.png)
+
+*Main evolution Pareto and feasible archives with benchmarked finalists and the RMS target.*
+
+![Actual Vulkan anchor calibration by grid format and GPU surrogate versus actual Vulkan evaluation time.](report/figures/prototypes/geometry_evolution_gpu_anchors.png)
+
+*Actual Vulkan anchor calibration by grid format and GPU surrogate versus actual Vulkan evaluation time.*
+
+![Geometry-conditioned winners: train-domain versus held-out domain RMS and storage.](report/figures/prototypes/geometry_evolution_specialization.png)
+
+*Geometry-conditioned winners: train-domain versus held-out domain RMS and storage.*
+
+![Mathematical composition: hybrid byte/RMS interaction effects and component comparisons.](report/figures/prototypes/geometry_evolution_composition.png)
+
+*Mathematical composition: hybrid byte/RMS interaction effects and component comparisons.*
+
+![Generated hypotheses, priorities and verdicts with measured byte/RMS deltas.](report/figures/prototypes/geometry_evolution_hypotheses.png)
+
+*Generated hypotheses, priorities and verdicts with measured byte/RMS deltas.*
+
+![Counterexample-guided refinement versus random mutation over refinement steps.](report/figures/prototypes/geometry_evolution_cegis.png)
+
+*Counterexample-guided refinement versus random mutation over refinement steps.*
+
+![Cross-domain transfer experiment with and without transferred templates.](report/figures/prototypes/geometry_evolution_transfer.png)
+
+*Cross-domain transfer experiment with and without transferred templates.*
+
+![Controlled sparse-ablation variants: common-validation bytes/RMS and search/archive usage.](report/figures/prototypes/geometry_evolution_ablations.png)
+
+*Controlled sparse-ablation variants: common-validation bytes/RMS and search/archive usage.*
+
+![Evolved finalist test RMS by geometry domain and domain storage versus the best existing baseline.](report/figures/prototypes/geometry_evolution_benchmark_domains.png)
+
+*Evolved finalist test RMS by geometry domain and domain storage versus the best existing baseline.*
+
+![Knowledge-archive counts, reusable algorithm library and operation reuse across benchmarked finalists.](report/figures/prototypes/geometry_evolution_knowledge_library.png)
+
+*Knowledge-archive counts, reusable algorithm library and operation reuse across benchmarked finalists.*
+
+![Strict automated promotion-gate checks for gated candidates; passing still yields pending human review.](report/figures/prototypes/geometry_evolution_promotion_gate.png)
+
+*Strict automated promotion-gate checks for gated candidates; passing still yields pending human review.*
+
+**Limitations / scope:** The benchmark is a deterministic 25-shape closed-form protocol; evolved algorithms are shape-agnostic pipelines fitted per shape on training samples, not production codecs or geometry-general theorems. Evolution search uses a constrained six-objective proxy with fast sampled validation metrics; full topology/normal/curvature/test metrics are measured for finalists in the benchmark, not for every evolved candidate. GPU search-time cost is a calibrated surrogate (actual Vulkan anchor measurements); actual Vulkan execution is measured for finalist subsets and promotion checks, not every search candidate. Type guarantees are structural contracts and empirical checks, not formal proofs of zero-set/distance/topology preservation for arbitrary inputs. Hypotheses are generated from limited benchmark/archive statistics and priority scores are heuristic expected-information-gain/cost estimates. Neural proposals are an offline NumPy MLP trained on finite pilot evaluations; no neural weights or inference exist in serialized algorithms or production runtime. Production promotion is deliberately blocked: all candidates require explicit human review; automated checks alone never promote or modify production codecs/.sdfc assets. Single-machine timings vary with load; multi-algorithm comparisons use identical test splits/metrics and complete serialized containers.
+
+Code/results: [`tools/report_prototypes/geometry_evolution/`](../tools/report_prototypes/geometry_evolution/) · [`assets/prototypes/geometry_evolution_results.json`](../assets/prototypes/geometry_evolution_results.json)
+

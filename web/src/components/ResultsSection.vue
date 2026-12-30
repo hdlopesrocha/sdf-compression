@@ -60,7 +60,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single unified scientific paper</span>
-          <h3>277 · unified scientific paper · compact PDF</h3>
+          <h3>280 · unified scientific paper · compact PDF</h3>
           <p>
             One title, abstract, table of contents and bibliography, integrating the technical report,
             the Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design &amp; benchmark,
@@ -102,7 +102,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>277</strong>
+            <strong>280</strong>
             <span class="mono">paper pages</span>
           </div>
         </div>

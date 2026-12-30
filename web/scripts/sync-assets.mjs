@@ -104,7 +104,7 @@ const prototypeOrder = [
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
   'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
   'universal_compiler', 'runtime_scheduler', 'autonomous_research', 'universal_geometry',
-  'universal_geometry_compiler', 'information_theory', 'procedural_discovery',
+  'universal_geometry_compiler', 'information_theory', 'procedural_discovery', 'geometry_evolution',
 ]
 const prototypeMeta = {
   certified: {
@@ -236,6 +236,11 @@ const prototypeMeta = {
     short: 'PDG', title: 'Universal Procedural Geometry Discovery & Synthesis', report: 'universal_procedural_geometry_discovery.tex',
     group: 'Representation synthesis', problemClass: 'Procedural geometry discovery',
     comparison: 'Typed procedural synthesis, symbolic/recursive/symmetry/repetition/hybrid discovery, e-graph/library/neural offline guidance and actual Vulkan execution versus validation-based procedural-vs-codec selection on one 25-shape protocol.',
+  },
+  geometry_evolution: {
+    short: 'GEA', title: 'Universal Geometry Evolution & Self-Improving Representations', report: 'universal_geometry_evolution_self_improving_representations.tex',
+    group: 'Evolutionary & neural synthesis', problemClass: 'Self-improving representation evolution',
+    comparison: 'Typed algorithm-graph evolution under one deterministic 25-shape protocol: multiobjective/Pareto/novelty/QD search, domain specialization, knowledge transfer, hypotheses, CEGIS refinement, composition, resource-aware orchestration, actual Vulkan checks and human-reviewed promotion.',
   },
 }
 

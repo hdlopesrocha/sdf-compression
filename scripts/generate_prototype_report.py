@@ -26,7 +26,7 @@ ORDER = [
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
     "universal_compiler", "runtime_scheduler", "autonomous_research", "universal_geometry",
-    "universal_geometry_compiler", "information_theory", "procedural_discovery",
+    "universal_geometry_compiler", "information_theory", "procedural_discovery", "geometry_evolution",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -81,6 +81,8 @@ META = {
                            "Conditional geometric lower bounds, MDL selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization, joint rate-distortion and actual Vulkan storage/GPU execution limits analysis"),
     "procedural_discovery": ("PDG", "Universal Procedural Geometry Discovery & Synthesis", "universal_procedural_geometry_discovery.tex",
                              "Typed executable procedural programs, automatic rule/symbolic/recursive/symmetry/repetition/hybrid discovery, DAG/e-graph optimization, cross-object library, offline neural guidance, Vulkan execution and validation-based procedural-vs-codec selection"),
+    "geometry_evolution": ("GEA", "Universal Geometry Evolution & Self-Improving Representations", "universal_geometry_evolution_self_improving_representations.tex",
+                           "Typed contract-bearing algorithm graphs, multiobjective/Pareto/novelty/QD evolution, geometry-conditioned specialization, knowledge transfer, hypothesis generation, CEGIS refinement, mathematical composition, resource-aware search, Vulkan validation and human-reviewed promotion gate"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -190,6 +192,10 @@ PROTOTYPE_INFO = {
         "Representation synthesis", "Procedural geometry discovery",
         "Typed procedural synthesis, symbolic/recursive/symmetry/repetition/hybrid discovery, e-graph/library/neural offline guidance and actual Vulkan execution versus validation-based procedural-vs-codec selection on one 25-shape protocol.",
     ),
+    "geometry_evolution": (
+        "Evolutionary & neural synthesis", "Self-improving representation evolution",
+        "Typed algorithm-graph evolution under one deterministic 25-shape protocol: multiobjective/Pareto/novelty/QD search, domain specialization, knowledge transfer, hypotheses, CEGIS refinement, composition, resource-aware orchestration, actual Vulkan checks and human-reviewed promotion.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -220,6 +226,7 @@ PREFERRED = {
     "universal_geometry_compiler": ["shapes", "contracts", "graph nodes", "E1 SDF-only", "E3 unified", "hybrid boundaries", "boundary links", "cross-rep", "unified GPU", "specialized GPU", "precision LOD", "serialization"],
     "information_theory": ["shapes", "conditional", "statistical", "baseline", "best practical", "MDL", "dictionary", "spatial", "adaptive", "sensitivity", "hierarchical", "rate-distortion", "GPU", "serialization"],
     "procedural_discovery": ["shapes", "operators", "primitive", "folding", "symmetry", "repetition", "symbolic", "recursive", "hybrid", "egraph", "library", "neural", "Vulkan", "selection", "GPU"],
+    "geometry_evolution": ["shapes", "operations", "candidates", "Pareto", "QD", "composition", "hypotheses", "CEGIS", "transfer", "neural", "Vulkan", "promotion", "library", "Production"],
 }
 
 
@@ -894,6 +901,30 @@ def curate_metrics(slug, data):
         add("Multi-seed shapes/runs / calibration Brier / failures", lambda: f"{s.get('multiseed_shapes')}/{s.get('multiseed_runs')} / {s.get('calibration_brier', 0):.3f} / {s.get('failure_case_count')}")
         add("Production baseline files / hash", lambda: f"{data.get('production_inventory', {}).get('file_count')} / {str(data.get('production_inventory', {}).get('combined_sha256', ''))[:12]}")
         return out[:20]
+    elif slug == "geometry_evolution":
+        s = data.get("summary", {})
+        ex = data.get("experiments", {})
+        def fbytes(v, nd=1):
+            try: return f"{float(v):,.{nd}f}"
+            except Exception: return "0"
+        def fnum(v, nd=4):
+            try: return f"{float(v):.{nd}f}"
+            except Exception: return "0"
+        add("Benchmark shapes / typed operations", lambda: f"{s.get('shapes')} / {s.get('typed_operations')}")
+        add("Existing baselines / main candidates", lambda: f"{s.get('existing_baselines')} / {s.get('main_candidates_evaluated')}")
+        add("Main Pareto / feasible / QD bins", lambda: f"{s.get('main_pareto_archive_size')} / {s.get('main_feasible_archive_size')} / {s.get('main_qd_bins')}")
+        add("Main best bytes / RMS / feasible", lambda: f"{fbytes((s.get('main_best_by_bytes') or {}).get('bytes'),1)} B / {fnum((s.get('main_best_by_bytes') or {}).get('surface_rms'))} / {(s.get('main_best_by_bytes') or {}).get('feasible')}")
+        add("Composition combos / meaningful / dominate", lambda: f"{s.get('composition_combinations')} / {s.get('composition_meaningful_advantages')} / {s.get('composition_hybrid_dominates_base')}")
+        add("Hypotheses tested / supported / rejected", lambda: f"{s.get('hypotheses_tested')} / {s.get('hypotheses_supported')} / {s.get('hypotheses_rejected')}")
+        add("CEGIS RMS reduction / feasible gain", lambda: f"{fnum(s.get('cegis_rms_reduction'))} / {1 if s.get('cegis_better_than_random') else 0}")
+        add("Transfer domains / templates", lambda: f"{s.get('transfer_domains')} / {ex.get('E10_transfer',{}).get('transfer_template_count')}")
+        add("Offline neural test corr / gain", lambda: f"{fnum(s.get('neural_test_corr'),3)} / {fnum(s.get('neural_selection_gain'),3)}")
+        add("Final evolved finalists / ablation variants", lambda: f"{s.get('final_evolved_algorithms_benchmarked')} / {s.get('ablation_variants')}")
+        add("Vulkan rows / surrogate-actual corr", lambda: f"{s.get('final_benchmark_gpu_actual_rows')} / {fnum(s.get('gpu_surrogate_actual_correlation'),3)}")
+        add("Promotion statuses", lambda: ", ".join(s.get("promotion_gate_statuses", [])))
+        add("Algorithm library verified", lambda: f"{s.get('algorithm_library_count')} / {s.get('algorithm_library_verified')}")
+        add("Production baseline files / hash", lambda: f"{data.get('production_inventory', {}).get('file_count')} / {str(data.get('production_inventory', {}).get('combined_sha256', ''))[:12]}")
+        return out[:16]
     elif slug == "universal_geometry_compiler":
         ex = data.get("experiments", {})
         e1 = ex.get("existing_sdf_only_pipeline", {}).get("summary", {})

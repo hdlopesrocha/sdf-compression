@@ -1,0 +1,648 @@
+{
+  "schema": "ge-algorithm-library-v1",
+  "dataset_hash": "9a41189e957cdc007e56582591031176781263cd7b39fa3449cfc1cdf6f6065d",
+  "source_revision": "dde011e2365d90c93edb22b8370b8a4b2bbaf219",
+  "generated_utc": "2026-12-30T20:55:03Z",
+  "algorithms": [
+    {
+      "name": "evolved_general_best_bytes",
+      "genome": {
+        "root": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_grid",
+            "inputs": [],
+            "params": {
+              "N": 16
+            }
+          },
+          {
+            "id": 1,
+            "op": "adaptive_quantize_grid",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "min_bits": 4,
+              "max_bits": 8,
+              "block": 4
+            }
+          }
+        ],
+        "signature": "f0b32553789aa97fa647",
+        "meta": {
+          "origin": "seed",
+          "seed_name": "grid24_adaptive",
+          "mutation": "mathematical"
+        }
+      },
+      "signature": "f0b32553789aa97fa647",
+      "ops": [
+        "source_grid",
+        "adaptive_quantize_grid"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 3959.4,
+        "mean_surface_rms": 0.02261397703019473,
+        "target_pass_count": 20,
+        "topology_exact_count": 18,
+        "mean_decode_ms": 0.7033274005516432,
+        "mean_complexity": 1.7000000000000002
+      }
+    },
+    {
+      "name": "evolved_general_best_error",
+      "genome": {
+        "root": 4,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_grid",
+            "inputs": [],
+            "params": {
+              "N": 24
+            }
+          },
+          {
+            "id": 1,
+            "op": "gpu_pack",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "format": "int8"
+            }
+          },
+          {
+            "id": 2,
+            "op": "residual_grid",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "N": 12,
+              "bits": 8,
+              "block": 4
+            }
+          },
+          {
+            "id": 3,
+            "op": "entropy_codec",
+            "inputs": [
+              2
+            ],
+            "params": {
+              "method": "huffman"
+            }
+          },
+          {
+            "id": 4,
+            "op": "hierarchical_detail",
+            "inputs": [
+              3
+            ],
+            "params": {
+              "coarse": 8,
+              "fine": 16,
+              "bits": 6
+            }
+          }
+        ],
+        "signature": "2bf03705cb32e704cd5c",
+        "meta": {
+          "origin": "crossover_splice",
+          "seed_name": "grid16_hierarchical"
+        }
+      },
+      "signature": "2bf03705cb32e704cd5c",
+      "ops": [
+        "source_grid",
+        "gpu_pack",
+        "residual_grid",
+        "entropy_codec",
+        "hierarchical_detail"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 22355.76,
+        "mean_surface_rms": 0.0059701917474508995,
+        "target_pass_count": 22,
+        "topology_exact_count": 20,
+        "mean_decode_ms": 30.09678267990239,
+        "mean_complexity": 7.575488750216347
+      }
+    },
+    {
+      "name": "evolved_general_pareto_1",
+      "genome": {
+        "root": 3,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_rbf",
+            "inputs": [],
+            "params": {
+              "centers": 16,
+              "support": 0.9
+            }
+          },
+          {
+            "id": 1,
+            "op": "hierarchical_detail",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "coarse": 8,
+              "fine": 16,
+              "bits": 6
+            }
+          },
+          {
+            "id": 2,
+            "op": "residual_sparse",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "N": 16,
+              "bits": 8,
+              "threshold": 0.004
+            }
+          },
+          {
+            "id": 3,
+            "op": "entropy_codec",
+            "inputs": [
+              2
+            ],
+            "params": {
+              "method": "zlib"
+            }
+          }
+        ],
+        "signature": "266d1437d8cc15a03ff7",
+        "meta": {
+          "origin": "crossover_splice",
+          "seed_name": "fourier_residual_local_entropy",
+          "cegis_mode": "geometric_rms+geometric_max+sign_mismatch"
+        }
+      },
+      "signature": "266d1437d8cc15a03ff7",
+      "ops": [
+        "source_rbf",
+        "hierarchical_detail",
+        "residual_sparse",
+        "entropy_codec"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 4936.84,
+        "mean_surface_rms": 0.014783373072224684,
+        "target_pass_count": 21,
+        "topology_exact_count": 18,
+        "mean_decode_ms": 0.6119246804155409,
+        "mean_complexity": 7.840495540950039
+      }
+    },
+    {
+      "name": "evolved_general_pareto_2",
+      "genome": {
+        "root": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_rbf",
+            "inputs": [],
+            "params": {
+              "centers": 16,
+              "support": 0.9
+            }
+          },
+          {
+            "id": 1,
+            "op": "hierarchical_detail",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "coarse": 8,
+              "fine": 16,
+              "bits": 6
+            }
+          },
+          {
+            "id": 2,
+            "op": "residual_grid",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "N": 8,
+              "bits": 4,
+              "block": 2
+            }
+          }
+        ],
+        "signature": "96b8e7c0697c59b2aaca",
+        "meta": {
+          "origin": "random_init",
+          "mutation": "parameter"
+        }
+      },
+      "signature": "96b8e7c0697c59b2aaca",
+      "ops": [
+        "source_rbf",
+        "hierarchical_detail",
+        "residual_grid"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 5984.56,
+        "mean_surface_rms": 0.019631374937376708,
+        "target_pass_count": 19,
+        "topology_exact_count": 17,
+        "mean_decode_ms": 0.8312282004044391,
+        "mean_complexity": 7.890495540950041
+      }
+    },
+    {
+      "name": "evolved_specialized_primitives",
+      "genome": {
+        "root": 0,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_structural",
+            "inputs": [],
+            "params": {
+              "budget": 2,
+              "fold": true
+            }
+          }
+        ],
+        "signature": "b843f381825d1b4c3b4d",
+        "meta": {
+          "origin": "seed",
+          "seed_name": "structural2"
+        }
+      },
+      "signature": "b843f381825d1b4c3b4d",
+      "ops": [
+        "source_structural"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 375.92,
+        "mean_surface_rms": 0.032569645118179114,
+        "target_pass_count": 10,
+        "topology_exact_count": 14,
+        "mean_decode_ms": 0.09758084022905678,
+        "mean_complexity": 3.4499999999999993
+      }
+    },
+    {
+      "name": "evolved_specialized_organic_scanned_vegetation",
+      "genome": {
+        "root": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_grid",
+            "inputs": [],
+            "params": {
+              "N": 24
+            }
+          },
+          {
+            "id": 1,
+            "op": "quantize_grid",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "bits": 8,
+              "block": 4
+            }
+          },
+          {
+            "id": 2,
+            "op": "quantize_grid",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "bits": 4,
+              "block": 4
+            }
+          }
+        ],
+        "signature": "682f197f02738e0c4ec1",
+        "meta": {
+          "origin": "crossover_splice",
+          "seed_name": "structural2",
+          "cegis_mode": "large_serialization",
+          "mutation": "structural"
+        }
+      },
+      "signature": "682f197f02738e0c4ec1",
+      "ops": [
+        "source_grid",
+        "quantize_grid",
+        "quantize_grid"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 8955.56,
+        "mean_surface_rms": 0.00823974025311415,
+        "target_pass_count": 23,
+        "topology_exact_count": 21,
+        "mean_decode_ms": 1.229454520798754,
+        "mean_complexity": 1.4877443751081736
+      }
+    },
+    {
+      "name": "evolved_specialized_mechanical_aircraft",
+      "genome": {
+        "root": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_grid",
+            "inputs": [],
+            "params": {
+              "N": 16
+            }
+          },
+          {
+            "id": 1,
+            "op": "adaptive_quantize_grid",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "min_bits": 4,
+              "max_bits": 8,
+              "block": 4
+            }
+          },
+          {
+            "id": 2,
+            "op": "local_residual_poly",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "cells": 2,
+              "degree": 2,
+              "bits": 8
+            }
+          }
+        ],
+        "signature": "2ce98d637e7a447d6f0a",
+        "meta": {
+          "origin": "seed",
+          "seed_name": "grid24_adaptive",
+          "mutation": "mathematical",
+          "cegis_mode": "geometric_rms+geometric_max"
+        }
+      },
+      "signature": "2ce98d637e7a447d6f0a",
+      "ops": [
+        "source_grid",
+        "adaptive_quantize_grid",
+        "local_residual_poly"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 4336.4,
+        "mean_surface_rms": 0.010010069471089495,
+        "target_pass_count": 20,
+        "topology_exact_count": 16,
+        "mean_decode_ms": 0.7448621993535198,
+        "mean_complexity": 3.3
+      }
+    },
+    {
+      "name": "evolved_specialized_adversarial_high_frequency",
+      "genome": {
+        "root": 1,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_poly",
+            "inputs": [],
+            "params": {
+              "degree": 4,
+              "terms": 16
+            }
+          },
+          {
+            "id": 1,
+            "op": "local_residual_poly",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "cells": 2,
+              "degree": 2,
+              "bits": 8
+            }
+          }
+        ],
+        "signature": "303470134ce052b978ea",
+        "meta": {
+          "origin": "seed",
+          "seed_name": "poly_d4_t16",
+          "cegis_mode": "geometric_rms+geometric_max+sign_mismatch"
+        }
+      },
+      "signature": "303470134ce052b978ea",
+      "ops": [
+        "source_poly",
+        "local_residual_poly"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 924.28,
+        "mean_surface_rms": 0.0357228402935002,
+        "target_pass_count": 5,
+        "topology_exact_count": 12,
+        "mean_decode_ms": 0.07055348047288135,
+        "mean_complexity": 3.290495540950041
+      }
+    },
+    {
+      "name": "evolved_hybrid_fourier_plus_local_poly",
+      "genome": {
+        "root": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_fourier",
+            "inputs": [],
+            "params": {
+              "terms": 24,
+              "maxfreq": 2
+            }
+          },
+          {
+            "id": 1,
+            "op": "local_residual_poly",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "cells": 2,
+              "degree": 2,
+              "bits": 8
+            }
+          },
+          {
+            "id": 2,
+            "op": "entropy_codec",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "method": "zlib"
+            }
+          }
+        ],
+        "signature": "abe174a6e2ecf50e9af5",
+        "meta": {}
+      },
+      "signature": "abe174a6e2ecf50e9af5",
+      "ops": [
+        "source_fourier",
+        "local_residual_poly",
+        "entropy_codec"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 836.48,
+        "mean_surface_rms": 0.04538431232014115,
+        "target_pass_count": 4,
+        "topology_exact_count": 2,
+        "mean_decode_ms": 0.10605100018437952,
+        "mean_complexity": 3.9640527661769314
+      }
+    },
+    {
+      "name": "evolved_hybrid_double_residual_fourier",
+      "genome": {
+        "root": 3,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_fourier",
+            "inputs": [],
+            "params": {
+              "terms": 24,
+              "maxfreq": 2
+            }
+          },
+          {
+            "id": 1,
+            "op": "residual_grid",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "N": 12,
+              "bits": 8,
+              "block": 4
+            }
+          },
+          {
+            "id": 2,
+            "op": "local_residual_poly",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "cells": 2,
+              "degree": 2,
+              "bits": 8
+            }
+          },
+          {
+            "id": 3,
+            "op": "entropy_codec",
+            "inputs": [
+              2
+            ],
+            "params": {
+              "method": "zlib"
+            }
+          }
+        ],
+        "signature": "1837a961e71508739ac2",
+        "meta": {}
+      },
+      "signature": "1837a961e71508739ac2",
+      "ops": [
+        "source_fourier",
+        "residual_grid",
+        "local_residual_poly",
+        "entropy_codec"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 2885.0,
+        "mean_surface_rms": 0.01575422920318807,
+        "target_pass_count": 18,
+        "topology_exact_count": 18,
+        "mean_decode_ms": 0.2647386398166418,
+        "mean_complexity": 5.801797141285104
+      }
+    },
+    {
+      "name": "evolved_hypothesis_local_residual_poly_on_mechanical",
+      "genome": {
+        "root": 2,
+        "nodes": [
+          {
+            "id": 0,
+            "op": "source_poly",
+            "inputs": [],
+            "params": {
+              "degree": 4,
+              "terms": 16
+            }
+          },
+          {
+            "id": 1,
+            "op": "local_residual_poly",
+            "inputs": [
+              0
+            ],
+            "params": {
+              "cells": 2,
+              "degree": 2,
+              "bits": 8
+            }
+          },
+          {
+            "id": 2,
+            "op": "entropy_codec",
+            "inputs": [
+              1
+            ],
+            "params": {
+              "method": "zlib"
+            }
+          }
+        ],
+        "signature": "27429eee3ce2d9b410c2",
+        "meta": {}
+      },
+      "signature": "27429eee3ce2d9b410c2",
+      "ops": [
+        "source_poly",
+        "local_residual_poly",
+        "entropy_codec"
+      ],
+      "benchmark_summary": {
+        "mean_bytes": 717.16,
+        "mean_surface_rms": 0.0357228402935002,
+        "target_pass_count": 5,
+        "topology_exact_count": 12,
+        "mean_decode_ms": 0.09130328020546585,
+        "mean_complexity": 3.5904955409500405
+      }
+    }
+  ]
+}
