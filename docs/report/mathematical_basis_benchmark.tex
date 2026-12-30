@@ -1,0 +1,452 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.04}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+\newcommand{\established}{\textbf{[Established]}}
+\newcommand{\hypothesis}{\textbf{[Hypothesis]}}
+\newcommand{\proposed}{\textbf{[Proposed]}}
+
+\title{\textbf{Mathematical Basis Benchmark Laboratory}\\
+\large Implemented CPU Prototypes, Identical-Protocol Measurements and Ranked Comparison of Local SDF Representations\\
+\normalsize Constant/Linear/Quadratic Baselines, Shared/Tricubic Hermite, Chebyshev, Legendre, Bernstein, Compact Wendland RBF and Local Tensor-Train\\[3pt]
+\small Supporting laboratory for \code{docs/report/local_sdf_basis_research.tex}}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Mathematical Basis Benchmark Laboratory}}
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+This report documents an independent, deterministic, reproducible CPU research laboratory under \code{tools/report_prototypes/basis/} that implements and compares genuinely different mathematical representations for local signed distance field (SDF) approximation and additive hierarchical residual compression. It follows the ranked recommendations of the Prompt~01 study \code{docs/report/local_sdf_basis_research.tex}, but tests both the three highest-ranked families (Chebyshev/Legendre total-degree polynomials, Bernstein control-net polynomials and local low-rank tensor trains) and the two additional requested families (shared-vertex adaptive Hermite and compact Wendland radial basis functions), alongside constant, linear, quadratic and existing parent-predicted quadratic baselines. All methods are evaluated on eight geometries under identical conditions: the Stanford rabbit trilinear $128^3$ reference field plus seven exact analytic SDFs (sphere, box, torus, capsule, thin slab, disconnected spheres and high-curvature thin torus); one model-independent error-driven adaptive partition per geometry (127 leaves, 145 nodes); the same $5^3$ local training lattice; deterministic held-out and near-surface sets; identical surface/normal/occupancy validation; identical quantization modes (FP32, FP16, per-model-scale signed INT16/INT8 and sparse masked variants); and deterministic binary export/import with actual serialized-byte accounting. Analytical gradients are implemented for every model and checked against finite differences; 15 unit tests pass. The full benchmark runs in 244~s on CPU (Python/NumPy) and writes \code{assets/prototypes/basis_results.json} and ten figures. Measured over eight geometries, Hermite tricubic and Bernstein achieve the lowest mean SDF RMS (0.002432 and 0.002458), surface RMS (0.002962 and 0.002970) and normal error (5.48$^\circ$ and 5.51$^\circ$), while Chebyshev/Legendre are the most compact high-accuracy family (mean 12{,}308~B, 685$\times$ vs the 8~MiB dense grid) with SDF RMS 0.002837 and normal error 6.37$^\circ$, and quadratic remains the cheapest accurate baseline (7{,}441~B, SDF RMS 0.007103, 25 value ops). On the rabbit, Chebyshev reduces SDF RMS from 0.01235 (quadratic) to 0.00635 and normal error from 24.57$^\circ$ to 16.70$^\circ$ at 1.86$\times$ the bytes (13{,}828 vs 7{,}441~B), while retaining no strict byte dominance; FP16 is often smaller than INT16 at equal error because per-cell fixed-point scales add overhead. Hierarchical additive residual fitting does not reduce total coefficient count or bytes on the fixed partition for closed polynomial spaces: parent-quadratic matches flat-quadratic error exactly with extra storage; hierarchical Chebyshev/Bernstein also add internal models at essentially unchanged error. All 80 primary flat records pass the conservative local approximation bound check (0 violations), and all 480 flat quantization-bound checks pass (0 violations), though the bounds are often loose (up to $74\times$ the held-out max). No production codec, shader, FLDD layout, \code{.sdfc} format or 24-codec benchmark was modified. The measured evidence supports Chebyshev/Legendre as the primary XDF integration candidate (a Pareto accuracy/normal improvement over quadratic at moderate byte and operation cost) and Bernstein as the certification companion/alternative; no candidate strictly dominates quadratic on every objective simultaneously.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Objective, Audit and Existing Infrastructure}
+\label{sec:intro}
+
+\verified\ The laboratory targets repository HEAD after Prompt~01 (\code{a274442}/\code{80c1143}), respects \code{AGENTS.md}, and is a research prototype only. It does not add a production codec to \code{CodecRegistry}, change FLDD evaluator types, modify \code{.sdfc} serialization or shaders, alter existing algorithms or touch \code{assets/algorithms/comparison.json}. The production comparison remains the single same-experiment 24-codec rabbit benchmark; this basis laboratory is a separate problem-class experiment with its own raw result file \code{assets/prototypes/basis_results.json}. The implementation plan is in \code{docs/BASIS\_LAB\_PLAN.md}, methods and methods/caveats are in \code{tools/report\_prototypes/basis/RESULTS.md}, and the scientific motivation/derivations are in \code{docs/report/local\_sdf\_basis\_research.tex}.
+
+The audit reused, without duplicating:
+\begin{itemize}
+  \item the committed dense-grid/RSFC reader pattern from the MESP/HRRC/XDF prototypes for \code{assets/algorithms/none.sdfc} (128$^3$ FP32 trilinear reference field, 12{,}000 RSFC surface samples and normals);
+  \item the CASL lattice/quantization/certificate methodology (corrected 5$^3$ covering radius and conservative local bounds) as a conceptual reference for safety accounting;
+  \item the repository's existing prototype convention: standalone Python/NumPy code, raw JSON in \code{assets/prototypes/<slug>\_results.json}, \code{RESULTS.md}, figures in \code{docs/report/figures/prototypes/}, deterministic tests, and integration through \code{scripts/generate\_prototype\_report.py};
+  \item \code{rabbit.obj} for an independent high-precision BVH closest-triangle-distance validation subset.
+\end{itemize}
+The environment has Python~3.12, NumPy~2.5.3, Matplotlib~3.11.2 and Pillow~13.0.0; SciPy is not installed, so all linear algebra, SVD, BVH construction and numerical tests use NumPy plus the standard library. No GPU timing is measured or claimed; all recorded timings are CPU Python/NumPy wall-clock times.
+
+\section{Identical Experimental Protocol}
+\label{sec:protocol}
+
+\subsection{Geometries and reference fields}
+All eight geometries use the normalized domain $[-0.62,0.62]^3$ (rabbit grid bounds). Table~\ref{tab:geometries} lists them and the reference used for training/validation. Synthetic references are exact analytic SDFs (Lipschitz bound 1). The rabbit reference value is the committed $128^3$ trilinear grid sampled exactly as production; its reference Lipschitz bound is computed conservatively from the grid finite differences (1.551 for this field), and surface normal metrics use the committed RSFC mesh normals. Surface errors for synthetic shapes use deterministic analytically generated surface samples (1{,}200 points/geometry); rabbit uses all 12{,}000 RSFC samples.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Geometries and reference definitions. All methods and baselines use exactly the same points, partition, normalization and reference per geometry.}
+\label{tab:geometries}
+\begin{tabular}{@{}p{2.3cm}p{5.2cm}p{3.2cm}p{3.5cm}@{}}
+\toprule
+Geometry & Exact definition / parameters & Reference kind & Surface/normal source \\
+\midrule
+rabbit & \code{rabbit.obj}; committed $128^3$ grid domain $[-0.62,0.62]^3$ & trilinear grid + RSFC; BVH exact subset & 12,000 RSFC samples/normals \\
+sphere & radius 0.42, center $(0.05,-0.04,0.03)$ & exact analytic SDF ($L=1$) & analytic sphere samples \\
+box & half extents $(0.38,0.27,0.33)$ & exact analytic SDF ($L=1$) & face-weighted analytic samples \\
+torus & $R=0.34$, $r=0.12$ (hole axis $y$) & exact analytic SDF ($L=1$) & parametric torus samples \\
+capsule & half-height 0.30, radius 0.17 along $y$ & exact analytic SDF ($L=1$) & lateral + hemispherical cap samples \\
+thin\_slab & box half extents $(0.46,0.045,0.40)$ & exact analytic SDF ($L=1$) & face-weighted analytic samples \\
+disconnected & three disjoint spheres radii $0.17,0.20,0.13$ at separated centres & exact union SDF ($L=1$) & area-weighted sphere samples \\
+high\_curvature & thin torus $R=0.33$, $r=0.055$ & exact analytic SDF ($L=1$) & parametric torus samples \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Partition, training samples and held-out sets}
+\verified\ For each geometry a single model-independent adaptive octree is built by error-driven subdivision: starting at the root, the cell with largest trilinear interpolation error on $3^3$ interior probes is split into eight children using a priority queue until 127 leaves (or error $\leq 0.0015$ or depth~4). Every geometry reaches 145 nodes/127 leaves, with leaf depths 2--4 (rabbit: 55 leaves at depth~2 and 72 at depth~3). The complete partition tree is serialized identically for every method and role; every representation uses the same leaves and the same $5^3$ uniform local training lattice $u\in\{-1,-0.5,0,0.5,1\}^3$ (125 scalar reference samples per cell). Hierarchical children fit the residual $F-D_{\mathrm{parent}}$ on the same 125 local points. Hermite corner gradients are estimated from the same scalar samples using deterministic five-point Lagrange derivative weights; no external gradient is used for fitting. The rabbit independent BVH validation subset uses 512 held-out volume points and 512 RSFC samples; sign for that subset comes from the reference grid as documented.
+
+Deterministic held-out data per geometry (seed base 20261230): 2{,}000 uniform volume points plus 2{,}000 near-surface points (surface sample plus normal offset $\pm0.08$ and tangential jitter), total 4{,}000 points; a $24^3$ occupancy grid (13{,}824 points) for IoU; and the surface samples above. Training points are cell local lattices; held-out points are independently generated and used only for reporting.
+
+\subsection{Models and exact definitions}
+The shared model interface (\code{models.py}) provides \code{fit(u\_samples, values)}, \code{value(u)}, \code{gradient(u)}, coefficient export/import, \code{operation\_counts()}, range/derivative bounds and quantization error bounds. Analytical gradients are derived for every family:
+\begin{itemize}
+  \item \textbf{Constant, linear, quadratic} baselines use monomial total-degree 0/1/2 bases; quadratic is exactly the production ten-term basis $\{1,x,y,z,x^2,xy,xz,y^2,yz,z^2\}$.
+  \item \textbf{Parent-predicted quadratic} uses the same local quadratic per node in the additive root/child residual hierarchy.
+  \item \textbf{Hermite shared (\code{hermite\_shared})} \cite{hermite1878,lekien2005tricubic,birkhoff1967hermite,farin2002curves} stores 4 scalars per unique shared vertex (value and three first derivatives) and reconstructs a 64-term tensor-product cubic Hermite patch via deterministic finite-difference mixed/third derivatives of the corner gradients. The pool is deduplicated across incident cells (for hierarchical residuals, siblings sharing the same parent field share vertices). Evaluation uses the tricubic tensor basis; analytic gradient uses its 1D derivatives. \textbf{Hermite tricubic (\code{hermite\_tricubic})} fits all 64 tensor-product Hermite coefficients by least squares on the 125 samples without sharing.
+  \item \textbf{Chebyshev and Legendre} \cite{clenshaw1955,shen2011spectral,trefethen2019approximation,bungartz2004sparse} use total-degree recurrences $T_{n+1}=2uT_n-T_{n-1}$ and $P_{n+1}=((2n+1)uP_n-nP_{n-1})/(n+1)$ with $|T_n|,|P_n|\le1$; adaptive degree 1--4 is the smallest degree whose maximum training error is $\le0.0015$ (else degree~4). Analytic derivatives use differentiated recurrences. Sparse coefficient masks are applied in sparse serialization modes and progressive activation.
+  \item \textbf{Bernstein} \cite{prautzsch2002,farouki1987,farouki1988,garloff1986,ray2012,lane1980} uses tensor-product Bernstein basis of adaptive degree 1--3 (smallest fitting degree meeting the same target), de Casteljau value evaluation, derivative control-net analytic gradient, convex-hull values and difference control-net derivative bounds.
+  \item \textbf{Compact Wendland RBF} \cite{wendland1995,wendland1998,wendland2005,buhmann2003,wu1993,floater1996} uses $\phi_{3,1}(r)=(1-r)_+^4(4r+1)$ at nine fixed template centres (eight inset corners at $\pm0.55$ and the origin) plus a linear polynomial reproduction; per-cell support radius is selected from $\{1.35,1.70,2.05,2.40\}$ by best training fit. Evaluation masks centres with $r<1$ and uses the analytic gradient $\nabla_u\phi=-20(1-r)_+^3(u-\xi)/\rho^2$ (no centre singularity). The shared centre template is stored once as a dictionary.
+  \item \textbf{Local tensor train} \cite{oseledets2011tensor,kolda2009,hackbusch2009,grasedyck2010,grasedyck2013} performs TT-SVD on the sampled $5^3$ tensor with adaptive rank cap $1,2,3$ (smallest rank meeting the target). Evaluation uses factored separable contraction at a query point (only two active axis weights per dimension) with analytic differentiated multilinear weights; quantization applies to TT cores.
+\end{itemize}
+
+\subsection{Quantization and deterministic serialization}
+Each fitted flat or hierarchical asset is exported to a deterministic binary blob (magic \code{BSLB}, version, method id, quantization id, role, node count, tree records, optional shared dictionary/pool, and per-model metadata + payload). Quantization follows standard scalar quantization \cite{gray1998,higham2002}. Six modes are measured: \code{fp32} (IEEE float32), \code{fp16} (IEEE binary16), \code{int16} and \code{int8} (signed fixed point with a per-model adaptive scale, $\Delta=1.001\max|c|/q_{\max}$), and \code{sparse\_int16}/\code{sparse\_int8} (same quantization plus a packed bitmask retaining coefficients with $|c|\ge0.01\max|c|$; omitted coefficients decode to zero). Shared Hermite pools use one adaptive scale per pool; RBF centre template is stored once as a 27-scalar float64 dictionary; TT stores ranks and quantized cores. Actual serialized bytes include header, tree, shared blocks, model headers/metadata, masks, scales and coefficients. Deterministic re-export is tested byte-identical; invalid magic/version/length/bounds/truncation are rejected.
+
+\subsection{Metrics and safety accounting}
+For every method/geometry/mode we measure held-out SDF RMS/max/mean, surface RMS/max (model value at true surface samples), mean/max normal angular error, sign mismatch rate, occupancy IoU, coefficient count, nonzero decoded count, raw/zlib serialized bytes, compression vs 8~MiB dense grid, raw FP32 coefficient bytes, fit/export/import/evaluation CPU time, theoretical value/gradient operations and coefficient loads, and model distribution statistics (degree/rank/support-radius distributions). Main geometry/safety/boundary/operations tables use the primary \code{int16} mode; \code{fp32} and all quantization modes are also evaluated (full geometry/surface/normal/occupancy for \code{fp32} and \code{int16}; held-out SDF metrics for the four additional quantization modes). For every decoded leaf model we compute the empirical maximum training-sample error and a conservative local approximation bound
+\begin{equation}
+  B_{\mathrm{leaf}} = e_{\mathrm{fit}}(\mathrm{decoded}) + \bigl(L_{\mathrm{ref}}+L_{\mathrm{model,path}}\bigr)r_{\mathrm{cov}},\qquad
+  r_{\mathrm{cov}}=\frac{\sqrt{3}}{4}h_{\mathrm{leaf}},
+  \label{eq:consbound}
+\end{equation}
+where $h_{\mathrm{leaf}}$ is the cell half-extent, $L_{\mathrm{ref}}$ is the reference Lipschitz bound (1 for analytic SDFs, 1.551 computed for the rabbit trilinear field), and $L_{\mathrm{model,path}}$ is the sum of conservative modelexact-at-hidden-control-point bounds along the leaf path (Bernstein control-net/difference-net, RBF triangle/derivative bound, TT multilinear node-difference bound, etc.). Equation~\eqref{eq:consbound} follows from the triangle inequality and nearest-sample covering radius under the stated Lipschitz assumption and real-arithmetic evaluation; it is a reference-field bound, not a GPU binary32 proof and not a bound on the exact mesh SDF for the rabbit. We separately compute quantization parameter-sensitivity bounds and verify whether they cover the measured decode error. Adjacent-cell boundary continuity is measured by evaluating decoded assets at paired points just inside/outside shared leaf faces (local offset $10^{-4}$) and reporting value-jump RMS/max and normal-jump mean/max. Empirical maxima are always labelled separately from conservative bounds.
+
+\section{Implementation and Reproducibility}
+\label{sec:impl}
+
+\verified\ Code layout:
+\begin{itemize}
+  \item \code{tools/report\_prototypes/basis/common.py}: SDFC reader, trilinear sampling, eight analytical/rabbit geometry definitions, surface/held-out sampling, error-driven partition, metrics, quantization codecs (\code{encode\_quantized}/\code{decode\_quantized}), deterministic seeds, Lipschitz/grid helpers.
+  \item \code{models.py}: all local model classes with a shared interface, analytic gradients, operation counts, bounds and parameter layouts.
+  \item \code{serialization.py}: asset construction (flat and hierarchical), shared Hermite vertex pooling, RBF dictionary, deterministic binary export/import, byte decomposition and quantization bounds.
+  \item \code{mesh\_bvh.py}: exact triangle-mesh BVH closest-point queries for the rabbit subset.
+  \item \code{experiment.py}: identical-protocol runner, safety/boundary/progressive LOD/coefficient activation measurements, summary rankings and ten figures.
+  \item \code{run\_basis.py}: CLI; \code{test\_basis.py}: 15 unit tests.
+\end{itemize}
+Reproduction commands from the repository root:
+\begin{verbatim}
+python3 tools/report_prototypes/basis/run_basis.py
+python3 -m unittest discover -s tools/report_prototypes/basis -p 'test_*.py' -v
+\end{verbatim}
+The full run completed in 244.0~s, processed 8 geometries $\times$ 10 flat representations (plus 11 hierarchical representations) and wrote \code{assets/prototypes/basis\_results.json} (1.85~MB). All 15 unit tests passed (analytic vs finite-difference gradients for every model, boundary/support/degenerate cases, quantization round-trips and invalid payloads, deterministic export/import, held-out evaluation). Base seed 20261230; NumPy 2.5.3; Python 3.12; recorded platform in the JSON.
+
+\section{Measured Results}
+\label{sec:results}
+
+\subsection{Aggregate geometric accuracy}
+Table~\ref{tab:agg} reports the mean over all eight geometries of the primary \code{int16} metrics, along with efficiency and safety aggregates. Figure~\ref{fig:err} and Figure~\ref{fig:surf} show the per-geometry SDF RMS and normalized surface/normal comparisons. Full per-geometry tables are in the JSON.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\caption{Mean across 8 geometries, primary \code{int16} storage. Bytes are actual serialized total; compression is versus the 8{,}388{,}608-B dense $128^3$ FP32 grid; ops/loads are theoretical per query; CPU times are Python/NumPy microseconds/query (not GPU).}
+\label{tab:agg}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrrrrr@{}}
+\toprule
+Method & SDF RMS & Surface RMS & Normal$^\circ$ & Sign mis. & IoU & Bytes & Coeffs & Comp.$\times$ & Value/Grad ops & Loads & CPU $\mu$s & Cons. bound \\
+\midrule
+constant & 0.09148 & 0.10210 & 90.00 & 0.1884 & 0.338 & 5{,}155 & 127 & 1627 & 0 / 0 & 1 & 2.3 & 0.343 \\
+linear & 0.01883 & 0.02180 & 23.51 & 0.0733 & 0.712 & 5{,}917 & 508 & 1418 & 6 / 3 & 4 & 2.8 & 0.231 \\
+quadratic & 0.00710 & 0.00874 & 12.21 & 0.0283 & 0.917 & 7{,}441 & 1{,}270 & 1127 & 25 / 20 & 10 & 4.3 & 0.236 \\
+hermite\_shared & 0.01469 & 0.01766 & 11.97 & 0.0574 & 0.799 & 8{,}469 & 1{,}018 & 991 & 180 / 400 & 32 & 20.3 & 0.342 \\
+hermite\_tricubic & 0.00243 & 0.00296 & 5.48 & 0.0081 & 0.987 & 21{,}157 & 8{,}128 & 396 & 126 / 336 & 64 & 19.3 & 0.492 \\
+chebyshev & 0.00284 & 0.00326 & 6.37 & 0.0098 & 0.977 & 12{,}308 & 3{,}640 & 685 & 129 / 388 & 28.3 & 18.9 & 0.246 \\
+legendre & 0.00284 & 0.00326 & 6.37 & 0.0098 & 0.977 & 12{,}308 & 3{,}640 & 685 & 130 / 389 & 28.4 & 20.8 & 0.246 \\
+bernstein & 0.00246 & 0.00297 & 5.51 & 0.0081 & 0.987 & 18{,}088 & 6{,}530 & 469 & 324 / 666 & 56 & 10.4 & 0.492 \\
+wendland\_rbf & 0.00911 & 0.01023 & 16.20 & 0.0322 & 0.925 & 8{,}547 & 1{,}651 & 981 & 141 / 213 & 13 & 6.0 & 0.377 \\
+tensor\_train & 0.00407 & 0.00504 & 8.40 & 0.0153 & 0.960 & 19{,}439 & 7{,}142 & 445 & 55 / 164 & 23.2 & 13.4 & 0.196 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/prototypes/basis_error_comparison.png}
+\caption{Mean held-out SDF RMS per geometry (int16 primary storage); log scale.}
+\label{fig:err}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/prototypes/basis_surface_normal.png}
+\caption{Surface RMS and mean normal angular error averaged across geometries (int16).}
+\label{fig:surf}
+\end{figure}
+
+\measured\ Hermite tricubic and Bernstein have the best mean geometric accuracy (SDF RMS 0.002432/0.002458, surface RMS 0.002962/0.002970, normal 5.48$^\circ$/5.51$^\circ$), followed by Chebyshev/Legendre (0.002837/0.003256/6.37$^\circ$). Quadratic is clearly better than the linear/constant baselines (0.00710 vs 0.01883/0.09148) but 2.5$\times$ worse than Chebyshev in SDF RMS. Shared-vertex Hermite and compact RBF do not improve accuracy over quadratic on this fixed partition (0.01469 and 0.00911), despite their mathematical expressiveness; gradient-only Hermite reconstruction from derived mixed derivatives and low-rank/support constraints limit them.
+
+\subsection{Rabbit per-method results and exact-mesh subset}
+Table~\ref{tab:rabbit} gives the rabbit table. Exact-mesh validation uses 512 held-out volume points and 512 RSFC points; the committed reference grid differs from exact triangle distance by RMS $1.849\times10^{-4}$ and max $2.203\times10^{-3}$ (consistent with the production validation floor), and the RSFC subset has exact median distance $1.09\times10^{-8}$ (mean $2.10\times10^{-4}$, max $0.0295$ due to a few outliers). The exact-mesh ordering confirms the grid ordering: Hermite tricubic/Bernstein 0.00359 RMS vs exact; Chebyshev 0.00460; tensor-train 0.00411; quadratic 0.00937; RBF 0.01051; shared Hermite 0.01761 (Table~\ref{tab:exact}).
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\caption{Rabbit, flat leaf-only, \code{int16} primary mode. All values measured in this run.}
+\label{tab:rabbit}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrrrrr@{}}
+\toprule
+Method & SDF RMS & SDF max & Surf. RMS & Surf. max & Nrm$^\circ$ & Sign & IoU & Bytes & Coeffs & V/G ops & CPU $\mu$s & Bound & Bnd jump \\
+\midrule
+constant & 0.08197 & 0.25008 & 0.08369 & 0.27096 & 90.00 & 0.2070 & 0.452 & 5{,}155 & 127 & 0/0 & 1.7 & 0.404 & 0.1075 \\
+linear & 0.02282 & 0.11745 & 0.02634 & 0.14058 & 36.17 & 0.1057 & 0.778 & 5{,}917 & 508 & 6/3 & 3.4 & 0.310 & 0.0222 \\
+quadratic & 0.01235 & 0.06444 & 0.01467 & 0.07948 & 24.57 & 0.0558 & 0.882 & 7{,}441 & 1{,}270 & 25/20 & 6.7 & 0.320 & 0.0110 \\
+hermite\_shared & 0.02421 & 0.14892 & 0.03042 & 0.13982 & 26.58 & 0.0823 & 0.826 & 8{,}617 & 1{,}092 & 180/400 & 26.5 & 0.469 & 0.0131 \\
+hermite\_tricubic & 0.00594 & 0.04011 & 0.00709 & 0.03692 & 15.91 & 0.0253 & 0.935 & 21{,}157 & 8{,}128 & 126/336 & 21.5 & 1.009 & 0.0028 \\
+chebyshev & 0.00635 & 0.03760 & 0.00736 & 0.02952 & 16.70 & 0.0275 & 0.939 & 13{,}828 & 4{,}400 & 158/473 & 26.8 & 0.416 & 0.0047 \\
+legendre & 0.00635 & 0.03760 & 0.00736 & 0.02953 & 16.70 & 0.0275 & 0.939 & 13{,}828 & 4{,}400 & 158/473 & 27.5 & 0.416 & 0.0047 \\
+bernstein & 0.00594 & 0.04011 & 0.00709 & 0.03692 & 15.91 & 0.0253 & 0.935 & 21{,}062 & 8{,}017 & 378/782 & 9.8 & 1.009 & 0.0028 \\
+wendland\_rbf & 0.01374 & 0.07596 & 0.01532 & 0.06725 & 27.77 & 0.0568 & 0.878 & 8{,}547 & 1{,}651 & 141/213 & 9.0 & 0.545 & 0.0167 \\
+tensor\_train & 0.00619 & 0.03717 & 0.00740 & 0.03237 & 16.60 & 0.0267 & 0.933 & 23{,}925 & 9{,}385 & 72/215 & 20.0 & 0.261 & 0.0043 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Rabbit exact-mesh BVH validation subset (512 volume + 512 RSFC points; sign from reference grid). Error magnitude vs signed exact (left) and surface-sample $|$model value$|$ (right), int16.}
+\label{tab:exact}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Method & Exact-mesh volume RMS & Exact-mesh max & Surface-sample RMS & Surface-sample max \\
+\midrule
+quadratic & 0.00937 & 0.03362 & 0.01432 & 0.07948 \\
+hermite\_tricubic & 0.00359 & 0.01796 & 0.00695 & 0.03692 \\
+chebyshev & 0.00460 & 0.02370 & 0.00732 & 0.02952 \\
+bernstein & 0.00359 & 0.01796 & 0.00695 & 0.03692 \\
+wendland\_rbf & 0.01051 & 0.04571 & 0.01535 & 0.06725 \\
+tensor\_train & 0.00411 & 0.01969 & 0.00723 & 0.03237 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Storage, sparsity and quantization sensitivity}
+Table~\ref{tab:quant} and Figure~\ref{fig:quant} report quantization sensitivity on the rabbit. All metadata/tree/dictionary bytes are included in the actual byte counts. Among accurate flat methods at \code{int16}, Chebyshev/Legendre is the most compact (13{,}828~B), followed by Bernstein (21{,}062~B), Hermite tricubic (21{,}157~B), tensor train (23{,}925~B); quadratic is 7{,}441~B. \code{fp16} is often smaller than \code{int16} at nearly identical error (quadratic 6{,}933 vs 7{,}441~B; Chebyshev 13{,}320 vs 13{,}828~B; Bernstein 20{,}554 vs 21{,}062~B) because per-cell fixed-point scales add 4~B per model; 8-bit and sparse modes reduce bytes further at modest error cost for well-scaled Bernstein/Chebyshev and larger degradation for TT. The best sparse int8 Chebyshev size (8{,}536~B, SDF RMS 0.00668) is only 1.38$\times$ quadratic int8 (6{,}171~B, RMS 0.01239) while reducing error by 1.86$\times$; quadratic remains smaller in bytes, so this is a Pareto trade-off rather than strict dominance. All quantization sensitivity bounds dominate measured decode error; zero of 480 checks violate the conservative coefficient bound.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.6pt}
+\caption{Rabbit flat quantization sensitivity: serialized bytes / held-out SDF RMS.}
+\label{tab:quant}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & FP32 & FP16 & INT16 & INT8 & sparse INT16 & sparse INT8 \\
+\midrule
+quadratic & 9{,}473/0.01235 & 6{,}933/0.01235 & 7{,}441/0.01235 & 6{,}171/0.01239 & 8{,}039/0.01237 & 6{,}851/0.01241 \\
+chebyshev & 22{,}120/0.00635 & 13{,}320/0.00635 & 13{,}828/0.00635 & 9{,}428/0.00647 & 10{,}907/0.00663 & 8{,}536/0.00668 \\
+bernstein & 36{,}588/0.00594 & 20{,}554/0.00594 & 21{,}062/0.00594 & 13{,}045/0.00595 & 22{,}444/0.00594 & 14{,}492/0.00595 \\
+hermite\_tricubic & 36{,}905/0.00594 & 20{,}649/0.00594 & 21{,}157/0.00594 & 13{,}029/0.00612 & 21{,}609/0.00628 & 14{,}017/0.00628 \\
+tensor\_train & 42{,}187/0.00619 & 23{,}417/0.00619 & 23{,}925/0.00619 & 14{,}540/0.00694 & 22{,}857/0.00700 & 14{,}885/0.00741 \\
+wendland\_rbf & 11{,}341/0.01374 & 8{,}039/0.01374 & 8{,}547/0.01374 & 6{,}896/0.01375 & 9{,}195/0.01375 & 7{,}601/0.01375 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/prototypes/basis_quantization_sensitivity.png}
+\caption{Quantization sensitivity across storage modes (rabbit and mean across geometries); log scale.}
+\label{fig:quant}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/prototypes/basis_memory_accuracy_pareto.png}
+\caption{Memory/accuracy Pareto scatter (serialized int16 bytes vs held-out SDF RMS).}
+\label{fig:pareto}
+\end{figure}
+
+\subsection{Evaluation efficiency and execution-oriented analysis}
+Table~\ref{tab:ops} summarises theoretical operation counts, coefficient loads, branching/register characteristics and CPU timings. Figure~\ref{fig:eval} shows the same. These CPU timings must not be read as GPU predictions: Python/NumPy vectorization favors different kernels (e.g.\ de Casteljau batch operations appear faster than scalar Python loops despite higher arithmetic). The theory ordering is more relevant for eventual Vulkan kernels.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\caption{Execution-oriented analysis (averaged primary flat records). ``Fixed kernel'' indicates whether a uniform bounded kernel is natural; ``analytic grad'' is available for every non-constant model.}
+\label{tab:ops}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}p{2.0cm}p{2.0cm}p{1.9cm}p{1.9cm}p{2.0cm}p{3.7cm}@{}}
+\toprule
+Family & Value / grad ops & Loads (V/G) & Branch / loop & Regs / access & Vulkan suitability / analytic grad \\
+\midrule
+Constant/linear/quadratic & 0/0, 6/3, 25/20 & 1/1, 4/3, 10/10 & none / fixed terms & low, contiguous & trivially fixed kernel; gradients exact and compact \\
+Hermite tricubic & 126/336 & 64/64 & fixed tensor contraction & high, contiguous 64 coeffs & fixed 4$\times$4$\times$4 kernel; shared variant needs vertex gather; analytic grad yes \\
+Chebyshev/Legendre & 129/388 mean & 28/28 & degree + active mask; bounded loop & medium, contiguous & uniform recurrence kernel; degree/mask data; analytic grad yes; no trig \\
+Bernstein deg 2--3 & 324/666 mean & 56/56 & fixed de Casteljau loops & high, contiguous 27/64 coeffs & branch-free stable kernel; best bounds; higher ops \\
+Wendland RBF & 141/213 mean (8.7 active centres) & 13/13 coeffs + template & per-centre support predicate; variable active count 1--9 & medium, irregular template gathers & divergent active masks; sqrt per active centre; fixed max loop needed; analytic grad yes \\
+Tensor train & 55/164 mean & 23/23 & rank loops $r_1,r_2$; 2 active nodes/axis & medium, core gathers & bounded max-rank kernel; factored contraction removes 8 corners; data-dependent ranks; analytic grad yes \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/prototypes/basis_evaluation_complexity.png}
+\caption{Theoretical value operations, coefficient loads and CPU evaluation time (not GPU timing).}
+\label{fig:eval}
+\end{figure}
+
+\measured\ Among high-accuracy methods, tensor-train has the lowest mean theoretical value ops (54.5) and Chebyshev has the lowest loads/ops balance among polynomials (129 ops, 28 loads, versus Bernstein 324 ops/56 loads and Hermite 126 ops/64 loads with much higher gradient work). Quadratic remains far cheaper (25 ops, 10 loads, 4.3~$\mu$s CPU value vs Chebyshev 18.9~$\mu$s, Hermite 19.3~$\mu$s, Bernstein 10.4~$\mu$s). Chebyshev has the best potential fixed-size GPU kernel among high-accuracy polynomial families (pure FMA recurrence, no trig/sqrt, analytic gradients); Bernstein is branch-free but heavier; RBF has variable active-centre masks and sqrt; TT has rank loops/irregular core gathers. No GPU performance improvement is claimed without later compute-shader implementation.
+
+\subsection{Hierarchical residual experiment}
+Table~\ref{tab:hier} and Figure~\ref{fig:hier} compare flat leaf-only vs additive hierarchical residuals (root plus every internal+leaf node fit on the residual relative to its ancestors) on the same 145-node tree, rabbit \code{int16}. The existing parent-quadratic hierarchical baseline reproduces the flat quadratic error exactly (0.01235) because the quadratic space is closed under affine composition and each child LS residual plus parent restriction equals the flat quadratic LS fit on the same samples, while extra internal models increase bytes from 7{,}441 to 7{,}999~B. Hierarchical Chebyshev/Legendre has the same error as flat (0.00635) but more bytes (15{,}304 vs 13{,}828~B); Bernstein/Hermite tricubic behave similarly; RBF/TT show small error improvements with larger bytes/coefficients. No family reduces total coefficient count or bytes at equal error in this experiment. Hierarchical assets do provide multi-level reconstruction: for rabbit Chebyshev, cutoff depths 0/1/2/3 give SDF RMS 0.04192/0.01990/0.00751/0.00635 at 35/315/2{,}555/5{,}030 active coefficients (Figure~\ref{fig:prog} also shows coefficient activation). Parent-predicted constant/gradient terms are included exactly by residual subtraction; the measurement shows why hierarchy alone does not create extra expressiveness for the same closed polynomial family.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{Rabbit flat versus hierarchical residuals (int16): bytes, coefficients, held-out SDF RMS, boundary value-jump RMS and LOD cutoff error ladder.}
+\label{tab:hier}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrp{3.1cm}@{}}
+\toprule
+Method & Flat B & Hier B & Flat RMS & Hier RMS & Hier coeffs & LOD depth 0→max SDF RMS \\
+\midrule
+constant & 5{,}155 & 5{,}389 & 0.08197 & 0.08197 & 145 & 0.2655 → 0.1824 → 0.0881 → 0.0820 \\
+linear & 5{,}917 & 6{,}259 & 0.02282 & 0.02282 & 580 & 0.2503 → 0.0739 → 0.0278 → 0.0228 \\
+quadratic & 7{,}441 & 7{,}999 & 0.01235 & 0.01235 & 1{,}450 & 0.0697 → 0.0356 → 0.0146 → 0.0124 \\
+parent\_quadratic & — & 7{,}999 & — & 0.01235 & 1{,}450 & 0.0697 → 0.0356 → 0.0146 → 0.0124 \\
+hermite\_tricubic & 21{,}157 & 23{,}659 & 0.00594 & 0.00594 & 9{,}280 & 0.0390 → 0.0184 → 0.0068 → 0.0059 \\
+chebyshev & 13{,}828 & 15{,}304 & 0.00635 & 0.00635 & 5{,}030 & 0.0419 → 0.0199 → 0.0075 → 0.0064 \\
+bernstein & 21{,}062 & 23{,}656 & 0.00594 & 0.00594 & 9{,}206 & 0.0390 → 0.0184 → 0.0068 → 0.0059 \\
+wendland\_rbf & 8{,}547 & 9{,}231 & 0.01374 & 0.01258 & 1{,}885 & 0.0629 → 0.0267 → 0.0140 → 0.0126 \\
+tensor\_train & 23{,}925 & 27{,}139 & 0.00619 & 0.00600 & 10{,}875 & 0.0559 → 0.0192 → 0.0071 → 0.0060 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/prototypes/basis_hierarchical_residual.png}
+\caption{Flat leaf-only versus parent-predicted hierarchical residual storage and error across geometries (int16).}
+\label{fig:hier}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{figures/prototypes/basis_progressive_activation.png}
+\caption{Progressive coefficient/rank activation on the rabbit flat asset: error versus active sorted coefficient fraction (sparse int16 stages).}
+\label{fig:prog}
+\end{figure}
+
+\subsection{Safety, conservative bounds and boundary continuity}
+Table~\ref{tab:safety} summarises the safety measurements: empirical training-sample maximum, held-out maximum, conservative local bound (equation~\eqref{eq:consbound}), bound/held-out ratio, model Lipschitz bound and adjacent-cell boundary value-jump RMS (mean across geometries; rabbit exact numbers in Tables~\ref{tab:rabbit}--\ref{tab:exact}). All 80 flat primary records satisfy bound $\ge$ held-out max (0 violations) and all 480 flat quantization-bound checks pass (0 violations). Bounds are conservative but loose: ratios range from 1.4$\times$ for constant to 73.8$\times$ for Hermite tricubic, driven by the $5^3$ covering radius and model Lipschitz bound; Bernstein/CASL-style stronger subdivision/Taylor bounds are future work. Boundary continuity is not automatic: adjacent-cell value jumps are smallest for Hermite tricubic/ Bernstein ($\sim$0.0012) and Chebyshev/Legendre ($\sim$0.0020), larger for quadratic ($\sim$0.0057), RBF ($\sim$0.0093) and constant ($\sim$0.11). Shared Hermite vertex values/gradients do not make the full cell surface continuous without face compatibility/blending (jump $\sim$0.0069). Figure~\ref{fig:safety} shows the comparison; Figure~\ref{fig:spatial} shows rabbit $z=0$ signed-error maps, illustrating spatial error distribution (largest near high-curvature/feature regions).
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{Safety and boundary summary (mean across 8 geometries, int16; conservative bounds assume real arithmetic and the stated reference Lipschitz bound).}
+\label{tab:safety}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & Empirical fit max & Held-out max (rabbit) & Cons. bound mean & Bound/heldout mean & Model Lip.\ max & Boundary value-jump RMS \\
+\midrule
+constant & 0.26957 & 0.25008 & 0.343 & 1.4 & — & 0.1121 \\
+linear & 0.10401 & 0.11745 & 0.231 & 3.1 & — & 0.0166 \\
+quadratic & 0.04973 & 0.06444 & 0.236 & 9.3 & 2.11 & 0.0057 \\
+hermite\_shared & 0.06148 & 0.14892 & 0.342 & 6.8 & 5.07 & 0.0069 \\
+hermite\_tricubic & 0.01248 & 0.04011 & 0.492 & 73.8 & 13.15 & 0.0012 \\
+chebyshev & 0.01679 & 0.03760 & 0.246 & 33.4 & 4.04 & 0.0020 \\
+legendre & 0.01679 & 0.03760 & 0.246 & 33.3 & 4.04 & 0.0021 \\
+bernstein & 0.01248 & 0.04011 & 0.492 & 41.2 & 13.15 & 0.0012 \\
+wendland\_rbf & 0.05115 & 0.07596 & 0.377 & 9.5 & 5.32 & 0.0093 \\
+tensor\_train & 0.01285 & 0.03717 & 0.196 & 11.7 & 1.86 & 0.0022 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/prototypes/basis_safety_boundary.png}
+\caption{Adjacent-cell value-jump RMS and held-out empirical max versus conservative local bounds.}
+\label{fig:safety}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/prototypes/basis_spatial_error_maps.png}
+\caption{Spatial error distribution on the rabbit $z=0$ slice across representative representations (int16).}
+\label{fig:spatial}
+\end{figure}
+
+\subsection{Progressive coefficient activation}
+Figure~\ref{fig:prog} and Table~\ref{tab:progressive} show sorted coefficient/rank activation on rabbit flat assets (sparse int16 export after truncating each cell to the top fraction of coefficient magnitudes). Chebyshev degrades gracefully: 25\% of coefficients (1{,}131 active nonzeros, 8{,}427~B) yields SDF RMS 0.0115, already around the quadratic level at 1.13$\times$ quadratic bytes, while 50\%/75\%/100\% yield 0.00735/0.00644/0.00635 at 10{,}689/12{,}951/14{,}965~B. Bernstein and TT require higher active fractions for low error because their coefficient/rank ordering is different (Bernstein at 25\% gives 0.120, at 100\% 0.00594); this makes the basis choice important for coefficient-level progressive LOD.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Rabbit progressive coefficient/rank activation: fraction → (serialized sparse int16 bytes, held-out SDF RMS).}
+\label{tab:progressive}
+\begin{tabular}{@{}l*{4}{r}@{}}
+\toprule
+Method & 25\% & 50\% & 75\% & 100\% \\
+\midrule
+chebyshev & 8{,}427 / 0.01150 & 10{,}689 / 0.00735 & 12{,}951 / 0.00644 & 14{,}965 / 0.00635 \\
+bernstein & 10{,}550 / 0.12025 & 14{,}560 / 0.07306 & 18{,}570 / 0.03413 & 22{,}574 / 0.00594 \\
+tensor\_train & 11{,}667 / 0.1329 & 16{,}421 / 0.02254 & 21{,}175 / 0.00941 & 25{,}683 / 0.00619 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Final Ranked Decision}
+\label{sec:decision}
+
+\subsection{Why the families behave as they do}
+\begin{itemize}
+  \item \textbf{Hermite tricubic} is the most accurate and smooth family on this experiment, with the best normals and smallest adjacent-cell jumps, but its 64 tensor coefficients (plus derived or shared vertex data) and higher gradient work make it the largest storage among accurate non-Bernstein methods; shared 32-data Hermite is compact in raw vertex scalars but its derived mixed derivatives and finite-difference gradient reconstruction lose accuracy on coarse cells.
+  \item \textbf{Bernstein} matches Hermite tricubic accuracy because both span tensor cubic polynomials on a $5^3$ fit lattice, while Bernstein offers convex-hull range bounds, derivative control-net bounds and quantization-safe control-net error bounds; its de Casteljau cost (39/126 lerps for degree 4? degree 2/3) is higher than Chebyshev's recurrence and its tensor degree-3 coefficient count is 64/cell. It is the clear certification candidate but not the most compact accurate runtime basis in this test.
+  \item \textbf{Chebyshev/Legendre} are nearly identical in accuracy/bytes (both total-degree adaptive, mostly degree~4 because the max-error target 0.0015 is stringent on these cells). Chebyshev has slightly better CPU timing and conditioning/near-minimax behavior; Legendre has orthogonal unweighted-L2 coefficients but slightly slower CPU. They are the most compact high-accuracy representation in this lab and the best polynomial fit for a uniform FMA GPU kernel with analytic gradients.
+  \item \textbf{Compact Wendland RBF} is compact in bytes (6k--9k) but accuracy is close to quadratic and normal error is worse; mean active centres 8.7/9 (radius mostly $2.40$ because the selected support needs all centres to fit the cell), so its theoretical sparse-neighbourhood advantage practically vanishes on this template, while sqrt/masks and dictionary overhead remain. It does not beat the quadratic baseline in this protocol.
+  \item \textbf{Local tensor-train} has low theoretical value ops and competitive normal accuracy, but rank 3 on 123/127 rabbit cells and 5$^3$ cores require storage similar to or larger than Chebyshev, and its error is higher; rank-adaptive compression is possible for smoother/far-field cells but not a first-choice compact runtime family at this resolution.
+  \item \textbf{Hierarchical residual fitting} is valuable for multi-level LOD and predictor/quantization structure, but with the same closed polynomial basis on the same leaf samples it cannot add local expressiveness: the additive path sum is still a polynomial of the parent's/leaf's degree, and LS residual correction reproduces the flat polynomial fit while adding internal-node storage. This directly answers the Prompt~02 question: do not assume hierarchy reduces coefficients; here it does not at equal error for closed bases. It may help with different basis orders/quantization precision per level or much deeper trees, which require future study.
+\end{itemize}
+
+\subsection{Ranked answers to the final-decision categories}
+\begin{enumerate}
+  \item \textbf{Best geometric accuracy:} \code{hermite\_tricubic}, essentially tied with \code{bernstein} (mean SDF RMS 0.002432 vs 0.002458; surface RMS 0.002962 vs 0.002970; rabbit exact-mesh 0.00359 both), then Chebyshev/Legendre (0.002837), tensor-train (0.004069), quadratic (0.007103), RBF (0.009111), shared Hermite (0.014691), linear (0.018827), constant (0.091483).
+  \item \textbf{Best compression ratio:} among accurate methods, \code{chebyshev}/\code{legendre} (mean 12{,}308~B, 685$\times$ vs 8~MiB; rabbit 13{,}828~B) followed by Bernstein (18{,}088~B), Hermite tricubic (21{,}157~B), tensor-train (19{,}439~B). Raw smallest bytes are constant/linear/quadratic (5.2--7.4~kB) but with much larger error; no accurate candidate has smaller bytes than quadratic on the fixed 127-leaf partition.
+  \item \textbf{Best evaluation efficiency:} constant/linear/quadratic are the arithmetic and CPU baseline; among high-accuracy families \code{tensor\_train} has the lowest mean theoretical value ops (55/query), but Chebyshev has the best combination of high accuracy, pure-FMA recurrence, 129 value ops / 28 loads and no sqrt/trig. Bernstein has 324 value ops, Hermite 126 (but 336 gradient ops and 64 loads), RBF 141 ops plus sqrt/variable masks.
+  \item \textbf{Best normal accuracy:} \code{hermite\_tricubic} (5.48$^\circ$ mean), then \code{bernstein} (5.51$^\circ$), Chebyshev/Legendre (6.37$^\circ$), tensor-train (8.40$^\circ$), shared Hermite (11.97$^\circ$), quadratic (12.21$^\circ$), RBF (16.20$^\circ$). On rabbit, Chebyshev improves normal error from 24.57$^\circ$ (quadratic) to 16.70$^\circ$.
+  \item \textbf{Best hierarchical residual representation:} no family reduced total coefficients/bytes at equal error on this fixed tree; parent-predicted quadratic exactly matches flat quadratic error with extra nodes; hierarchical Chebyshev/Bernstein/Hermite provide useful monotone LOD ladders at additional byte cost. For LOD usefulness, hierarchical Chebyshev is the best compact accurate ladder; for pure finest error per byte, flat leaf-only wins in this experiment.
+  \item \textbf{Best mathematical certification potential:} \code{bernstein} (convex-hull range, difference-net derivative bounds, quantization control-net error $\le\eta$, subdivision/degree reduction), with Chebyshev/Legendre convertible to Bernstein control nets offline; Hermite cubic conversion second; tensor-train has corner/difference bounds; RBF lacks a stored native-space approximation certificate. Measured conservative local bounds (corrected covering radius) have zero violations but ratios up to 74$\times$, so tighter Bernstein/Taylor/subdivision certificates remain essential future work.
+  \item \textbf{Best candidate for Vulkan implementation:} \code{chebyshev} (total-degree adaptive, sparse mask, pure recurrence, analytic gradient) is the recommended primary XDF integration candidate; \code{bernstein} is the recommended certificate companion/control-net evaluation alternative; Hermite tricubic is a later candidate only if normal/boundary quality justifies its storage and load cost.
+\end{enumerate}
+
+\paragraph{Winning candidate versus the existing parent-predicted quadratic baseline.}
+The laboratory finds a measurable \emph{Pareto} advantage for Chebyshev/Legendre, not strict all-axis dominance. On the rabbit, Chebyshev \code{int16} reduces SDF RMS from 0.01235 to 0.00635 (1.95$\times$), surface RMS from 0.01467 to 0.00736 (1.99$\times$) and mean normal error from 24.57$^\circ$ to 16.70$^\circ$ (1.47$\times$ lower) at 1.86$\times$ bytes (7{,}441→13{,}828~B; exact-mesh volume RMS 0.00937→0.00460), and across all 8 geometries reduces mean SDF RMS 0.00710→0.00284 at mean bytes 7{,}441→12{,}308~B. It does not reduce serialized bytes or arithmetic (129 vs 25 value ops). Hermite tricubic/Bernstein give lower error still but at 2.8--3.2$\times$ quadratic bytes and much higher evaluation/interpolation cost. Therefore:
+\begin{itemize}
+  \item If the decision criterion requires strict simultaneous non-increase of bytes, error, and execution cost, \textbf{no candidate strictly wins}; the unresolved limitations are per-cell quantization-scale overhead (FP16 vs INT16), the fixed 127-leaf partition (an accuracy-targeted partition or adaptive subdivision budget could shift byte/error trade-offs), no production GPU kernel measurement, and the fact that closed polynomial hierarchy does not reduce coefficients at equal error.
+  \item If a measured accuracy/normal Pareto improvement at moderate byte and arithmetic overhead is acceptable, \textbf{Chebyshev total-degree adaptive} is the selected \proposed\ next XDF integration target, with \textbf{Bernstein} as the certification/control-net companion candidate. Before production integration, implement a page-packed prototype with shared per-page quantization scales, FP16/8-bit options, analytic gradients/state-carrying traversal and GPU timestamp measurements under XDF's same-experiment rules; compare against the production recursive quadratic baseline at equal error bytes and equal GPU bytes. A GLSL compute-shader implementation is recommended for Chebyshev first (fixed-degree recurrence kernel, analytic derivative recurrence); Bernstein is recommended next if its convex-hull certificates eliminate fallback/steps; Hermite tricubic/RBF/TT are deferred until the unresolved limitations above are addressed.
+\end{itemize}
+
+\section{Limitations and Next Steps}
+\label{sec:limits}
+\begin{itemize}
+  \item All timings are CPU Python/NumPy measurements; no GPU/Vulkan implementation or timing is claimed. GPU improvements require future compute-shader tests.
+  \item Rabbit main metrics use the committed $128^3$ trilinear reference grid and 12{,}000 RSFC samples, as in production; the exact triangle-mesh BVH comparison uses a 512+512 deterministic subset and reference-grid sign, and the few RSFC outliers (max $0.0295$) are explicitly reported.
+  \item The shared 127-leaf partition is model-independent and fixed; it is not an exhaustive cell-budget sweep. The adaptive degree target was fixed at 0.0015 for all adaptive methods; most rabbit cells selected the maximum degree, so a different target or budget could change rank-by-byte trade-offs.
+  \item The synthetic geometries are exact analytic SDFs (Lipschitz 1) but simple parametric shapes; complex scanned topology, thin features under different orientations/resolutions and sharp CSG creases need future multi-shape validation. Thin slab/high-curvature/disconnected are included but are still controlled shapes.
+  \item The conservative bound follows the corrected 5$^3$ covering radius and conservative model Lipschitz bounds; it is a real-arithmetic reference-field bound, not a GPU binary32/transcendental proof and not an exact-mesh guarantee for the rabbit. Its bounds are loose (up to 74$\times$).
+  \item RBF uses a fixed 9-centre template with four radius candidates; freely optimized centres/radii and an adaptive dictionary were not explored. TT uses local 5$^3$ TT-SVD ranks 1--3; CP/HT and polynomial-coefficient tensor decompositions are not implemented. Hermite shared uses finite-difference mixed/third derivatives rather than globally coupled vertex optimisation. Sparse storage uses a fixed 1\% magnitude mask; entropy coding, dictionary compression and per-page masks are future work.
+  \item The laboratory does not modify production codecs, shaders, serialization, comparison benchmark, or existing algorithm behaviour; its result is a separate problem-class experiment and must not be merged into \code{assets/algorithms/comparison.json}.
+\end{itemize}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

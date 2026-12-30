@@ -5,8 +5,8 @@ A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (defaul
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
 **24 production SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
-editor, plus **13 implemented and measured research-prototype algorithms** from the follow-on design
-reports (37 measured algorithms in total). A single unified scientific paper with one title, abstract, table of contents and bibliography,
+editor, plus **14 implemented and measured research-prototype entries** from the follow-on design
+reports (including the 10-representation BASIS mathematical-basis laboratory; 38 measured codec/prototype entries in total). A single unified scientific paper with one title, abstract, table of contents and bibliography,
 literature citations, public-domain figures, measured results, complete individual picture galleries
 for every algorithm result and every exported LOD (378 gallery images across all 24 codecs, including
 per-LOD difference maps and glass 8+8 renders), 48 continuous L0→Ln→L0 ping-pong linear
@@ -25,20 +25,23 @@ results, discussion, conclusion, appendices) with one linear table of contents. 
 LaTeX sources remain in `docs/` for reference; `scripts/build_consolidated_report.sh` compiles only
 the unified `docs/report/technical_report.tex` and syncs the compact web copy. Standalone PDFs for
 each individual report are built by `scripts/build_individual_reports.sh` under `docs/report/` and
-`docs/` (22 reports plus the unified paper), including the no-code-change Local SDF Mathematical
+`docs/` (23 reports plus the unified paper), including the no-code-change Local SDF Mathematical
 Basis Frontier study [`docs/report/local_sdf_basis_research.pdf`](docs/report/local_sdf_basis_research.pdf)
 (adaptive Hermite, Chebyshev/Legendre, compact Wendland RBF, Bernstein and low-rank tensor local
-residuals). For an immediately browsable visual comparison of all
+residuals) and the implemented Mathematical Basis Benchmark Laboratory report
+[`docs/report/mathematical_basis_benchmark.pdf`](docs/report/mathematical_basis_benchmark.pdf)
+(constant/linear/quadratic/parent-quadratic baselines plus Hermite, Chebyshev, Legendre, Bernstein,
+Wendland RBF and local tensor-train under one identical-protocol CPU benchmark). For an immediately browsable visual comparison of all
 algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (24 production codecs and
 all 94 exported LODs in basic, difference-map and glass 8+8 views, plus 24 auto-LOD maps and 48 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
 metrics, GPU ray-march render times, compression times and estimated FLOPs per frame), and the
 measured research-prototype results index [`docs/PROTOTYPE_RESULTS.md`](docs/PROTOTYPE_RESULTS.md)
-covering all thirteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
-TACP, MVT and XDF) with 63 generated figures, 212 reported metrics, raw JSON measurements and two
+covering all fourteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
+TACP, MVT, XDF and BASIS) with 73 generated figures, 225 reported metrics, raw JSON measurements and two
 live Vulkan GPU motion clips rendered by `tools/report_prototypes/temporal/render_temporal_animation.py`.
 The web showcase keeps the original benchmark template: hero, unified viewer, algorithm frontier
 charts/table and results for the 24 production codecs, plus one compact problem-class comparison
-section for the 13 research prototypes (37 algorithms total). `assets/algorithms/comparison.json`
+section for the 14 research prototypes (38 codec/prototype entries total). `assets/algorithms/comparison.json`
 remains the single `sdfc compare` experiment for the 24 production codecs; the prototypes cover
 different problem classes and keep their own experiments and raw outputs under
 `assets/prototypes/*_results.json`, indexed by `assets/prototypes/index.json` and compared by
@@ -716,7 +719,7 @@ See `docs/ARCHITECTURE.md` for details, `docs/FORMAT.md` for the binary format,
 per-algorithm benchmarks, `docs/BENCHMARK.md` for the hybrid/LOD benchmark,
 `docs/COMPRESSION_REPORT.md` for the generated hybrid asset report,
 `docs/EXECUTION_AWARE_COMPRESSION.md` for the execution-aware compression research/design report,
-`docs/PROTOTYPE_RESULTS.md` for the measured results/figures of all thirteen research-prototype algorithms,
+`docs/PROTOTYPE_RESULTS.md` for the measured results/figures of all fourteen research-prototype entries (including the BASIS mathematical-basis laboratory),
 `docs/TESTING.md` / `docs/PHASES.md` for test coverage and phase status, and
 `docs/report/technical_report.pdf` for the single unified scientific paper with citations, all specialist
 designs and benchmarks integrated as internal sections, complete algorithm/all-LOD picture galleries,

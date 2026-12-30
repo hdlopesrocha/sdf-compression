@@ -76,7 +76,7 @@ function reportHref(p) {
     <div class="container">
       <div class="section-head" v-reveal>
         <p class="eyebrow">Research prototypes · different problem classes</p>
-        <h2 id="prototypes-title" class="section-title">Thirteen follow-on algorithms. <em>Compared by problem class.</em></h2>
+        <h2 id="prototypes-title" class="section-title">{{ props.prototypes.length }} follow-on prototypes. <em>Compared by problem class.</em></h2>
         <p class="section-lede">
           The {{ props.prototypes.length }} research prototypes solve problems beyond the 24-codec
           SDF-compression benchmark. Each tab is a compact comparison of its measured charts, GPU

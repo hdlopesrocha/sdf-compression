@@ -739,3 +739,74 @@ Code/results: [`tools/report_prototypes/temporal/`](../tools/report_prototypes/t
 
 Code/results: [`tools/report_prototypes/xdf/`](../tools/report_prototypes/xdf/) · [`assets/prototypes/xdf_results.json`](../assets/prototypes/xdf_results.json)
 
+## BASIS — Mathematical Basis Benchmark Laboratory
+
+- **Report source:** [`mathematical_basis_benchmark.tex`](report/mathematical_basis_benchmark.tex)
+- **Algorithm:** Mathematical Basis Benchmark Laboratory: constant/linear/quadratic/parent-quadratic baselines versus Hermite shared/tricubic, Chebyshev, Legendre, Bernstein, compact Wendland RBF and local tensor-train representations
+- **Status:** measured_prototype_complete
+- **Method:** Independent CPU/offline mathematical-basis laboratory comparing local SDF approximations under identical geometry, partition, training, held-out validation, quantization, serialization and hierarchical residual protocols; no production codec/shader/format change.
+- All timings are CPU Python/NumPy prototype wall-clock measurements; no GPU performance is claimed.
+- All methods use the same geometry, adaptive partition, 5^3 local training lattice, held-out sets, quantization modes and serialization accounting.
+- Conservative local bounds use the decoded stored model, the shared 5^3 covering radius and the declared reference-field Lipschitz bound under real-arithmetic assumptions; they are not GPU float32 proofs.
+- Hierarchical residual fitting on the same polynomial degree adds no expressiveness per leaf for closed quadratic spaces; the measured coefficient/storage comparison reports this directly.
+
+| Metric | Value |
+|---|---:|
+| Geometries evaluated | 8 |
+| Representations per geometry | 10 |
+| Shared partition leaves | 127 |
+| Held-out points per geometry | 4,000 |
+| Best mean SDF RMS | hermite_tricubic (0.0024322) |
+| Best mean surface RMS | hermite_tricubic (0.0029615) |
+| Best mean normal error (deg) | hermite_tricubic (5.477) |
+| Rabbit quadratic SDF RMS / bytes | 0.012351 / 7441 |
+| Rabbit Chebyshev SDF RMS / bytes | 0.0063453 / 13828 |
+| Rabbit parent-quadratic hierarchical SDF RMS / bytes | 0.012351 / 7999 |
+| Conservative bound violations (flat) | 0 |
+| Quantization bound violations (flat) | 0 |
+| Prototype runtime (s) | 243.9805 |
+
+![Held-out SDF RMS (int16 primary storage) for every representation and geometry.](report/figures/prototypes/basis_error_comparison.png)
+
+*Held-out SDF RMS (int16 primary storage) for every representation and geometry.*
+
+![Surface RMS and mean normal angular error (int16 primary storage), averaged across geometries.](report/figures/prototypes/basis_surface_normal.png)
+
+*Surface RMS and mean normal angular error (int16 primary storage), averaged across geometries.*
+
+![Serialized size versus held-out SDF RMS (int16): memory/accuracy Pareto comparison.](report/figures/prototypes/basis_memory_accuracy_pareto.png)
+
+*Serialized size versus held-out SDF RMS (int16): memory/accuracy Pareto comparison.*
+
+![Coefficient counts, non-zero decoded counts and actual serialized bytes (int16).](report/figures/prototypes/basis_sparsity_storage.png)
+
+*Coefficient counts, non-zero decoded counts and actual serialized bytes (int16).*
+
+![Quantization sensitivity across fp32, fp16, int16, int8 and sparse int16/int8 storage modes.](report/figures/prototypes/basis_quantization_sensitivity.png)
+
+*Quantization sensitivity across fp32, fp16, int16, int8 and sparse int16/int8 storage modes.*
+
+![Flat leaf-only versus additive parent-predicted hierarchical residual representations (int16).](report/figures/prototypes/basis_hierarchical_residual.png)
+
+*Flat leaf-only versus additive parent-predicted hierarchical residual representations (int16).*
+
+![Theoretical arithmetic operations, coefficient loads and CPU evaluation time (not GPU timing).](report/figures/prototypes/basis_evaluation_complexity.png)
+
+*Theoretical arithmetic operations, coefficient loads and CPU evaluation time (not GPU timing).*
+
+![Adjacent-cell value jumps and held-out empirical maxima versus conservative local bounds.](report/figures/prototypes/basis_safety_boundary.png)
+
+*Adjacent-cell value jumps and held-out empirical maxima versus conservative local bounds.*
+
+![Spatial error distribution on the rabbit z=0 slice across representative representations (int16).](report/figures/prototypes/basis_spatial_error_maps.png)
+
+*Spatial error distribution on the rabbit z=0 slice across representative representations (int16).*
+
+![Progressive coefficient/rank activation error versus active fraction on the rabbit.](report/figures/prototypes/basis_progressive_activation.png)
+
+*Progressive coefficient/rank activation error versus active fraction on the rabbit.*
+
+**Limitations / scope:** Offline Python/NumPy prototypes only; no production codec, shader or .sdfc format change. Rabbit main metrics use the committed 128^3 trilinear reference grid and 12,000 RSFC samples; exact triangle-mesh distance is evaluated only on a deterministic held-out BVH subset and uses reference-grid sign. The synthetic geometries are exact analytic SDFs but axis-aligned/simple parametric shapes; results may differ on complex scanned geometry. Local fitting uses 125 samples per cell and no production smoothing/quantization-aware refinement or GPU traversal; GPU cost ordering requires later Vulkan implementation and measurement. The shared partition is error-driven using trilinear interpolation error independent of model family, but is fixed at 127 leaves; cell-budget and resolution trade-offs are not exhaustively swept. Sparse serialization uses a fixed 1% relative magnitude mask; better entropy coding/dictionaries are not explored. RBF fitting uses a fixed 9-centre template with adaptive support radius from four candidates rather than freely optimised centres; TT/CP/HT variants are limited to local TT-SVD rank 1-3 on 5^3 samples.
+
+Code/results: [`tools/report_prototypes/basis/`](../tools/report_prototypes/basis/) · [`assets/prototypes/basis_results.json`](../assets/prototypes/basis_results.json)
+

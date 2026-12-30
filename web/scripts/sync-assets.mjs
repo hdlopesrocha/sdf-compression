@@ -102,7 +102,7 @@ const prototypesDir = path.join(repoRoot, 'assets', 'prototypes')
 const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
-  'temporal', 'xdf',
+  'temporal', 'xdf', 'basis',
 ]
 const prototypeMeta = {
   certified: {
@@ -169,6 +169,11 @@ const prototypeMeta = {
     short: 'XDF', title: 'Execution-Aware Predictive Cell Hierarchy', report: '../EXECUTION_AWARE_COMPRESSION.md',
     group: 'Hierarchical & runtime representation', problemClass: 'Execution-aware hierarchy',
     comparison: 'State-carrying versus ancestor re-evaluation: model evaluations, timing, bytes and cost model.',
+  },
+  basis: {
+    short: 'BASIS', title: 'Mathematical Basis Benchmark Laboratory', report: 'mathematical_basis_benchmark.tex',
+    group: 'Representation synthesis', problemClass: 'Local mathematical basis lab',
+    comparison: 'Hermite, Chebyshev/Legendre, Bernstein, compact RBF, local tensor-train and baselines under one local/hierarchical/quantization protocol.',
   },
 }
 
