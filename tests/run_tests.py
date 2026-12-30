@@ -339,6 +339,12 @@ def _strip_neural_tail(out):
 
 def strip_meta_tail(raw, strip_selfopt=False, strip_recursive=False, new_minor=None, strip_symbol=True):
     out = bytearray(raw)
+    # v1.7 appends a 96-byte XDF metadata tail after the v1.6 fields; remove it first.
+    if len(out) >= 20 and struct.unpack_from("<I", out, 4)[0] >= (1 << 16 | 7):
+        pos, ln = find_section_file_offset(out, "META")
+        if pos is not None and ln >= 96:
+            newlen = ln - 96
+            out = bytearray(out[:pos - 8]) + struct.pack("<Q", newlen) + out[pos:pos + newlen] + out[pos + ln:]
     out, _ = _strip_neural_tail(out)
     if strip_symbol:
         out, _ = _strip_symbol_tail(out)
@@ -817,7 +823,7 @@ def main():
                               "--validation-samples", "4000", "--no-spectral", "--adaptive-time", "12"] + shader_arg, timeout=900)
     cmp_txt = open(alg_md).read() if os.path.exists(alg_md) else ""
     alg_names = ["none", "uniform16", "deflate16", "narrowband", "wavelet", "analytical", "hybrid", "recursive", "self_optimizing", "symbol",
-                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic", "neural_evolutionary_skeleton_lod_mimic"]
+                 "predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive", "neural_evolutionary", "neural_lod_mimic", "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz", "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic", "neural_evolutionary_mixed_lod_mimic", "neural_evolutionary_skeleton_lod_mimic", "xdf"]
     check(os.path.exists(alg_md) and all(f"`{n}`" in cmp_txt for n in alg_names),
           "compare: report covers all algorithms including uncompressed baseline", f"{cmp_dt:.1f}s")
     check("Ratio vs uncompressed grid" in cmp_txt and "No-compression" in cmp_txt or "uncompressed" in cmp_txt,
@@ -825,8 +831,8 @@ def main():
     json_path = os.path.join(alg_dir, "comparison.json")
     jdata = json.load(open(json_path)) if os.path.exists(json_path) else {}
     jalg = {a["name"]: a for a in jdata.get("algorithms", [])}
-    check(len(jalg) == 24 and all(n in jalg for n in alg_names), "compare: JSON summary contains 24 algorithms")
-    if len(jalg) == 24:
+    check(len(jalg) == 25 and all(n in jalg for n in alg_names), "compare: JSON summary contains 25 algorithms")
+    if len(jalg) == 25:
         none_bytes = jalg["none"]["coreBytes"]
         check(all(jalg[n]["coreBytes"] < none_bytes for n in alg_names if n != "none"),
               "compare: every compressed representation is smaller than uncompressed grid",
@@ -909,6 +915,28 @@ def main():
               "compare: codec-specific runtime/format metadata recorded (BC4 direct, predictive cache, tensor-train mode)")
         check(all(jalg[n]["runtimeFieldBytes"] > 0 for n in ["predictive", "block_transform", "gpu_texture", "lifting_wavelet", "tensor_train", "adaptive"]),
               "compare: new codec runtime payload byte accounting recorded")
+        xdf = jalg["xdf"]
+        check(xdf["codecName"] == "xdf" and xdf["evaluatorType"] == 15 and xdf["lods"] >= 4
+              and xdf["thresholdSatisfied"] and xdf["surfaceRms"] < 0.01 and xdf["surfaceMax"] < 0.025
+              and xdf["normalMeanDeg"] < 35.0 and xdf["transitionSafe"] and xdf["boundCertified"]
+              and xdf["boundNear"] >= xdf["boundNearEmpirical"] - 1e-9
+              and xdf["xdfCells"] > 0 and xdf["xdfPages"] > 0 and xdf["xdfInternalCells"] > 0
+              and xdf["xdfLeafCells"] > 0 and xdf["xdfCoeffCount"] > 0 and xdf["xdfCoeffWords"] > 0
+              and xdf["xdfQuantBits"] == 16 and xdf["xdfBlendDelta"] <= 0.30
+              and xdf["xdfClassifiedOutside"] > 0 and xdf["xdfClassifiedInside"] > 0
+              and xdf["xdfMaxCertBound"] > 0 and xdf["xdfHotPayloadBytes"] > 0 and xdf["xdfColdMetadataBytes"] > 0
+              and xdf["codecRuntimeMode"] == "direct-paged-state-carrying"
+              and xdf["fieldEvalsPerPixel"] > 0 and xdf["xdfNodeVisitsPerPixel"] > 0
+              and xdf["xdfGradientEvalsPerPixel"] > 0
+              and abs(xdf["xdfGradientEvalsPerPixel"] - xdf["fieldEvalsPerPixel"]) < 1e-4
+              and xdf["xdfCoeffLoadsPerPixel"] > 0 and xdf["xdfActiveTermsPerPixel"] > 0,
+              "xdf: paged GPU runtime meets geometry/normal thresholds with certified bounds, transition safety and instrumentation",
+              f"cells={xdf['xdfCells']}, pages={xdf['xdfPages']}, rms={xdf['surfaceRms']:.5f}, max={xdf['surfaceMax']:.5f}, fields/px={xdf['fieldEvalsPerPixel']:.2f}")
+        check(xdf["boundNear"] > 0 and xdf["boundFar"] > 0 and xdf["xdfMaxLip"] > 0
+              and xdf["xdfQuantBits"] == xdf["codecQuantBits"]
+              and xdf["loadUploadMs"] >= 0.0,
+              "xdf: certified error/Lipschitz metadata and load timing recorded",
+              f"near={xdf['boundNear']:.5f}, far={xdf['boundFar']:.5f}, lip={xdf['xdfMaxLip']:.3f}")
         nv = jalg["neural_evolutionary"]
         check(nv["codecName"] == "neural_evolutionary" and nv["evaluatorType"] == 14 and nv["neuralModelSource"] == 1
               and nv["neuralModelFormat"] == "nevs-v1" and nv["lods"] >= 5 and nv["neuralNodeCount"] > 100
@@ -1004,7 +1032,8 @@ def main():
               and os.path.exists(os.path.join(alg_img, "neural_lod_mimic_lipschitz_interp_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "neural_evolutionary_lod_mimic_lodmap.png"))
               and os.path.exists(os.path.join(alg_img, "neural_evolutionary_mixed_lod_mimic_lodmap.png"))
-              and os.path.exists(os.path.join(alg_img, "neural_evolutionary_skeleton_lod_mimic_lodmap.png")),
+              and os.path.exists(os.path.join(alg_img, "neural_evolutionary_skeleton_lod_mimic_lodmap.png"))
+              and os.path.exists(os.path.join(alg_img, "xdf_lodmap.png")),
               "compare: LOD distribution images generated for multi-LOD algorithms")
     # Reload each generated asset with info and verify algorithm name / LOD metadata
     reload_ok = True
@@ -1021,13 +1050,13 @@ def main():
     # Runtime agreement near a surface sample point across independent representations
     probe = "0.2699608,-0.4110642,0.2583072"
     probe_vals = {}
-    for n in ["none", "uniform16", "deflate16", "narrowband", "wavelet", "hybrid", "recursive", "self_optimizing", "symbol"]:
+    for n in ["none", "uniform16", "deflate16", "narrowband", "wavelet", "hybrid", "recursive", "self_optimizing", "symbol", "xdf"]:
         pth = os.path.join(alg_dir, n + ".sdfc")
         qo, _, _ = run(["query", pth, "--points", probe, "--manual-lod", "10"] + shader_arg)
         m = re.search(r"sdf=([-0-9.]+)", qo)
         if m:
             probe_vals[n] = abs(float(m.group(1)))
-    check(len(probe_vals) == 9 and max(probe_vals.values()) < 0.02,
+    check(len(probe_vals) == 10 and max(probe_vals.values()) < 0.02,
           "algorithms: near-surface query agrees across all runtime evaluators",
           ", ".join(f"{k}={v:.4f}" for k, v in probe_vals.items()))
     # Far-field query: narrow-band coarse proxy must track the dense reference (not constant band)
@@ -1080,7 +1109,7 @@ def main():
     else:
         check(False, "reflection/shadow ray path renders correctly with sampling effort 3", "no output image")
     # Manual LOD0 vs finest changes rendering for wavelet and hybrid
-    for n in ["wavelet", "hybrid", "recursive", "self_optimizing", "symbol"]:
+    for n in ["wavelet", "hybrid", "recursive", "self_optimizing", "symbol", "xdf"]:
         pth = os.path.join(alg_dir, n + ".sdfc")
         p0 = os.path.join(TMP, f"{n}_l0.png"); p4 = os.path.join(TMP, f"{n}_lmax.png")
         run(["render", "--asset", pth, "--out", p0, "--width", "160", "--height", "120", "--lod", "manual", "--manual-lod", "0", "--eval-effort", "1"] + shader_arg)
@@ -1124,6 +1153,15 @@ def main():
     check(msyt and msyl and float(msyt.group(1)) > float(msyl.group(1)),
           "symbol: auto screen-space LOD selection adapts to pixel error target",
           f"{msyt.group(1) if msyt else '?'} vs {msyl.group(1) if msyl else '?'}")
+    xpth = os.path.join(alg_dir, "xdf.sdfc")
+    x_tight, _, _ = run(["render", "--asset", xpth, "--out", os.path.join(TMP, "xt.png"), "--width", "160", "--height", "120",
+                         "--lod", "auto", "--target-px", "0.2", "--settle", "2", "--eval-effort", "1"] + shader_arg)
+    x_loose, _, _ = run(["render", "--asset", xpth, "--out", os.path.join(TMP, "xl.png"), "--width", "160", "--height", "120",
+                         "--lod", "auto", "--target-px", "4.0", "--settle", "2", "--eval-effort", "1"] + shader_arg)
+    mxt = re.search(r"selectedLOD avg=([0-9.]+)", x_tight); mxl = re.search(r"selectedLOD avg=([0-9.]+)", x_loose)
+    check(mxt and mxl and float(mxt.group(1)) > float(mxl.group(1)),
+          "xdf: auto screen-space LOD selection adapts to pixel error target",
+          f"{mxt.group(1) if mxt else '?'} vs {mxl.group(1) if mxl else '?'}")
     # Format integrity for the new FLDD grid section
     wdata = bytearray(open(wpth, "rb").read()); wdata[len(wdata)//2] ^= 0x33
     wbad = os.path.join(TMP, "wavelet_bad.sdfc"); open(wbad, "wb").write(wdata)

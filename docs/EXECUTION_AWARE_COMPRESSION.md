@@ -1,7 +1,10 @@
 # Execution-Aware SDF Compression — Research and Design
 
 Status: research/design report against repository HEAD `0306aa5` (2026-12-27).
-No codec behaviour, serialized format or benchmark data was changed for this study.
+No codec behaviour, serialized format or benchmark data was changed for that study.
+The production implementation of this design is now available as the `xdf` codec
+(FLDD evaluator type 15, format v1.7); see `docs/report/xdf_gpu_runtime.pdf` and
+`docs/FORMAT.md` for measured results and the serialized paged layout.
 
 The goal is a compressed representation that is **compact to store, cheap to execute, cache-friendly,
 predictable in cost, progressively refinable, and accurate around the zero isosurface**. This report

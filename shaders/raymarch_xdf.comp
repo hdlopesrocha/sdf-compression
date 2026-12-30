@@ -1,0 +1,502 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "common/types.glsl"
+#include "common/expr_buffers.glsl"
+#include "common/nodes.glsl"
+#include "common/residual.glsl"
+#include "common/runtime_params.glsl"
+#define SDFC_ALG_BINDING 13
+#include "common/alg_field.glsl"
+
+layout(std430, binding = 5) readonly buffer ErrorBounds { float gErr[]; };
+layout(std430, binding = 6) readonly buffer LodStates { GpuLodState gLodState[]; };
+layout(std430, binding = 7) readonly buffer Activation { float gActivation[]; };
+layout(std430, binding = 8) readonly buffer Params { RuntimeParams gP; };
+#include "common/motion.glsl"
+layout(std430, binding = 9) writeonly buffer Pixels { uint gPixels[]; };
+layout(std430, binding = 10) writeonly buffer Pick { uint gPick[]; };
+layout(std430, binding = 11) buffer Stats { uint gStats[]; };
+layout(std430, binding = 12) readonly buffer RefGrid { float gRef[]; };
+#define SDFC_REC_ACTIVATION
+#include "common/xdf_field.glsl"
+
+struct MarchResult {
+    bool hit;
+    float t;
+    int leaf;
+    int steps;
+    int resAcc;
+    int octSteps;
+    float value;
+    float resMag;
+    bool fallbackUsed;
+};
+
+// Per-invocation XDF telemetry accumulated across primary, normal and secondary XDF evaluations.
+int gXdfFieldEvals = 0;
+int gXdfResidualEvals = 0;
+int gXdfNodeVisits = 0;
+int gXdfPageTouches = 0;
+int gXdfCoeffLoads = 0;
+int gXdfActiveTerms = 0;
+int gXdfGradientEvals = 0;
+int gXdfUncertainSteps = 0;
+int gXdfFallbackCount = 0;
+int gXdfMaxDepth = 0;
+
+void xdfTrack(XdfEvalResult xr) {
+    gXdfFieldEvals++;
+    gXdfGradientEvals++;
+    gXdfResidualEvals += xr.residualEvals;
+    gXdfNodeVisits += xr.visited;
+    gXdfPageTouches += xr.pageLookups;
+    gXdfCoeffLoads += xr.coeffLoads;
+    gXdfActiveTerms += xr.activeTerms;
+    gXdfMaxDepth = max(gXdfMaxDepth, xr.maxDepth);
+}
+
+void xdfFlushStats() {
+    if (gXdfFieldEvals > 0) {
+        atomicAdd(gStats[16], uint(gXdfFieldEvals));
+        atomicAdd(gStats[17], uint(gXdfResidualEvals));
+        atomicAdd(gStats[18], uint(gXdfNodeVisits));
+        atomicAdd(gStats[19], uint(gXdfPageTouches));
+        atomicAdd(gStats[20], uint(gXdfCoeffLoads));
+        atomicAdd(gStats[21], uint(gXdfActiveTerms));
+        atomicAdd(gStats[22], uint(gXdfGradientEvals));
+        atomicAdd(gStats[23], uint(gXdfUncertainSteps));
+        atomicMax(gStats[24], uint(gXdfMaxDepth));
+        atomicAdd(gStats[25], uint(gXdfFallbackCount));
+    }
+}
+
+vec3 foldWorld(vec3 p, out bool foldedFlag) {
+    // Apply the exact inverse similarity motion before any static field lookup.
+    p = inverseMotionPoint(p);
+    bool folded = false;
+    if (gP.symFlags.x != 0) {
+        float sd = dot(p, gP.symPlane.xyz) - gP.symPlane.w;
+        if (sd < 0.0) { p -= 2.0 * sd * gP.symPlane.xyz; folded = true; }
+        int rotN = gP.symFlags.z;
+        if (rotN > 1) {
+            float sector = 6.28318530718 / float(rotN);
+            float ang = atan(p.z, p.x);
+            ang = mod(ang, sector);
+            float r = length(p.xz);
+            p.x = r * cos(ang);
+            p.z = r * sin(ang);
+        }
+        if (gP.symFlags.w != 0) {
+            if (gP.symPeriod.x > 1e-5) p.x -= gP.symPeriod.x * round(p.x / gP.symPeriod.x);
+            if (gP.symPeriod.y > 1e-5) p.y -= gP.symPeriod.y * round(p.y / gP.symPeriod.y);
+            if (gP.symPeriod.z > 1e-5) p.z -= gP.symPeriod.z * round(p.z / gP.symPeriod.z);
+        }
+    }
+    foldedFlag = folded;
+    return p;
+}
+
+int lodCutoffForLod(int lod) {
+    int l = clamp(lod, 0, 7);
+    if (l < 4) return (l == 0) ? gP.lodDepths0.x : (l == 1 ? gP.lodDepths0.y : (l == 2 ? gP.lodDepths0.z : gP.lodDepths0.w));
+    return (l == 4) ? gP.lodDepths1.x : (l == 5 ? gP.lodDepths1.y : (l == 6 ? gP.lodDepths1.z : gP.lodDepths1.w));
+}
+
+float evalField(vec3 pOrig, ExprView v, bool useResiduals, int terms, bool reduced,
+                out int leafOut, out float resMag, inout int resAcc, inout int octSteps,
+                out float errBoundOut, out float certErrOut, out float lipOut) {
+    bool foldedFlag;
+    vec3 p = foldWorld(pOrig, foldedFlag);
+    float mscale = motionWorldScale();
+    errBoundOut = 0.0; certErrOut = 0.0; lipOut = 0.0;
+    if (gAlg[0] == 15u) {
+        int xdfCut = useResiduals ? -1 : 0;
+        XdfEvalResult xr = xdfEvalField(p, xdfCut, terms, reduced, gP.rootCenterHalf.xyz, gP.rootCenterHalf.w);
+        xdfTrack(xr);
+        leafOut = xr.leaf;
+        resMag = 0.0;
+        resAcc += max(xr.residualEvals - 1, 0);
+        octSteps += xr.visited;
+        errBoundOut = xr.errBound + 1e-6;
+        certErrOut = xr.errBound + 1e-6;
+        lipOut = max(xr.lipBound, 1e-4);
+        return xr.value * mscale;
+    }
+    float d = evalExpression(v, p);
+    leafOut = -1;
+    resMag = 0.0;
+    return d * mscale;
+}
+
+bool intersectBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax, out float t0, out float t1) {
+    vec3 inv = 1.0 / vec3(abs(rd.x) < 1e-9 ? 1e-9 : rd.x, abs(rd.y) < 1e-9 ? 1e-9 : rd.y, abs(rd.z) < 1e-9 ? 1e-9 : rd.z);
+    vec3 a = (bmin - ro) * inv;
+    vec3 b = (bmax - ro) * inv;
+    vec3 tsm = min(a, b), tbg = max(a, b);
+    t0 = max(max(tsm.x, tsm.y), tsm.z);
+    t1 = min(min(tbg.x, tbg.y), tbg.z);
+    return t1 >= max(t0, 0.0);
+}
+
+MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals, float tMaxLimit, bool allowFallback, int maxStepLimit) {
+    MarchResult r;
+    r.hit = false; r.t = 0.0; r.leaf = -1; r.steps = 0; r.resAcc = 0; r.octSteps = 0; r.value = 0.0; r.resMag = 0.0; r.fallbackUsed = false;
+    vec3 rc = gP.rootCenterHalf.xyz;
+    float rh = gP.rootCenterHalf.w;
+    float t0, t1;
+    vec3 roLocal = inverseMotionPoint(ro);
+    vec3 rdLocal = inverseMotionDirection(rd);
+    if (!intersectBox(roLocal, rdLocal, rc - vec3(rh), rc + vec3(rh), t0, t1)) return r;
+    float mscale = motionWorldScale();
+    t0 *= mscale; t1 *= mscale;
+    float tStart = max(t0, 0.0);
+    float tEnd = t1;
+    if (tMaxLimit > 0.0) tEnd = min(tEnd, tMaxLimit);
+    if (tEnd <= tStart) return r;
+
+    vec4 A = gP.evalA[cfgIdx];
+    vec4 B = gP.evalB[cfgIdx];
+    int terms = int(A.x);
+    bool reduced = A.z > 0.5;
+    int maxSteps = max(int(A.w), 1);
+    if (maxStepLimit > 0) maxSteps = min(maxSteps, maxStepLimit);
+    float stepScale = max(B.x, 0.05);
+    float eps = max(B.y, 1e-5);
+    float t = tStart;
+    int leaf = -1;
+    float resMag = 0.0;
+    float d = 0.0;
+    float lastErr = 0.0;
+    float lastCert = 0.0;
+    float lastLip = 1.0;
+    for (int s = 0; s < maxSteps; ++s) {
+        vec3 p = ro + rd * t;
+        int curLeaf = -1;
+        float curErr = 0.0, curCert = 0.0, curLip = 1.0;
+        d = evalField(p, v, useResiduals, terms, reduced, curLeaf, resMag, r.resAcc, r.octSteps, curErr, curCert, curLip);
+        lastErr = curErr; lastCert = curCert; lastLip = curLip;
+        leaf = curLeaf;
+        r.steps = s + 1;
+        if (d < eps) {
+            // Reduced evaluation quality always falls back to full terms / FP32 decoding near a candidate hit.
+            bool fullFallback = allowFallback && (terms < 2 || reduced);
+            if (fullFallback) {
+                float fullErr = 0.0, fullCert = 0.0, fullLip = 0.0;
+                float dfull = evalField(p, v, useResiduals, 2, false, curLeaf, resMag, r.resAcc, r.octSteps, fullErr, fullCert, fullLip);
+                lastErr = fullErr; lastCert = fullCert; lastLip = fullLip;
+                r.fallbackUsed = true;
+                gXdfFallbackCount++;
+                if (dfull < eps) { r.hit = true; r.t = t; r.leaf = curLeaf; r.value = dfull; r.resMag = resMag; return r; }
+                d = dfull;
+                leaf = curLeaf;
+            } else {
+                r.hit = true; r.t = t; r.leaf = leaf; r.value = d; r.resMag = resMag; return r;
+            }
+        }
+        bool fullQuality = (terms >= 2 && !reduced);
+        bool conservativeStep = (gP.evalFlags[cfgIdx].x != 0) && fullQuality;
+        float stepLen;
+        if (conservativeStep) {
+            float lip = max(lastLip, 1e-4);
+            float margin = max(lastErr, 0.0);
+            if (d > margin) {
+                // Certified reference-conservative advancement: no reference zero can be
+                // skipped by this step (error bound E, Lipschitz bound L).
+                stepLen = (d - margin) / lip * stepScale;
+            } else {
+                // Genuinely uncertain near-hit shell near the compressed field's surface:
+                // flag fallback/uncertainty and advance safely for the evaluated model field
+                // itself using its Lipschitz bound (a step <= |D|/L cannot jump over a model zero).
+                stepLen = d / lip * stepScale;
+                r.fallbackUsed = true;
+                gXdfUncertainSteps++;
+            }
+            stepLen = max(stepLen, eps * 0.5);
+        } else {
+            stepLen = d * stepScale;
+            if (terms < 2 || reduced) stepLen *= 0.65;
+        }
+        if (useResiduals && gP.misc.y != 0 && gP.misc.z != 0 && gP.targetParams.z > 0.005) stepLen *= 0.85;
+        stepLen = max(stepLen, eps * 0.5);
+        t += stepLen;
+        if (t > tEnd) break;
+    }
+    r.t = t; r.leaf = leaf; r.value = d; r.resMag = resMag;
+    return r;
+}
+
+vec3 evalNormal(vec3 p, ExprView v) {
+    if (gAlg[0] == 15u && gP.evalFlags[0].y != 0) {
+        // One state-carrying XDF traversal yields the analytic gradient; no four-tap finite differences.
+        vec3 pw = inverseMotionPoint(p);
+        bool folded = false;
+        vec3 pf = pw;
+        if (gP.symFlags.x != 0) {
+            float sd = dot(pf, gP.symPlane.xyz) - gP.symPlane.w;
+            if (sd < 0.0) { pf -= 2.0 * sd * gP.symPlane.xyz; folded = true; }
+        }
+        XdfEvalResult xr = xdfEvalField(pf, -1, 2, false, gP.rootCenterHalf.xyz, gP.rootCenterHalf.w);
+        xdfTrack(xr);
+        vec3 g = xr.gradient;
+        if (folded) {
+            vec3 nrm = gP.symPlane.xyz;
+            g = g - 2.0 * dot(g, nrm) * nrm;
+        }
+        if (gP.motionTime.z > 0.5) {
+            float ms = motionWorldScale();
+            g = vec3(dot(gP.motionInvRow0.xyz, g), dot(gP.motionInvRow1.xyz, g), dot(gP.motionInvRow2.xyz, g)) * ms;
+        }
+        float l = length(g);
+        return l > 1e-8 ? g / l : vec3(0.0, 1.0, 0.0);
+    }
+    float e = 0.03;
+    int leafTmp; float magTmp; float eTmp = 0.0, cTmp = 0.0, lTmp = 1.0; int acc = 0; int oct = 0;
+    vec3 g = vec3(0.0);
+    for (int ti = 0; ti < 4; ++ti) {
+        vec3 tv = vec3(0.0);
+        if (ti == 0) tv = vec3( 1.0, -1.0, -1.0);
+        else if (ti == 1) tv = vec3(-1.0, -1.0,  1.0);
+        else if (ti == 2) tv = vec3(-1.0,  1.0, -1.0);
+        else tv = vec3( 1.0,  1.0,  1.0);
+        float fv = evalField(p + tv * e, v, true, 2, false, leafTmp, magTmp, acc, oct, eTmp, cTmp, lTmp);
+        g += tv * fv;
+    }
+    g /= (4.0 * e);
+    float l = length(g);
+    return l > 1e-8 ? g / l : vec3(0.0, 1.0, 0.0);
+}
+
+#include "common/material_lab.glsl"
+
+vec3 heatColor(float t) {
+    t = clamp(t, 0.0, 1.0);
+    vec3 c0 = vec3(0.05, 0.1, 0.35);
+    vec3 c1 = vec3(0.0, 0.65, 0.85);
+    vec3 c2 = vec3(0.1, 0.8, 0.25);
+    vec3 c3 = vec3(0.95, 0.85, 0.1);
+    vec3 c4 = vec3(0.9, 0.12, 0.08);
+    if (t < 0.25) return mix(c0, c1, t / 0.25);
+    if (t < 0.5) return mix(c1, c2, (t - 0.25) / 0.25);
+    if (t < 0.75) return mix(c2, c3, (t - 0.5) / 0.25);
+    return mix(c3, c4, (t - 0.75) / 0.25);
+}
+
+vec3 lodPalette(int l) {
+    int k = l & 7;
+    if (k == 0) return vec3(0.65, 0.65, 0.68);
+    if (k == 1) return vec3(0.25, 0.45, 0.95);
+    if (k == 2) return vec3(0.20, 0.80, 0.35);
+    if (k == 3) return vec3(0.95, 0.82, 0.15);
+    if (k == 4) return vec3(0.95, 0.45, 0.12);
+    if (k == 5) return vec3(0.90, 0.18, 0.18);
+    if (k == 6) return vec3(0.72, 0.30, 0.90);
+    return vec3(0.15, 0.85, 0.85);
+}
+
+float sampleRefGridAt(vec3 p) {
+    int dim = int(gP.refInfo.x);
+    vec3 rel = clamp((p - gP.refMin.xyz) / max(gP.refMax.xyz - gP.refMin.xyz, vec3(1e-6)), vec3(0.0), vec3(1.0));
+    vec3 fc = rel * float(dim - 1);
+    ivec3 i0 = ivec3(floor(fc));
+    ivec3 i1 = min(i0 + 1, ivec3(dim - 1));
+    vec3 f = fc - vec3(i0);
+    int d = dim;
+    int o000 = (i0.z*d+i0.y)*d+i0.x, o100 = (i0.z*d+i0.y)*d+i1.x;
+    int o010 = (i0.z*d+i1.y)*d+i0.x, o110 = (i0.z*d+i1.y)*d+i1.x;
+    int o001 = (i1.z*d+i0.y)*d+i0.x, o101 = (i1.z*d+i0.y)*d+i1.x;
+    int o011 = (i1.z*d+i1.y)*d+i0.x, o111 = (i1.z*d+i1.y)*d+i1.x;
+    float c00 = mix(gRef[o000], gRef[o100], f.x);
+    float c10 = mix(gRef[o010], gRef[o110], f.x);
+    float c01 = mix(gRef[o001], gRef[o101], f.x);
+    float c11 = mix(gRef[o011], gRef[o111], f.x);
+    return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    int W = int(gP.imgInfo.x), H = int(gP.imgInfo.y);
+    if (px.x >= W || px.y >= H) return;
+    uint pix = uint(px.y * W + px.x);
+    float ndcX = (float(px.x) + 0.5) / float(W) * 2.0 - 1.0;
+    float ndcY = 1.0 - (float(px.y) + 0.5) / float(H) * 2.0;
+    float aspect = float(W) / float(H);
+    vec3 ro, rd;
+    bool ortho = gP.misc.x != 0;
+    if (ortho) {
+        float oh = gP.camUp.w;
+        ro = gP.camPos.xyz + gP.camRight.xyz * (ndcX * aspect * oh * 0.5) + gP.camUp.xyz * (ndcY * oh * 0.5) - gP.camForward.xyz * 4.0;
+        rd = normalize(gP.camForward.xyz);
+    } else {
+        float tanHalf = gP.camForward.w;
+        ro = gP.camPos.xyz;
+        rd = normalize(gP.camForward.xyz + gP.camRight.xyz * (ndcX * aspect * tanHalf) + gP.camUp.xyz * (ndcY * tanHalf));
+    }
+
+    ExprView v;
+    v.opOffset = 0; v.opCount = 0; v.instOffset = 0; v.instCount = 0; v.defOffset = 0; v.defCount = 0;
+    // counts are stored in extra: x = opCount, y = instCount, z = defCount
+    v.opCount = int(gP.extra.x); v.instCount = int(gP.extra.y); v.defCount = int(gP.extra.z);
+
+    int debugMode = gP.misc.w;
+    bool useResiduals = (debugMode != 2);
+    MarchResult hit = marchRay(ro, rd, v, 0, useResiduals, 0.0, gP.evalFlags[0].x != 0, 0);
+
+    bool labMode = (debugMode == 1);
+    vec3 legacyBg = mix(vec3(0.06, 0.08, 0.12), vec3(0.16, 0.20, 0.36) * 0.78, clamp(rd.y * 0.5 + 0.5, 0.0, 1.0));
+    legacyBg = mix(vec3(0.06, 0.08, 0.12), vec3(0.16, 0.20, 0.28), clamp(rd.y * 0.5 + 0.5, 0.0, 1.0));
+    vec3 bg = legacyBg;
+    if (labMode) bg = evaluateSky(rd, makeSkySettings());
+    vec3 col = bg;
+    uint pickVal = 0u;
+
+    if (!hit.hit) {
+        if (debugMode == 11) {
+            int dim = int(gP.refInfo.x);
+            col = dim > 0 ? legacyBg : (mod(float(px.x + px.y), 16.0) < 8.0 ? vec3(0.35,0.1,0.35) : vec3(0.12,0.05,0.12));
+        } else if (labMode) {
+            col = finalizeMaterialLabColor(bg);
+        } else {
+            col = legacyBg;
+        }
+        gPixels[pix] = packUnorm4x8(vec4(col, 1.0));
+        gPick[pix] = 0u;
+        atomicAdd(gStats[1], uint(hit.steps));
+        xdfFlushStats();
+        return;
+    }
+
+    vec3 p = ro + rd * hit.t;
+    vec3 n = evalNormal(p, v);
+    vec3 lp = normalize(vec3(0.55, 0.80, 0.35));
+    float diff = max(dot(n, lp), 0.0);
+    float shade = 0.22 + 0.78 * diff;
+    vec3 leafCol0 = vec3(0.82, 0.79, 0.74);
+
+    int lodCount = max(gP.lodInfo.x, 1);
+    GpuNode leafNode = gNodes[max(hit.leaf, 0)];
+    GpuLodState leafState = gLodState[max(hit.leaf, 0)];
+    int selLod = clamp(leafState.selectedLod, 0, lodCount - 1);
+    if (hit.leaf >= 0) pickVal = uint(hit.leaf + 1) | (uint(selLod) << 24);
+
+    // Primary shading: lab PBR/material path for mode 1; diagnostic modes preserve their colours.
+    if (debugMode == 1) {
+        LabStats lstats = emptyLabStats();
+        if (gRS.info1.x != 0) {
+            // Opaque surfaces stay strictly opaque (no distance blend toward the sky);
+            // transmissive materials carry their own Fresnel/refraction weighting.
+            col = shadePrimaryMaterialLab(ro, rd, hit, n, v, lstats);
+        } else {
+            // Material shading disabled: legacy-style neutral diagnostic shading (linear).
+            vec3 base = vec3(0.72, 0.68, 0.62);
+            float ndl = max(dot(n, lp), 0.0);
+            col = base * (0.22 + 0.78 * ndl) + vec3(0.08) * pow(max(dot(reflect(-lp, n), -rd), 0.0), 32.0);
+            col += vec3(0.06, 0.07, 0.09) * (1.0 - max(dot(n, -rd), 0.0));
+        }
+        col = finalizeMaterialLabColor(col);
+        atomicAdd(gStats[6], uint(lstats.reflectionRays));
+        atomicAdd(gStats[7], uint(lstats.reflectionSteps));
+        atomicAdd(gStats[8], uint(lstats.transmissionRays));
+        atomicAdd(gStats[9], uint(lstats.transmissionSteps));
+        atomicAdd(gStats[10], uint(lstats.transmissionFallbacks));
+        atomicAdd(gStats[11], uint(lstats.materialShaded));
+        atomicAdd(gStats[12], uint(lstats.shadowRays));
+        atomicAdd(gStats[13], uint(lstats.shadowSteps));
+        atomicAdd(gStats[14], uint(lstats.blendedPixels));
+        atomicAdd(gStats[15], uint(lstats.transmissionBounces));
+    } else if (debugMode == 2) {
+        vec3 lightCol = vec3(1.0, 0.96, 0.88);
+        float shadowFactor = 1.0;
+        vec3 base = vec3(0.95, 0.55, 0.20);
+        col = base * (0.22 + 0.78 * diff * shadowFactor) + lightCol * pow(max(dot(reflect(-lp, n), -rd), 0.0), 32.0) * 0.18 * shadowFactor;
+        col += vec3(0.06, 0.07, 0.09) * (1.0 - max(dot(n, -rd), 0.0)); // rim/ambient
+    } else if (debugMode == 3) {
+        // Octree wireframe overlay: cell edges on the surface + subtle adaptive cell color
+        vec3 u = (p - leafNode.centerHalf.xyz) / max(leafNode.centerHalf.w, 1e-8);
+        float edge = min(1.0 - abs(u.x), min(1.0 - abs(u.y), 1.0 - abs(u.z)));
+        float cellRand = fract(sin(dot(floor(u * 0.5 + 0.5) + float(hit.leaf % 97), vec3(12.9898,78.233,37.719))) * 43758.5453);
+        vec3 base = mix(vec3(0.35, 0.55, 0.72), vec3(0.45, 0.62, 0.80), cellRand);
+        col = (edge < 0.07) ? vec3(0.03, 0.04, 0.05) : base * shade;
+    } else if (debugMode == 4) {
+        float t = clamp(float(leafNode.info.y) / 7.0, 0.0, 1.0);
+        col = heatColor(t) * shade;
+    } else if (debugMode == 5) {
+        col = lodPalette(selLod) * shade;
+    } else if (debugMode == 6) {
+        float bound = gErr[hit.leaf * lodCount + selLod];
+        float t = clamp((log(max(bound, 1e-6)) / log(10.0) + 4.5) / 4.0, 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 7) {
+        float t = clamp(abs(hit.resMag) / 0.05, 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 8) {
+        float t = clamp(float(leafNode.info.z) / 12.0, 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 9) {
+        float bound = gErr[hit.leaf * lodCount + selLod];
+        float targetPix = max(gP.targetParams.x, 1e-4);
+        float sse;
+        if (ortho) sse = bound * gP.camRight.w / max(gP.camUp.w, 1e-5);
+        else {
+            float dist = max(length(leafNode.centerHalf.xyz - gP.camPos.xyz) - leafNode.centerHalf.w, 0.05);
+            sse = bound * gP.camRight.w / (2.0 * dist * max(gP.camForward.w, 1e-5));
+        }
+        float t = clamp(sse / (targetPix * 4.0), 0.0, 1.0);
+        col = heatColor(t) * (0.55 + 0.45 * shade);
+    } else if (debugMode == 10) {
+        vec3 base = vec3(0.85, 0.50, 0.18);
+        if (gP.symFlags.x != 0) {
+            float sd = dot(p, gP.symPlane.xyz) - gP.symPlane.w;
+            base = sd >= 0.0 ? vec3(0.95, 0.52, 0.15) : vec3(0.20, 0.52, 0.95);
+            if (abs(sd) < 0.006) base = vec3(0.95, 0.95, 0.95);
+            if (gP.symFlags.z > 1) {
+                float stripe = 0.5 + 0.5 * sin(atan(p.z, p.x) * float(gP.symFlags.z) * 4.0);
+                base *= mix(0.65, 1.0, stripe);
+            }
+            if (gP.symFlags.w != 0) {
+                base *= vec3(0.85 + 0.15 * sin(p.x * 60.0), 1.0, 0.85 + 0.15 * sin(p.y * 60.0));
+            }
+        } else {
+            base = vec3(0.45, 0.45, 0.48);
+        }
+        col = base * (0.55 + 0.45 * shade);
+    } else if (debugMode == 11) {
+        int dim = int(gP.refInfo.x);
+        if (dim <= 0) {
+            col = mod(float(px.x + px.y), 16.0) < 8.0 ? vec3(0.4, 0.1, 0.4) : vec3(0.12, 0.05, 0.12);
+        } else {
+            float refValue = sampleRefGridAt(p);
+            float diff = hit.value - refValue;
+            float t = clamp(diff / 0.05, -1.0, 1.0);
+            vec3 cneg = vec3(0.15, 0.40, 0.95), cpos = vec3(0.95, 0.22, 0.12), czero = vec3(0.08, 0.08, 0.08);
+            col = t < 0.0 ? mix(czero, cneg, -t) : mix(czero, cpos, t);
+            col = mix(col, vec3(0.9), clamp(1.0 - abs(t) * 12.0, 0.0, 0.5));
+        }
+    } else if (debugMode == 12) {
+        vec3 c = lodPalette(selLod);
+        if (leafState.transition < 0.995 && leafState.prevLod != leafState.selectedLod) {
+            float stripe = 0.5 + 0.5 * sin((p.x + p.y + p.z) * 300.0);
+            vec3 highlight = mix(vec3(1.0, 0.85, 0.1), vec3(0.95, 0.3, 0.1), stripe);
+            c = mix(highlight, c, leafState.transition);
+        }
+        col = c * (0.55 + 0.45 * shade);
+    } else {
+        col = leafCol0 * shade;
+    }
+
+    // Gentle distance fog and gamma conversion for diagnostic modes (lab mode finalized above).
+    if (!labMode) {
+        col = mix(col, legacyBg, clamp((hit.t - 1.0) * 0.12, 0.0, 0.35));
+        col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+    }
+    gPixels[pix] = packUnorm4x8(vec4(col, 1.0));
+    gPick[pix] = pickVal;
+
+    atomicAdd(gStats[0], 1u); // hit count
+    atomicAdd(gStats[1], uint(hit.steps));
+    if (hit.steps < max(int(gP.evalA[0].w), 1)) atomicAdd(gStats[2], 1u);
+    atomicAdd(gStats[3], uint(hit.resAcc));
+    atomicAdd(gStats[4], uint(hit.octSteps));
+    if (hit.fallbackUsed) atomicAdd(gStats[5], 1u);
+    xdfFlushStats();
+}

@@ -8,6 +8,7 @@
 #include "compression/Algorithms.hpp"
 #include "compression/Validation.hpp"
 #include "compression/NeuralEvolutionaryBuilder.hpp"
+#include "compression/XdfBuilder.hpp"
 #include "runtime/Runtime.hpp"
 #include "render/SkeletonOverlay.hpp"
 #include "Interactive.hpp"
@@ -599,6 +600,20 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
             cfg.neuralModelPath = "models/rabbit_evolved/model.nevs";
         }
     }
+    // ---------------- XDF (execution-aware predictive cell hierarchy) ----------------
+    if (a.has("xdf-error")) cfg.xdfErrorTarget = a.getf("xdf-error", cfg.xdfErrorTarget);
+    if (a.has("xdf-max-depth")) cfg.xdfMaxDepth = a.geti("xdf-max-depth", cfg.xdfMaxDepth);
+    if (a.has("xdf-lods")) cfg.xdfMaxLods = a.geti("xdf-lods", cfg.xdfMaxLods);
+    if (a.has("xdf-max-lods")) cfg.xdfMaxLods = a.geti("xdf-max-lods", cfg.xdfMaxLods);
+    if (a.has("xdf-quant-bits")) cfg.xdfQuantBits = a.geti("xdf-quant-bits", cfg.xdfQuantBits);
+    if (a.has("quant-bits") && cfg.algorithm == CompressionAlgorithm::Xdf)
+        cfg.xdfQuantBits = a.geti("quant-bits", cfg.xdfQuantBits);
+    if (a.has("xdf-blend")) cfg.xdfBlendDelta = a.getf("xdf-blend", cfg.xdfBlendDelta);
+    if (a.has("xdf-max-nodes")) cfg.xdfMaxNodes = a.geti("xdf-max-nodes", cfg.xdfMaxNodes);
+    if (a.has("no-xdf-sparse")) cfg.xdfSparse = false;
+    if (!a.has("xdf-error")) cfg.xdfErrorTarget = cfg.refinementErrorTarget;
+    if (!a.has("xdf-max-depth")) cfg.xdfMaxDepth = std::min(cfg.maxOctreeDepth, kXdfMaxDepth);
+    if (!a.has("xdf-lods") && !a.has("xdf-max-lods")) cfg.xdfMaxLods = std::min(cfg.maxLods, kMaxLods);
     return cfg;
 }
 
@@ -665,6 +680,19 @@ void printCodecDetails(const CompressedAsset& asset) {
                c.neuralErrorMapMax, c.neuralGuidanceDelta, c.neuralTrainingTimeSec,
                evolvedSkeletonNlm ? " | neural-evolutionary hierarchy warm-started + rabbit-skeleton-anchored LOD-0 root (detailed 69-joint/68-bone skeleton with 19-vertebra vertebral column, five rib pairs, head/shoulder/elbow/wrist/hip/knee/hock rotations and 25 shapes placed around bones using all nine basic SDF primitive types with scale and quaternion rotations; skeleton JSON + overlay serialized for render/video visualization) + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (evolvedMixedNlm ? " | neural-evolutionary hierarchy warm-started + mixed-shape LOD-0 root distillation using all nine basic SDF primitive types with non-uniform scale and quaternion rotations + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (evolvedNlm ? " | neural-evolutionary hierarchy warm-started + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, multi-pass interpolation-aware and descriptor lip); runtime FLDD type 14 only" : (lodInterp ? " | interpolation-aware 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation with optimized LOD cutoff schedule, smoothstep octree blending, adjacent-LOD blend loss and multi-pass endpoint/interpolation refit; runtime FLDD type 14 only" : (lodLipschitz ? " | 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodNormal ? " | normal-aware per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : (lodMimic ? " | per-octree-LOD neural SDF mimic distillation; runtime FLDD type 14 only" : "")))))));
         (void)m;
+    } else if (alg.evaluatorType == 15) {
+        printf("XDF paged runtime: %llu cells (%llu internal, %llu leaves), %llu Morton pages (%d cells/page), %d-bit page-shared quantization, blend delta %.3f (single-level smoothstep) | %llu active coefficients in %llu pool words | certified outside/inside leaves=%d/%d, budget-limited=%d | max certified bound=%.6f, max combined Lipschitz=%.4f, empirical max=%.6f | build %.3fs\n",
+               (unsigned long long)c.xdfCells, (unsigned long long)c.xdfInternalCells, (unsigned long long)c.xdfLeafCells,
+               (unsigned long long)c.xdfPages, c.blockSize, c.xdfQuantBits, c.xdfBlendDelta,
+               (unsigned long long)c.xdfCoeffCount, (unsigned long long)c.xdfCoeffWords,
+               c.xdfClassifiedOutside, c.xdfClassifiedInside, c.xdfBudgetLimited,
+               c.xdfMaxCertBound, c.xdfMaxLip, c.xdfEmpiricalMax, c.xdfBuildTimeSec);
+        uint64_t hot = 0, cold = 0;
+        if (xdfCostAtLod(asset, std::max(asset.maxLods - 1, 0), hot, cold))
+            printf("XDF finest-LOD accounting: hot paged payload %.1f KB (%.1f B/cell) | cold OCTREE selection metadata %.1f KB (%.1f B/cell) | total GPU asset buffers %.1f KB\n",
+                   hot / 1024.0, c.xdfCells ? (double)hot / (double)c.xdfCells : 0.0,
+                   cold / 1024.0, c.xdfCells ? (double)cold / (double)c.xdfCells : 0.0,
+                   (hot + cold) / 1024.0);
     }
 }
 
@@ -826,6 +854,11 @@ int cmdRender(const Args& a) {
             combined.transmissionBounces += bs.transmissionBounces; combined.materialShaded += bs.materialShaded;
             combined.shadowRays += bs.shadowRays; combined.shadowSteps += bs.shadowSteps;
             combined.blendedPixels += bs.blendedPixels;
+            combined.fieldEvals += bs.fieldEvals; combined.xdfResidualEvals += bs.xdfResidualEvals;
+            combined.xdfNodeVisits += bs.xdfNodeVisits; combined.xdfPageTouches += bs.xdfPageTouches;
+            combined.xdfCoeffLoads += bs.xdfCoeffLoads; combined.xdfActiveTerms += bs.xdfActiveTerms;
+            combined.xdfGradientEvals += bs.xdfGradientEvals; combined.xdfUncertainSteps += bs.xdfUncertainSteps;
+            combined.xdfFallbackCount += bs.xdfFallbackCount; combined.xdfMaxDepth = std::max(combined.xdfMaxDepth, bs.xdfMaxDepth);
             combined.lodSelectMs += bs.lodSelectMs; combined.activateMs += bs.activateMs;
             combined.raymarchMs += bs.raymarchMs; combined.totalMs += bs.totalMs;
             combined.gpuTimestamps = (band == 0) ? bs.gpuTimestamps : std::min(combined.gpuTimestamps, bs.gpuTimestamps);
@@ -859,6 +892,26 @@ int cmdRender(const Args& a) {
            rc.render.maxSecondarySteps, rc.render.refractionSteps, rc.render.reflectionSteps,
            rc.render.shadowEnabled ? 1 : 0, rc.render.environmentEnabled ? 1 : 0,
            rt.gpuAssetMemoryBytes() / 1024.0, rt.gpuMemoryBytes() / 1024.0, sizeof(RenderSettingsGpu));
+    {
+        double denom = (double)std::max(st.pixels, 1);
+        printf("Instrumentation: fieldEvals=%u (%.2f/px) residualEvals=%u (%.2f/px) nodeVisits=%u (%.2f/px) pageTouches=%u (%.2f/px) coeffLoads=%u (%.2f/px) activeTerms=%u (%.2f/px) gradientEvals=%u (%.2f/px) uncertainSteps=%u fallbackEvals=%u maxDepth=%d | hostLoadUpload=%.2fms gpuAssetBuffers=%.1fKB\n",
+               st.fieldEvals, st.fieldEvals / denom,
+               st.xdfResidualEvals, st.xdfResidualEvals / denom,
+               st.xdfNodeVisits, st.xdfNodeVisits / denom,
+               st.xdfPageTouches, st.xdfPageTouches / denom,
+               st.xdfCoeffLoads, st.xdfCoeffLoads / denom,
+               st.xdfActiveTerms, st.xdfActiveTerms / denom,
+               st.xdfGradientEvals, st.xdfGradientEvals / denom,
+               st.xdfUncertainSteps, st.xdfFallbackCount, st.xdfMaxDepth,
+               rt.lastLoadMs(), rt.gpuAssetMemoryBytes() / 1024.0);
+        if (asset.alg.evaluatorType == 15) {
+            uint64_t hot = 0, cold = 0;
+            if (xdfCostAtLod(asset, std::max(asset.maxLods - 1, 0), hot, cold))
+                printf("XDF memory: hot paged payload=%.1fKB (%.1f B/cell) coldOCTREE=%.1fKB (%.1f B/cell)\n",
+                       hot / 1024.0, asset.meta.xdfCells ? (double)hot / asset.meta.xdfCells : 0.0,
+                       cold / 1024.0, asset.meta.xdfCells ? (double)cold / asset.meta.xdfCells : 0.0);
+        }
+    }
     if (a.has("out")) {
         bool wrote = false;
         const std::vector<uint8_t>& srcPixels = composedFrame.empty() ? rt.pixels() : composedFrame;
@@ -1218,10 +1271,20 @@ int cmdQuery(const Args& a) {
         pts = {c, c + Vec3{h*0.4f,0,0}, c + Vec3{h*0.6f,h*0.6f,h*0.6f}, {0,0,0}};
     }
     std::vector<float> vals;
-    rt.evaluateQueries(pts, mode, vals);
+    std::vector<Vec3> grads;
+    bool wantGrad = a.has("gradient");
+    rt.evaluateQueries(pts, mode, vals, wantGrad ? &grads : nullptr);
     for (size_t i = 0; i < pts.size(); ++i) {
-        printf("query(%.5f, %.5f, %.5f) [op=%d terms=%d]: sdf=%.6f (%s)\n", pts[i].x, pts[i].y, pts[i].z, mode,
-               mode >= 0 && mode < 7 ? (int)rc.operations.collision.residualTerms : 2, vals[i], vals[i] < 0 ? "inside" : "outside");
+        if (wantGrad) {
+            printf("query(%.5f, %.5f, %.5f) [op=%d terms=%d]: sdf=%.6f (%s) grad=(%.6f, %.6f, %.6f) |g|=%.6f\n",
+                   pts[i].x, pts[i].y, pts[i].z, mode,
+                   mode >= 0 && mode < 7 ? (int)rc.operations.collision.residualTerms : 2, vals[i],
+                   vals[i] < 0 ? "inside" : "outside",
+                   grads[i].x, grads[i].y, grads[i].z, length(grads[i]));
+        } else {
+            printf("query(%.5f, %.5f, %.5f) [op=%d terms=%d]: sdf=%.6f (%s)\n", pts[i].x, pts[i].y, pts[i].z, mode,
+                   mode >= 0 && mode < 7 ? (int)rc.operations.collision.residualTerms : 2, vals[i], vals[i] < 0 ? "inside" : "outside");
+        }
     }
     rt.destroy();
     ctx.shutdown();
@@ -1242,27 +1305,36 @@ BoundSummary summarizeBounds(const CompressedAsset& asset) {
     const auto& v = asset.validation;
     bool isAdaptive = asset.alg.evaluatorType == 13;
     bool isNeural = asset.alg.evaluatorType == 14;
-    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && asset.alg.evaluatorType != 14) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
-    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural) {
+    bool isXdf = asset.alg.evaluatorType == 15;
+    bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && asset.alg.evaluatorType != 14 && asset.alg.evaluatorType != 15) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+    if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural || isXdf) {
         bool isSo = asset.alg.evaluatorType == 6;
         bool isSymbol = asset.alg.evaluatorType == 7;
-        bs.kind = isNeural ? (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic ? "neural-evolutionary-skeleton-lod-mimic 1-Lipschitz-constrained all-NLM-techniques rabbit-skeleton-anchored analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic ? "neural-evolutionary-mixed-lod-mimic 1-Lipschitz-constrained all-NLM-techniques mixed-shape analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal ? "neural-LOD-mimic-normal empirical/conservative local bounds" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic ? "neural-LOD-mimic empirical/conservative local bounds" : "neural-evolutionary empirical/conservative local bounds"))))))) : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound")));
+        bs.kind = isXdf ? "certified trilinear-reference expanded-cell XDF bounds (with empirical node maxima)"
+                 : (isNeural ? (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic ? "neural-evolutionary-skeleton-lod-mimic 1-Lipschitz-constrained all-NLM-techniques rabbit-skeleton-anchored analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic ? "neural-evolutionary-mixed-lod-mimic 1-Lipschitz-constrained all-NLM-techniques mixed-shape analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionaryLodMimic ? "neural-evolutionary-lod-mimic 1-Lipschitz-constrained all-NLM-techniques analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitzInterp ? "neural-LOD-mimic-lipschitz-interp 1-Lipschitz-constrained interpolation-aware analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicLipschitz ? "neural-LOD-mimic-lipschitz 1-Lipschitz-constrained analytical hierarchy with conservative descriptor bound" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimicNormal ? "neural-LOD-mimic-normal empirical/conservative local bounds" : (asset.meta.algorithmId == (int)CompressionAlgorithm::NeuralLodMimic ? "neural-LOD-mimic empirical/conservative local bounds" : "neural-evolutionary empirical/conservative local bounds"))))))) : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)" : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)" : (isSo ? "Lipschitz+covering certified / empirical-root (self-optimizing)" : "Lipschitz+covering certified leaf bound"))));
         bs.certified = !isNeural;
         for (size_t i = 0; i < asset.octree.nodes.size(); ++i) {
             const auto& n = asset.octree.nodes[i];
             if (!n.isLeaf() || (n.flags & NodeMirrorSkip)) continue;
-            RecursiveNodeInfo ri; SelfOptNodeInfo si; SymbolNodeInfo syi; AdaptiveNodeInfo adi; NeuralNodeInfo nni;
-            bool ok = isNeural ? decodeNeuralNode(asset.alg, (int)i, nni)
-                               : (isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
-                               : (isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
-                               : (isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri))));
-            uint32_t flags = isNeural ? nni.flags : (isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSo ? si.flags : ri.flags)));
-            float certBound = isNeural ? nni.certifiedBound : (isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSo ? si.certifiedBound : ri.certifiedBound)));
-            float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
-            bool certFlag = ok && (isNeural ? ((flags & 16u) != 0u) : ((flags & RecFlagCertifiedError) != 0u));
-            if (certFlag) bs.certified = true;
-            float cert = certFlag ? certBound : emp;
-            if (ok && (isNeural ? ((flags & 32u) != 0u || (flags & 64u) != 0u) : ((flags & RecFlagCertifiedClass) != 0u))) bs.classifiedLeaves++;
+            float cert, emp;
+            if (isXdf) {
+                cert = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
+                emp = std::max(0.0f, n.curvatureMax);
+                if (n.explanation == ExplainXdfClassifiedOutside || n.explanation == ExplainXdfClassifiedInside) bs.classifiedLeaves++;
+            } else {
+                RecursiveNodeInfo ri; SelfOptNodeInfo si; SymbolNodeInfo syi; AdaptiveNodeInfo adi; NeuralNodeInfo nni;
+                bool ok = isNeural ? decodeNeuralNode(asset.alg, (int)i, nni)
+                                   : (isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
+                                   : (isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
+                                   : (isSo ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri))));
+                uint32_t flags = isNeural ? nni.flags : (isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSo ? si.flags : ri.flags)));
+                float certBound = isNeural ? nni.certifiedBound : (isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSo ? si.certifiedBound : ri.certifiedBound)));
+                emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
+                bool certFlag = ok && (isNeural ? ((flags & 16u) != 0u) : ((flags & RecFlagCertifiedError) != 0u));
+                if (certFlag) bs.certified = true;
+                cert = certFlag ? certBound : emp;
+                if (ok && (isNeural ? ((flags & 32u) != 0u || (flags & 64u) != 0u) : ((flags & RecFlagCertifiedClass) != 0u))) bs.classifiedLeaves++;
+            }
             if (n.flags & NodeNearSurf) {
                 bs.nearBound = std::max(bs.nearBound, cert);
                 bs.nearEmpirical = std::max(bs.nearEmpirical, emp);
@@ -1645,6 +1717,10 @@ int runSelfTest(const std::string& assetPath) {
         if (asset.alg.evaluatorType == 0 || hierarchical) {
             check(asset.alg.evaluatorType == 13 || st0.residualAccesses == 0, "manual LOD 0 uses no residuals", fmt("accesses=%u", st0.residualAccesses));
             check(!multiLod || (asset.alg.evaluatorType == 13 ? differs : (st1.residualAccesses > 0 && differs)), "manual highest LOD uses residuals and changes image", fmt("accesses=%u", st1.residualAccesses));
+        } else if (asset.alg.evaluatorType == 15) {
+            check(st0.residualAccesses > 0 && st1.residualAccesses > 0 && differs,
+                  "manual LOD 0 evaluates compact base levels; highest LOD activates deeper residuals and changes image",
+                  fmt("baseAccesses=%u finestAccesses=%u", st0.residualAccesses, st1.residualAccesses));
         } else {
             check(st0.residualAccesses == 0, "manual LOD 0 uses no residuals", fmt("accesses=%u", st0.residualAccesses));
             check(!multiLod || differs, "manual highest LOD changes image", fmt("differs=%d", (int)differs));
@@ -1847,6 +1923,11 @@ struct CompareResult {
     float autoAvgLod = 0.0f, finestAvgLod = 0.0f;
     float avgTraversalSteps = 0.0f, fallbackHits = 0.0f;
     float estBandwidthGBs = 0.0f, estTrafficMB = 0.0f;
+    float fieldEvalsPerPixel = 0.0f, residualEvalsPerPixel = 0.0f, nodeVisitsPerPixel = 0.0f;
+    float pageTouchesPerPixel = 0.0f, coeffLoadsPerPixel = 0.0f, activeTermsPerPixel = 0.0f;
+    float gradientEvalsPerPixel = 0.0f, uncertainStepsPerPixel = 0.0f, fallbackEvalsPerPixel = 0.0f;
+    float loadUploadMs = 0.0f, hotPayloadBytes = 0.0f, coldMetadataBytes = 0.0f;
+    int xdfMaxDepthVisited = 0;
     BoundSummary bounds;
     std::vector<LodSensitivity> lodSens;
 };
@@ -1880,7 +1961,7 @@ int cmdCompare(const Args& a) {
                 CompressionAlgorithm::NeuralEvolutionary, CompressionAlgorithm::NeuralLodMimic, CompressionAlgorithm::NeuralLodMimicNormal,
                 CompressionAlgorithm::NeuralLodMimicLipschitz, CompressionAlgorithm::NeuralLodMimicLipschitzInterp,
                 CompressionAlgorithm::NeuralEvolutionaryLodMimic, CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic,
-                CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic};
+                CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic, CompressionAlgorithm::Xdf};
     } else {
         size_t pos = 0;
         while (pos < algList.size()) {
@@ -2010,9 +2091,27 @@ int cmdCompare(const Args& a) {
         r.hitRate = rt.stats().hitRate; r.avgSteps = rt.stats().avgSteps; r.avgResidualAccess = rt.stats().avgResidualAccesses;
         {
             const auto& fst = rt.stats();
-            int pix = std::max(fst.pixels, 1);
+            double pix = (double)std::max(fst.pixels, 1);
             r.avgTraversalSteps = (float)fst.octreeSteps / (float)pix;
             r.fallbackHits = (float)fst.fallbackHits / (float)std::max(fst.hits, 1u);
+            r.fieldEvalsPerPixel = (float)(fst.fieldEvals / pix);
+            r.residualEvalsPerPixel = (float)(fst.xdfResidualEvals / pix);
+            r.nodeVisitsPerPixel = (float)(fst.xdfNodeVisits / pix);
+            r.pageTouchesPerPixel = (float)(fst.xdfPageTouches / pix);
+            r.coeffLoadsPerPixel = (float)(fst.xdfCoeffLoads / pix);
+            r.activeTermsPerPixel = (float)(fst.xdfActiveTerms / pix);
+            r.gradientEvalsPerPixel = (float)(fst.xdfGradientEvals / pix);
+            r.uncertainStepsPerPixel = (float)(fst.xdfUncertainSteps / pix);
+            r.fallbackEvalsPerPixel = (float)(fst.xdfFallbackCount / pix);
+            r.xdfMaxDepthVisited = fst.xdfMaxDepth;
+            r.loadUploadMs = (float)rt.lastLoadMs();
+            if (r.asset.alg.evaluatorType == 15) {
+                uint64_t hot = 0, cold = 0;
+                if (xdfCostAtLod(r.asset, std::max(r.asset.maxLods - 1, 0), hot, cold)) {
+                    r.hotPayloadBytes = (float)hot;
+                    r.coldMetadataBytes = (float)cold;
+                }
+            }
             std::vector<int> d; float avgLod = 0; int mn = 0, mx = 0; rt.lodDistribution(d, avgLod, mn, mx);
             r.finestAvgLod = avgLod;
         }
@@ -2063,6 +2162,10 @@ int cmdCompare(const Args& a) {
             } else if (r.asset.alg.evaluatorType == 14) {
                 double totalBytes = (double)r.asset.meta.storedFieldBytes + (double)r.asset.meta.octreeBytes;
                 bytesPerModel += totalBytes / (double)std::max<uint64_t>(1, (uint64_t)r.asset.meta.neuralNodeCount);
+            } else if (r.asset.alg.evaluatorType == 15) {
+                uint64_t hot = 0, cold = 0;
+                xdfCostAtLod(r.asset, std::max(r.asset.maxLods - 1, 0), hot, cold);
+                bytesPerModel = (double)hot / (double)std::max<uint64_t>(1, r.asset.meta.xdfCells);
             } else if (r.asset.meta.halfResidualsEnabled) bytesPerModel = 16.0;
             double perPixelBytes = (double)r.avgTraversalSteps * 48.0 + (double)r.avgResidualAccess * bytesPerModel;
             double frameBytes = perPixelBytes * 640.0 * 480.0;
@@ -2284,6 +2387,19 @@ int cmdCompare(const Args& a) {
                       nevoMixedNlm->asset.maxLods, m.neuralMaxDepth, m.neuralQuantBits, m.neuralModelSource == 1 ? "trainer" : "builtin",
                       m.neuralModelFormat.c_str(), m.neuralSelection.c_str(), m.neuralTrainingTimeSec, m.neuralErrorMapMax);
         }
+        const auto* xdfR = findResult(results, "xdf");
+        if (xdfR) {
+            const auto& m = xdfR->asset.meta;
+            md += fmt("- `xdf` (Execution-Aware Predictive Cell Hierarchy, evaluator type 15, format v1.7): %llu cells (%llu internal, %llu leaves) in %llu Morton pages (%d cells/page), %d-bit page-shared quantization, blend delta %.3f, %llu active coefficients in %llu pool words; hot paged payload %.1f KB (%.1f B/cell) + cold OCTREE bounds %.1f KB (%.1f B/cell); certified outside/inside leaves=%d/%d, build %.3fs. Finest render: %.2f field evals/px, %.2f node visits/px, %.2f gradient evals/px (analytic gradient reused for normals), %.2f uncertain-bound steps/px, load/upload %.2f ms.\n",
+                      (unsigned long long)m.xdfCells, (unsigned long long)m.xdfInternalCells, (unsigned long long)m.xdfLeafCells,
+                      (unsigned long long)m.xdfPages, 64, m.xdfQuantBits, m.xdfBlendDelta,
+                      (unsigned long long)m.xdfCoeffCount, (unsigned long long)m.xdfCoeffWords,
+                      xdfR->hotPayloadBytes / 1024.0, m.xdfCells ? xdfR->hotPayloadBytes / (double)m.xdfCells : 0.0,
+                      xdfR->coldMetadataBytes / 1024.0, m.xdfCells ? xdfR->coldMetadataBytes / (double)m.xdfCells : 0.0,
+                      m.xdfClassifiedOutside, m.xdfClassifiedInside, m.xdfBuildTimeSec,
+                      xdfR->fieldEvalsPerPixel, xdfR->nodeVisitsPerPixel, xdfR->gradientEvalsPerPixel,
+                      xdfR->uncertainStepsPerPixel, xdfR->loadUploadMs);
+        }
         const auto* lmli = findResult(results, "neural_lod_mimic_lipschitz_interp");
         if (lmli) {
             const auto& m = lmli->asset.meta;
@@ -2340,6 +2456,14 @@ int cmdCompare(const Args& a) {
                         r.bounds.certified ? "true" : "false", r.bounds.classifiedLeaves, r.asset.transitionSafe ? "true" : "false");
             json += fmt("      \"avgTraversalSteps\": %.4f, \"avgCorrectionEvals\": %.4f, \"fallbackHitFrac\": %.5f, \"estTrafficMB\": %.4f, \"estBandwidthGBs\": %.4f, \"gpuAssetBuffersBytes\": %llu,\n",
                         r.avgTraversalSteps, r.avgResidualAccess, r.fallbackHits, r.estTrafficMB, r.estBandwidthGBs, (unsigned long long)r.gpuMemBytes);
+            json += fmt("      \"fieldEvalsPerPixel\": %.4f, \"xdfResidualEvalsPerPixel\": %.4f, \"xdfNodeVisitsPerPixel\": %.4f, \"xdfPageTouchesPerPixel\": %.4f, \"xdfCoeffLoadsPerPixel\": %.4f, \"xdfActiveTermsPerPixel\": %.4f, \"xdfGradientEvalsPerPixel\": %.4f, \"xdfUncertainStepsPerPixel\": %.4f, \"xdfFallbackEvalsPerPixel\": %.4f, \"xdfMaxDepthVisited\": %d, \"loadUploadMs\": %.4f,\n",
+                        r.fieldEvalsPerPixel, r.residualEvalsPerPixel, r.nodeVisitsPerPixel, r.pageTouchesPerPixel, r.coeffLoadsPerPixel, r.activeTermsPerPixel,
+                        r.gradientEvalsPerPixel, r.uncertainStepsPerPixel, r.fallbackEvalsPerPixel, r.xdfMaxDepthVisited, r.loadUploadMs);
+            json += fmt("      \"xdfPages\": %llu, \"xdfCells\": %llu, \"xdfInternalCells\": %llu, \"xdfLeafCells\": %llu, \"xdfCoeffCount\": %llu, \"xdfCoeffWords\": %llu, \"xdfQuantBits\": %d, \"xdfMaxDepth\": %d, \"xdfMaxLods\": %d, \"xdfClassifiedOutside\": %d, \"xdfClassifiedInside\": %d, \"xdfBudgetLimited\": %d, \"xdfBlendDelta\": %.4f, \"xdfMaxCertBound\": %.6f, \"xdfMaxLip\": %.4f, \"xdfEmpiricalMax\": %.6f, \"xdfBuildTimeSec\": %.4f, \"xdfHotPayloadBytes\": %.0f, \"xdfColdMetadataBytes\": %.0f,\n",
+                        (unsigned long long)m.xdfPages, (unsigned long long)m.xdfCells, (unsigned long long)m.xdfInternalCells, (unsigned long long)m.xdfLeafCells,
+                        (unsigned long long)m.xdfCoeffCount, (unsigned long long)m.xdfCoeffWords, m.xdfQuantBits, m.xdfMaxDepth, m.xdfMaxLods,
+                        m.xdfClassifiedOutside, m.xdfClassifiedInside, m.xdfBudgetLimited, m.xdfBlendDelta,
+                        m.xdfMaxCertBound, m.xdfMaxLip, m.xdfEmpiricalMax, m.xdfBuildTimeSec, r.hotPayloadBytes, r.coldMetadataBytes);
             json += fmt("      \"keptBricks\": %llu, \"keptDetailCells\": %llu, \"bandWidth\": %.4f, \"waveletThreshold\": %.6f,\n",
                         (unsigned long long)m.keptBricks, (unsigned long long)m.keptDetailCells, m.bandWidth, m.waveletThreshold);
             json += fmt("      \"recursiveCoeffCount\": %llu, \"recursiveModelBytes\": %llu, \"recursiveModelDescriptorCount\": %llu, \"recursiveCertifiedLeaves\": %d, \"recursiveClassifiedLeaves\": %d, \"recursiveBudgetLimitedLeaves\": %d, \"recursiveQuantBits\": %d,\n",
@@ -2703,7 +2827,7 @@ void printUsage() {
     printf("               --pingpong appends the reverse Ln->L0 loop for multi-LOD assets.\n");
     printf("  sdfc info <asset.sdfc>\n");
     printf("  sdfc validate <asset.sdfc> [--topology] [--mesh file.obj]\n");
-    printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L] [--lod-time SECONDS]\n");
+    printf("  sdfc query <asset.sdfc> [--points \"x,y,z;x,y,z\"] [--operation 0..6] [--manual-lod L] [--lod-time SECONDS] [--gradient]\n");
     printf("               [--motion | --motion-sidecar FILE] [--motion-t T] [--motion-frequency F] [--motion-phase P]\n               [--motion-translate x,y,z] [--motion-rotate-axis x,y,z] [--motion-rotate-deg D] [--motion-scale A]\n");
     printf("  sdfc view [--asset rabbit.sdfc] [--input rabbit.obj] [--preset ...] [--compare-dir assets/algorithms]\n");
     printf("            [--compare-view single|split|wipe] [--compare-a name] [--compare-b name] [--frames N]\n");
@@ -2722,8 +2846,9 @@ void printUsage() {
     printf("  lifting_wavelet: [--wavelet cdf53|cdf97|haar_lifting] [--block-size B] [--lifting-boundary symmetric|periodic] [--lifting-levels L]\n");
     printf("  tensor_train: [--tensor-rank R] [--tensor-block-size B] [--tensor-runtime cache|direct] [--tensor-lods L] [--tensor-quant-bits Q]\n");
     printf("  adaptive: [--adaptive-codecs list] [--adaptive-error E] [--adaptive-max-depth D] [--adaptive-max-nodes N] [--adaptive-dictionary-size K] [--adaptive-time S]\n");
+    printf("  xdf: [--xdf-error E] [--xdf-max-depth D] [--xdf-lods L] [--xdf-quant-bits 8|16|32] [--xdf-blend D] [--xdf-max-nodes N] [--no-xdf-sparse]\n");
     printf("  neural_evolutionary: [--neural-model PATH] [--neural-pareto NAME] [--builtin-neural] [--neural-error E] [--neural-max-depth D] [--neural-max-nodes N] [--neural-max-lods L] [--neural-quant-bits 16|32] [--neural-dictionary K] [--neural-blend D]\n");
-    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary|neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic|neural_evolutionary_skeleton_lod_mimic]\n");
+    printf("  compress/render/query also accept [--algorithm hybrid|analytical|none|uniform16|narrowband|wavelet|deflate16|recursive|self_optimizing|symbol|predictive|block_transform|gpu_texture|lifting_wavelet|tensor_train|adaptive|neural_evolutionary|neural_lod_mimic|neural_lod_mimic_normal|neural_lod_mimic_lipschitz|neural_lod_mimic_lipschitz_interp|neural_evolutionary_lod_mimic|neural_evolutionary_mixed_lod_mimic|neural_evolutionary_skeleton_lod_mimic|xdf]\n");
     printf("  neural_lod_mimic: per-octree-LOD neural SDF mimic trainer (train-lod-mimic) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_normal: normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-normal) exported as FLDD type-14 analytical hierarchy; accepts --neural-model PATH\n");
     printf("  neural_lod_mimic_lipschitz: 1-Lipschitz/eikonal-constrained normal-aware per-octree-LOD neural SDF mimic trainer (train-lod-mimic-lipschitz) exported as FLDD type-14 analytical hierarchy with conservative audited descriptor Lipschitz bound; accepts --neural-model PATH\n");

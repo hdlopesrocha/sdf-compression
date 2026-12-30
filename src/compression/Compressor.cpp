@@ -762,6 +762,19 @@ bool Compressor::compress(const CompressionConfig& cfgIn, CompressionOutput& out
             m.neuralCoordinateSystem = codecMeta.neuralCoordinateSystem;
             m.totalCompressedBytes = 1024 + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
         }
+        if (cfg.algorithm == CompressionAlgorithm::Xdf) {
+            const auto& xc = asset.codec;
+            m.xdfPages = xc.xdfPages; m.xdfCells = xc.xdfCells;
+            m.xdfInternalCells = xc.xdfInternalCells; m.xdfLeafCells = xc.xdfLeafCells;
+            m.xdfCoeffCount = xc.xdfCoeffCount; m.xdfCoeffWords = xc.xdfCoeffWords;
+            m.xdfQuantBits = xc.xdfQuantBits; m.xdfMaxDepth = xc.xdfMaxDepth; m.xdfMaxLods = xc.xdfMaxLods;
+            m.xdfClassifiedOutside = xc.xdfClassifiedOutside; m.xdfClassifiedInside = xc.xdfClassifiedInside;
+            m.xdfBudgetLimited = xc.xdfBudgetLimited;
+            m.xdfBlendDelta = xc.xdfBlendDelta; m.xdfMaxCertBound = xc.xdfMaxCertBound;
+            m.xdfMaxLip = xc.xdfMaxLip; m.xdfEmpiricalMax = xc.xdfEmpiricalMax;
+            m.xdfBuildTimeSec = xc.xdfBuildTimeSec;
+            m.totalCompressedBytes = 1024 + (uint64_t)m.expressionBytes + (uint64_t)m.octreeBytes + algData.storedFieldBytes;
+        }
         m.referenceGridBytes = a.hasReferenceGrid ? a.refGrid.size() * 4 : 0;
         m.referenceSampleBytes = a.hasReferenceSamples ? a.refSurfaceSamples.size() * sizeof(SurfaceSample) : 0;
         {

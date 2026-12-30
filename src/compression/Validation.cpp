@@ -378,13 +378,14 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
         bool consOk = false;
         bool isAdaptive = asset.alg.evaluatorType == 13;
         bool isNeural = asset.alg.evaluatorType == 14;
-        bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && asset.alg.evaluatorType != 14) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
+        bool isXdf = asset.alg.evaluatorType == 15;
+        bool gridField = (asset.alg.evaluatorType != 0 && asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && asset.alg.evaluatorType != 14 && asset.alg.evaluatorType != 15) || asset.meta.algorithmId == (int)CompressionAlgorithm::Analytical;
         if (gridField) {
             maxNearBound = finest.surfaceMaxDisp * 1.15f; // conservative margin over measured surface max
             nearLeaves = 1;
             maxFarBound = finest.sdfMax;
             farLeaves = 0;
-        } else if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural) {
+        } else if (asset.alg.evaluatorType == 5 || asset.alg.evaluatorType == 6 || asset.alg.evaluatorType == 7 || isAdaptive || isNeural || isXdf) {
             float maxNearCert = 0.0f, maxFarCert = 0.0f, maxNearEmp = 0.0f, maxFarEmp = 0.0f;
             int classified = 0;
             bool isSelf = asset.alg.evaluatorType == 6;
@@ -393,19 +394,28 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
                 const auto& n = asset.octree.nodes[i];
                 if (!n.isLeaf() || (n.flags & NodeMirrorSkip)) continue;
                 float emp = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
-                RecursiveNodeInfo ri;
-                SelfOptNodeInfo si;
-                SymbolNodeInfo syi;
-                AdaptiveNodeInfo adi;
-                NeuralNodeInfo nni;
-                bool okDesc = isNeural ? decodeNeuralNode(asset.alg, (int)i, nni)
-                             : (isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
-                                       : (isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
-                                       : (isSelf ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri))));
-                uint32_t flags = isNeural ? nni.flags : (isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSelf ? si.flags : ri.flags)));
-                float certBound = isNeural ? nni.certifiedBound : (isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSelf ? si.certifiedBound : ri.certifiedBound)));
-                float cert = (okDesc && (isNeural ? ((flags & 16u) != 0u) : ((flags & RecFlagCertifiedError) != 0u))) ? certBound : emp;
-                if (okDesc && (isNeural ? ((flags & 32u) != 0u || (flags & 64u) != 0u) : ((flags & RecFlagCertifiedClass) != 0u))) classified++;
+                float cert;
+                bool okDesc = true;
+                if (isXdf) {
+                    // XDF cell records store the certified full-path error bound; node.curvatureMax holds the empirical max.
+                    cert = n.errorBound[std::min(asset.maxLods - 1, kMaxLods - 1)];
+                    emp = std::max(0.0f, n.curvatureMax);
+                    if (n.explanation == ExplainXdfClassifiedOutside || n.explanation == ExplainXdfClassifiedInside) classified++;
+                } else {
+                    RecursiveNodeInfo ri;
+                    SelfOptNodeInfo si;
+                    SymbolNodeInfo syi;
+                    AdaptiveNodeInfo adi;
+                    NeuralNodeInfo nni;
+                    okDesc = isNeural ? decodeNeuralNode(asset.alg, (int)i, nni)
+                           : (isAdaptive ? decodeAdaptiveNode(asset.alg, (int)i, adi)
+                                     : (isSymbol ? decodeSymbolNode(asset.alg, (int)i, syi)
+                                     : (isSelf ? decodeSelfOptNode(asset.alg, (int)i, si) : decodeRecursiveNode(asset.alg, (int)i, ri))));
+                    uint32_t flags = isNeural ? nni.flags : (isAdaptive ? adi.flags : (isSymbol ? syi.flags : (isSelf ? si.flags : ri.flags)));
+                    float certBound = isNeural ? nni.certifiedBound : (isAdaptive ? adi.certifiedBound : (isSymbol ? syi.certifiedBound : (isSelf ? si.certifiedBound : ri.certifiedBound)));
+                    cert = (okDesc && (isNeural ? ((flags & 16u) != 0u) : ((flags & RecFlagCertifiedError) != 0u))) ? certBound : emp;
+                    if (okDesc && (isNeural ? ((flags & 32u) != 0u || (flags & 64u) != 0u) : ((flags & RecFlagCertifiedClass) != 0u))) classified++;
+                }
                 if (n.flags & NodeNearSurf) {
                     maxNearBound = std::max(maxNearBound, cert);
                     maxNearEmp = std::max(maxNearEmp, emp);
@@ -420,10 +430,11 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
             }
             maxNearBound = maxNearCert; maxFarBound = maxFarCert;
             consOk = maxNearCert <= cfg.refinementErrorTarget + 1e-5f;
-            const char* boundLabel = isNeural ? "empirical/conservative local polynomial bounds (neural-evolutionary)"
+            const char* boundLabel = isXdf ? "certified trilinear-reference expanded-cell bounds (XDF)"
+                                  : (isNeural ? "empirical/conservative local polynomial bounds (neural-evolutionary)"
                                   : (isAdaptive ? "Lipschitz+covering certified / mixed codecs (adaptive)"
                                   : (isSymbol ? "Lipschitz+covering certified (symbol dictionary)"
-                                  : (isSelf ? "Lipschitz+covering / empirical-root classified separately" : "Lipschitz+covering")));
+                                  : (isSelf ? "Lipschitz+covering / empirical-root classified separately" : "Lipschitz+covering"))));
             report += fmt("%s (%s, leaves %d near/%d far, classified=%d): near-surface max=%.5f (target %.5f -> %s), far-field max=%.5f | empirical leaf max near=%.5f far=%.5f",
                           isNeural ? "leaf bounds" : "certified leaf bounds", boundLabel,
                           nearLeaves, farLeaves, classified, maxNearCert, cfg.refinementErrorTarget, consOk ? "met" : "NOT met",
@@ -436,7 +447,7 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
                 else { maxFarBound = std::max(maxFarBound, b); farLeaves++; }
             }
         }
-        if (asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && !gridField) {
+        if (asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && !isXdf && !gridField) {
             consOk = maxNearBound <= cfg.refinementErrorTarget * 1.5f + 1e-5f;
         } else if (gridField) {
             consOk = maxNearBound <= cfg.refinementErrorTarget * 1.5f + 1e-5f;
@@ -444,7 +455,7 @@ std::vector<ValidationMetrics> Validator::validateAllLods(const CompressedAsset&
         if (gridField) {
             report += fmt("conservative bound: surface max x1.15=%.5f (target %.5f -> %s), volume max=%.5f",
                           maxNearBound, cfg.refinementErrorTarget, consOk ? "met" : "NOT met", maxFarBound);
-        } else if (asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13) {
+        } else if (asset.alg.evaluatorType != 5 && asset.alg.evaluatorType != 6 && asset.alg.evaluatorType != 7 && asset.alg.evaluatorType != 13 && !isXdf) {
             report += fmt("conservative leaf bounds: near-surface max=%.5f (%d leaves, target %.5f -> %s), far-field max=%.5f (%d leaves)",
                           maxNearBound, nearLeaves, cfg.refinementErrorTarget, consOk ? "met" : "NOT met", maxFarBound, farLeaves);
         }

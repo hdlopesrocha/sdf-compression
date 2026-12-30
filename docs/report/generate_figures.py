@@ -70,6 +70,7 @@ ORDER = [
     "neural_evolutionary_lod_mimic",
     "neural_evolutionary_mixed_lod_mimic",
     "neural_evolutionary_skeleton_lod_mimic",
+    "xdf",
 ]
 COLORS = {
     "none": "#4d4d4d", "uniform16": "#1f77b4", "deflate16": "#17becf",
@@ -84,6 +85,7 @@ COLORS = {
     "neural_evolutionary_lod_mimic": "#006d2c",
     "neural_evolutionary_mixed_lod_mimic": "#54278f",
     "neural_evolutionary_skeleton_lod_mimic": "#c51b7d",
+    "xdf": "#00897b",
 }
 PRETTY = {
     "none": "None (uncompressed)", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -101,6 +103,7 @@ PRETTY = {
     "neural_evolutionary_lod_mimic": "Neural evolutionary + NLM",
     "neural_evolutionary_mixed_lod_mimic": "Neural evolutionary + mixed NLM",
     "neural_evolutionary_skeleton_lod_mimic": "Neural evolutionary + rabbit-skeleton NLM",
+    "xdf": "XDF paged GPU runtime",
 }
 SHORT = {
     "none": "None", "uniform16": "Uniform16", "deflate16": "Deflate16",
@@ -117,6 +120,7 @@ SHORT = {
     "neural_evolutionary_lod_mimic": "Nevo+NLM",
     "neural_evolutionary_mixed_lod_mimic": "Nevo+mixed NLM",
     "neural_evolutionary_skeleton_lod_mimic": "Nevo+skeleton NLM",
+    "xdf": "XDF",
 }
 LOD_ALGS = [n for n in ORDER if ALGS[n].get("lods", 1) > 1]
 LODMAP_ALGS = [n for n in ORDER if os.path.exists(os.path.join(ALGDIR, f"{n}_lodmap.png"))]
@@ -476,7 +480,7 @@ arrow(18, 55.5, 23, 55.5); arrow(43, 55.5, 48, 55.5); arrow(69, 55.5, 74, 55.5)
 
 ax.text(2, 50.2, "Compression algorithms (selectable, compared in benchmark and live editor)",
         ha="left", fontsize=9.5, weight="bold", color="#31527a")
-ax.text(2, 48.0, "Primary 8 + v1.3-1.6: self-optimizing, symbol, predictive, block transform, BC4, lifting, tensor train, adaptive, neural-evolutionary",
+ax.text(2, 48.0, "Primary 8 + v1.3-1.7: self-optimizing, symbol, predictive, block transform, BC4, lifting, tensor train, adaptive, neural-evolutionary, XDF paged runtime",
         ha="left", fontsize=7.2, color="#31527a")
 
 algs = [
@@ -508,7 +512,7 @@ arrow(30, 24, 36, 24); arrow(63, 24, 68, 24)
 
 box(2, 5, 20, 9, "GPU LOD selection\nlod_select: screen-space error\northo / perspective · hysteresis\noverrides · distance fallback", fc="#e8f1fb")
 box(25, 5, 20, 9, "GPU LOD activation\nlod_activate: per-node weights\nprogressive residual blending\nvalidated transition safety", fc="#e8f1fb")
-box(49, 5, 20, 9, "GPU evaluator & ray marcher\n24 codecs · FLDD types 1-14\nCSG/octree/wavelet/BC4/neural-analytical\nglass 8+8 render lab & queries", fc="#e8f1fb")
+box(49, 5, 20, 9, "GPU evaluator & ray marcher\n25 codecs · FLDD types 1-15\nCSG/octree/wavelet/BC4/neural/XDF paged\nglass 8+8 render lab & queries", fc="#e8f1fb")
 box(73, 5, 24, 9, "Outputs & queries\n48 debug modes · picking · PNG\noperation-specific queries\nGPU timestamps & live statistics", fc="#eef7f8", ec="#1d6f78")
 arrow(50, 20, 22, 14); arrow(22, 9.5, 25, 9.5); arrow(45, 9.5, 49, 9.5); arrow(69, 9.5, 73, 9.5)
 arrow(84, 20, 84, 14.2, lw=0.8, color="#8a6d1f")
@@ -908,5 +912,49 @@ if all("glass" in ALGS[n] for n in ORDER):
     montage(ORDER, "glass", "glass_renders.png", ncols=5,
             title_fn=lambda n: (f"{PRETTY[n]}\n({ALGS[n]['coreBytes']/1024:.1f} KB, {ALGS[n]['ratioVsGrid']:.2f}x grid)\n"
                                 f"glass 8+8: {ALGS[n]['glass']['renderMs']:.1f} ms · basic {ALGS[n]['finestRayMs']:.1f} ms"))
+
+# ---------------------------------------------------------------- 11. XDF paged GPU runtime profile
+if "xdf" in ALGS:
+    xa = ALGS["xdf"]
+    fig, axes = plt.subplots(1, 3, figsize=(14.0, 4.0))
+    ax = axes[0]
+    names = [n for n in ("xdf", "recursive", "adaptive", "hybrid", "symbol") if n in ALGS]
+    vals = [ALGS[n].get("fieldEvalsPerPixel", 0.0) for n in names]
+    bars = ax.bar([SHORT[n] for n in names], vals, color=[COLORS[n] for n in names],
+                  edgecolor="black", linewidth=0.4)
+    for b, v in zip(bars, vals):
+        ax.text(b.get_x() + b.get_width() / 2, v + max(vals + [1]) * 0.02, f"{v:.2f}",
+                ha="center", va="bottom", fontsize=7)
+    ax.set_ylabel("XDF field evaluations per pixel (incl. analytic normals)")
+    ax.set_title("Measured per-pixel field evaluations")
+    ax.tick_params(axis="x", rotation=20, labelsize=7)
+    ax = axes[1]
+    labels = ["XDF", "Recursive", "Adaptive"]
+    hot = [xa.get("xdfHotPayloadBytes", 0) / 1024.0,
+           ALGS.get("recursive", {}).get("storedFieldBytes", 0) / 1024.0,
+           ALGS.get("adaptive", {}).get("runtimeFieldBytes", 0) / 1024.0]
+    cold = [xa.get("xdfColdMetadataBytes", 0) / 1024.0, 0, 0]
+    ax.bar(labels, hot, color=["#00897b", "#e377c2", "#3182bd"], edgecolor="black", linewidth=0.4,
+           label="hot paged/field payload")
+    ax.bar(labels, cold, bottom=hot, color="#c8d0da", edgecolor="black", linewidth=0.4,
+           label="cold OCTREE metadata (XDF)")
+    for i, (h, c) in enumerate(zip(hot, cold)):
+        ax.text(i, h + c + 25, f"{h + c:.0f} KB", ha="center", fontsize=7)
+    ax.set_ylabel("KB (finest LOD)")
+    ax.set_title("Hot/cold payload accounting")
+    ax.legend(frameon=False, fontsize=7)
+    ax = axes[2]
+    per = xa.get("perLod", [])
+    lv = [p["lod"] for p in per]
+    ax.plot(lv, [p["surfaceRms"] for p in per], marker="o", color="#00897b", label="surface RMS")
+    ax.plot(lv, [p["surfaceMax"] for p in per], marker="^", color="#e67e22", label="surface max")
+    ax.set_yscale("log")
+    ax.set_xlabel("XDF LOD")
+    ax.set_ylabel("surface error (log)")
+    ax.set_title("XDF progressive error")
+    ax.set_xticks(lv)
+    ax.legend(frameon=False, fontsize=7)
+    plt.tight_layout()
+    save(fig, "xdf_runtime_profile.png")
 
 print("all figures generated")

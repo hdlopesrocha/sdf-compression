@@ -6,6 +6,7 @@
 #include "nodes.glsl"
 #include "residual.glsl"
 #include "alg_field.glsl"
+#include "xdf_field.glsl"
 #include "recursive_field.glsl"
 #include "self_opt_field.glsl"
 #include "symbol_field.glsl"
@@ -17,6 +18,10 @@
 // cutoffDepth == 0 yields the pure analytical base.
 float evalCompressedGlobal(ExprView v, vec3 pOrig, vec3 rootCenter, float rootHalf, int cutoffDepth,
                            int terms, bool reducedPrecision, vec4 foldPlane, int foldEnabled) {
+    if (gAlg[0] == 15u) {
+        XdfEvalResult xr = xdfEvalField(pOrig, cutoffDepth, terms, reducedPrecision, rootCenter, rootHalf);
+        return xr.value;
+    }
     if (gAlg[0] == 5u) {
         int leafTmp; float magTmp; float errTmp; int accTmp = 0; int octTmp = 0;
         return evalRecursiveField(v, pOrig, cutoffDepth, terms, reducedPrecision, leafTmp, magTmp, errTmp, accTmp, octTmp);

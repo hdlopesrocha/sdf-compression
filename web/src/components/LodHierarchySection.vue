@@ -398,7 +398,7 @@ const features = [
         <p class="eyebrow">01 — Unified viewer &amp; hierarchical representation</p>
         <h2 id="lod-title" class="section-title">One viewer for <em>every algorithm and LOD</em></h2>
         <p class="section-lede">
-          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the 24 production
+          The asset is not a decimated mesh or a mip chain of voxels. Inspect any of the 25 production
           codecs across every exported LOD and every view mode: Basic material and Glass 8+8
           continuous L0→Ln→L0 ping-pong MP4 loops (the default per-material view, with clickable
           LOD frames), static per-LOD renders, reference-grid difference maps and auto-LOD maps.
@@ -846,12 +846,12 @@ const features = [
       <div class="note-box note-box--cyan lod-note" v-reveal>
         <span class="mono note-icon" aria-hidden="true">i</span>
         <p>
-          <strong>24 assets · 94 exported LOD levels · 48 LOD animation MP4s · 378 gallery images.</strong>
+          <strong>25 assets · 98 exported LOD levels · 50 LOD animation MP4s · 394 gallery images.</strong>
           Every representation is rendered at every exported LOD in basic neutral, difference-map and
-          glass 8+8 modes, alongside automatic LOD maps for all twenty-four codecs and continuous
+          glass 8+8 modes, alongside automatic LOD maps for all twenty-five codecs and continuous
           L0→Ln→L0 ping-pong MP4 loops for both <strong>Basic material</strong> and
-          <strong>Glass 8+8</strong> (24 basic + 24 glass clips). The rabbit-skeleton codec's Basic and Glass videos additionally draw its color-coded 69-joint/68-bone skeleton overlay. The video is the default view for
-          each material; six single-LOD codecs show a static LOD 0 clip, while the other eighteen
+          <strong>Glass 8+8</strong> (25 basic + 25 glass clips). The rabbit-skeleton codec's Basic and Glass videos additionally draw its color-coded 69-joint/68-bone skeleton overlay. The video is the default view for
+          each material; six single-LOD codecs show a static LOD 0 clip, while the other nineteen
           expose 2–6 independently validated levels with one second per linear LOD transition and
           clickable LOD frames that pause the loop at each LOD. (For hybrid, surface RMS drops from
           <span class="mono">0.0287</span> at LOD 0 to <span class="mono">0.0015</span> at LOD 4

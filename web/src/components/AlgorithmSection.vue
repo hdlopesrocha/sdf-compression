@@ -29,7 +29,7 @@ const byName = computed(() => {
 })
 
 const filters = [
-  { id: 'all', label: 'All 24' },
+  { id: 'all', label: 'All 25' },
   { id: 'baseline', label: 'Grid baselines' },
   { id: 'transform', label: 'Transforms' },
   { id: 'hierarchical', label: 'Hierarchical' },
@@ -175,12 +175,12 @@ function lodStatusLine(p) {
 
 const sizeAria = computed(() => {
   const best = algos.value.reduce((m, a) => (a.ratioVsGrid > m.ratioVsGrid ? a : m), algos.value[0])
-  return `Log-log scatter of compression ratio versus surface RMS for 24 production codecs. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
+  return `Log-log scatter of compression ratio versus surface RMS for 25 production codecs. Hover or focus a codec to inspect it. Highest ratio: ${best.label}.`
 })
 
 const renderAria = computed(() => {
   const fastest = algos.value.reduce((m, a) => (a.finestRayMs < m.finestRayMs ? a : m), algos.value[0])
-  return `Log-log scatter of finest-LOD GPU render time versus surface RMS for 24 production codecs. Hover or focus a codec to inspect it. Fastest: ${fastest.label}.`
+  return `Log-log scatter of finest-LOD GPU render time versus surface RMS for 25 production codecs. Hover or focus a codec to inspect it. Fastest: ${fastest.label}.`
 })
 
 function sizePointAria(p) {
@@ -211,7 +211,7 @@ function renderTooltip(p) {
     <div class="container">
       <div class="section-head" v-reveal>
         <p class="eyebrow eyebrow--amber">02 — Algorithm benchmark</p>
-        <h2 id="algorithms-title" class="section-title">One format, <em>twenty-four strategies</em></h2>
+        <h2 id="algorithms-title" class="section-title">One format, <em>twenty-five strategies</em></h2>
         <p class="section-lede">
           Every production codec is compressed from the same Stanford bunny and measured by the same
           GPU validation pipeline: 12,000 surface samples, geometry, normals, topology and exact

@@ -41,13 +41,13 @@ OBJ preprocessing (normalization, winding check, boundary-loop hole closing, sur
 
 ## Multi-algorithm compression frontier
 
-`CompressionConfig::algorithm` selects one of twenty-four representations stored in the same `.sdfc`
+`CompressionConfig::algorithm` selects one of twenty-five representations stored in the same `.sdfc`
 container and evaluated by the same GPU runtime. Codec metadata, names, parsing, config
 validation, builders, disk validation and runtime preparation live in one central
 `CodecRegistry` (`Codec.hpp` / `CodecRegistry.cpp`); legacy algorithms are adapters in the
 same registry. New codecs separate compact on-disk payloads (`AlgorithmData::diskWords`) from
 deterministically reconstructed GPU runtime caches/direct layouts (`gpuWords`) and write
-optional `CDEC` metadata and backward-compatible appended `META` fields (format v1.6) while preserving older reads:
+optional `CDEC` metadata and backward-compatible appended `META` fields (format v1.7) while preserving older reads:
 
 * `hybrid` — analytical CSG expression graph + adaptive octree shared-vertex trilinear residuals
   with progressive LODs (the original pipeline described below).
@@ -226,6 +226,17 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
   `evolved_skeleton_lod_mimic`, `evolved_skeleton_nlm`, `nevo_skeleton_lod_mimic`,
   `nevo_skeleton_nlm`, `skeleton_shape_nlm`, `rabbit_skeleton_nlm`, `skeleton_nlm`, `nesm`; no
   runtime neural inference.
+* `xdf` — production Execution-Aware Predictive Cell Hierarchy (`FLDD` evaluator type 15, format
+  v1.7): parent-predicted sparse quantized quadratic residual hierarchy stored directly in a
+  Morton-ordered paged layout with 24-byte fixed cell records, level presence bitsets/prefix
+  ranks, sparse page directories, page-shared 8/16/32-bit quantization scales, packed coefficient
+  pool and cold `OCTREE`/`BOUNDS` selection metadata. `XdfBuilder.*` constructs it over the shared
+  reference grid with a $5^3$ training lattice, independent $4^3$ validation, greedy sparse masks,
+  adaptive subdivision/budget stops, expanded-cell certified error/Lipschitz bounds and interval
+  sign classification. `shaders/common/xdf_field.glsl` provides a bounded state-carrying iterative
+  traversal, smoothstep sibling blending with blend-gradient terms, bounded $C^1$ local extension,
+  analytic gradients reused for normals, conservative safe stepping and instrumentation;
+  `raymarch_xdf.comp` and `field_query_xdf.comp` are lazily compiled only for type-15 assets.
 * `analytical` — expression graph only, single LOD.
 * `none` — uncompressed dense FP32 128³ grid, serving as the no-compression baseline.
 * `uniform16` — dense FP16 grid.
@@ -242,7 +253,7 @@ the raymarch, field-query and validation shaders branch on the evaluator type (`
 for grid/brick/wavelet fields; `common/block_field.glsl` for types 8–12 including BC4 and direct
 tensor-train contraction; `common/recursive_field.glsl` for type 5 recursive models;
 `common/self_opt_field.glsl` for type 6; `common/symbol_field.glsl` for type 7 symbol dictionaries;
-`common/adaptive_field.glsl` for type 13 mixed-codec traversal; `common/neural_field.glsl` for type 14 neural-evolutionary and neural-LOD-mimic analytical trees).
+`common/adaptive_field.glsl` for type 13 mixed-codec traversal; `common/neural_field.glsl` for type 14 neural-evolutionary and neural-LOD-mimic analytical trees; `common/xdf_field.glsl` for type 15 XDF paged traversal).
 Validation, LOD selection, picking, debug modes, serialization CRC/versioning, and reports work
 uniformly across algorithms. `sdfc compare` compresses every algorithm with shared reference data,
 writes per-algorithm assets/JSON/renders/difference maps and a Markdown benchmark; the interactive
@@ -543,7 +554,7 @@ Per leaf, each frame:
   L0→Ln→L0 loop in which geometry, shading and glass reflections/refractions reverse in sync.
   `scripts/render_lod_animations.py` exports all twenty-four codecs in both **Basic material** (neutral,
   effort 1) and **Glass 8+8** (material glass, 8 reflection + 8 refraction steps, effort 2) =
-  48 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
+  50 MP4 clips, writes `assets/algorithms/lod_animation_metrics.json` (per-material entries), and
   generates Basic and Glass storyboard figures. The web viewer defaults to the LOD animation tab:
   the looping video is the default view for each material, and clickable LOD ticks pause at each
   LOD frame with a Play loop button to resume.

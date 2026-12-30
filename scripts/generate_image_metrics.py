@@ -93,6 +93,7 @@ CONFIG = {
     "neural_evolutionary_lod_mimic": ("hier", 18, 12, 68),
     "neural_evolutionary_mixed_lod_mimic": ("hier", 18, 12, 76),
     "neural_evolutionary_skeleton_lod_mimic": ("hier", 18, 12, 92),
+    "xdf": ("xdf", 18, 12, 28),
 }
 
 LOD_CUTOFFS = {
@@ -110,6 +111,7 @@ LOD_CUTOFFS = {
     "neural_evolutionary_lod_mimic": [0, 1, 2, 3, 4, 5],
     "neural_evolutionary_mixed_lod_mimic": [0, 1, 2, 3, 4, 5],
     "neural_evolutionary_skeleton_lod_mimic": [0, 1, 2, 3, 4, 5],
+    "xdf": [3, 4, 5, 6],
     "predictive": [0, 1],
     "block_transform": [0, 1, 2],
     "lifting_wavelet": [0, 1, 2],
@@ -129,6 +131,7 @@ MAX_DEPTH = {
     "neural_evolutionary_lod_mimic": 5,
     "neural_evolutionary_mixed_lod_mimic": 5,
     "neural_evolutionary_skeleton_lod_mimic": 5,
+    "xdf": 6,
 }
 # Active hybrid residuals per LOD as reported in docs/BENCHMARK.md and web metadata.
 HYBRID_RESIDUALS = [0, 576, 3400, 15303, 60631]
@@ -149,6 +152,21 @@ def per_pixel_flops(alg: dict, lod_index: int) -> float:
     if kind == "wavelet":
         per_level = rest[0]
         return fe * (base + per_level * LOD_CUTOFFS[name][lod_index])
+    if kind == "xdf":
+        # Measured state-carrying traversal: field evaluations, node visits and active
+        # coefficient terms per pixel from XDF instrumentation; scaled by the depth ratio
+        # for coarser LODs (finest level uses the measured workload directly).
+        traversed, term_cost = rest
+        max_depth = MAX_DEPTH["xdf"]
+        finest_cutoff = LOD_CUTOFFS["xdf"][-1]
+        finest_fe = max(float(alg.get("fieldEvalsPerPixel", fe)), fe)
+        finest_visits = float(alg.get("nodeVisitsPerPixel", 0.0))
+        finest_terms = float(alg.get("activeTermsPerPixel", 0.0))
+        cutoff = min(LOD_CUTOFFS["xdf"][lod_index], max_depth)
+        ratio = max(cutoff, 1) / max(finest_cutoff, 1)
+        if lod_index == len(LOD_CUTOFFS["xdf"]) - 1:
+            return finest_fe * base + finest_visits * traversed + finest_terms * term_cost
+        return fe * base + ratio * (finest_visits * traversed + finest_terms * term_cost)
     if kind == "hier":
         traversed, model_cost = rest
         max_depth = MAX_DEPTH[name]

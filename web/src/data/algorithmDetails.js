@@ -75,6 +75,16 @@ export function buildExtraFacts(a) {
     add('Candidates', `${integer(a.adaptiveCandidateCount)} · ${integer(a.adaptiveParetoTotal)} Pareto`)
     add('Fallbacks', `${a.adaptiveFallbackRegions} · ${a.adaptiveStatus}`)
     add('Certified near', `${fixed(a.boundNear, 5)} vs empirical ${fixed(a.boundNearEmpirical, 5)}`)
+  } else if (a.name === 'xdf') {
+    add('Cells', `${integer(a.xdfCells)} (${integer(a.xdfInternalCells)} internal · ${integer(a.xdfLeafCells)} leaves)`)
+    add('Morton pages', `${integer(a.xdfPages)} · 64 cells/page`)
+    add('Active coefficients', `${integer(a.xdfCoeffCount)} in ${integer(a.xdfCoeffWords)} pool words`)
+    add('Quantization', `${a.xdfQuantBits}-bit page-shared`)
+    add('Certified outside / inside', `${integer(a.xdfClassifiedOutside)} / ${integer(a.xdfClassifiedInside)} leaves`)
+    add('Certified near', `${fixed(a.boundNear, 5)} vs empirical ${fixed(a.boundNearEmpirical, 5)}`)
+    add('Hot paged payload', `${kb(a.xdfHotPayloadBytes)} KB · ${fixed(a.xdfHotPayloadBytes / Math.max(a.xdfCells, 1), 1)} B/cell`)
+    add('Cold octree metadata', `${kb(a.xdfColdMetadataBytes)} KB`)
+    add('Field / node visits', `${fixed(a.fieldEvalsPerPixel, 2)} / ${fixed(a.xdfNodeVisitsPerPixel, 2)} per px`)
   } else if (a.name === 'wavelet') {
     add('Detail cells', integer(a.keptDetailCells))
     add('Threshold', a.waveletThreshold)

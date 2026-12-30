@@ -1,0 +1,374 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.05}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+
+\title{\textbf{XDF GPU Runtime Revolution}\\
+\large Paged Execution-Aware Predictive Cell Hierarchy, Analytic-Gradient Ray Marching and Certified Conservative Bounds for Signed Distance Fields\\[4pt]
+\normalsize Production FLDD evaluator type 15, format v1.7, and same-experiment rabbit benchmark}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={XDF GPU Runtime Revolution}}
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+This report documents the production implementation of the Execution-Aware Predictive Cell Hierarchy (XDF) GPU runtime in \code{sdf-compression} as FLDD evaluator type~15 and asset format v1.7. XDF stores a parent-predicted additive hierarchy $D(p)=B(p)+\sum_k A_k(p)R_k(p)$ of sparse quantized quadratic residuals in a directly executable, Morton-ordered paged layout with fixed 24-byte cell records, level presence bitsets/prefix ranks, sparse page directories, page-shared quantization scales and a packed coefficient pool. The Vulkan runtime uses a bounded iterative state-carrying traversal, smooth sibling blending with explicit blend-gradient terms, analytic gradients reused for normals, certified conservative error/Lipschitz bounds and safe sphere-tracing steps, plus a dedicated instrumentation path. On the same Stanford rabbit experiment as the other codecs (balanced preset, 12{,}000 validation samples, $128^3$ reference grid), the committed XDF asset has 27{,}289 cells in 1{,}007 pages, 80{,}469 active 16-bit coefficients, an 848.7~KB FLDD payload (847.2~KB hot LOD cells) plus 1{,}918.8~KB cold octree selection metadata, and 2{,}875.1~KB total core. It satisfies the measured geometry and normal thresholds (surface RMS 0.00127, max 0.00628, mean normal 9.58$^\circ$, IoU 0.9889, transition validation SAFE) while reporting the certified near-surface leaf bound 0.01058 against the 0.004 refinement target honestly as \emph{conservative refinement target NOT met}. In the shared 640$\times$480 benchmark protocol it renders in 32.87~ms finest-LOD (auto-LOD 22.79~ms at 480$\times$360, mean selected LOD 2.53, glass 8+8 131.00~ms) with 6.31 field evaluations/pixel, 48.77 node visits/pixel and analytic-gradient normals requiring one traversal rather than four finite-difference taps. All changes are covered by the extended automated suite, deterministic serialization/malformed-payload tests, gradient finite-difference checks, quantization and LOD tests, synthetic geometry tests, refreshed media, web showcase, unified paper and timeline/RSS archive.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{Objective, Scope and Audited Baseline}
+\label{sec:objective}
+
+The XDF production task upgrades the earlier research prototype design into a first-class executable codec in the same compression, validation, rendering and asset-format pipeline as the existing representations. The required outcome is not merely a new file layout: the representation must be compact in memory, deterministic on disk, validated against malformed input, evaluated directly by a Vulkan compute shader~\cite{khronosvulkan} without per-ray preprocessing, able to return analytic gradients for normals and queries, and free of a global dense cache for the residual hierarchy. It builds on the same adaptive signed-distance hierarchy and sparse volumetric ideas previously explored for interactive sphere tracing and hierarchical SDF evaluation~\cite{hart1996sphere,frisken2000adfs,museth2013vdb}. It must also integrate into the same-experiment benchmark without altering earlier codec behaviour or historical asset compatibility.
+
+\verified\ The audited repository before this change contained 24 production codecs with FLDD evaluator types 0--14 and format v1.6. The hierarchical recursive, self-optimizing, symbol and adaptive evaluators use flattened octree node arrays plus type-specific descriptors; adaptive and neural evaluators re-walk ancestor chains and compute normals by four finite-difference field taps at world offset 0.03. Their certified bounds are deliberately conservative (for example recursive near-surface bound 0.09127 versus empirical 0.00495 in the baseline benchmark), and their runtime work is dominated by descriptor traversal, ancestor reconstruction and normal taps rather than polynomial arithmetic. The companion research prototype report \code{docs/EXECUTION\_AWARE\_COMPRESSION.md} established the target: a state-carrying, direct paged runtime whose hot data are compact and cache-friendly and whose error and Lipschitz metadata actually drive safe stepping.
+
+This implementation therefore adds exactly one production codec, \code{xdf} (algorithm enum 24, FLDD evaluator type 15, aliases \code{execution\_aware\_predictive}, \code{execution\_aware} and \code{paged\_xdf}), plus format v1.7 metadata tails and an optional XDF-specific shader pipeline. Existing codec IDs, evaluator semantics, benchmark protocols and v1.1--v1.6 assets are unchanged and remain readable. The complete contribution includes:
+\begin{itemize}
+  \item a paged sparse hierarchy and adaptive builder (\code{src/compression/XdfBuilder.cpp});
+  \item a fixed-size Morton cell record format, presence bitsets/prefix ranks, page directories, shared page quantization scales and packed coefficient pool in FLDD type~15;
+  \item bounded state-carrying traversal, smooth sibling blending, analytic gradients and certified-bound stepping in \code{shaders/common/xdf\_field.glsl}, with specialized \code{raymarch\_xdf.comp} and \code{field\_query\_xdf.comp} shaders;
+  \item lazy pipeline selection, host load/upload timing, gradient query output and XDF instrumentation in the runtime and CLI;
+  \item format v1.7 deterministic serialization/validation/backward-compatible metadata and a full correctness/gradient/quantization/malformed-payload/LOD test suite;
+  \item refreshed same-experiment benchmark data, charts, renders, LOD/glass media, web showcase, unified technical paper, standalone report, timeline/RSS archive and published GitHub Pages.
+\end{itemize}
+
+% ============================================================================
+\section{Mathematical Model and Representation}
+\label{sec:model}
+
+For an octree cell $k$ with centre $c_k$, half extent $h_k$, local coordinate $u=(p-c_k)/h_k$ and parent field $D_{\mathrm{par}(k)}(p)$, XDF represents the field recursively as
+\begin{equation}
+  D(p) = B(p) + \sum_{k\in\mathrm{path}} A_k(p)\,R_k(u),\qquad
+  R_k(u)=\sum_{t\in M_k} c_{k,t}\,\phi_t(u),
+  \label{eq:xdf-field}
+\end{equation}
+where $B$ is the inherited root/base contribution (zero for a pure local hierarchy, i.e.\ the root cell itself stores a local model), $A_k\in[0,1]$ is the per-cell activation including smooth sibling weights, and the basis is the ten-term total-degree-2 monomial set
+\begin{equation}
+  \{\phi_t\}=\{1,x,y,z,x^2,xy,xz,y^2,yz,z^2\}.
+  \label{eq:xdf-basis}
+\end{equation}
+The mask $M_k\subseteq\{0,\dots,9\}$ is learned per cell. Constant ($0x001$), linear ($0x00F$) and full quadratic ($0x3FF$) masks have branch-free fast paths in the shader; general sparse masks iterate only over set bits and load only stored active coefficients. In this sense XDF is a compact parent-predicted quadratic hierarchy with adaptive sparsity, not a dense grid and not an unconstrained high-order polynomial fit.
+
+The local residual is composed into the parent's world quadratic exactly in double precision during construction. If $Q_{\mathrm{par}}(p)$ is the inherited world quadratic, the child stores $R_k$ in its own normalized coordinates and the builder forms $Q_k(p)=Q_{\mathrm{par}}(p)+R_k((p-c_k)/h_k)$. This permits exact evaluation of model error, gradients and interval bounds on every cell without replaying ancestor chains at build time. At runtime the state-carrying traversal accumulates value and gradient along the visited path instead, so the shader never needs a separate ancestor loop.
+
+The builder fits each candidate on a $5^3$ uniform local training lattice and independently checks it on a $4^3$ validation lattice. Constant, linear and full quadratic candidates are solved by ridge-regularised least squares in double precision; if the full quadratic meets the target, a deterministic backward-elimination pass tries removing terms in ascending coefficient contribution order and keeps the sparsest mask that still satisfies the target on both training and validation samples. If no candidate meets the target, the cell becomes an internal node with a full quadratic inherited prediction and eight children. Adaptive subdivision stops at the depth cap, node budget or target; budget-limited leaves are explicitly flagged and not silently dropped.
+
+% ============================================================================
+\section{Adaptive XDF Builder and Model Selection}
+\label{sec:builder}
+
+\verified\ The builder is implemented in \code{src/compression/XdfBuilder.cpp} and runs on the CPU over the shared GPU reference grid downloaded from the existing reference-field pipeline. It preserves the repository's single-experiment construction protocol and takes the same \code{--preset}, \code{--grid}, \code{--target}, \code{--validation-samples} and reference data as other codecs, with dedicated overrides:
+\begin{itemize}
+  \item \code{--xdf-error E}: per-cell target error (defaults to the preset refinement target);
+  \item \code{--xdf-max-depth D}: depth cap in 1--7 (default 6);
+  \item \code{--xdf-lods L} / \code{--xdf-max-lods L}: LOD count (default 5, clamped to the effective depth schedule);
+  \item \code{--xdf-quant-bits 8|16|32}: page-shared coefficient quantization (default 16);
+  \item \code{--xdf-blend D}: single-level smoothstep blend half-width, $0<D\le 0.30$ (default 0.04);
+  \item \code{--xdf-max-nodes N}: hard node budget (default 70{,}000, minimum 9);
+  \item \code{--no-xdf-sparse}: disable greedy term pruning and retain dense quadratics where needed.
+\end{itemize}
+For each cell, the builder computes a certified full-path bound and combined Lipschitz bound from the decoded quantized world quadratic over the expanded cell domain $h_k(1+\varepsilon)$ with $\varepsilon=0.08$. The expanded domain matches the shader's bounded $C^1$ local-coordinate extension outside the nominal $[-1,1]^3$ cell faces. The bound is evaluated by clipping intersecting reference-grid voxels to the cell's expanded box: within each sub-box the trilinear reference is a convex combination of its eight corner values, while the quadratic model's difference from its trilinear interpolant is bounded by $\tfrac14(|q_{xx}|s_x^2+|q_{yy}|s_y^2+|q_{zz}|s_z^2)$ (the mixed terms $xy,xz,yz$ are trilinear-exact on an axis-aligned box). A per-depth floating-point safety margin $10^{-4}+2\times10^{-5}d$ is added. This yields a local trilinear-reference certificate; it is a bound relative to the stored $128^3$ reference, not a formal proof against the exact analytic mesh SDF.
+
+The same decoded model determines conservative interval sign classification. Over the nominal cell cube the maximum variation caused by the Lipschitz bound is $\sqrt{3}\,h_k L_k$; the cell is classified outside if $Q_k(c_k)-\sqrt{3}h_kL_k > E_k$ and inside if $Q_k(c_k)+\sqrt{3}h_kL_k < -E_k$. Classified cells are counted in metadata and shown in debug modes, and the automated tests sample the embedded reference grid across classified cells to check that no sign contradicts the classification. In the production rabbit build, 15{,}029 outside and 4{,}464 inside leaves are certifiably classified; 0 leaves are budget-limited.
+
+After construction the builder sorts cells by \code{(depth, MortonCode)} so children in octant order are contiguous and page grouping is deterministic. It then packs level tables, presence bitsets, prefix ranks, page directories, fixed cell records and the coefficient pool. The builder is deterministic: repeated runs produce byte-identical \code{OCTREE}, \code{FLDD} and \code{BOUNDS} sections.
+
+% ============================================================================
+\section{Paged GPU Memory Layout and Serialization}
+\label{sec:layout}
+
+The on-disk \code{FLDD} payload is identical to the GPU hot layout; there is no load-time expansion into a dense cache. Its 16-word header stores evaluator type 15, layout version 1, maximum depth, max LODs, quantization bits, blend delta, cell/page counts, level/page/cell/pool bases, maximum certified bound, maximum Lipschitz bound, pool word count and root certified bound. After the header, the payload is arranged as:
+\begin{enumerate}
+  \item \textbf{Level tables}: eight words per depth storing bitset offset, prefix-rank offset, page-directory base, page count, cell base, cell count and page-index space.
+  \item \textbf{Presence bitsets and prefix ranks}: one bit per possible Morton page at that depth and an equal-length word array holding the number of present pages before each word. Validators check monotonicity and popcount consistency.
+  \item \textbf{Sparse page directories}: four words per present page holding the low/high 32-bit presence masks within the 64-cell page, the global first-cell index and the shared page quantization scale.
+  \item \textbf{Fixed 24-byte cell records}: six words per cell: absolute coefficient-pool word offset; packed term mask (bits 0--9), coefficient count (bits 10--13), flags (bits 14--16) and 15-bit page index (bits 17--31); certified error bound; combined Lipschitz bound; page scale; and first child index (or $-1$ for leaves). Internal cells store eight contiguous children.
+  \item \textbf{Packed coefficient pool}: active coefficients in ascending term-mask order, two signed 16-bit values per word (low half even index), four signed 8-bit values per word for 8-bit mode, or raw FP32 bits for 32-bit mode.
+\end{enumerate}
+The production rabbit build produces 27{,}289 cells (3{,}411 internal, 23{,}878 leaves), 1{,}007 Morton pages, 80{,}469 active coefficients in 49{,}134 pool words. The hot paged payload is 847.2~KB (31.8~B/cell) and the cold \code{OCTREE}/\code{BOUNDS} selection metadata is 1918.8~KB (72.0~B/cell); GPU asset buffers reported by \code{sdfc render} total 3088.7~KB.
+
+\verified\ Format v1.7 appends XDF fields after the v1.6 neural fields in both \code{META} and \code{CDEC}: six \code{uint64} counters (pages, cells, internal, leaves, coefficients, pool words), six \code{int32} fields (quant bits, max depth, max LODs, classified outside/inside, budget-limited), four floats (blend delta, max certified bound, max Lipschitz, empirical max) and one \code{double} build time. Reads are guarded by section-length checks, so v1.1--v1.6 assets load unchanged with zero defaults for the new fields. The loader validates every XDF base, level range, bitset/prefix relation, page mask/cell range, cell mask/count, bounds finiteness and sign, page scale, coefficient range, child contiguity, parent links and \code{OCTREE} consistency; malformed payloads produce descriptive \code{invalid XDF FLDD payload: ...} errors. The full binary specification is in \code{docs/FORMAT.md}.
+
+Page presence bitsets and prefix ranks are retained and validated as part of the payload even though the production shader uses direct contiguous child indices for bounded traversal. This preserves the paged layout contract for random access, inspection, future streaming/partial upload, and deterministic sparse reconstruction. The memory accounting helper \code{xdfCostAtLod} separates hot cells/page directories/coefficients up to a LOD cutoff from cold octree/bounds metadata, and is reported by both \code{sdfc info} and \code{sdfc render}.
+
+% ============================================================================
+\section{Bounded State-Carrying GPU Traversal}
+\label{sec:traversal}
+
+The evaluator in \code{shaders/common/xdf\_field.glsl} is a bounded iterative traversal with no shader recursion. A local fixed-size stack of eight frames is allocated per invocation in registers/local memory; each frame carries cell index, depth, center, half extent, inherited value/gradient/error/Lipschitz bounds, accumulated blend weight and accumulated blend-gradient weight. A loop over bounded iterations evaluates the current cell exactly once, updates value and analytic gradient directly from the inherited state and local polynomial, and propagates the certified error and Lipschitz bounds. At a leaf, depth cutoff, zero activation or stack/iteration bound it contributes the weighted state to the result; otherwise it descends to the octant containing $p$.
+
+Away from a cell midplane the traversal follows a single child path. Within the smoothstep blending band $|u_i|<\delta$ on any axis, it branches over the incident child octants using product weights $w_xw_yw_z$ and pushes sibling frames onto the bounded stack. Because blend bands are disjoint across levels for $\delta\le0.30<1/3$, at most one branch per axis (three nested branch levels) can occur on a path, so the eight-entry stack is sufficient and verifies the bounded behaviour. A per-invocation visit bound derived from the stored max depth prevents pathological iteration on malformed data.
+
+Each call records instrumentation: visited cells, residual-model evaluations, page-lookup touches (currently incremented per evaluated cell in the hot traversal), loaded coefficients, active coefficient terms, maximum depth reached and gradient-evaluation count. These counters drive the CLI \code{Instrumentation:} line and compare JSON fields. The runtime compiles a specialized \code{raymarch\_xdf.spv}/\code{field\_query\_xdf.spv} pair lazily only when an XDF asset is loaded, while continuing to use the generic monolith for all other codecs; the generic shader and existing codecs are unaffected. The specialized entry point still shares the common camera, material, LOD selection and motion modules, keeping rendering semantics consistent with the rest of the system.
+
+% ============================================================================
+\section{Smooth Spatial Blending and Local Evaluation}
+\label{sec:blending}
+
+Across cell faces, XDF uses the same product smoothstep partition of unity as the recursive family but with an explicit local-coordinate extension. For an axis coordinate $u$, the blend weight for the positive side is
+\begin{equation}
+  s(t)=3t^2-2t^3,\quad t=\mathrm{clamp}\!\left(\frac{u+\delta}{2\delta},0,1\right),\qquad
+  w_+(u)=s(t),\quad w_-(u)=1-s(t),
+  \label{eq:smoothstep}
+\end{equation}
+with derivative $w_+'(u)=6t(1-t)/(2\delta)$ inside the band and zero outside. The eight octant weights are $w_{x,s_x}w_{y,s_y}w_{z,s_z}$ and sum to one. The shader evaluates each incident child with the inherited parent state and accumulates value, gradient and bound contributions.
+
+Two subtleties are required for correctness. First, the spatial blend is not just a value interpolation: the gradient of a weighted sum contains $w'(\cdot)\,[f_1-f_0]$. XDF accumulates the derivative of the weights with respect to the local coordinates and forms
+\begin{equation}
+  \nabla_p D = \sum_j w_j \nabla_p D_j + \sum_j D_j \nabla_p w_j,
+  \label{eq:blendgrad}
+\end{equation}
+with the subtraction of the weighted mean handled through the accumulated gradient-weight vector. The normals therefore remain stable across cell boundaries and do not show the discontinuities that an unweighted center-split would create.
+
+Second, an incident child can be evaluated at a point slightly outside its own nominal $[-1,1]^3$ cell because the blending band straddles the midplane. XDF applies a bounded $C^1$ extension per axis:
+\begin{equation}
+  \tilde u(u)=\operatorname{sign}(u)\left(1+\varepsilon\left(1-e^{-(|u|-1)/\varepsilon}\right)\right)
+  \quad\text{for }|u|>1,\qquad \frac{d\tilde u}{du}=e^{-(|u|-1)/\varepsilon},
+  \label{eq:extension}
+\end{equation}
+with $\varepsilon=0.08$, so $|\tilde u|\le1.08$ and the extension is value- and derivative-continuous at $|u|=1$. The certified bound and Lipschitz bound are evaluated over this expanded domain, matching what the shader can actually query. Evaluation term budgets truncate the monomial basis to constant (\code{terms=0}), linear (\code{terms=1}) or full quadratic/sparse (\code{terms=2}); reduced-precision mode half-quantizes decoded coefficients. Incomplete/reduced quality triggers a full-quality near-hit fallback when enabled, so a coarse evaluation cannot return a false hit.
+
+% ============================================================================
+\section{Analytic Gradients and Normal Reconstruction}
+\label{sec:gradients}
+
+The quadratic model admits a closed-form local gradient:
+\begin{equation}
+  \frac{\partial R}{\partial u}=
+  \begin{pmatrix}
+    c_1+2c_4u_x+c_5u_y+c_6u_z\\
+    c_2+c_5u_x+2c_7u_y+c_8u_z\\
+    c_3+c_6u_x+c_8u_y+2c_9u_z
+  \end{pmatrix},
+  \qquad
+  \nabla_p R=\frac{1}{h}\operatorname{diag}\!\left(\frac{d\tilde u_x}{du_x},\frac{d\tilde u_y}{du_y},\frac{d\tilde u_z}{du_z}\right)\nabla_u R .
+  \label{eq:analytic-grad}
+\end{equation}
+The sparse-mask path accumulates only active terms and their partial derivatives; the constant/linear/full-quadratic masks use branch-free expressions. Values and gradients are accumulated together in the same traversal, so a normal is obtained without a second field query. The specialized XDF raymarcher therefore computes \code{evalNormal} with one XDF traversal instead of the four tetrahedral finite-difference taps used by the generic shader. Gradients are also exposed through \code{sdfc query --gradient}, returning \code{grad=(gx, gy, gz)} and \code{|g|} alongside the field value.
+
+The automated test compares analytic gradients with central finite differences on independent surface samples from the embedded reference surface chunk (step $10^{-4}$); on the production rabbit asset the test reports maximum vector difference 0.0113 and mean difference 0.0036 (normalised gradient units), passing the regression thresholds. The comparison uses an independent finite-difference evaluation path, not the shader's own gradient output. The gradient evaluation counter confirms that the instrumentation records exactly one gradient traversal per XDF field evaluation in the primary-only benchmark (gradient evaluations per pixel equals field evaluations per pixel within float reporting tolerance).
+
+% ============================================================================
+\section{Certification, Conservative Bounds and Safe Stepping}
+\label{sec:certification}
+
+XDF stores a certified error bound $E_k$ and combined Lipschitz bound $L_k$ per cell. Along the traversal, errors and Lipschitz values propagate with the same activation and blend weights; when a cell has partial activation, the conservative choice takes the maximum of inherited and local bounds. The result returned to the raymarcher is an error bound for the evaluated field and a Lipschitz bound for its gradient, both including quantization effects because they are computed after dequantizing the stored coefficients. The header records the global maximum certified bound 0.26299 and maximum Lipschitz bound 2.2985.
+
+For the full-quality primary configuration the raymarcher uses certified conservative stepping. Given field value $d$, error margin $E$ and Lipschitz bound $L$ at the current sample, the reference-conservative step is
+\begin{equation}
+  \Delta t = \frac{\max(d-E,0)}{L}\,\lambda ,
+  \label{eq:safe-step}
+\end{equation}
+where $\lambda$ is the operation step scale. If $d>E$, a reference zero cannot be skipped by this step. If $d\le E$ the sample lies inside the certified uncertainty shell around the compressed surface: the raymarcher flags an uncertain step (counted in instrumentation), advances with a safe model step $d/L$ rather than stopping, and marks fallback/uncertainty for the near-hit path. A minimum step of $\varepsilon_{\mathrm{hit}}/2$ avoids photography-style stalls. Reduced-quality or truncated evaluations use conservative fallback behaviour near hits to avoid premature hits. On coarse LODs the bounds can be large relative to the field; the LOD0/transition schedule was adjusted so the compact base levels are already a useful approximation and ray marching remains stable (transition validation reported SAFE with zero sign flips).
+
+The certification report distinguishes empirical node maxima from certified bounds. In the production rabbit run the near-surface certified leaf maximum is 0.01058 versus empirical 0.01039; far-field certified 0.01611 versus empirical 0.01594 against a refinement target 0.004. The measured thresholds (geometry max $<0.025$, mean normal $<35^\circ$, transition safe) are satisfied, while the conservative refinement target is explicitly reported NOT met. This is an honest conservative-result statement: the trilinear-reference expanded-cell bound is conservative but looser than the empirical maximum at coarse cells, and the report does not claim it is the measured error.
+
+% ============================================================================
+\section{Runtime Integration, Shader Specialization and Instrumentation}
+\label{sec:runtime}
+
+The production integration touches the registry, configuration, compressor metadata, serializer/loader, validator, runtime and CLI:
+\begin{itemize}
+  \item \code{CompressionAlgorithm::Xdf} is enum 24 (\code{Count = 25}), with registry codec type 15, progressive LOD support, direct-paged runtime mode and certified bound class. \code{CodecRegistry} registers build/config/validate/prepare hooks and aliases; \code{Compressor} and \code{Validation} include XDF metadata and certified-bound reporting.
+  \item \code{GpuRuntime::ensureEvalPipelines} lazily creates the XDF-specialized or generic raymarch and field-query pipelines, caching the selected kind and destroying stale pipelines on switch. \code{loadAsset} measures host load/upload milliseconds; \code{buildParams} enables XDF flags for the evaluator; the frame statistics buffer is extended to 128 bytes to carry 10 XDF counters plus field-evaluation and fallback counts without disturbing older fields. \code{evaluateQueries} accepts an optional gradient output buffer; \code{cmdQuery} prints gradient vectors when \code{--gradient} is supplied.
+  \item The specialized raymarcher keeps the shared camera/LOD/material stack and adds XDF instrumentation accumulators. It reports field evaluations, residual evaluations, node visits, page touches, coefficient loads, active terms, gradient evaluations, uncertain steps, fallback evaluations, maximum depth, host load/upload time and GPU asset buffer size. Compare records all per-pixel counters, XDF metadata and hot/cold payload bytes in \code{comparison.json}; \code{--xdf-*} CLI options configure the builder.
+\end{itemize}
+The generic \code{raymarch.comp} and \code{field\_query.comp} were restored/kept unchanged for existing codecs; \code{field\_eval.glsl} includes an XDF branch for validation shaders. This keeps the new codec isolated without branching every existing evaluator. First compilation of the specialized shader on the RADV test device is dominated by Mesa's shader cache initialization; subsequent runs reuse the cache. The reported benchmark timings are GPU hardware-timestamp raymarch timings after warm-up, with host load/upload separately recorded.
+
+% ============================================================================
+\section{Experimental Protocol}
+\label{sec:protocol}
+
+The XDF measurement follows the repository's required single same-experiment codec benchmark. The command actually executed for the committed data is:
+\begin{verbatim}
+./build/sdfc compare --input rabbit.obj --preset balanced \
+    --validation-samples 12000 --out-assets assets/algorithms \
+    --out docs/ALGORITHM_BENCHMARK.md --images docs/report/figures/algorithms
+\end{verbatim}
+This Invokes every production codec including \code{xdf} on the same Stanford bunny mesh (69{,}674 triangles after boundary capping, normalized domain $[-0.62,0.62]^3$), the same $128^3$ reference grid, the same 12{,}000 surface samples and the same GPU validation checks: volume SDF RMS/max, surface mean/RMS/max, mean normal error, gradient deviation, occupancy IoU/components/thin-feature recall, transition blend validation between the last two LODs, certified bounds/classification and measured threshold status. Compression time includes shared mesh/BVH/reference setup and validation; core size includes algorithm payload plus the 1~KB metadata allowance and excludes optional reference chunks. Rendering uses the shared 640$\times$480, camera distance 2.2, primary-ray, finest-LOD protocol with best-of-three 5-frame GPU-timestamp batches; auto-LOD uses $480\times360$ target 1.0~px; glass 8+8 uses material glass, 8 reflection and 8 refraction steps, photosphere sky, effort 2. XDF-specific instrumentation and hot/cold accounting are recorded in the same compare pass; a separate single-command \code{--algorithms xdf} run was used only for interactive development before the final all-codec run and is not merged into the committed benchmark.
+
+Synthetic verification uses independent analytic SDFs generated from triangle meshes: smooth sphere, sharp box, thin slab, disconnected spheres, capsule and high-curvature torus, compressed with $48^3$ reference grid, depth 4, four LODs, target 0.012, 1{,}200 validation samples and no discovery. The dedicated test suite additionally checks deterministic bytes, malformed payload rejection, quantization 8/16/32-bit size and validity, node-budget flags, classified-leaf safety against the embedded reference grid, finite-difference gradients, LOD interpolation exactness, debug modes, LOD0-versus-finest difference, glass secondary rays and serialized re-validation.
+
+% ============================================================================
+\section{Compression, Accuracy, Topology and LOD Results}
+\label{sec:accuracy}
+
+\measured\ On the shared rabbit experiment the XDF asset achieved the following finest-LOD validation:
+\begin{itemize}
+  \item core 2875.1~KB (2.85$\times$ versus the 8{,}192~KB dense FP32 grid, 0.82$\times$ versus the raw mesh), on-disk asset 3255.8~KB including validation/metadata chunks, stored/runtime field payload 848.7~KB (direct paged layout, no runtime expansion);
+  \item compress time 2.03~s wall clock (including shared preprocessing/validation; XDF builder itself 1.392~s);
+  \item surface mean 0.000991, RMS 0.00127, max 0.00628 (threshold 0.025); SDF volume RMS 0.00116, max 0.00554;
+  \item mean normal error 9.58$^\circ$ (threshold 35$^\circ$), gradient magnitude deviation 0.071, occupancy IoU 0.9889, thin-feature recall 0.987, components 2/1;
+  \item transition blend LOD 2<->3 at $\alpha=0.5$: surface mean 0.00101, RMS 0.00129, max 0.00675, gradient deviation mean 0.070/max 1.352, normal mean 9.52$^\circ$, sign flips 0.0000, result \textbf{SAFE}.
+\end{itemize}
+All measured geometry/normal thresholds are satisfied. The topology component count reports 2/1; the validator records this explicitly rather than suppressing it. The transition test is safe for blending across the last pair of LODs, and LOD interpolation is exact linear scalar-field blending/clamping as verified by the automated test.
+
+The per-LOD progression is shown in Table~\ref{tab:xdf-lods} and Figure~\ref{fig:xdf-renders}. LOD 0 is the compact base-level cutoff rather than only the single root quadratic, so its error is already useful for rendering while remaining visibly coarser than the finest level; each higher LOD activates deeper cells. The traversal state, analytic normals and certified bounds all update with the active cutoff. Figure~\ref{fig:xdf-renders} shows basic, signed difference, automatic LOD selection and glass 8+8 renders from the same committed asset; the difference map is produced against the dense \code{none.sdfc} reference.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{XDF per-LOD GPU validation. The four exported LODs have depth cutoffs 3, 4, 5 and 6 on this asset.}
+\label{tab:xdf-lods}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
+\midrule
+0 & 0.006654 & 0.028328 & 17.96 & 0.9388 \\
+1 & 0.002395 & 0.015622 & 11.62 & 0.9815 \\
+2 & 0.001313 & 0.007217 & 9.59 & 0.9884 \\
+3 & 0.001274 & 0.006283 & 9.58 & 0.9889 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/xdf_render.png}
+\caption{Finest-LOD basic neutral render.}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/xdf_diff.png}
+\caption{Signed difference map versus the dense reference.}
+\end{subfigure}
+
+\vspace{4pt}
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/xdf_lodmap.png}
+\caption{Automatic screen-space LOD selection map.}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/algorithms/xdf_glass.png}
+\caption{Glass 8+8 render (8 reflection + 8 refraction steps).}
+\end{subfigure}
+\caption{XDF rendered results on the shared rabbit experiment. All four images are produced by the Vulkan raymarch pipeline from the committed \code{assets/algorithms/xdf.sdfc}.}
+\label{fig:xdf-renders}
+\end{figure}
+
+% ============================================================================
+\section{GPU Runtime Performance and Instrumentation}
+\label{sec:performance}
+
+\measured\ In the shared benchmark the XDF finest-LOD basic raymarch time is 32.87~ms at 640$\times$480; the automatic 1~px LOD pass is 22.79~ms at 480$\times$360 with mean selected LOD 2.53, and glass 8+8 is 131.00~ms. For context in the same run, dense FP32 is 4.56~ms, recursive is 61.79~ms, adaptive is 84.95~ms and neural-evolutionary is 632.34~ms; XDF is therefore faster than the recursive and adaptive hierarchical codecs on this test while remaining far slower than dense/block-cache baselines, reflecting per-cell traversal and bound work.
+
+The dedicated instrumentation (Table~\ref{tab:xdf-instrumentation}) explains where the work goes. XDF performs 6.31 field evaluations per pixel including analytic-normal traversals, 48.77 cell visits/pixel, 410.00 coefficient loads/pixel and 410.00 active terms/pixel, with a maximum visited depth of 6. Gradient evaluations per pixel equal field evaluations per pixel because each field evaluation simultaneously returns the analytic gradient; the generic four-tap normal cost is absent. Uncertain certified-bound steps occur at 1.06/pixel; fallback evaluations are 0.00/pixel. Host load/upload time is 4.76~ms and GPU asset buffers total 3088.7~KB.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{XDF measured instrumentation on the 640$\times$480 finest-LOD primary render (counts from compare JSON; per-pixel values include analytic normal traversal and near-hit fallback).}
+\label{tab:xdf-instrumentation}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Metric & Measured value \\
+\midrule
+Field evaluations & 6.31 / pixel \\
+Cell/node visits & 48.77 / pixel \\
+Coefficient loads & 410.00 / pixel \\
+Active coefficient terms & 410.00 / pixel \\
+Analytic gradient evaluations & 6.31 / pixel \\
+Uncertain certified-bound steps & 1.06 / pixel \\
+Fallback evaluations & 0.00 / pixel \\
+Maximum visited depth & 6 \\
+Average march steps & 6.16 \\
+Hit rate & 14.5\% \\
+Host load/upload time & 4.76 ms \\
+Hot paged payload & 847.2 KB (31.8 B/cell) \\
+Cold OCTREE selection metadata & 1918.8 KB (72.0 B/cell) \\
+GPU asset buffers & 3088.7 KB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/xdf_runtime_profile.png}
+\caption{Left: measured field evaluations per pixel (including analytic normals) for XDF and representative hierarchical codecs. Middle: XDF hot paged payload versus cold octree selection metadata compared with recursive and adaptive field payloads. Right: XDF progressive surface RMS/max error by exported LOD.}
+\label{fig:xdf-profile}
+\end{figure}
+
+% ============================================================================
+\section{Quantization, Memory Footprint and LOD Trade-offs}
+\label{sec:quantization}
+
+The default production configuration uses 16-bit page-shared quantization: within each Morton page of up to 64 cells, a single scale $s_p=\max|c|/(2^{15}-1)$ is stored in the page directory and coefficients are packed two per word. This avoids per-cell scale storage in the hot cell record while bounding page magnitude; it also makes coefficient decoding two loads per word. 8-bit and 32-bit modes are selectable and validated: the automated synthetic test confirms all three modes are accepted, produce valid headers/metadata, and change the \code{FLDD} byte size monotonically (8-bit smaller than 16-bit smaller than 32-bit) while meeting the synthetic thresholds. On the rabbit asset, the 16-bit pool contains 80{,}469 active coefficients packed into 49{,}134 words (848.7~KB total payload), with cell records accounting for 163{,}734 words (24 bytes $\times$ 27{,}289) and level/page metadata accounting for the remainder.
+
+The page layout also makes the memory hierarchy explicit. Of the 2875.1~KB core, the hot executable payload is 847.2~KB and the cold \code{OCTREE} selection metadata is 1918.8~KB; the latter is used by the existing LOD selection/validation pipeline and preserves interoperability with the editor and bounds reporting. The tetrahedral/cell data are compact: 31.8~B/cell hot versus 72.0~B/cell cold. Compared with the older recursive codec's 1{,}235.6~KB field payload at 29{,}161 nodes, XDF stores a smaller hierarchy (27{,}289 cells) and a smaller field payload while adding explicit page structure, certified bounds and direct analytic gradients. The time and memory trade-off is honest: XDF's object-capable layout is larger than the smallest block-transform/neural cores but far smaller than dense grids and avoids both the multi-megabyte runtime cache expansion of block codecs and the ancestor re-walk cost of older hierarchical shaders.
+
+LOD selection uses the same screen-space error pipeline as other codecs. The builder creates up to four levels for the default run (depth cutoffs 3, 4, 5 and 6), with LOD0 activating the compact base levels and later LODs progressively enabling finer residuals; the headroom is capped by actual tree depth and the builder's LOD schedule. The measured auto-LOD map visibly selects coarser levels away from the surface and finer levels on detailed regions. Continuous LOD interpolation over time blends adjacent LOD fields linearly and clamps at the ends, as verified by the test suite; spatial smoothstep blending is independent of temporal interpolation.
+
+% ============================================================================
+\section{Automated Verification, Fault Handling and Limitations}
+\label{sec:testing}
+
+The change adds a dedicated automated suite (\code{tests/test\_xdf.py}, 20 checks) and extends \code{tests/run\_tests.py} with XDF compare, format, query, LOD and gallery checks. The dedicated suite covers:
+\begin{itemize}
+  \item six synthetic geometries (smooth sphere, sharp box, thin slab, disconnected spheres, capsule, high-curvature torus) verifying builder output, measured thresholds, SAFE transitions, per-LOD metrics and topology/component recall;
+  \item FLDD evaluator type 15/layout field consistency, fixed 24-byte cell records, shared page scales, child links, sparse masks, certified bound dominance and header maxima;
+  \item deterministic byte-identical \code{OCTREE}/\code{FLDD}/\code{BOUNDS} across repeated builds, runtime \code{selftest}, \code{info} metadata, malformed layout/empty-mask/bad-child rejection after CRC validation, 8/16/32-bit quantization and node-budget flags;
+  \item certified outside/inside leaf interval safety over reference-grid samples, sparse-mask variety on the rabbit asset, analytic gradient vs independent finite differences, continuous LOD time interpolation exactness/clamping, debug modes, LOD0-vs-finest visible difference, glass reflection/refraction secondary rays and serialized asset re-validation.
+\end{itemize}
+The main suite was updated from 24 to 25 algorithms for compare parsing, near-surface probes, manual LOD0-vs-finest checks, auto-LOD selection adaptation, JSON schema/count checks and report gallery image assertions. All prior checks for existing codecs are retained.
+
+The implementation has explicit limitations and negative results. The certified bound is conservative relative to the production rabbit refinement target (near 0.01058 vs target 0.004), even though the measured surface/normal thresholds pass; using the certified margin in stepping and conservative classification increases caution and can produce more steps than empirical stepping. The topology validation uses a sampled $48^3$ occupancy grid with propagation and reports 2/1 components; sub-voxel component differences are not claimed as exact topological proofs. Page bitsets/prefix ranks are retained and validated but not exercised as a separate random-access traversal path in the current shader (which uses direct contiguous sibling indices for bounded performance); streaming/partial-upload use remains future work. Quantization is page-shared rather than per-cell optimal, so a high-magnitude outlier in a page can coarsen smaller coefficients in the same page. The builder is CPU-side over the shared reference grid, like the recursive and adaptive builders; builder timing includes that CPU fit and validation is measured separately. Rendering timings vary with shared-machine load and shader-cache state, and the specialized XDF shader is compiled lazily on first use.
+
+% ============================================================================
+\section{Conclusions, Reproducibility and Next Steps}
+\label{sec:conclusions}
+
+XDF is now a production, Vulkan-executable codec in \code{sdf-compression}: a compact paged sparse-octree of parent-predicted quantized quadratic residuals with deterministic serialization, validated malformed-input rejection, bounded state-carrying traversal, smooth blending with blend-gradient correctness, analytic gradients reused for normals, certified conservative bounds and detailed instrumentation. On the shared rabbit benchmark it delivers accurate geometry and normals with a compact direct payload and competitive hierarchical ray-march performance; its measured and certified results are reported separately and its limitations are explicit.
+
+Reproduction commands:
+\begin{verbatim}
+make -j6
+make test                  # main suite + tests/test_xdf.py
+./build/sdfc compare --input rabbit.obj --preset balanced \
+    --validation-samples 12000 --out-assets assets/algorithms \
+    --out docs/ALGORITHM_BENCHMARK.md \
+    --images docs/report/figures/algorithms
+python3 scripts/generate_image_metrics.py
+python3 scripts/render_lod_variants.py
+python3 scripts/render_lod_animations.py --algorithms xdf
+python3 scripts/measure_glass_experiment.py --algorithms xdf
+python3 scripts/generate_results_page.py
+python3 scripts/generate_report_gallery.py
+python3 docs/report/generate_figures.py
+bash scripts/build_consolidated_report.sh
+bash scripts/build_individual_reports.sh
+\end{verbatim}
+The format details are in \code{docs/FORMAT.md}, algorithm summaries in \code{docs/ALGORITHMS.md}, raw measurements in \code{assets/algorithms/comparison.json} and the generated benchmark report, and tests in \code{tests/run\_tests.py} plus \code{tests/test\_xdf.py}. The next steps identified by this work are: tighter per-cell Bernstein/interval certificates~\cite{farouki1987} to reduce the conservative bound gap; optional page-streaming/partial-upload paths that exercise the stored bitsets and prefix ranks; pack/store optimization for coefficient scale and cell metadata; and an evaluation of higher-degree sparse bases (Chebyshev/Legendre)~\cite{clenshaw1955,trefethen2019approximation} on top of the same paged runtime without changing the production comparison protocol unless the new algorithm is run through the same experiment.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

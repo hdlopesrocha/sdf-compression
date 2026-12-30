@@ -36,8 +36,8 @@ The suite builds/runs the real CLI and checks:
    recursive, self_optimizing, symbol, adaptive, neural_lod_mimic_lipschitz, neural_lod_mimic_lipschitz_interp, neural_evolutionary_lod_mimic, neural_evolutionary_mixed_lod_mimic, neural_evolutionary_skeleton_lod_mimic), clamps at LOD 0 and
    finest, rendered midpoint images differ from both endpoints, `sdfc animate --pingpong` writes a
    valid H.264 MP4 with doubled ping-pong frame count/duration for multi-LOD assets and a static 1 s
-   clip for single-LOD assets (no ping-pong). `scripts/render_lod_animations.py` exports all 24
-   committed codecs in Basic material and Glass 8+8 (48 MP4 loops), the per-material metrics JSON and
+   clip for single-LOD assets (no ping-pong). `scripts/render_lod_animations.py` exports all 25
+   committed codecs in Basic material and Glass 8+8 (50 MP4 loops), the per-material metrics JSON and
    both storyboard figures.
 8. Synthetic mirror-symmetric blob: reflection detection + folded compression stores roughly half
    the residuals and a smaller asset, reflected runtime queries match, rotational symmetry detected,
@@ -50,7 +50,7 @@ The suite builds/runs the real CLI and checks:
     camera distances, all representation rows, evaluation LOD table and operation config table.
 12. Interactive editor smoke test launches the GLFW/Vulkan/ImGui window when `DISPLAY` is set,
     renders 3 frames and exits cleanly (`view --asset ... --frames 3`).
-13. Multi-algorithm comparison (`sdfc compare`): all twenty-four algorithms including the uncompressed
+13. Multi-algorithm comparison (`sdfc compare`): all twenty-five algorithms including the uncompressed
     `none` baseline produce assets, JSON, Markdown report, per-algorithm renders, reference-difference
     maps and LOD maps; every compressed representation is smaller than the uncompressed grid;
     wavelet/recursive/self-optimizing/symbol have 5 LODs; `deflate16` stored payload is smaller than its inflated runtime field;
@@ -195,6 +195,26 @@ selftest checks above.
 * **Complex irregular surface**: `rabbit.obj` full pipeline and benchmarks across viewports and
   camera distances.
 
+## XDF dedicated test coverage (format v1.7, FLDD evaluator type 15)
+
+`make test` now runs both `tests/run_tests.py` and `tests/test_xdf.py`. The dedicated 20-check XDF
+suite covers six synthetic geometries (smooth sphere, sharp box, thin slab, disconnected spheres,
+capsule, high-curvature torus) with thresholds/transitions/topology/component checks; FLDD type-15
+header, fixed 24-byte cell records, shared page scales, contiguous child links, sparse masks,
+certified dominance and header maxima; deterministic byte-identical `OCTREE`/`FLDD`/`BOUNDS`;
+runtime selftest; `info` metadata; malformed layout version/empty term mask/invalid child base
+rejection after CRC correction; 8/16/32-bit quantization validity and payload-size ordering;
+node-budget-limited leaves; certified outside/inside leaf interval safety against the embedded
+reference grid; rabbit sparse-mask variety; analytic gradient versus independent central finite
+differences; continuous LOD time interpolation exactness and end clamping; GPU instrumentation
+(field/residual/node/page/coefficient/active-term/gradient/uncertain-step counters, load timing,
+memory accounting); debug diagnostic modes; LOD0 versus finest render difference; glass secondary
+reflection/refraction rays; and serialized re-validation. The main suite adds XDF compare JSON,
+certified-bound/transition/instrumentation checks, near-surface query agreement, manual LOD0 versus
+finest difference, auto-LOD target adaptation and gallery/LOD-map coverage, while fixing the
+backward-compatibility fixture helper to strip the new 96-byte v1.7 XDF `META` tail before
+constructing v1.1--v1.6 fixtures.
+
 ## Runtime selftest details
 
 `sdfc selftest <asset.sdfc>` prints PASS/FAIL lines and exits non-zero on failure. It uses the same
@@ -202,10 +222,10 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **241 passed, 0 failed** checks in the current full run
-(shared-machine runtime varies with load), including all twenty-four algorithms, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
+`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite plus **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`) in the current full run
+(shared-machine runtime varies with load), including all twenty-five algorithms, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
 Lipschitz-constrained Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
-format integrity/versioning and v1.1–v1.3 compatibility, all core/recursive/self-optimizing/symbol
+format integrity/versioning and v1.1–v1.6 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/
 self-optimizing/symbol (override, evaluation LOD, hysteresis, temporal transitions with ray-march
 stability, roundtrip), collision query precision, symmetric folded compression and repetition
@@ -250,14 +270,14 @@ legacy regression set:
   and budget-limited/depth-limited/fallback status accounting, mixed-codec dispatch, deterministic
   FLDD/OCTREE output, boundary continuity across cross-depth faces, conservative classification/
   bounds, and debug visualization modes 36–41 (and neural 42–48) in the editor/CLI.
-* The comparison report/JSON includes all twenty-four algorithms and per-codec disk/runtime,
+* The comparison report/JSON includes all twenty-five algorithms and per-codec disk/runtime,
   descriptor/payload, texture/format, tensor-rank and adaptive region/candidate/codec-family
   statistics. Interactive split/wipe comparison and editor smokes cover assets produced by the
   new codecs.
 * Visual results index: `docs/RESULTS.md` (generated by `scripts/generate_results_page.py`)
   embeds the full all-algorithm comparison table, every basic/glass render, difference map,
-  auto-LOD map, all 94 per-LOD levels in basic, difference-map and glass 8+8 views (378 images),
-  and the 48 continuous LOD interpolation ping-pong MP4 loops (24 Basic material + 24 Glass 8+8) with timeline/fps/clip/size metadata directly on GitHub.
+  auto-LOD map, all 98 per-LOD levels in basic, difference-map and glass 8+8 views (394 images),
+  and the 50 continuous LOD interpolation ping-pong MP4 loops (25 Basic material + 25 Glass 8+8) with timeline/fps/clip/size metadata directly on GitHub.
 * Per-image cost metrics: `scripts/generate_image_metrics.py` derives render-time/FLOPs estimates
   from `assets/algorithms/comparison.json` into `assets/algorithms/image_metrics.json`; the web
   asset sync, report gallery and results index all consume that file.
@@ -268,9 +288,9 @@ legacy regression set:
   bibliography, a conventional structure (introduction, related work, theory, system, codec methods,
   rendering/interactive system, experimental methodology, results, discussion, conclusion,
   appendices), the continuous LOD interpolation section, storyboards (including the skeleton-overlay
-  codec) and 48-clip table, all 378 individual gallery images (all results for all 24 algorithms and
-  all 94 exported LODs in basic, difference-map and glass 8+8 views, plus 24 auto-LOD maps), and all
-  nine specialist design/benchmark studies integrated as internal sections.
+  codec) and 50-clip table, all 394 individual gallery images (all results for all 25 algorithms and
+  all 98 exported LODs in basic, difference-map and glass 8+8 views, plus 25 auto-LOD maps), and all
+  specialist design/benchmark studies integrated as internal sections.
 * Advanced optimization reports/artifacts (integrated into `docs/report/technical_report.pdf`):
   source `docs/neural_evolution_advanced_optimization.tex`, `docs/neural_evolution_advanced_benchmark.md/.json`, `docs/ADVANCED_OPTIMIZATION.md` and
   `tools/neural_sdf_trainer/tests/test_advanced.py` (23 tests covering optimizers,

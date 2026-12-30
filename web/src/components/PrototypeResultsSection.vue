@@ -78,7 +78,7 @@ function reportHref(p) {
         <p class="eyebrow">Research prototypes · different problem classes</p>
         <h2 id="prototypes-title" class="section-title">{{ props.prototypes.length }} follow-on prototypes. <em>Compared by problem class.</em></h2>
         <p class="section-lede">
-          The {{ props.prototypes.length }} research prototypes solve problems beyond the 24-codec
+          The {{ props.prototypes.length }} research prototypes solve problems beyond the 25-codec
           SDF-compression benchmark. Each tab is a compact comparison of its measured charts, GPU
           clips and key numbers. Methods, full investigations and limitations live in the reports.
         </p>

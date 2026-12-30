@@ -5,7 +5,7 @@
 | Offset | Type | Field |
 |---:|---|---|
 | 0 | `char[4]` | Magic `"SDFC"` |
-| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010006` = 1.6; v1.1–v1.5 assets remain readable) |
+| 4 | `uint32` | Version, `major << 16 | minor` (current: `0x00010007` = 1.7; v1.1–v1.6 assets remain readable) |
 | 8 | `uint32` | Flags (reserved, 0) |
 | 12 | `uint32` | CRC32 (IEEE) of all bytes from offset 20 to EOF |
 | 16 | `uint32` | Section count |
@@ -25,11 +25,11 @@ are rejected. Sections are written in order:
 | `EXPR` | Expression graph | Primitive dictionary definitions (`type, p[8]`), primitive instances (`primDef, foldFlags, invRot 3×3, invTrans, distScale, foldParams[4]`), postfix ops (`op, arg, k`) |
 | `OCTREE` | Octree + residuals | Node count, residual count, max LODs, LOD depths; compact nodes; residual storage flag (FP32/FP16); residual records (8 corner values each) |
 | `BOUNDS` | Error bounds | Per-node per-LOD conservative error bounds (FP32) and measured RMS errors (FP16), flat node-major arrays |
-| `META` | Compression metadata | Source path, preset, coordinate system, objective weights, limits, stage timings, counts, memory sizes & ratios, symmetry/repetition/spectral flags, feasibility notes, threshold report, per-LOD validation report text, stage log lines, progressive flags, algorithm metadata (v1.1), recursive model/quantization/classification statistics (v1.2, 64 bytes), self-optimizing candidate/model/Pareto/sharing/optimization/bound/spectral-prediction statistics (v1.3, trailing fields) symbol-dictionary entries/families/training/matching/fallback/residual/optimization/entropy statistics (v1.4, trailing fields) and neural-evolutionary node/instruction/dictionary/generation/population/Pareto/training/guidance/source/selection statistics (v1.6, trailing fields) |
+| `META` | Compression metadata | Source path, preset, coordinate system, objective weights, limits, stage timings, counts, memory sizes & ratios, symmetry/repetition/spectral flags, feasibility notes, threshold report, per-LOD validation report text, stage log lines, progressive flags, algorithm metadata (v1.1), recursive model/quantization/classification statistics (v1.2, 64 bytes), self-optimizing candidate/model/Pareto/sharing/optimization/bound/spectral-prediction statistics (v1.3, trailing fields) symbol-dictionary entries/families/training/matching/fallback/residual/optimization/entropy statistics (v1.4, trailing fields) neural-evolutionary node/instruction/dictionary/generation/population/Pareto/training/guidance/source/selection statistics (v1.6, trailing fields) and XDF page/cell/coefficient/classification/bound/build statistics (v1.7, trailing fields) |
 | `VALID` | Validation metrics | Finest validation metrics record + vector of per-LOD metrics records (geometry, surface, normals, gradient, topology, runtime, threshold flag & report) |
 | `REFSURF` | Optional reference samples | Count + normalized surface samples (`position vec3 + pad`, `normal vec3 + pad`) for independent validation |
 | `REFGRID` | Optional reference grid | Dim, min/max bounds, count + FP32 sampled SDF grid (used by validation and debug mode 11) |
-| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4), `recursive` (evaluator type 5), `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool) `symbol` (evaluator type 7, 12-word descriptors + 8-word dictionary entries + shared quantized coefficient pool), predictive/block/BC4/lifting/tensor-train/adaptive (evaluator types 8–13) and `neural_evolutionary` (evaluator type 14, 12-word node descriptors, 4-word postfix instructions, 8-word dictionary entries (kind 0 primitive template, kind 1 composite expression or kind 2 residual polynomial template) and a 16/32-bit parameter pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
+| `FLDD` | Optional algorithm field chunk | Algorithm payload: algorithm id, evaluator type, resolution, domain, band/wavelet parameters, kept counts, stored/runtime byte sizes, 16-word field header, and either raw GPU words or a zlib-compressed payload (`deflate16`). Present for `none`, `uniform16`, `deflate16`, `narrowband`, `wavelet` (evaluator types 1–4), `recursive` (evaluator type 5), `self_optimizing` (evaluator type 6, 10-word model descriptors + deduplicated quantized coefficient pool) `symbol` (evaluator type 7, 12-word descriptors + 8-word dictionary entries + shared quantized coefficient pool), predictive/block/BC4/lifting/tensor-train/adaptive (evaluator types 8–13) `neural_evolutionary` and the neural-LOD-mimic family (evaluator type 14, 12-word node descriptors, 4-word postfix instructions, 8-word dictionary entries (kind 0 primitive template, kind 1 composite expression or kind 2 residual polynomial template) and a 16/32-bit parameter pool) and `xdf` (evaluator type 15, paged Morton-ordered cell table, presence bitsets/prefix ranks/page directories, page-shared quantization scales and packed coefficient pool); absent for expression/octree `hybrid` and `analytical` (evaluator type 0). |
 | `END!` | End | Empty sentinel section |
 
 ## Compact octree node encoding (52 bytes/node)
@@ -56,10 +56,10 @@ re-validation confirmed accuracy preservation; otherwise the flag stays FP32.
 
 The `FLDD` chunk header stores the algorithm enum (0 hybrid, 1 analytical, 2 none, 3 uniform16,
 4 narrowband, 5 wavelet, 6 deflate16, 7 recursive, 8 self_optimizing, 9 symbol, 10 predictive,
-11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic, 18 neural_lod_mimic_normal, 19 neural_lod_mimic_lipschitz, 20 neural_lod_mimic_lipschitz_interp, 21 neural_evolutionary_lod_mimic, 22 neural_evolutionary_mixed_lod_mimic, 23 neural_evolutionary_skeleton_lod_mimic), evaluator type (0 expression/octree,
+11 block_transform, 12 gpu_texture, 13 lifting_wavelet, 14 tensor_train, 15 adaptive, 16 neural_evolutionary, 17 neural_lod_mimic, 18 neural_lod_mimic_normal, 19 neural_lod_mimic_lipschitz, 20 neural_lod_mimic_lipschitz_interp, 21 neural_evolutionary_lod_mimic, 22 neural_evolutionary_mixed_lod_mimic, 23 neural_evolutionary_skeleton_lod_mimic, 24 xdf), evaluator type (0 expression/octree,
 1 dense FP32, 2 dense FP16, 3 narrow-band bricks, 4 wavelet, 5 recursive parent-predicted tree,
 6 self-optimizing model-discovery tree, 7 symbol dictionary tree, 8 predictive, 9 block transform,
-10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic / normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, evolutionary mixed-shape all-NLM or evolutionary rabbit-skeleton all-NLM analytical expression/dictionary hierarchy), grid resolution,
+10 BC4 texture, 11 lifting wavelet, 12 tensor train, 13 adaptive multi-codec, 14 neural evolutionary / neural-LOD-mimic / normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, evolutionary mixed-shape all-NLM or evolutionary rabbit-skeleton all-NLM analytical expression/dictionary hierarchy, 15 XDF paged execution-aware predictive cell hierarchy), grid resolution,
 grid domain bounds, narrow-band width/block size/bricks-per-axis, wavelet levels/threshold, kept
 brick/detail counts, stored/runtime field bytes, a zlib flag, the total GPU word count, and the
 16-word GPU header. In raw mode the remaining words
@@ -329,6 +329,107 @@ coefficient ranges, descriptor kind/flags/transform/residual metadata, amplitude
 norm, mask/count consistency, bounds semantics (certified >= empirical), step finiteness/positivity,
 root block count, coefficient pool bounds, overflow and CRC32/zlib inflate failures.
 
+## XDF paged evaluator payload (format v1.7, `FLDD` type 15)
+
+XDF (algorithm enum 24, evaluator type 15, `xdf`) is a parent-predicted sparse-quadratic
+hierarchy stored in a directly executable, Morton-ordered page layout. Format v1.7 keeps every
+earlier section, header and `META`/`CDEC` byte prefix unchanged so v1.1--v1.6 assets remain
+readable; the XDF metadata fields are appended after the v1.6 neural fields and are read only
+when present. XDF uses no `EXPR` instructions and no `ResidualData` records; the `OCTREE`
+section mirrors the same cells for selection/validation and remains the cold metadata path.
+
+### Header (16 words at `FLDD` payload start)
+
+| Word | Meaning |
+|---:|---|
+| 0 | evaluator type `15` |
+| 1 | XDF layout version (`1`) |
+| 2 | maximum achieved octree depth (`0..7`) |
+| 3 | max LOD count |
+| 4 | page-shared quantization bits (`8`, `16` or `32` FP32) |
+| 5 | smooth step-sibling blend delta (float bits, `<= 0.30`) |
+| 6 | total cell count `N` (must equal `OCTREE` node count) |
+| 7 | total Morton page count |
+| 8 | level table base word (`16`) |
+| 9 | page table base word |
+| 10 | cell table base word |
+| 11 | coefficient pool base word |
+| 12 | maximum certified cell error bound (float bits) |
+| 13 | maximum combined cell Lipschitz bound (float bits) |
+| 14 | coefficient pool word count |
+| 15 | root certified bound (float bits) |
+
+### Level tables, presence bitsets, prefix ranks and page directory
+
+For each depth `d = 0..maxDepth`, an 8-word level table at `levelTableBase + 8*d` stores
+`bitOffset`, `prefixOffset`, `pageDirBase`, `pageCount`, `cellBase`, `cellCount`,
+`pageIndexSpace = max(1, 8^d/64)` and reserved `0`. The page index space is `4^3 = 64` cells
+per page at depth `>= 3`; a level's presence bitset has `ceil(pageIndexSpace/32)` words and is
+followed by a same-size prefix-rank array containing the number of present pages before each
+word (validated for monotonicity and popcount equality with `pageCount`). The page directory
+stores four words per present page (ordered by ascending page index):
+
+| Word | Meaning |
+|---:|---|
+| 0 | 64-bit presence mask, low 32 cells in the page |
+| 1 | 64-bit presence mask, high 32 cells in the page |
+| 2 | global cell index of the page's first present cell |
+| 3 | page-shared quantization scale (float bits) |
+
+Cells within each page are contiguous in Morton code order (sorted by `(depth, code)`), so the
+presence masks and prefix ranks define the deterministic sparse page layout. `pageLookups` in
+the runtime counters count touched cells via the direct contiguous page layout; page directories,
+bitsets and ranks are validated and retained for paging/streaming and random-access inspection.
+
+### Fixed 24-byte cell records (`6` words at `cellTableBase + 6*i`)
+
+| Word | Meaning |
+|---:|---|
+| 0 | absolute GPU word offset of the cell's coefficient range in the pool |
+| 1 | packed metadata: term mask bits 0--9, coefficient count bits 10--13, flags bits 14--16, page index bits 17--31 (15-bit) |
+| 2 | certified full-path error bound over the expanded cell (float bits) |
+| 3 | combined Lipschitz bound (float bits) |
+| 4 | page-shared dequantization scale (float bits; `1.0` for FP32) |
+| 5 | first child global cell index for internal cells (children stored contiguously in octant order 0--7), `-1` for leaves |
+
+Cell flags: bit0 internal, bit1 certified outside (positive sign interval), bit2 certified inside
+(negative sign interval), bit3 budget-limited, bit4 near-surface. Internal cells cannot carry a
+certified leaf sign flag, and outside/inside flags are mutually exclusive. `OCTREE` nodes mirror
+the same indices; `explanation` uses XDF codes 50 (base), 51 (leaf), 52 (subdivided), 53
+(budget-limited), 54 (certified outside) and 55 (certified inside). `BOUNDS` stores the empirical
+effective per-LOD bounds/RMS for selection while the certified bounds live in the cell records
+and `OCTREE` gradient/curvature statistics store the path Lipschitz/empirical maxima.
+
+### Model and coefficient packing
+
+Each cell stores the residual relative to its parent as a masked ten-term monomial polynomial in
+local coordinates `u = (p - c)/h`:
+`[1, x, y, z, x^2, xy, xz, y^2, yz, z^2]`. Only coefficients whose term-mask bit is set are
+stored (ascending term index, no gaps inside a cell's range); `coeffCount == popcount(mask)`.
+Quantization is shared per page: `scale = maxAbs(page) / (2^(b-1)-1)` for `b = 8/16`, or `1.0`
+with raw FP32 words for `b = 32`. Packed words store signed two's-complement values (16-bit: low
+half even coefficient, high half odd; 8-bit: four little-endian bytes). Validation checks every
+header base, level/table bound, bitset/prefix consistency, page mask/cell range, cell mask and
+count, bounds finiteness/sign, page scale positivity, coefficient range, child-base contiguity,
+parent links and `OCTREE` consistency; malformed payloads return a descriptive error.
+
+### Runtime evaluation
+
+`shaders/common/xdf_field.glsl` evaluates the paged layout in a bounded iterative state-carrying
+DFS (stack depth 8, no shader recursion). It carries value, analytic gradient, certified error and
+Lipschitz bound down the hierarchy; local coordinates outside a cell face use a bounded `C^1`
+extension (`|u_ext| <= 1.08`); cells within smoothstep blend delta of a midplane are blended with
+explicit `d(weight)/dp` gradient and error/Lip terms. Normals reuse the same analytic gradient
+(one traversal instead of four finite-difference taps), and conservative sphere tracing uses the
+certified error bound and combined Lipschitz bound. LOD cutoffs activate cells up to the stored
+level depth; evaluation term budgets (`terms = 0/1/2`) truncate to constant/linear/quadratic
+terms and reduced precision half-quantizes decoded coefficients. `META` v1.7 appends after the
+v1.6 neural fields: six `uint64` (`xdfPages`, `xdfCells`, `xdfInternalCells`, `xdfLeafCells`,
+`xdfCoeffCount`, `xdfCoeffWords`), six `int32` (`xdfQuantBits`, `xdfMaxDepth`, `xdfMaxLods`,
+`xdfClassifiedOutside`, `xdfClassifiedInside`, `xdfBudgetLimited`), four `float` (`xdfBlendDelta`,
+`xdfMaxCertBound`, `xdfMaxLip`, `xdfEmpiricalMax`) and `double` `xdfBuildTimeSec`; `CDEC` receives
+the same fields. Older assets without the tail load with zero/default metadata.
+
 ## Extensibility
 
 * Add new section tags: older readers skip them.
@@ -358,7 +459,7 @@ Little-endian fields, in order:
 | Field | Type | Meaning |
 |---|---|---|
 | registryVersion | string (`u32 len + bytes`) | codec registry version (`multi-codec-1`) |
-| evaluatorType | int32 | FLDD evaluator type (0–13) |
+| evaluatorType | int32 | FLDD evaluator type (0–15; v1.7 adds XDF type 15) |
 | codecName | string | registry algorithm name |
 | diskBytes, runtimeBytes, descriptorBytes, payloadBytes, poolWords, blockCount | uint64 ×6 | codec byte/word accounting |
 | quantBits, blockSize, maxLods, layerCount, maxRank | int32 ×5 | quantization/block/LOD metadata |

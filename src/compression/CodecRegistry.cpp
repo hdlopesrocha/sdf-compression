@@ -3,6 +3,7 @@
 #include "BlockCodecs.hpp"
 #include "AdaptiveBuilder.hpp"
 #include "NeuralEvolutionaryBuilder.hpp"
+#include "XdfBuilder.hpp"
 #include "../core/Util.hpp"
 #include <algorithm>
 #include <cctype>
@@ -45,7 +46,7 @@ public:
     CodecCapabilities capabilities() const override {
         CodecCapabilities c;
         c.evaluatorType = codecEvaluatorType(a_);
-        c.progressiveLods = isProgressiveGridEvaluator(c.evaluatorType);
+        c.progressiveLods = isProgressiveGridEvaluator(c.evaluatorType) || a_ == CompressionAlgorithm::Xdf;
         c.usesRuntimeCache = isCachedRuntimeEvaluator(c.evaluatorType);
         c.directGpuDecode = c.evaluatorType == 10 || c.evaluatorType == 7 || a_ == CompressionAlgorithm::Adaptive;
         c.requiresExpression = a_ == CompressionAlgorithm::Adaptive;
@@ -56,7 +57,7 @@ public:
         c.directGpuDecode = c.directGpuDecode || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
         c.supportsEntropyCoding = c.supportsEntropyCoding || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
         c.requiresExpression = c.requiresExpression || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
-        if (a_ == CompressionAlgorithm::Adaptive || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic) c.boundClass = "lipschitz+covering";
+        if (a_ == CompressionAlgorithm::Adaptive || a_ == CompressionAlgorithm::Xdf || a_ == CompressionAlgorithm::NeuralEvolutionary || a_ == CompressionAlgorithm::NeuralLodMimic || a_ == CompressionAlgorithm::NeuralLodMimicNormal || a_ == CompressionAlgorithm::NeuralLodMimicLipschitz || a_ == CompressionAlgorithm::NeuralLodMimicLipschitzInterp || a_ == CompressionAlgorithm::NeuralEvolutionaryLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic || a_ == CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic) c.boundClass = "lipschitz+covering";
         else if (a_ == CompressionAlgorithm::Predictive || a_ == CompressionAlgorithm::BlockTransform ||
                  a_ == CompressionAlgorithm::GpuTexture || a_ == CompressionAlgorithm::LiftingWavelet ||
                  a_ == CompressionAlgorithm::TensorTrain) c.boundClass = "empirical";
@@ -70,6 +71,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return validateLiftingWaveletConfig(cfg, err);
             case CompressionAlgorithm::TensorTrain: return validateTensorTrainConfig(cfg, err);
             case CompressionAlgorithm::Adaptive: return validateAdaptiveConfig(cfg, err);
+            case CompressionAlgorithm::Xdf: return validateXdfConfig(cfg, err);
             case CompressionAlgorithm::NeuralEvolutionary:
             case CompressionAlgorithm::NeuralLodMimic:
             case CompressionAlgorithm::NeuralLodMimicNormal:
@@ -89,6 +91,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return buildLiftingWaveletAlgorithm(ctx, out, err);
             case CompressionAlgorithm::TensorTrain: return buildTensorTrainAlgorithm(ctx, out, err);
             case CompressionAlgorithm::Adaptive: return buildAdaptiveAlgorithm(ctx, out, err);
+            case CompressionAlgorithm::Xdf: return buildXdfAlgorithm(ctx, out, err);
             case CompressionAlgorithm::NeuralEvolutionary:
             case CompressionAlgorithm::NeuralLodMimic:
             case CompressionAlgorithm::NeuralLodMimicNormal:
@@ -108,6 +111,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return validateLiftingWaveletPayload(asset, err);
             case CompressionAlgorithm::TensorTrain: return validateTensorTrainPayload(asset, err);
             case CompressionAlgorithm::Adaptive: return validateAdaptivePayload(asset, err);
+            case CompressionAlgorithm::Xdf: return validateXdfPayload(asset, err);
             case CompressionAlgorithm::NeuralEvolutionary:
             case CompressionAlgorithm::NeuralLodMimic:
             case CompressionAlgorithm::NeuralLodMimicNormal:
@@ -127,6 +131,7 @@ public:
             case CompressionAlgorithm::LiftingWavelet: return prepareLiftingWaveletRuntime(asset, err);
             case CompressionAlgorithm::TensorTrain: return prepareTensorTrainRuntime(asset, err);
             case CompressionAlgorithm::Adaptive: return prepareAdaptiveRuntime(asset, err);
+            case CompressionAlgorithm::Xdf: return prepareXdfRuntime(asset, err);
             case CompressionAlgorithm::NeuralEvolutionary:
             case CompressionAlgorithm::NeuralLodMimic:
             case CompressionAlgorithm::NeuralLodMimicNormal:
@@ -175,6 +180,7 @@ std::vector<CodecInfo> buildRegistry() {
     addNew(CompressionAlgorithm::TensorTrain, 12, true, false, "empirical");
     addNew(CompressionAlgorithm::Adaptive, 13, true, true, "lipschitz+covering");
     addNew(CompressionAlgorithm::NeuralEvolutionary, 14, true, false, "lipschitz+covering");
+    addNew(CompressionAlgorithm::Xdf, 15, true, false, "lipschitz+covering");
     addNew(CompressionAlgorithm::NeuralLodMimic, 14, true, false, "lipschitz+covering");
     addNew(CompressionAlgorithm::NeuralLodMimicNormal, 14, true, false, "lipschitz+covering");
     addNew(CompressionAlgorithm::NeuralLodMimicLipschitz, 14, true, false, "lipschitz+covering");
@@ -234,6 +240,7 @@ bool parseCodecName(const std::string& name, CompressionAlgorithm& out) {
     if (n == "neural_evolutionary_mixed_lod_mimic" || n == "neuralevolutionarymixedlodmimic" || n == "neural_evolutionary_mixed_nlm" || n == "evolved_mixed_lod_mimic" || n == "evolved_mixed_nlm" || n == "nevo_mixed_lod_mimic" || n == "nevo_mixed_nlm" || n == "mixed_shape_nlm" || n == "mixed_nlm" || n == "nevo_mixed_shapes" || n == "nemm") { out = CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic; return true; }
     if (n == "neural_evolutionary_skeleton_lod_mimic" || n == "neuralevolutionaryskeletonlodmimic" || n == "neural_evolutionary_skeleton_nlm" || n == "evolved_skeleton_lod_mimic" || n == "evolved_skeleton_nlm" || n == "nevo_skeleton_lod_mimic" || n == "nevo_skeleton_nlm" || n == "skeleton_shape_nlm" || n == "rabbit_skeleton_nlm" || n == "skeleton_nlm" || n == "nesm" || n == "nevo_skeleton") { out = CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic; return true; }
     if (n == "neural_evolutionary" || n == "neuralevolutionary" || n == "neural_evolution" || n == "neural" || n == "neuroevolution" || n == "evoneural" || n == "neural_evo" || n == "ehsc" || n == "evolved_hierarchical" || n == "evolved_hierarchical_sdf" || n == "evolved") { out = CompressionAlgorithm::NeuralEvolutionary; return true; }
+    if (n == "xdf" || n == "execution_aware_predictive" || n == "execution_aware" || n == "paged_xdf") { out = CompressionAlgorithm::Xdf; return true; }
     return false;
 }
 
@@ -263,6 +270,7 @@ const char* codecName(CompressionAlgorithm a) {
         case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return "neural_evolutionary_lod_mimic";
         case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return "neural_evolutionary_mixed_lod_mimic";
         case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return "neural_evolutionary_skeleton_lod_mimic";
+        case CompressionAlgorithm::Xdf: return "xdf";
         default: return "unknown";
     }
 }
@@ -293,6 +301,7 @@ const char* codecDescription(CompressionAlgorithm a) {
         case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return "Neural evolutionary + mixed-shape NLM (all NLM techniques): warm-starts the evolved hierarchical analytical SDF, fits a mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations to capture sharp features, retains and refits the evolved octree, and applies normal-aware per-octree-LOD neural students with 1-Lipschitz/eikonal constraints and coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, multi-pass endpoint/interpolation Lipschitz-hinge residual refits on dense surface/near/lattice probes, and an audited conservative descriptor Lipschitz bound covering endpoints and interpolated fields (no runtime neural inference)";
         case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return "Neural evolutionary + rabbit-skeleton NLM (all NLM techniques): warm-starts the evolved hierarchical analytical SDF, constructs a detailed articulated rabbit skeleton (69 joints, 68 bones, 19-vertebra vertebral column, five rib pairs, skull/jaw/snout, two 3-joint ears, forelimbs, hindlimbs and tail with stored head/shoulder/elbow/wrist/hip/knee/hock rotations), places 25 skeleton-anchored shapes around its bones using all nine basic SDF primitive types with non-uniform scale and quaternion rotations, jointly refines the skeleton-anchored LOD-0 root within bounded bone anchor offsets, retains and refits the evolved octree, and applies normal-aware per-octree-LOD neural students with 1-Lipschitz/eikonal constraints and coupled adjacent-LOD interpolation fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, multi-pass endpoint/interpolation Lipschitz-hinge residual refits on dense surface/near/lattice probes, and an audited conservative descriptor Lipschitz bound covering endpoints and interpolated fields (no runtime neural inference); skeleton JSON and overlay are serialized for render/video visualization";
         case CompressionAlgorithm::NeuralLodMimicLipschitzInterp: return "Interpolation-aware Neural LOD mimic + normal + Lipschitz: extends the Lipschitz-constrained normal-aware codec with an interpolation-optimized six-LOD cutoff schedule, a coupled adjacent-LOD linear interpolation blend loss in per-LOD student training and multi-pass internal/leaf quadratic residual refits that jointly minimize endpoint LOD fields and continuous adjacent-LOD interpolations across alpha samples, while preserving conservative 1-Lipschitz ellipsoid root projection, value+normal+Lipschitz hinge constraints, smoothstep C1 octree blending, damped residuals and an audited conservative descriptor Lipschitz bound covering interpolated fields (no runtime neural inference)";
+        case CompressionAlgorithm::Xdf: return "Execution-Aware Predictive Cell Hierarchy (XDF): paged sparse octree of parent-predicted quantized local quadratic corrections with adaptive sparse coefficient masks, shared page scales, Morton-ordered spatial pages, bounded state-carrying GPU traversal, analytic gradients and certified trilinear-model error/Lipschitz bounds";
         default: return "";
     }
 }
@@ -321,6 +330,7 @@ int codecEvaluatorType(CompressionAlgorithm a) {
         case CompressionAlgorithm::NeuralEvolutionaryLodMimic: return 14;
         case CompressionAlgorithm::NeuralEvolutionaryMixedLodMimic: return 14;
         case CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic: return 14;
+        case CompressionAlgorithm::Xdf: return 15;
         default: return 0;
     }
 }
@@ -362,7 +372,7 @@ bool prepareNewCodecRuntime(CompressedAsset& asset, std::string* err) {
     return codec->prepareRuntime(asset, err);
 }
 
-bool isNewEvaluatorType(int t) { return t >= 8 && t <= 14; }
+bool isNewEvaluatorType(int t) { return t >= 8 && t <= 15; }
 bool isCachedRuntimeEvaluator(int t) { return t == 8 || t == 9 || t == 11 || t == 13; }
 bool isProgressiveGridEvaluator(int t) { return t >= 8 && t <= 14; }
 

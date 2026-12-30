@@ -345,8 +345,9 @@ fs.writeFileSync(prototypeDst, JSON.stringify({ prototypes }, null, 2) + '\n', '
 fs.mkdirSync(path.dirname(benchmarkDst), { recursive: true })
 fs.writeFileSync(benchmarkDst, JSON.stringify(benchmark, null, 2) + '\n', 'utf8')
 
+const lodVideoCount = Math.max(videoCount - 2, 0)
 console.log(
-  `Synced ${imageCount} WebP images and ${videoCount} MP4s (48 LOD loops + 2 prototype motion clips) -> web/public/media, ` +
+  `Synced ${imageCount} WebP images and ${videoCount} MP4s (${lodVideoCount} LOD loops + 2 prototype motion clips) -> web/public/media, ` +
     `${benchmark.algorithms.length} benchmark algorithms -> benchmark.generated.json, ` +
     `${prototypes.length} research prototypes (` +
     `${prototypes.reduce((n, p) => n + p.animations.length, 0)} animations) -> prototypes.generated.json`

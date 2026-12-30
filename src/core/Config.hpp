@@ -158,7 +158,8 @@ enum class CompressionAlgorithm : int {
     NeuralEvolutionaryLodMimic = 21, // neural-evolutionary warm-started hierarchy + all NLM techniques (normal/Lipschitz/interp)
     NeuralEvolutionaryMixedLodMimic = 22, // neural-evolutionary warm-started hierarchy + mixed-shape (all basic SDF primitives with scale/rotation) NLM root + all NLM techniques
     NeuralEvolutionarySkeletonLodMimic = 23, // neural-evolutionary warm-started hierarchy + rabbit-skeleton-anchored (19-vertebra spine, ribs, rotated head/arms/legs) shape root + all NLM techniques
-    Count = 24
+    Xdf = 24,          // execution-aware predictive cell hierarchy with paged GPU runtime and state-carrying traversal
+    Count = 25
 };
 
 enum class LodMode : int { Auto = 0, Manual = 1, Distance = 2 };
@@ -375,6 +376,14 @@ struct CompressionConfig {
     int neuralParamSteps = 8;
     float neuralBlendDelta = 0.04f;
     double neuralTimeBudgetSec = 30.0;
+    // Execution-aware predictive cell hierarchy (XDF) production runtime parameters
+    float xdfErrorTarget = 0.0040f;              // target max error per leaf region
+    int xdfMaxDepth = 6;                         // octree depth cap (1..7)
+    int xdfMaxLods = 5;                          // >=1; LOD 0 is the compact base-level cutoff
+    int xdfQuantBits = 16;                       // per-page shared-scale quantized residual coefficients: 8, 16 or 32
+    float xdfBlendDelta = 0.04f;                 // smooth sibling blend band in local cell coordinates (<= 0.30)
+    int xdfMaxNodes = 70000;                      // hard node budget for the adaptive octree
+    bool xdfSparse = true;                       // prune quadratic terms to adaptive per-cell masks when accuracy allows
     std::string inputPath = "rabbit.obj";
     std::string outputPath = "rabbit.sdfc";
     int referenceGridRes = 128;
@@ -404,6 +413,8 @@ struct CompressionConfig {
     bool embedReference = false;
     bool includeValidationSamples = true;
     int validationSamples = 24000;
+    // XDF defaults follow the shared error/LOD knobs unless overridden by --xdf-* flags.
+    bool xdfMirrorSharedDefaults = true;
     bool progressive = false;
     int stopAfterLod = -1;
     ObjectiveWeights weights;

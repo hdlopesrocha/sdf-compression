@@ -21,6 +21,7 @@ ORDER = [
     "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic",
     "neural_evolutionary_mixed_lod_mimic",
     "neural_evolutionary_skeleton_lod_mimic",
+    "xdf",
 ]
 
 def core_text(a: dict, old: str) -> str:

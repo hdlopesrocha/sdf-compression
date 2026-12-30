@@ -109,6 +109,7 @@ ALGORITHMS = [
     ("neural_evolutionary_lod_mimic", "Neural evolutionary + NLM (all NLM techniques)", "neural-evolutionary octree warm start + NLM multi-ellipsoid root distillation with normal-aware Lipschitz/eikonal per-LOD students, conservative root projection, smoothstep blending, six-pass interpolation-aware refit and descriptor lip in analytical FLDD type 14"),
     ("neural_evolutionary_mixed_lod_mimic", "Neural evolutionary + mixed-shape NLM", "neural-evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations, plus all NLM techniques in analytical FLDD type 14"),
     ("neural_evolutionary_skeleton_lod_mimic", "Neural evolutionary + rabbit-skeleton NLM", "neural-evolutionary octree warm start + detailed 69-joint/68-bone rabbit skeleton-anchored LOD-0 root (19-vertebra vertebral column, five rib pairs, rotated head and arms/legs, 25 shapes placed around bones using all nine basic SDF primitive types with scale and rotation) + all NLM techniques in analytical FLDD type 14, with skeleton overlay visualized in renders and videos"),
+    ("xdf", "XDF (execution-aware predictive cells)", "paged Morton-ordered sparse octree with parent-predicted quantized sparse quadratic residuals, shared page scales, state-carrying bounded GPU traversal, analytic gradients and certified bounds (FLDD type 15)"),
 ]
 
 

@@ -142,7 +142,14 @@ enum NodeExplanation : int32_t {
     ExplainNeuralResidual = 43,
     ExplainNeuralSubdivided = 44,
     ExplainNeuralDepthLimited = 45,
-    ExplainNeuralBudgetLimited = 46
+    ExplainNeuralBudgetLimited = 46,
+    // Execution-aware predictive cell hierarchy (XDF) decisions.
+    ExplainXdfBase = 50,
+    ExplainXdfLeaf = 51,
+    ExplainXdfSubdivided = 52,
+    ExplainXdfBudgetLimited = 53,
+    ExplainXdfClassifiedOutside = 54,
+    ExplainXdfClassifiedInside = 55
 };
 
 struct OctreeNode {
@@ -460,6 +467,13 @@ struct CodecMetadata {
     std::string neuralSelection = "balanced";
     std::string neuralModelFormat = "runtime-type14";
     std::string neuralCoordinateSystem = "normalized-y-up";
+    // XDF paged runtime statistics (format 1.7, FLDD evaluator type 15)
+    uint64_t xdfPages = 0, xdfCells = 0, xdfInternalCells = 0, xdfLeafCells = 0;
+    uint64_t xdfCoeffCount = 0, xdfCoeffWords = 0;
+    int xdfQuantBits = 0, xdfMaxDepth = 0, xdfMaxLods = 0;
+    int xdfClassifiedOutside = 0, xdfClassifiedInside = 0, xdfBudgetLimited = 0;
+    float xdfBlendDelta = 0.0f, xdfMaxCertBound = 0.0f, xdfMaxLip = 0.0f, xdfEmpiricalMax = 0.0f;
+    double xdfBuildTimeSec = 0.0;
 };
 
 // Adaptive multi-codec local model kinds (FLDD evaluator type 13).
@@ -658,6 +672,13 @@ struct CompressionMetadata {
     std::string neuralSelection = "balanced";
     std::string neuralModelFormat = "runtime-type14";
     std::string neuralCoordinateSystem = "normalized-y-up";
+    // XDF statistics (format 1.7, FLDD evaluator type 15)
+    uint64_t xdfPages = 0, xdfCells = 0, xdfInternalCells = 0, xdfLeafCells = 0;
+    uint64_t xdfCoeffCount = 0, xdfCoeffWords = 0;
+    int xdfQuantBits = 0, xdfMaxDepth = 0, xdfMaxLods = 0;
+    int xdfClassifiedOutside = 0, xdfClassifiedInside = 0, xdfBudgetLimited = 0;
+    float xdfBlendDelta = 0.0f, xdfMaxCertBound = 0.0f, xdfMaxLip = 0.0f, xdfEmpiricalMax = 0.0f;
+    double xdfBuildTimeSec = 0.0;
     std::string coordinateSystem = "normalized-y-up";
     ObjectiveWeights weights;
     int maxPrimitivesRequested = 0;

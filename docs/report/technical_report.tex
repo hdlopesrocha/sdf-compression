@@ -27,7 +27,7 @@
 \setlength{\parskip}{2pt}
 \setlist[itemize]{leftmargin=1.3em,itemsep=1pt,topsep=2pt}
 
-\title{\textbf{Multi-Algorithm Signed Distance Field Compression\\with GPU-Accelerated Level of Detail and Real-Time Comparison}\\[5pt]\large A Unified Scientific Paper on Twenty-Four Analytical SDF Codecs, Neural Distillation, Rendering and Interactive Tools}
+\title{\textbf{Multi-Algorithm Signed Distance Field Compression\\with GPU-Accelerated Level of Detail and Real-Time Comparison}\\[5pt]\large A Unified Scientific Paper on Twenty-Five Analytical SDF Codecs, XDF Paged GPU Runtime, Neural Distillation, Rendering and Interactive Tools}
 \author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
 \date{December 2026}
 
@@ -37,7 +37,7 @@
 \maketitle
 
 \begin{abstract}
-We present a GPU-accelerated C++20/Vulkan system that compresses triangle meshes into executable, hierarchical signed distance field (SDF) assets and compares twenty-four compression representations under one validation, rendering and authoring pipeline. The codec families span dense FP32/FP16 grids, zlib entropy coding, narrow-band bricks with a conservative far-field proxy, sparse 3D Haar/Walsh--Hadamard wavelets, a purely analytical CSG expression graph, an analytical-plus-octree hybrid with shared-vertex trilinear residuals, recursive parent-predicted local models, self-optimizing hierarchical model discovery, a JPEG-inspired learned SDF symbol dictionary, predictive block coding, block transforms, hardware BC4 textures, lifting wavelets, tensor-train fields, an adaptive per-region multi-codec hierarchy, neural-evolutionary hierarchical analytical SDFs, and eight neural LOD mimic/distillation variants culminating in a rabbit-skeleton-anchored codec that fits 25 shapes around a detailed 69-joint/68-bone skeleton using all nine basic SDF primitive types with non-uniform scale and quaternion rotations. All neural and evolutionary machinery is training-time only: the deployed runtime executes bounded, non-recursive analytical FLDD evaluator type-14 instructions with conservative Lipschitz/descriptor bounds and no per-ray neural inference. On the Stanford bunny mesh (69{,}674 triangles, normalized domain $\pm0.62$, $128^3$ reference grid), measured core payloads range from 2.5~KB (analytical CSG, which fails the geometry thresholds alone) to 8{,}193.1~KB (uncompressed FP32), with accurate multi-LOD codecs spanning 345.1--6{,}753.2~KB and surface RMS from $3.0\times10^{-4}$ to $4.8\times10^{-3}$. The rabbit-skeleton codec achieves a 473.4~KB core (17.30$\times$ vs grid), six LODs, finest surface RMS 0.001318, max 0.008707, mean normal error $9.90^\circ$, IoU 0.9983 and descriptor lip 3.6118, while its color-coded skeleton is rendered in basic stills and in both Basic and Glass 8+8 LOD videos. We additionally present the render-only Photosphere \& Material Lab (13 procedural PBR materials, bounded multi-step refraction, multi-bounce reflection and two-layer mixing), a 24-codec glass 8+8 rendering experiment, continuous linear LOD field interpolation across 48 ping-pong MP4 clips, a real-time multi-algorithm comparison editor, a versioned CRC32-protected \texttt{.sdfc} format, 241 GPU/host checks plus 54 trainer tests, and a 378-image results gallery. The paper unifies the methodology, codec designs, training-time optimization studies, the independent EHSC evolved-hierarchical strategy, validation benchmarks, rendering laboratory and interactive tooling into a single document with one bibliography, one table of contents and a complete visual appendix. A new Research Prototype Algorithms section additionally reports implemented, measured prototypes and figures for all fourteen follow-on design/prototype entries: CASL certification, MESP minimal programs, GLDCL operator discovery, CPSR paged compilation, HRRC heterogeneous regional selection, SAIT interval traversal, PRDL perceptual compression, SDF-IR compilation/derivatives, OER runtime policy, SRHP self-refining programs, TACP topology policy, MVT continuous-time motion, XDF execution-aware hierarchy and the BASIS Mathematical Basis Benchmark Laboratory (10 local representations across 8 geometries under one identical protocol). A further Local SDF Mathematical Basis Frontier section integrates a no-code-change study of adaptive Hermite, Chebyshev/Legendre, compact Wendland RBF, Bernstein and low-rank tensor local residuals, with conditioning/storage/evaluation/certification comparisons and a ranked recommendation led by sparse parent-predicted Chebyshev/Legendre XDF local models and Bernstein certificates.
+We present a GPU-accelerated C++20/Vulkan system that compresses triangle meshes into executable, hierarchical signed distance field (SDF) assets and compares twenty-five compression representations under one validation, rendering and authoring pipeline. The codec families span dense FP32/FP16 grids, zlib entropy coding, narrow-band bricks with a conservative far-field proxy, sparse 3D Haar/Walsh--Hadamard wavelets, a purely analytical CSG expression graph, an analytical-plus-octree hybrid with shared-vertex trilinear residuals, recursive parent-predicted local models, self-optimizing hierarchical model discovery, a JPEG-inspired learned SDF symbol dictionary, predictive block coding, block transforms, hardware BC4 textures, lifting wavelets, tensor-train fields, an adaptive per-region multi-codec hierarchy, neural-evolutionary hierarchical analytical SDFs, eight neural LOD mimic/distillation variants culminating in a rabbit-skeleton-anchored codec that fits 25 shapes around a detailed 69-joint/68-bone skeleton using all nine basic SDF primitive types with non-uniform scale and quaternion rotations, and the new v1.7 XDF execution-aware paged runtime (FLDD evaluator type 15: Morton-ordered sparse quadratic cells, page-shared quantization, state-carrying bounded traversal, analytic gradients and certified bounds). All neural and evolutionary machinery is training-time only: the deployed runtime executes bounded, non-recursive analytical FLDD evaluator type-14 instructions with conservative Lipschitz/descriptor bounds and no per-ray neural inference. On the Stanford bunny mesh (69{,}674 triangles, normalized domain $\pm0.62$, $128^3$ reference grid), measured core payloads range from 2.5~KB (analytical CSG, which fails the geometry thresholds alone) to 8{,}193.1~KB (uncompressed FP32), with accurate multi-LOD codecs spanning 345.1--6{,}753.2~KB and surface RMS from $3.0\times10^{-4}$ to $4.8\times10^{-3}$. The rabbit-skeleton codec achieves a 473.4~KB core (17.30$\times$ vs grid), six LODs, finest surface RMS 0.001318, max 0.008707, mean normal error $9.90^\circ$, IoU 0.9983 and descriptor lip 3.6118, while its color-coded skeleton is rendered in basic stills and in both Basic and Glass 8+8 LOD videos. The new v1.7 XDF paged runtime (FLDD evaluator type 15) reaches a 2{,}875.1~KB core with an 848.7~KB direct paged payload (27{,}289 cells in 1{,}007 Morton pages), four LODs, surface RMS 0.001274, max 0.006283, mean normal $9.58^\circ$, IoU 0.9889, certified bounds and safe transitions, rendering in 32.87~ms finest / 22.79~ms auto-LOD with analytic normals (6.31 field evaluations/pixel). We additionally present the render-only Photosphere \& Material Lab (13 procedural PBR materials, bounded multi-step refraction, multi-bounce reflection and two-layer mixing), a 25-codec glass 8+8 rendering experiment, continuous linear LOD field interpolation across 50 ping-pong MP4 clips, a real-time multi-algorithm comparison editor, a versioned CRC32-protected \texttt{.sdfc} format, 265 GPU/host checks plus 54 trainer tests, and a 394-image results gallery. The paper unifies the methodology, codec designs, training-time optimization studies, the independent EHSC evolved-hierarchical strategy, validation benchmarks, rendering laboratory and interactive tooling into a single document with one bibliography, one table of contents and a complete visual appendix. A new Research Prototype Algorithms section additionally reports implemented, measured prototypes and figures for all fourteen follow-on design/prototype entries: CASL certification, MESP minimal programs, GLDCL operator discovery, CPSR paged compilation, HRRC heterogeneous regional selection, SAIT interval traversal, PRDL perceptual compression, SDF-IR compilation/derivatives, OER runtime policy, SRHP self-refining programs, TACP topology policy, MVT continuous-time motion, XDF execution-aware hierarchy and the BASIS Mathematical Basis Benchmark Laboratory (10 local representations across 8 geometries under one identical protocol). A further Local SDF Mathematical Basis Frontier section integrates a no-code-change study of adaptive Hermite, Chebyshev/Legendre, compact Wendland RBF, Bernstein and low-rank tensor local residuals, with conditioning/storage/evaluation/certification comparisons and a ranked recommendation led by sparse parent-predicted Chebyshev/Legendre XDF local models and Bernstein certificates.
 \end{abstract}
 
 \tableofcontents
@@ -48,7 +48,7 @@ We present a GPU-accelerated C++20/Vulkan system that compresses triangle meshes
 
 A signed distance field (SDF) represents a solid $\Omega \subset \mathbb{R}^3$ by a scalar function $f:\mathbb{R}^3\to\mathbb{R}$ whose zero level set is the boundary $\partial\Omega$, with negative values inside and positive values outside. Because an ideal SDF satisfies the eikonal equation $|\nabla f| = 1$ almost everywhere, it is 1-Lipschitz and supports sphere tracing~\cite{hart1996sphere}, collision queries, and constructive operations without re-meshing. Implicit distance representations trade explicit connectivity for volumetric data; a raw $128^3$ or $256^3$ FP32 grid costs 8--64~MB and scales cubically with resolution. The central question of this paper is therefore how to store an SDF compactly while preserving a dynamically queryable, GPU-evaluable function and, ideally, progressive levels of detail.
 
-This project implements and compares twenty-four representations behind one GPU evaluator, validation harness, binary format, and interactive viewer. The original eight representations are:
+This project implements and compares twenty-five representations behind one GPU evaluator, validation harness, binary format, and interactive viewer. The original eight representations are:
 \begin{enumerate}[label=(\arabic*)]
   \item \textbf{None} (no compression): dense $128^3$ FP32 grid with trilinear interpolation, our accuracy and size baseline.
   \item \textbf{Uniform16}: dense $128^3$ IEEE FP16 grid with trilinear interpolation.
@@ -58,11 +58,11 @@ This project implements and compares twenty-four representations behind one GPU 
   \item \textbf{Recursive} (parent-predicted): an adaptive octree whose root and internal/leaf nodes store compact local models (constant, linear, quadratic, windowed-spectral, or analytical-root expression); children store only quantized corrections relative to the inherited parent field, with conservative classification, smooth hierarchical blending, and LOD activation.
   \item \textbf{Analytical}: shared primitive dictionary and postfix CSG expression graph with GPU primitive discovery, no residual storage~\cite{ricci1973constructive}.
   \item \textbf{Hybrid}: the analytical base as LOD~0 plus an adaptive octree carrying progressive shared-vertex trilinear residual cells for higher LODs, with GPU spectral/wavelet guidance and symmetry folding~\cite{frisken2000adfs,laney2002multiresolution,museth2013vdb}.
-  \item \textbf{v1.3--v1.6 extensions}: self-optimizing hierarchical function discovery, a JPEG-inspired learned symbol dictionary, predictive block coding, block transforms, direct BC4 texture coding, lifting wavelets, tensor-train low-rank blocks, an adaptive multi-codec hierarchy, the neural-evolutionary analytical codec, the per-octree-LOD neural-mimic analytical hierarchy, its normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM, evolutionary mixed-shape all-NLM and rabbit-skeleton evolutionary all-NLM variants, and a glass 8+8 material rendering experiment (described in Sections~\ref{sec:algorithms}--\ref{sec:lod_mimic}).
+  \item \textbf{v1.3--v1.7 extensions}: self-optimizing hierarchical function discovery, a JPEG-inspired learned symbol dictionary, predictive block coding, block transforms, direct BC4 texture coding, lifting wavelets, tensor-train low-rank blocks, an adaptive multi-codec hierarchy, the neural-evolutionary analytical codec, the per-octree-LOD neural-mimic analytical hierarchy, its normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM, evolutionary mixed-shape all-NLM and rabbit-skeleton evolutionary all-NLM variants, the XDF paged execution-aware predictive cell hierarchy with analytic gradients and certified bounds, and a glass 8+8 material rendering experiment (described in Sections~\ref{sec:algorithms}--\ref{sec:xdf_runtime}).
 \end{enumerate}
 All representations share the same GPU runtime: the \texttt{.sdfc} asset supplies either an expression/octree/residual hierarchy or a packed algorithm field (dense grid, narrow-band bricks, wavelet levels), and compute shaders evaluate it during sphere tracing, normals, shadows/reflections, picking, and field queries. The editor can load multiple algorithm assets and compare them side by side in real time (split-screen or wipe), while a CLI benchmark writes per-algorithm metrics, images, and JSON summaries.
 
-Our contributions are: (i) a documented survey and taxonomy of SDF compression approaches (Section~\ref{sec:related}), (ii) a compact GPU-oriented storage format and evaluator covering all twenty-four algorithms including an explicit no-compression baseline, recursive parent-predicted model, v1.3 self-optimizing and v1.4 symbol-dictionary extensions, v1.5 predictive/block-transform/BC4/lifting/tensor-train/adaptive multi-codec extensions, the v1.6 neural-evolutionary codec, the new per-LOD neural-mimic distillation codec, its normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, evolutionary mixed-shape all-NLM and rabbit-skeleton evolutionary all-NLM extensions, and a glass 8+8 rendering experiment across all algorithms, with a central codec registry, (iii) measured compression/accuracy/runtime benchmarks with per-LOD validation and rendered galleries of every exported LOD for all twenty-four algorithms on a non-trivial scanned mesh, (iv) a real-time multi-algorithm comparison editor with continuous linear LOD field interpolation and per-algorithm Basic/Glass ping-pong MP4 animation export, and (v) a reproducible paper with public-domain figures and literature citations.
+Our contributions are: (i) a documented survey and taxonomy of SDF compression approaches (Section~\ref{sec:related}), (ii) a compact GPU-oriented storage format and evaluator covering all twenty-five algorithms including an explicit no-compression baseline, recursive parent-predicted model, v1.3 self-optimizing and v1.4 symbol-dictionary extensions, v1.5 predictive/block-transform/BC4/lifting/tensor-train/adaptive multi-codec extensions, the v1.6 neural-evolutionary codec, the per-LOD neural-mimic distillation codec, its normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, evolutionary mixed-shape all-NLM and rabbit-skeleton evolutionary all-NLM extensions, the v1.7 XDF paged execution-aware predictive cell hierarchy, and a glass 8+8 rendering experiment across all algorithms, with a central codec registry, (iii) measured compression/accuracy/runtime benchmarks with per-LOD validation and rendered galleries of every exported LOD for all twenty-five algorithms on a non-trivial scanned mesh, (iv) a real-time multi-algorithm comparison editor with continuous linear LOD field interpolation and per-algorithm Basic/Glass ping-pong MP4 animation export, and (v) a reproducible paper with public-domain figures and literature citations.
 
 
 \section{Related Work}
@@ -722,7 +722,7 @@ per-LOD basic times are 88.23, 161.11, 276.07, 598.71, 693.18 and 693.77~ms. Gla
 is 3113.12~ms. The codec is wired through the C++ registry, CLI
 (\texttt{--algorithm neural\_lod\_mimic\_lipschitz}), offline \texttt{import-neural}, trainer
 (\texttt{train-lod-mimic-lipschitz}, aliases \texttt{lod-mimic-lipschitz}), editor, benchmark
-JSON, web showcase and the complete 378-image report gallery. As with the other LOD-mimic
+JSON, web showcase and the complete 394-image report gallery. As with the other LOD-mimic
 assets, committed metrics use exactly the deterministic standalone CPU/dense-surface evaluator
 (3{,}000 exact surface samples and 800 independent validation samples); GPU/Python agreement
 was additionally verified to $<10^{-5}$ across LODs.
@@ -811,7 +811,7 @@ four-pass refit, 62.5~s evaluation). Fresh full-raymarch profiling gives 944.92~
 3763.39~ms glass 8+8. The codec is wired through the C++ registry, CLI
 (\texttt{--algorithm neural\_lod\_mimic\_lipschitz\_interp}), offline \texttt{import-neural},
 trainer (\texttt{train-lod-mimic-lipschitz-interp}, alias \texttt{lod-mimic-lipschitz-interp}),
-editor, benchmark JSON, web showcase and the complete 378-image report gallery. Its committed
+editor, benchmark JSON, web showcase and the complete 394-image report gallery. Its committed
 model and validation artifacts are in \texttt{models/rabbit\_lod\_mimic\_lipschitz\_interp/}.
 
 \begin{figure}[H]
@@ -904,7 +904,7 @@ finest basic, 1301.55~ms auto-LOD at 480$\times$360 (average selected LOD 4.28),
 at 640$\times$480, per-LOD basic times 684.11, 719.21, 931.08, 1311.86, 1740.81 and 1948.09~ms, and
 5489.62~ms glass 8+8. The codec is wired through the C++ registry, CLI
 (\texttt{--algorithm neural\_evolutionary\_lod\_mimic}), offline \texttt{import-neural}, trainer,
-editor, benchmark JSON, web showcase and the complete 378-image report gallery; artifacts are in
+editor, benchmark JSON, web showcase and the complete 394-image report gallery; artifacts are in
 \texttt{models/rabbit\_neural\_evolutionary\_lod\_mimic/}.
 
 \begin{figure}[H]
@@ -991,7 +991,7 @@ profiling gives per-LOD basic times 597.37, 879.66, 1299.48, 1919.10, 2498.25 an
 640$\times$480 and 9846.28~ms glass 8+8 (the 17-primitive root has higher per-step evaluation cost
 despite fewer march steps). The codec is wired through the C++ registry, CLI
 (\texttt{--algorithm neural\_evolutionary\_mixed\_lod\_mimic}), offline \texttt{import-neural},
-trainer, editor, benchmark JSON, web showcase and the complete 378-image report gallery; artifacts
+trainer, editor, benchmark JSON, web showcase and the complete 394-image report gallery; artifacts
 are in \texttt{models/rabbit\_neural\_evolutionary\_mixed\_lod\_mimic/}.
 
 \begin{figure}[H]
@@ -1097,7 +1097,7 @@ basic, 2448.64~ms auto-LOD at 480$\times$360 (average LOD 4.28),
 3631.46~ms auto 640$\times$480 and 14805.70~ms glass 8+8. The codec is wired
 through the C++ registry, CLI (\texttt{--algorithm neural\_evolutionary\_skeleton\_lod\_mimic}),
 offline \texttt{import-neural}, trainer, editor, benchmark JSON, web showcase, skeleton-overlay
-render/video path and the complete 378-image report gallery; artifacts are in
+render/video path and the complete 394-image report gallery; artifacts are in
 \texttt{models/rabbit\_neural\_evolutionary\_skeleton\_lod\_mimic/}.
 
 \begin{figure}[H]
@@ -1141,6 +1141,7 @@ All pairs & 0.090009 & 0.007101 & 0.093140 & 0.010683 & 92.1\% / 88.5\% \\
 \end{tabular}
 \end{table}
 
+\input{unified/xdf_gpu_runtime}
 
 \section{Rendering, Material Lab and Interactive System}
 \label{sec:rendering_system}
@@ -1221,7 +1222,7 @@ Derived costs from this fresh run (best-of-three 5-frame GPU-timestamp batches a
 \label{fig:lab_mixer}
 \end{figure}
 
-The render lab and v1.6 pipeline are covered by the automated suite (241 checks in the current full run, 0 failed; including normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM, mixed-shape NLM and rabbit-skeleton NLM neural-LOD-mimic, skeleton-overlay and glass-render checks), including headless sky modes and miss-ray environment sampling, determinism, photosphere/corona/nebula/exposure controls, all 13 materials finite and pairwise distinct, unchanged queries/asset bytes, custom parameter/emission edits, reflection/transmission toggles, water IOR/absorption, refraction steps 0/1/2--8 progression, multi-bounce reflection controls and aliases for glass and metal, bounded refraction step caps/fallbacks, high-IOR TIR bounce accounting and open-field safety, mixer modes/determinism/transition width, preserved debug visuals, unchanged LOD selection, secondary-ray counters, and interactive initial lab/A-B comparison settings. Limitation notes: secondary surface hits evaluate mixed raw materials at detail quality 0 without procedural noise or secondary shadows; refraction (0--8 interfaces) and reflection (0--32 bounces) are iterative bounded loops rather than recursive; open/failed exits use the bounded thin fallback; curvature blending probes the field only when selected. Full design and measurements are in \texttt{docs/report/photosphere\_material\_lab\_design.tex} and \texttt{docs/PHOTOSPHERE\_MATERIAL\_LAB.md}.
+The render lab and v1.7 pipeline are covered by the automated suite (265 checks in the current full run, 0 failed; including XDF paged runtime, normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM, mixed-shape NLM and rabbit-skeleton NLM neural-LOD-mimic, skeleton-overlay and glass-render checks), including headless sky modes and miss-ray environment sampling, determinism, photosphere/corona/nebula/exposure controls, all 13 materials finite and pairwise distinct, unchanged queries/asset bytes, custom parameter/emission edits, reflection/transmission toggles, water IOR/absorption, refraction steps 0/1/2--8 progression, multi-bounce reflection controls and aliases for glass and metal, bounded refraction step caps/fallbacks, high-IOR TIR bounce accounting and open-field safety, mixer modes/determinism/transition width, preserved debug visuals, unchanged LOD selection, secondary-ray counters, and interactive initial lab/A-B comparison settings. Limitation notes: secondary surface hits evaluate mixed raw materials at detail quality 0 without procedural noise or secondary shadows; refraction (0--8 interfaces) and reflection (0--32 bounces) are iterative bounded loops rather than recursive; open/failed exits use the bounded thin fallback; curvature blending probes the field only when selected. Full design and measurements are in \texttt{docs/report/photosphere\_material\_lab\_design.tex} and \texttt{docs/PHOTOSPHERE\_MATERIAL\_LAB.md}.
 
 
 \input{unified/material_lab_design}
@@ -1245,9 +1246,9 @@ The runtime also supports a continuous LOD interpolation timeline driven by time
   D(p,t) = (1-\alpha)\,D_k(p) + \alpha\,D_{k+1}(p),
   \label{eq:lodinterp}
 \end{equation}
-so the first second linearly blends LOD~0 into LOD~1, the second blends LOD~1 into LOD~2, and so on through the finest exported LOD. The interpolation is performed at the scalar SDF field level rather than by cross-fading two images: \texttt{lod\_select.comp} mode~3 receives the two adjacent LOD indices packed into the reserved \texttt{lodInfo.w} lane and the fraction $\alpha$ in the unused \texttt{refInfo.y} lane (preserving the 656-byte \texttt{RuntimeParams} layout), writes \texttt{prevLod}, \texttt{selectedLod} and \texttt{transition}, and the existing additive (hybrid/recursive/self-optimizing), absolute-model (symbol/adaptive/neural FLDD) and progressive grid/wavelet/block/tensor-train evaluation paths all produce the same convex field combination~\eqref{eq:lodinterp}. Normals, sphere-tracing steps, shadows and reflections therefore evaluate the interpolated SDF itself; the ray-march step scale is conservatively reduced during blending and out-of-range times clamp to LOD~0 and LOD~$N-1$. Single-LOD assets hold LOD~0. GPU field queries at $t=0.37$ and $t=1.75$ matched the exact convex combination of adjacent manual-LOD queries to within $10^{-6}$ (float32 rounding) across all twenty-four codecs, and rendered midpoint frames differ from both endpoint LODs.
+so the first second linearly blends LOD~0 into LOD~1, the second blends LOD~1 into LOD~2, and so on through the finest exported LOD. The interpolation is performed at the scalar SDF field level rather than by cross-fading two images: \texttt{lod\_select.comp} mode~3 receives the two adjacent LOD indices packed into the reserved \texttt{lodInfo.w} lane and the fraction $\alpha$ in the unused \texttt{refInfo.y} lane (preserving the 656-byte \texttt{RuntimeParams} layout), writes \texttt{prevLod}, \texttt{selectedLod} and \texttt{transition}, and the existing additive (hybrid/recursive/self-optimizing), absolute-model (symbol/adaptive/neural FLDD) and progressive grid/wavelet/block/tensor-train evaluation paths all produce the same convex field combination~\eqref{eq:lodinterp}. Normals, sphere-tracing steps, shadows and reflections therefore evaluate the interpolated SDF itself; the ray-march step scale is conservatively reduced during blending and out-of-range times clamp to LOD~0 and LOD~$N-1$. Single-LOD assets hold LOD~0. GPU field queries at $t=0.37$ and $t=1.75$ matched the exact convex combination of adjacent manual-LOD queries to within $10^{-6}$ (float32 rounding) across all twenty-five codecs, and rendered midpoint frames differ from both endpoint LODs.
 
-The interactive editor adds a linear-LOD-interpolation checkbox, Play/Pause, Reset, Finest and an LOD-time slider with a live $t$/LOD-pair/$\alpha$ readout and viewport overlay. For headless use, \texttt{sdfc render --lod-time T} renders one interpolated frame and \texttt{sdfc animate --asset file.sdfc --out file.mp4} renders the full timeline through the Vulkan pipeline and pipes raw RGBA frames to ffmpeg (H.264 yuv420p, \texttt{faststart}, one second per adjacent LOD transition). With \texttt{--pingpong}, multi-LOD clips are exported as seamless loops: the forward frames $L_0\to\cdots\to L_n$ (including both endpoints) are rendered once and followed by the reversed frames (excluding duplicate endpoints), giving $2F$ frames and a clip twice the timeline duration in which geometry, lighting and glass refraction/reflection all play backwards in sync. \texttt{scripts/render\_lod\_animations.py} exports all twenty-four codecs at $480\times360$ and 24~fps in two materials: \emph{Basic material} (opaque neutral, primary rays, photosphere sky, effort~1) and \emph{Glass 8+8} (material glass, 8 reflection steps, 8 refraction steps, photosphere sky, effort~2). The resulting forty-eight MP4 loops (10176.7~KB total, 7008 frames and 292.0~s of animation) are recorded with per-material metadata in \texttt{assets/algorithms/lod\_animation\_metrics.json}, with matching Basic and Glass storyboards in Figures~\ref{fig:lod_animation_storyboard} and~\ref{fig:lod_animation_storyboard_glass}. The rabbit-skeleton codec's Basic and Glass clips also carry its color-coded 69-joint/68-bone skeleton overlay on every frame (\texttt{--skeleton-overlay}; see Section~\ref{sec:lod_animation} and the codec subsection). Six single-LOD codecs export static 1~s LOD~0 clips in each material; the eighteen multi-LOD codecs export between two and six transitions plus their reverse loop. Table~\ref{tab:lod_animation} lists all clips with Basic and Glass sizes.
+The interactive editor adds a linear-LOD-interpolation checkbox, Play/Pause, Reset, Finest and an LOD-time slider with a live $t$/LOD-pair/$\alpha$ readout and viewport overlay. For headless use, \texttt{sdfc render --lod-time T} renders one interpolated frame and \texttt{sdfc animate --asset file.sdfc --out file.mp4} renders the full timeline through the Vulkan pipeline and pipes raw RGBA frames to ffmpeg (H.264 yuv420p, \texttt{faststart}, one second per adjacent LOD transition). With \texttt{--pingpong}, multi-LOD clips are exported as seamless loops: the forward frames $L_0\to\cdots\to L_n$ (including both endpoints) are rendered once and followed by the reversed frames (excluding duplicate endpoints), giving $2F$ frames and a clip twice the timeline duration in which geometry, lighting and glass refraction/reflection all play backwards in sync. \texttt{scripts/render\_lod\_animations.py} exports all twenty-five codecs at $480\times360$ and 24~fps in two materials: \emph{Basic material} (opaque neutral, primary rays, photosphere sky, effort~1) and \emph{Glass 8+8} (material glass, 8 reflection steps, 8 refraction steps, photosphere sky, effort~2). The resulting fifty MP4 loops (10557.5~KB total, 7296 frames and 304.0~s of animation) are recorded with per-material metadata in \texttt{assets/algorithms/lod\_animation\_metrics.json}, with matching Basic and Glass storyboards in Figures~\ref{fig:lod_animation_storyboard} and~\ref{fig:lod_animation_storyboard_glass}. The rabbit-skeleton codec's Basic and Glass clips also carry its color-coded 69-joint/68-bone skeleton overlay on every frame (\texttt{--skeleton-overlay}; see Section~\ref{sec:lod_animation} and the codec subsection). Six single-LOD codecs export static 1~s LOD~0 clips in each material; the nineteen multi-LOD codecs export between two and six transitions plus their reverse loop. Table~\ref{tab:lod_animation} lists all clips with Basic and Glass sizes.
 
 In the unified web viewer the \textbf{LOD animation} tab is the default mode. For each material (\textbf{Basic material} or \textbf{Glass 8+8}) the looping ping-pong video is the default view and auto-plays muted; switching material swaps to that material's video and poster. The overlay reports $t$, forward/reverse direction, the current LOD pair and $\alpha$, plus paused state. Every LOD can then be chosen by clicking its $L_0\ldots L_n$ timeline tick, which pauses the loop at that LOD's exact forward frame; \textbf{Play loop} (or the native video controls) resumes the seamless loop. The \textbf{Render} tab remains available for the 640$\times$480 static per-LOD image of the selected material and LOD, followed by Difference map, LOD map and Material Lab modes.
 
@@ -1296,9 +1297,10 @@ Algorithm & LODs & Trans. & Timeline & Loop & Frames & Basic & Glass \\
 \texttt{neural\_lod\_mimic\_normal} & 6 & 5 & 5.0 & 10.0 & 240 & 80.8 & 445.6 \\
 \texttt{neural\_lod\_mimic\_lipschitz} & 6 & 5 & 5.0 & 10.0 & 240 & 72.8 & 389.6 \\
 \texttt{neural\_lod\_mimic\_lipschitz\_interp} & 6 & 5 & 5.0 & 10.0 & 240 & 82.8 & 471.0 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 6 & 5 & 5.0 & 10.0 & 240 & 106.6 & 647.8 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 6 & 5 & 5.0 & 10.0 & 240 & 106.6 & 647.9 \\
 \texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 6 & 5 & 5.0 & 10.0 & 240 & 94.3 & 630.9 \\
 \texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 6 & 5 & 5.0 & 10.0 & 240 & 89.8 & 528.8 \\
+\texttt{xdf} & 4 & 3 & 3.0 & 6.0 & 144 & 78.5 & 302.3 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1307,7 +1309,7 @@ Algorithm & LODs & Trans. & Timeline & Loop & Frames & Basic & Glass \\
 \section{Experimental Methodology}
 \label{sec:method}
 
-\paragraph{Hardware and software.} Measurements were collected on an AMD Radeon Graphics (RADV REMBRANDT) integrated GPU via Vulkan API 1.4.318, C++20, GLSL compiled with \texttt{glslc}, GLFW/ImGui for the editor, and zlib for \texttt{deflate16}. The system was compiled with \texttt{g++ -O2} on Linux. The automated C++/GPU test suite (241 checks in the current full run; including normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM, mixed-shape all-NLM and rabbit-skeleton NLM neural-LOD-mimic, skeleton-overlay and glass-render coverage) covers format integrity and v1.1--v1.5 backward compatibility, validation, LOD selection, all twenty-four codecs and compare reports, recursive/self-optimizing/symbol/adaptive FLDD parsing, bounds and classification safety, adaptive-boundary continuity, quantized models and memory budgets, synthetic SDF cases plus the bunny, neural trainer/type-14 import/GPU agreement and malformed-payload rejection, quality regression checks (narrow-band proxy, wavelet dilation, reflection path), render-lab tests, and the editor smoke tests.
+\paragraph{Hardware and software.} Measurements were collected on an AMD Radeon Graphics (RADV REMBRANDT) integrated GPU via Vulkan API 1.4.318, C++20, GLSL compiled with \texttt{glslc}, GLFW/ImGui for the editor, and zlib for \texttt{deflate16}. The system was compiled with \texttt{g++ -O2} on Linux. The automated C++/GPU test suite (265 checks in the current full run; including XDF, normal-aware, Lipschitz-constrained, interpolation-aware, evolutionary all-NLM, mixed-shape all-NLM and rabbit-skeleton NLM neural-LOD-mimic, skeleton-overlay and glass-render coverage) covers format integrity and v1.1--v1.6 backward compatibility, validation, LOD selection, all twenty-five codecs and compare reports, recursive/self-optimizing/symbol/adaptive FLDD parsing, bounds and classification safety, adaptive-boundary continuity, quantized models and memory budgets, synthetic SDF cases plus the bunny, neural trainer/type-14 import/GPU agreement and malformed-payload rejection, quality regression checks (narrow-band proxy, wavelet dilation, reflection path), render-lab tests, and the editor smoke tests.
 
 \paragraph{Mesh and validation.} The source model is the Stanford bunny~\cite{stanfordbunny,turk1994zippered} (\texttt{rabbit.obj}, 2{,}408{,}417 bytes; after capping boundary holes: 35{,}952 vertices, 69{,}674 triangles), normalized to maximum extent 1.0 inside a cubic domain $[-0.62,0.62]^3$. Validation uses 12{,}000 area-weighted surface samples (16{,}000 for the standalone hybrid report) and a $128^3$ GPU reference grid. For each algorithm we report:
 \begin{itemize}
@@ -1353,30 +1355,31 @@ Tables~\ref{tab:storage}--\ref{tab:perf} summarize the measured comparison on th
 \toprule
 Algorithm & Representation & Core KB & $/$\ grid & $/$\ OBJ & File KB & Stored KB & Runtime KB & Time s & LODs \\
 \midrule
-\texttt{none} & dense FP32 grid (trilinear) & 8193.1 & 1.00$\times$ & 0.29$\times$ & 8571.0 & 8192.1 & 8192.1 & 1.23 & 1 \\
-\texttt{uniform16} & dense FP16 grid (trilinear) & 4097.1 & 2.00$\times$ & 0.57$\times$ & 4475.0 & 4096.1 & 4096.1 & 1.13 & 1 \\
-\texttt{deflate16} & FP16 grid + zlib/deflate & 3182.5 & 2.57$\times$ & 0.74$\times$ & 3560.5 & 3181.5 & 4096.1 & 1.31 & 1 \\
-\texttt{narrowband} & sparse FP16 bricks + $32^3$ proxy & 2337.1 & 3.51$\times$ & 1.01$\times$ & 2715.2 & 2336.1 & 2336.1 & 1.17 & 1 \\
-\texttt{wavelet} & dilated sparse Haar/WHT + int8 & 1911.1 & 4.29$\times$ & 1.23$\times$ & 2290.7 & 1910.1 & 1910.1 & 1.33 & 5 \\
-\texttt{recursive} & parent-predicted local models + quantized corrections & 3573.2 & 2.29$\times$ & 0.66$\times$ & 3954.6 & 1235.6 & 1235.6 & 5.67 & 5 \\
-\texttt{self\_optimizing} & discovered local models + hierarchy DP & 4070.8 & 2.01$\times$ & 0.58$\times$ & 4452.5 & 1691.5 & 1691.5 & 12.73 & 5 \\
-\texttt{symbol} & learned block/cosine symbol dictionary & 650.9 & 12.58$\times$ & 3.61$\times$ & 1031.8 & 350.0 & 435.1 & 4.59 & 5 \\
-\texttt{analytical} & primitive CSG expression graph & 2.5 & 3294.82$\times$ & 945.96$\times$ & 382.0 & 0.0 & 0.0 & 1.12 & 1 \\
-\texttt{hybrid} & CSG base + adaptive octree residuals & 6753.2 & 1.21$\times$ & 0.35$\times$ & 7134.7 & 0.0 & 0.0 & 1.61 & 5 \\
-\texttt{predictive} & causal block prediction + bit-packed residuals & 3256.6 & 2.52$\times$ & 0.72$\times$ & 3635.4 & 3255.5 & 8192.1 & 2.76 & 2 \\
-\texttt{block\_transform} & sparse block DCT/Haar transform & 505.4 & 16.21$\times$ & 4.65$\times$ & 884.4 & 504.3 & 12288.1 & 3.78 & 3 \\
-\texttt{gpu\_texture} & direct BC4 SNORM slice blocks & 1025.1 & 7.99$\times$ & 2.29$\times$ & 1403.3 & 1024.1 & 1024.1 & 1.61 & 1 \\
-\texttt{lifting\_wavelet} & CDF 5/3 lifting wavelet blocks & 584.2 & 14.02$\times$ & 4.03$\times$ & 963.4 & 583.1 & 12288.1 & 2.56 & 3 \\
-\texttt{tensor\_train} & per-block TT-SVD low-rank cores & 579.7 & 14.13$\times$ & 4.06$\times$ & 958.4 & 578.6 & 8192.1 & 1.85 & 2 \\
-\texttt{adaptive} & mixed per-region multi-codec octree & 1239.0 & 6.61$\times$ & 1.90$\times$ & 1620.4 & 719.5 & 1027.9 & 20.37 & 5 \\
-\texttt{neural\_evolutionary} & neural-evolved analytical expressions + local quadratics & 471.6 & 17.37$\times$ & 4.99$\times$ & 853.0 & 229.9 & 229.9 & 15.87 & 6 \\
-\texttt{neural\_lod\_mimic} & per-octree-LOD neural SDF mimic distillation into type-14 analytical hierarchy & 345.1 & 23.74$\times$ & 6.82$\times$ & 349.7 & 168.0 & 168.0 & 10.16 & 6 \\
-\texttt{neural\_lod\_mimic\_normal} & normal-aware per-octree-LOD neural SDF mimic distillation into type-14 analytical hierarchy & 345.1 & 23.74$\times$ & 6.82$\times$ & 350.3 & 168.0 & 168.0 & 37.80 & 6 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & normal-aware 1-Lipschitz/eikonal-constrained per-octree-LOD neural SDF mimic with hinge refits & 345.1 & 23.74$\times$ & 6.82$\times$ & 353.2 & 168.0 & 168.0 & 107.72 & 6 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & interpolation-aware Lipschitz normal-aware per-octree-LOD neural SDF mimic with optimized cutoffs (0/2/3/4/5/6), smoothstep blending and endpoint/interpolation refits & 345.1 & 23.74$\times$ & 6.82$\times$ & 354.6 & 168.0 & 168.0 & 297.41 & 6 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & evolutionary octree warm start + NLM multi-ellipsoid root + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass endpoint/interpolation refits, descriptor lip) & 472.1 & 17.35$\times$ & 4.98$\times$ & 482.3 & 230.4 & 230.4 & 384.05 & 6 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & evolutionary octree warm start + mixed-shape LOD-0 root (all nine basic SDF primitives with scale/rotation) + all NLM techniques & 472.8 & 17.33$\times$ & 4.97$\times$ & 484.5 & 231.1 & 231.1 & 803.23 & 6 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & evolutionary octree warm start + rabbit-skeleton-anchored 25-shape LOD-0 root (69 joints/68 bones) + all NLM techniques & 473.4 & 17.30$\times$ & 4.97$\times$ & 487.5 & 231.7 & 231.7 & 815.67 & 6 \\
+\texttt{none} & dense FP32 grid (trilinear) & 8193.1 & 1.00$\times$ & 0.29$\times$ & 8571.2 & 8192.1 & 8192.1 & 0.67 & 1 \\
+\texttt{uniform16} & dense FP16 grid (trilinear) & 4097.1 & 2.00$\times$ & 0.57$\times$ & 4475.2 & 4096.1 & 4096.1 & 0.61 & 1 \\
+\texttt{deflate16} & FP16 grid + zlib/deflate & 3182.5 & 2.57$\times$ & 0.74$\times$ & 3560.7 & 3181.5 & 4096.1 & 0.74 & 1 \\
+\texttt{narrowband} & sparse FP16 bricks + $32^3$ proxy & 2337.1 & 3.51$\times$ & 1.01$\times$ & 2715.4 & 2336.1 & 2336.1 & 0.61 & 1 \\
+\texttt{wavelet} & dilated sparse Haar/WHT + int8 & 1911.1 & 4.29$\times$ & 1.23$\times$ & 2290.9 & 1910.1 & 1910.1 & 0.70 & 5 \\
+\texttt{recursive} & parent-predicted local models + quantized corrections & 3573.2 & 2.29$\times$ & 0.66$\times$ & 3954.8 & 1235.6 & 1235.6 & 2.74 & 5 \\
+\texttt{self\_optimizing} & discovered local models + hierarchy DP & 4070.8 & 2.01$\times$ & 0.58$\times$ & 4452.7 & 1691.5 & 1691.5 & 6.97 & 5 \\
+\texttt{symbol} & learned block/cosine symbol dictionary & 650.9 & 12.58$\times$ & 3.61$\times$ & 1032.0 & 350.0 & 435.1 & 2.62 & 5 \\
+\texttt{analytical} & primitive CSG expression graph & 2.5 & 3294.82$\times$ & 945.96$\times$ & 382.2 & 0.0 & 0.0 & 0.60 & 1 \\
+\texttt{hybrid} & CSG base + adaptive octree residuals & 6753.2 & 1.21$\times$ & 0.35$\times$ & 7134.9 & 0.0 & 0.0 & 0.78 & 5 \\
+\texttt{predictive} & causal block prediction + bit-packed residuals & 3256.6 & 2.52$\times$ & 0.72$\times$ & 3635.6 & 3255.5 & 8192.1 & 1.62 & 2 \\
+\texttt{block\_transform} & sparse block DCT/Haar transform & 505.4 & 16.21$\times$ & 4.65$\times$ & 884.5 & 504.3 & 12288.1 & 1.54 & 3 \\
+\texttt{gpu\_texture} & direct BC4 SNORM slice blocks & 1025.1 & 7.99$\times$ & 2.29$\times$ & 1403.5 & 1024.1 & 1024.1 & 0.70 & 1 \\
+\texttt{lifting\_wavelet} & CDF 5/3 lifting wavelet blocks & 584.2 & 14.02$\times$ & 4.03$\times$ & 963.6 & 583.1 & 12288.1 & 3.20 & 3 \\
+\texttt{tensor\_train} & per-block TT-SVD low-rank cores & 579.7 & 14.13$\times$ & 4.06$\times$ & 958.6 & 578.6 & 8192.1 & 0.71 & 2 \\
+\texttt{adaptive} & mixed per-region multi-codec octree & 1239.0 & 6.61$\times$ & 1.90$\times$ & 1620.6 & 719.5 & 1027.9 & 3.70 & 5 \\
+\texttt{neural\_evolutionary} & neural-evolved analytical expressions + local quadratics & 471.6 & 17.37$\times$ & 4.99$\times$ & 853.2 & 229.9 & 229.9 & 0.73 & 6 \\
+\texttt{neural\_lod\_mimic} & per-octree-LOD neural SDF mimic distillation into type-14 analytical hierarchy & 345.1 & 23.74$\times$ & 6.82$\times$ & 726.7 & 168.0 & 168.0 & 0.74 & 6 \\
+\texttt{neural\_lod\_mimic\_normal} & normal-aware per-octree-LOD neural SDF mimic distillation into type-14 analytical hierarchy & 345.1 & 23.74$\times$ & 6.82$\times$ & 726.7 & 168.0 & 168.0 & 0.76 & 6 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & normal-aware 1-Lipschitz/eikonal-constrained per-octree-LOD neural SDF mimic with hinge refits & 345.1 & 23.74$\times$ & 6.82$\times$ & 726.7 & 168.0 & 168.0 & 0.97 & 6 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & interpolation-aware Lipschitz normal-aware per-octree-LOD neural SDF mimic with optimized cutoffs (0/2/3/4/5/6), smoothstep blending and endpoint/interpolation refits & 345.1 & 23.74$\times$ & 6.82$\times$ & 726.7 & 168.0 & 168.0 & 0.94 & 6 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & evolutionary octree warm start + NLM multi-ellipsoid root + all NLM techniques (normal-aware Lipschitz/eikonal students, conservative root, smoothstep blending, six-pass endpoint/interpolation refits, descriptor lip) & 472.1 & 17.35$\times$ & 4.98$\times$ & 853.7 & 230.4 & 230.4 & 0.97 & 6 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & evolutionary octree warm start + mixed-shape LOD-0 root (all nine basic SDF primitives with scale/rotation) + all NLM techniques & 472.8 & 17.33$\times$ & 4.97$\times$ & 854.5 & 231.1 & 231.1 & 1.20 & 6 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & evolutionary octree warm start + rabbit-skeleton-anchored 25-shape LOD-0 root (69 joints/68 bones) + all NLM techniques & 473.4 & 17.30$\times$ & 4.97$\times$ & 855.1 & 231.7 & 231.7 & 1.46 & 6 \\
+\texttt{xdf} & XDF paged runtime: Morton pages + fixed 24-byte sparse-quadratic cells + page-shared scales + certified bounds & 2875.1 & 2.85$\times$ & 0.82$\times$ & 3255.8 & 848.7 & 848.7 & 2.03 & 4 \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -1396,7 +1399,7 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \texttt{uniform16} & 0.000056 & 0.000244 & 0.000180 & 0.000300 & 0.004590 & 4.47 & 0.018 & 1.0000 & 2/2 & 1.000 & SAT. \\
 \texttt{deflate16} & 0.000056 & 0.000244 & 0.000180 & 0.000300 & 0.004590 & 4.47 & 0.018 & 1.0000 & 2/2 & 1.000 & SAT. \\
 \texttt{narrowband} & 0.020101 & 0.132252 & 0.000180 & 0.000300 & 0.004590 & 4.47 & 0.018 & 1.0000 & 2/2 & 1.000 & SAT. \\
-\texttt{wavelet} & 0.002284 & 0.010825 & 0.000823 & 0.001057 & 0.006452 & 4.11 & 0.031 & 0.9907 & 2/2 & 0.991 & SAT. \\
+\texttt{wavelet} & 0.002284 & 0.010825 & 0.000823 & 0.001057 & 0.006452 & 5.35 & 0.031 & 0.9907 & 2/2 & 0.991 & SAT. \\
 \texttt{recursive} & 0.000967 & 0.006457 & 0.000899 & 0.001164 & 0.006015 & 10.75 & 0.093 & 0.9887 & 2/3 & 0.988 & SAT. \\
 \texttt{self\_optimizing} & 0.000813 & 0.017286 & 0.000667 & 0.000922 & 0.006015 & 8.69 & 0.064 & 0.9930 & 2/2 & 0.992 & SAT. \\
 \texttt{symbol} & 0.001218 & 0.017733 & 0.001144 & 0.001540 & 0.008353 & 9.87 & 0.081 & 0.9870 & 2/2 & 0.982 & SAT. \\
@@ -1409,13 +1412,14 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \texttt{tensor\_train} & 0.001250 & 0.015627 & 0.000300 & 0.000430 & 0.005133 & 5.44 & 0.027 & 0.9984 & 2/2 & 0.999 & SAT. \\
 \texttt{adaptive} & 0.001011 & 0.010511 & 0.000823 & 0.001116 & 0.005866 & 7.56 & 0.052 & 0.9898 & 2/2 & 0.983 & SAT. \\
 \texttt{neural\_evolutionary} & 0.002938 & 0.046529 & 0.000792 & 0.001121 & 0.009030 & 9.45 & 0.088 & 0.9910 & 2/1 & 0.992 & SAT. \\
-\texttt{neural\_lod\_mimic} & 0.003358 & 0.032630 & 0.001278 & 0.001693 & 0.008400 & 10.92 & 0.095 & 0.9983 & 2/2 & 0.969 & SAT. \\
-\texttt{neural\_lod\_mimic\_normal} & 0.003955 & 0.034206 & 0.001085 & 0.001486 & 0.008984 & 9.79 & 0.081 & 1.0000 & 2/2 & 0.990 & SAT. \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 0.010335 & 0.074097 & 0.003796 & 0.004765 & 0.017872 & 11.39 & 0.130 & 0.9884 & 2/2 & 0.854 & SAT. \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 0.003988 & 0.028996 & 0.001140 & 0.001555 & 0.007987 & 9.09 & 0.111 & 0.9983 & 2/2 & 0.969 & SAT. \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 0.004636 & 0.052065 & 0.000903 & 0.001200 & 0.007047 & 9.22 & 0.150 & 1.0000 & 2/2 & 0.958 & SAT. \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 0.003443 & 0.029453 & 0.001036 & 0.001444 & 0.009850 & 10.60 & 0.120 & 1.0000 & 2/2 & 0.969 & SAT. \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 0.003763 & 0.049114 & 0.000953 & 0.001318 & 0.008707 & 9.90 & 0.124 & 0.9983 & 2/2 & 0.958 & SAT. \\
+\texttt{neural\_lod\_mimic} & 0.006174 & 0.161157 & 0.001265 & 0.001693 & 0.008400 & 10.92 & 0.090 & 0.9860 & 2/1 & 0.984 & SAT. \\
+\texttt{neural\_lod\_mimic\_normal} & 0.007721 & 0.161157 & 0.001077 & 0.001486 & 0.008984 & 9.79 & 0.076 & 0.9884 & 2/1 & 0.988 & SAT. \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 0.021572 & 0.090949 & 0.003793 & 0.004765 & 0.017872 & 11.39 & 0.119 & 0.9552 & 2/1 & 0.963 & SAT. \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 0.007267 & 0.047009 & 0.001139 & 0.001555 & 0.007987 & 9.09 & 0.089 & 0.9862 & 2/1 & 0.986 & SAT. \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 0.008648 & 0.101237 & 0.000874 & 0.001200 & 0.007047 & 9.22 & 0.107 & 0.9889 & 2/1 & 0.988 & SAT. \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 0.004500 & 0.041777 & 0.001023 & 0.001444 & 0.009850 & 10.60 & 0.108 & 0.9878 & 2/1 & 0.986 & SAT. \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 0.006359 & 0.073902 & 0.000946 & 0.001318 & 0.008707 & 9.90 & 0.104 & 0.9890 & 2/1 & 0.988 & SAT. \\
+\texttt{xdf} & 0.001161 & 0.005536 & 0.000991 & 0.001274 & 0.006283 & 9.58 & 0.071 & 0.9889 & 2/1 & 0.987 & SAT. \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -1423,21 +1427,21 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/algorithm_renders.png}
-  \caption{Rendered bunny for all twenty-four representations at their finest LOD (640$\times$480, primary rays, basic material). Titles give core payload, compression ratio versus the uncompressed grid, measured GPU ray-march time, measured compression time and estimated FLOPs per frame. Note the dense/narrow-band surfaces, the dilated wavelet reconstruction, the recursive/self-optimizing/hybrid residuals, the missing features of the analytical graph, compact symbol/block/tensor-train reconstructions, and the neural-evolutionary / evolutionary+NLM analytical reconstructions.}
+  \caption{Rendered bunny for all twenty-five representations at their finest LOD (640$\times$480, primary rays, basic material). Titles give core payload, compression ratio versus the uncompressed grid, measured GPU ray-march time, measured compression time and estimated FLOPs per frame. Note the dense/narrow-band surfaces, the dilated wavelet reconstruction, the recursive/self-optimizing/hybrid residuals, the missing features of the analytical graph, compact symbol/block/tensor-train reconstructions, and the neural-evolutionary / evolutionary+NLM analytical reconstructions.}
   \label{fig:renders}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/algorithm_diffs.png}
-  \caption{Debug mode 11: reference SDF minus compressed SDF sampled at hit points (blue = negative difference, red = positive difference, grey = close to zero) for all twenty-four codecs. The dense/predictive variants are effectively error-free; wavelet, recursive, self-optimizing, symbol, hybrid, block-transform, lifting, tensor-train and adaptive show localized errors of varying intensity; analytical shows large global deviation; neural-evolutionary and evolutionary+NLM show localized error around a compact analytical hierarchy.}
+  \caption{Debug mode 11: reference SDF minus compressed SDF sampled at hit points (blue = negative difference, red = positive difference, grey = close to zero) for all twenty-five codecs. The dense/predictive variants are effectively error-free; wavelet, recursive, self-optimizing, symbol, hybrid, block-transform, lifting, tensor-train and adaptive show localized errors of varying intensity; analytical shows large global deviation; neural-evolutionary and evolutionary+NLM show localized error around a compact analytical hierarchy.}
   \label{fig:diffs}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.94\textwidth]{figures/compression_scatter.png}
-  \caption{Core payload versus surface RMS (log--log) for all twenty-four codecs. Dashed horizontal line: uncompressed-grid surface RMS; dotted vertical line: uncompressed-grid core size. Analytical is tiny but inaccurate; narrow-band/uniform16/deflate16/predictive match dense accuracy; block-transform, lifting-wavelet, tensor-train, symbol and neural-evolutionary and neural-LOD-mimic occupy the compact accurate region; wavelet, recursive, self-optimizing, hybrid and adaptive trade some accuracy for compression/LOD functionality.}
+  \caption{Core payload versus surface RMS (log--log) for all twenty-five codecs. Dashed horizontal line: uncompressed-grid surface RMS; dotted vertical line: uncompressed-grid core size. Analytical is tiny but inaccurate; narrow-band/uniform16/deflate16/predictive match dense accuracy; block-transform, lifting-wavelet, tensor-train, symbol and neural-evolutionary and neural-LOD-mimic occupy the compact accurate region; wavelet, recursive, self-optimizing, hybrid and adaptive trade some accuracy for compression/LOD functionality.}
   \label{fig:scatter}
 \end{figure}
 
@@ -1461,30 +1465,31 @@ Algorithm & SDF RMS & SDF max & Surf.\ mean & Surf.\ RMS & Surf.\ max & Norm.\ $
 \toprule
 Algorithm & Hit rate & Avg steps & Ray ms finest & Compress s & Avg auto LOD & Auto ray ms & Est. GFLOP \\
 \midrule
-\texttt{none}  & 14.5\%  & 3.77  & 4.38  & 1.23  & 0.00  & 2.63  & $\sim$0.13 \\
-\texttt{uniform16}  & 14.5\%  & 3.77  & 4.30  & 1.13  & 0.00  & 2.61  & $\sim$0.13 \\
-\texttt{deflate16}  & 14.5\%  & 3.77  & 4.11  & 1.31  & 0.00  & 2.34  & $\sim$0.13 \\
-\texttt{narrowband}  & 14.5\%  & 3.94  & 4.37  & 1.17  & 0.00  & 2.68  & $\sim$0.19 \\
-\texttt{wavelet}  & 14.6\%  & 3.77  & 26.31  & 1.33  & 4.00  & 17.10  & $\sim$0.98 \\
-\texttt{recursive}  & 14.5\%  & 4.52  & 61.94  & 5.67  & 3.24  & 41.29  & $\sim$0.59 \\
-\texttt{self\_optimizing}  & 14.5\%  & 8.36  & 133.79  & 12.73  & 3.25  & 90.10  & $\sim$0.99 \\
-\texttt{symbol}  & 14.2\%  & 17.18  & 150.77  & 4.59  & 1.83  & 114.80  & $\sim$0.66 \\
-\texttt{analytical}  & 15.0\%  & 4.10  & 9.97  & 1.12  & 0.00  & 6.25  & $\sim$0.38 \\
-\texttt{hybrid}  & 14.5\%  & 3.80  & 12.11  & 1.61  & 3.09  & 7.23  & $\sim$0.45 \\
-\texttt{predictive}  & 14.5\%  & 3.77  & 4.66  & 2.76  & 1.00  & 2.88  & $\sim$0.15 \\
-\texttt{block\_transform}  & 14.5\%  & 3.77  & 4.65  & 3.78  & 2.00  & 2.56  & $\sim$0.15 \\
-\texttt{gpu\_texture}  & 14.6\%  & 3.74  & 6.13  & 1.61  & 0.00  & 3.75  & $\sim$0.42 \\
-\texttt{lifting\_wavelet}  & 14.6\%  & 3.76  & 4.44  & 2.56  & 2.00  & 2.72  & $\sim$0.15 \\
-\texttt{tensor\_train}  & 14.5\%  & 3.77  & 4.35  & 1.85  & 1.00  & 2.85  & $\sim$0.15 \\
-\texttt{adaptive}  & 14.3\%  & 18.79  & 85.26  & 20.37  & 3.17  & 50.55  & $\sim$0.64 \\
-\texttt{neural\_evolutionary}  & 14.6\%  & 36.11  & 632.32  & 15.87  & 4.28  & 426.40  & $\sim$1.52 \\
-\texttt{neural\_lod\_mimic}  & 14.5\%  & 31.29  & 657.57  & 10.16  & 3.55  & 443.01  & $\sim$1.27 \\
-\texttt{neural\_lod\_mimic\_normal}  & 14.5\%  & 31.37  & 669.89  & 37.80  & 3.55  & 455.18  & $\sim$1.27 \\
-\texttt{neural\_lod\_mimic\_lipschitz}  & 14.5\%  & 31.57  & 696.29  & 107.72  & 3.55  & 460.61  & $\sim$1.35 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp}  & 14.5\%  & 20.19  & 944.92  & 297.41  & 3.43  & 628.43  & $\sim$1.79 \\
-\texttt{neural\_evolutionary\_lod\_mimic}  & 14.6\%  & 39.71  & 1947.56  & 384.05  & 4.28  & 1301.55  & $\sim$2.20 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic}  & 14.6\%  & 26.23  & 2827.50  & 803.23  & 4.28  & 1889.84  & $\sim$2.30 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic}  & 14.6\%  & 23.02  & 3632.32  & 815.67  & 4.28  & 2448.64  & $\sim$1.63 \\
+\texttt{none}  & 14.5\%  & 3.77  & 4.56  & 0.67  & 0.00  & 2.80  & $\sim$128.37 \\
+\texttt{uniform16}  & 14.5\%  & 3.77  & 4.36  & 0.61  & 0.00  & 2.58  & $\sim$128.36 \\
+\texttt{deflate16}  & 14.5\%  & 3.77  & 4.23  & 0.74  & 0.00  & 2.58  & $\sim$128.36 \\
+\texttt{narrowband}  & 14.5\%  & 3.94  & 4.95  & 0.61  & 0.00  & 3.02  & $\sim$188.85 \\
+\texttt{wavelet}  & 14.6\%  & 3.77  & 26.34  & 0.70  & 4.00  & 17.19  & $\sim$983.58 \\
+\texttt{recursive}  & 14.5\%  & 4.52  & 61.79  & 2.74  & 3.24  & 41.48  & $\sim$588.97 \\
+\texttt{self\_optimizing}  & 14.5\%  & 8.36  & 133.46  & 6.97  & 3.25  & 90.23  & $\sim$986.44 \\
+\texttt{symbol}  & 14.2\%  & 17.18  & 150.92  & 2.62  & 1.83  & 114.63  & $\sim$658.20 \\
+\texttt{analytical}  & 15.0\%  & 4.10  & 10.50  & 0.60  & 0.00  & 6.34  & $\sim$375.52 \\
+\texttt{hybrid}  & 14.5\%  & 3.80  & 12.00  & 0.78  & 3.09  & 7.29  & $\sim$452.49 \\
+\texttt{predictive}  & 14.5\%  & 3.77  & 4.97  & 1.62  & 1.00  & 2.79  & $\sim$149.76 \\
+\texttt{block\_transform}  & 14.5\%  & 3.77  & 4.37  & 1.54  & 2.00  & 2.79  & $\sim$149.82 \\
+\texttt{gpu\_texture}  & 14.6\%  & 3.74  & 6.48  & 0.70  & 0.00  & 3.59  & $\sim$424.66 \\
+\texttt{lifting\_wavelet}  & 14.6\%  & 3.76  & 4.70  & 3.20  & 2.00  & 2.74  & $\sim$149.55 \\
+\texttt{tensor\_train}  & 14.5\%  & 3.77  & 4.88  & 0.71  & 1.00  & 3.31  & $\sim$149.76 \\
+\texttt{adaptive}  & 14.3\%  & 18.79  & 84.95  & 3.70  & 3.17  & 50.49  & $\sim$644.88 \\
+\texttt{neural\_evolutionary}  & 14.6\%  & 36.11  & 632.34  & 0.73  & 4.28  & 425.95  & $\sim$1.52 \\
+\texttt{neural\_lod\_mimic}  & 14.5\%  & 31.29  & 656.70  & 0.74  & 3.55  & 442.51  & $\sim$1.27 \\
+\texttt{neural\_lod\_mimic\_normal}  & 14.5\%  & 31.37  & 669.15  & 0.76  & 3.55  & 454.70  & $\sim$1.27 \\
+\texttt{neural\_lod\_mimic\_lipschitz}  & 14.3\%  & 14.62  & 695.01  & 0.97  & 3.55  & 459.89  & $\sim$1.35 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp}  & 14.5\%  & 20.19  & 945.82  & 0.94  & 3.43  & 627.87  & $\sim$1.79 \\
+\texttt{neural\_evolutionary\_lod\_mimic}  & 14.6\%  & 39.71  & 1946.43  & 0.97  & 4.28  & 1299.82  & $\sim$2.20 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic}  & 14.6\%  & 26.23  & 2826.58  & 1.20  & 4.28  & 1888.54  & $\sim$1.64 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic}  & 14.6\%  & 23.02  & 3629.82  & 1.46  & 4.28  & 2448.59  & $\sim$1.63 \\
+\texttt{xdf}  & 14.5\%  & 6.16  & 32.87  & 2.03  & 2.53  & 22.79  & $\sim$38.09 \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -1492,7 +1497,7 @@ Algorithm & Hit rate & Avg steps & Ray ms finest & Compress s & Avg auto LOD & A
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{figures/storage_performance.png}
-  \caption{Left: core payload size on a log scale with the no-compression baseline line for all twenty-four codecs. Right: ray-march GPU time (log scale) at finest LOD (solid) and automatic 1~px LOD at $480\times360$ (hatched). Dense and predictive caches are fastest; neural-evolutionary, symbol, self-optimizing, adaptive, recursive and sparse wavelet traversal are significantly more expensive (neural-evolutionary's empirical bounds force near-hit fallback).}
+  \caption{Left: core payload size on a log scale with the no-compression baseline line for all twenty-five codecs. Right: ray-march GPU time (log scale) at finest LOD (solid) and automatic 1~px LOD at $480\times360$ (hatched). Dense and predictive caches are fastest; neural-evolutionary, symbol, self-optimizing, adaptive, recursive and sparse wavelet traversal are significantly more expensive (neural-evolutionary's empirical bounds force near-hit fallback).}
   \label{fig:storage_perf}
 \end{figure}
 
@@ -1512,11 +1517,15 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \endhead
 \bottomrule
 \endfoot
+\texttt{none} & 0 & 0.000300 & 0.004590 & 4.47 & 1.0000 \\
+\texttt{uniform16} & 0 & 0.000300 & 0.004590 & 4.47 & 1.0000 \\
+\texttt{deflate16} & 0 & 0.000300 & 0.004590 & 4.47 & 1.0000 \\
+\texttt{narrowband} & 0 & 0.000300 & 0.004590 & 4.47 & 1.0000 \\
 \texttt{wavelet} & 0 & 0.045630 & 0.125656 & 84.26 & 0.6925 \\
 \texttt{wavelet} & 1 & 0.020148 & 0.057681 & 78.36 & 0.8159 \\
 \texttt{wavelet} & 2 & 0.008496 & 0.025702 & 67.76 & 0.9253 \\
 \texttt{wavelet} & 3 & 0.003024 & 0.009479 & 42.10 & 0.9745 \\
-\texttt{wavelet} & 4 & 0.001057 & 0.006452 & 4.11 & 0.9907 \\
+\texttt{wavelet} & 4 & 0.001057 & 0.006452 & 5.35 & 0.9907 \\
 \texttt{recursive} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
 \texttt{recursive} & 1 & 0.019980 & 0.078948 & 34.67 & 0.8350 \\
 \texttt{recursive} & 2 & 0.009395 & 0.037253 & 25.26 & 0.9217 \\
@@ -1525,23 +1534,25 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \texttt{self\_optimizing} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
 \texttt{self\_optimizing} & 1 & 0.020470 & 0.081950 & 35.20 & 0.8284 \\
 \texttt{self\_optimizing} & 2 & 0.009644 & 0.040619 & 25.91 & 0.9203 \\
-\texttt{self\_optimizing} & 3 & 0.001253 & 0.007417 & 9.09 & 0.9891 \\
+\texttt{self\_optimizing} & 3 & 0.001253 & 0.007417 & 10.36 & 0.9891 \\
 \texttt{self\_optimizing} & 4 & 0.000922 & 0.006015 & 8.69 & 0.9930 \\
 \texttt{symbol} & 0 & 0.009053 & 0.039097 & 18.90 & 0.9167 \\
 \texttt{symbol} & 1 & 0.003701 & 0.020017 & 13.44 & 0.9685 \\
 \texttt{symbol} & 2 & 0.001653 & 0.008353 & 10.12 & 0.9851 \\
 \texttt{symbol} & 3 & 0.001540 & 0.008353 & 9.87 & 0.9870 \\
 \texttt{symbol} & 4 & 0.001540 & 0.008353 & 9.87 & 0.9870 \\
+\texttt{analytical} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
 \texttt{hybrid} & 0 & 0.028705 & 0.123166 & 42.60 & 0.6900 \\
 \texttt{hybrid} & 1 & 0.022375 & 0.092747 & 35.90 & 0.8026 \\
 \texttt{hybrid} & 2 & 0.012158 & 0.062120 & 25.25 & 0.8990 \\
 \texttt{hybrid} & 3 & 0.004824 & 0.028934 & 15.60 & 0.9654 \\
 \texttt{hybrid} & 4 & 0.001511 & 0.013071 & 9.13 & 0.9898 \\
-\texttt{predictive} & 0 & 0.000681 & 0.008707 & 6.18 & 0.9973 \\
+\texttt{predictive} & 0 & 0.000681 & 0.007760 & 6.18 & 0.9973 \\
 \texttt{predictive} & 1 & 0.000300 & 0.004590 & 4.47 & 0.9999 \\
 \texttt{block\_transform} & 0 & 0.001764 & 0.014185 & 11.91 & 0.9851 \\
 \texttt{block\_transform} & 1 & 0.000661 & 0.005341 & 6.70 & 0.9956 \\
 \texttt{block\_transform} & 2 & 0.000526 & 0.005066 & 6.08 & 0.9964 \\
+\texttt{gpu\_texture} & 0 & 0.000740 & 0.004749 & 9.27 & 0.9942 \\
 \texttt{lifting\_wavelet} & 0 & 0.003090 & 0.022349 & 15.74 & 0.9733 \\
 \texttt{lifting\_wavelet} & 1 & 0.000913 & 0.006649 & 7.80 & 0.9927 \\
 \texttt{lifting\_wavelet} & 2 & 0.000670 & 0.005465 & 6.78 & 0.9955 \\
@@ -1556,50 +1567,54 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \texttt{neural\_evolutionary} & 1 & 0.061179 & 0.345392 & 56.04 & 0.4311 \\
 \texttt{neural\_evolutionary} & 2 & 0.010099 & 0.122124 & 34.37 & 0.8181 \\
 \texttt{neural\_evolutionary} & 3 & 0.004349 & 0.071458 & 18.24 & 0.9546 \\
-\texttt{neural\_evolutionary} & 4 & 0.001863 & 0.035653 & 10.92 & 0.9892 \\
+\texttt{neural\_evolutionary} & 4 & 0.001863 & 0.035653 & 11.40 & 0.9892 \\
 \texttt{neural\_evolutionary} & 5 & 0.001121 & 0.009030 & 9.45 & 0.9910 \\
-\texttt{neural\_lod\_mimic} & 0 & 0.025758 & 0.098580 & 33.71 & 0.8439 \\
-\texttt{neural\_lod\_mimic} & 1 & 0.025210 & 0.098580 & 32.92 & 0.8405 \\
-\texttt{neural\_lod\_mimic} & 2 & 0.012021 & 0.063666 & 29.27 & 0.9120 \\
-\texttt{neural\_lod\_mimic} & 3 & 0.002273 & 0.016493 & 15.97 & 0.9950 \\
-\texttt{neural\_lod\_mimic} & 4 & 0.001717 & 0.008157 & 11.17 & 0.9983 \\
-\texttt{neural\_lod\_mimic} & 5 & 0.001693 & 0.008400 & 10.92 & 0.9983 \\
-\texttt{neural\_lod\_mimic\_normal} & 0 & 0.025758 & 0.098580 & 33.71 & 0.8439 \\
-\texttt{neural\_lod\_mimic\_normal} & 1 & 0.025210 & 0.098580 & 32.92 & 0.8405 \\
-\texttt{neural\_lod\_mimic\_normal} & 2 & 0.012021 & 0.063666 & 29.27 & 0.9120 \\
-\texttt{neural\_lod\_mimic\_normal} & 3 & 0.002140 & 0.016493 & 15.02 & 0.9967 \\
-\texttt{neural\_lod\_mimic\_normal} & 4 & 0.001496 & 0.008157 & 8.98 & 1.0000 \\
-\texttt{neural\_lod\_mimic\_normal} & 5 & 0.001486 & 0.008984 & 9.79 & 1.0000 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 0 & 0.020528 & 0.062614 & 34.40 & 0.8488 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 1 & 0.020440 & 0.062614 & 34.12 & 0.8505 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 2 & 0.013219 & 0.044979 & 28.40 & 0.8953 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 3 & 0.005032 & 0.017592 & 13.95 & 0.9834 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 4 & 0.004780 & 0.016999 & 12.73 & 0.9884 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 5 & 0.004765 & 0.017872 & 11.39 & 0.9884 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 0 & 0.020528 & 0.062614 & 34.40 & 0.8488 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 1 & 0.011090 & 0.045118 & 25.43 & 0.9086 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 2 & 0.004110 & 0.020338 & 16.59 & 0.9651 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 3 & 0.002047 & 0.016108 & 12.27 & 0.9950 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 4 & 0.001544 & 0.007987 & 10.38 & 0.9983 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 5 & 0.001555 & 0.007987 & 9.09 & 0.9983 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 0 & 0.017003 & 0.061877 & 42.54 & 0.8289 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 1 & 0.015748 & 0.065607 & 39.35 & 0.8272 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 2 & 0.009016 & 0.038635 & 32.01 & 0.8920 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 3 & 0.003943 & 0.018126 & 22.42 & 0.9651 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 4 & 0.001921 & 0.021090 & 13.46 & 0.9934 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 5 & 0.001200 & 0.007047 & 9.22 & 1.0000 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 0 & 0.010257 & 0.040160 & 23.84 & 0.9203 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 1 & 0.010499 & 0.039993 & 23.90 & 0.9103 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 2 & 0.007876 & 0.038690 & 23.07 & 0.9369 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 3 & 0.004200 & 0.020610 & 22.44 & 0.9751 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 4 & 0.002050 & 0.018878 & 16.94 & 0.9934 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 5 & 0.001444 & 0.009850 & 10.60 & 1.0000 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 0 & 0.010341 & 0.042944 & 22.64 & 0.9186 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 1 & 0.009794 & 0.043815 & 22.84 & 0.9219 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 2 & 0.007477 & 0.036469 & 21.33 & 0.9402 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 3 & 0.004152 & 0.025180 & 19.08 & 0.9801 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 4 & 0.001917 & 0.017316 & 13.95 & 0.9934 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 5 & 0.001318 & 0.008707 & 9.90 & 0.9983 \\
+\texttt{neural\_lod\_mimic} & 0 & 0.025712 & 0.115519 & 29.87 & 0.7696 \\
+\texttt{neural\_lod\_mimic} & 1 & 0.025231 & 0.115519 & 29.82 & 0.7751 \\
+\texttt{neural\_lod\_mimic} & 2 & 0.011956 & 0.069269 & 26.14 & 0.8815 \\
+\texttt{neural\_lod\_mimic} & 3 & 0.002246 & 0.013786 & 12.45 & 0.9826 \\
+\texttt{neural\_lod\_mimic} & 4 & 0.001716 & 0.010709 & 11.02 & 0.9860 \\
+\texttt{neural\_lod\_mimic} & 5 & 0.001693 & 0.008400 & 10.92 & 0.9860 \\
+\texttt{neural\_lod\_mimic\_normal} & 0 & 0.025712 & 0.115519 & 29.87 & 0.7696 \\
+\texttt{neural\_lod\_mimic\_normal} & 1 & 0.025231 & 0.115519 & 29.82 & 0.7751 \\
+\texttt{neural\_lod\_mimic\_normal} & 2 & 0.011956 & 0.069269 & 26.14 & 0.8815 \\
+\texttt{neural\_lod\_mimic\_normal} & 3 & 0.002116 & 0.013786 & 11.79 & 0.9844 \\
+\texttt{neural\_lod\_mimic\_normal} & 4 & 0.001511 & 0.010709 & 9.90 & 0.9884 \\
+\texttt{neural\_lod\_mimic\_normal} & 5 & 0.001486 & 0.008984 & 9.79 & 0.9884 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 0 & 0.020853 & 0.064079 & 31.10 & 0.7492 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 1 & 0.020783 & 0.064079 & 30.97 & 0.7523 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 2 & 0.013331 & 0.046778 & 23.79 & 0.8562 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 3 & 0.005026 & 0.018629 & 12.52 & 0.9527 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 4 & 0.004766 & 0.017787 & 11.39 & 0.9552 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 5 & 0.004765 & 0.017872 & 11.39 & 0.9552 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 0 & 0.020853 & 0.064079 & 31.10 & 0.7492 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 1 & 0.011081 & 0.047077 & 22.59 & 0.8794 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 2 & 0.004170 & 0.021646 & 14.80 & 0.9564 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 3 & 0.001999 & 0.011435 & 10.29 & 0.9828 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 4 & 0.001552 & 0.007987 & 9.09 & 0.9864 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 5 & 0.001555 & 0.007987 & 9.09 & 0.9862 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 0 & 0.016739 & 0.063390 & 34.00 & 0.7181 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 1 & 0.015321 & 0.065614 & 34.14 & 0.7803 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 2 & 0.008919 & 0.040475 & 25.43 & 0.8752 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 3 & 0.004101 & 0.022303 & 17.40 & 0.9527 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 4 & 0.001840 & 0.013905 & 11.12 & 0.9843 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 5 & 0.001200 & 0.007047 & 9.22 & 0.9889 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 0 & 0.010202 & 0.043597 & 22.33 & 0.8875 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 1 & 0.010375 & 0.043557 & 22.16 & 0.8921 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 2 & 0.007686 & 0.042245 & 20.58 & 0.9163 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 3 & 0.004214 & 0.027120 & 16.84 & 0.9583 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 4 & 0.002032 & 0.013711 & 12.12 & 0.9837 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 5 & 0.001444 & 0.009850 & 10.60 & 0.9878 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 0 & 0.010385 & 0.045211 & 20.50 & 0.9029 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 1 & 0.009844 & 0.043963 & 20.48 & 0.8984 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 2 & 0.007436 & 0.038668 & 19.46 & 0.9155 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 3 & 0.004192 & 0.026900 & 16.22 & 0.9580 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 4 & 0.001892 & 0.018989 & 11.56 & 0.9852 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 5 & 0.001318 & 0.008707 & 9.90 & 0.9890 \\
+\texttt{xdf} & 0 & 0.006654 & 0.028328 & 17.96 & 0.9388 \\
+\texttt{xdf} & 1 & 0.002395 & 0.015622 & 11.62 & 0.9815 \\
+\texttt{xdf} & 2 & 0.001313 & 0.007217 & 9.59 & 0.9884 \\
+\texttt{xdf} & 3 & 0.001274 & 0.006283 & 9.58 & 0.9889 \\
 \end{longtable}
 }
 
@@ -1614,25 +1629,25 @@ Algorithm & LOD & Surface RMS & Surface max & Normal mean ($^\circ$) & IoU \\
 \begin{figure}[htbp]
   \centering
   \includegraphics[height=0.70\textheight,keepaspectratio]{figures/lod_montage.png}
-  \caption{Visual LOD progression for every multi-LOD codec (manual global LOD 0 to finest; 88 images, one per exported level). Recursive, self-optimizing, symbol, hybrid and adaptive LOD~0 evaluate root or coarse hierarchy models, while finer LODs activate deeper residuals and local models; wavelet and lifting-wavelet LODs cumulatively enable levels or coefficients; predictive, block-transform and tensor-train layers progressively refine cached fields; neural-evolutionary builds from its evolved root expression through six depth cutoffs, neural-LOD-mimic distills per-LOD neural students through six depth cutoffs (0, 1, 2, 4, 5, 6), neural-LOD-mimic+normal applies normal-constrained leaf refits to the same six-LOD hierarchy, the Lipschitz variant adds its constrained refits to that same six-LOD hierarchy, the interpolation-aware Lipschitz variant optimizes its six-LOD schedule to cutoffs (0, 2, 3, 4, 5, 6), the evolutionary all-NLM variant refines the evolved hierarchy over cutoffs (0, 1, 2, 3, 4, 5), the mixed-shape evolutionary all-NLM variant replaces its root with a 17-primitive all-basic-shape expression using optimized scale and rotation, and the rabbit-skeleton evolutionary all-NLM variant anchors 25 shapes around a detailed 69-joint/68-bone rabbit skeleton (19-vertebra spine, ribs, rotated head/arms/legs) with the skeleton overlay visualized in its renders and videos.}
+  \caption{Visual LOD progression for every multi-LOD codec (manual global LOD 0 to finest; 92 images, one per exported level). Recursive, self-optimizing, symbol, hybrid and adaptive LOD~0 evaluate root or coarse hierarchy models, while finer LODs activate deeper residuals and local models; wavelet and lifting-wavelet LODs cumulatively enable levels or coefficients; predictive, block-transform and tensor-train layers progressively refine cached fields; neural-evolutionary builds from its evolved root expression through six depth cutoffs, neural-LOD-mimic distills per-LOD neural students through six depth cutoffs (0, 1, 2, 4, 5, 6), neural-LOD-mimic+normal applies normal-constrained leaf refits to the same six-LOD hierarchy, the Lipschitz variant adds its constrained refits to that same six-LOD hierarchy, the interpolation-aware Lipschitz variant optimizes its six-LOD schedule to cutoffs (0, 2, 3, 4, 5, 6), the evolutionary all-NLM variant refines the evolved hierarchy over cutoffs (0, 1, 2, 3, 4, 5), the mixed-shape evolutionary all-NLM variant replaces its root with a 17-primitive all-basic-shape expression using optimized scale and rotation, and the rabbit-skeleton evolutionary all-NLM variant anchors 25 shapes around a detailed 69-joint/68-bone rabbit skeleton (19-vertebra spine, ribs, rotated head/arms/legs) with the skeleton overlay visualized in its renders and videos.}
   \label{fig:lod_montage}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.92\textwidth]{figures/lod_single_montage.png}
-  \caption{Single-LOD codecs rendered at LOD~0 (manual global LOD 0): dense FP32/FP16 grids, Deflate16, narrow-band bricks, analytical CSG and direct BC4 texture. Together with the 88 multi-LOD images in Figure~\ref{fig:lod_montage}, all 94 exported LOD images across all 24 benchmark algorithms are shown.}
+  \caption{Single-LOD codecs rendered at LOD~0 (manual global LOD 0): dense FP32/FP16 grids, Deflate16, narrow-band bricks, analytical CSG and direct BC4 texture. Together with the 92 multi-LOD images in Figure~\ref{fig:lod_montage}, all 98 exported LOD images across all 25 benchmark algorithms are shown.}
   \label{fig:lod_single_montage}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[height=0.80\textheight,keepaspectratio]{figures/lodmaps_overview.png}
-  \caption{Auto-LOD selection maps for all twenty-four benchmark codecs at 640$\times$480 and 1.0~px target. Single-LOD codecs (none, Uniform16, Deflate16, narrow-band, analytical CSG and BC4 texture) show uniform LOD~0; the other eighteen expose multi-LOD selections (neural-evolutionary, neural-LOD-mimic, neural-LOD-mimic+normal, neural-LOD-mimic+Lipschitz, its interpolation-aware variant, the evolutionary all-NLM variant, the mixed-shape evolutionary all-NLM variant and the rabbit-skeleton evolutionary all-NLM variant have six LODs each).}
+  \caption{Auto-LOD selection maps for all twenty-five benchmark codecs at 640$\times$480 and 1.0~px target. Single-LOD codecs (none, Uniform16, Deflate16, narrow-band, analytical CSG and BC4 texture) show uniform LOD~0; the other nineteen expose multi-LOD selections (neural-evolutionary, neural-LOD-mimic, neural-LOD-mimic+normal, neural-LOD-mimic+Lipschitz, its interpolation-aware variant, the evolutionary all-NLM variant, the mixed-shape evolutionary all-NLM variant and the rabbit-skeleton evolutionary all-NLM variant have six LODs each).}
   \label{fig:lodmaps}
 \end{figure}
 
-\noindent\parbox{\linewidth}{\textbf{Complete per-LOD visual gallery.} Every benchmark representation is rendered at every LOD it exports (94 levels across all 24 assets: 88 levels from the eighteen multi-LOD codecs plus one LOD~0 for each of the six single-LOD codecs) in basic neutral, reference difference and glass 8+8 views with \texttt{sdfc render --lod manual --manual-lod L}; difference maps use \texttt{--reference-asset none.sdfc} for debug mode 11. Together with the 96 result images (24 basic, 24 glass 8+8, 24 difference maps and 24 auto-LOD maps), the 282 per-LOD variant images form the complete 378-image gallery in Appendix~\ref{sec:complete_gallery}; individual PNGs live in \texttt{docs/report/figures/algorithms/} and \texttt{docs/report/figures/lod/}. Figures~\ref{fig:lod_montage} and~\ref{fig:lod_single_montage} show the complete basic set, and the unified web viewer panel (\url{https://hdlopesrocha.github.io/sdf-compression/\#lod}) exposes every algorithm, LOD, view mode, Basic/Glass material and Material Lab preset interactively without separate image grids.}
+\noindent\parbox{\linewidth}{\textbf{Complete per-LOD visual gallery.} Every benchmark representation is rendered at every LOD it exports (98 levels across all 25 assets: 92 levels from the nineteen multi-LOD codecs plus one LOD~0 for each of the six single-LOD codecs) in basic neutral, reference difference and glass 8+8 views with \texttt{sdfc render --lod manual --manual-lod L}; difference maps use \texttt{--reference-asset none.sdfc} for debug mode 11. Together with the 100 result images (25 basic, 25 glass 8+8, 25 difference maps and 25 auto-LOD maps), the 294 per-LOD variant images form the complete 394-image gallery in Appendix~\ref{sec:complete_gallery}; individual PNGs live in \texttt{docs/report/figures/algorithms/} and \texttt{docs/report/figures/lod/}. Figures~\ref{fig:lod_montage} and~\ref{fig:lod_single_montage} show the complete basic set, and the unified web viewer panel (\url{https://hdlopesrocha.github.io/sdf-compression/\#lod}) exposes every algorithm, LOD, view mode, Basic/Glass material and Material Lab preset interactively without separate image grids.}
 
 
 \subsection{Symmetry and repetition}
@@ -1669,7 +1684,7 @@ Symmetry disabled & 1961 & 1960 & 0.000399 & 0.001846 & 1.56 & 0.9982 & 207.9 \\
 
 \subsection{Glass material rendering experiment (8+8 bounces)}
 \label{sec:glass}
-To profile the compressed field under demanding secondary-ray workload, every one of the twenty-four
+To profile the compressed field under demanding secondary-ray workload, every one of the twenty-five
 algorithm variants was rendered at its finest LOD with material \texttt{glass}, photosphere sky,
 8 reflection steps, 8 refraction steps and default sampling effort 2 (traced Fresnel
 reflection/transmission, multi-step interior traversal, Beer--Lambert absorption, shadows and
@@ -1706,7 +1721,7 @@ neural result, per-LOD and glass images and timings were regenerated with these 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/glass_performance.png}
-\caption{Glass 8+8 rendering experiment across all 24 codecs: basic neutral ray time vs glass
+\caption{Glass 8+8 rendering experiment across all 25 codecs: basic neutral ray time vs glass
 8+8 ray time (left) and total traced reflection/transmission steps per 640$\times$480 frame
 (right), both log scale.}
 \label{fig:glass_performance}
@@ -1724,7 +1739,7 @@ core payload, grid ratio and glass/basic ray times.}
 \begin{table}[H]
 \centering
 \scriptsize
-\caption{Glass 8+8 rendering and profiling on all 24 algorithm variants (finest LOD,
+\caption{Glass 8+8 rendering and profiling on all 25 algorithm variants (finest LOD,
 640$\times$480, material=glass, reflection steps 8, refraction steps 8, effort 2, photosphere;
 best of three 5-frame GPU-timestamp batches after warm-up). Refl./trans.\ columns are traced ray
 counts and step totals per frame.}
@@ -1735,30 +1750,31 @@ counts and step totals per frame.}
 \toprule
 Algorithm & Basic ms & Glass ms & Ratio & Refl.\ rays & Refl.\ steps & Trans.\ rays & Trans.\ steps \\
 \midrule
-\texttt{none} & 4.38 & 14.02 & 4.44$\times$ & 47407 & 389563 & 44663 & 2565889 \\
-\texttt{uniform16} & 4.30 & 14.15 & 3.04$\times$ & 47404 & 389561 & 44663 & 2565761 \\
-\texttt{deflate16} & 4.11 & 14.12 & 3.37$\times$ & 47404 & 389561 & 44663 & 2565761 \\
-\texttt{narrowband} & 4.37 & 15.88 & 3.95$\times$ & 47415 & 401600 & 44663 & 2584464 \\
-\texttt{wavelet} & 26.31 & 124.95 & 3.29$\times$ & 47701 & 392671 & 44744 & 2574828 \\
-\texttt{recursive} & 61.94 & 387.12 & 4.20$\times$ & 58417 & 412031 & 44686 & 1924306 \\
-\texttt{self\_optimizing} & 133.79 & 584.76 & 2.95$\times$ & 59609 & 673736 & 44574 & 2502985 \\
-\texttt{symbol} & 150.77 & 396.51 & 1.69$\times$ & 44680 & 1089491 & 43516 & 3571785 \\
-\texttt{analytical} & 9.97 & 51.85 & 2.14$\times$ & 51821 & 416630 & 46061 & 2833185 \\
-\texttt{hybrid} & 12.11 & 94.04 & 3.41$\times$ & 48502 & 378139 & 44542 & 2346498 \\
-\texttt{predictive} & 4.66 & 15.59 & 1.83$\times$ & 47418 & 389600 & 44664 & 2565978 \\
-\texttt{block\_transform} & 4.65 & 16.06 & 1.37$\times$ & 47445 & 389078 & 44635 & 2561392 \\
-\texttt{gpu\_texture} & 6.13 & 30.56 & 1.99$\times$ & 47629 & 390571 & 44780 & 2561925 \\
-\texttt{lifting\_wavelet} & 4.44 & 15.88 & 1.63$\times$ & 47376 & 389709 & 44710 & 2558387 \\
-\texttt{tensor\_train} & 4.35 & 16.31 & 1.68$\times$ & 47453 & 388659 & 44645 & 2563979 \\
-\texttt{adaptive} & 85.26 & 225.40 & 1.73$\times$ & 45455 & 1229388 & 43953 & 3600389 \\
-\texttt{neural\_evolutionary} & 632.32 & 1653.65 & 2.64$\times$ & 80453 & 1964624 & 44762 & 5882981 \\
-\texttt{neural\_lod\_mimic} & 657.57 & 2067.60 & 3.18$\times$ & 70059 & 2270759 & 44684 & 6527486 \\
-\texttt{neural\_lod\_mimic\_normal} & 669.89 & 2079.39 & 3.15$\times$ & 71522 & 2319333 & 44670 & 6503053 \\
-\texttt{neural\_lod\_mimic\_lipschitz} & 696.29 & 3113.12 & 4.50$\times$ & 45886 & 1087895 & 43851 & 5591488 \\
-\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 944.92 & 3763.39 & 4.00$\times$ & 48991 & 1530918 & 44684 & 6182205 \\
-\texttt{neural\_evolutionary\_lod\_mimic} & 1947.56 & 5489.62 & 2.83$\times$ & 53875 & 2933075 & 44724 & 7576680 \\
-\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 2827.50 & 9846.28 & 3.49$\times$ & 49141 & 1817568 & 44790 & 6893290 \\
-\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 3632.32 & 14805.70 & 3.82$\times$ & 47959 & 1521973 & 44785 & 6691793 \\
+\texttt{none} & 4.56 & 14.40 & 3.16$\times$ & 47407 & 389563 & 44663 & 2565889 \\
+\texttt{uniform16} & 4.36 & 14.07 & 3.23$\times$ & 47404 & 389561 & 44663 & 2565761 \\
+\texttt{deflate16} & 4.23 & 13.84 & 3.27$\times$ & 47404 & 389561 & 44663 & 2565761 \\
+\texttt{narrowband} & 4.95 & 15.56 & 3.14$\times$ & 47415 & 401600 & 44663 & 2584464 \\
+\texttt{wavelet} & 26.34 & 123.95 & 4.71$\times$ & 47701 & 392671 & 44744 & 2574828 \\
+\texttt{recursive} & 61.79 & 386.77 & 6.26$\times$ & 58417 & 412031 & 44686 & 1924306 \\
+\texttt{self\_optimizing} & 133.46 & 583.86 & 4.37$\times$ & 59609 & 673736 & 44574 & 2502985 \\
+\texttt{symbol} & 150.92 & 396.94 & 2.63$\times$ & 44680 & 1089491 & 43516 & 3571785 \\
+\texttt{analytical} & 10.50 & 51.89 & 4.94$\times$ & 51821 & 416630 & 46061 & 2833185 \\
+\texttt{hybrid} & 12.00 & 93.69 & 7.81$\times$ & 48502 & 378139 & 44542 & 2346498 \\
+\texttt{predictive} & 4.97 & 15.87 & 3.19$\times$ & 47418 & 389600 & 44664 & 2565978 \\
+\texttt{block\_transform} & 4.37 & 15.95 & 3.65$\times$ & 47445 & 389078 & 44635 & 2561392 \\
+\texttt{gpu\_texture} & 6.48 & 30.62 & 4.73$\times$ & 47629 & 390571 & 44780 & 2561925 \\
+\texttt{lifting\_wavelet} & 4.70 & 16.26 & 3.46$\times$ & 47376 & 389709 & 44710 & 2558387 \\
+\texttt{tensor\_train} & 4.88 & 16.02 & 3.28$\times$ & 47453 & 388659 & 44645 & 2563979 \\
+\texttt{adaptive} & 84.95 & 224.70 & 2.64$\times$ & 45455 & 1229388 & 43953 & 3600389 \\
+\texttt{neural\_evolutionary} & 632.34 & 1648.89 & 2.61$\times$ & 80453 & 1964624 & 44762 & 5882981 \\
+\texttt{neural\_lod\_mimic} & 656.70 & 2062.72 & 3.14$\times$ & 70059 & 2270759 & 44684 & 6527486 \\
+\texttt{neural\_lod\_mimic\_normal} & 669.15 & 2077.16 & 3.10$\times$ & 71522 & 2319333 & 44670 & 6503053 \\
+\texttt{neural\_lod\_mimic\_lipschitz} & 695.01 & 3113.32 & 4.48$\times$ & 45886 & 1087895 & 43851 & 5591488 \\
+\texttt{neural\_lod\_mimic\_lipschitz\_interp} & 945.82 & 3759.04 & 3.97$\times$ & 48991 & 1530918 & 44684 & 6182205 \\
+\texttt{neural\_evolutionary\_lod\_mimic} & 1946.43 & 5484.74 & 2.82$\times$ & 53875 & 2933075 & 44724 & 7576680 \\
+\texttt{neural\_evolutionary\_mixed\_lod\_mimic} & 2826.58 & 9840.01 & 3.48$\times$ & 49141 & 1817568 & 44790 & 6893290 \\
+\texttt{neural\_evolutionary\_skeleton\_lod\_mimic} & 3629.82 & 14798.19 & 4.08$\times$ & 47959 & 1521972 & 44785 & 6691792 \\
+\texttt{xdf} & 32.87 & 131.00 & 3.99$\times$ & 150755 & 313034 & 44555 & 3449237 \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -1803,7 +1819,7 @@ Algorithm & Basic ms & Glass ms & Ratio & Refl.\ rays & Refl.\ steps & Trans.\ r
 \input{unified/local_basis_research}
 
 \section{Conclusion and Future Work}
-We implemented and compared twenty-four SDF compression representations within one GPU-validated, versioned, LOD-aware system. On the Stanford bunny, the original eight establish the trade-off baseline: dense FP32/FP16/deflate give exact surface accuracy at 1--2.57$\times$ grid compression, narrow-band gives 3.51$\times$ at dense surface accuracy, sparse wavelets give 4.29$\times$ with five LODs and $4.11^\circ$ normals, the analytical graph is 2.5~KB but fails thresholds alone, hybrid gives five LODs at 1.21$\times$, and recursive gives 3573.2~KB core, surface RMS 0.001164 and five LODs with certified metadata but loose certified bounds. The v1.3--v1.6 extensions push compression further: self-optimizing reaches 4070.8~KB at surface RMS 0.000922 (2.01$\times$); symbol dictionary reaches 650.9~KB (12.58$\times$) at RMS 0.001540; predictive reaches 3256.6~KB (2.52$\times$) with two LODs; block transform reaches 505.4~KB (16.21$\times$) at RMS 0.000526; BC4 texture reaches 1025.1~KB (7.99$\times$) at RMS 0.000740; lifting wavelets reach 584.2~KB (14.02$\times$) at RMS 0.000670; tensor train reaches 579.7~KB (14.13$\times$) at RMS 0.000430; adaptive selects mixed local codecs for 1239.0~KB (6.61$\times$) at RMS 0.001116 with five LODs; neural-evolutionary reaches 471.6~KB (17.37$\times$) at RMS 0.001121 with six LODs, neural-LOD-mimic reaches 345.1~KB (23.74$\times$) at RMS 0.001693, max 0.008400 and normal 10.92$^\circ$ with six LODs, and its normal-aware variant keeps the same 345.1~KB and six LODs while reaching RMS 0.001486, max 0.008984, normal 9.79$^\circ$ and IoU 1.0000; the Lipschitz-constrained extension keeps the same 345.1~KB and six LODs with conservative 1-Lipschitz root and residual hinge refits, surface RMS 0.004765, max 0.017872, normal 11.39$^\circ$ and conservative descriptor lip 1.7133 safe for sphere tracing; its interpolation-aware extension adds an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep spatial octree blending, coupled adjacent-LOD student blend loss and four-pass endpoint/interpolation refits, lowering continuous interpolation mean surface RMS from 0.011917 to 0.006525 and mean SDF RMS from 0.021797 to 0.010589 while reaching finest surface RMS 0.001555, max 0.007987, normal 9.09$^\circ$, IoU 0.9983 and conservative descriptor lip 2.6315 covering endpoints and interpolated fields; the evolutionary all-NLM extension warm-starts the Neural Evolutionary octree hierarchy, distills an NLM multi-ellipsoid root, and reaches finest surface RMS 0.001200, max 0.007047, normal 9.22$^\circ$, IoU 1.0000 and conservative descriptor lip 6.8820 while lowering continuous interpolation mean surface RMS from 0.094379 to 0.009563 before$\to$after refit (0.025506$\to$0.009563 versus the pure evolved baseline, with SDF RMS 0.029240$\to$0.022883). The mixed-shape evolutionary all-NLM extension replaces its root with all nine basic SDF primitive types (17 primitives with 17 non-uniform scales and 16 rotations) and reaches finest surface RMS 0.001444, max 0.009850, normal 10.60$^\circ$, IoU 1.0000 and descriptor lip 4.1806 while lowering continuous interpolation mean surface RMS from 0.091667 to 0.007069 (0.025506$\to$0.007069 versus the pure evolved baseline, SDF RMS 0.029240$\to$0.011358) and improving coarse LOD 0–2. The rabbit-skeleton evolutionary all-NLM extension anchors 25 shapes around a detailed articulated 69-joint/68-bone rabbit skeleton (19-vertebra spine, five rib pairs, rotated head/arms/legs) within a 0.12 anchor radius and draws that skeleton in its renders and videos, reaching finest surface RMS 0.001318, max 0.008707, normal 9.90$^\circ$, IoU 0.9983 and descriptor lip 3.6118 while lowering continuous interpolation mean surface RMS from 0.090009 to 0.007101 before$\to$after refit (0.025506$\to$0.007101 versus the pure evolved baseline, SDF RMS 0.029240$\to$0.010683) at 815.67~s training. The glass 8+8-bounce experiment profiles every algorithm variant; glass ray time ranges from 14.12~ms (deflate16) to 14805.70~ms (Neural evolutionary + rabbit-skeleton NLM), with neural\_evolutionary\_mixed\_lod\_mimic at 9846.28~ms, Nevo + NLM at 5489.62~ms, interpolation-aware Lipschitz NLM at 3763.39~ms, Neural LOD mimic + Lipschitz at 3113.12~ms, Neural LOD mimic + normal at 2079.39~ms, Neural LOD mimic at 2067.60~ms, Neural evolutionary at 1653.65~ms and Hybrid at 94.04~ms. Neural FLDD type-14 codecs enforce extended primary/secondary sphere-tracing budgets so complete surfaces converge without step-budget gaps. All measured geometry and normal thresholds are satisfied by every non-analytical codec; conservative refinement targets remain unmet for the recursive, self-optimizing, symbol, adaptive and neural-evolutionary codecs, neural-LOD-mimic and its normal-aware, Lipschitz, interpolation-aware and evolutionary all-NLM variants report empirical/local bounds with standalone CPU validation, and LOD transition blending falls back to discrete switching where validated unsafe (notably neural-evolutionary LOD4--5). The negative results are equally instructive: analytical CSG alone fails thresholds, pure entropy coding requires full runtime inflation, and cache-backed block codecs trade compact disk size for 8--12~MB runtime caches. Continuous linear LOD field interpolation (time in seconds, one second per adjacent LOD transition) is verified to match exact convex combinations of adjacent LOD queries across all evaluator families and exported as 48 ping-pong MP4 loops (24 codecs $\times$ Basic material and Glass 8+8, L0$\to$Ln$\to$L0) in the web viewer, where video is the default per-material view and every LOD can be selected to pause at its frame. The real-time editor, Photosphere \& Material Lab, multi-codec adaptive hierarchy, and automated C++/GPU test suite (241 checks in the current full run, including continuous LOD interpolation, MP4 export, skeleton-overlay render/video checks, normal-aware/Lipschitz-constrained/mixed-shape/rabbit-skeleton neural-LOD-mimic and glass-render coverage) plus 54 standalone trainer tests make the comparison reproducible and interactive.
+We implemented and compared twenty-five SDF compression representations within one GPU-validated, versioned, LOD-aware system. On the Stanford bunny, the original eight establish the trade-off baseline: dense FP32/FP16/deflate give exact surface accuracy at 1--2.57$\times$ grid compression, narrow-band gives 3.51$\times$ at dense surface accuracy, sparse wavelets give 4.29$\times$ with five LODs and $4.11^\circ$ normals, the analytical graph is 2.5~KB but fails thresholds alone, hybrid gives five LODs at 1.21$\times$, and recursive gives 3573.2~KB core, surface RMS 0.001164 and five LODs with certified metadata but loose certified bounds. The v1.3--v1.6 extensions push compression further: self-optimizing reaches 4070.8~KB at surface RMS 0.000922 (2.01$\times$); symbol dictionary reaches 650.9~KB (12.58$\times$) at RMS 0.001540; predictive reaches 3256.6~KB (2.52$\times$) with two LODs; block transform reaches 505.4~KB (16.21$\times$) at RMS 0.000526; BC4 texture reaches 1025.1~KB (7.99$\times$) at RMS 0.000740; lifting wavelets reach 584.2~KB (14.02$\times$) at RMS 0.000670; tensor train reaches 579.7~KB (14.13$\times$) at RMS 0.000430; adaptive selects mixed local codecs for 1239.0~KB (6.61$\times$) at RMS 0.001116 with five LODs; neural-evolutionary reaches 471.6~KB (17.37$\times$) at RMS 0.001121 with six LODs, neural-LOD-mimic reaches 345.1~KB (23.74$\times$) at RMS 0.001693, max 0.008400 and normal 10.92$^\circ$ with six LODs, and its normal-aware variant keeps the same 345.1~KB and six LODs while reaching RMS 0.001486, max 0.008984, normal 9.79$^\circ$ and IoU 1.0000; the Lipschitz-constrained extension keeps the same 345.1~KB and six LODs with conservative 1-Lipschitz root and residual hinge refits, surface RMS 0.004765, max 0.017872, normal 11.39$^\circ$ and conservative descriptor lip 1.7133 safe for sphere tracing; its interpolation-aware extension adds an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep spatial octree blending, coupled adjacent-LOD student blend loss and four-pass endpoint/interpolation refits, lowering continuous interpolation mean surface RMS from 0.011917 to 0.006525 and mean SDF RMS from 0.021797 to 0.010589 while reaching finest surface RMS 0.001555, max 0.007987, normal 9.09$^\circ$, IoU 0.9983 and conservative descriptor lip 2.6315 covering endpoints and interpolated fields; the evolutionary all-NLM extension warm-starts the Neural Evolutionary octree hierarchy, distills an NLM multi-ellipsoid root, and reaches finest surface RMS 0.001200, max 0.007047, normal 9.22$^\circ$, IoU 1.0000 and conservative descriptor lip 6.8820 while lowering continuous interpolation mean surface RMS from 0.094379 to 0.009563 before$\to$after refit (0.025506$\to$0.009563 versus the pure evolved baseline, with SDF RMS 0.029240$\to$0.022883). The mixed-shape evolutionary all-NLM extension replaces its root with all nine basic SDF primitive types (17 primitives with 17 non-uniform scales and 16 rotations) and reaches finest surface RMS 0.001444, max 0.009850, normal 10.60$^\circ$, IoU 1.0000 and descriptor lip 4.1806 while lowering continuous interpolation mean surface RMS from 0.091667 to 0.007069 (0.025506$\to$0.007069 versus the pure evolved baseline, SDF RMS 0.029240$\to$0.011358) and improving coarse LOD 0–2. The rabbit-skeleton evolutionary all-NLM extension anchors 25 shapes around a detailed articulated 69-joint/68-bone rabbit skeleton (19-vertebra spine, five rib pairs, rotated head/arms/legs) within a 0.12 anchor radius and draws that skeleton in its renders and videos, reaching finest surface RMS 0.001318, max 0.008707, normal 9.90$^\circ$, IoU 0.9983 and descriptor lip 3.6118 while lowering continuous interpolation mean surface RMS from 0.090009 to 0.007101 before$\to$after refit (0.025506$\to$0.007101 versus the pure evolved baseline, SDF RMS 0.029240$\to$0.010683) at 815.67~s training. The production XDF paged runtime (v1.7, FLDD evaluator type 15) reaches a 2{,}875.1~KB core (848.7~KB direct paged payload plus 1{,}918.8~KB cold octree metadata), four LODs at depth cutoffs 3/4/5/6, surface RMS 0.001274, max 0.006283, mean normal 9.58$^\circ$, gradient deviation 0.071, IoU 0.9889, thin recall 0.987 and thresholds SATISFIED with SAFE transitions (0\% sign flips); its certified near/far leaf bounds are 0.010578/0.016105 versus empirical 0.010392/0.015935 (conservative refinement target NOT met, reported separately). It renders in 32.87~ms finest and 22.79~ms auto-LOD (mean selected LOD 2.53) with 6.31 field evaluations/pixel, 48.77 node visits/pixel, 410.00 coefficient loads/pixel, 6.31 analytic-gradient evaluations/pixel (one traversal per normal), 1.06 uncertain-bound steps/pixel and 4.76~ms host load/upload; glass 8+8 is 131.00~ms. The glass 8+8-bounce experiment profiles every algorithm variant; glass ray time ranges from 13.84~ms (deflate16) to 14798.19~ms (Neural evolutionary + rabbit-skeleton NLM), with neural\_evolutionary\_mixed\_lod\_mimic at 9840.01~ms, Nevo + NLM at 5484.74~ms, interpolation-aware Lipschitz NLM at 3759.04~ms, Neural LOD mimic + Lipschitz at 3113.32~ms, Neural LOD mimic + normal at 2077.16~ms, Neural LOD mimic at 2062.72~ms, Neural evolutionary at 1648.89~ms, Hybrid at 93.69~ms and XDF at 131.00~ms. Neural FLDD type-14 codecs enforce extended primary/secondary sphere-tracing budgets so complete surfaces converge without step-budget gaps. All measured geometry and normal thresholds are satisfied by every non-analytical codec; conservative refinement targets remain unmet for the recursive, self-optimizing, symbol, adaptive and neural-evolutionary codecs, neural-LOD-mimic and its normal-aware, Lipschitz, interpolation-aware and evolutionary all-NLM variants report empirical/local bounds with standalone CPU validation, and LOD transition blending falls back to discrete switching where validated unsafe (notably neural-evolutionary LOD4--5). The negative results are equally instructive: analytical CSG alone fails thresholds, pure entropy coding requires full runtime inflation, and cache-backed block codecs trade compact disk size for 8--12~MB runtime caches. Continuous linear LOD field interpolation (time in seconds, one second per adjacent LOD transition) is verified to match exact convex combinations of adjacent LOD queries across all evaluator families and exported as 50 ping-pong MP4 loops (25 codecs $\times$ Basic material and Glass 8+8, L0$\to$Ln$\to$L0) in the web viewer, where video is the default per-material view and every LOD can be selected to pause at its frame. The real-time editor, Photosphere \& Material Lab, multi-codec adaptive hierarchy, and automated C++/GPU test suite (265 checks in the current full run, including continuous LOD interpolation, MP4 export, skeleton-overlay render/video checks, normal-aware/Lipschitz-constrained/mixed-shape/rabbit-skeleton neural-LOD-mimic and glass-render coverage) plus 54 standalone trainer tests make the comparison reproducible and interactive.
 
 
 \appendix
@@ -1942,7 +1958,7 @@ Public-domain files are stored under \texttt{docs/report/figures/public\_domain/
 \phantomsection
 \addcontentsline{toc}{section}{Data and Code Availability}
 \section*{Data and Code Availability}
-All source code, shaders, tests, generated assets, benchmark JSON/Markdown, figures, and this paper are contained in the project repository. Key reproducibility commands are listed in Section~\ref{sec:method}. The test suite (\texttt{make test}) currently reports 241 passed, 0 failed checks (and the standalone trainer suite 54 passed) in the reference environment. This unified paper integrates the complete methodology, all codec designs, training-time optimization studies, the independent EHSC strategy and benchmark, the Photosphere \& Material Lab, the glass 8+8 rendering experiment, continuous LOD field interpolation with 48 per-algorithm Basic/Glass ping-pong MP4 animations, the per-LOD difference/glass variant set, the unified web viewer and the 378-image report gallery. CLI difference-map rendering supports \texttt{sdfc render --reference-asset assets/algorithms/none.sdfc --debug 11}. Neural FLDD type-14 rendering enforces extended sphere-tracing budgets (1024 primary / up to 256 secondary iterations), and the expanded test suite verifies complete neural silhouettes without raymarch gaps.
+All source code, shaders, tests, generated assets, benchmark JSON/Markdown, figures, and this paper are contained in the project repository. Key reproducibility commands are listed in Section~\ref{sec:method}. The test suite (\texttt{make test}) currently reports 265 passed, 0 failed checks (and the standalone trainer suite 54 passed) in the reference environment. This unified paper integrates the complete methodology, all codec designs, training-time optimization studies, the independent EHSC strategy and benchmark, the Photosphere \& Material Lab, the glass 8+8 rendering experiment, continuous LOD field interpolation with 50 per-algorithm Basic/Glass ping-pong MP4 animations, the per-LOD difference/glass variant set, the unified web viewer and the 394-image report gallery. CLI difference-map rendering supports \texttt{sdfc render --reference-asset assets/algorithms/none.sdfc --debug 11}. Neural FLDD type-14 rendering enforces extended sphere-tracing budgets (1024 primary / up to 256 secondary iterations), and the expanded test suite verifies complete neural silhouettes without raymarch gaps.
 
 \bibliographystyle{plainnat}
 \bibliography{references}

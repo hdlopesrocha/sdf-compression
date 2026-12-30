@@ -63,6 +63,17 @@ struct FrameStats {
     uint32_t shadowRays = 0;
     uint32_t shadowSteps = 0;
     uint32_t blendedPixels = 0;
+    // XDF-specific instrumentation (primary + normals + secondary XDF evaluations in the frame)
+    uint32_t fieldEvals = 0;
+    uint32_t xdfResidualEvals = 0;
+    uint32_t xdfNodeVisits = 0;
+    uint32_t xdfPageTouches = 0;
+    uint32_t xdfCoeffLoads = 0;
+    uint32_t xdfActiveTerms = 0;
+    uint32_t xdfGradientEvals = 0;
+    uint32_t xdfUncertainSteps = 0;
+    uint32_t xdfFallbackCount = 0;
+    int xdfMaxDepth = 0;
     int pixels = 0;
     float hitRate = 0.0f;
     float avgSteps = 0.0f;
@@ -95,6 +106,8 @@ public:
     void lodDistribution(std::vector<int>& counts, float& avgLod, int& minLod, int& maxLod) const;
     uint64_t gpuMemoryBytes() const;
     uint64_t gpuAssetMemoryBytes() const;
+    double lastLoadMs() const { return loadMs; }
+    double lastUploadMs() const { return uploadMs; }
     int renderWidth() const { return width; }
     int renderHeight() const { return height; }
     int availableLodCount() const;
@@ -102,7 +115,8 @@ public:
     // Evaluate the current compressed field (current LOD activation state) at arbitrary points
     // using one of the 7 operation evaluation configs (0 primary, 1 secondary, 2 reflection,
     // 3 refraction, 4 shadow, 5 collision, 6 physics).
-    void evaluateQueries(const std::vector<Vec3>& points, int operationIdx, std::vector<float>& out);
+    void evaluateQueries(const std::vector<Vec3>& points, int operationIdx, std::vector<float>& out,
+                         std::vector<Vec3>* gradOut = nullptr);
 
     VulkanContext* ctx = nullptr;
 
@@ -137,8 +151,12 @@ private:
     Vec3 refMin{}, refMax{};
     RenderSettingsGpu lastRenderSettings{};
     bool renderSettingsUploaded = false;
+    double loadMs = 0.0;
+    double uploadMs = 0.0;
 
     bool ensureRenderTargets(int w, int h);
+    void ensureEvalPipelines(bool xdfMode);
+    int evalPipelineKind = -1; // -1 none, 0 generic monolith, 1 specialized XDF evaluator
     void updateLodDescriptors();
     RuntimeParams buildParams(int w, int h, const CameraState& cam, const RuntimeConfig& rcfg, float dt, float aspect);
     void uploadRenderSettings(const RenderLabConfig& cfg);

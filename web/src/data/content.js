@@ -1,5 +1,5 @@
 // Static explanatory content for the showcase. Measured metrics come from
-// assets/algorithms/comparison.json (single same-experiment 24-codec benchmark);
+// assets/algorithms/comparison.json (single same-experiment 25-codec benchmark);
 // the tables and descriptions below mirror README.md / docs/*.md.
 
 export const REPO_URL = 'https://github.com/hdlopesrocha/sdf-compression'
@@ -209,6 +209,13 @@ export const ALGORITHM_META = {
     description:
       'A new neural codec built on top of Neural Evolutionary that uses a detailed articulated rabbit skeleton: 69 joints and 68 bones with a 19-vertebra vertebral column (3 sacral, 5 lumbar, 7 thoracic, 4 cervical), five rib pairs, skull/jaw/snout, two 3-joint ears, four-joint forelimbs (shoulder/elbow/wrist/paw), five-joint hindlimbs (hip/knee/hock/foot/toe) and a tail, with stored pose quaternions rotating the head (yaw 12°, pitch −6°, roll 4°), shoulders/elbows/wrists and hips/knees/hocks, plus 11 animation rules. It warm-starts the evolved octree hierarchy (2,801 nodes, depth 5, 6 LODs at depth cutoffs 0–5) and places 25 shapes around skeleton bones using all nine basic SDF primitive types — 4 ellipsoids, 3 rounded boxes, 9 capsules, 1 sphere, 3 cones, 1 cylinder, 2 boxes, 1 torus and 1 smooth-subtracted plane — each with non-uniform scale (24 non-unit) and quaternion rotation (24 rotated). A deterministic 12,000-iteration hill climb keeps every shape center within 0.12 of its bone anchor (25/25 anchored; mean offset 0.0426, max 0.12; loss 4.369e-3 → 2.467e-4, k 0.0359, 69.1 s), followed by conservative root projection (4 flagged 1-Lipschitz ellipsoids + 21 exact 1-Lipschitz basic primitives; root gradient max 1.0000, violation fraction 0). The skeleton is serialized as skeleton.json + skeleton.overlay and drawn as a color-coded bone/joint overlay in the basic renders and in both Basic and Glass 8+8 LOD videos. All Neural LOD Mimic techniques then apply: six four-output per-LOD students trained 300 epochs with SDF + normal heads and analytic 1-Lipschitz/eikonal/unit-normal penalties, 120 epochs of coupled adjacent-LOD interpolation fine-tuning, smoothstep C1 spatial blending at blend delta 0.08 (temporal LOD blending stays linear), and six-pass endpoint/interpolation residual refits over 2,800 nodes on 90,000 surface + 45,000 near-surface + 42,000 lattice/domain probes (2,797/2,800/2,800/2,800/2,800/2,800 fitted; 3/0/0/0/0/0 rejected; 16,797 fits, 3 rejects; 582.6 s). Dense-surface validation reaches 0.001318 surface RMS, 0.008707 max, 0.000953 mean, 9.90° normal mean, 0.1245 grad dev, IoU 0.9890 and thin recall 0.958 with thresholds satisfied; per-LOD surface RMS is 0.010341/0.009794/0.007477/0.004152/0.001917/0.001318 with max 0.042944/0.043815/0.036469/0.025180/0.017316/0.008707, normal 22.64°/22.84°/21.33°/19.08°/13.95°/9.90° and IoU 0.9029/0.8984/0.9155/0.9580/0.9852/0.9890. Continuous interpolation mean surface RMS improves 0.090009 → 0.007101 before→after refit (−92.1%) and mean SDF RMS 0.093140 → 0.010683 (−88.5%); versus the pure evolved baseline (0.025506 surface, 0.029240 SDF) final surface RMS is −72.2% and SDF RMS −63.5%; per-pair after-refit surface RMS is 0.011621/0.010023/0.007115/0.004221/0.002525. Endpoint blended audit max 3.5066 at LOD 3 (finest 3.2070, p99 2.0410) and interpolated-field audit max 3.2070 (p99 1.7011, 9.90% >1.05) are covered by the exported conservative descriptor lip 3.6118; the post-refit non-blended analytic audit has gradient max 1.0019, p99 0.9992 and violation fraction 0. The skeleton root has 25 primitives (473.4 KB core: 231.7 KB FLDD + 240.7 KB octree/bounds). Fresh basic ray times are 767.20/1153.54/1650.97/2279.72/3256.36/3631.75 ms per LOD, 3632.32 ms finest, 2448.64 ms auto-LOD 480×360 (avg LOD 4.28), 3631.46 ms auto 640×480 and 14805.70 ms glass 8+8 (best of three two-band tiled renders (--tile-bands 2) because the ~13.86 s full frame exceeds the RADV ~10 s per-submission watchdog). Training takes 815.67 s CPU (2.9 s mesh/BVH, 34.2 s students, 69.1 s skeleton root fit, 582.6 s six-pass refit, 67.5 s evaluation); runtime executes only analytical FLDD type-14 instructions with no per-ray neural inference.',
   },
+  xdf: {
+    label: 'XDF (paged GPU runtime)',
+    family: 'hierarchical',
+    tagline: 'Paged sparse quadratic cells · analytic normals · 4 LODs',
+    description:
+      'Execution-Aware Predictive Cell Hierarchy (FLDD evaluator type 15, format v1.7): a Morton-ordered sparse octree of parent-predicted quantized quadratic residuals with adaptive sparse term masks, page-shared quantization scales, fixed 24-byte cell records, bounded state-carrying GPU traversal, smooth blend-gradient-correct sibling blending, analytic gradients reused for normals, certified conservative error/Lipschitz bounds and safe sphere-tracing steps. 27,289 cells (3,411 internal, 23,878 leaves) in 1,007 pages with 80,469 active 16-bit coefficients in 49,134 pool words; 848.7 KB FLDD payload (847.2 KB hot LOD cells) plus cold octree selection metadata, 4 LODs (depth cutoffs 3/4/5/6), surface RMS 0.00129, max 0.00628, normal 9.58°, IoU 0.9889, thresholds SATISFIED with safe transitions.',
+  },
 }
 
 // Algorithm display order follows the benchmark report.
@@ -237,6 +244,7 @@ export const ALGORITHM_ORDER = [
   'neural_evolutionary_lod_mimic',
   'neural_evolutionary_mixed_lod_mimic',
   'neural_evolutionary_skeleton_lod_mimic',
+  'xdf',
 ]
 
 // Codecs with a rendered LOD colour map in docs/report/figures/algorithms.
@@ -265,6 +273,7 @@ export const LOD_MAP_ALGORITHMS = new Set([
   'neural_evolutionary_lod_mimic',
   'neural_evolutionary_mixed_lod_mimic',
   'neural_evolutionary_skeleton_lod_mimic',
+  'xdf',
 ])
 
 const LOD_SHORT = {
@@ -292,6 +301,7 @@ const LOD_SHORT = {
   neural_evolutionary_lod_mimic: 'Nevo + NLM',
   neural_evolutionary_mixed_lod_mimic: 'Nevo + mixed NLM',
   neural_evolutionary_skeleton_lod_mimic: 'Nevo + skeleton NLM',
+  xdf: 'XDF',
 }
 
 const LOD_DETAILS = {
@@ -313,6 +323,7 @@ const LOD_DETAILS = {
   neural_evolutionary_lod_mimic: 'Six octree LODs at depth cutoffs 0, 1, 2, 3, 4 and 5 over the 2,801-node evolved octree, with an NLM-distilled 8-ellipsoid conservative root and six-pass all-NLM refinement: normal-aware Lipschitz/eikonal per-LOD students (300 epochs), coupled adjacent-LOD fine-tuning (120 epochs), smoothstep blending at delta 0.08, endpoint/interpolation residual refit over 90,000 surface + 45,000 near + 42,000 lattice/domain probes and an audited 6.8820 descriptor lip. Dense-surface validation reaches 0.001244 surface RMS, 0.009887 max, 9.67° normal and IoU 0.9889; continuous interpolation mean surface RMS improves 0.094379 → 0.009563 before→after refit (0.025506 → 0.009563 surface and 0.029240 → 0.022883 SDF versus the evolved baseline).',
   neural_evolutionary_mixed_lod_mimic: 'Six octree LODs at depth cutoffs 0, 1, 2, 3, 4 and 5 over the 2,801-node evolved octree, with a mixed-shape LOD-0 root using all nine basic SDF primitive types (3 ellipsoids, 2 spheres, 3 rounded boxes, 2 boxes, 2 capsules, 1 cylinder, 2 cones, 1 torus, 1 smooth-subtracted plane; 17 primitives with 17 non-uniform scales and 16 rotated quaternions) fitted by 20,000 deterministic iterations. Applies all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students (300 epochs), coupled adjacent-LOD fine-tuning (120 epochs), conservative 1-Lipschitz root projection, smoothstep blending at delta 0.08, six-pass endpoint/interpolation residual refit over 90,000 surface + 45,000 near + 42,000 lattice/domain probes and an audited 4.1806 descriptor lip. Dense-surface validation reaches 0.001441 surface RMS (LOD 0 0.010202 vs 0.016739 for Nevo + NLM), 0.008127 max, 12.94° normal and IoU 0.9878; continuous interpolation mean surface RMS improves 0.091667 → 0.007069 before→after refit (vs evolved baseline 0.025506 → 0.007069 surface and 0.029240 → 0.011358 SDF). Fresh basic ray time is 2828.75 ms finest / 1889.59 ms auto-LOD 480×360 and glass 8+8 is 9878.38 ms.',
   neural_evolutionary_skeleton_lod_mimic: 'Six octree LODs at depth cutoffs 0, 1, 2, 3, 4 and 5 over the 2,801-node evolved octree, with a rabbit-skeleton-anchored LOD-0 root: 69 joints / 68 bones (19-vertebra vertebral column, five rib pairs, skull/jaw/snout, two 3-joint ears, forelimbs, hindlimbs and tail; stored head, shoulder/elbow/wrist and hip/knee/hock pose rotations) and 25 shapes placed around bones using all nine basic SDF primitive types (4 ellipsoids, 3 rounded boxes, 9 capsules, 1 sphere, 3 cones, 1 cylinder, 2 boxes, 1 torus, 1 plane; 24 non-unit scales, 24 rotated quaternions), refined by 12,000 deterministic iterations within a 0.12 bone-anchor radius (mean offset 0.0426, loss 2.467e-4, k 0.0359) and projected conservatively (4 flagged 1-Lipschitz ellipsoids + 21 exact 1-Lipschitz primitives; root gradient max 1.0000). Applies all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students (300 epochs), coupled adjacent-LOD fine-tuning (120 epochs), smoothstep blending at delta 0.08, six-pass endpoint/interpolation residual refit over 90,000 surface + 45,000 near + 42,000 lattice/domain probes (16,797 fits, 3 rejects) and an audited 3.6118 descriptor lip. Dense-surface validation reaches 0.001323 surface RMS (LOD 0 0.010385 vs 0.016739 for Nevo + NLM), 0.007760 max, 10.08° normal and IoU 0.9890; continuous interpolation mean surface RMS improves 0.090009 → 0.007101 before→after refit (vs evolved baseline 0.025506 → 0.007101 surface and 0.029240 → 0.010683 SDF). The color-coded skeleton overlay is drawn over basic renders and embedded in both Basic and Glass 8+8 MP4 videos.',
+  xdf: 'Four depth-cutoff LODs (3, 4, 5 and 6) over the 27,289-cell Morton-paged hierarchy. LOD 0 activates the compact base levels; each later LOD enables deeper residuals. Certified conservative bounds propagate through the bounded state-carrying traversal, while analytic gradients reuse the same traversal for normals (one evaluation instead of four finite-difference taps).',
 }
 
 export const LOD_ALGORITHMS = ALGORITHM_ORDER.map((id) => {
@@ -439,7 +450,7 @@ export const PIPELINE_STAGES = [
   {
     step: '04',
     title: 'Hierarchical compression',
-    text: 'One CodecRegistry routes to all twenty-four strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection, neural-evolved or per-LOD neural-mimic analytical FLDD.',
+    text: 'One CodecRegistry routes to all twenty-five strategies: octree residuals, parent-predicted models, learned symbols, block transforms, BC4, adaptive selection, neural-evolved/per-LOD neural-mimic analytical FLDD and the XDF paged execution-aware runtime.',
   },
   {
     step: '05',
@@ -584,6 +595,19 @@ export const COMMANDS = [
     ],
   },
   {
+    id: 'xdf',
+    label: 'XDF paged runtime',
+    prompt: '$',
+    lines: [
+      './build/sdfc compress --input rabbit.obj --output rabbit_xdf.sdfc \\',
+      '    --algorithm xdf --preset balanced --xdf-error 0.004 --xdf-max-depth 6 \\',
+      '    --xdf-lods 5 --xdf-quant-bits 16 --xdf-blend 0.04',
+      './build/sdfc query rabbit_xdf.sdfc --manual-lod 3 --gradient \\',
+      '    --points "-0.13,0.35,0.01;0.11,-0.48,0.28"',
+      './build/sdfc render --asset rabbit_xdf.sdfc --out xdf.png --debug 1',
+    ],
+  },
+  {
     id: 'render',
     label: 'Render lab',
     prompt: '$',
@@ -602,7 +626,7 @@ export const COMMANDS = [
       '# ping-pong MP4 loop (Basic material); add --material glass --reflection-steps 8 --refraction-steps 8 --eval-effort 2 for Glass 8+8:',
       './build/sdfc animate --asset rabbit.sdfc --out rabbit_lod.mp4 \\',
       '    --width 480 --height 360 --fps 24 --material neutral --sky photosphere --eval-effort 1 --pingpong',
-      'python3 scripts/render_lod_animations.py   # all 24 codecs x Basic + Glass 8+8 -> docs/web/media/animations/',
+      'python3 scripts/render_lod_animations.py   # all 25 codecs x Basic + Glass 8+8 -> docs/web/media/animations/',
     ],
   },
   {
@@ -654,8 +678,15 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression paper',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · unified scientific paper with integrated specialist sections · 220 pages',
-    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 24 codecs in basic, difference-map and glass views (378 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-four codecs in both Basic material and Glass 8+8 (48 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Photosphere & Material Lab and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all fourteen follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF and BASIS — the 10-representation Mathematical Basis Benchmark Laboratory) with their full figures, metrics, methods and limitations.',
+    kind: 'PDF · unified scientific paper with integrated specialist sections · 225 pages',
+    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 25 codecs in basic, difference-map and glass views (394 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-five codecs in both Basic material and Glass 8+8 (50 clips, 1 s per transition), the XDF paged GPU runtime with analytic gradients and certified bounds, the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Photosphere & Material Lab, XDF GPU Runtime Revolution and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all fourteen follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF and BASIS — the 10-representation Mathematical Basis Benchmark Laboratory) with their full figures, metrics, methods and limitations.',
+  },
+  {
+    title: 'XDF GPU runtime revolution',
+    file: 'docs/report/xdf_gpu_runtime.pdf',
+    url: `${PAGES_URL}report/xdf_gpu_runtime.pdf`,
+    kind: 'PDF · implementation and benchmark report · 13 pages',
+    desc: 'Production XDF GPU runtime (FLDD evaluator type 15, format v1.7): parent-predicted sparse quadratic residuals in Morton-ordered 64-cell pages with fixed 24-byte cell records, bitsets/prefix ranks/page directories, page-shared 8/16/32-bit quantization, packed coefficient pool, bounded state-carrying traversal, smooth blend-gradient-correct sibling blending, analytic gradients reused for normals, certified conservative bounds and safe stepping, instrumentation, deterministic serialization/malformed-payload rejection, automated tests and same-experiment 25-codec rabbit results.',
   },
   {
     title: 'Mathematical basis benchmark laboratory',
@@ -685,11 +716,12 @@ export const DOC_LINKS = [
   { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
   { label: 'Research prototype results (14 prototypes)', file: 'docs/PROTOTYPE_RESULTS.md' },
-  { label: 'Testing (241 C++/GPU + 54 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Testing (265 C++/GPU + 54 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Execution-aware compression design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
   { label: 'Local SDF mathematical basis research (PDF)', file: 'docs/report/local_sdf_basis_research.pdf' },
   { label: 'Mathematical basis benchmark laboratory (PDF)', file: 'docs/report/mathematical_basis_benchmark.pdf' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
-  { label: 'Comparison JSON (24-codec benchmark)', file: 'assets/algorithms/comparison.json' },
+  { label: 'Comparison JSON (25-codec benchmark)', file: 'assets/algorithms/comparison.json' },
+  { label: 'XDF GPU runtime report (PDF)', file: 'docs/report/xdf_gpu_runtime.pdf' },
 ]

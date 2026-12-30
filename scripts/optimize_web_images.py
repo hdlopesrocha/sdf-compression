@@ -95,6 +95,7 @@ def main() -> None:
         "neural_evolutionary_mixed_lod_mimic_training.png": ("neural_evolutionary_mixed_lod_mimic_training.webp", 1500, 84),
         "neural_evolutionary_skeleton_lod_mimic_training.png": ("neural_evolutionary_skeleton_lod_mimic_training.webp", 1500, 84),
         "glass_performance.png": ("glass_performance.webp", 1500, 84),
+        "xdf_runtime_profile.png": ("xdf_runtime_profile.webp", 1500, 84),
         "glass_renders.png": ("glass_renders.webp", 1500, 84),
         "lod_animation_storyboard.png": ("lod_animation_storyboard.webp", 1800, 85),
         "lod_animation_storyboard_glass.png": ("lod_animation_storyboard_glass.webp", 1800, 85),

@@ -49,6 +49,7 @@ ALG_ORDER = [
     "neural_lod_mimic_normal", "neural_lod_mimic_lipschitz",
     "neural_lod_mimic_lipschitz_interp", "neural_evolutionary_lod_mimic",
     "neural_evolutionary_mixed_lod_mimic",
+    "neural_evolutionary_skeleton_lod_mimic", "xdf",
 ]
 
 MATERIAL_SPECS = {
@@ -81,6 +82,7 @@ STORYBOARD_ALGS = [
     "neural_evolutionary_lod_mimic",
     "neural_evolutionary_mixed_lod_mimic",
     "neural_evolutionary_skeleton_lod_mimic",
+    "xdf",
 ]
 
 
