@@ -2906,6 +2906,163 @@
         "No production codecs, shaders, .sdfc assets or runtime were modified; production adoption requires format/API contracts and explicit review.",
         "All measurements are from one deterministic dataset/protocol/hardware run; timings are single-machine observations and selection uses validation metrics only."
       ]
+    },
+    {
+      "slug": "universal_geometry_compiler",
+      "short": "UGC",
+      "title": "Universal Geometry Compiler & Representation Interoperability",
+      "report": "universal_geometry_compiler_interoperability.tex",
+      "group": "Certification & compiler",
+      "problemClass": "Universal geometry compilation & interoperability",
+      "comparison": "Typed contracts, conversion planning, multi-level IR, hybrid spatial composition/boundaries, region Pareto selection, execution planner, UGC1 serialization, precision/LOD and actual unified vs specialized Vulkan dispatch on one 14-shape protocol.",
+      "algorithm": "Universal geometric compilation architecture (typed contracts, multi-level IR, conversion graph, hybrid composition, execution planner, UGC1 container and mixed GPU dispatch)",
+      "status": "measured prototype",
+      "description": "Isolated Prompt 13 research prototype studying typed representation capability contracts, mathematical interoperability, conversion graph planning, multi-level cooperating IR, automatic region selection and execution planning, hybrid spatial composition/boundaries, deterministic versioned serialization and actual unified vs specialized Vulkan GPU execution.",
+      "metrics": [
+        {
+          "label": "Benchmark shapes / contract families",
+          "value": "14 / 14"
+        },
+        {
+          "label": "Conversion graph nodes / edges",
+          "value": "14 / 142 (3 exact)"
+        },
+        {
+          "label": "E1 SDF-only test RMS / mean zlib B / test pass",
+          "value": "0.0062 / 7,247 B / 13/14"
+        },
+        {
+          "label": "E2 specialized winners test pass / val feasible",
+          "value": "7/14 / 9/14"
+        },
+        {
+          "label": "E3 unified graph test pass / mean RMS / mean zlib B",
+          "value": "5/14 / 0.0294 / 7,984 B"
+        },
+        {
+          "label": "Canonical hybrid objects with all boundaries passed",
+          "value": "2/2"
+        },
+        {
+          "label": "E4 auto boundary links passed (mean) / all-pass shapes",
+          "value": "1.79/4 / 2/14"
+        },
+        {
+          "label": "E5 conversions ok / cross-rep zlib bytes saved",
+          "value": "11/11 / 8,666 B on 6/14 shapes"
+        },
+        {
+          "label": "E6 changed assignments / mean auto-vs-fixed speedup",
+          "value": "3/5 / 0.736x"
+        },
+        {
+          "label": "E7 unified GPU mean ms / faster/4",
+          "value": "0.7725 / 0/4"
+        },
+        {
+          "label": "E8 specialized GPU mean ms / dispatches / faster/4",
+          "value": "0.3243 / 2.00 / 4/4"
+        },
+        {
+          "label": "E9 LOD family ladders / transitions measured",
+          "value": "7 / 7 families"
+        },
+        {
+          "label": "E10 combined test pass / mean RMS / total zlib B",
+          "value": "5/14 / 0.0294 / 111,773 B"
+        },
+        {
+          "label": "E10 precision LOD changed / feasible / mean bytes saved",
+          "value": "16/16 / 5/16 / 173.1 B"
+        },
+        {
+          "label": "UGC1 deterministic / optional / mandatory / corrupt / version checks",
+          "value": "True; True; True; True; True; True"
+        },
+        {
+          "label": "Synthetic pass raw bytes saved / regions removed",
+          "value": "2,952 B / 1"
+        },
+        {
+          "label": "Production baseline files / hash prefix",
+          "value": "162 / b9a7c0382246"
+        }
+      ],
+      "figures": [
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_overview.png",
+          "caption": "E1/E2/E3/E10 overview: per-shape test surface error and complete UGC1 zlib bytes plus mean comparisons on the same 14-shape dataset."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_family_comparison.png",
+          "caption": "E2 specialized families without interoperability: validation/test feasibility, mean test RMS vs complete bytes, winners selected using validation only, and CPU query cost."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_hybrid_boundaries.png",
+          "caption": "Canonical mixed-representation sphere objects, boundary contract pass fractions, and hard/overlap/smoothstep reconciliation measured on the partition sphere."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_region_selection.png",
+          "caption": "Automatic spatial decomposition, validation-constrained family selection, Pareto archive sizes and candidate validation-score distributions across the 14 shapes."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_boundaries.png",
+          "caption": "Measured boundary continuity per auto-decomposed shape, position/normal residuals against contract tolerances, and grid granularity ablation."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_conversions.png",
+          "caption": "Cross-representation conversion graph case studies from analytic sphere to 11 target families and compiler cross-representation byte optimization on all 14 auto-decomposed objects."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_planner.png",
+          "caption": "Measured per-strategy GPU calibration costs, E6 automatic vs fixed field-march execution timings, and strategy usage across the 14 auto-decomposed objects."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_gpu_unified_vs_specialized.png",
+          "caption": "Actual Vulkan GPU timings, dispatch counts, SPIR-V code size and hit-mask agreement for unified mixed shaders versus grouped specialized kernels."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_gpu_consistency.png",
+          "caption": "Unified shader RADV register counts, CPU/GPU sampled hit-mask agreement and depth differences."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_lod_curves.png",
+          "caption": "Representation-specific LOD ladders: error and size trajectories for all families, actual GPU LOD timing, and measured transition monotonicity rates."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_lod_transitions.png",
+          "caption": "Measured GPU silhouette IoU and topology changes between adjacent representation-specific LOD levels."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_precision_lod.png",
+          "caption": "Representation-specific precision LOD: FP32 vs FP16 complete bytes and RMS change across implicit families on four shapes."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_serialization.png",
+          "caption": "Deterministic UGC1 serialization size, header/payload byte breakdown, and versioning/unknown-feature/corruption validation outcomes."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_ablations.png",
+          "caption": "Compiler pass ablation on the hybrid partition sphere, synthetic cross-representation optimization savings, and compile-time overhead."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_compiler_sdf_baseline_gpu.png",
+          "caption": "Actual Vulkan execution of the existing USIR SDF-only baseline on representative shapes and CPU/GPU field consistency."
+        }
+      ],
+      "animations": [],
+      "notes": [],
+      "limitations": [
+        "The 14-shape dataset is deterministic analytical/sampled geometry with two custom interoperability challenges; results characterize this benchmark, not arbitrary production assets or all mathematical representation families.",
+        "Explicit capability contracts prevent semantic confusion, but conversions between zero-set fields, meshes and parametric patches are approximate unless marked exact; topology/watertightness/error bounds require empirical validation and are not formal proofs.",
+        "Some representation boundaries fail validation on challenging shapes (e.g., fixed 2x1x2 decompositions of sharp/organic shapes); these are reported as real limitations, not hidden by blending.",
+        "The automatic region planner uses a modest candidate pool (analytic sphere fit, local Taylor cells, local compact RBF) and validation samples; larger candidate pools and learned/joint region optimization remain future work.",
+        "Unified GPU dispatch compiles all region strategy code into one shader (code size/register pressure grows with object complexity); specialized pipelines use grouped per-strategy kernels and actual GPU kernel time sums plus process-level dispatch-overhead estimates that include research-runner launch overhead.",
+        "GPU rendering uses a fixed research camera at 96x72 and fixed domain; hit fractions are modest and empty rays dominate; timings are single-machine observations on the AMD RADV device and vary with shared load.",
+        "The compiler's cross-representation optimization pass is deliberately conservative (only converts when validation error is bounded and bytes strictly decrease); measured savings on the 14 auto-decomposed objects are modest and reported honestly.",
+        "Serialization container header is metadata-rich and dominates bytes for tiny objects; UGC1 is a research format, not a production on-disk contract, and no .sdfc asset or runtime path was modified.",
+        "LOD ladders are distinct configurations, not guaranteed nested hierarchies; topology/silhouette changes are measured rather than assumed, and sparse volumetric/NURBS GPU LOD execution is only partially sampled."
+      ]
     }
   ]
 }

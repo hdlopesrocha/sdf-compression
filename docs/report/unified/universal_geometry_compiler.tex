@@ -1,0 +1,33 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/universal_geometry_compiler_interoperability.tex / .pdf; raw data:
+% assets/prototypes/universal_geometry_compiler_results.json; methods:
+% tools/report_prototypes/universal_compiler/RESULTS.md.
+\providecommand{\code}[1]{\texttt{\detokenize{#1}}}
+\section{Universal Geometry Compiler and Representation Interoperability}
+\label{sec:universal_geometry_compiler}
+
+Prompt~13 asks how genuinely different mathematical representation families can be combined into one coherent executable geometric object without silently equating implicit zero sets, signed distance fields, occupancy fields, parametric surfaces and meshes. The isolated prototype under \code{tools/report_prototypes/universal_compiler/} implements typed capability/result contracts, a 142-edge conversion graph with capability-gap planning, a five-layer cooperating IR, cross-representation compiler passes, hybrid spatial composition and boundary contracts, automatic validation-constrained region selection with Pareto archives, a calibrated execution planner, representation-specific precision/LOD lowering, deterministic versioned UGC1 serialization and actual Vulkan unified vs specialized GPU dispatch. All ten required experiments and ablations share one deterministic 14-shape interoperability dataset (hash \code{ea132138d3ad20e2}\ldots), identical splits/targets and complete serialization accounting. Because \code{assets/prototypes/universal_compiler_results.json} already belongs to Prompt~09, Prompt~13 writes \code{assets/prototypes/universal_geometry_compiler_results.json}; production codecs, shaders, runtime, \code{.sdfc} assets and prior artifacts are unchanged.
+
+\paragraph{Contracts, conversions and multi-level IR.} 14 family contracts declare geometry domain, distance semantics, per-capability quantity/guarantee and assumptions; unsupported capabilities raise typed errors and never silently downgrade. The conversion planner returns zero-step direct plans when the source already supports a capability and metadata-stamped approximate paths otherwise; 11/11 analytic-sphere conversions completed and the cross-representation compiler pass saved 8{,}666~B on 6/14 auto objects. The single IR provides cooperating semantic, structural, representation, execution and target views consumed by ten compilation stages and validation-preserving passes.
+
+\paragraph{Spatial decomposition, boundaries and planning.} Two canonical hybrid spheres pass their boundary contracts (4/4 for the analytic/structural/local-Taylor/hybrid-residual partition; 1/1 for the analytic-volume + Bezier-surface overlay), with test RMS 0.0028 and 2.23e-17. Automatic 4-region decomposition fits analytic, coarse/fine local Taylor and compact RBF candidates per region and keeps a Pareto archive; on the 14 shapes it passes test target on 5/14 (mean RMS 0.0294, mean zlib 7{,}984~B) and 25/56 boundary links, while the existing SDF-only baseline passes 13/14 at 7{,}247~B mean. Boundary failures and reconciliation trade-offs (hard disjoint seams vs overlapping ownership vs geometry-changing smoothstep blending) are reported honestly. The planner is calibrated from actual Vulkan kernel timings; in E6 auto vs fixed field-march changed assignment on 3/5 objects with mean speedup 0.736.
+
+\paragraph{GPU dispatch, precision/LOD and serialization.} Actual Vulkan unified dispatch averaged 0.7725~ms and was faster on 0/4 mixed objects; grouped specialized kernels averaged 0.3243~ms over 2.00 dispatches and were faster on 4/4. Unified-vs-specialized hit masks and CPU sampled-ray masks agreed with IoU 1.0. Representation-specific LOD ladders show measured non-monotonicity, topology changes and silhouette IoU; the 16-case fp16 precision study changed storage in 16/16 cases, passed validation in 5/16 and saved 173.1~B mean. UGC1 serialization is byte-deterministic (25341 raw / 7162 zlib-6 on the partition sphere), supports metadata-only loading (68.0\%), skips unknown optional regions, rejects unknown mandatory features, corrupted CRC and newer major versions, and accepts newer minor versions with warnings.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/universal_geometry_compiler_overview.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/universal_geometry_compiler_gpu_unified_vs_specialized.png}
+\caption{Universal geometry compiler: E1/E3/E10 accuracy/size overview (left) and actual Vulkan unified vs specialized GPU timings and agreement (right).}
+\label{fig:ugc_unified_overview}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/universal_geometry_compiler_hybrid_boundaries.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/universal_geometry_compiler_region_selection.png}
+\caption{Hybrid object boundaries and reconciliation (left) and automatic spatial decomposition/Pareto candidate selection (right).}
+\label{fig:ugc_unified_selection}
+\end{figure}
+
+\noindent\textbf{Recommendations and limitations.} Use typed capability contracts and the UGC1-style versioned container for heterogeneous geometry rather than a generic evaluate; keep production \code{.sdfc}/FLDD and SDF defaults untouched; prefer direct capability matching over unnecessary conversion and require validation for approximate conversions; treat smoothstep reconciliation as an explicit geometry-changing option; choose unified vs specialized GPU dispatch by measured object/dispatch trade-offs; and require explicit production adapter review before adoption. Limitations include the synthetic/sampled 14-shape benchmark, modest automatic-region accuracy compared with a uniform SDF grid, failed boundary contracts on several complex shapes, a simple calibrated planner that does not always beat fixed field-march, metadata-heavy UGC1 headers (for small objects header dominates raw bytes), partial GPU coverage for NURBS/sparse LOD, non-nested LOD ladders and single-machine timings. No production code, shader, runtime, asset or prior prototype artifact was modified; all raw results, 15 figures, standalone report and tests are included in the repository.

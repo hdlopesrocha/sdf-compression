@@ -76,6 +76,9 @@ function methodsHref(p) {
   if (p.slug === 'universal_compiler') {
     return `${REPO_BLOB}/tools/report_prototypes/compiler/UNIVERSAL_RESULTS.md`
   }
+  if (p.slug === 'universal_geometry_compiler') {
+    return `${REPO_BLOB}/tools/report_prototypes/universal_compiler/RESULTS.md`
+  }
   return `${REPO_BLOB}/tools/report_prototypes/${p.slug}/RESULTS.md`
 }
 </script>

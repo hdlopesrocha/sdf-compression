@@ -104,6 +104,7 @@ const prototypeOrder = [
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
   'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
   'universal_compiler', 'runtime_scheduler', 'autonomous_research', 'universal_geometry',
+  'universal_geometry_compiler',
 ]
 const prototypeMeta = {
   certified: {
@@ -220,6 +221,11 @@ const prototypeMeta = {
     short: 'UGR', title: 'Universal Geometric Representation Discovery', report: 'universal_geometric_representation_discovery.tex',
     group: 'Representation synthesis', problemClass: 'Universal geometric representation families',
     comparison: 'Eleven representation families beyond SDFs on one 14-shape protocol: equivalent-error accuracy, complete bytes, CPU/GPU execution, conversions, decomposition, LOD and joint compression.',
+  },
+  universal_geometry_compiler: {
+    short: 'UGC', title: 'Universal Geometry Compiler & Representation Interoperability', report: 'universal_geometry_compiler_interoperability.tex',
+    group: 'Certification & compiler', problemClass: 'Universal geometry compilation & interoperability',
+    comparison: 'Typed contracts, conversion planning, multi-level IR, hybrid spatial composition/boundaries, region Pareto selection, execution planner, UGC1 serialization, precision/LOD and actual unified vs specialized Vulkan dispatch on one 14-shape protocol.',
   },
 }
 

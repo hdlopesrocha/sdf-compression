@@ -1,0 +1,428 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{2.2pt}
+\renewcommand{\arraystretch}{1.03}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\title{\textbf{Universal Geometry Compiler and Representation Interoperability}\\
+\large Typed Contracts, Conversion Planning, Multi-Level IR, Hybrid Spatial Composition, Execution Selection, Precision/LOD and Unified GPU Dispatch across Mathematical Representation Families\\
+\small Isolated Prompt 13 research prototype on a controlled 14-shape dataset; production codecs, shaders, runtime and existing artifacts unchanged}
+\author{Henrique Lopes Rocha\\
+\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Universal Geometry Compiler and Representation Interoperability}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section{Abstract}
+This report presents an isolated universal geometry compilation architecture under \code{tools/report_prototypes/universal_compiler/} that combines genuinely different mathematical representation families into one executable geometric object. It defines typed capability contracts and result types, a conversion graph with explicit metadata and capability-gap planning, a five-layer cooperating intermediate representation, cross-representation compiler passes, a calibration-driven execution planner, deterministic versioned UGC1 serialization with partial loading and feature-version handling, automatic region selection with Pareto archives, boundary continuity validation, representation-specific LOD and precision lowering, and actual unified vs specialized Vulkan GPU dispatch. All ten required experiments and ablations are measured on the same deterministic 14-shape interoperability dataset (hash \code{ea132138d3ad20e2}\ldots) with identical splits and targets (surface RMS $\le 0.025$, maximum $\le 0.09$). The existing SDF-only baseline compiles 14/14 shapes and passes the test target on 13/14 (mean test RMS 0.0062, mean UGC1 zlib 7{,}247~B). The unified mixed-representation graph E3/E10 reaches mean test RMS 0.0294 at 7{,}984~B mean, passing 5/14 target shapes; its value is interoperability across families rather than dominating a uniform SDF grid. Both canonical hybrid objects satisfy their boundary contracts (4/4 on the 4-family partition sphere and 1/1 on the analytic-volume + Bezier-surface overlay), while automatic decompositions pass 1.79/4 boundary links on average. Actual Vulkan execution compares unified mixed shaders and grouped specialized kernels (unified faster on 0/4 objects, specialized on 4/4) with exact hit-mask agreement (IoU 1.0) and CPU sampled-ray agreement; UGC1 serialization is byte-deterministic with strict corruption/version enforcement, and fp16 precision LOD saves bytes on implicit families with measured validation feasibility. No production codec, shader, runtime, \code{.sdfc} asset or prior prototype artifact is modified.
+\tableofcontents
+\newpage
+\section{Motivation, Scope and Research Questions}
+The repository already contains a production SDF runtime, a production-like USIR SDF compiler/evaluator and several isolated representation-family prototypes. Combining families is fundamentally harder than calling a single scalar \code{evaluate()}: an analytic sphere supports exact signed distance and exact ray intersection, a polynomial/PCA/RBF model is an implicit zero-set field, a sparse octree is an occupancy approximation, a Bezier or NURBS patch is surface-only, a triangle mesh cannot answer inside/outside without reconstruction, and a structural CSG program supports exact semantics only for its grammar. Silently treating all outputs as SDFs would confound distinct mathematical quantities and force surface-only patches through SDF ray marching.
+\paragraph{Research questions.} (RQ1) Can one coherent architecture expose typed capability contracts without losing family-specific semantics? (RQ2) How should conversions be planned and validated so direct capability matches require no conversion and approximate paths carry explicit risk metadata? (RQ3) Can a multi-level cooperating IR, compiler passes, execution planner and spatial decomposition create, validate and serialize a mixed-family object? (RQ4) What is the measured accuracy, storage, boundary, GPU performance, precision and LOD behavior of unified dispatch versus specialized pipelines and isolated specialized families under one experiment? (RQ5) What limitations and production recommendations follow from the measurements?
+\paragraph{Isolation and artifact naming.} The deliverable path \code{assets/prototypes/universal_compiler_results.json} is already occupied by the preserved Prompt 09 USIR compiler artifact. To preserve all previous results and tests byte-for-byte, Prompt 13 writes \code{assets/prototypes/universal_geometry_compiler_results.json} with web/prototype slug \code{universal_geometry_compiler}. This report documents that naming collision explicitly. New code lives under \code{tools/report_prototypes/universal_compiler/} and reuses Prompt 12/09/08/11 modules read-only; production sources, shaders and assets are unchanged.
+\section{Architecture, Typed Contracts and Result Semantics}
+The architecture is layered. Representation adapters wrap each mathematical family behind a \code{UniversalRepresentation} interface with a \code{RepresentationContract} declaring geometry domain, distance semantics, per-capability quantity/guarantee/notes and assumptions. Queries return typed dataclasses: \code{ExactSDFResult} (guarantee exact, quantity exact\_signed\_distance), \code{ApproxSDFResult}, \code{ImplicitFieldResult} (implicit\_zero\_set), \code{SurfaceParameterResult}, \code{RayIntervalResult}, \code{ConservativeBoundResult} or \code{UnknownErrorResult}. Unsupported capabilities raise \code{CapabilityError}; malformed or unsupported mandatory asset features raise \code{ContractError}/\code{UnsupportedFeatureError}; corruption raises \code{MalformedAssetError}.
+\paragraph{Family adapters.} The prototype wraps analytic primitives (sphere, box, torus), local Taylor fields, polynomial/rational/Fourier/compact-RBF implicit models, local Hermite cells, sparse octrees, USIR SDF modules, structural CSG programs, hybrid residual models, Bezier patches, rational clamped-NURBS patches and triangle meshes. Analytic primitives expose exact signed distance and analytic ray intersections; surface patches/meshes are surface-only and reject field/topology queries; occupancy and sampled SDF grids are explicitly distinguished from exact distance fields.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Typed representation contracts: domain, distance semantics and supported capability count.}
+\label{tab:ugc_contracts}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llll@{}}
+\toprule
+family & domain & distance semantics & supported capabilities \\ \midrule
+analytic\_primitive & volume & exact\_signed\_distance & 14/16 \\
+local\_taylor\_field & volume & implicit\_zero\_set & 11/16 \\
+polynomial\_implicit & volume & implicit\_zero\_set & 10/16 \\
+rational\_implicit & volume & implicit\_zero\_set & 10/16 \\
+fourier\_spectral & volume & implicit\_zero\_set & 10/16 \\
+compact\_rbf & volume & implicit\_zero\_set & 10/16 \\
+local\_hermite & volume & implicit\_zero\_set & 12/16 \\
+sparse\_volumetric & volume & sparse\_occupancy\_field & 12/16 \\
+usir\_sdf & volume & approximate\_signed\_distance & 13/16 \\
+structural\_program & volume & structural\_csg\_field & 13/16 \\
+hybrid\_residual & volume & hybrid\_residual\_field & 11/16 \\
+bezier\_patch & surface & parametric\_surface\_only & 11/16 \\
+nurbs\_patch & surface & parametric\_surface\_only & 11/16 \\
+triangle\_mesh & surface & triangle\_surface\_only & 10/16 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\section{Mathematical Interoperability and Boundary Contracts}
+Mathematical interoperability requires explicit conversion semantics. A zero-set field $\hat f$ approximates a surface $S=\{p:\hat f(p)=0\}$; its deviation at a reference surface point $p$ is estimated first-order as $|\hat f(p)|/\max(\|\nabla \hat f(p)\|,0.05)$ and is distinct from true distance. A surface patch defines $\mathbf p(u,v)$ and normals $\partial_u\mathbf p\times\partial_v\mathbf p$; its conversion to a volume field is an {\em approximate} signed nearest-point reconstruction, never an exact SDF. A mesh converts to an implicit field through closest-point sampling or to patches through segmentation. Exact conversions exist only where algebraic equivalence is proven (e.g.\ analytic sphere/torus to a matching structural program or analytic USIR module, measured field difference $\approx 8\times10^{-9}$).
+\paragraph{Boundary validation.} Shared region faces are sampled on a grid; each side evaluates its own field and one-sided inward gradient (avoiding finite-difference artifacts across the cell boundary). Validation measures zero-crossing surface gaps along shared-face normals, tangent shifts, normal angle, field jump, confident sign mismatch, and partition coverage/disjointness on a volume grid. A link passes only if all tolerance checks and coverage/sign conditions hold. Surface-only overlays have coverage not applicable and rely on surface projection residual and normal agreement. Reconciliation modes are explicit: hard disjoint ownership, expanded overlapping ownership, or smoothstep transition blending; blending reduces the effective seam jump but changes geometry relative to the reference.
+\paragraph{Intersection consistency.} Composite ray intersection tests candidate region hits along a ray, preserves sequential traversal across partition cells, and flags near-duplicate surface hits (within $10^{-2}$ depth) that would indicate ambiguous ownership or overlapping seams. Reconciliation measurements on the partition sphere quantify raw/effective seam jump, gap/overlap volume fraction, near-duplicate hits and deviation from the reference field.
+\section{Conversion Graph and Capability Planning}
+The conversion graph has 14 representation-family nodes and 142 directed edges, each recorded with input/output family, exactness, assumptions, expected field/surface error, compute/memory complexity, topology/watertightness risk, validation requirements and provenance metadata. The planner performs Dijkstra search minimizing estimated error subject to a budget or minimizing cost, returning a plan with steps, edge names, estimated error/cost/memory, validation requirements and warnings. When the source already supports the requested capability, the planner returns a zero-step direct plan (no unnecessary conversion). Approximate paths always stamp validation requirements.
+In measured case studies from the analytic sphere, 11/11 conversions to target families completed in mean 0.0291~s; 2 capability queries matched directly and 2 required conversion. A Bezier surface patch to implicit compact-RBF conversion measured surface error 0.0261 at 1{,}021~B, demonstrating the lossy overhead of surface-to-volume conversion. The compiler cross-representation pass converts regions only when the measured validation error is bounded and complete bytes strictly decrease; it saved 8{,}666~B total across 6/14 shapes with mean compile wall 0.120~s.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Actual analytic-sphere conversion case studies from the graph.}
+\label{tab:ugc_conversions}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llllllll@{}}
+\toprule
+target & plan steps & field RMS & surface RMS & surface max & zlib B & wall s & exactness \\ \midrule
+structural\_program & analytic\_primitive -\textgreater{} structural\_program & 8.34e-09 & 0.00372 & 0.00634 & 38 & 0.010 & exact \\
+local\_taylor\_field & analytic\_primitive -\textgreater{} local\_taylor\_field & 0.003698 & 0.00664 & 0.01340 & 542 & 0.022 & approx \\
+polynomial\_implicit & analytic\_primitive -\textgreater{} polynomial\_implicit & 0.021554 & 0.00805 & 0.01457 & 664 & 0.021 & approx \\
+compact\_rbf & analytic\_primitive -\textgreater{} compact\_rbf & 0.021196 & 0.00766 & 0.01943 & 1{,}035 & 0.022 & approx \\
+local\_hermite & analytic\_primitive -\textgreater{} local\_hermite & 0.018951 & 0.02370 & 0.04109 & 744 & 0.020 & approx \\
+sparse\_volumetric & analytic\_primitive -\textgreater{} sparse\_volumetric & 0.114651 & 0.11036 & 0.29812 & 1{,}180 & 0.034 & approx \\
+bezier\_patch & analytic\_primitive -\textgreater{} bezier\_patch & -- & 0.00916 & 0.03374 & 1{,}538 & 0.047 & approx \\
+nurbs\_patch & analytic\_primitive -\textgreater{} bezier\_patch -\textgreater{} nurbs\_patch & -- & 0.03151 & 0.10014 & 961 & 0.064 & exact \\
+triangle\_mesh & analytic\_primitive -\textgreater{} triangle\_mesh & -- & 0.00416 & 0.01002 & 7{,}762 & 0.043 & approx \\
+hybrid\_residual & analytic\_primitive -\textgreater{} hybrid\_residual & 0.008023 & 0.02096 & 0.14190 & 4{,}042 & 0.030 & approx \\
+usir\_sdf & analytic\_primitive -\textgreater{} usir\_sdf & 0.000000 & 0.00372 & 0.00634 & 487 & 0.006 & exact \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_conversions.png}\par
+\caption{Conversion graph case studies from the analytic sphere and cross-representation compiler byte savings on the 14 auto-decomposed objects.}
+\label{fig:ugc_conversion}
+\end{figure}
+\section{Multi-Level IR and Compiler Pipeline}
+The single \code{UniversalIR} provides five cooperating layer views rather than one opaque evaluate method: (1) semantic layer (quantities, guarantees, capability requirements, error bounds); (2) structural layer (regions, hierarchy, boundaries, conversions); (3) representation layer (family/variant/config/contract and serialized payloads); (4) execution layer (strategy, precision, dispatch target, candidate guarantees/costs); and (5) target layer (GPU lowering requests, shader/data plan and compilation metadata). This separation lets passes reason about semantics and representation without conflating them with rendering strategy.
+\paragraph{Compiler stages.} The compiler executes ten stages: parse and validate input; analyze object/region semantics; identify geometric structure; resolve representation dependencies and optional cross-representation conversion; run optimization passes (semantics validation, shared-storage consolidation, zero-residual folding, identity-conversion folding, redundant-boundary elimination, error-bound propagation, precision specialization); plan execution strategies; specialize the target; generate executable GPU GLSL/SPIR-V or data plan; validate numerical/geometric/boundary behavior; and serialize a deterministic UGC1 container. Validation warnings (e.g. failing boundary contracts) are preserved in flags and metadata rather than suppressed.
+\paragraph{IR invariants and passes.} The semantic validator checks region capability contracts against declared requirements and rejects unsupported capability assignments. Shared-storage consolidation deduplicates identical serialized payloads by hash/frame. Zero-residual folding removes redundant residual regions marked as identically zero; identity conversion folding eliminates self-conversion metadata; redundant-boundary elimination drops duplicate links and merges reciprocal links; error-bound propagation composes declared conversion lineage errors and reports unknown bounds explicitly rather than inventing bounds.
+On a synthetic cross-representation object with duplicate payloads, a zero residual region and duplicate boundaries, passes reduced regions 3 $\to$ 2 and raw container bytes 13{,}758 $\to$ 10{,}806 (saving 2{,}952 raw bytes; zlib delta -126~B, honestly showing that header/structure changes do not always shrink compressed size).
+\section{Hybrid Spatial Decomposition, Region Selection and Pareto Archives}
+Spatial regions explicitly partition or overlay a bounding domain. A \code{UniversalObject} holds regions, links, composition semantics and capability status computed from participating families; for example, a volume field cannot be claimed as a complete signed-distance object if a region is only approximate, and a surface overlay object reports partial field capability. Two canonical hybrid spheres are built: a four-quadrant partition sphere combining an exact analytic primitive, an exact structural sphere program, local Taylor cells and a hybrid base-plus-residual field; and an analytic volume sphere with a Bezier surface-only patch overlay.
+\paragraph{Automatic decomposition and selection.} Each shape is partitioned into four regions (grid $2\times1\times2$). For every region, candidates are fitted using only training/validation data: an algebraic sphere analytic primitive, coarse and fine local Taylor polynomial cells ($2^3$ and $3^3$ cells/region, degree 3) and a local compact RBF model. Validation metrics include surface RMS/max, normal error, uniform field RMSE, sign mismatch and estimated query cost. A candidate is feasible when validation surface RMS $\\le0.025$ and max $\\le0.09$. Selection picks the feasible candidate with minimum complete zlib bytes, or falls back to minimum validation score when no candidate is feasible. All candidates enter a Pareto archive over (validation score, raw bytes), preserving non-dominated alternatives for later LOD/precision/execution decisions.
+\begin{table}[H]
+\centering
+\tiny
+\caption{Automatic region selection, validation-selected families, boundary contracts and unified-graph compile measurements on all 14 shapes.}
+\label{tab:ugc_region}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lllclllllllll@{}}
+\toprule
+shape & reg. & cand. & Pareto & selected & RMS & max & normal$^\circ$ & boundaries & pos gap & normal jump$^\circ$ & zlib B & compile s \\ \midrule
+sphere & 4 & 16 & 9 & analytic\_primitive:4 & 1.06e-16 & 2.78e-16 & 3.67e-07 & 4/4 & 8.77e-04 & 0.7 & 3{,}591 & 0.089 \\
+torus & 4 & 16 & 14 & local\_taylor\_field:4 & 0.0129 & 0.0320 & 10.44 & 0/4 & 0.0075 & 25.1 & 4{,}959 & 0.152 \\
+mechanical\_assembly & 4 & 16 & 14 & local\_taylor\_field:4 & 0.0340 & 0.1717 & 21.11 & 1/4 & 0.0090 & 37.8 & 9{,}834 & 0.157 \\
+aircraft\_assembly & 4 & 16 & 16 & compact\_rbf:1, local\_taylor\_field:3 & 0.0515 & 0.2738 & 33.52 & 1/4 & 0.0057 & 117.8 & 10{,}812 & 0.122 \\
+repeated\_architecture & 4 & 16 & 12 & local\_taylor\_field:4 & 0.0519 & 0.2606 & 40.73 & 1/4 & 0.0481 & 83.4 & 6{,}924 & 0.103 \\
+terrain & 4 & 16 & 12 & local\_taylor\_field:4 & 0.0451 & 0.2038 & 17.02 & 0/4 & 0.0285 & 63.0 & 13{,}178 & 0.099 \\
+sharp\_box & 4 & 16 & 11 & local\_taylor\_field:4 & 0.0413 & 0.1286 & 20.07 & 3/4 & 0.0081 & 26.9 & 7{,}067 & 0.094 \\
+repeated\_structures & 4 & 16 & 10 & analytic\_primitive:3, local\_taylor\_field:1 & 0.0267 & 0.0591 & 44.18 & 2/4 & 0.0084 & 54.0 & 6{,}789 & 0.075 \\
+thin\_concavity & 4 & 16 & 15 & local\_taylor\_field:4 & 0.0205 & 0.0543 & 25.63 & 2/4 & 0.0100 & 66.6 & 5{,}634 & 0.081 \\
+hollow\_shell & 4 & 16 & 13 & local\_taylor\_field:4 & 0.0111 & 0.0246 & 7.21 & 4/4 & 0.0156 & 9.5 & 8{,}098 & 0.093 \\
+curved\_ripple & 4 & 16 & 11 & local\_taylor\_field:3, analytic\_primitive:1 & 0.0267 & 0.0626 & 24.08 & 1/4 & 0.0073 & 35.8 & 9{,}772 & 0.077 \\
+rabbit & 4 & 16 & 14 & local\_taylor\_field:4 & 0.0321 & 0.1361 & 19.42 & 3/4 & 0.0072 & 27.8 & 10{,}220 & 0.087 \\
+parametric\_wave & 4 & 16 & 11 & local\_taylor\_field:3, analytic\_primitive:1 & 0.0190 & 0.0559 & 15.05 & 3/4 & 0.0029 & 21.0 & 8{,}609 & 0.051 \\
+mixed\_smooth\_sharp & 4 & 16 & 7 & analytic\_primitive:3, local\_taylor\_field:1 & 0.0393 & 0.1495 & 34.96 & 0/4 & 0.0087 & 123.7 & 6{,}286 & 0.038 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\section{Execution Planning and GPU Dispatch}
+The execution planner chooses one strategy per region from capability-valid candidates: analytic ray intersection for exact primitives, surface ray--triangle intersection for patch/mesh regions, conservative or structural field marching for implicit/occupancy/program regions. Candidate strategies carry a guarantee level and a cost estimate derived from region complexity, estimated hit probability, precision scale and a cost table calibrated with actual Vulkan single-strategy kernel timings on the target device. Fixed-strategy planning is supported for controlled comparisons and falls back only when a forced strategy is mathematically unsupported (e.g. field marching a surface-only patch).
+Calibration measured relative costs analytic 1.00, patch 2.49, structural 4.22, field 55.6, conservative field 69.5 on \code{AMD Radeon Graphics (RADV REMBRANDT)}. In E6 the automatic planner changed strategy assignment on 3/5 objects; mean GPU time was 0.2923~ms auto vs 0.2449~ms fixed field-march (mean speedup 0.736), showing that a simple calibrated cost model does not universally win because shader occupancy/divergence and object projection matter.
+\paragraph{Unified vs specialized GPU pipelines.} The GPU emitter generates GLSL compute shaders from region representations and selected strategies. E7 compiles one unified shader containing all strategy branches/region kernels and dispatches once; E8 groups regions by strategy, compiles separate specialized shaders and dispatches per group, combining nearest-depth results. Both execute through the existing standalone Vulkan/SPIR-V compute runner with a fixed camera at 96$\times$72, 3 timed iterations and RADV shader statistics when available. Surface patches use ray--triangle intersection, not SDF marching.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{E7/E8 actual Vulkan timings, dispatch counts, code sizes, unified-vs-specialized agreement and CPU sampled-ray consistency.}
+\label{tab:ugc_gpu}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+object & unified ms & specialized ms & groups & spec SPIR-V B & mask IoU & CPU hit IoU & CPU max depth diff & dispatch overhead ms \\ \midrule
+hybrid\_partition\_sphere & 0.5759 & 0.5109 & 3 & 22{,}860 & 1.000 & 1.000 & 0.00301952 & 60.3942 \\
+hybrid\_surface\_sphere & 0.2254 & 0.0213 & 2 & 10{,}148 & 1.000 & 1.000 & 7.56e-07 & 32.0026 \\
+mixed\_smooth\_sharp & 1.6530 & 0.1434 & 2 & 16{,}380 & 1.000 & 1.000 & 9.78e-06 & 42.0384 \\
+aircraft & 0.6358 & 0.6218 & 1 & 22{,}772 & 1.000 & 1.000 & 0.00234877 & -- \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+Across four objects unified averaged 0.7725~ms with 15{,}859~B mean SPIR-V, while specialized groups averaged 0.3243~ms across 2.00 dispatches and 18{,}040~B. Unified was faster on 0/4 objects and specialized on 4/4; hit masks agreed perfectly (IoU 1.0) in all cases.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_gpu_unified_vs_specialized.png}\par
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_gpu_consistency.png}\par
+\caption{Actual Vulkan GPU timings, dispatch counts, SPIR-V code size and hit-mask agreement for unified mixed shaders versus grouped specialized kernels. Unified shader RADV register counts, CPU/GPU sampled hit-mask agreement and depth difference on common hits.}
+\label{fig:ugc_gpu}
+\end{figure}
+\section{Representation-Specific LOD and Precision Lowering}
+LOD is family-specific rather than a single global downsample factor: USIR grids use resolution $8^3/12^3/16^3$, local Hermite uses depths 1/2/3, local Taylor cells use $1^3/2\times1\times2/3\times2\times3$ lattice configurations, Bezier/NURBS use 4/8/12--16 patches, structural programs use primitive budgets 1/2/4 and sparse octrees use depths 2/3. Transition measurements report whether RMS improves, whether storage grows, topology changes where field-capable, and GPU silhouette IoU between adjacent levels. LOD ladders are distinct fitted configurations, not guaranteed nested hierarchies.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Representation-specific LOD summary across four shapes per family.}
+\label{tab:ugc_lod}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+family & levels & RMS improves & storage grows & topology changes & GPU levels & mean silhouette IoU \\ \midrule
+usir\_sdf & 3 & 0.875 & 1.000 & 0/4 & 12 & 0.809 \\
+local\_hermite & 3 & 1.000 & 1.000 & 1/4 & 6 & 0.920 \\
+local\_taylor\_field & 3 & 0.875 & 1.000 & 0/4 & 6 & 0.733 \\
+bezier\_patch & 3 & 1.000 & 1.000 & 0/0 & 6 & 0.737 \\
+nurbs\_patch & 3 & 0.625 & 1.000 & 0/0 & 0 & -- \\
+structural\_program & 3 & 0.625 & 0.750 & 0/4 & 3 & 1.000 \\
+sparse\_volumetric & 2 & 1.000 & 1.000 & 0/0 & 0 & -- \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\paragraph{Representative precision LOD.} The compiler can lower supported implicit families to fp16 storage and evaluation coefficients. A separate 16-case study on polynomial, rational, Fourier and compact-RBF models across sphere, aircraft, rabbit and mixed-smooth-sharp shapes changed storage in 16/16 cases, passed validation target in 5/16 cases and saved 173.1~B on average, with small RMS changes. Automatic region selection selected fp16 on 0/14 auto objects because the chosen local Taylor/analytic families do not support fp16 lowering; the precision path is reported honestly for the families where it is meaningful.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_lod_curves.png}\par
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_lod_transitions.png}\par
+\caption{Representation-specific LOD error/size trajectories, GPU LOD timing and measured transition monotonicity. Measured GPU silhouette IoU and topology changes between adjacent LOD levels.}
+\label{fig:ugc_lod_curves}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/prototypes/universal_geometry_compiler_precision_lod.png}\par
+\caption{Precision LOD: FP32 vs FP16 bytes and RMS change for implicit families on four shapes.}
+\label{fig:ugc_precision}
+\end{figure}
+\section{Versioned Deterministic Serialization (UGC1)}
+The UGC1 container is a new research asset format and leaves the production \code{.sdfc}/FLDD format untouched. It has a magic header, major/minor version, JSON metadata header, concatenated payload sections with SHA-256 per-section/total hashes and a CRC32 trailer. It serializes region contracts, capabilities, conversion lineage, error bounds/kind, coefficients/quantization/scales, composition, boundaries, execution plans, GPU compatibility, LOD list, validation records and required/optional features. Shared payloads are deduplicated so identical regions share one section. Serialization is deterministic (no wall-clock timestamp; canonical JSON key ordering).
+On the hybrid partition sphere the container is 25{,}341~B raw / 7{,}162~B zlib-6; metadata-only parsing reads 17{,}234~B (68.0\%) without loading payloads. Repeated serialization is byte-identical (True), payload reload returns 4 regions, an unknown optional future region is skipped with a warning (True), an unknown mandatory representation/feature is rejected (True), corrupted CRC/trailer is rejected (True), a newer minor version is accepted with warning (True) and an unsupported major version is rejected (True).
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_serialization.png}\par
+\caption{UGC1 deterministic serialization size, header/payload split and versioning/corruption validation checks.}
+\label{fig:ugc_serial}
+\end{figure}
+\section{Experiments E1--E2: SDF-Only Baseline and Isolated Specialized Families}
+Existing USIR SDF representation fitted per shape; compiled through the Prompt 13 compiler container/serialization path with semantic validation only; test metrics on identical splits; actual USIR GPU eval/march measured on representative shapes.
+\begin{table}[H]
+\centering
+\tiny
+\caption{E1 existing SDF-only pipeline on all 14 shapes.}
+\label{tab:ugc_e1}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+shape & SDF family & test RMS & test max & normal$^\circ$ & sign mismatch & zlib B & compile s & CPU $\mu$s/pt \\ \midrule
+sphere & usir\_sdf & 2.23e-17 & 5.55e-17 & 3.82e-07 & 0.0000 & 2{,}338 & 0.031 & 1.44 \\
+torus & usir\_sdf & 1.34e-17 & 5.55e-17 & 2.94e-06 & 0.0000 & 2{,}360 & 0.029 & 1.18 \\
+mechanical\_assembly & usir\_sdf & 1.32e-15 & 9.73e-15 & 0.02 & 0.0000 & 2{,}805 & 0.028 & 8.98 \\
+aircraft\_assembly & usir\_sdf & 2.04e-14 & 7.11e-14 & 4.94e-04 & 0.0529 & 3{,}813 & 0.047 & 25.38 \\
+repeated\_architecture & usir\_sdf & 4.78e-16 & 3.16e-15 & 0.00 & 0.0000 & 3{,}148 & 0.054 & 15.60 \\
+terrain & usir\_sdf & 0.0221 & 0.1540 & 12.49 & 0.1538 & 9{,}200 & 0.037 & 6.39 \\
+sharp\_box & usir\_sdf & 0.0066 & 0.0193 & 5.39 & 0.1250 & 4{,}552 & 0.037 & 6.57 \\
+repeated\_structures & usir\_sdf & 0.0103 & 0.0171 & 15.82 & 0.0577 & 14{,}954 & 0.038 & 6.51 \\
+thin\_concavity & usir\_sdf & 5.81e-14 & 4.35e-13 & 8.15e-05 & 0.0000 & 2{,}813 & 0.038 & 5.31 \\
+hollow\_shell & usir\_sdf & 0.0027 & 0.0044 & 3.97 & 0.1058 & 4{,}835 & 0.030 & 5.25 \\
+curved\_ripple & usir\_sdf & 0.0126 & 0.0464 & 16.13 & 0.1154 & 14{,}222 & 0.028 & 5.74 \\
+rabbit & usir\_sdf & 0.0078 & 0.0245 & 13.36 & 0.0817 & 16{,}969 & 0.029 & 5.21 \\
+parametric\_wave & usir\_sdf & 0.0067 & 0.0179 & 7.70 & 0.1154 & 13{,}611 & 0.038 & 6.40 \\
+mixed\_smooth\_sharp & usir\_sdf & 0.0177 & 0.0562 & 19.60 & 0.1635 & 5{,}832 & 0.037 & 6.57 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+E1 compiled 14/14 and passed test target on 13/14; mean test RMS 0.0062, mean max 0.0243, mean normal 6.75$^\circ$, mean raw/zlib 39{,}667/7{,}247~B, mean CPU 7.61~$\mu$s/pt. Exact analytic primitives/torus dominate; sampled grid SDFs trade storage for accuracy on complex shapes.
+Eleven single-family representations fitted per shape; each compiled as an isolated one-region object (no mixed representation graph or cross-family interoperability); best single family selected by validation target then complete container zlib bytes; test metrics on identical splits.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{E2 eleven specialized families without interoperability (14 shapes each).}
+\label{tab:ugc_e2}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+family & val pass & test pass & mean RMS & mean max & normal$^\circ$ & mean zlib B & mean payload B & CPU $\mu$s/pt \\ \midrule
+polynomial\_implicit & 2 & 2 & 0.0490 & 0.1696 & 28.0 & 2{,}220 & 665 & 3.64 \\
+rational\_implicit & 3 & 3 & 0.0499 & 0.1515 & 34.4 & 2{,}285 & 733 & 4.66 \\
+fourier\_spectral & 8 & 6 & 0.0256 & 0.1071 & 25.7 & 2{,}786 & 1{,}178 & 5.41 \\
+compact\_rbf & 3 & 3 & 0.0472 & 0.1808 & 30.6 & 2{,}636 & 1{,}034 & 4.20 \\
+local\_hermite & 5 & 4 & 0.0310 & 0.0894 & 23.3 & 3{,}803 & 2{,}151 & 3.73 \\
+sparse\_volumetric & 0 & 0 & 0.2203 & 0.5243 & 75.8 & 2{,}919 & 1{,}343 & 26.33 \\
+local\_taylor\_field & 1 & 1 & 0.0602 & 0.1558 & 28.6 & 2{,}430 & 807 & 3.73 \\
+structural\_program & 4 & 4 & 0.0452 & 0.1075 & 33.3 & 1{,}824 & 88 & 2.20 \\
+hybrid\_residual & 6 & 4 & 0.0315 & 0.1035 & 25.2 & 5{,}727 & 4{,}042 & 4.31 \\
+bezier\_patch & 4 & 3 & 0.0395 & 0.1023 & 52.6 & 3{,}643 & 1{,}923 & 159.84 \\
+nurbs\_patch & 3 & 3 & 0.0422 & 0.1047 & 59.0 & 3{,}108 & 1{,}256 & 576.29 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+Best single-family winners selected only from validation feasibility and complete bytes: \code{\{'compact\_rbf': 1, 'fourier\_spectral': 3, 'hybrid\_residual': 4, 'local\_hermite': 1, 'rational\_implicit': 1, 'structural\_program': 4\}}; validation feasible 9/14, test pass 7/14. E2 deliberately has no mixed-family object, boundary contract, conversion or planner: it is the non-interoperable multi-specialized baseline.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_family_comparison.png}\par
+\caption{E2 specialized representations without interoperability: target feasibility, accuracy vs complete bytes, validation-only winners and CPU query cost.}
+\label{fig:ugc_family}
+\end{figure}
+\section{Experiments E3--E4: Unified Graph, Hybrid Objects and Spatial Decomposition}
+Same 14 validation-selected region decompositions compiled as explicit mixed-representation graphs through the five-layer IR, passes, execution planner, validation and deterministic UGC1 serialization; plus two canonical hybrid sphere objects (analytic+structural+local Taylor+hybrid residual partition, and analytic volume+Bezier patch surface overlay).
+\begin{table}[H]
+\centering
+\tiny
+\caption{Canonical mixed-representation objects compiled through the unified graph.}
+\label{tab:ugc_hybrid}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+hybrid object & families & RMS & max & normal$^\circ$ & boundaries & pos gap & normal jump$^\circ$ & zlib B \\ \midrule
+partition & analytic\_primitive, structural\_program, local\_taylor\_field, hybrid\_residual & 0.0028 & 0.0136 & 2.53 & 4/4 & 0.0036 & 11.4 & 8{,}235 \\
+surface & analytic\_primitive, bezier\_patch & 2.23e-17 & 5.55e-17 & 3.82e-07 & 1/1 & 0.0396 & 15.5 & 6{,}693 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+E3 compiled 14/14 auto objects, passing test target on 5/14 with mean test RMS 0.0294 and mean zlib 7{,}984~B. Boundary links passed 25/56; shapes with boundary warnings: \code{torus, mechanical\_assembly, aircraft\_assembly, repeated\_architecture, terrain, sharp\_box, repeated\_structures, thin\_concavity, curved\_ripple, rabbit, parametric\_wave, mixed\_smooth\_sharp}. Both hybrid objects passed all boundary links. E4 further measures grid-granularity ablation and reconciliation; across the 14 auto objects mean fit wall is 0.284~s, boundary validation 0.0133~s, mean test RMS 0.0294. Hard ownership leaves a raw seam jump, overlapping ownership produces 9.6\% overlap volume, and smoothstep blending lowers effective seam jump to 0.0018 while changing geometry.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_hybrid_boundaries.png}\par
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_region_selection.png}\par
+\caption{Canonical hybrid objects and boundary contracts, plus hard/overlap/smoothstep reconciliation measurements on the 4-region partition sphere. Automatic region decomposition, validation-constrained family selections, Pareto archive sizes and candidate validation-score distributions.}
+\label{fig:ugc_hybrid}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_boundaries.png}\par
+\caption{Boundary continuity pass fractions, position/normal residuals against tolerances, and grid granularity ablation on four representative shapes.}
+\label{fig:ugc_boundary}
+\end{figure}
+\section{Experiments E5--E6: Conversions and Automatic Execution Strategy}
+E5 details the conversion graph and capability planning in Section~4; the compiler cross-representation pass saved 8{,}666~B total on 6/14 shapes. E6 details the planner in Section~5; the calibrated planner changed strategy on 3/5 objects and measured mean speedup 0.736 against fixed field marching, with per-object measurements recorded in the raw JSON.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_planner.png}\par
+\caption{Measured Vulkan calibration costs, automatic vs fixed field-march strategy timings, and selected execution strategy usage.}
+\label{fig:ugc_planner}
+\end{figure}
+\section{Experiments E7--E8: Unified GPU Dispatch and Specialized GPU Pipelines}
+Actual Vulkan measurements are in Table~\ref{tab:ugc_gpu} and Figure~\ref{fig:ugc_gpu}. Unified dispatch averaged 0.7725~ms (SPIR-V 15{,}859~B, 934.5 instructions) and was faster on 0/4 objects. Specialized grouped kernels averaged 0.3243~ms over 2.00 dispatches with 18{,}040~B total SPIR-V and were faster on 4/4 objects. This is a measured trade-off: unified removes per-group dispatch and shared setup but duplicates branch/strategy code in one shader, while specialized kernels isolate active strategy code at the cost of multiple dispatches and combined depth passes. Hit-mask IoU between unified and specialized was 1.0 on all four objects, and CPU sampled rays matched the GPU hit masks with IoU 1.0.
+\paragraph{E1 USIR baseline GPU.} The existing USIR SDF backend was measured separately on sphere, aircraft, rabbit and mixed-smooth-sharp shapes via its existing Vulkan runner; CPU/GPU field differences and eval/march timings are in the raw JSON and Figure~\ref{fig:ugc_sdf_gpu}.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_sdf_baseline_gpu.png}\par
+\caption{Actual Vulkan execution and CPU/GPU consistency of the existing USIR SDF-only baseline.}
+\label{fig:ugc_sdf_gpu}
+\end{figure}
+\section{Experiments E9--E10: LOD, Precision and the Combined Universal System}
+E9 transitions and GPU LOD timings are discussed in Section~6; E10 compiles all 14 auto-decomposed objects through the full pipeline (validation, boundaries, planner, passes, precision, deterministic serialization, GPU execution).
+\begin{table}[H]
+\centering
+\tiny
+\caption{E10 combined universal system on all 14 shapes.}
+\label{tab:ugc_e10}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llrrrrrrrr@{}}
+\toprule
+shape & precision & test RMS & test max & normal$^\circ$ & boundaries & raw B & zlib B & compile s & CPU $\mu$s/pt \\ \midrule
+sphere & fp32 & 1.06e-16 & 2.78e-16 & 3.67e-07 & 4/4 & 26{,}265 & 3{,}591 & 0.035 & 2.61 \\
+torus & fp32 & 0.0129 & 0.0320 & 10.44 & 0/4 & 33{,}062 & 4{,}959 & 0.068 & 13.45 \\
+mechanical\_assembly & fp32 & 0.0340 & 0.1717 & 21.11 & 1/4 & 41{,}091 & 9{,}834 & 0.073 & 13.12 \\
+aircraft\_assembly & fp32 & 0.0515 & 0.2738 & 33.52 & 1/4 & 38{,}391 & 10{,}812 & 0.072 & 12.17 \\
+repeated\_architecture & fp32 & 0.0519 & 0.2606 & 40.73 & 1/4 & 35{,}040 & 6{,}924 & 0.049 & 15.75 \\
+terrain & fp32 & 0.0451 & 0.2038 & 17.02 & 0/4 & 41{,}034 & 13{,}178 & 0.080 & 13.92 \\
+sharp\_box & fp32 & 0.0413 & 0.1286 & 20.07 & 3/4 & 35{,}024 & 7{,}067 & 0.066 & 11.28 \\
+repeated\_structures & fp32 & 0.0267 & 0.0591 & 44.18 & 2/4 & 30{,}153 & 6{,}789 & 0.039 & 4.88 \\
+thin\_concavity & fp32 & 0.0205 & 0.0543 & 25.63 & 2/4 & 33{,}086 & 5{,}634 & 0.051 & 11.15 \\
+hollow\_shell & fp32 & 0.0111 & 0.0246 & 7.21 & 4/4 & 41{,}003 & 8{,}098 & 0.057 & 10.28 \\
+curved\_ripple & fp32 & 0.0267 & 0.0626 & 24.08 & 1/4 & 35{,}502 & 9{,}772 & 0.053 & 8.51 \\
+rabbit & fp32 & 0.0321 & 0.1361 & 19.42 & 3/4 & 37{,}104 & 10{,}220 & 0.053 & 10.34 \\
+parametric\_wave & fp32 & 0.0190 & 0.0559 & 15.05 & 3/4 & 35{,}505 & 8{,}609 & 0.057 & 17.80 \\
+mixed\_smooth\_sharp & fp32 & 0.0393 & 0.1495 & 34.96 & 0/4 & 30{,}087 & 6{,}286 & 0.050 & 4.87 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+E10 compiled 14/14, passed test target on 5/14, mean test RMS 0.0294, mean max 0.1152, mean raw/zlib 35{,}168/7{,}984~B, total zlib 111{,}773~B, boundaries 25/56 (2/14 all pass), mean compile 0.057~s. Determinism checks are byte-identical with roundtrip field difference 0.0 on the tested shapes.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_overview.png}\par
+\caption{Overview of E1 SDF-only, E2 best single-family, E3 unified graph and E10 combined universal system on the same 14-shape protocol: per-shape test RMS/bytes and experiment means.}
+\label{fig:ugc_overview}
+\end{figure}
+\section{Compiler and Serialization Ablations}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Compiler pass ablation on the hybrid partition sphere.}
+\label{tab:ugc_passes}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+pass sequence & raw B & zlib B & compile s & test RMS \\ \midrule
+validate\_only & 27{,}971 & 7{,}720 & 0.0406 & 0.0028 \\
+all\_passes & 29{,}133 & 7{,}910 & 0.0372 & 0.0028 \\
+shared\_storage & 28{,}331 & 7{,}784 & 0.0364 & 0.0028 \\
+boundary\_elimination & 28{,}190 & 7{,}762 & 0.0363 & 0.0028 \\
+error\_propagation & 28{,}191 & 7{,}763 & 0.0364 & 0.0028 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+The pass ablation shows metadata/structural passes changing container size modestly on a small object (validation-only raw 27{,}971~B vs all-passes 29{,}133~B), because this object has no duplicate payloads or zero residual regions; the synthetic ablation demonstrates the intended raw optimization (2{,}952~B saved). The header dominates small UGC1 objects (metadata richness is a real overhead), so shared contract/payload dedup and binary metadata encodings are future work.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/universal_geometry_compiler_ablations.png}\par
+\caption{Compiler pass ablation bytes/time and synthetic cross-representation optimization savings.}
+\label{fig:ugc_abl}
+\end{figure}
+\section{Evidence-Based Recommendations}
+\paragraph{Recommendation 1.} Use the typed capability/contract layer as the mandatory front-end for every mixed-representation object; never expose a generic evaluate() that conflates SDF, implicit zero-set, surface-only and occupancy semantics. Evidence: \code{\{'restriction': 'E2 isolated single families compiled without mixed graph; E3/E10 reject unsupported capability assignments and keep surface-only patches partial-field', 'contract\_families': 14\}}.
+\paragraph{Recommendation 2.} Adopt UGC1-style versioned containers (not .sdfc modifications) for heterogeneous compiled geometry, with deterministic serialization, metadata-only partial loading, unknown-optional tolerance and safe rejection of unsupported mandatory representation types. Evidence: \code{\{'serialization\_checks': 'see ablations.serialization', 'format': 'UGC1 v1.0; existing .sdfc untouched'\}}.
+\paragraph{Recommendation 3.} Use the conversion graph planner for capability-gap resolution and avoid conversions when direct capability matching exists; require validation for every approximate path (seams, topology risk, field scale). Evidence: \code{\{'graph\_edges': 142, 'conversion\_cases\_ok': 11, 'direct\_matches': 2\}}.
+\paragraph{Recommendation 4.} Prefer per-region representation selection with validation-constrained Pareto archives over forcing one representation per object; report boundary continuity explicitly because seams/storage overhead are real costs. Evidence: \code{\{'E3\_test\_pass': 5, 'E10\_test\_pass': 5, 'E4\_boundary\_passes': 2, 'E3\_boundary\_warnings': ['torus', 'mechanical\_assembly', 'aircraft\_assembly', 'repeated\_architecture', 'terrain', 'sharp\_box', 'repeated\_structures', 'thin}.
+\paragraph{Recommendation 5.} Use the execution planner with measured calibrated per-strategy costs; analytic ray intersection wins for exact primitives, surface patches should use ray-triangle, and field-bearing regions use capability-appropriate marching. Evidence: \code{\{'calibration': \{'analytic\_ray': 1.0, 'patch\_ray\_triangle': 2.4862385321100917, 'mesh\_ray\_triangle': 2.0, 'field\_march': 55.566972477064226, 'structural\_field\_march': 4.220183486238532, 'field\_march\_conservative': 69.458}.
+\paragraph{Recommendation 6.} Choose unified vs specialized GPU execution per object/region based on measurement and dispatch count: unified reduces dispatch overhead and code count for small mixed objects, while specialized kernels can be faster or smaller depending on strategy grouping and shader complexity. Evidence: \code{\{'E7\_unified\_mean\_ms': 0.7725224999999999, 'E8\_specialized\_mean\_ms': 0.32433999999999996, 'E7\_faster': 0, 'E8\_faster': 4\}}.
+\paragraph{Recommendation 7.} Apply smoothstep blending only as an explicit, measured reconciliation option: it removes ownership discontinuity but changes geometry relative to the reference; prefer exact partition + validated boundary contracts or controlled overlap where appropriate. Evidence: \code{\{'hard': \{'raw\_seam\_jump\_rms': 0.007751718087632964, 'effective\_seam\_jump\_rms': 0.007751718087632964, 'gap\_volume\_fraction': 0.0, 'overlap\_volume\_fraction': 0.0, 'rays\_multi\_region\_hits': 8, 'rays\_sequential\_multi\_region}.
+\paragraph{Recommendation 8.} Do not claim production readiness: preserve .sdfc/FLDD and all production codecs; integrate only the capability contracts, UGC1 serialization and planner/validation ideas after explicit review and a production adapter. Evidence: \code{\{'production\_changes': 0, 'scope': 'isolated research prototype; Prompt 12/11 artifacts preserved'\}}.
+\section{Limitations and Negative Results}
+\begin{itemize}
+\item The 14-shape dataset is deterministic analytical/sampled geometry with two custom interoperability challenges; results characterize this benchmark, not arbitrary production assets or all mathematical representation families.
+\item Explicit capability contracts prevent semantic confusion, but conversions between zero-set fields, meshes and parametric patches are approximate unless marked exact; topology/watertightness/error bounds require empirical validation and are not formal proofs.
+\item Some representation boundaries fail validation on challenging shapes (e.g., fixed 2x1x2 decompositions of sharp/organic shapes); these are reported as real limitations, not hidden by blending.
+\item The automatic region planner uses a modest candidate pool (analytic sphere fit, local Taylor cells, local compact RBF) and validation samples; larger candidate pools and learned/joint region optimization remain future work.
+\item Unified GPU dispatch compiles all region strategy code into one shader (code size/register pressure grows with object complexity); specialized pipelines use grouped per-strategy kernels and actual GPU kernel time sums plus process-level dispatch-overhead estimates that include research-runner launch overhead.
+\item GPU rendering uses a fixed research camera at 96x72 and fixed domain; hit fractions are modest and empty rays dominate; timings are single-machine observations on the AMD RADV device and vary with shared load.
+\item The compiler's cross-representation optimization pass is deliberately conservative (only converts when validation error is bounded and bytes strictly decrease); measured savings on the 14 auto-decomposed objects are modest and reported honestly.
+\item Serialization container header is metadata-rich and dominates bytes for tiny objects; UGC1 is a research format, not a production on-disk contract, and no .sdfc asset or runtime path was modified.
+\item LOD ladders are distinct configurations, not guaranteed nested hierarchies; topology/silhouette changes are measured rather than assumed, and sparse volumetric/NURBS GPU LOD execution is only partially sampled.
+\end{itemize}
+\section{Conclusions and Reproducibility}
+We implemented and measured an isolated universal geometry compiler architecture combining typed capability contracts, a conversion graph with capability planning, a five-layer cooperating IR, cross-representation passes, spatial decomposition with Pareto archives, boundary continuity validation, calibration-driven execution planning, deterministic versioned serialization, representation-specific precision/LOD, and actual unified vs specialized Vulkan GPU execution. The measurements show that the architecture works end-to-end on a controlled 14-shape interoperability dataset with canonical mixed-family objects passing their boundary contracts, exact GPU/CPU agreement, deterministic serialization with strict version/corruption handling, and real (honestly reported) accuracy/storage/boundary limitations for automatic decomposition and mechanical/terrain/organic shapes. The existing SDF baseline remains the strongest uniform representation on this dataset; the universal compiler's contribution is making heterogeneous representation families interoperable, validated, plannable and executable rather than claiming SDF replacement.
+\paragraph{Files and commands.} Raw measurements: \code{assets/prototypes/universal_geometry_compiler_results.json}; Markdown tables: \code{tools/report_prototypes/universal_compiler/RESULTS.md}; code and tests: \code{tools/report_prototypes/universal_compiler/}, \code{tests/test_universal_geometry_compiler.py}; figures: \code{docs/report/figures/prototypes/universal_geometry_compiler_*.png}. Rebuild with:
+\begin{verbatim}
+PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/universal_compiler/run_universal_compiler.py
+PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/universal_compiler/generate_report.py
+\end{verbatim}
+Recorded run wall time 75.0~s, peak RSS 114{,}408~KiB; production baseline hash \code{b9a7c03822460a015ef46c029a0b038c04fe8b4073187aa8b12979138c03c9c5} over 162 files. All numbers are generated from the committed JSON; no production code, shader, runtime, existing asset or prior prototype artifact was changed.
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+\bibitem{ugr} H.~L. Rocha, \emph{Universal Geometric Representation Discovery} research prototype report, repository, 2026.
+\bibitem{usir} H.~L. Rocha, \emph{Universal SDF Representation Compiler} research prototype report, repository, 2026.
+\bibitem{rocha} H.~L. Rocha, \emph{LOD-Aware Hierarchical SDF Compression} framework and unified technical report, repository, 2026.
+\bibitem{bezier} G.~Farin, \emph{Curves and Surfaces for CAGD}, Morgan Kaufmann, 2002.
+\bibitem{piegl} L.~Piegl and W.~Tiller, \emph{The NURBS Book}, Springer, 1997.
+\bibitem{wendland} H.~Wendland, \emph{Scattered Data Approximation}, Cambridge University Press, 2005.
+\end{thebibliography}
+\end{document}

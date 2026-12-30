@@ -1449,3 +1449,94 @@ Code/results: [`tools/report_prototypes/autonomous_research/`](../tools/report_p
 
 Code/results: [`tools/report_prototypes/universal_geometry/`](../tools/report_prototypes/universal_geometry/) · [`assets/prototypes/universal_geometry_results.json`](../assets/prototypes/universal_geometry_results.json)
 
+## UGC — Universal Geometry Compiler & Representation Interoperability
+
+- **Report source:** [`universal_geometry_compiler_interoperability.tex`](report/universal_geometry_compiler_interoperability.tex)
+- **Algorithm:** Universal geometric compilation architecture (typed contracts, multi-level IR, conversion graph, hybrid composition, execution planner, UGC1 container and mixed GPU dispatch)
+- **Status:** measured prototype
+- **Method:** Isolated Prompt 13 research prototype studying typed representation capability contracts, mathematical interoperability, conversion graph planning, multi-level cooperating IR, automatic region selection and execution planning, hybrid spatial composition/boundaries, deterministic versioned serialization and actual unified vs specialized Vulkan GPU execution.
+
+| Metric | Value |
+|---|---:|
+| Benchmark shapes / contract families | 14 / 14 |
+| Conversion graph nodes / edges | 14 / 142 (3 exact) |
+| E1 SDF-only test RMS / mean zlib B / test pass | 0.0062 / 7,247 B / 13/14 |
+| E2 specialized winners test pass / val feasible | 7/14 / 9/14 |
+| E3 unified graph test pass / mean RMS / mean zlib B | 5/14 / 0.0294 / 7,984 B |
+| Canonical hybrid objects with all boundaries passed | 2/2 |
+| E4 auto boundary links passed (mean) / all-pass shapes | 1.79/4 / 2/14 |
+| E5 conversions ok / cross-rep zlib bytes saved | 11/11 / 8,666 B on 6/14 shapes |
+| E6 changed assignments / mean auto-vs-fixed speedup | 3/5 / 0.736x |
+| E7 unified GPU mean ms / faster/4 | 0.7725 / 0/4 |
+| E8 specialized GPU mean ms / dispatches / faster/4 | 0.3243 / 2.00 / 4/4 |
+| E9 LOD family ladders / transitions measured | 7 / 7 families |
+| E10 combined test pass / mean RMS / total zlib B | 5/14 / 0.0294 / 111,773 B |
+| E10 precision LOD changed / feasible / mean bytes saved | 16/16 / 5/16 / 173.1 B |
+| UGC1 deterministic / optional / mandatory / corrupt / version checks | True; True; True; True; True; True |
+| Synthetic pass raw bytes saved / regions removed | 2,952 B / 1 |
+| Production baseline files / hash prefix | 162 / b9a7c0382246 |
+
+![E1/E2/E3/E10 overview: per-shape test surface error and complete UGC1 zlib bytes plus mean comparisons on the same 14-shape dataset.](report/figures/prototypes/universal_geometry_compiler_overview.png)
+
+*E1/E2/E3/E10 overview: per-shape test surface error and complete UGC1 zlib bytes plus mean comparisons on the same 14-shape dataset.*
+
+![E2 specialized families without interoperability: validation/test feasibility, mean test RMS vs complete bytes, winners selected using validation only, and CPU query cost.](report/figures/prototypes/universal_geometry_compiler_family_comparison.png)
+
+*E2 specialized families without interoperability: validation/test feasibility, mean test RMS vs complete bytes, winners selected using validation only, and CPU query cost.*
+
+![Canonical mixed-representation sphere objects, boundary contract pass fractions, and hard/overlap/smoothstep reconciliation measured on the partition sphere.](report/figures/prototypes/universal_geometry_compiler_hybrid_boundaries.png)
+
+*Canonical mixed-representation sphere objects, boundary contract pass fractions, and hard/overlap/smoothstep reconciliation measured on the partition sphere.*
+
+![Automatic spatial decomposition, validation-constrained family selection, Pareto archive sizes and candidate validation-score distributions across the 14 shapes.](report/figures/prototypes/universal_geometry_compiler_region_selection.png)
+
+*Automatic spatial decomposition, validation-constrained family selection, Pareto archive sizes and candidate validation-score distributions across the 14 shapes.*
+
+![Measured boundary continuity per auto-decomposed shape, position/normal residuals against contract tolerances, and grid granularity ablation.](report/figures/prototypes/universal_geometry_compiler_boundaries.png)
+
+*Measured boundary continuity per auto-decomposed shape, position/normal residuals against contract tolerances, and grid granularity ablation.*
+
+![Cross-representation conversion graph case studies from analytic sphere to 11 target families and compiler cross-representation byte optimization on all 14 auto-decomposed objects.](report/figures/prototypes/universal_geometry_compiler_conversions.png)
+
+*Cross-representation conversion graph case studies from analytic sphere to 11 target families and compiler cross-representation byte optimization on all 14 auto-decomposed objects.*
+
+![Measured per-strategy GPU calibration costs, E6 automatic vs fixed field-march execution timings, and strategy usage across the 14 auto-decomposed objects.](report/figures/prototypes/universal_geometry_compiler_planner.png)
+
+*Measured per-strategy GPU calibration costs, E6 automatic vs fixed field-march execution timings, and strategy usage across the 14 auto-decomposed objects.*
+
+![Actual Vulkan GPU timings, dispatch counts, SPIR-V code size and hit-mask agreement for unified mixed shaders versus grouped specialized kernels.](report/figures/prototypes/universal_geometry_compiler_gpu_unified_vs_specialized.png)
+
+*Actual Vulkan GPU timings, dispatch counts, SPIR-V code size and hit-mask agreement for unified mixed shaders versus grouped specialized kernels.*
+
+![Unified shader RADV register counts, CPU/GPU sampled hit-mask agreement and depth differences.](report/figures/prototypes/universal_geometry_compiler_gpu_consistency.png)
+
+*Unified shader RADV register counts, CPU/GPU sampled hit-mask agreement and depth differences.*
+
+![Representation-specific LOD ladders: error and size trajectories for all families, actual GPU LOD timing, and measured transition monotonicity rates.](report/figures/prototypes/universal_geometry_compiler_lod_curves.png)
+
+*Representation-specific LOD ladders: error and size trajectories for all families, actual GPU LOD timing, and measured transition monotonicity rates.*
+
+![Measured GPU silhouette IoU and topology changes between adjacent representation-specific LOD levels.](report/figures/prototypes/universal_geometry_compiler_lod_transitions.png)
+
+*Measured GPU silhouette IoU and topology changes between adjacent representation-specific LOD levels.*
+
+![Representation-specific precision LOD: FP32 vs FP16 complete bytes and RMS change across implicit families on four shapes.](report/figures/prototypes/universal_geometry_compiler_precision_lod.png)
+
+*Representation-specific precision LOD: FP32 vs FP16 complete bytes and RMS change across implicit families on four shapes.*
+
+![Deterministic UGC1 serialization size, header/payload byte breakdown, and versioning/unknown-feature/corruption validation outcomes.](report/figures/prototypes/universal_geometry_compiler_serialization.png)
+
+*Deterministic UGC1 serialization size, header/payload byte breakdown, and versioning/unknown-feature/corruption validation outcomes.*
+
+![Compiler pass ablation on the hybrid partition sphere, synthetic cross-representation optimization savings, and compile-time overhead.](report/figures/prototypes/universal_geometry_compiler_ablations.png)
+
+*Compiler pass ablation on the hybrid partition sphere, synthetic cross-representation optimization savings, and compile-time overhead.*
+
+![Actual Vulkan execution of the existing USIR SDF-only baseline on representative shapes and CPU/GPU field consistency.](report/figures/prototypes/universal_geometry_compiler_sdf_baseline_gpu.png)
+
+*Actual Vulkan execution of the existing USIR SDF-only baseline on representative shapes and CPU/GPU field consistency.*
+
+**Limitations / scope:** The 14-shape dataset is deterministic analytical/sampled geometry with two custom interoperability challenges; results characterize this benchmark, not arbitrary production assets or all mathematical representation families. Explicit capability contracts prevent semantic confusion, but conversions between zero-set fields, meshes and parametric patches are approximate unless marked exact; topology/watertightness/error bounds require empirical validation and are not formal proofs. Some representation boundaries fail validation on challenging shapes (e.g., fixed 2x1x2 decompositions of sharp/organic shapes); these are reported as real limitations, not hidden by blending. The automatic region planner uses a modest candidate pool (analytic sphere fit, local Taylor cells, local compact RBF) and validation samples; larger candidate pools and learned/joint region optimization remain future work. Unified GPU dispatch compiles all region strategy code into one shader (code size/register pressure grows with object complexity); specialized pipelines use grouped per-strategy kernels and actual GPU kernel time sums plus process-level dispatch-overhead estimates that include research-runner launch overhead. GPU rendering uses a fixed research camera at 96x72 and fixed domain; hit fractions are modest and empty rays dominate; timings are single-machine observations on the AMD RADV device and vary with shared load. The compiler's cross-representation optimization pass is deliberately conservative (only converts when validation error is bounded and bytes strictly decrease); measured savings on the 14 auto-decomposed objects are modest and reported honestly. Serialization container header is metadata-rich and dominates bytes for tiny objects; UGC1 is a research format, not a production on-disk contract, and no .sdfc asset or runtime path was modified. LOD ladders are distinct configurations, not guaranteed nested hierarchies; topology/silhouette changes are measured rather than assumed, and sparse volumetric/NURBS GPU LOD execution is only partially sampled.
+
+Code/results: [`tools/report_prototypes/universal_compiler/`](../tools/report_prototypes/universal_compiler/) · [`assets/prototypes/universal_geometry_compiler_results.json`](../assets/prototypes/universal_geometry_compiler_results.json)
+

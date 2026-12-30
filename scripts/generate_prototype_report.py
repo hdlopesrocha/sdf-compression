@@ -26,6 +26,7 @@ ORDER = [
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
     "universal_compiler", "runtime_scheduler", "autonomous_research", "universal_geometry",
+    "universal_geometry_compiler",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -74,6 +75,8 @@ META = {
                             "Algorithm catalogue, falsifiable hypothesis generation, isolated reversible experiment engine, discovery strategies, failure-informed search, cross-geometry transfer, actual Vulkan validation and strict promotion gate"),
     "universal_geometry": ("UGR", "Universal Geometric Representation Discovery", "universal_geometric_representation_discovery.tex",
                            "Eleven representation families beyond SDFs under one 14-shape equivalent-error protocol: conversions, automatic decomposition, adaptive selection, LOD, joint compression and actual Vulkan execution"),
+    "universal_geometry_compiler": ("UGC", "Universal Geometry Compiler & Representation Interoperability", "universal_geometry_compiler_interoperability.tex",
+                                    "Typed capability contracts, conversion graph/planning, five-layer IR, hybrid spatial composition/boundaries, automatic region selection with Pareto archives, execution planner, UGC1 serialization, precision/LOD and actual unified vs specialized Vulkan dispatch"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -171,6 +174,10 @@ PROTOTYPE_INFO = {
         "Representation synthesis", "Universal geometric representation families",
         "Eleven representation families beyond SDFs on one 14-shape protocol: equivalent-error accuracy, complete bytes, CPU/GPU execution, conversions, decomposition, LOD and joint compression.",
     ),
+    "universal_geometry_compiler": (
+        "Certification & compiler", "Universal geometry compilation & interoperability",
+        "Typed contracts, conversion planning, multi-level IR, hybrid spatial composition/boundaries, region Pareto selection, execution planner, UGC1 serialization, precision/LOD and actual unified vs specialized Vulkan dispatch on one 14-shape protocol.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -198,6 +205,7 @@ PREFERRED = {
     "runtime_scheduler": ["strategies", "baseline", "hierarchical", "adaptive", "compaction", "persistent", "wavefront", "temporal", "frame-budget", "cost model", "vgpr", "runtime"],
     "autonomous_research": ["catalogue entries", "benchmark shapes", "shared per-shape", "pilot evaluations", "best development", "manual selection", "hypotheses generated", "cross-geometry transfer", "heldout oracle", "reproducibility", "checkpoint", "actual vulkan", "max cpu/gpu", "production inventory", "total prototype runtime"],
     "universal_geometry": ["shapes", "families", "SDF baseline", "validation/test", "alternative byte", "best non-SDF", "adaptive selection", "patch seams", "shared dictionary", "actual GPU"],
+    "universal_geometry_compiler": ["shapes", "contracts", "graph nodes", "E1 SDF-only", "E3 unified", "hybrid boundaries", "boundary links", "cross-rep", "unified GPU", "specialized GPU", "precision LOD", "serialization"],
 }
 
 
@@ -824,6 +832,38 @@ def curate_metrics(slug, data):
         for k in keys:
             if k in mm:
                 out.append((k, fmt_value(mm[k]) if not isinstance(mm[k], str) else mm[k]))
+    elif slug == "universal_geometry_compiler":
+        ex = data.get("experiments", {})
+        e1 = ex.get("existing_sdf_only_pipeline", {}).get("summary", {})
+        e2 = ex.get("specialized_without_interoperability", {}).get("summary", {})
+        e3 = ex.get("unified_representation_graph", {}).get("summary", {})
+        e4 = ex.get("hybrid_spatial_decomposition", {}).get("summary", {})
+        e5 = ex.get("cross_representation_compilation", {}).get("summary", {})
+        e6 = ex.get("automatic_execution_strategy_selection", {}).get("summary", {})
+        e7 = ex.get("unified_gpu_dispatch", {}).get("summary", {})
+        e8 = ex.get("specialized_gpu_pipelines", {}).get("summary", {})
+        e9 = ex.get("representation_specific_lod", {}).get("summary", {})
+        e10 = ex.get("combined_universal_system", {}).get("summary", {})
+        abl = data.get("ablations", {})
+        ser = abl.get("serialization", {})
+        add("Benchmark shapes / contract families", lambda: f"{data.get('dataset', {}).get('shape_count')} / {len(data.get('representation_contracts', {}))}")
+        add("Conversion graph nodes / edges", lambda: f"{e5.get('graph_nodes')} / {e5.get('graph_edges')} ({e5.get('exact_edges')} exact)")
+        add("E1 SDF-only test RMS / mean zlib B / test pass", lambda: f"{e1.get('mean_test_surface_rms', 0):.4f} / {e1.get('mean_container_zlib_bytes', 0):,.0f} B / {e1.get('target_passed_test')}/{e1.get('shapes')}")
+        add("E2 specialized winners test pass / val feasible", lambda: f"{e2.get('winners_test_pass')}/{e2.get('shapes')} / {e2.get('winners_validation_feasible')}/{e2.get('shapes')}")
+        add("E3 unified graph test pass / mean RMS / mean zlib B", lambda: f"{e3.get('test_target_passed')}/{e3.get('shapes')} / {e3.get('mean_test_surface_rms', 0):.4f} / {e3.get('mean_container_zlib_bytes', 0):,.0f} B")
+        add("Canonical hybrid objects with all boundaries passed", lambda: f"{e3.get('hybrid_objects_boundaries_passed')}/{e3.get('hybrid_objects')}")
+        add("E4 auto boundary links passed (mean) / all-pass shapes", lambda: f"{e4.get('mean_boundary_links_passed', 0):.2f}/{e4.get('mean_boundary_links_total', 0):.0f} / {e4.get('boundary_all_passed_shapes')}/14")
+        add("E5 conversions ok / cross-rep zlib bytes saved", lambda: f"{e5.get('conversion_cases_ok')}/{e5.get('conversion_cases_attempted')} / {e5.get('cross_rep_opt_total_bytes_saved_zlib', 0):,} B on {e5.get('cross_rep_opt_shapes_changed')}/14 shapes")
+        add("E6 changed assignments / mean auto-vs-fixed speedup", lambda: f"{e6.get('objects_with_changed_assignment')}/5 / {e6.get('mean_speedup_auto_vs_fixed', 0):.3f}x")
+        add("E7 unified GPU mean ms / faster/4", lambda: f"{e7.get('mean_unified_gpu_ms', 0):.4f} / {e7.get('unified_faster_count')}/4")
+        add("E8 specialized GPU mean ms / dispatches / faster/4", lambda: f"{e8.get('mean_specialized_total_gpu_ms', 0):.4f} / {e8.get('mean_dispatch_count', 0):.2f} / {e8.get('specialized_faster_count')}/4")
+        add("E9 LOD family ladders / transitions measured", lambda: f"{len(e9)} / {sum(int(v.get('mean_rms_improves_rate') is not None) for v in e9.values())} families")
+        add("E10 combined test pass / mean RMS / total zlib B", lambda: f"{e10.get('test_target_passed')}/{e10.get('shapes')} / {e10.get('mean_test_surface_rms', 0):.4f} / {e10.get('total_container_zlib_bytes', 0):,} B")
+        add("E10 precision LOD changed / feasible / mean bytes saved", lambda: f"{e10.get('precision_lod_fp16_changed')}/16 / {e10.get('precision_lod_fp16_feasible')}/16 / {e10.get('precision_lod_mean_zlib_saved', 0):.1f} B")
+        add("UGC1 deterministic / optional / mandatory / corrupt / version checks", lambda: "; ".join(str(ser.get(k)) for k in ("deterministic_repeat_equal", "unknown_optional_region_skipped", "unknown_mandatory_region_rejected", "corrupted_crc_rejected", "newer_minor_forward_compatible", "newer_major_rejected")))
+        add("Synthetic pass raw bytes saved / regions removed", lambda: f"{(abl.get('synthetic_cross_representation_optimization') or {}).get('bytes_saved_raw', 0):,} B / 1")
+        add("Production baseline files / hash prefix", lambda: f"{data.get('production_baseline_hashes', {}).get('file_count')} / {str(data.get('production_baseline_hashes', {}).get('combined_sha256', ''))[:12]}")
+        return out[:20]
     elif slug == "universal_geometry":
         ov = data.get("overall", {})
         fam = {r["family"]: r for r in ov.get("family_summary_rows", [])}
@@ -1149,7 +1189,7 @@ def build_md(items):
         lim = to_list(data.get("limitations"))
         if lim:
             lines += ["**Limitations / scope:** " + " ".join(lim), ""]
-        source_dir = "compiler" if slug == "universal_compiler" else slug
+        source_dir = "compiler" if slug == "universal_compiler" else ("universal_compiler" if slug == "universal_geometry_compiler" else slug)
         lines += [f"Code/results: [`tools/report_prototypes/{source_dir}/`](../tools/report_prototypes/{source_dir}/) · [`assets/prototypes/{slug}_results.json`](../assets/prototypes/{slug}_results.json)", ""]
     MD_OUT.write_text("\n".join(lines) + "\n")
     print(f"wrote {MD_OUT}")

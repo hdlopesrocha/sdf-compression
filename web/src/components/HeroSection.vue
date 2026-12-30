@@ -45,9 +45,9 @@ const stats = computed(() => [
     detail: `Symbol dictionary — ${kb(symbol.value?.coreBytes)} KB accurate multi-LOD core`,
   },
   {
-    value: '456',
+    value: '1093',
     label: 'automated checks',
-    detail: 'Current full run: 456 passed, 0 failed — includes Adaptive 2.0 calibrated/grouping/Pareto tests, Prompt 05 certification/geometry/topology checks, Prompt 06 structural grammar/dictionary/residual/LOD checks, Prompt 07 aircraft/scale-space/cross-scale/anisotropic/serialization checks, Prompt 08 evolutionary/neural/transfer/multifidelity/serialization checks, XDF paged runtime, continuous LOD interpolation, Basic/Glass ping-pong MP4 export and all codec families',
+    detail: 'Current full run: 1093 passed, 0 failed — includes Adaptive 2.0 calibrated/grouping/Pareto tests, Prompt 05 certification/geometry/topology checks, Prompt 06 structural grammar/dictionary/residual/LOD checks, Prompt 07 aircraft/scale-space/cross-scale/anisotropic/serialization checks, Prompt 08 evolutionary/neural/transfer/multifidelity/serialization checks, Prompt 12 universal-geometry and Prompt 13 universal-compiler contract/conversion/IR/serialization/Vulkan checks, XDF paged runtime, continuous LOD interpolation, Basic/Glass ping-pong MP4 export and all codec families',
   },
 ])
 
@@ -205,7 +205,7 @@ onBeforeUnmount(stopTimer)
         <p class="hero-lede" v-reveal="120">
           A GPU-accelerated framework that turns a triangle mesh into a compact,
           <strong>executable signed distance field</strong> — ray-marched directly on the GPU,
-          never reconstructed as a mesh. Twenty-five production codecs and twenty-three measured
+          never reconstructed as a mesh. Twenty-five production codecs and twenty-four measured
           research-prototype algorithms, per-region level of detail, continuous L0→Ln linear field
           interpolation with MP4 export and a live Vulkan editor share one versioned
           <code class="inline-code">.sdfc</code> story. Basic and Glass 8+8 ping-pong LOD loop videos
@@ -222,7 +222,7 @@ onBeforeUnmount(stopTimer)
           </a>
           <a class="btn" :href="REPORT_URL" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4" /></svg>
-            Unified paper · 268 pages
+            Unified paper · 271 pages
           </a>
           <a class="btn btn--ghost" :href="REPO_URL" target="_blank" rel="noopener noreferrer">
             Source on GitHub
@@ -233,7 +233,7 @@ onBeforeUnmount(stopTimer)
           <li>Vulkan compute</li>
           <li>ImGui + GLFW editor</li>
           <li>GLSL 450 · SPIR-V</li>
-          <li>25 codecs + 23 measured prototypes</li>
+          <li>25 codecs + 24 measured prototypes</li>
           <li>Continuous LOD interpolation · Basic + Glass MP4 loops</li>
           <li>Versioned <span class="mono">.sdfc</span> v1.6 · backward-compatible v1.1+</li>
         </ul>
