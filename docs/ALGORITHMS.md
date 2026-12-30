@@ -1010,3 +1010,30 @@ unresolved regions under strict profiles instead of silently accepting them.
 adversarial quantization/LOD/isotopy counterexamples, GPU query checks and
 ablations A-K. Empirical voxel Betti/Euler metrics remain resolution-dependent
 estimates, not global topology proofs.
+
+## Research prototype: hierarchical shape intelligence (Prompt 06)
+
+The standalone structural-compression prototype under
+`tools/report_prototypes/structure/` explores geometry discovery and executable
+SDF programs without changing any production codec. It implements a typed
+bounded SDF grammar (nine arbitrary-orientation primitives, boolean/smooth CSG,
+exact/conservative transforms, reflection/repetition/symmetry folds,
+parameter-slotted definitions and call instances, local polynomial residuals,
+analytic gradients, deterministic hash-consing/canonicalization and validated
+CRC-protected serialization); PCA/feature-based multi-family primitive
+discovery; arbitrary-plane/axis symmetry discovery with approximate
+inlier/outlier residual domains; connected-component repetition/instancing
+(linear, circular, radial, nested grid, varying-scale and deformed);
+hierarchical feature-space segmentation; bounded evolutionary and neural-guided
+search; composite dictionary extraction with quantization/residual correction;
+residual-guided primitive proposals; a C1-blended quadratic octree residual
+hierarchy; structure/residual LOD and interpolation checks; and a compiler that
+reports instruction/register/type-14 lowering metrics. The common experiment
+uses 26 analytic shapes plus the rabbit reference and reports primitive/symmetry/
+repetition accuracy (7/7, 17/17, 6/6), controlled dictionary savings (429 to
+359 B, FP16 quantization 1.86e-5 -> 1.37e-5 with residual correction), ablation
+medians F-M over 27 inputs (structure+residual 0.0131 field RMSE at 213 B vs
+residual-only 0.0309 at 552 B), and same-point production rabbit queries for
+context. No production codec/format/benchmark changed; the standalone report is
+`docs/report/hierarchical_shape_intelligence.pdf` and raw data are in
+`assets/prototypes/structure_results.json`.

@@ -1,0 +1,44 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/hierarchical_shape_intelligence.tex and .pdf; raw data:
+% assets/prototypes/structure_results.json.
+\section{Hierarchical Shape Intelligence and Structural Compression}
+\label{sec:structure_intelligence}
+
+The previous sections compress sampled fields and local coefficients. Prompt~06 investigates a different problem class: discovering the \emph{structure} that generates geometry and encoding it as compact executable programs with residual fallbacks. The standalone report (\code{docs/report/hierarchical\_shape\_intelligence.tex}, PDF \code{docs/report/hierarchical\_shape\_intelligence.pdf}) contains the complete audit, grammar, equations, bibliography and limitations; the reproducible prototype lives under \code{tools/report\_prototypes/structure/} and raw JSON under \code{assets/prototypes/structure\_results.json}. No production codec, shader, \code{.sdfc} format or 25-codec benchmark was changed.
+
+\paragraph{Audit and grammar.} MESP provides a typed hash-consed executable SDF DAG with bounded evolution and polynomial residuals; GLDCL discovers and compiles typed warp/smooth operators; SDF-IR provides canonicalization/CSE/DCE/folding/derivative compilation and SSA lowering; the production Symbol codec learns local 4$^3$ block and cosine patches; recursive/self-optimizing/XDF/adaptive/neural-evolutionary codecs provide parent-predicted hierarchies, shared templates, smooth blending, analytic FLDD type-14 execution and conservative bounds; EHSC/neural training is offline-only; production primitive/symmetry detection is limited to fixed axis-aligned mirrors/rotations/periods. The prototype adds arbitrary-orientation primitives (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane), boolean/smooth CSG, translation/rotation/uniform and conservative anisotropic scaling, reflection, periodic/radial repetition, symmetry folding, bounded parameter-slotted definitions/calls, local residuals, deterministic validation and CRC-protected serialization. Definitions can only reference earlier definitions and calls are depth/budget bounded, so recursive graphs are rejected. Derivatives are analytic forward-mode (verified to $1.4\times10^{-10}$ against central finite differences over all primitives and a composed transform/residual chain), with branch subgradients at hard/smooth seams explicitly declared; ellipsoid, capped cone and anisotropic scaling are marked approximate/conservative rather than exact Euclidean SDFs.
+
+\paragraph{Geometry intelligence.} Multi-scale features combine PCA/normal spectra, normal entropy/coherence, radial quantiles, bbox anisotropy and local quadratic height-fit curvature. Primitive fits use PCA-oriented analytic initialization and bounded deterministic refinement; symmetry planes/axes come from covariance/directional candidates refined by trimmed Levenberg--Marquardt on reference-field residuals, with continuous/discrete orders, inlier/outlier fractions and residual domains for approximate symmetry. Repetition uses connected components on a coarse $32^3$ sign grid, augmented detection clouds, normalized shape signatures, similarity transforms and linear/circular/radial/grid pattern tests. Hierarchical segmentation recursively two-means-splits position/normal/curvature features with a leaf budget. On the common 26-shape analytic suite plus the bunny (disjoint train/validation/test splits; rabbit uses the committed $128^3$ trilinear grid + RSFC samples), measured prototype results are: 7/7 simple primitive families, 17/17 designated symmetry expectations, 6/6 repetition classes, and weighted leaf segmentation errors lower than a single root primitive on every fitted multi-part shape (e.g., bilateral $0.0369\to0.0219$, bridge $0.0602\to0.0088$).
+
+\paragraph{Dictionary, search, residual and LOD results.} A controlled repeated-composite program (4 varying sphere+box motifs) compresses from 429~B to 359~B ($-16.3\%$) through one 3-node parameter-slotted template with 11 varying slots and 4 instances, exact to $1.1\times10^{-16}$; FP16 instance quantization gives field RMSE $1.86\times10^{-5}$ and a 94~B local quadratic residual reduces it to $1.37\times10^{-5}$. Dataset primitive programs yield 0 dictionary entries (leaf sharing is honestly rejected as more expensive). An offline 2-layer tanh MLP (trained in 2.05~s on synthetic analytic shapes) predicts primitive family with 0.667 held-out synthetic accuracy / 0.857 benchmark simple-family accuracy and heuristic symmetry/repetition probabilities (0.577/0.769); it is never used at runtime or treated as a certificate. A same-budget evolutionary grammar search gives aggregate median rabbit/all-shape field RMSE 0.0456/0.0443 (deterministic/neural, 32 evaluations/shape in 0.040/0.036~s) while deterministic structural discovery plus residual hierarchy reaches 0.0131 median field RMSE at 213~B versus 0.0309 at 552~B for a residual-only hierarchy. Residual-guided primitive proposals improve field error on composite/bridge/rabbit ($0.0356\to0.0346$, $0.0643\to0.0588$, $0.0779\to0.0732$). Structural LOD (term/prefix simplification plus progressive residual-depth activation) was validated by linear interpolation on five shapes: all interpolations are finite, but deep transitions can be non-monotone (e.g., bilateral depth-2 test field RMSE increases from 0.0275 to 0.0313) and are reported honestly.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/prototypes/structure_discovery_overview.png}\hfill
+\includegraphics[width=0.48\textwidth]{figures/prototypes/structure_dictionary_residual.png}
+\caption{Left: primitive/symmetry/repetition discovery summary across the analytic suite. Right: controlled composite dictionary bytes and residual-only versus structure+residual field errors.}
+\label{fig:structure_overview}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Structure ablations F--M (\code{assets/prototypes/structure\_results.json}); medians across all 27 inputs on independent test splits, and rabbit test metrics. Production context is reported separately and never merged into this table.}
+\label{tab:structure_ablation}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & Med.\ field RMSE & Med.\ surface RMSE & Med.\ IoU & Med.\ bytes & Rabbit field & Rabbit bytes \\
+\midrule
+F primitive only & 0.0262 & 0.0223 & 0.667 & 81 & 0.0779 & 81 \\
+G +symmetry & 0.0262 & 0.0223 & 0.667 & 81 & 0.0779 & 81 \\
+H +repetition & 0.0133 & 0.0066 & 0.892 & 86 & 0.0779 & 81 \\
+I +composite dictionary & 0.0133 & 0.0066 & 0.892 & 86 & 0.0779 & 81 \\
+J evolutionary search & 0.0456 & 0.0374 & 0.534 & 81 & 0.0685 & 81 \\
+K neural-guided search & 0.0443 & 0.0397 & 0.545 & 81 & 0.0676 & 81 \\
+L structure+residual & 0.0131 & 0.0070 & 0.917 & 213 & 0.0355 & 653 \\
+M complete structure-aware & 0.0131 & 0.0070 & 0.917 & 218 & 0.0279 & 653 \\
+Residual-only hierarchy & 0.0309 & 0.0244 & 0.680 & 552 & 0.0285 & 608 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the same 640 rabbit field + 1024 RSFC surface test points queried through the actual Vulkan \code{sdfc query} command, production \code{analytical}, \code{symbol} and \code{neural\_evolutionary} reach field RMSE 0.0356, 0.00131 and 0.00220 with normals $42.0^\circ$, $8.20^\circ$ and $7.87^\circ$; their production core sizes are 2.5~KB, 650.9~KB and 483.0~KB respectively. The structure prototype M reaches 0.0279 field RMSE at 653~B, so it is useful for tiny coarse structural explanation but does not meet production integration criteria for irregular organic meshes. The prototype is offline Python/NumPy, with symbolic type-14-lowering compatibility checks rather than new GPU timings, empirical (not certified) topology metrics on a $20^3$ occupancy grid, and heuristic symmetry/repetition/neural confidences. Dedicated tests in \code{tests/test\_structure.py} add 34 checks (full suite 340 C++/GPU/Python checks) covering primitive/symmetry/repetition/segmentation discovery, grammar validity/hashing/canonicalization, cycle/depth/transform rejection, dictionary extraction/merge/prune/references, mutations, deterministic search, compiler passes/lowering/serialization, gradient propagation, residual reconstruction, quantization, sign/topology, LOD interpolation and malformed inputs.

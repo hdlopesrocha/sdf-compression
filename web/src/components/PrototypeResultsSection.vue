@@ -9,6 +9,7 @@ const props = defineProps({
 
 const GROUP_ORDER = [
   'Representation synthesis',
+  'Structural shape intelligence',
   'Certification & compiler',
   'Hierarchical & runtime representation',
   'Traversal & runtime policy',

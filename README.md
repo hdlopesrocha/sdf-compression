@@ -5,8 +5,8 @@ A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (defaul
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
 **25 production SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
-editor, plus **16 implemented and measured research-prototype entries** from the follow-on design
-reports (including the 10-representation BASIS mathematical-basis laboratory, the Adaptive Compression 2.0 ablation/search study and the Certified Geometry & Topology Preservation study; 41 measured codec/prototype entries in total). A single unified scientific paper with one title, abstract, table of contents and bibliography,
+editor, plus **17 implemented and measured research-prototype entries** from the follow-on design
+reports (including the 10-representation BASIS mathematical-basis laboratory, the Adaptive Compression 2.0 ablation/search study, the Certified Geometry & Topology Preservation study and the Hierarchical Shape Intelligence & Structural Compression study; 42 measured codec/prototype entries in total). A single unified scientific paper with one title, abstract, table of contents and bibliography,
 literature citations, public-domain figures, measured results, complete individual picture galleries
 for every algorithm result and every exported LOD (394 gallery images across all 25 codecs, including
 per-LOD difference maps and glass 8+8 renders), 50 continuous L0→Ln→L0 ping-pong linear
@@ -19,13 +19,13 @@ sources in `docs/report/unified/`; gallery generator
 [`scripts/generate_report_gallery.py`](scripts/generate_report_gallery.py)). The unified paper
 integrates the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparative benchmark,
 EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
-Multi-codec v1.5, Adaptive Compression 2.0, Certified Geometry & Topology Preservation, XDF GPU Runtime Revolution and Photosphere \& Material Lab designs into a conventional paper structure
+Multi-codec v1.5, Adaptive Compression 2.0, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, XDF GPU Runtime Revolution and Photosphere \& Material Lab designs into a conventional paper structure
 (introduction, related work, theory, system, methods, rendering/interactive system, methodology,
 results, discussion, conclusion, appendices) with one linear table of contents. Original specialist
 LaTeX sources remain in `docs/` for reference; `scripts/build_consolidated_report.sh` compiles only
 the unified `docs/report/technical_report.tex` and syncs the compact web copy. Standalone PDFs for
 each individual report are built by `scripts/build_individual_reports.sh` under `docs/report/` and
-`docs/` (26 reports plus the unified paper), including the no-code-change Local SDF Mathematical
+`docs/` (27 reports plus the unified paper), including the no-code-change Local SDF Mathematical
 Basis Frontier study [`docs/report/local_sdf_basis_research.pdf`](docs/report/local_sdf_basis_research.pdf)
 (adaptive Hermite, Chebyshev/Legendre, compact Wendland RBF, Bernstein and low-rank tensor local
 residuals), the implemented Mathematical Basis Benchmark Laboratory report
@@ -33,18 +33,19 @@ residuals), the implemented Mathematical Basis Benchmark Laboratory report
 (constant/linear/quadratic/parent-quadratic baselines plus Hermite, Chebyshev, Legendre, Bernstein,
 Wendland RBF and local tensor-train under one identical-protocol CPU benchmark), and the production
 XDF GPU runtime report [`docs/report/xdf_gpu_runtime.pdf`](docs/report/xdf_gpu_runtime.pdf), the Adaptive Compression 2.0 report
-[`docs/report/adaptive_compression_2.pdf`](docs/report/adaptive_compression_2.pdf) and the Certified Geometry & Topology Preservation report
-[`docs/report/certified_geometry_topology.pdf`](docs/report/certified_geometry_topology.pdf). For an immediately browsable visual comparison of all
+[`docs/report/adaptive_compression_2.pdf`](docs/report/adaptive_compression_2.pdf) the Certified Geometry & Topology Preservation report
+[`docs/report/certified_geometry_topology.pdf`](docs/report/certified_geometry_topology.pdf) and the Hierarchical Shape Intelligence & Structural Compression report
+[`docs/report/hierarchical_shape_intelligence.pdf`](docs/report/hierarchical_shape_intelligence.pdf). For an immediately browsable visual comparison of all
 algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (25 production codecs and
 all 98 exported LODs in basic, difference-map and glass 8+8 views, plus 25 auto-LOD maps and 50 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
 metrics, GPU ray-march render times, compression times and estimated FLOPs per frame), and the
 measured research-prototype results index [`docs/PROTOTYPE_RESULTS.md`](docs/PROTOTYPE_RESULTS.md)
-covering all sixteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
-TACP, MVT, XDF, BASIS, Adaptive 2.0 ablations/search and Certified Geometry & Topology Preservation) with 83 generated figures, 251 reported metrics, raw JSON measurements and two
+covering all seventeen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
+TACP, MVT, XDF, BASIS, Adaptive 2.0 ablations/search, Certified Geometry & Topology Preservation and Hierarchical Shape Intelligence & Structural Compression) with 90 generated figures, 266 reported metrics, raw JSON measurements and two
 live Vulkan GPU motion clips rendered by `tools/report_prototypes/temporal/render_temporal_animation.py`.
 The web showcase keeps the original benchmark template: hero, unified viewer, algorithm frontier
 charts/table and results for the 25 production codecs, plus one compact problem-class comparison
-section for the 16 research prototypes (41 codec/prototype entries total). `assets/algorithms/comparison.json`
+section for the 17 research prototypes (42 codec/prototype entries total). `assets/algorithms/comparison.json`
 remains the single `sdfc compare` experiment for the 25 production codecs; the prototypes cover
 different problem classes and keep their own experiments and raw outputs under
 `assets/prototypes/*_results.json`, indexed by `assets/prototypes/index.json` and compared by
@@ -751,7 +752,7 @@ See `docs/ARCHITECTURE.md` for details, `docs/FORMAT.md` for the binary format,
 per-algorithm benchmarks, `docs/BENCHMARK.md` for the hybrid/LOD benchmark,
 `docs/COMPRESSION_REPORT.md` for the generated hybrid asset report,
 `docs/EXECUTION_AWARE_COMPRESSION.md` for the execution-aware compression research/design report,
-`docs/PROTOTYPE_RESULTS.md` for the measured results/figures of all sixteen research-prototype entries (including the BASIS mathematical-basis laboratory, Adaptive 2.0 ablations/search and Certified Geometry & Topology Preservation),
+`docs/PROTOTYPE_RESULTS.md` for the measured results/figures of all seventeen research-prototype entries (including the BASIS mathematical-basis laboratory, Adaptive 2.0 ablations/search, Certified Geometry & Topology Preservation and Hierarchical Shape Intelligence & Structural Compression),
 `docs/TESTING.md` / `docs/PHASES.md` for test coverage and phase status, and
 `docs/report/technical_report.pdf` for the single unified scientific paper with citations, all specialist
 designs and benchmarks integrated as internal sections, complete algorithm/all-LOD picture galleries,
@@ -850,7 +851,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **306 passed, 0 failed** (including Adaptive Compression 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification math/audit/profile/topology/GPU checks, all twenty-five codecs, XDF paged runtime, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, mixed-shape evolutionary all-NLM and rabbit-skeleton NLM Neural LOD Mimic, skeleton-overlay render/video checks and glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **54 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 11 Neural LOD Mimic tests); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **340 passed, 0 failed** (including Adaptive Compression 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification math/audit/profile/topology/GPU checks, Prompt 06 structure/grammar/dictionary/residual/LOD checks, all twenty-five codecs, XDF paged runtime, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, mixed-shape evolutionary all-NLM and rabbit-skeleton NLM Neural LOD Mimic, skeleton-overlay render/video checks and glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **54 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 11 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   all included in the single unified [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.

@@ -24,7 +24,7 @@ MD_OUT = ROOT / "docs" / "PROTOTYPE_RESULTS.md"
 ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
-    "temporal", "xdf", "basis", "adaptive2", "certtopo",
+    "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -59,6 +59,8 @@ META = {
                   "Vulkan-calibrated costs, regional Pareto ablation, execution grouping and search-strategy study"),
     "certtopo": ("CGTP", "Certified Geometry & Topology Preservation", "certified_geometry_topology.tex",
                  "Interval/Bernstein/Taylor/quantization/sign/isotopy certification, topology suite, LOD/GPU checks and ablations A-K"),
+    "structure": ("STRC", "Hierarchical Shape Intelligence & Structural Compression", "hierarchical_shape_intelligence.tex",
+                  "Geometry discovery, typed structural grammar, composite dictionary, neural-guided search, residual hierarchy and structural LOD"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -128,6 +130,10 @@ PROTOTYPE_INFO = {
         "Certification & compiler", "Certified geometry & topology",
         "Interval/Bernstein/Taylor bounds, quantization, sign/isotopy conditions, adversarial geometry suite, LOD transitions, GPU numerical checks and ablations A-K.",
     ),
+    "structure": (
+        "Structural shape intelligence", "Structural compression",
+        "Primitive/symmetry/repetition discovery, typed SDF grammar, composite dictionary, neural-guided search, local residual hierarchy and structural LOD ablations F-M.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -148,6 +154,7 @@ PREFERRED = {
     "basis": ["geometries", "best", "rabbit", "bytes", "violations", "runtime", "representation", "bound"],
     "adaptive2": ["core", "runtime", "finest", "calibration", "search", "deterministic", "reduction", "speedup", "pareto", "mode"],
     "certtopo": ["geometry", "covering", "certif", "quant", "topology", "isotopy", "gpu", "record", "exact", "runtime"],
+    "structure": ["primitive", "symmetry", "repetition", "dictionary", "ablation", "lod", "neural", "residual", "bytes", "runtime"],
 }
 
 
@@ -469,6 +476,22 @@ def curate_metrics(slug, data):
         add("Python topology time (128^3, s)", "runtime_overhead_estimator.measured_rabbit_none_128_sec")
         add("Feature table 4 entries (bytes)", "runtime_overhead_estimator.byte_accounting.estimated_feature_table_bytes.4_features")
         add("Dense 48^3 protected bitset (bytes)", "runtime_overhead_estimator.byte_accounting.dense_protected_bitset_bytes.48^3")
+    elif slug == "structure":
+        add("Analytic shapes / benchmark split", lambda: f"{gp(m,'dataset.synthetic_shapes')} + rabbit")
+        add("Primitive family detection (simple)", lambda: f"{gp(m,'primitive_discovery.accuracy.correct_single_family')}/{gp(m,'primitive_discovery.accuracy.simple_primitive_shapes')}")
+        add("Symmetry detection (explicit checks)", lambda: f"{gp(m,'symmetry.accuracy.correct')}/{gp(m,'symmetry.accuracy.eligible')}")
+        add("Repetition detection (explicit classes)", lambda: f"{gp(m,'repetition.accuracy.correct')}/{gp(m,'repetition.accuracy.eligible')}")
+        add("Controlled composite dictionary bytes", lambda: f"{gp(m,'dictionary.independent_program_bytes')} -> {gp(m,'dictionary.shared_program_bytes')} B")
+        add("Dictionary bytes saved", lambda: f"{gp(m,'dictionary.bytes_saved')} B ({100*gp(m,'dictionary.compression_gain_fraction',0):.1f}%)")
+        add("FP16 instance quantization RMSE / residual-corrected", lambda: f"{gp(m,'dictionary.quantized_instance_fp16_field_rmse'):.2e} / {gp(m,'dictionary.quantized_plus_residual_field_rmse'):.2e}")
+        add("Neural held-out / benchmark simple-family accuracy", lambda: f"{gp(m,'neural_guidance.training.primitive_heldout_accuracy'):.3f} / {gp(m,'neural_guidance.benchmark_evaluation.single_primitive_expected_accuracy'):.3f}")
+        add("Ablation F median field RMSE / bytes", lambda: f"{gp(m,'method_summary.F_primitive_only.field_rmse.median'):.4f} / {gp(m,'method_summary.F_primitive_only.total_bytes.median'):.0f} B")
+        add("Ablation M median field RMSE / bytes", lambda: f"{gp(m,'method_summary.M_complete_structure_aware.field_rmse.median'):.4f} / {gp(m,'method_summary.M_complete_structure_aware.total_bytes.median'):.0f} B")
+        add("Rabbit M field RMSE / total bytes", lambda: f"{gp(m,'per_shape_methods.rabbit.M_complete_structure_aware.field_rmse'):.4f} / {gp(m,'per_shape_methods.rabbit.M_complete_structure_aware.total_bytes')} B")
+        add("Residual-only rabbit field RMSE / bytes", lambda: f"{gp(m,'per_shape_methods.rabbit.residual_only_baseline.field_rmse'):.4f} / {gp(m,'per_shape_methods.rabbit.residual_only_baseline.total_bytes')} B")
+        add("Existing production same-point rabbit symbol field RMSE", lambda: gp(m,'existing_production_same_points_rabbit.symbol.field_rmse'))
+        add("LOD interpolation pairs finite", lambda: gp(m,'checks.lod_all_interpolations_finite'))
+        add("Prototype runtime (s)", lambda: gp(m,'runtime_seconds.total'))
     elif slug == "cpsr":
         s = m.get("summary", {})
         up = m.get("upload_plan_summary", {})

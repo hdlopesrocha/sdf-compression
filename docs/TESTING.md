@@ -7,6 +7,7 @@ make test
 # equivalent to: make app shaders && python3 tests/run_tests.py
 #                && python3 tests/test_xdf.py && python3 tests/test_adaptive2.py
 #                && python3 tests/test_certification.py
+#                                && python3 tests/test_structure.py
 ```
 
 The suite builds/runs the real CLI and checks:
@@ -253,6 +254,25 @@ geometry Betti checks; and consistency of the committed Prompt 05 raw JSON
 (`assets/prototypes/certtopo_results.json`) including GPU, LOD, mesh-audit and
 ablation evidence.
 
+## Hierarchical shape intelligence dedicated test coverage (Prompt 06)
+
+`make test` also runs `tests/test_structure.py` (34 checks) for the standalone
+structural prototype. It covers typed grammar construction, hash-consing,
+canonicalization/commutative determinism, analytic gradients for all nine
+primitives and a composed transform/anisotropic/residual chain, deterministic
+serialization with truncated/CRC rejection, definition-call consistency,
+cycle/non-topological/invalid-scale/invalid-radius/excessive-depth rejection,
+primitive detection, transform/plane normalization, bilateral and rotational
+symmetry discovery, approximate-symmetry outlier/domain reporting, circular/
+grid/varying-scale repetition detection, hierarchical segmentation, controlled
+composite dictionary extraction/merge/prune/reference accounting, synthesized
+repetition programs, deterministic mutations/search, program validation,
+compiler folding/CSE/DCE/derivative metrics/type-14 compatibility, compiled
+binary CRC roundtrip, quantization plus residual correction, local residual
+hierarchy reconstruction, sign/topology metrics, structural LOD truncation and
+interpolation finiteness, malformed compiled bytes, neural guidance probability
+bounds, and consistency of the committed `assets/prototypes/structure_results.json`.
+
 ## Runtime selftest details
 
 `sdfc selftest <asset.sdfc>` prints PASS/FAIL lines and exits non-zero on failure. It uses the same
@@ -260,7 +280,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite, **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`), **19 passed, 0 failed** Adaptive Compression 2.0 checks (`tests/test_adaptive2.py`) and **22 passed, 0 failed** certification checks (`tests/test_certification.py`) in the current full run (306 C++/GPU checks total; shared-machine runtime varies with load), including all twenty-five algorithms, Adaptive 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification/audit/topology/GPU/profile checks, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
+`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite, **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`), **19 passed, 0 failed** Adaptive Compression 2.0 checks (`tests/test_adaptive2.py`), **22 passed, 0 failed** certification checks (`tests/test_certification.py`) and **34 passed, 0 failed** structural checks (`tests/test_structure.py`) in the current full run (340 checks total; shared-machine runtime varies with load), including all twenty-five algorithms, Adaptive 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification/audit/topology/GPU/profile checks, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
 Lipschitz-constrained Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.6 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/

@@ -914,3 +914,67 @@ Code/results: [`tools/report_prototypes/adaptive2/`](../tools/report_prototypes/
 
 Code/results: [`tools/report_prototypes/certtopo/`](../tools/report_prototypes/certtopo/) · [`assets/prototypes/certtopo_results.json`](../assets/prototypes/certtopo_results.json)
 
+## STRC — Hierarchical Shape Intelligence & Structural Compression
+
+- **Report source:** [`hierarchical_shape_intelligence.tex`](report/hierarchical_shape_intelligence.tex)
+- **Algorithm:** Prompt 06 hierarchical shape intelligence and structural compression prototype (geometry discovery, structural grammar, program synthesis, dictionary/residual/LOD ablations)
+- **Status:** success
+- **Method:** Geometry discovery, typed structural grammar, composite dictionary, neural-guided search, residual hierarchy and structural LOD
+- Structural program synthesis is a standalone CPU prototype; no production codec, shader, .sdfc format or 25-codec benchmark was changed.
+- All synthetic references are explicit analytic/implicit fields with listed conventions; rabbit reference is the committed 128^3 trilinear FP32 grid plus RSFC mesh surface samples.
+- Symmetry/repetition/neural confidence values are heuristic detections/probabilities, never geometric certificates; every candidate is validated on held-out samples.
+- Final reported geometric/metric values use independent test splits; training fits use train splits, and finalist/structural selection uses the separate validation split.
+- The compiled representation is a typed bounded SSA/postfix subset compatible after lowering with FLDD type-14-style primitives/operators/residuals; actual production GPU integration is withheld because the prototype does not yet demonstrate a production-wide win over existing codecs across irregular meshes.
+- Existing production assets (analytical, symbol, neural_evolutionary) were queried with the actual Vulkan sdfc query command on the same rabbit held-out points as the structure prototype; MESP/GLDCL/Symbol/Adaptive/CertTopo prototype records are retained as external context and never merged into the structure table.
+- Neural inference is training/compression-time only; the exported structure programs are analytical and require no runtime neural inference.
+
+| Metric | Value |
+|---|---:|
+| Analytic shapes / benchmark split | 26 + rabbit |
+| Primitive family detection (simple) | 7/7 |
+| Symmetry detection (explicit checks) | 17/17 |
+| Repetition detection (explicit classes) | 6/6 |
+| Controlled composite dictionary bytes | 429 -> 359 B |
+| Dictionary bytes saved | 70 B (16.3%) |
+| FP16 instance quantization RMSE / residual-corrected | 1.86e-05 / 1.37e-05 |
+| Neural held-out / benchmark simple-family accuracy | 0.667 / 0.857 |
+| Ablation F median field RMSE / bytes | 0.0262 / 81 B |
+| Ablation M median field RMSE / bytes | 0.0131 / 218 B |
+| Rabbit M field RMSE / total bytes | 0.0279 / 653 B |
+| Residual-only rabbit field RMSE / bytes | 0.0285 / 608 B |
+| Existing production same-point rabbit symbol field RMSE | 1.312e-03 |
+| LOD interpolation pairs finite | true |
+| Prototype runtime (s) | 71.2521 |
+
+![structure discovery overview](report/figures/prototypes/structure_discovery_overview.png)
+
+*structure discovery overview*
+
+![structure method pareto](report/figures/prototypes/structure_method_pareto.png)
+
+*structure method pareto*
+
+![structure dictionary residual](report/figures/prototypes/structure_dictionary_residual.png)
+
+*structure dictionary residual*
+
+![structure search neural](report/figures/prototypes/structure_search_neural.png)
+
+*structure search neural*
+
+![structure ablation summary](report/figures/prototypes/structure_ablation_summary.png)
+
+*structure ablation summary*
+
+![structure lod](report/figures/prototypes/structure_lod.png)
+
+*structure lod*
+
+![structure slices](report/figures/prototypes/structure_slices.png)
+
+*structure slices*
+
+**Limitations / scope:** Python/NumPy offline prototype; no production C++/Vulkan evaluator integration, no GPU timings for the new structure programs, and no measured register/SPIR-V/occupancy pressure (only structural proxies). Primitive discovery uses PCA-oriented analytic fits and greedy selection; it can miss arbitrary warped/parametric primitives and composite structures with difficult segmentation; accuracy on irregular rabbit remains limited without residual hierarchies. Symmetry detection is a bounded sampling/local optimization method; approximate symmetries are accepted only with inlier/outlier reporting and residual correction; continuous symmetry axes/planes are represented by finite candidate planes. Repetition detection relies on connected solid components from a coarse 32^3 sign grid and normalized descriptors; touching/intersecting repeated structures or nested groups without separated components are not discovered. Controlled composite dictionary savings are measured on a synthetic repeated-composite program; simple single-primitive repetitions can be cheaper without template sharing, and the cost-aware selection keeps the cheaper representation. Residual hierarchy uses local quadratic polynomials on a bounded octree with C1 smoothstep partition weights; it is an approximate field correction, not an exact SDF or certified bound; quantization is FP16-style decoded evaluation without a formal GPU proof. Structural LOD levels are a bounded progression (structural prefix/structure-only plus residual depth truncation); interpolation validation is empirical on test samples, not a topology certificate. Neural guidance is trained on synthetic analytic shapes and predicts heuristic family/symmetry/repetition likelihoods; it is not used at runtime and does not guarantee improved search on arbitrary meshes. MESP/GLDCL/other prototype records are external context from different experiments and are not merged into a single numeric comparison; existing production codecs are reported separately under their own protocol note.
+
+Code/results: [`tools/report_prototypes/structure/`](../tools/report_prototypes/structure/) · [`assets/prototypes/structure_results.json`](../assets/prototypes/structure_results.json)
+

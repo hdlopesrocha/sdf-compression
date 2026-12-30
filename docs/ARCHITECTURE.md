@@ -748,3 +748,10 @@ midpoint checks and ping-pong MP4 export checks for multi-LOD and single-LOD ass
 * Evaluation `maxPrimitiveEval` is stored in runtime params but the current evaluator does not yet
   skip primitives from the expression graph; reduced term/precision fallback and step budgets are
   the active evaluation-quality controls.
+
+* Prompt 06 structural prototype (`tools/report_prototypes/structure/`) is intentionally
+  isolated from the production runtime: its grammar, discovery, dictionary, search, residual
+  hierarchy, LOD and compiler passes are Python/NumPy research code with symbolic type-14
+  lowering analysis, not a deployed codec. Production integration remains gated on same-experiment
+  evidence and full GPU validation; existing production codecs, `.sdfc` format/version and the
+  25-codec benchmark are unchanged.

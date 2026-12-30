@@ -102,7 +102,7 @@ const prototypesDir = path.join(repoRoot, 'assets', 'prototypes')
 const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
-  'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo',
+  'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure',
 ]
 const prototypeMeta = {
   certified: {
@@ -184,6 +184,11 @@ const prototypeMeta = {
     short: 'CGTP', title: 'Certified Geometry & Topology Preservation', report: 'certified_geometry_topology.tex',
     group: 'Certification & compiler', problemClass: 'Certified geometry & topology',
     comparison: 'Interval/Bernstein/Taylor bounds, quantization, sign/isotopy conditions, adversarial geometry suite, LOD transitions, GPU numerical checks and ablations A-K.',
+  },
+  structure: {
+    short: 'STRC', title: 'Hierarchical Shape Intelligence & Structural Compression', report: 'hierarchical_shape_intelligence.tex',
+    group: 'Structural shape intelligence', problemClass: 'Structural compression',
+    comparison: 'Primitive/symmetry/repetition discovery, typed SDF grammar, composite dictionary, neural-guided search, local residual hierarchy and structural LOD ablations F-M.',
   },
 }
 

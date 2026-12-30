@@ -1,0 +1,439 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[numbers,sort&compress]{natbib}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+\newcommand{\conditional}{\textbf{[Conditional]}}
+\newcommand{\unresolved}{\textbf{[Unresolved]}}
+
+\title{\textbf{Hierarchical Shape Intelligence \& Structural Compression}\\
+\large Discovering Reusable Geometric Structure, Executable SDF Grammars and Adaptive Residuals\\
+\small Geometry features, arbitrary-orientation primitives, symmetry/repetition discovery, hierarchical segmentation, typed program synthesis, composite dictionaries, neural-guided search, local residual hierarchies and progressive structural LOD}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Hierarchical Shape Intelligence \& Structural Compression}}
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+Structural SDF compression asks not merely to fit numerical distance samples, but to discover the mathematical organization that generates geometry: primitives, composites, repetitions, symmetry, shared subexpressions, geometric templates, local residuals and progressive structural detail. This report audits the existing MESP, GLDCL, SDF-IR, Symbol, Self-Optimizing, Neural-Evolutionary, EHSC, primitive/symmetry discovery, FLDD type-14 and certification systems, then develops an independent reproducible prototype under \code{tools/report_prototypes/structure/}. The prototype implements typed primitives with arbitrary orientation (sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane), boolean/smooth composition, exact and conservative transforms (translation, rotation, uniform and anisotropic scaling, reflection, periodic/radial repetition, symmetry folding), bounded parameter-slotted definitions/call instances, local polynomial residuals, deterministic hash-consing/canonicalization/serialization and validation against cycles, excessive depth and invalid transforms. Geometry analysis combines multi-scale PCA/normal/curvature features, refined PCA-oriented primitive fitting, arbitrary-plane/axis symmetry discovery by bounded Levenberg--Marquardt optimization of reference-field residuals, connected-component repetition/instancing analysis (linear, circular, radial, nested grid, varying-scale and deformed cases), and deterministic hierarchical feature-space segmentation. A bounded grammar search, evolutionary and neural-guided search, composite structural dictionary, residual-guided primitive proposal, octree quadratic residual hierarchy and structural/residual LOD study are measured under common splits on 26 analytic shapes plus the Stanford bunny. Measured prototype results include exact single-family discovery on 7/7 simple primitives, 17/17 designated symmetry checks, 6/6 repetition classes, a controlled repeated-composite dictionary reducing 429~B to 359~B ($-16.3\%$) with FP16 instance quantization error $1.86\times10^{-5}$ and local residual correction $1.37\times10^{-5}$, 34 structural checks in \code{tests/test_structure.py}, and ablations F--M over all 27 inputs: the structure+residual hierarchy reaches median test field RMSE $0.0131$ at 213~B median versus $0.0309$ at 552~B for a residual-only hierarchy on the same training budget, while on the bunny the complete system reaches field RMSE $0.0279$ at 653~B versus the production symbol and neural-evolutionary codecs queried on the same held-out points at RMSE $0.0013$ and $0.0022$ with hundreds of kilobytes. The report is explicit that the prototype is offline CPU Python/NumPy; no production codec, shader, \code{.sdfc} format or 25-codec benchmark was changed; structural, neural, symmetry and repetition confidences are heuristic evidence rather than mathematical certificates, and GPU execution metrics for the new programs are symbolic lowering estimates, not production Vulkan measurements.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{Existing Implementation Audit}
+\label{sec:audit}
+
+\verified\ The repository at the inspected HEAD already contains substantial structural machinery, distributed across several independent prototypes and production modules:
+\begin{itemize}
+\item \textbf{MESP} (\code{tools/report_prototypes/mesp/}) implements a typed hash-consed executable SDF DAG with primitives, CSG, smooth operations, transforms, polynomial residuals, bounded structural evolution and \code{MESP1} serialization. Its own measured rabbit result is a 6-node/316~B global model with surface RMS $0.0212$ and normal $35.4^\circ$; the analytic target reaches $0.0112$ surface RMS. It has no spatial residual hierarchy, discovered dictionary or symmetry/repetition theory.
+\item \textbf{GLDCL} (\code{tools/report_prototypes/gldcl/}) implements typed operator bodies, a bounded warp grammar (twist/bend/taper fused with a rounded box), deterministic LM fitting, compiled definition/instance records and conservative Lipschitz bounds. It recovers a cubic twist rounded box to $4.25\times10^{-16}$ held-out field RMSE in 498~B and reuses a definition byte-identically on a second shape, plus discovers a logarithmic-sum-exp smooth union; it does not handle arbitrary meshes or structural segmentation.
+\item \textbf{SDF-IR} / compiler prototype (\code{tools/report_prototypes/compiler/}) implements canonicalization, CSE, DCE, constant folding, derivative compilation and SSA lowering, demonstrating a 42$\to$27 field-instruction reduction on a rabbit-like analytical model. It is a compiler study rather than a geometry discovery system.
+\item \textbf{Symbol dictionary} (production \code{symbol} codec, FLDD type~7) learns local 4$^3$ blocks and sparse cosine symbols with transforms and residual layers; on the same 25-codec rabbit benchmark it stores 650.9~KB core and reaches surface RMS $0.00154$, but symbols are local sampled patches rather than discovered global geometry programs.
+\item \textbf{Self-optimizing}, \textbf{recursive}, \textbf{XDF}, \textbf{adaptive} and \textbf{neural-evolutionary} codecs already provide regional model discovery, shared templates, analytic FLDD type-14 postfix execution (96 instructions/16-stack bound), smooth blending, analytic/4-tap normals and practice-tested conservative bounds. Their dictionaries reuse exact local templates; they do not discover global symmetry groups, repetition lattices, hierarchical geometric grammars or parameterized composite structural motifs.
+\item \textbf{EHSC / neural trainer} discovers analytical primitive roots and local residuals through offline evolution, with training-time neural teachers and deterministic checkpoints, but its committed rabbit optimization uses a fixed grammar and mostly residual nodes; it executes training-time-only neural guidance and standard FLDD type-14 at runtime.
+\item \textbf{Primitive/symmetry discovery} in \code{PrimitiveDiscovery.cpp} and \code{Symmetry.cpp} tests axis-aligned mirrors, fixed rotations around Y and translation periods on grids. It is production-fast but limited to a fixed candidate axis set and local discovery; it does not discover arbitrary reflection planes/axes, approximate symmetry residual domains, component instancing or structural grammar programs.
+\item \textbf{Certification} (\code{src/compression/Certification.cpp}, Prompt~05) now provides intervals, Bernstein/Taylor bounds, quantization-aware decodes, sign/safe-step checks, isotopy conditions and explicit status profiles; its conservative bounds and unknown-region rejection are reused conceptually in this report rather than replaced.
+\end{itemize}
+
+\paragraph{Gap analysis.} A genuinely new capability is an end-to-end \emph{geometry-to-executable-program} pipeline that works on arbitrary sampled geometry without object-specific labels and measures structure, description length, distortion, execution complexity and residuals under one experiment. This prototype adds: (i) arbitrary-orientation primitive families and multi-scale feature/PCA segmentation; (ii) symmetry discovery not limited to fixed axes or exact symmetry, with explicit inlier/outlier residual domains; (iii) component-based linear/circular/radial/grid/varying-scale repetition and instancing; (iv) a typed grammar with bounded parameter-slotted definitions, calls, transforms, mirror/radial folds, local residuals and deterministic validation/serialization; (v) composite dictionary extraction with cost-aware reuse and quantization/residual correction; (vi) residual-guided missing-primitive proposals and an octree quadratic residual hierarchy; (vii) bounded evolutionary and neural-guided search with evaluation caching and independent finalist selection; and (viii) structural LOD/interpolation validation. No production codec, format or benchmark record was modified or merged into this prototype's results.
+
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+
+Signed distance fields and sphere tracing~\cite{hart1996sphere}, adaptive distance fields~\cite{frisken2000adfs}, sparse volumetric hierarchies~\cite{museth2013vdb,laine2010svo,houston2006hrle} and multiresolution distance volumes~\cite{laney2002multiresolution} establish the numerical substrate. Constructive solid geometry~\cite{ricci1973constructive} and smooth implicit blending~\cite{wyvill1986soft} motivate a typed structural grammar; shape grammars and grammar-guided program synthesis motivate reusable productions and hierarchies~\cite{stiny1980shape,schmidt2009distilling}. Primitive detection from point clouds is classically handled by RANSAC-style shape fitting~\cite{schnabel2007ransac}; we add deterministic PCA-oriented fits across nine families, bounded parameter refinement and grammar-level residual validation. Mesh segmentation surveys~\cite{shamir2008segmentation} and learning-based part labeling~\cite{kalogerakis2010learning} motivate hierarchical geometric decomposition; our segmentation is unsupervised, feature/PCA/normal/curvature-based and has no semantic labels.
+
+Symmetry detection has a rich history in geometry processing, including planar-reflective symmetry transforms~\cite{podolak2006symmetry} and partial/approximate symmetry detection~\cite{mitra2006symmetry}; our prototype discovers continuous candidate planes/axes and refines them with reference-field residuals, reporting inlier/outlier fractions and valid spatial domains for approximate symmetry. Repetition and instancing are represented with component normalization, similarity transforms and lattice/circular/grid patterns rather than fixed axis tests. Minimum Description Length~\cite{rissanen1978modeling,grunwald2007mdl} and Pareto/MDL selection guide model complexity; equality saturation and program rewriting~\cite{tate2009equality,willsey2021egg} motivate canonicalization and CSE though our prototype uses bounded hash-consing and compiler passes rather than an e-graph engine.
+
+Neural implicit representations~\cite{park2019deepsdf,mescheder2019occupancy,mildenhall2020nerf,takikawa2021nglod,muller2022instant} demonstrate learned geometry compression but require runtime inference and do not directly yield editable structural programs or certified bounds. Our neural component is deliberately training-time only: a small deterministic MLP proposes primitive-family and auxiliary symmetry/repetition likelihoods; all proposals are validated and exported programs contain only analytical primitives, operators, transforms and residual polynomials approved by the compiler. LOD research~\cite{luebke2003lod,hoppe1996progressive} motivates progressive structural simplification; our LOD study removes structural terms and residual depths and validates intermediate interpolation empirically. The Vulkan execution target follows~\cite{khronosvulkan} and the repository's existing FLDD type-14 bounded postfix evaluator.
+
+% ============================================================================
+\section{Mathematical Grammar}
+\label{sec:grammar}
+
+\paragraph{Field semantics.} A program denotes a scalar field $f:\mathbb{R}^3\to\mathbb{R}$ whose zero set is the surface and whose sign convention is negative inside. Primitives follow declared conventions: sphere, box, rounded box, capsule, cylinder, torus and plane are exact Euclidean SDFs or exact zero-set implicit fields; the ellipsoid uses the standard rational approximation $k_0(k_0-1)/k_1$ (exact zero set, approximate distance); the capped cone uses an explicit maximum of side and cap implicit fields (exact zero set, subgradient field, validity class~B, not claimed as exact Euclidean distance). Hard CSG uses $\min$, $\max$, $\max(a,-b)$; polynomial smooth union is
+\begin{equation}
+\operatorname{smin}_k(a,b)= b + h(a-b) - k h(1-h),\qquad
+h=\operatorname{clip}\!\left(\tfrac12+\tfrac{b-a}{2k},0,1\right),
+\label{eq:smin}
+\end{equation}
+with analytic gradients obtained by differentiating $h$; smooth intersection/subtraction use reflection identities. Non-uniform anisotropic scaling is marked conservative/approximate and evaluates $s_{\min} f(p/s)$ with $s_{\min}=\min s_i$, not an exact distance transform. Periodic and radial repetitions fold coordinates into a canonical cell; mirror/symmetry folds reflect one side of a plane through an isometry; these transformations are exact for the declared periodic/folded field semantics but their gradients are branch-selected at seams.
+
+\paragraph{Structural definitions and calls.} A program consists of a main DAG and an ordered list of definitions. Each definition is a typed scalar DAG with parameter slots $\theta_1,\dots,\theta_m$; a call instance has arguments and a similarity transform $(t,q,s,\rho)$ with translation $t\in\mathbb{R}^3$, unit quaternion $q$, positive scale $s$ and reflection flag $\rho\in\{0,1\}$. Its world field is
+\begin{equation}
+  f_{\text{call}}(p) = s\; f_{\text{def}}\!\left(\frac{R(q,\rho)^\top(p-t)}{s}\right),
+  \label{eq:call}
+\end{equation}
+which preserves distance under similarity transforms (including improper orthogonal reflections). Definitions may reference only earlier definitions, which makes recursive definition graphs impossible by construction; calls are bounded by a maximum depth (4) and total expanded-node budget (512), and all serialized definitions, parameters, transforms and primitive domains are validated before evaluation. Structural hashing is SHA-256 over canonical typed serialization (normalizing quaternions, plane orientation, commutative child order, primitive-domain signs and float32 parameter encodings).
+
+\paragraph{Grammar table.} Table~\ref{tab:grammar} summarizes productions, derivative policy and validity class. The local residual production adds a compact-support $C^1$ quadratic polynomial $w(u)P_2(u)$ with $u=(p-c)/h$ and product smoothstep window $w$ that is identically zero with zero gradient outside the cell; its gradient is analytic via product/chain rules.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Typed structural grammar summary. E = exact SDF semantics; A = exact zero set / approximate or conservative distance field; B = conservative/Lipschitz-bounded estimator; gradients are analytic except where explicitly noted.}
+\label{tab:grammar}
+\begin{tabular}{@{}p{0.19\linewidth}p{0.36\linewidth}p{0.15\linewidth}p{0.22\linewidth}@{}}
+\toprule
+Production & Parameters / semantics & Class & Derivative policy \\
+\midrule
+Primitives (9) & sphere $c,r$; ellipsoid $c,q,r_x,r_y,r_z$; box $c,q,h_x,h_y,h_z$; rounded box + radius; capsule/cylinder/cone along local $Y$; torus $R,r$; plane normal/offset & E/A & analytic forward value+gradient; branch subgradient at hard seams; capped cone explicit subgradient field \\
+Boolean / smooth & union, intersect, subtract, smooth union/intersect/subtract with $k>0$ & E (hard)/A (smooth) & branch-selected/subgradient hard; analytic smooth $h$ chain rule \\
+Transforms & translate, rotate, scale uniform, anisotropic scale (conservative), reflect, mirror\_x, repeat translate/radial, symmetry fold & E/A/B & isometry chain rule; anisotropic conservative scale factor; radial/fold branch isometry \\
+Structural & parameter-slotted definition, call instance (eq.~\ref{eq:call}), shared DAG references, hash-consing & exact wrt definition & chain rule through similarity transform; arguments and definitions bounded/validated \\
+Residual & local quadratic $w(u)P_2(u)$, 10 coefficients, smoothstep $C^1$ window & A & analytic polynomial/window product derivative \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Primitive Discovery}
+\label{sec:primitives}
+
+\measured\ Geometry analysis first extracts rotation-invariant features: surface samples with reference-field gradients (normals in these experiments are finite-difference gradients of the analytic/reference field, or committed RSFC normals for rabbit), point-cloud and normal covariance spectra, PCA anisotropy/linearity/planarity/sphericity, normal distribution entropy/coherence, bbox aspect ratios, radial quantiles and local quadratic height-fit mean/Gaussian curvature proxies. Primitive fitting initializes each family by PCA-oriented algebra: linear least squares for sphere centers/radii, moment-eliminated radii for ellipsoids, eigen-axis extents for boxes/rounded boxes, axis-aware radial statistics for capsules/cylinders/cones/tori, and PCA planar normals for planes. A bounded deterministic pattern-search refinement minimizes weighted surface residual, gradient-normal alignment and local field-probe error; a complexity tie-break prefers simpler families unless the fit materially improves. Multiple primitives are proposed by deterministic normal/position/curvature $k$-means segmentation and selected greedily with union/subtract/intersect trials under an MDL objective.
+
+\measured\ On the 7 simple analytic primitives, the prototype identifies the correct family on 7/7 shapes (sphere, ellipsoid, rounded box, capsule, cylinder, cone, torus); earlier refinement budgets misclassified the cylinder as a capped cone, which was fixed by deeper bounded refinement and the complexity tie-break. On composite and irregular shapes a single primitive is deliberately insufficient; that error is passed to symmetry/repetition/segmentation/residual stages rather than hidden. Figure~\ref{fig:overview} summarizes discovery across the suite. Table~\ref{tab:dataset} lists the 26 synthetic shapes plus the bunny.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\linewidth]{figures/prototypes/structure_discovery_overview.png}
+\caption{Left: discovered reflection planes, rotation axes and repetition patterns per synthetic shape (counts include valid symmetry planes/axes; continuous families are represented by finite candidate subsets). Right: simple primitive family detection accuracy (7/7).}
+\label{fig:overview}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Geometry dataset. Analytic references are explicit analytic/implicit fields with declared conventions; rabbit uses the committed $128^3$ trilinear FP32 grid plus 12,000 RSFC surface samples/normals. Train/validation/test splits are disjoint; final metrics use test only.}
+\label{tab:dataset}
+\begin{tabular}{@{}p{0.20\linewidth}p{0.10\linewidth}p{0.62\linewidth}@{}}
+\toprule
+Category & Count & Representative shapes \\
+\midrule
+Simple analytic & 7 & sphere, rotated ellipsoid, rounded box, capsule, cylinder, capped cone (class B field), torus \\
+Composite & 6 & smooth union sphere+box, nested shell cavity, rounded box with two spherical cavities, bridged spheres, multi-part ellipsoid/sphere/capsules, regular union plus high-frequency ripple \\
+Repetition \& symmetry & 7 & linear repeated spheres, 6-sphere ring, 6 radial spokes, bilateral multi-part assembly, three-axis cross with multiple mirror planes/4-fold axes, $2\times3$ sphere grid (nested repetition), varying-scale linear spheres \\
+Adversarial & 6 & near-symmetric with asymmetric bump, near-touching pair (0.04 gap), thin bridge, small isolated sphere, high-curvature ripple, repeated spheres with local deformation \\
+Organic & 1 & Stanford bunny (committed reference grid + RSFC samples) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Symmetry Discovery}
+\label{sec:symmetry}
+
+\measured\ Candidate reflection planes come from point/normal covariance eigenvectors, farthest feature directions and pairwise feature directions; candidate rotation axes add directional clusters of extreme surface points. Candidates are refined by trimmed Levenberg--Marquardt minimization of reference-field residual $\|f(T(p))\|$ on transformed surface samples, with tangent/offset updates (reflection: plane normal tangent 2D + offset; rotation: axis tangent 2D + center 3D + angle). Continuous symmetry is detected by validating many angles on the refined axis/center; discrete symmetry reports the maximal cyclic order $n\in[2,12]$ whose fundamental angle $2\pi/n$ validates on the surface cloud. Approximate symmetry reports inlier/outlier fractions, residual RMS in both sets and an asymmetric residual-domain bounding box; no asymmetric detail is discarded silently.
+
+\measured\ On the 17 shapes with explicit symmetry expectations (including continuous primitive symmetries, bilateral reflection, multiple mirror planes, rotational orders and approximate near-symmetry), detection is 17/17 correct. The bunny returns no accepted global reflection or rotation above tolerance, which is the honest result for its irregular geometry. Table~\ref{tab:symmetry} shows representative discoveries; deformations such as the near-symmetric bump are flagged approximate with outlier fractions rather than treated as exact.
+
+\begin{table}[H]
+\centering\small
+\caption{Representative measured symmetry/repetition discoveries on test geometry. The approximate near-symmetric shape has a 0.059 asymmetric outlier fraction and records its residual domain.}
+\label{tab:symmetry}
+\begin{tabular}{@{}p{0.22\linewidth}p{0.19\linewidth}p{0.23\linewidth}p{0.24\linewidth}@{}}
+\toprule
+Shape & Reflection & Rotation & Repetition \\
+\midrule
+Bilateral symmetric & 1 plane ($x=0$) & none & none \\
+Multiple symmetry planes & 8 planes (3 coordinate + diagonals) & 4-fold axes and 3-fold diagonal & none \\
+Rotational ring 6 & 7 planes & 6-fold about $Y$ (60$^\circ$) & circular, count 6 \\
+Radial spokes 6 & 7 planes & 6-fold about $Y$ & radial, count 6 \\
+Grid $2\times3$ spheres & 3 coordinate planes & 2-fold axes & grid, factors $[3,2]$ \\
+Linear varying spheres & 7 planes & continuous around line & linear, count 4, scale ratio 2.70 \\
+Deformed repeated & 3 planes & none & linear, count 4, approximate \\
+Near-symmetric asymmetric & 1 approximate plane (outliers 5.9\%) & none & none \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Repetition and Instancing}
+\label{sec:repetition}
+
+\measured\ A coarse $32^3$ sign grid labels connected solid components; surface points are assigned to components, with a deterministic augmented detection cloud (2048--4096 samples) used to robustly estimate normalized PCA frames, RMS scale and rotation-invariant shape signatures (normalized PCA spectrum, radial quantiles and normal covariance spectrum). Components are clustered into shared-template groups, with approximate grouping for deformed instances. Centroid patterns are classified as linear (collinear, equal spacing), circular/radial (coplanar equal radius/angular spacing; elongated components aligned radially are labeled radial), or orthogonal grid/nested factors via coordinate clustering in the PCA frame. Similarity transforms $(t,R,s)$ map canonical normalized instances to world; validation of the synthesized shared-definition program includes bounded per-instance placement refinement that removes sampling-centroid noise.
+
+\measured\ Repetition detection is 6/6 on the explicitly constructed repetition classes: linear repeated spheres (5, period 0.268), circular ring (6, radius 0.357), radial spokes (6, radius 0.328, radial), grid (6, factors [3,2]), varying-scale spheres (4, scale ratio 2.70) and deformed repeated spheres (4, approximate, signature distance 0.127). The synthetic shared-template program for the ring achieves validation field RMSE $1.7\times10^{-4}$ in 392~B, including definition and six call instances; the cost-aware ablation keeps repeated definitions only when they beat direct primitive storage in the validation objective. A key honest finding is that for a \emph{single simple primitive} repeated many times, storing the primitive parameters directly can be cheaper than instance calls with full transforms; repetition savings become compelling for richer composite templates or compact quantized instance records.
+
+% ============================================================================
+\section{Structural Segmentation}
+\label{sec:segmentation}
+
+\measured\ Segmentation recursively partitions surface samples using deterministic two-means in a normalized feature space combining position, normals and curvature, with a split-gain threshold and leaf budget; a quick primitive fit can terminate geometrically simple regions. The hierarchical tree exposes node/leaf statistics and allows leaf-level primitive explanations. Table~\ref{tab:seg} reports the measured leaves and leaf-fit improvement on representative shapes. Segmentation reduces weighted leaf surface error relative to a single root primitive on every fitted shape (for example $0.0369\to0.0219$ on the bilateral assembly and $0.0602\to0.0088$ on the bridged spheres), demonstrating that the hierarchy discovers genuinely simpler subregions without semantic labels.
+
+\begin{table}[H]
+\centering\small
+\caption{Measured hierarchical segmentation ($\le2$ depth, $\le6$ leaves). Leaf surface RMSE is weighted by leaf points; the root column uses one primitive fitted to the whole shape.}
+\label{tab:seg}
+\begin{tabular}{@{}p{0.24\linewidth}r r p{0.26\linewidth}r r@{}}
+\toprule
+Shape & Leaves & Depth & Leaf primitive mix & Leaf RMSE & Root RMSE \\
+\midrule
+multi\_part\_character & 4 & 2 & cone 4 & 0.0207 & 0.0311 \\
+regular\_plus\_irregular & 3 & 2 & cone 1, sphere 2 & 0.0032 & 0.0052 \\
+bilateral\_symmetric & 3 & 2 & capsule 1, cone 1, ellipsoid 1 & 0.0219 & 0.0369 \\
+near\_symmetric\_asymmetric & 4 & 2 & box 2, capsule 1, rounded\_box 1 & 0.0207 & 0.0343 \\
+composite\_smooth\_union & 3 & 2 & sphere 3 & 0.0219 & 0.0468 \\
+bridge\_union & 3 & 2 & box 1, sphere 2 & 0.0088 & 0.0602 \\
+rabbit (tree only) & 4 & 2 & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Program Synthesis}
+\label{sec:synthesis}
+
+\measured\ Deterministic grammar synthesis combines primitive fits, symmetry folding, repetition instancing and dictionary extraction with validation-based model selection. A bounded evolutionary grammar search was also implemented: genomes are ordered lists of typed primitive terms with boolean/smooth operators and optional mirror/radial folds; mutations add/remove/change terms, replace operators, jitter parameters, refit a surrogate primitive to high-residual samples, introduce symmetry/repetition folds, duplicate/extract terms or simplify; structural hashes cache evaluations, budgets bound evaluations (32 unique candidates/shape), and finalists are selected on an independent validation split. Deterministic and neural-guided variants share seed, budget, operator set and validation rule, differing only in how primitive-family proposals are sampled.
+
+\measured\ Figure~\ref{fig:pareto} compares aggregate error and bytes for all ablations. The evolutionary engine is intentionally budget-limited and explores a much less structured space than the full deterministic discovery pipeline; it is nevertheless useful as a controlled baseline and speed test (average 0.040~s/shape deterministic vs 0.036~s/shape neural-guided, both 32 evaluations). The prototype does not claim that evolutionary search alone dominates discovered structural pipelines.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/prototypes/structure_method_pareto.png}
+\caption{Aggregate test error versus median total bytes for ablations F--M across 27 shapes (test splits). Lower-left is better; labels are method prefixes.}
+\label{fig:pareto}
+\end{figure}
+
+% ============================================================================
+\section{Minimum Description Length}
+\label{sec:mdl}
+
+The cost model counts actual serialized bytes rather than a heuristic surrogate:
+\begin{equation}
+ L_{\text{total}} = L_{\text{definitions}} + L_{\text{parameters}} + L_{\text{instances}} + L_{\text{residual}} + L_{\text{metadata}},
+ \qquad
+ J = D_{\text{field}} + \lambda_s D_{\text{surface}} + \lambda_n D_{\text{normal}} + \lambda_L L_{\text{total}},
+ \label{eq:mdl}
+\end{equation}
+where serialized program bytes include typed node headers, float32 parameters, compact definition/call records and omitted identity transforms, while residual hierarchy bytes include node headers and 16-bit decoded quadratic coefficients. Figure~\ref{fig:dictres} and Table~\ref{tab:ablation} show the Pareto trade-off; a single weighted scalar is never used as the sole criterion: complete candidates maintain Pareto records over bytes, field RMSE, surface RMSE and evaluation cost, and selection uses held-out validation splits while final numbers use an untouched test split. MDL motivations follow~\cite{rissanen1978modeling,grunwald2007mdl}.
+
+% ============================================================================
+\section{Composite Dictionaries}
+\label{sec:dictionary}
+
+\measured\ Dictionary extraction finds repeated subgraphs by a parameter-agnostic structural signature, turns the most beneficial repeated composite pattern into a typed template definition with parameter slots only for values that actually vary across occurrences (fixed values remain literals), replaces occurrences with bounded call instances, validates exact field equivalence on probe points, merges duplicate definitions, prunes unused entries and orders definitions by usage frequency. Calls cannot form cycles or exceed bounded depth; the compiler lowers calls into a flat bounded DAG for execution and reports type-14 compatibility.
+
+\measured\ On a controlled repeated-composite program (4 smooth-union sphere+box motifs with varying centers, sizes and rotations), the independent program is \textbf{429~B}; dictionary extraction creates one 3-node template with 11 varying slots, 4 calls, definition 90~B and instance records 384~B for a shared program of \textbf{359~B} ($-16.3\%$), exact value difference $1.1\times10^{-16}$, zero unused entries and average call definition index 0 (hot local lookup). On the 26 dataset primitive programs, extraction returns 0 entries / 0~B saved in the aggregate (simple single-primitive programs are cheaper independent); this negative result is kept and informs the cost-aware selection. FP16-style quantization of instance parameters gives field RMSE $1.86\times10^{-5}$ (max $5.70\times10^{-5}$); adding a 94~B local quadratic residual node reduces this to $1.37\times10^{-5}$ (max $4.08\times10^{-5}$), demonstrating safe residual correction for approximate sharing. Table~\ref{tab:dict} summarizes the controlled benchmark.
+
+\begin{table}[H]
+\centering\small
+\caption{Controlled composite dictionary and quantization experiment (same 256-point test cloud).}
+\label{tab:dict}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Quantity & Value \\
+\midrule
+Independent program bytes & 429 \\
+Shared dictionary program bytes & 359 \\
+Bytes saved ($\%$) & 70 (16.3\%) \\
+Entries / occurrences / parameter slots & 1 / 4 / 11 \\
+Template nodes / definition bytes / total instance bytes & 3 / 90 / 384 \\
+Max field difference vs independent & $1.11\times10^{-16}$ \\
+FP16 instance-parameter field RMSE / max & $1.86\times10^{-5}$ / $5.70\times10^{-5}$ \\
+FP16 + local residual correction RMSE / max / residual bytes & $1.37\times10^{-5}$ / $4.08\times10^{-5}$ / 94 \\
+Dataset primitive-program dictionary entries / saved & 0 / 0 B \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/prototypes/structure_dictionary_residual.png}
+\caption{Left: controlled repeated-composite program before/after shared dictionary extraction. Right: per-shape test field RMSE of residual-only versus structure+residual hierarchies on the same training budget.}
+\label{fig:dictres}
+\end{figure}
+
+% ============================================================================
+\section{Neural-Guided Search}
+\label{sec:neural}
+
+\measured\ The offline neural model is a deterministic 2-layer tanh MLP (hidden width 24) over 21 geometric features, trained in 2.05~s on synthetic analytically labelled primitives and symmetric/asymmetric/repeated composite examples; it has a 9-class primitive-family head and two auxiliary sigmoid heads for heuristic symmetry/repetition likelihoods. Held-out synthetic primitive-family accuracy is 0.667 top-1 / 0.861 top-2 on 36 test examples; on the fixed benchmark it predicts 6/7 simple primitive families correctly (0.857), with auxiliary symmetry and repetition probability classification accuracies 0.577 and 0.769. The model is never used at runtime and its outputs are never treated as geometric certificates; every proposal must pass the same independent geometry validation.
+
+\measured\ In the controlled same-budget search comparison, neural-guided sampling uses predicted family probabilities only to sample mutation primitive families, while deterministic search samples uniformly from the nine families. Both run 32 unique candidate evaluations per shape on the same splits and selection rule; average search time is 0.036~s versus 0.040~s per shape, and aggregate median test field RMSE is 0.0443 (neural) versus 0.0456 (deterministic), with surface RMSE 0.0397 versus 0.0374. This is a modest, mixed result: neural guidance slightly improves field error and speed in this bounded search but does not solve structural discovery on its own. Figure~\ref{fig:search} illustrates the neural accuracies and per-shape search quality.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\linewidth]{figures/prototypes/structure_search_neural.png}
+\caption{Left: offline neural guidance accuracies (heuristic, training-time only). Right: same-budget deterministic versus neural-guided evolutionary search test field RMSE; points below the diagonal favor neural guidance.}
+\label{fig:search}
+\end{figure}
+
+% ============================================================================
+\section{Hierarchical Residual Integration}
+\label{sec:residual}
+
+\measured\ The local residual hierarchy represents $D(p)=B_{\text{structure}}(p)+\sum_k A_k(p)R_k(p)$ on a bounded octree. Each node fits a 10-coefficient quadratic polynomial in normalized cell coordinates; children receive smoothstep product activation $A_k(p)=\prod_{i\in\{x,y,z\}} w_{k,i}(u_i)$ transitioning across the parent midplane band $\delta=0.10$, maintaining a partition of unity away from cell boundaries. Nodes split greedily by residual energy under a node budget (25) and target; coefficients are decoded through FP16-style quantization before evaluation and bytes are counted as 16-bit coefficients plus node headers. Residual-guided primitive proposal analyzes high-residual/sign-error surface clusters, fits candidate primitives and validates union/subtract/intersect corrections on a held-out field split before acceptance.
+
+\measured\ Residual-guided proposals improve field error on composite smooth union ($0.0356\to0.0346$), bridged spheres ($0.0643\to0.0588$) and rabbit ($0.0779\to0.0732$), while on the regular-plus-irregular shape the compact proposal trades slightly worse field error ($0.0133\to0.0154$) for better surface error ($0.0054\to0.0050$) and more bytes; proposals are not forced. Table~\ref{tab:ablation} and Figure~\ref{fig:dictres} show that the structural base plus local residual hierarchy substantially improves median test error and IoU relative to a residual-only hierarchy at the same node budget (median $0.0131$ field RMSE / 213~B vs $0.0309$ / 552~B across all 27 shapes). On rabbit, complete structure-aware residual compression reaches field RMSE 0.0279 and IoU 0.806 at 653~B, still far less accurate than production high-capacity codecs.
+
+% ============================================================================
+\section{Derivative Correctness and Certification Policy}
+\label{sec:derivatives}
+
+\measured\ Every primitive, combine, transform and residual node has explicit analytic forward-mode derivatives; the compiler propagates them as SSA dual operations. Central finite-difference checks over all primitives and a composed transform/anisotropic/residual chain agree to $1.4\times10^{-10}$ (test suite, 48 random points), and the native compiler does not silently swallow non-finite values. Hard CSG, rounded-box corners, radial folds and smoothstep window edges use branch-selected subgradients explicitly noted as such. The validity classes distinguish exact SDF semantics, exact-zero-set approximate-distance fields and conservative/Lipschitz estimators; anisotropic scale and capped cone are class~B/A respectively, never claimed as exact Euclidean SDFs. This aligns with the repository's Prompt~05 certification subsystem: empirical fit errors, learned/symmetry confidences and neural probabilities are \emph{not} certificates; rigorous error/topology guarantees require separate interval/Bernstein/Taylor/reach/isotopy checks and conservative statuses. The prototype does not add a certified topology claim for arbitrary meshes.
+
+% ============================================================================
+\section{Structural Level of Detail}
+\label{sec:lod}
+
+\measured\ Structural LOD removes/simplifies structure explicitly: where a synthesized primitive program has multiple terms, coarse levels remove low-impact terms; subsequent levels retain structure only and progressively activate residual tree depths, and $\text{LOD}$ records bytes, node count, field/surface error and residual depth rather than deriving LOD exclusively from octree depth. Table~\ref{tab:lod} reports progressive levels and adjacent-level linear interpolation validation on five representative shapes. All sampled interpolations are finite, but a few structural/error jumps are large (e.g., bilateral assembly midpoint field RMSE 0.0377 at the deepest residual activation; monotonicity of test field error fails for one level at depth 2), which we report as a limitation: structural LOD is validated empirically and is not guaranteed monotone or topology-safe without additional constraints. Figure~\ref{fig:lod} shows the progression.
+
+\begin{table}[H]
+\centering\small
+\caption{Structural/residual LOD levels (test field RMSE / total bytes) and linear interpolation validation on test samples.}
+\label{tab:lod}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.48\linewidth}rr@{}}
+\toprule
+Shape & Levels (name: field RMSE / bytes) & Max midpoint RMSE & Finite \\
+\midrule
+multi\_part\_character & structure 0.0333/81; depth0 0.0303/149 & 0.0310 & yes \\
+regular\_plus\_irregular & structure 0.0133/81; depth0 0.0131/149 & 0.0131 & yes \\
+bilateral\_symmetric & structure 0.0528/81; depth0 0.0305/149; depth1 0.0275/373; depth2 0.0313/597 & 0.0377 & yes \\
+near\_symmetric\_asymmetric & structure 0.0449/81; depth0 0.0384/149 & 0.0398 & yes \\
+rabbit & structure 0.0779/81; depth0 0.0617/149; depth1 0.0369/373; depth2 0.0355/653 & 0.0659 & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\linewidth]{figures/prototypes/structure_lod.png}
+\caption{Progressive structural/residual LOD error and rate--distortion curves for representative shapes.}
+\label{fig:lod}
+\end{figure}
+
+% ============================================================================
+\section{GPU Execution Implications}
+\label{sec:gpu}
+
+\verified\ The compiled program is lowered to a bounded topological SSA/DAG with constant folding, identity-transform elimination, transform fusion, CSE and DCE; the binary format is CRC32-protected and validates node/opcode/parameter bounds. The compiler reports instruction count, primitive evaluations, dictionary loads/instances, analytic-gradient operation count, coefficient accesses and an estimated live-value register demand. Most primitives/operators/residuals map to the closed FLDD type-14 semantic subset after folding transforms into primitive descriptors or fold flags; radial/fold/repeat operators are flagged where they require fold-flag lowering or a runtime extension. Runtime GPU timing and memory were \emph{not} measured for the new structure programs because no production C++/Vulkan integration was performed: production integration is intentionally gated on demonstrating a production-wide benefit plus a portable generic evaluator, bounded dictionary expansion and full validation. Existing production codecs were queried on the actual Vulkan runtime only for the same-point rabbit comparison (Section~\ref{sec:comparison}). The prototype's CPU timings are Python/NumPy offline measurements and are not GPU claims.
+
+% ============================================================================
+\section{Experimental Methodology}
+\label{sec:method}
+
+\measured\ All algorithms in the structure experiment use the same generated dataset, deterministic seeds, reference conventions and disjoint splits: for each of the 26 analytic shapes, 256 detection, 256 surface-train, 256 validation and 256 test surface samples plus 128 uniform + 128 near-surface field points per split; for rabbit, 1024 detection/train/validation/test RSFC surface samples and 640 field points per split. Symmetry/repetition/primitive/segmentation analyses use detection/training data only; structural selection and LOD/hierarchy fitters use train/validation; final reported metrics use test. Analytic references are exact analytic/implicit fields with declared conventions; rabbit reference is the committed $128^3$ trilinear FP32 grid plus RSFC normals. Baselines F--M use identical evaluation code, splits, field/surface test metrics, topology grid ($20^3$ occupancy; thin band threshold 0.05), evaluation timing and byte accounting. The reproducible command is \code{python3 tools/report_prototypes/structure/run_structure.py}; total wall time is 71.3~s on this machine (Python 3.12.4, NumPy 2.5.3, Matplotlib 3.11.2, Linux x86-64). Raw values and per-shape/per-method details are in \code{assets/prototypes/structure_results.json} and \code{tools/report_prototypes/structure/RESULTS.md}.
+
+% ============================================================================
+\section{Ablation Results}
+\label{sec:ablations}
+
+\measured\ Table~\ref{tab:ablation} summarizes F--M and the residual-only baseline across all 27 inputs and specifically on rabbit. Structural discovery improves geometry substantially over primitive-only (median field RMSE $0.0262\to0.0133$, IoU $0.667\to0.892$ with repetition), while the local residual hierarchy improves further to $0.0131$ field RMSE / 0.917 IoU at 213~B median; the residual-only baseline needs 552~B median for worse field RMSE $0.0309$ / IoU 0.680. Symmetry folding alone does not change the aggregate because primitive discovery found only a primitive without mirrored sub-terms on most shapes; symmetry effects are visible on shapes with repeated sub-terms and in the 17/17 detection check. H and I have identical median values because dataset repeated components are single primitives; composite-dictionary savings are demonstrated by the controlled 429$\to$359~B experiment and by the cost-aware rejection of non-beneficial leaf sharing. J/K search results are honest: small bounded search is substantially worse than deterministic structural discovery, and neural guidance gives a modest improvement in field error/time but not a universal win. L/M are close because validation selection often retains the same structural base, with M improving rabbit through neural/evolutionary base selection (0.0355$\to$0.0279 field RMSE). Figure~\ref{fig:ablation} plots the aggregate trade-off; Figure~\ref{fig:slices} shows reference and reconstructed slices for bilateral and rabbit shapes.
+
+\begin{table}[H]
+\centering\scriptsize
+\caption{Ablations F--M over all 27 inputs (median test metrics) and rabbit test metrics. L/M use the same 25-node residual budget; bytes are total serialized structure+residual bytes.}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Method & Med.\ field & Med.\ surf. & Med.\ normal$^\circ$ & Med.\ IoU & Med.\ bytes & Rab.\ field & Rab.\ surf. & Rab.\ bytes \\
+\midrule
+F primitive & 0.0262 & 0.0223 & 28.4 & 0.667 & 81 & 0.0779 & 0.0765 & 81 \\
+G +symmetry & 0.0262 & 0.0223 & 28.4 & 0.667 & 81 & 0.0779 & 0.0765 & 81 \\
+H +repetition & 0.0133 & 0.0066 & 6.8 & 0.892 & 86 & 0.0779 & 0.0765 & 81 \\
+I +composite dict. & 0.0133 & 0.0066 & 6.8 & 0.892 & 86 & 0.0779 & 0.0765 & 81 \\
+J evolutionary & 0.0456 & 0.0374 & 31.2 & 0.534 & 81 & 0.0685 & 0.0797 & 81 \\
+K neural-guided & 0.0443 & 0.0397 & 30.3 & 0.545 & 81 & 0.0676 & 0.0792 & 81 \\
+L structure+resid. & 0.0131 & 0.0070 & 7.0 & 0.917 & 213 & 0.0355 & 0.0336 & 653 \\
+M complete & 0.0131 & 0.0070 & 7.0 & 0.917 & 218 & 0.0279 & 0.0316 & 653 \\
+Residual only & 0.0309 & 0.0244 & 26.2 & 0.680 & 552 & 0.0285 & 0.0305 & 608 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\linewidth]{figures/prototypes/structure_ablation_summary.png}
+\caption{Median total bytes and median test field RMSE for ablations F--M across all 27 inputs.}
+\label{fig:ablation}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/prototypes/structure_slices.png}
+\caption{2D slices (black zero contour) of reference, structure-only and structure+residual fields for a bilateral assembly and the bunny.}
+\label{fig:slices}
+\end{figure}
+
+% ============================================================================
+\section{Comparison Against Existing Algorithms}
+\label{sec:comparison}
+
+\measured\ Existing production assets \code{analytical}, \code{symbol} and \code{neural_evolutionary} were evaluated with the actual Vulkan \code{sdfc query} command on exactly the same 640 rabbit field and 1024 RSFC surface test points used by the structure prototype; normals were obtained by central differences of queried values at $\pm0.01$ (the production gradient query path in this build is XDF-only). Table~\ref{tab:existing} reports these same-point results alongside the structure ablations. Production \code{symbol} reaches field RMSE 0.00131, surface 0.00149 and normal $8.20^\circ$ at 650.9~KB core context; \code{neural_evolutionary} reaches field 0.00220, surface 0.00110 and normal $7.87^\circ$ at 483.0~KB core context; \code{analytical} reaches 0.0356 field / 0.0292 surface and $42.0^\circ$ normal at 2.5~KB core context. The structure prototype's complete M reaches 0.0279 field / 0.0316 surface / $33.2^\circ$ normal at 653~B, demonstrating that discovered compact structure is useful as a tiny coarse representation and residual base but does not yet approach production high-capacity codecs on irregular organic geometry. The controlled dictionary and residual hierarchy results are the main positive compression findings; the production integration gate is not met for arbitrary organic meshes.
+
+External MESP and GLDCL prototype measurements are archived in their own JSON/Markdown results under their original protocols and are retained only as external context, never merged into the structure experiment table (e.g., MESP rabbit surface RMS 0.0212 at 316~B; GLDCL cubic-twist rounded-box $4.25\times10^{-16}$ on its geometric target with 498~B compiled model). This respects the repository rule against merging heterogeneous experiments.
+
+\begin{table}[H]
+\centering\small
+\caption{Same-held-out-rabbit-point comparison (production GPU query values and structure prototype test-set values). Production context bytes are from the separate 25-codec benchmark (\code{assets/algorithms/comparison.json}) and are not merged into the structure ablation dataset.}
+\label{tab:existing}
+\begin{tabular}{@{}p{0.24\linewidth}rrrr@{}}
+\toprule
+Method & Field RMSE & Surface RMSE & Normal $^\circ$ & Bytes (context) \\
+\midrule
+Structure F primitive & 0.0779 & 0.0765 & 48.0 & 81~B \\
+Structure H/I repetition/dict. & 0.0779 & 0.0765 & 48.0 & 81~B \\
+Structure L structure+resid. & 0.0355 & 0.0336 & 39.1 & 653~B \\
+Structure M complete & 0.0279 & 0.0316 & 33.2 & 653~B \\
+Residual-only hierarchy & 0.0285 & 0.0305 & 34.0 & 608~B \\
+Production analytical (GPU) & 0.0356 & 0.0292 & 42.0 & 2{,}546~B core \\
+Production symbol (GPU) & 0.00131 & 0.00149 & 8.20 & 650.9~KB core \\
+Production neural-evolutionary (GPU) & 0.00220 & 0.00110 & 7.87 & 483.0~KB core \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+\item \textbf{Prototype scope.} Python/NumPy offline research prototype only; no C++/Vulkan runtime integration, no production GPU timings, no SPIR-V/occupancy/register measurement for the new programs; instruction/register figures are structural estimates.
+\item \textbf{Discovery robustness.} Primitive discovery uses PCA-oriented analytic fits and simplified multi-scale segmentation; it misses warped, twisted, arbitrary parametric and strongly coupled multi-part structures. Symmetry/repetition use bounded sample-based optimizations and component grids and can miss touching or nested repetitions, continuous symmetry families are represented by finite candidates, and approximate grouping/detection thresholds are empirical.
+\item \textbf{Neural guidance.} Trained on synthetic analytic shapes; auxiliary symmetry/repetition predictions are heuristic probabilities (benchmark 0.577/0.769), not certificates; neural search improvement is modest and not guaranteed; inference is never used at runtime.
+\item \textbf{Grammar/derivatives.} Hard CSG, smoothstep window edges, anisotropic scaling and capped cone use declared subgradients or approximate fields; no global Lipschitz/error proof is supplied here. The bounded type-14 compatibility analysis flags fold/repeat operators requiring fold-flag lowering or runtime extension and has not been GPU-executed.
+\item \textbf{Residual hierarchy.} Local quadratic octree residuals are approximate, C1-blended fields, not exact SDFs; FP16-style decoded coefficients are evaluated without a formal hardware/rounding proof; residual-only and structure+residual comparisons use 25-node budgets and may not be optimal.
+\item \textbf{LOD/interpolation.} Structural LOD truncation and linear interpolation are validated empirically on test samples, not certified; some deep levels are non-monotone and midpoint errors can be large across structural jumps.
+\item \textbf{Comparison scope.} Existing production codecs are compared on the same held-out rabbit points but are separate production assets/protocols; MESP/GLDCL and other prototype records are external context from different experiments and are never merged numerically. The prototype does not clear the production-integration criteria for arbitrary organic meshes.
+\item \textbf{Metrics.} Topology uses a $20^3$ occupancy grid (component count, IoU, thin-band sign recall), not exact persistent homology; surface/field metrics are empirical on stated splits; timings vary with shared-machine load.
+\end{itemize}
+
+% ============================================================================
+\section{Future Research}
+\label{sec:future}
+
+Promising directions include: (i) parametric/warped primitive and operator discovery beyond PCA-oriented families, building on GLDCL's warp grammar; (ii) robust approximate symmetry/repetition with learned or optimization-based correspondence and certified residual correction domains; (iii) hierarchical shapes with touching/nested instancing and compact quantized instance records; (iv) stronger composite dictionary learning with e-graph/equality-saturation canonicalization and type-14 fold lowering; (v) topology-aware structural LOD that preserves components, tunnels, cavities and thin features with reach/isotopy constraints from the certification subsystem; (vi) neural-guided \emph{grammar} proposals trained on larger procedural shape corpora with active learning and calibrated uncertainty; and (vii) a production integration study that ports the selected beneficial subset to the bounded FLDD type-14 evaluator and runs the full 25-codec same-experiment benchmark, only after the gate criteria in the prompt are genuinely met.
+
+% ============================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+This work demonstrates both the promise and the limits of hierarchical shape intelligence. A typed, validated executable grammar with arbitrary-orientation primitives, symmetry/repetition transforms, parameter-slotted definitions, composite dictionary extraction and local residual hierarchies can discover and encode substantial structural organization in compact programs: 7/7 simple primitive families, 17/17 symmetry expectations, 6/6 repetition classes, composite dictionary savings of 16.3\% on a controlled repeated-template program with exact equivalence, and strong structure+residual error reductions versus residual-only compression on the same budget. At the same time, arbitrary organic geometry remains far better served by existing production codecs, bounded search must be guided by real geometry evidence, neural probabilities are heuristic, structural interpolation can be non-monotone, and no production change should be made without full GPU execution, certification and same-experiment validation. The prototype therefore ends at a documented research gate with reproducible code, raw measurements, tests and an honest assessment rather than a production claim.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
