@@ -1,0 +1,676 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{2.2pt}
+\renewcommand{\arraystretch}{1.03}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\title{\textbf{Universal Geometric Representation Discovery}\\
+\large Alternative Mathematical Representation Families Beyond SDFs: Conversions, Automatic Decomposition, Adaptive Selection, LOD, Compression, GPU Execution and Equivalent-Error Benchmarking\\
+\small Isolated research prototype on a controlled 14-shape dataset with no production codec, shader or \code{.sdfc} changes}
+\author{Henrique Lopes Rocha\\
+\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Universal Geometric Representation Discovery}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section{Abstract}
+This report presents an isolated universal geometric representation research framework under \code{tools/report_prototypes/universal_geometry/}. It asks whether signed distance fields remain the best geometric representation once complete storage, CPU evaluation cost, actual GPU execution cost and equivalent zero-set accuracy are measured under one shared protocol. Eleven representation families are implemented and compared on a deterministic 14-shape dataset (hash \code{8c3ce747e064}\ldots) covering analytical smooth primitives, mechanical, aircraft, vehicle, architectural, terrain, thin, high-curvature, repeated, organic and complex-topology shapes. The families are: the existing repository USIR SDF baseline; polynomial, rational and Fourier spectral implicit functions; compact Wendland C2 radial basis functions; local octree Taylor/Hermite differential cells; sparse volumetric octrees; parametric Bezier patches; structural CSG programs; hybrid global-base plus local-residual representations; and an automatic validation-constrained region-selection planner. A total of 43 declared configurations are fitted per shape with matched splits and validation/test separation. Every shape uses the same target (surface RMS $\le 0.025$, maximum $\le 0.09$) and the same complete serialization accounting (UGR/UGRH container plus zlib level 6).
+
+The existing SDF baseline is the only family passing the target on 14/14 validation and 14/14 test shapes, with mean test surface deviation 0.0106, mean complete size 2,313 bytes and mean CPU query cost 1.29~$\mu$s/point. It remains the validation-feasible minimum-byte winner on 3/14 shapes and stays on the test error--size Pareto front on 7/14 shapes. Alternative families nevertheless beat its validation-feasible byte count on 11/14 shapes (often by large factors on analytically decomposable or smooth/periodic shapes) and beat its test RMS on 7/14 shapes. The cheapest non-SDF family by mean complete bytes is \code{structural_program} (mean 87~bytes) and the best non-SDF mean test accuracy is \code{fourier_spectral} (0.0164 mean test RMS). Thus the answer to the central research question is representation-dependent rather than a universal replacement: SDF remains the safe production default for distance fields, while alternative representations are valuable as validation-gated per-shape or per-region portfolio choices.
+
+All field-capable prototypes are executable as actual Vulkan/SPIR-V compute kernels through the existing standalone GPU runner, with 33 representative kernel rows plus composite adaptive-region measurements and measured RADV shader resource statistics; the largest CPU/GPU evaluation difference is 9.94e-06. Patches use a separate patch-evaluation kernel and a runtime-tessellated ray--triangle intersection kernel instead of SDF ray marching; adaptive mixed representations compose actual per-region kernels weighted by held-out query share. Sparse occupancy is measurably large and slow, Bezier patches exhibit substantial seam and normal errors (mean seam gap 0.0747, mean seam normal discontinuity 73.7$^\circ$) and are surface-only, and structural programs are extremely compact on primitive shapes but miss targets on organic/complex detail. Shared degree-3 patch dictionaries reduce a degree-3 patch corpus from 38,919 to 22,728 bytes (a 41.6\% reduction), and validation-selected joint representation/quantization optimization saves 2,019 bytes relative to the best FP32 base across the dataset. No production codec, shader, runtime path or \code{.sdfc} asset is modified.
+
+\tableofcontents
+\newpage
+
+\section{Motivation, Scope and Research Questions}
+\label{sec:motivation}
+Modern geometry pipelines overwhelmingly rely on signed distance fields because SDFs support sphere tracing, offset surfaces, robust CSG and stable distance-based error bounds. The repository already contains many SDF variants, adaptive grids/wavelets, neural and multiresolution prototypes, yet a central scientific question is often left implicit: are alternative mathematical representation families genuinely competitive when converted to the same task, evaluated under the same splits and charged for complete storage and actual GPU execution? Alternative families expose different semantics. A polynomial or radial basis function is an implicit zero-set function, not a metric distance field. A Bezier patch or triangle mesh represents a surface, not a volume. A CSG program is compact and exact for some mechanical shapes but cannot represent arbitrary scanned organic detail without many primitives. Treating all representations as interchangeable SDFs would manufacture misleading comparisons.
+
+This work builds a universal geometric representation research framework that:
+\begin{enumerate}
+\item implements at least three working alternative representation families with actual conversion utilities, complete serialization and executable GPU kernels (in fact eleven declared families are compared);
+\item preserves the existing repository SDF/USIR baseline unchanged and compares every family under one equivalent-error benchmark with separate zero-set, field, normal, curvature, continuity, sign and topology measurements;
+\item exposes capabilities honestly: surface-only families report field and topology as null/N/A and are not forced through ray marching; zero-set implicit functions are distinguished from true signed distance fields;
+\item measures storage (complete raw and zlib bytes), CPU query cost, actual Vulkan GPU evaluation and rendering costs, and shader resources;
+\item studies conversions and their loss, automatic decomposition and validation-constrained adaptive representation selection, representation-specific LOD, and joint representation plus compression optimization including precision quantization and shared dictionaries;
+\item integrates as a capability-tagged candidate source for the Prompt 11 research-intelligence framework while keeping Prompt 11 and all production artifacts and tests intact;
+\item reports negative results, failure modes, limitations and production recommendations without fabricating or merging protocols.
+\end{enumerate}
+The research questions are: (RQ1) Under an identical zero-set error target, which families beat the SDF baseline in complete bytes or accuracy, and on which geometry classes? (RQ2) What conversion error and semantic loss occurs between fields, meshes, patches, local cells and structural programs? (RQ3) Can automatic decomposition and validation-only adaptive selection exploit per-region heterogeneity without boundary artifacts? (RQ4) Which representation-specific LOD mechanisms actually improve error monotonically and what do they cost in bytes, topology and silhouettes? (RQ5) Do quantization and shared patch dictionaries improve the joint error--size frontier, and which candidate families are worth exposing for future production review? The scope is an isolated research prototype: no production integration or format change is performed.
+
+\section{Existing Architecture and Constraints}
+\label{sec:architecture}
+The framework reuses existing repository infrastructure without altering it. The existing USIR compiler/evaluator/backends in \code{tools/report_prototypes/compiler/} provide the production-like SDF baseline encodings (analytic CSG, sampled grid, wavelet and adaptive region), a standalone Vulkan compute runner and GLSL/SPIR-V compilation utilities. The structural prototype infrastructure in \code{tools/report_prototypes/structure/} provides the typed SDF grammar and primitive-discovery routines reused by the structural program family. The multiresolution prototype helper \code{aircraft_generator.py} provides deterministic Kuhn six-tetrahedron marching tetrahedra and mesh watertightness statistics reused in conversion audits. The Prompt 11 autonomous research prototype provides the research-intelligence artifact that our results reference for ranking-handoff integration. All new code is isolated under \code{tools/report_prototypes/universal_geometry/}; the Prompt 12 benchmark writes only \code{assets/prototypes/universal_geometry_results.json}, \code{RESULTS.md}, figures under \code{docs/report/figures/prototypes/universal_geometry_*.png} and documentation/report/web/timeline publication files.
+
+The production baseline hash in the raw JSON covers production codec/runtime sources, shaders and committed assets and is checked unchanged before and after tests. No \code{.sdfc} file, production codec registry, production shader or production CMake target is modified. The only API reuse is read/call into existing research modules; new representations have their own GLSL emitters and are compiled through the existing standalone runner. The existing USIR GPU runner profile limits constant-buffer floats to 6{,}000, which is an important measured constraint: the SDF grid LOD ladder therefore uses $10^3,14^3,18^3$ grids (5{,}832 floats at the finest level), while $24^3$ and $32^3$ grid configurations are fitted/evaluated on CPU but exceed that profile and are reported as a GPU backend limitation rather than silently timed. This constraint is itself a finding for heterogeneous representation co-design: a production system would need descriptor/SSBO storage for large tables and per-family adapters.
+
+\section{Mathematical Foundations}
+\label{sec:math}
+This section states the mathematical definitions used across implementations and metrics. All representations are evaluated over a normalized bounded domain $\Omega=[-0.62,0.62]^3$ unless their fitted bounds are tighter.
+
+\subsection{Signed distance fields and general implicit zero sets}
+A reference shape is given by a function $f_{\mathrm{ref}}:\Omega\to\mathbb R$ whose zero set $S=\{p:f_{\mathrm{ref}}(p)=0\}$ is the surface. Only the existing USIR analytic/CSG/Sampled/Wavelet/Region baseline is a distance-field representation, and only its exact analytic configuration is an exact signed distance. General implicit families learn or fit an approximate scalar field $\hat f$ whose zero set should match $S$, but the field magnitude is not guaranteed to be metric distance. We therefore report raw field error
+\begin{equation}
+E_{\mathrm{field}} = \Big(\frac{1}{N}\sum_{i=1}^N (\hat f(P_i)-f_{\mathrm{ref}}(P_i))^2\Big)^{1/2}
+\end{equation}
+on an independent uniform test split separately from the surface zero-set deviation. For a surface point $P_i$ with reference normal $\mathbf n_i$, a first-order implicit projection estimate is
+\begin{equation}
+d_{\mathrm{zero}}(P_i) = \frac{|\hat f(P_i)|}{\max(\|\nabla \hat f(P_i)\|,\epsilon)},\qquad \epsilon=0.05,
+\end{equation}
+with normals predicted as $\mathbf n_{\mathrm{pred}}=\nabla\hat f/\|\nabla\hat f\|$ (finite differences of step $10^{-4}$). The clamped denominator prevents division amplification near critical points and is stated explicitly. Surface-only families use their fitted closest-point/chart distance and analytic patch normal instead of this formula. Topology is evaluated by sign occupancy $\hat f<0$ on a $14^3$ reference grid, counting connected components and cavities with the repository's existing metric helpers; surface-only models have no topology query. In this report we consistently call equation (2) zero-set deviation rather than distance error, and never merge field RMSE with surface/faro distance.
+
+\subsection{Polynomial and rational implicit representations}
+A degree-$d$ global polynomial uses the monomial basis over normalized coordinates $u\in[-1,1]^3$:
+\begin{equation}
+\hat f_{\mathrm{poly}}(p) = \sum_{|\alpha|\le d} c_\alpha T_{\alpha}(u(p)),
+\end{equation}
+fitted by ridge-regularized least squares to signed field values sampled on training/near-surface probe points. The representation is tiny and differentiable but globally supported, so extrapolation and high-frequency detail degrade. Rational implicit functions use
+\begin{equation}
+\hat f_{\mathrm{rat}}(p)=\frac{P(u)}{Q(u)},\qquad Q(u)\neq 0\ \text{on }\Omega,
+\end{equation}
+fitted with a Sanathanan--Koerner iterative linearized least-squares scheme; validation records $\min|Q|$ and the fraction of sign-changing denominator values as explicit pole/instability diagnostics.
+
+\subsection{Fourier spectral and compact radial basis representations}
+The spectral family is a real 3D Fourier series with frequency cutoff $K$,
+\begin{equation}
+\hat f_{\mathrm{spec}}(p)=a_0+\sum_{0<\|k\|_\infty\le K}\big(a_k\cos(\pi k\cdot u)+b_k\sin(\pi k\cdot u)\big),
+\end{equation}
+which is compact for smooth periodic components but inefficient for localized sharp features. Compact-support Wendland $C^2$ radial basis functions use
+\begin{equation}
+\phi(r)=\Big(1-\frac{r}{\delta}\Big)_+^4\Big(4\frac{r}{\delta}+1\Big),\qquad
+\hat f_{\mathrm{rbf}}(p)=\sum_{j=1}^{M} w_j\phi(\|p-c_j\|)+a+b\cdot p,
+\end{equation}
+with deterministic centers selected from training samples and Wald/locality-assumed support $\delta$ tuned over declared configurations. The affine polynomial term reproduces constant/linear field trends outside support. Condition numbers and support sensitivity are recorded as limitations.
+
+\subsection{Local differential Hermite cells and sparse volumetric octrees}
+The local Hermite model partitions $\Omega$ into a fixed uniform octree of $2^{D}$ cells per axis (depth $D$). On each cell the field is expanded in local normalized coordinates $u=(p-c_c)/h_c\in[-1,1]^3$:
+\begin{equation}
+\hat f_{\mathrm{local}}(p)=\sum_{|\alpha|\le d} c_{c,\alpha}\prod_{j=1}^3 u_j^{\alpha_j},
+\end{equation}
+where coefficients are fitted by weighted least squares using field values and finite-difference gradients at sample locations. Gradients are exact derivatives of the cell polynomial inside a cell, but continuity across cell boundaries is not enforced; LOD is controlled by depth $D$ and degree $d$ with a roughly $8^D$ storage increase. The sparse volumetric model uses an adaptive octree: a cell is classified conservatively when corners and center share a sign and satisfy a margin relative to the cell diagonal; otherwise it subdivides up to a maximum depth. Surface leaves store eight corner values with trilinear interpolation:
+\begin{equation}
+\hat f_{\mathrm{trilin}}(p)=\sum_{i,j,k\in\{0,1\}} v_{ijk}\,w_i(u)w_j(v)w_k(w),
+\end{equation}
+while classified inside/outside leaves store constant $\mp m$ values. This is an occupancy/zero-set approximation, not a true distance field, and its GPU leaf scan has $O(\text{leaves})$ per-query cost in the presented prototype.
+
+\subsection{Parametric Bezier patches}
+Automatic decomposition of surface-fit samples groups spatially coherent samples with local PCA charts. Each chart is parameterized by $(u,v)\in[0,1]^2$ and fitted by a tensor-product Bezier patch:
+\begin{equation}
+\mathbf p(u,v)=\sum_{i=0}^{d}\sum_{j=0}^{d} B_i^d(u)B_j^d(v)\,\mathbf c_{ij},\qquad
+B_i^d(t)=\binom{d}{i}t^i(1-t)^{d-i},
+\end{equation}
+with normal $\mathbf n\propto \partial_u\mathbf p\times\partial_v\mathbf p$ oriented by the sample mean normal. Surface queries use a coarse patch grid over $(u,v)$ followed by Gauss--Newton projection refinement. Seam continuity is not enforced; boundary samples between every patch pair are compared by nearest boundary-sample gap and normal angle. GPU execution uses a direct Bezier evaluation kernel and a runtime-tessellated ray--triangle intersection kernel, not SDF ray marching.
+
+\subsection{Structural CSG programs, hybrids and adaptive selection}
+Structural programs are typed opcode programs composed from analytic primitives (sphere, box, cylinder, cone, torus, capsule, etc.) with union/subtraction/intersection and smooth combination nodes. The repository primitive-discovery trainer segments surface samples into regions, fits primitives by PCA and parameter search, and greedily assembles operations; we serialize the resulting bytecode and evaluate it through the grammar evaluator (and GLSL emitter where supported). Symmetry axes are detected by comparing the reference field under coordinate reflections on deterministic uniform samples. Hybrid models compose a global base field $\hat f_b$ with a local residual Taylor field $\hat f_r$:
+\begin{equation}
+\hat f_{\mathrm{hybrid}}(p)=\hat f_{\mathrm{base}}(p)+\hat f_{\mathrm{residual}}(p),
+\end{equation}
+where the residual field is fitted to $f_{\mathrm{ref}}-\hat f_{\mathrm{base}}$ with value and gradient samples; complete container bytes include both payloads plus an explicit UGRH header. Adaptive region selection clusters surface position/normal features into $K$ regions; for each region it fits four candidate representations (analytic primitive, Bezier patch, local polynomial implicit, local compact RBF), evaluates each candidate on that region's validation samples and applies the constrained planner
+\begin{equation}
+c^\star_r=\arg\min_{c\in\mathcal C_r:\ \mathrm{RMS}_r(c)\le \tau} B(c),\qquad
+\text{fallback } \arg\min_{c\in\mathcal C_r}\mathrm{RMS}_r(c),
+\end{equation}
+with target $\tau=0.025$ and complete-byte objective $B(c)$. Boundary points are independently evaluated by nearest two-region training-point disagreement; boundaries are not constrained watertight.
+
+\subsection{Normals, curvature proxy, continuity, stability and LOD}
+Normals are compared as the angle $\arccos(\mathbf n_{\mathrm{pred}}\cdot\mathbf n_{\mathrm{ref}})$. A scalar curvature proxy is computed independently for reference and model as
+\begin{equation}
+\kappa(P)=\frac{|\Delta f(P)|}{\max(\|\nabla f(P)\|,10^{-4})}
+\end{equation}
+via finite differences and reported as mean absolute proxy error; it is a proxy rather than a principal-curvature guarantee. Field continuity is probed by directional finite-difference jumps at 64 deterministic samples; surface-only models report patch seam or region-boundary measurements as continuity notes without a watertightness proof. Representation-specific LOD ladders are distinct configuration ladders (grid resolution, frequency cutoff, RBF centers, Hermite depth/degree, octree depth, patch count, primitive count, planner $K$); transitions measure whether error improves, storage grows, topology changes, seam gaps change and GPU silhouettes agree. No monotonicity or crack-free hierarchy is assumed.
+
+\section{Representation Taxonomy and Capability Model}
+\label{sec:taxonomy}
+Table~\ref{tab:caps} lists the capability model exposed by each family. The model object carries \code{field_query}, \code{surface_query}, \code{gradient}, \code{bounds}, \code{topology}, \code{exact_sdf} and a semantic description. Only field-capable models are queried through field evaluation and can report topology; patches and adaptive mixed models are explicitly surface-only and report null topology and field unless a field-capable residual is requested. The SDF baseline has complete evaluation\&SDF capability; general implicit families are differentiable zero-set functions; sparse volumes are explicit occupancy cells; structural programs are exact for their fitted primitive grammar; hybrids combine field families.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Representation family capability matrix extracted from the model objects. Field/surface/gradient/topology columns state whether that query is exposed; no family is forced into an unsupported query.}
+\label{tab:caps}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llcccccl@{}}
+\toprule
+family & label & field & surface & gradient & topology & exact SDF & semantics \\ \midrule
+\code{sdf_baseline} & Existing USIR SDF baseline & True & False & True & True & True & existing repository USIR SDF representation (analytic/CSG, grid, wavelet or ad \\
+\code{polynomial_implicit} & Polynomial implicit & True & False & True & True & False & approximate scalar implicit function fitted to field values; zero set is appro \\
+\code{rational_implicit} & Rational implicit & True & False & True & True & False & approximate rational field P(x)/Q(x); not a distance field and may contain pol \\
+\code{fourier_spectral} & Fourier spectral implicit & True & False & True & True & False & truncated global Fourier series approximating the scalar field; zero set is ap \\
+\code{compact_rbf} & Compact Wendland C2 RBF & True & False & True & True & False & compact-support Wendland RBF with affine term fitted to field values; approxim \\
+\code{local_hermite} & Local Taylor/Hermite cells & True & False & True & True & False & piecewise local Taylor/Hermite polynomial fitted to values and gradients; C0/C \\
+\code{sparse_volumetric} & Sparse volumetric octree & True & False & True & True & False & sparse adaptive octree occupancy/trilinear zero-set field; far/inside leaves s \\
+\code{parametric_patches} & Parametric Bezier patches & False & True & False & False & False & piecewise bicubic Bezier surface patches fitted from automatic surface decompo \\
+\code{structural_program} & Structural CSG programs & True & False & True & True & False & automatically discovered segmented primitive CSG program evaluated as union/su \\
+\code{hybrid} & Hybrid base + local residual & True & False & True & True & False & global smooth implicit base field + piecewise local Taylor/Hermite residual; a \\
+\code{adaptive_region_selection} & Adaptive region selection & False & True & False & False & False & region-decomposed adaptive selection of analytic primitive, Bezier patch, loca \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\section{Conversion Methods and Limitations}
+\label{sec:conversion}
+Conversions between representation families are inherently lossy unless the target family contains the source exactly. The conversion taxonomy in the raw artifact (\code{conversion.taxonomy}) records 12 source--target conversions with their class and exactness status. We implemented and measured three conversion paths:
+\begin{enumerate}
+\item \textbf{Reference implicit field to triangle mesh}: deterministic Kuhn six-tetrahedron marching tetrahedra on a uniform grid over $[-0.66,0.66]^3$, welding shared vertices and splitting ambiguous cells consistently. This produces a watertight mesh for the smooth test shapes but is a sampled zero-set approximation: vertex locations are linear edge interpolations, topology can change at coarse grids and curved/thin features can be lost.
+\item \textbf{Mesh back to implicit/distance}: the extracted triangle mesh is queried with a BVH closest-triangle distance and compared with $|f_{\mathrm{ref}}(Q)|$ at held-out uniform points. This measures how far nearest-surface distance is from the reference field magnitude; it is not a certified SDF reconstruction because non-watertight or self-intersecting meshes and field nonlinearity break the equality.
+\item \textbf{Fitted-model zero-set export}: each fitted representation's field is converted to a mesh via marching tetrahedra and its vertices are evaluated with the reference field. This exposes spurious components, sign errors, non-watertightness and large vertex deviations for global polynomial/RBF models on complex shapes, while local/structural/SDF models often export cleaner meshes.
+\end{enumerate}
+Table~\ref{tab:conv} reports the reference-field round-trip audit on eight shapes (field-to-mesh watertightness, triangle count, Euler characteristic, max vertex $|f_{\mathrm{ref}}|$ and closest-distance-vs-field discrepancy). Table~\ref{tab:export} summarizes fitted-model zero-set exports over sphere, vehicle, aircraft and rabbit. Notable measured failures include polynomial and compact-RBF exports that are non-watertight or have large vertex field errors on sharp/vehicle/organic shapes (max vertex $|f_{\mathrm{ref}}|$ up to $0.78$ for polynomial on vehicle), while SDF, local Hermite and structural exports are mostly watertight with smaller deviations. The conversion taxonomy also records that converting sketch/implicit descriptions to production \code{.sdfc} is not performed; no production format conversion exists in this isolated prototype. Full raw values for all 12 taxonomy rows and all 28 fitted exports are in \code{assets/prototypes/universal_geometry_results.json}.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Reference implicit field to marching-tetrahedra mesh and mesh-distance-vs-field audit ($20^3$ grid, 100 held-out query points).}
+\label{tab:conv}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lcrrrrr@{}}
+\toprule
+shape & watertight & tris & Euler & vertex max |field| & dist-vs-field mean & dist-vs-field max \\ \midrule
+\code{sphere} & yes & 4,968 & 2 & 0.0039 & 0.0017 & 0.0037 \\
+\code{torus} & yes & 3,424 & 0 & 0.0110 & 0.0023 & 0.0081 \\
+\code{vehicle} & yes & 1,788 & 2 & 0.0343 & 0.0114 & 0.0823 \\
+\code{aircraft_assembly} & yes & 1,252 & 10 & 0.0276 & 0.0383 & 0.2119 \\
+\code{repeated_architecture} & yes & 12,024 & -14 & 0.0317 & 0.0080 & 0.0394 \\
+\code{thin_concavity} & yes & 3,620 & -2 & 0.0384 & 0.0037 & 0.0383 \\
+\code{hollow_shell} & yes & 7,584 & 4 & 0.0498 & 0.0021 & 0.0151 \\
+\code{rabbit} & yes & 4,152 & 6 & 0.0376 & 0.0070 & 0.0273 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Fitted-model zero-set mesh export summary across sphere, vehicle, aircraft assembly and rabbit. Watertightness and vertex deviation are measured; topology/self-intersection is not guaranteed on coarse grids.}
+\label{tab:export}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+family & exports & watertight & total tris & max vertex |field| RMS & max vertex |field| max \\ \midrule
+\code{sdf_baseline} & 4 & 4 & 7,200 & 0.0128 & 0.0416 \\
+\code{polynomial_implicit} & 4 & 1 & 14,798 & 0.4300 & 0.7829 \\
+\code{compact_rbf} & 4 & 2 & 9,022 & 0.1590 & 0.7506 \\
+\code{local_hermite} & 4 & 4 & 7,928 & 0.0197 & 0.0616 \\
+\code{sparse_volumetric} & 4 & 4 & 7,724 & 0.0292 & 0.1302 \\
+\code{structural_program} & 4 & 4 & 8,808 & 0.0552 & 0.1672 \\
+\code{hybrid} & 4 & 3 & 7,784 & 0.0205 & 0.0572 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_conversion_audit.png}
+\caption{Conversion audits: implicit field to mesh and closest-distance vs field deviations, plus fitted-model zero-set mesh export error.}
+\label{fig:conv}
+\end{figure}
+
+\section{Automatic Decomposition and Adaptive Representation Selection}
+\label{sec:decomposition}
+Automatic decomposition uses deterministic k-means over normalized position and surface-normal features of the surface-fit samples. For each requested $K\in\{4,6,10,14\}$ it records region sizes, normal spread within regions, balance ratio and the mean curvature proxy of the shape. For adaptive selection, each region fits up to four candidates: an analytic primitive from the existing primitive-discovery initializer, a local Bezier patch, a local polynomial field around a PCA frame and a local compact Wendland RBF around deterministic farthest points. Candidates are evaluated on validation samples assigned to the region; the planner chooses the cheapest candidate meeting the shared validation target or the lowest-validation-error candidate if none meets it. Complete bytes include a UGR1 header, per-region routing metadata and selected candidate arrays.
+
+Table~\ref{tab:ak} shows the measured $K$ ablation across all 14 shapes. Increasing $K$ from 4 to 10 improves mean validation RMS from $0.0296$ to $0.0189$ and mean test RMS from $0.0377$ to $0.0242$ at increasing mean bytes $1{,}243\to2{,}281$ and CPU query cost $180.5\to358.9~\mu$s/point; target-met regions rise from 29/56 to 111/140. The chosen candidate mix is dominated by primitives and local polynomial/RBF fields with few Bezier patches, because local polynomial/RBF candidates often meet validation budgets with fewer bytes than patch templates on these regions. Table~\ref{tab:adapt} details the selected $K=6$ planner per shape: mean test RMS is comparable to the best uniform families on several shapes, but adaptive mean bytes saved versus the best uniform family is negative (-884.6 bytes) because validation selection can choose more expensive candidates to meet regional targets and because unfused per-region containers add metadata/routing overhead. Adaptive selection is therefore not a universal byte win at fixed implementation; it is useful when regional representation heterogeneity is high and when training/validation data support the planner. Boundary test RMS (points whose nearest two region-training samples disagree) averages 0.0321 across shapes, demonstrating seam/boundary error that the independent planner does not constrain. Composite GPU timings in Table~\ref{tab:gpu} are weighted actual per-region Vulkan kernels; there is no single fused mixed-representation dispatch.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Measured adaptive planner $K$ ablation on all 14 shapes (means across shapes; region count is 56/84/140). Planner candidates and validation-only selection are used.}
+\label{tab:ak}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrcr@{}}
+\toprule
+planner & k & val RMS & test RMS & zlib B & val pass & test pass & CPU us/pt & regions target \\ \midrule
+\code{adaptive_k4} & 4 & 0.0296 & 0.0377 & 1,243 & 5/14 & 4/14 & 180.5 & 29/56 \\
+\code{adaptive_k6} & 6 & 0.0244 & 0.0302 & 1,540 & 9/14 & 5/14 & 203.8 & 61/84 \\
+\code{adaptive_k10} & 10 & 0.0189 & 0.0242 & 2,281 & 10/14 & 8/14 & 358.9 & 111/140 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{table}[H]
+\centering
+\tiny
+\caption{Adaptive planner selected configuration ($K=6$) per shape: region count, selected candidate counts, test RMS/max, complete bytes, best uniform comparison, bytes saved (negative means adaptive larger), boundary residual and point count.}
+\label{tab:adapt}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llrrrrrrrrr@{}}
+\toprule
+shape & reg & planner selections & test RMS & test max & zlib B & best uniform test B & saved B & bnd RMS & bnd pts & test ok \\ \midrule
+\code{sphere} & 4 & \{'primitive': 4\} & 8.34e-09 & 8.34e-09 & 668 & \code{structural_program}/46 & -622 & 8.34e-09 & 7 & yes \\
+\code{torus} & 6 & \{'local\_implicit': 2, 'local\_rbf': 1, 'primitive': 3\} & 0.0230 & 0.0722 & 1,640 & \code{structural_program}/75 & -1,565 & 0.0272 & 6 & yes \\
+\code{mechanical_assembly} & 10 & \{'local\_implicit': 6, 'local\_rbf': 2, 'primitive': 2\} & 0.0243 & 0.0895 & 2,769 & \code{sdf_baseline}/944 & -1,825 & 0.0334 & 19 & yes \\
+\code{aircraft_assembly} & 6 & \{'local\_rbf': 3, 'primitive': 3\} & 0.0374 & 0.1175 & 1,582 & \code{sdf_baseline}/1,848 & 266 & 0.0376 & 16 & no \\
+\code{vehicle} & 6 & \{'local\_implicit': 2, 'local\_rbf': 2, 'primitive': 2\} & 0.0200 & 0.0472 & 1,818 & \code{polynomial_implicit}/979 & -839 & 0.0221 & 11 & yes \\
+\code{repeated_architecture} & 10 & \{'local\_implicit': 6, 'local\_rbf': 3, 'primitive': 1\} & 0.0670 & 0.2194 & 2,935 & \code{sdf_baseline}/1,258 & -1,677 & 0.0773 & 32 & no \\
+\code{terrain} & 6 & \{'local\_implicit': 1, 'local\_rbf': 2, 'primitive': 3\} & 0.0357 & 0.1154 & 1,561 & \code{rational_implicit}/762 & -799 & 0.0448 & 15 & no \\
+\code{sharp_box} & 10 & \{'local\_implicit': 2, 'local\_rbf': 3, 'primitive': 5\} & 0.0267 & 0.0614 & 2,253 & \code{sdf_baseline}/1,506 & -747 & 0.0292 & 20 & no \\
+\code{repeated_structures} & 4 & \{'bezier\_patch': 2, 'primitive': 2\} & 0.0284 & 0.1597 & 1,224 & \code{structural_program}/89 & -1,135 & 0.0675 & 6 & no \\
+\code{thin_concavity} & 4 & \{'local\_implicit': 2, 'local\_rbf': 1, 'primitive': 1\} & 0.0177 & 0.0442 & 1,459 & \code{structural_program}/82 & -1,377 & 0.0116 & 10 & yes \\
+\code{hollow_shell} & 4 & \{'primitive': 4\} & 0.0138 & 0.0363 & 714 & \code{rational_implicit}/762 & 48 & 0.0188 & 5 & yes \\
+\code{disconnected_parts} & 4 & \{'primitive': 4\} & 3.65e-09 & 7.98e-09 & 689 & \code{structural_program}/73 & -616 & 3.41e-09 & 4 & yes \\
+\code{curved_ripple} & 10 & \{'local\_implicit': 1, 'local\_rbf': 6, 'primitive': 3\} & 0.0251 & 0.0749 & 2,533 & \code{rational_implicit}/736 & -1,797 & 0.0249 & 21 & no \\
+\code{rabbit} & 10 & \{'local\_implicit': 7, 'local\_rbf': 2, 'primitive': 1\} & 0.0330 & 0.1411 & 2,937 & \code{local_hermite}/3,237 & 300 & 0.0546 & 13 & no \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_adaptive_selection.png}
+\caption{Validation-constrained adaptive region selection: bytes vs best uniform family, per-shape candidate choices and boundary residuals.}
+\label{fig:adaptive}
+\end{figure}
+
+\section{Compression Algorithms and Joint Optimization}
+\label{sec:compression}
+\subsection{Serialization and quantization}
+All families implement a deterministic UGR1 self-describing container: magic bytes, JSON header with metadata/configuration/capabilities/precision/scales, sorted typed arrays and a SHA-256 digest. Hybrids use UGRH: a header plus base and residual UGR1 payloads, with zlib level 6 applied consistently to the complete container. Raw bytes include every header and payload; zlib bytes are the complete compressed container. Parameter precision can be reduced via fp16 casts or per-array int16 symmetric quantization with stored scale factors, re-serialized and measured through the same surface metrics. No hand-edited size estimates are used.
+
+The joint optimization experiment enumerates fitted configurations across families plus fp16/int16 variants of family representatives and shared-dictionary patch encodings, selects by validation feasibility then minimum complete zlib bytes, and reports test metrics and test Pareto fronts. Table~\ref{tab:joint} shows selected configurations and byte savings versus the best FP32 base configuration. The selected families across shapes are \code{\{'structural\_program': 5, 'sdf\_baseline': 3, 'adaptive\_region\_selection': 1, 'polynomial\_implicit': 1, 'rational\_implicit': 3, 'fourier\_spectral': 1\}}; total measured saving versus best FP32 base is 2,019 bytes. Table~\ref{tab:quant} summarizes the 224 quantization variants: mean complete-byte reduction is $23.7\%$ with essentially zero mean validation-RMS change and full validation-pass retention (118/118), though individual shapes/configs can degrade and are reported in the raw JSON. Shared degree-3 patch templates use $K=4$ centered control-grid templates plus int8 residual grids; the dictionary itself is 951 zlib bytes and degree-3 patch corpora across all 14 shapes shrink from 38,919 to 22,728 bytes (saving 16,191 bytes, 41.6\%) with measured reconstruction errors and decoded patch surface metrics recorded per shape. The dictionary encoder rejects degree-mismatched models.
+\begin{table}[H]
+\centering
+\tiny
+\caption{Joint representation/compression optimization per shape: validation-selected key and family, test RMS/max, complete zlib bytes, best FP32 base key/bytes, bytes saved and test Pareto size.}
+\label{tab:joint}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lllrrrrrcr@{}}
+\toprule
+shape & selected key & family & test RMS & test max & zlib B & best FP32 base/B & bytes saved & test ok & Pareto n \\ \midrule
+\code{sphere} & \code{struct4_k4} & \code{structural_program} & 8.34e-09 & 8.34e-09 & 46 & \code{struct4_k4}/46 & 0 & yes & 2 \\
+\code{torus} & \code{struct2_k2} & \code{structural_program} & 0.0012 & 0.0022 & 75 & \code{struct2_k2}/75 & 0 & yes & 3 \\
+\code{mechanical_assembly} & \code{analytic_csg} & \code{sdf_baseline} & 1.32e-15 & 9.73e-15 & 944 & \code{analytic_csg}/944 & 0 & yes & 2 \\
+\code{aircraft_assembly} & \code{adaptive_k6} & \code{adaptive_region_selection} & 0.0374 & 0.1175 & 1,582 & \code{adaptive_k6}/1,582 & 0 & no & 8 \\
+\code{vehicle} & \code{poly6@fp16} & \code{polynomial_implicit} & 0.0205 & 0.0576 & 782 & \code{poly6}/979 & 197 & yes & 10 \\
+\code{repeated_architecture} & \code{analytic_csg} & \code{sdf_baseline} & 4.78e-16 & 3.16e-15 & 1,258 & \code{analytic_csg}/1,258 & 0 & yes & 7 \\
+\code{terrain} & \code{rat42@fp16} & \code{rational_implicit} & 0.0188 & 0.0498 & 654 & \code{rat42}/762 & 108 & yes & 9 \\
+\code{sharp_box} & \code{grid14_fp16} & \code{sdf_baseline} & 0.0179 & 0.0573 & 1,506 & \code{grid14_fp16}/1,506 & 0 & yes & 8 \\
+\code{repeated_structures} & \code{struct1_k1} & \code{structural_program} & 0.0229 & 0.0518 & 89 & \code{struct1_k1}/89 & 0 & yes & 10 \\
+\code{thin_concavity} & \code{struct1_k1} & \code{structural_program} & 0.0292 & 0.1535 & 82 & \code{struct1_k1}/82 & 0 & no & 3 \\
+\code{hollow_shell} & \code{rat42@fp16} & \code{rational_implicit} & 0.0120 & 0.0289 & 664 & \code{adaptive_k4}/714 & 50 & yes & 15 \\
+\code{disconnected_parts} & \code{struct4_k4} & \code{structural_program} & 3.65e-09 & 7.98e-09 & 73 & \code{struct4_k4}/73 & 0 & yes & 1 \\
+\code{curved_ripple} & \code{rat41@fp16} & \code{rational_implicit} & 0.0289 & 0.0815 & 643 & \code{rat41}/736 & 93 & no & 8 \\
+\code{rabbit} & \code{spectral3@fp16} & \code{fourier_spectral} & 0.0114 & 0.0429 & 1,666 & \code{hermite_d2_q2}/3,237 & 1,571 & yes & 14 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Precision quantization ablation by family (fp16 and int16 variants of selected representatives over 14 shapes): mean complete-byte reduction, mean validation RMS change and validation-pass retention.}
+\label{tab:quant}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+family & quant variants & mean byte reduction \% & mean val RMS change & pass retention \\ \midrule
+\code{polynomial_implicit} & 28 & 15.9 & 6.40e-07 & 14/14 \\
+\code{rational_implicit} & 28 & 13.2 & -1.11e-04 & 16/16 \\
+\code{fourier_spectral} & 28 & 23.1 & 3.82e-05 & 20/20 \\
+\code{compact_rbf} & 28 & 27.7 & -4.32e-05 & 10/10 \\
+\code{local_hermite} & 28 & 28.3 & 7.94e-06 & 26/26 \\
+\code{sparse_volumetric} & 28 & 16.7 & 3.94e-05 & 6/6 \\
+\code{parametric_patches} & 28 & 33.1 & -2.58e-06 & 10/10 \\
+\code{hybrid} & 28 & 31.8 & 9.14e-06 & 16/16 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_joint_pareto.png}
+\caption{Joint representation and compression optimization: selected bytes vs best FP32 base and quantization byte/validation-error trade-offs.}
+\label{fig:joint}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_shared_dictionary.png}
+\caption{Shared patch template dictionary encoding: per-shape payload bytes vs FP32 patch storage and measured reconstruction RMS change.}
+\label{fig:dict}
+\end{figure}
+
+\section{GPU Execution and Shader Generation}
+\label{sec:gpu}
+Every field-capable family has a GLSL emitter generating a compute shader with three SSBO bindings (points vec4, output float, data float array) and push constants for count/width/height/mode. The wrapper supports evaluation mode and fixed-camera ray marching inside the fitted domain box with an empirical Lipschitz step factor computed from field samples. Emitters exist for polynomial (monomials in normalized coordinates), rational (polynomial numerator/denominator with clamped denominator), Fourier spectral (trigonometric basis), compact Wendland RBF (center loop with support cutoff), local Hermite cells (cell index plus monomial basis), sparse octree (leaf scan plus trilinear interpolation), structural programs (primitive value/gradient functions and combine nodes) and hybrids (base plus local residual). Shaders are compiled to SPIR-V through the existing compiler helper and executed via the existing standalone Vulkan compute runner on the actual RADV REMBRANDT device; 208 test evaluation points are used for evaluation and a 96$\times$72 framebuffer with 3 iterations (1 warmup) for rendering. RADV shader statistics are probed with \code{RADV\_DEBUG=shaderstats} and the shader disk cache disabled so VGPR/SGPR/spill statistics are reproducible.
+
+Patches use a custom Bezier evaluation shader and a separate ray--triangle intersection shader over a runtime-tessellated patch mesh (144 triangles in the representative measurement, CPU/GPU evaluation difference 7.02e-07 and 32$\times$24 CPU hit IoU 1.00). This is intentionally not SDF ray marching. Adaptive mixed models compile and run one actual kernel per selected region/candidate type; composite cost is the query-share-weighted average of measured per-region kernel costs and is labelled as a composite rather than a single dispatch. Table~\ref{tab:gpu} reports measured evaluation ns/point, render frame ms, VGPR resources and maximum CPU/GPU absolute field difference on three representative shapes (sphere, aircraft assembly, rabbit); every field/patch representative evaluation succeeded (33/33 rows) with CPU/GPU consistency at the reported tolerance. Sparse volumetric evaluation is roughly two orders of magnitude slower than compact field/primitive kernels, and hybrid/polynomial kernels are typically slower than local Hermite/structural kernels on this hardware. The USIR runner's 6{,}000 constant-float profile prevents $24^3$/$32^3$ baseline grids from being dispatched in the representative GPU path; the SDF grid GPU LOD ladder uses $10^3/14^3/18^3$ and this limitation is explicitly reported rather than hidden.
+\begin{table}[H]
+\centering
+\tiny
+\caption{Actual Vulkan/SPIR-V execution on sphere, aircraft assembly and rabbit (eval ns/point; render ms at $96\times72$; RADV VGPR and max CPU/GPU absolute field difference). Adaptive rows report composite ns/point and no single-dispatch render.}
+\label{tab:gpu}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+family & eval ns sphere & eval ns aircraft & eval ns rabbit & render ms sphere & render ms aircraft & render ms rabbit & VGPR sphere & VGPR aircraft & VGPR rabbit & max CPU/GPU diff \\ \midrule
+\code{sdf_baseline} & 15.2 & 28.5 & 23.5 & 0.020 & 0.063 & 0.071 & 8 & 32 & 24 & 1.46e-07 \\
+\code{polynomial_implicit} & 74.2 & 226.5 & 228.1 & 0.347 & 0.574 & 0.763 & 24 & 24 & 24 & 3.15e-07 \\
+\code{rational_implicit} & 96.9 & 309.8 & 309.8 & 0.175 & 1.232 & 1.236 & 32 & 32 & 32 & 2.93e-06 \\
+\code{fourier_spectral} & 49.6 & 308.6 & 468.8 & 0.402 & 1.445 & 1.467 & 16 & 16 & 16 & 9.94e-06 \\
+\code{compact_rbf} & 73.1 & 131.0 & 131.0 & 0.168 & 0.222 & 0.438 & 16 & 16 & 16 & 3.82e-07 \\
+\code{local_hermite} & 24.6 & 19.4 & 18.5 & 0.027 & 0.022 & 0.030 & 32 & 32 & 32 & 1.03e-07 \\
+\code{sparse_volumetric} & 3056.7 & 2094.8 & 2662.3 & 16.114 & 9.674 & 11.370 & 24 & 24 & 24 & 3.46e-08 \\
+\code{parametric_patches} & 30.7 & 6.6 & 1.9 & 0.124 & 0.361 & 0.083 & 24 & 24 & 24 & 7.02e-07 \\
+\code{structural_program} & 14.6 & 15.4 & 15.4 & 0.014 & 0.013 & 0.017 & 16 & 16 & 16 & 1.46e-07 \\
+\code{hybrid} & 54.0 & 62.7 & 109.0 & 0.438 & 0.043 & 0.210 & 32 & 32 & 32 & 1.07e-07 \\
+\code{adaptive_region_selection} & 242.1 & 427.9 & 493.9 & -- & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_gpu_eval.png}
+\caption{Actual Vulkan compute evaluation and fixed-camera rendering timings on sphere, aircraft assembly and rabbit; patches use ray-triangle intersection rather than SDF marching.}
+\label{fig:gpu_eval}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_gpu_resources.png}
+\caption{Actual RADV VGPR/SGPR resources and SPIR-V instruction counts for representative evaluation kernels.}
+\label{fig:gpu_res}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_cpu_vs_gpu.png}
+\caption{CPU vs actual Vulkan GPU evaluation cost and measured speed-up ratio per family on representative shapes.}
+\label{fig:cpu_gpu}
+\end{figure}
+
+\section{Benchmark Methodology, Dataset and Protocol}
+\label{sec:method}
+The deterministic dataset is built by \code{dataset.py} and has 14 shapes, a fixed hash 8c3ce747e064dc32c27d843ea31be3d0227095aad0bea0d11ac924e9cf5b1e20 and identical train/val/test/surface-fit/topology splits for every representation. Table~\ref{tab:dataset} lists all shapes and categories; coverage includes organic (rabbit), mechanical (mechanical assembly, sharp box), aircraft (aircraft assembly), vehicle, architecture (repeated architecture), terrain, smooth analytic (sphere, torus), sharp, thin (thin concavity, thin parts in aircraft/architecture), repeated structures, complex topology (hollow shell with cavity, disconnected parts) and high-curvature curved ripple, plus mixed smooth/detailed shapes. The training split provides field values and surface samples; validation is used for configuration/family selection; test splits are used only for reporting full geometry/field/topology/curvature/continuity metrics. A 384-point surface-fit set is shared for surface-only fitting. The protocol sets target surface RMS $0.025$ and max $0.09$; selection chooses validation-feasible minimum complete zlib bytes, falling back to minimum validation RMS. All timings are host CPU per query point with repeated measurements or actual Vulkan device timings on the AMD RADV device; no cross-experiment protocol merging is performed and all raw values are in \code{assets/prototypes/universal_geometry_results.json}.
+
+Table~\ref{tab:fam} gives the per-family summary for the validation-selected representative on each shape, and Table~\ref{tab:winners} lists per-shape winners and direct SDF comparisons. Figures~\ref{fig:overview}--\ref{fig:storage} visualize the same measured data. \textbf{Exact values are generated by the benchmark script; this LaTeX report is generated from the raw JSON by \code{generate_report.py} so tables and numbers stay consistent.}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Deterministic 14-shape dataset, categories/tags, reference topology counts on the $14^3$ grid and high-frequency feature fraction. All shapes use identical train/validation/test/surface-fit splits.}
+\label{tab:dataset}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llllcc@{}}
+\toprule
+shape & category & tags & ref comp & ref cav & high-freq \\ \midrule
+\code{sphere} & analytical\_smooth & smooth, analytical, primitive, convex & 1 & 0 & 0.001 \\
+\code{torus} & analytical\_curved & smooth, analytical, curved, genus1 & 1 & 0 & 6.54e-04 \\
+\code{mechanical_assembly} & mechanical\_csg & mechanical, sharp, repeated, cavity, csg & 1 & 0 & 0.002 \\
+\code{aircraft_assembly} & aircraft\_csg & aircraft, multiscale, thin, structural, csg & 3 & 0 & 0.002 \\
+\code{vehicle} & vehicle\_csg & vehicle, smooth, detail, repeated, csg & 1 & 0 & 0.002 \\
+\code{repeated_architecture} & architecture\_csg & architecture, repeated, structural, thin, csg & 1 & 0 & 0.034 \\
+\code{terrain} & terrain & terrain, multiscale, rough, large\_distant & 2 & 0 & 0.032 \\
+\code{sharp_box} & sharp\_mechanical & sharp, mechanical, bore, csg & 1 & 0 & 0.002 \\
+\code{repeated_structures} & repetition & repeated, symmetry, smooth, structural & 4 & 0 & 9.37e-04 \\
+\code{thin_concavity} & thin\_deep\_concavity & thin, deep\_concavity, high\_curvature, csg & 1 & 0 & 6.37e-04 \\
+\code{hollow_shell} & complex\_topology & topology, cavity, complex\_topology & 1 & 1 & 0.003 \\
+\code{disconnected_parts} & complex\_topology & topology, disconnected, complex\_topology & 2 & 0 & 0.002 \\
+\code{curved_ripple} & high\_curvature\_frequency & high\_curvature, high\_frequency, curved, adversarial & 1 & 0 & 0.005 \\
+\code{rabbit} & organic\_scanned & organic, scanned, irregular, high\_detail & 3 & 0 & 0.016 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Overall family summary: validation-selected representative per shape with full test metrics. Surface-only families report N/A field/topology metrics and their CPU cost is surface-projection cost.}
+\label{tab:fam}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrcc@{}}
+\toprule
+family & zlib B & test RMS & test max & normal deg & CPU us/pt & val pass & test pass \\ \midrule
+\code{sdf_baseline} & 2,313 & 0.0106 & 0.0283 & 8.9 & 1.29 & 14/14 & 14/14 \\
+\code{polynomial_implicit} & 876 & 0.0304 & 0.1128 & 24.1 & 1.08 & 7/14 & 7/14 \\
+\code{rational_implicit} & 889 & 0.0381 & 0.1170 & 41.9 & 1.14 & 8/14 & 6/14 \\
+\code{fourier_spectral} & 1,638 & 0.0164 & 0.0741 & 24.5 & 4.93 & 10/14 & 10/14 \\
+\code{compact_rbf} & 1,412 & 0.0291 & 0.1043 & 25.2 & 2.67 & 5/14 & 8/14 \\
+\code{local_hermite} & 6,737 & 0.0181 & 0.0503 & 18.2 & 0.48 & 13/14 & 11/14 \\
+\code{sparse_volumetric} & 25,614 & 0.0302 & 0.0999 & 64.2 & 169.04 & 3/14 & 1/14 \\
+\code{parametric_patches} & 2,802 & 0.0325 & 0.0912 & 48.2 & 208.61 & 5/14 & 5/14 \\
+\code{structural_program} & 87 & 0.0378 & 0.0946 & 29.1 & 0.35 & 5/14 & 4/14 \\
+\code{hybrid} & 3,808 & 0.0254 & 0.0824 & 23.6 & 1.07 & 8/14 & 5/14 \\
+\code{adaptive_region_selection} & 1,770 & 0.0251 & 0.0842 & 28.8 & 221.68 & 11/14 & 7/14 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{table}[H]
+\centering
+\tiny
+\caption{Per-shape validation-feasible minimum-byte winner and direct SDF baseline comparison; best non-SDF test RMS is shown for context. Winners selected on validation can miss the test target; those cases are reported honestly.}
+\label{tab:winners}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+shape & winner family & config & val B & test RMS & test ok & SDF val B & SDF test RMS & best alt test \\ \midrule
+\code{sphere} & \code{structural_program} & \code{struct4_k4} & 46 & 8.34e-09 & yes & 487 & 2.23e-17 & \code{structural_program}/8.34e-09 \\
+\code{torus} & \code{structural_program} & \code{struct2_k2} & 75 & 0.0012 & yes & 499 & 1.34e-17 & \code{structural_program}/0.0012 \\
+\code{mechanical_assembly} & \code{sdf_baseline} & \code{analytic_csg} & 944 & 1.32e-15 & yes & 944 & 1.32e-15 & \code{local_hermite}/0.0107 \\
+\code{aircraft_assembly} & \code{adaptive_region_selection} & \code{adaptive_k6} & 1,582 & 0.0374 & no & 1,848 & 2.04e-14 & \code{local_hermite}/0.0163 \\
+\code{vehicle} & \code{polynomial_implicit} & \code{poly6} & 979 & 0.0206 & yes & 3,741 & 0.0229 & \code{local_hermite}/0.0147 \\
+\code{repeated_architecture} & \code{sdf_baseline} & \code{analytic_csg} & 1,258 & 4.78e-16 & yes & 1,258 & 4.78e-16 & \code{local_hermite}/0.0164 \\
+\code{terrain} & \code{rational_implicit} & \code{rat42} & 762 & 0.0204 & yes & 4,125 & 0.0170 & \code{fourier_spectral}/0.0135 \\
+\code{sharp_box} & \code{sdf_baseline} & \code{grid14_fp16} & 1,506 & 0.0179 & yes & 1,506 & 0.0179 & \code{fourier_spectral}/0.0136 \\
+\code{repeated_structures} & \code{structural_program} & \code{struct1_k1} & 89 & 0.0229 & yes & 5,052 & 0.0147 & \code{parametric_patches}/0.0100 \\
+\code{thin_concavity} & \code{structural_program} & \code{struct1_k1} & 82 & 0.0292 & no & 945 & 5.81e-14 & \code{fourier_spectral}/0.0153 \\
+\code{hollow_shell} & \code{adaptive_region_selection} & \code{adaptive_k4} & 714 & 0.0138 & yes & 1,038 & 0.0200 & \code{fourier_spectral}/0.0089 \\
+\code{disconnected_parts} & \code{structural_program} & \code{struct4_k4} & 73 & 3.65e-09 & yes & 2,241 & 0.0185 & \code{structural_program}/3.65e-09 \\
+\code{curved_ripple} & \code{rational_implicit} & \code{rat41} & 736 & 0.0289 & no & 2,675 & 0.0228 & \code{adaptive_region_selection}/0.0251 \\
+\code{rabbit} & \code{local_hermite} & \code{hermite_d2_q2} & 3,237 & 0.0285 & no & 6,022 & 0.0141 & \code{fourier_spectral}/0.0114 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_family_overview.png}
+\caption{Family overview: test RMS vs complete zlib bytes, validation/test target passes, CPU query cost and normal error on the 14-shape dataset.}
+\label{fig:overview}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_per_shape_errors.png}
+\caption{Test surface RMS matrix for all 14 shapes and 11 representation families; unsupported quantities are N/A.}
+\label{fig:errors}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_per_shape_storage.png}
+\caption{Complete zlib byte matrix per shape and family, and per-shape validation-feasible minimum-byte winner counts.}
+\label{fig:storage}
+\end{figure}
+
+\section{Experimental Results}
+\label{sec:results}
+\subsection{E1: Existing SDF baseline}
+Across the 14 shapes the USIR baseline passes the target on 14/14 validation and 14/14 test shapes, with mean test surface deviation 0.0106 (max mean 0.0283), mean normal error 8.9 degrees, mean complete size 2,313 bytes and mean CPU cost 1.29~$\mu$s/point. Exact analytic CSG modules give zero surface deviation on the six analytic-reference shapes; sampled grid/wavelet/region configurations dominate on geometry without an analytic module (vehicle, terrain, sharp box, repeated structures, hollow shell, curved ripple, rabbit). Flags on some sampled baselines include component-count mismatch on the reference grid (reported honestly). The SDF baseline remains the only family with 14/14 test target passes under this selection protocol.
+
+\subsection{E2: General implicit functions}
+Polynomial, rational, Fourier spectral and compact RBF families produce valid zero-set fields but struggle on sharp/complex shapes at tiny byte budgets: mean test RMS values are 0.0304 (polynomial), 0.0381 (rational), 0.0164 (spectral) and 0.0291 (compact RBF), with mean complete bytes 876, 889, 1,638, 1,412. Spectral and local-capable families reach 10/14 and 8/14 test passes respectively; polynomial/rational fail on high-frequency or sharp shapes and sometimes generalize differently between validation and test. These families are zero-set implicit functions, not distance fields; raw field RMSE is reported separately in the JSON and differs by orders of magnitude from zero-set deviation on shapes where gradient magnitude is not unit.
+
+\subsection{E3: Parametric patch representations}
+Automatic chart decomposition and Bezier fitting yields surface-only models with mean test RMS 0.0325 and mean complete size ~2{,}802 bytes, but seams are not constrained watertight: mean seam gap RMS is 0.0747 and mean seam normal discontinuity is 73.7$^\circ$ across shapes, with large normal errors on sharp/mechanical/architecture shapes. Patch surface accuracy passes target on 5/14 test shapes; patches nevertheless offer direct surface evaluation and ray-triangle rendering with no field/topology query. These are real negative results, not implementation artifacts. Table~\ref{tab:patch} gives per-shape details and Figure~\ref{fig:patch_seams} visualizes seam/error coupling.
+\begin{table}[H]
+\centering
+\tiny
+\caption{Bezier patch test accuracy, normal error, complete bytes and independently measured seam gaps and normal discontinuities per shape.}
+\label{tab:patch}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+shape & config & patches & RMS & max & normal deg & seam gap & seam normal deg & zlib B \\ \midrule
+\code{sphere} & \code{patch8_c3} & 8 & 0.0125 & 0.0580 & 5.2 & 0.0760 & 26.4 & 2,151 \\
+\code{torus} & \code{patch24_q2} & 24 & 0.0147 & 0.0591 & 13.4 & 0.0519 & 45.0 & 3,129 \\
+\code{mechanical_assembly} & \code{patch24_q2} & 24 & 0.0369 & 0.1009 & 61.1 & 0.0635 & 91.4 & 2,898 \\
+\code{aircraft_assembly} & \code{patch24_q2} & 24 & 0.0259 & 0.1030 & 77.5 & 0.0702 & 91.6 & 3,028 \\
+\code{vehicle} & \code{patch24_q2} & 24 & 0.0170 & 0.0346 & 34.5 & 0.0522 & 65.9 & 3,121 \\
+\code{repeated_architecture} & \code{patch24_q2} & 20 & 0.0739 & 0.2324 & 77.6 & 0.1329 & 92.1 & 2,542 \\
+\code{terrain} & \code{patch24_q2} & 24 & 0.0581 & 0.1237 & 84.0 & 0.0923 & 89.0 & 2,832 \\
+\code{sharp_box} & \code{patch24_q2} & 24 & 0.0331 & 0.0900 & 50.1 & 0.0636 & 72.9 & 2,986 \\
+\code{repeated_structures} & \code{patch24_q2} & 24 & 0.0100 & 0.0462 & 32.0 & 0.0374 & 66.0 & 3,091 \\
+\code{thin_concavity} & \code{patch24_q2} & 24 & 0.0326 & 0.0747 & 66.1 & 0.0643 & 89.3 & 2,995 \\
+\code{hollow_shell} & \code{patch24_q2} & 24 & 0.0521 & 0.1201 & 81.0 & 0.1018 & 92.7 & 2,871 \\
+\code{disconnected_parts} & \code{patch4_c3} & 4 & 0.0246 & 0.0614 & 18.4 & 0.0863 & 80.9 & 1,377 \\
+\code{curved_ripple} & \code{patch24_q2} & 24 & 0.0345 & 0.0933 & 34.0 & 0.0860 & 66.8 & 3,086 \\
+\code{rabbit} & \code{patch24_q2} & 24 & 0.0293 & 0.0793 & 39.7 & 0.0675 & 62.0 & 3,124 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_patch_seams.png}
+\caption{Measured Bezier patch seam gap and normal discontinuity versus surface error; seams are not constrained watertight or G1.}
+\label{fig:patch_seams}
+\end{figure}
+
+\subsection{E4: Polynomial and local differential representations}
+Global polynomial/rational fits are compact (mean ~876/889 complete bytes) but inaccurate on average (mean test RMS 0.030/0.038, mean normal error 24/42 degrees), while local Hermite cells achieve mean test RMS 0.018 at ~6.7~KB and ~0.48~$\mu$s/point CPU with 11/14 test passes. Local Hermite cells are the fastest CPU field family in our measurements and provide explicit local gradients/LOD, but continuity across cell boundaries is not guaranteed and storage grows rapidly with depth.
+
+\subsection{E5: Sparse volumetric representations}
+The adaptive octree occupancy model is a clear storage/runtime negative result at these budgets: mean test RMS 0.030, mean complete size 25,614 bytes, mean CPU cost 169.0~$\mu$s/point and 1/14 test passes. Surface leaves store trilinear corner values and classified leaves store sign constants, so its zero set is coarse and its per-query leaf scan is costly; GPU evaluation is also two orders of magnitude slower than compact kernels. It remains a valid occupancy baseline and its topology semantics differ from distance-field SDFs.
+
+\subsection{E6: Structural geometric programs}
+Structural primitive synthesis produces extremely compact opcode programs (mean 87 complete bytes; sphere/torus/disconnected components reach near-exact zero-set accuracy with 46--89 bytes) and detects reflection axes from the reference field. However it is not a universal representation: mean test RMS is 0.0378 with 4/14 test passes, and organic aircraft/rabbit, repeated architecture and vehicle detail are clear failures. Opcode compactness never substitutes for geometric validation.
+
+\subsection{E7: Hybrid representations}
+Hybrid global-base plus local-residual models improve over their base on several shapes (e.g., repeated architecture polynomial base RMS 0.102 to hybrid 0.0266, sharp box 0.0177 to 0.0153, aircraft RBF 0.0384 to 0.0336), but container overhead is 3--4~KB and performance on simple smooth shapes can degrade versus the base (spectral base sphere 0.0075 to hybrid 0.0090). Mean hybrid test RMS is 0.0254 at ~3.8~KB, 5/14 test passes; it is a useful compositional building block rather than a default winner.
+
+\subsection{E8--E9: Automatic decomposition and adaptive selection}
+Section~\ref{sec:decomposition} reports the full $K$-ablation and per-shape planner outcomes. In summary, adaptive selection reaches 11/14 validation passes and 7/14 test passes with mean complete bytes ~1,770 and mean test RMS 0.0251; it selects 38 primitives, 29 local implicits, 25 local RBFs and 2 Bezier patches across shapes. It matches or beats SDF bytes on aircraft and hollow shell and is smaller than best uniform on two shapes, but on average is larger than the best uniform family (mean saved -884.6 bytes) and boundary residuals remain measured (0.0321 mean RMS). This supports a validation-gated portfolio approach rather than assuming automatic decomposition is free.
+
+\subsection{E10: Representation-specific LOD}
+Table~\ref{tab:lod} reports measured LOD transitions across all families. Most families improve error and increase storage on a high fraction of transitions, but monotonicity is not universal: structural programs violate storage growth on 25\% of transitions because primitive discovery can choose different primitive counts/parameterizations, rational fits degrade on some intermediate levels, and hybrid levels have only two configurations with one storage decrease. Topology changes are detected on GPU-checked field ladders (for example SDF grid transitions change topology in 1/4 checked transitions and compact RBF/Hermite/sparse in 2/4), so LOD is not topology-preserving by assumption. Patch LOD increases patch count while seam gap improves from 0.175 to 0.105, yet surface RMS remains ~0.056 at level 2; GPU silhouette IoU between adjacent patch levels averages 0.46. SDF grid GPU LOD uses $10^3/14^3/18^3$ and produces measured silhouette IoU ~0.68 mean across aircraft/rabbit; compact RBF and local Hermite GPU ladders average 0.72 and 0.78. Figures~\ref{fig:lod_curves}--\ref{fig:lod_trans} show trajectories and transitions. The omit of $24^3$/$32^3$ SDF GPU levels is the existing runner constant-profile limitation described in Section~\ref{sec:gpu}.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Representation-specific LOD summary: levels measured, fraction of transitions where RMS improves/storage increases, measured topology changes, mean silhouette IoU between GPU masks, number of GPU-measured levels and mean GPU eval/render time.}
+\label{tab:lod}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrcrrrr@{}}
+\toprule
+family & levels & RMS improves & bytes increases & topology changes & mean silhouette IoU & GPU levels & GPU eval ns & GPU render ms \\ \midrule
+\code{sdf_baseline} & 3 & 0.89 & 1.00 & 1/4 & 0.675 & 6 & 33.1 & 0.053 \\
+\code{polynomial_implicit} & 3 & 0.89 & 1.00 & 0/4 & -- & 0 & -- & -- \\
+\code{rational_implicit} & 3 & 0.61 & 1.00 & 1/4 & -- & 0 & -- & -- \\
+\code{fourier_spectral} & 3 & 0.93 & 1.00 & 0/4 & -- & 0 & -- & -- \\
+\code{compact_rbf} & 3 & 0.96 & 1.00 & 2/4 & 0.717 & 6 & 87.4 & 0.281 \\
+\code{local_hermite} & 3 & 1.00 & 1.00 & 2/4 & 0.785 & 6 & 19.2 & 0.055 \\
+\code{sparse_volumetric} & 3 & 1.00 & 1.00 & 2/4 & -- & 0 & -- & -- \\
+\code{parametric_patches} & 3 & 0.64 & 1.00 & 0/0 & 0.460 & 6 & 33.1 & 0.144 \\
+\code{structural_program} & 3 & 0.61 & 0.75 & 0/4 & -- & 0 & -- & -- \\
+\code{hybrid} & 2 & 0.57 & 0.00 & 1/2 & -- & 0 & -- & -- \\
+\code{adaptive_region_selection} & 3 & 0.79 & 1.00 & 0/0 & -- & 0 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_lod_curves.png}
+\caption{Representation-specific LOD error-storage trajectories and measured transition monotonicity rates.}
+\label{fig:lod_curves}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_lod_transitions.png}
+\caption{Measured LOD topology changes and actual GPU silhouette IoU between adjacent LOD levels.}
+\label{fig:lod_trans}
+\end{figure}
+
+\subsection{E11: Joint representation and compression optimization}
+Validation-constrained joint search over families, configs, precision variants and shared dictionary encodings selected several different families across shapes (\{'structural\_program': 5, 'sdf\_baseline': 3, 'adaptive\_region\_selection': 1, 'polynomial\_implicit': 1, 'rational\_implicit': 3, 'fourier\_spectral': 1\}) and saved 2,019 complete bytes versus the best FP32 base; on complex rabbit, spectral3@fp16 reaches test RMS 0.0114 at 1,666 bytes versus the best FP32 base Hermite at 3,237 bytes, while on sphere/torus/disconnected shapes structural programs remain tiny. Some validation-selected winners fail test target (aircraft \code{adaptive_k6}, thin concavity \code{struct1_k1}, curved ripple \code{rat41}), which is reported rather than hidden. Shared dictionary encoding shrinks degree-3 patch corpora by 41.6\% with near-unchanged patch RMS; quantization saves ~24\% bytes with validation-pass retention 118/118. Figures~\ref{fig:joint}--\ref{fig:dict} and Tables~\ref{tab:joint}--\ref{tab:quant} present the measured frontier.
+
+\section{Ablations}
+\label{sec:ablation}
+Figure~\ref{fig:abl} shows configuration ablations across families. Polynomial degree increases accuracy at increasing storage (sphere deg3 RMS 0.0047/556 B vs deg6 RMS 0.0007/979 B); rational higher degree improves smooth shape accuracy but can generalize worse or encounter denominator stability issues; Fourier cutoff improves smooth periodic accuracy; compact RBF centers/support reduce error until conditioning/support effects dominate; local Hermite depth/degree trades storage for error (depths 1 to 3 improve mean test RMS from ~0.066 to ~0.010 with bytes ~1.0--12.8 KB on the LOD means); sparse octree depth reduces error (mean test RMS 0.222 at d2, 0.078 at d3, 0.030 at d4) at ~1.4--25.6 KB; patch count increases reduce seam gaps but do not solve normal discontinuity; structural primitive budgets are non-monotone because discovery picks different programs. Adaptive $K$ ablation is in Table~\ref{tab:ak}; quantization and dictionary ablations are in Tables~\ref{tab:quant} and ~\ref{tab:joint}. Hybrid ablation directly compares base vs hybrid means for RBF, polynomial and spectral bases; the measured table in raw JSON shows small average improvements with large per-shape variation.
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_ablation_sweeps.png}
+\caption{Configuration ablations across polynomial, rational, Fourier, compact RBF, local Hermite, sparse octree, patch and structural families.}
+\label{fig:abl}
+\end{figure}
+
+\section{Research-Intelligence Integration and Production Recommendations}
+\label{sec:integration}
+\subsection{Prompt 11 integration}
+The isolated Prompt 11 artifact \code{assets/prototypes/autonomous_research_results.json} (schema \code{asri-autonomous-research-results-v1}) was read and left untouched. Each UGR family exposes the fields required by the Prompt 11 catalogue/ranking machinery: family/variant identity, capability flags, \code{fit(split)}, measured metrics, complete serialized raw/zlib bytes with SHA-256, determinism and GPU emitter availability. The recommended handoff is to register the 11 Prompt 12 families as capability-tagged candidates in the Prompt 11 catalogue with validation-only ranking constraints: feasibility first (surface RMS $\le0.025$, max $\le0.09$), then complete bytes; never compare zero-set deviations from surface-only models with field values or SDF distances; leave unsupported metrics null; and require explicit review before promotion to production. Prompt 11 results, tests and published counts remain unchanged by this artifact.
+
+\subsection{Evidence-based production recommendations}
+\begin{enumerate}
+\item \textbf{Keep USIR SDF as the production default} for general distance-field queries and distance-dependent effects. Evidence: only SDF passes target on all 14 validation and test shapes, with mean test RMS 0.0106 and mean size 2,313 bytes; it remains on the test Pareto front on 7/14 shapes.
+\item \textbf{Use validation-gated representation portfolios rather than one universal format.} Alternatives beat SDF validation-feasible bytes on 11/14 shapes and test RMS on 7/14 shapes; structural programs are tiny/exact on analytic primitives, spectral/rational/polynomial help smooth/periodic shapes, and Hermite/RBF adapt locally.
+\item \textbf{Prefer local Hermite/Taylor cells and hybrids for local LOD/gradients} when storage growth and boundary continuity are managed; Hermite gives 13/14 validation passes with 0.48~$\mu$s/point CPU, but 11/14 test passes at ~6.7~KB.
+\item \textbf{Treat Bezier patches as a surface-only render path}, never a field replacement, until seams are constrained watertight/G1: measured mean seam gap 0.0747 and normal jump 73.7$^\circ$.
+\item \textbf{Restrict structural programs to validated decomposable shapes}; 46--89 byte exact programs on sphere/torus/disconnected parts coexist with failures on organic/vehicle/repeated detail.
+\item \textbf{Apply validation-constrained joint optimization}: fp16/int16 quantization (23.7\% mean byte reduction, pass retention 118/118) and shared patch dictionaries (41.6\% patch corpus reduction) reduce bytes but must be checked against per-shape validation.
+\item \textbf{Do not force every family through SDF ray marching}; expose field/surface/gradient/topology capabilities, direct patch ray-triangle rendering and composite adaptive per-region timings honestly.
+\item \textbf{Integrate families into Prompt 11 as candidate metadata only}; production adoption needs new format/API contracts, robust seam/topology validation, explicit review and regression tests.
+\end{enumerate}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_synthesis.png}
+\caption{Direct SDF vs best alternative synthesis on identical shapes: test surface RMS and validation-feasible complete bytes.}
+\label{fig:synth}
+\end{figure}
+
+\section{Limitations and Negative Results}
+\label{sec:limitations}
+\begin{itemize}
+\item The 14-shape benchmark is deterministic and synthetic/analytic plus a sampled rabbit surface; results characterize this benchmark and protocol, not all real production assets. All timings are single-machine observations subject to shared-machine load; ratios and relative ordering are more reliable than absolute microseconds.
+\item General implicit families (polynomial, rational, Fourier, RBF) are zero-set fields, not true distance fields. Raw field value error and zero-set deviation are different quantities; high-degree global fits can extrapolate badly and rational denominators can approach poles. Field evaluation is domain-normalized and clamped in metrics where explicit.
+\item Sparse volumetric occupancy with trilinear surface leaves is coarse, large and slow at these budgets; its constant outside/inside values are not distances. Surface-only patch and adaptive models necessarily report null field/topology and cannot be used for ray-marching distance queries.
+\item Patch seams are not watertight or G1; seam errors can be large on sharp/irregular shapes. Adaptive region boundaries are independently fitted, boundary RMS is measured not guaranteed, and composite GPU timings weight actual per-region kernels rather than representing one fused heterogeneous dispatch. No mixed-representation GPU fusion is implemented.
+\item Structural primitive discovery is limited to its typed primitive grammar and fails on organic/high-detail shapes. Some validation-selected entries fail the test target, showing validation/test generalization gaps. Configuration selection uses validation only; test Pareto fronts are reported separately.
+\item LOD ladders are distinct configurations, not guaranteed nested hierarchies: topology can change, structural/hybrid ladders are not always monotone and seam/topology/silhouette changes are measured explicitly. The existing USIR GPU runner has a 6{,}000 constant-float profile limit; $24^3$/$32^3$ baseline grid configurations cannot be dispatched there and are omitted from GPU LOD rather than silently timed. Field ray marching uses empirical Lipschitz step factors and fitted domain bounds, so hit fractions are protocol-dependent.
+\item Complete byte sizes are research UGR/UGRH containers (with headers, metadata and zlib-6) and do not represent the production \code{.sdfc}/FLDD format. Conversion of fitted models into production codecs is intentionally not implemented; all production codecs, shaders, assets and runtime remain untouched.
+\item The adaptive planner selects on validation samples per region; with small regions and few validation points, overfitting or unstable candidate choices can occur. No certified error bounds or manifold guarantees are claimed. Shared patch dictionaries are a simple degree-3 template/int8-residual scheme, not an optimal compressor.
+\end{itemize}
+
+\section{Future Research}
+\label{sec:future}
+Several directions follow directly from the negative results and measurements. First, representation co-design with heterogeneous GPU dispatch is needed: a fused traversal/runtime that dispatches local Hermite cells and structural primitives alongside field/grid fallbacks, rather than summing per-region kernels by query share, could combine the CPU efficiency of local cells with GPU locality. Second, seam-constrained patch complexes and implicit--patch hybrids should enforce watertight/G1 constraints and evaluate certified conversion bounds between zero-set fields, meshes and surfaces. Third, adaptive decomposition should jointly optimize region boundaries and candidate budgets under uncertainty/validation margins, with boundary residual penalties incorporated during fitting rather than measured after the fact. Fourth, error-bounded LOD with topology and silhouette guarantees, plus per-level compression and GPU timing, should be studied across real scanned/mechanical assets beyond this 14-shape dataset. Fifth, better solvers and conditioning for compact RBFs, sparse local polynomial bases and rational implicits may close their accuracy gaps without losing compactness; evaluation of neural/local-inference representations as optional candidates (without forcing a production ray-marching dependency) is also open. Finally, production adoption requires a format/API contract, validated adapters for USIR/\code{.sdfc}, robust tests for malformed or non-watertight inputs and an explicit human review gate.
+
+\section{Conclusions}
+\label{sec:conclusions}
+We implemented an isolated universal geometric representation framework and compared 11 representation families across 14 shapes under one shared equivalent-error protocol with complete storage, CPU and actual Vulkan execution measurements. The central question---whether SDFs remain optimal---has a nuanced measured answer. The existing SDF baseline remains the only family that meets the target on every shape and stays on the test error--size Pareto front on 7/14 shapes; it is the right production default for distance-field queries. Alternatives beat its validation-feasible bytes on 11/14 shapes and test RMS on 7/14 shapes: structural programs achieve 46--89 byte exact/tiny programs on simple primitives, rational/polynomial/spectral/RBF models offer compact zero-set alternatives on smooth/periodic shapes, and local Hermite cells provide fast explicit local gradients/LOD. Conversely, sparse occupancy, unconstrained Bezier patches, naive hybrid containers and many global polynomial/rational fits show clear measured limitations, including seam discontinuity, topology changes, storage growth and OOD validation gaps. Shared patch dictionaries and validation-constrained quantization/joint optimization yield substantial byte reductions. All results, code, figures, tests and raw measurements are isolated, reproducible and published without modifying production codecs, shaders, runtime or assets.
+
+\section{Reproducibility, Tests and Files}
+\label{sec:repro}
+The benchmark is reproducible from the repository root with:
+\begin{verbatim}
+PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/universal_geometry/run_universal_geometry.py
+\end{verbatim}
+This rebuilds the deterministic 14-shape dataset (hash 8c3ce747e064dc32c27d843ea31be3d0227095aad0bea0d11ac924e9cf5b1e20), fits 43 configurations per shape, evaluates full test metrics, runs actual Vulkan measurements, conversion audits, LOD, joint optimization and ablations, and writes \code{assets/prototypes/universal_geometry_results.json}, \code{tools/report_prototypes/universal_geometry/RESULTS.md} and 15 figures under \code{docs/report/figures/prototypes/universal_geometry_*.png}. The LaTeX report is regenerated from raw JSON by \code{tools/report_prototypes/universal_geometry/generate_report.py}. The dedicated test suite \code{tests/test_universal_geometry.py} covers dataset determinism and coverage, every representation's fit/field/gradient/serialization/precision/deserialization/malformed-input behavior, conversions, decomposition/adaptive planner, LOD, shared dictionary, Pareto utility, actual Vulkan CPU/GPU consistency and resources, committed artifact/report/figure verification, Prompt 11 preservation and production immutability. It is included in \code{make test}. Run wall time for the recorded benchmark is 105.8~s on a 16-core host with an AMD Radeon RADV REMBRANDT GPU and Mesa Vulkan driver. All raw measurements are in the committed JSON; the generated \code{RESULTS.md} contains complete per-experiment tables including negative results.
+
+\section{Verification Summary}
+\label{sec:verification}
+The measured verification points are: (i) dataset hash 8c3ce747e064\ldots matches the committed raw JSON; (ii) 33 field/patch representative GPU rows and 3 adaptive-k composite GPU rows execute actual Vulkan kernels with CPU/GPU maximum difference 9.94e-06; (iii) all 11 experiments, all 14 shapes, all 8 conversion mesh audits and 28 fitted-model zero-set exports are present; (iv) production source/shader/asset hash is unchanged before and after benchmark and tests; (v) Prompt 11 artifacts and tests remain untouched and available for regression. The results are an isolated research comparison, not a production promotion claim.
+
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+\bibitem{usir} H.~L. Rocha, \emph{Universal SDF Representation Compiler} research prototype report, repository, 2026.
+\bibitem{asri} H.~L. Rocha, \emph{Autonomous SDF Research and Compression Intelligence} research prototype report, repository, 2026.
+\bibitem{sdf} J.~A. Barentzen and H.~Aanaes, \emph{Signed Distance Fields}, Computer Graphics Forum, 2005.
+\bibitem{wendland} H.~Wendland, \emph{Scattered Data Approximation}, Cambridge University Press, 2005.
+\bibitem{bezier} G.~Farin, \emph{Curves and Surfaces for CAGD}, Morgan Kaufmann, 2002.
+\bibitem{mt} W.~E. Lorensen and H.~E. Cline, \emph{Marching Cubes}, SIGGRAPH 1987; Kuhn tetrahedral decomposition used here.
+\end{thebibliography}
+
+\end{document}

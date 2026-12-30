@@ -1358,3 +1358,94 @@ Code/results: [`tools/report_prototypes/runtime_scheduler/`](../tools/report_pro
 
 Code/results: [`tools/report_prototypes/autonomous_research/`](../tools/report_prototypes/autonomous_research/) · [`assets/prototypes/autonomous_research_results.json`](../assets/prototypes/autonomous_research_results.json)
 
+## UGR — Universal Geometric Representation Discovery
+
+- **Report source:** [`universal_geometric_representation_discovery.tex`](report/universal_geometric_representation_discovery.tex)
+- **Algorithm:** Universal geometric representation discovery framework (11 representation families)
+- **Status:** measured prototype
+- **Method:** Isolated Prompt 12 research framework comparing the existing USIR SDF baseline against polynomial, rational, Fourier spectral, compact RBF, local Hermite, sparse volumetric, parametric Bezier patch, structural CSG program, hybrid and adaptive region-selection representations on a deterministic 14-shape dataset with automatic conversions, decomposition/selection, representation-specific LOD, joint compression/quantization/shared dictionaries and actual Vulkan GPU execution.
+- Controlled 14-shape deterministic dataset (hash 8c3ce747e064...) covering organic, mechanical, aircraft, vehicle, architectural, terrain, smooth, sharp, thin, repeated, high-curvature and complex-topology geometry; 43 configurations fitted per shape under identical splits and target (RMS <= 0.025, max <= 0.09).
+- USIR SDF baseline passes target on 14/14 validation and 14/14 test shapes (mean test RMS 0.0106, mean 2,313 complete zlib bytes) and remains on the test Pareto front on 7/14 shapes; alternatives win validation-feasible bytes on 11/14 shapes and test RMS on 7/14 shapes.
+- Eleven families implemented with complete serialization, zero-set vs field semantics, automatic conversions (implicit<->mesh round trip and fitted-model zero-set exports), left/right/adaptive region selection, measured LOD transitions/topology/silhouettes, fp16/int16 quantization and shared patch dictionaries (41.6% byte saving on degree-3 patch corpus).
+- Actual Vulkan/SPIR-V execution for 33 representative field/patch rows plus composite adaptive per-region kernels and RADV VGPR/SGPR statistics; max CPU/GPU difference 9.94e-06. Patches use ray-triangle intersection, not SDF marching; sparse occupancy and unconstrained patch seams are reported negative results.
+- Prompt 11 artifacts and production codecs/shaders/.sdfc assets are unchanged; no production integration is claimed.
+
+| Metric | Value |
+|---|---:|
+| Benchmark shapes / families / configs | 14 / 11 / 43 |
+| Shared target RMS / max | 0.025 / 0.09 |
+| USIR SDF test RMS / complete zlib bytes | 0.0106 / 2,313 B |
+| SDF validation / test target pass | 14/14 / 14/14 |
+| SDF test Pareto-optimal / alternative byte wins | 7/14 / 11/14 |
+| Best non-SDF mean test RMS | fourier_spectral (0.0164) |
+| Fourier / compact RBF / local Hermite mean test RMS | 0.0164 / 0.0291 / 0.0181 |
+| Bezier mean surface RMS / seam gap / normal deg | 0.0325 / 0.0747 / 73.7 |
+| Adaptive selection mean test RMS / bytes / boundary RMS | 0.0251 / 1,770 B / 0.0321 |
+| Shared dict degree-3 patch saving | 41.6% |
+| Quantization mean byte reduction / pass retention | 23.7% / 118/118 |
+| Actual GPU representative rows / max CPU-GPU diff | 33 / 9.94e-06 |
+
+![Family overview: test RMS vs complete zlib bytes, validation/test target passes, CPU evaluation cost, and normal error (all 14 shapes).](report/figures/prototypes/universal_geometry_family_overview.png)
+
+*Family overview: test RMS vs complete zlib bytes, validation/test target passes, CPU evaluation cost, and normal error (all 14 shapes).*
+
+![Test surface RMS matrix for all 14 shapes and 11 representation families; unsupported metrics are marked N/A.](report/figures/prototypes/universal_geometry_per_shape_errors.png)
+
+*Test surface RMS matrix for all 14 shapes and 11 representation families; unsupported metrics are marked N/A.*
+
+![Complete zlib byte matrix per shape × family and the per-shape validation-feasible minimum-byte winner counts.](report/figures/prototypes/universal_geometry_per_shape_storage.png)
+
+*Complete zlib byte matrix per shape × family and the per-shape validation-feasible minimum-byte winner counts.*
+
+![Actual Vulkan compute evaluation and fixed-camera rendering timings per family on representative shapes; patch rendering is ray-triangle, not SDF marching.](report/figures/prototypes/universal_geometry_gpu_eval.png)
+
+*Actual Vulkan compute evaluation and fixed-camera rendering timings per family on representative shapes; patch rendering is ray-triangle, not SDF marching.*
+
+![Actual RADV shader resource statistics (VGPR/SGPR) and compiled SPIR-V instruction counts for representative GPU kernels.](report/figures/prototypes/universal_geometry_gpu_resources.png)
+
+*Actual RADV shader resource statistics (VGPR/SGPR) and compiled SPIR-V instruction counts for representative GPU kernels.*
+
+![Measured Bezier patch seam gaps and normal discontinuities vs surface error; seams are not constrained watertight or G1.](report/figures/prototypes/universal_geometry_patch_seams.png)
+
+*Measured Bezier patch seam gaps and normal discontinuities vs surface error; seams are not constrained watertight or G1.*
+
+![Validation-constrained adaptive region selection: selected zlib bytes vs best uniform family, per-shape region candidate choices, and measured boundary residuals.](report/figures/prototypes/universal_geometry_adaptive_selection.png)
+
+*Validation-constrained adaptive region selection: selected zlib bytes vs best uniform family, per-shape region candidate choices, and measured boundary residuals.*
+
+![Conversion audits: implicit-field-to-mesh and mesh-distance-vs-field deviations, plus zero-set mesh export errors for fitted family models.](report/figures/prototypes/universal_geometry_conversion_audit.png)
+
+*Conversion audits: implicit-field-to-mesh and mesh-distance-vs-field deviations, plus zero-set mesh export errors for fitted family models.*
+
+![Representation-specific LOD error–storage trajectories and measured transition monotonicity rates across all families.](report/figures/prototypes/universal_geometry_lod_curves.png)
+
+*Representation-specific LOD error–storage trajectories and measured transition monotonicity rates across all families.*
+
+![Measured LOD topology changes and actual GPU silhouette IoU between adjacent representation-specific LOD levels.](report/figures/prototypes/universal_geometry_lod_transitions.png)
+
+*Measured LOD topology changes and actual GPU silhouette IoU between adjacent representation-specific LOD levels.*
+
+![Joint representation/compression optimization: selected bytes vs best FP32 base and measured quantization byte/validation-error trade-offs.](report/figures/prototypes/universal_geometry_joint_pareto.png)
+
+*Joint representation/compression optimization: selected bytes vs best FP32 base and measured quantization byte/validation-error trade-offs.*
+
+![Shared patch template dictionary encoding: per-shape FP32 patch bytes vs dictionary payload bytes and measured reconstruction RMS change.](report/figures/prototypes/universal_geometry_shared_dictionary.png)
+
+*Shared patch template dictionary encoding: per-shape FP32 patch bytes vs dictionary payload bytes and measured reconstruction RMS change.*
+
+![Configuration ablations across polynomial, rational, Fourier, compact RBF, local Hermite, sparse octree, patch and structural families (mean over 14 shapes).](report/figures/prototypes/universal_geometry_ablation_sweeps.png)
+
+*Configuration ablations across polynomial, rational, Fourier, compact RBF, local Hermite, sparse octree, patch and structural families (mean over 14 shapes).*
+
+![Direct SDF-vs-best-alternative synthesis on the same shapes: test surface RMS comparison and validation-feasible complete serialized bytes.](report/figures/prototypes/universal_geometry_synthesis.png)
+
+*Direct SDF-vs-best-alternative synthesis on the same shapes: test surface RMS comparison and validation-feasible complete serialized bytes.*
+
+![CPU vs actual Vulkan GPU evaluation cost and speed-up ratio per representation family on representative shapes.](report/figures/prototypes/universal_geometry_cpu_vs_gpu.png)
+
+*CPU vs actual Vulkan GPU evaluation cost and speed-up ratio per representation family on representative shapes.*
+
+**Limitations / scope:** The shared 14-shape dataset is synthetic/analytic plus a sampled organic bunny surface; results characterize this benchmark, not arbitrary Production assets. Field-capable alternatives represent arbitrary implicit zero sets; only the existing USIR/SDF baseline is a (approximate or analytic) signed distance field. Raw field RMSE and zero-set deviation measure different quantities and are never merged. Parametric patches and adaptive region models are surface-only: they expose no global field or topology query, and unsupported metrics are null/N/A rather than inferred. Patch decomposition fits local charts independently; seams are not enforced watertight or G1, and measured seam gaps/normal jumps are reported as real limitations. Adaptive region boundaries are not constrained during independent per-region fitting; boundary residual and seam behavior are measured separately from global surface RMS. Tileable/sparse occupancy uses conservative coarse classification and trilinear surface leaves; its zero set is only approximate and costs more storage/time than expected on several shapes. Structural primitive discovery is restricted to a primitive CSG grammar; organic/high-detail shapes are expected negative results and can fall back or miss targets. GPU measurements are actual Vulkan/SPIR-V kernel executions on AMD RADV REMBRANDT via the existing research runner; composite adaptive timings weight actual per-region kernels by held-out query share and are not a single mixed-representation dispatch. Field ray marching is restricted to the fitted domain box and uses empirical Lipschitz step factors, so silhouettes/hit fractions depend on the march protocol; tessellated patch rendering uses ray-triangle intersection and is not SDF ray marching. Serialization byte counts are complete research container sizes (UGR/UGRH headers + arrays compressed with zlib level 6); they are not integrated into the production .sdfc/FLDD codec. No production codecs, shaders, .sdfc assets or runtime were modified; production adoption requires format/API contracts and explicit review. All measurements are from one deterministic dataset/protocol/hardware run; timings are single-machine observations and selection uses validation metrics only.
+
+Code/results: [`tools/report_prototypes/universal_geometry/`](../tools/report_prototypes/universal_geometry/) · [`assets/prototypes/universal_geometry_results.json`](../assets/prototypes/universal_geometry_results.json)
+

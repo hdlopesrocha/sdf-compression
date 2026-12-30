@@ -103,7 +103,7 @@ const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
   'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
-  'universal_compiler', 'runtime_scheduler', 'autonomous_research',
+  'universal_compiler', 'runtime_scheduler', 'autonomous_research', 'universal_geometry',
 ]
 const prototypeMeta = {
   certified: {
@@ -215,6 +215,11 @@ const prototypeMeta = {
     short: 'ASRI', title: 'Autonomous SDF Research & Compression Intelligence', report: 'autonomous_sdf_research_compression_intelligence.tex',
     group: 'Research & discovery intelligence', problemClass: 'Autonomous research & compression intelligence',
     comparison: 'Controlled 12-shape comparison of ten discovery strategies with catalogue/hypotheses, failure analysis, transfer, actual Vulkan finalists and strict production promotion gating.',
+  },
+  universal_geometry: {
+    short: 'UGR', title: 'Universal Geometric Representation Discovery', report: 'universal_geometric_representation_discovery.tex',
+    group: 'Representation synthesis', problemClass: 'Universal geometric representation families',
+    comparison: 'Eleven representation families beyond SDFs on one 14-shape protocol: equivalent-error accuracy, complete bytes, CPU/GPU execution, conversions, decomposition, LOD and joint compression.',
   },
 }
 

@@ -25,7 +25,7 @@ ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
-    "universal_compiler", "runtime_scheduler", "autonomous_research",
+    "universal_compiler", "runtime_scheduler", "autonomous_research", "universal_geometry",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -72,6 +72,8 @@ META = {
                           "Adaptive work decomposition, projected-error LOD, hierarchical pruning, GPU mappings, temporal reuse/invalidation and frame-budget execution planning on ten controlled scenes"),
     "autonomous_research": ("ASRI", "Autonomous SDF Research & Compression Intelligence", "autonomous_sdf_research_compression_intelligence.tex",
                             "Algorithm catalogue, falsifiable hypothesis generation, isolated reversible experiment engine, discovery strategies, failure-informed search, cross-geometry transfer, actual Vulkan validation and strict promotion gate"),
+    "universal_geometry": ("UGR", "Universal Geometric Representation Discovery", "universal_geometric_representation_discovery.tex",
+                           "Eleven representation families beyond SDFs under one 14-shape equivalent-error protocol: conversions, automatic decomposition, adaptive selection, LOD, joint compression and actual Vulkan execution"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -165,6 +167,10 @@ PROTOTYPE_INFO = {
         "Research & discovery intelligence", "Autonomous research & compression intelligence",
         "Controlled 12-shape comparison of ten discovery strategies with catalogue/hypotheses, failure analysis, transfer, actual Vulkan finalists and strict production promotion gating.",
     ),
+    "universal_geometry": (
+        "Representation synthesis", "Universal geometric representation families",
+        "Eleven representation families beyond SDFs on one 14-shape protocol: equivalent-error accuracy, complete bytes, CPU/GPU execution, conversions, decomposition, LOD and joint compression.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -191,6 +197,7 @@ PREFERRED = {
     "universal_compiler": ["families", "pass ablation", "cost-model", "planner", "precision", "topology", "lod", "cache", "end-to-end", "selected", "runtime"],
     "runtime_scheduler": ["strategies", "baseline", "hierarchical", "adaptive", "compaction", "persistent", "wavefront", "temporal", "frame-budget", "cost model", "vgpr", "runtime"],
     "autonomous_research": ["catalogue entries", "benchmark shapes", "shared per-shape", "pilot evaluations", "best development", "manual selection", "hypotheses generated", "cross-geometry transfer", "heldout oracle", "reproducibility", "checkpoint", "actual vulkan", "max cpu/gpu", "production inventory", "total prototype runtime"],
+    "universal_geometry": ["shapes", "families", "SDF baseline", "validation/test", "alternative byte", "best non-SDF", "adaptive selection", "patch seams", "shared dictionary", "actual GPU"],
 }
 
 
@@ -817,6 +824,28 @@ def curate_metrics(slug, data):
         for k in keys:
             if k in mm:
                 out.append((k, fmt_value(mm[k]) if not isinstance(mm[k], str) else mm[k]))
+    elif slug == "universal_geometry":
+        ov = data.get("overall", {})
+        fam = {r["family"]: r for r in ov.get("family_summary_rows", [])}
+        sdf = fam.get("sdf_baseline", {})
+        counts = ov.get("counts", {})
+        e2 = data.get("experiments", {}).get("general_implicit_functions", {}).get("summary", {})
+        e3 = data.get("experiments", {}).get("parametric_patch_representations", {}).get("summary", {})
+        e9 = data.get("experiments", {}).get("adaptive_representation_selection", {}).get("summary", {})
+        e11 = data.get("experiments", {}).get("joint_representation_and_compression", {}).get("summary", {})
+        add("Benchmark shapes / families / configs", lambda: f"{data.get('dataset', {}).get('shape_count')} / {len(fam)} / {len(data.get('configuration_catalog', []))}")
+        add("Shared target RMS / max", lambda: "0.025 / 0.09")
+        add("USIR SDF test RMS / complete zlib bytes", lambda: f"{sdf.get('mean_test_surface_rms', 0):.4f} / {sdf.get('mean_zlib_bytes', 0):,.0f} B")
+        add("SDF validation / test target pass", lambda: f"{sdf.get('val_pass_count')}/{sdf.get('shapes')} / {sdf.get('test_pass_count')}/{sdf.get('shapes')}")
+        add("SDF test Pareto-optimal / alternative byte wins", lambda: f"{counts.get('sdf_pareto_optimal_test')}/{counts.get('shapes')} / {counts.get('non_sdf_validation_bytes_better')}/{counts.get('shapes')}")
+        add("Best non-SDF mean test RMS", lambda: (lambda r: f"{r['family']} ({r.get('mean_test_surface_rms', 0):.4f})")(min([r for r in fam.values() if r["family"] != "sdf_baseline" and r.get("mean_test_surface_rms") is not None], key=lambda r: r["mean_test_surface_rms"])) if fam else None)
+        add("Fourier / compact RBF / local Hermite mean test RMS", lambda: f"{e2.get('fourier_spectral', {}).get('mean_test_rms', 0):.4f} / {e2.get('compact_rbf', {}).get('mean_test_rms', 0):.4f} / {fam.get('local_hermite', {}).get('mean_test_surface_rms', 0):.4f}")
+        add("Bezier mean surface RMS / seam gap / normal deg", lambda: f"{e3.get('mean_test_rms', 0):.4f} / {e3.get('mean_seam_gap_rms', 0):.4f} / {e3.get('mean_seam_normal_deg', 0):.1f}")
+        add("Adaptive selection mean test RMS / bytes / boundary RMS", lambda: f"{e9.get('mean_test_rms', 0):.4f} / {e9.get('mean_zlib_bytes', 0):,.0f} B / {e9.get('mean_boundary_surface_rms', 0):.4f}")
+        add("Shared dict degree-3 patch saving", lambda: f"{(e11.get('shared_dictionary') or {}).get('dataset_total_saving_fraction', 0) * 100:.1f}%")
+        add("Quantization mean byte reduction / pass retention", lambda: f"{(e11.get('quantization_ablation') or {}).get('mean_bytes_reduction_fraction', 0) * 100:.1f}% / {(e11.get('quantization_ablation') or {}).get('pass_retention_count')}/{(e11.get('quantization_ablation') or {}).get('base_pass_count')}")
+        add("Actual GPU representative rows / max CPU-GPU diff", lambda: f"{len(data.get('ablations', {}).get('gpu_representative_rows', []))} / {max([g.get('cpu_gpu_max_abs_diff') or 0 for g in data.get('ablations', {}).get('gpu_representative_rows', [])] or [0]):.2e}")
+        return out[:16]
     else:
         allm = flatten_metrics(m)
         return select_metrics(slug, allm, 12)
