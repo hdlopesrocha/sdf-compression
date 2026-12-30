@@ -149,9 +149,9 @@ export const ALGORITHM_META = {
   adaptive: {
     label: 'Adaptive multi-codec',
     family: 'adaptive',
-    tagline: 'Per-region codec selection · 5 LODs',
+    tagline: 'Adaptive 2.0 · calibrated multi-objective · 5 LODs',
     description:
-      'A hierarchy of octree regions where each region independently selects an analytical, hybrid, recursive, predictive, block-transform, BC4, lifting, symbol, tensor-train or direct fallback model — chosen with Pareto frontiers, shared dictionary accounting and bounded global DP.',
+      'Adaptive Compression 2.0 evolves the mixed-codec hierarchy into a hardware-calibrated multi-objective optimizer: a 12-feature Vulkan-timestamp cost model with held-out validation and portable fallback, measurable regional feature descriptors driving a bounded diverse candidate portfolio, complete 10-objective local Pareto candidate records, deterministic bounded-beam global hierarchical optimization over child frontiers and dictionary costs, 256-word homogeneous execution pages with shared-scale/page metadata and hot/cold accounting, LOD-aware cutoff schedules, gradient/blending-aware certified bounds and sign/topology safety, plus shared dictionary pruning/frequency-sorted lookup. Backward compatible with legacy FLDD type-13 v1 payloads. In the same-experiment rabbit benchmark (balanced preset, 12,000 validation samples) it reduces core and runtime storage by ~52%, GPU asset buffers by ~51% and finest 640×480 ray time by ~20% versus the previous adaptive release, while still satisfying the measured geometry/normal/topology thresholds and honestly reporting conservative bounds.',
   },
   neural_evolutionary: {
     label: 'Neural evolutionary',
@@ -314,7 +314,7 @@ const LOD_DETAILS = {
   block_transform: 'Three progressive coefficient layers: LOD 0 is the coarsest sparse transform layer (surface RMS 0.001764) and LODs 1–2 refine toward 0.000526.',
   lifting_wavelet: 'Three progressive lifting layers: LOD 0 carries the coarsest sparse coefficients (surface RMS 0.003090), refining through LOD 1 to 0.000670 at LOD 2.',
   tensor_train: 'Two rank-refinement levels: LOD 0 uses lower-rank TT cores (surface RMS 0.004590) and LOD 1 raises rank to reach 0.000430.',
-  adaptive: 'Mixed-codec octree with backward-filled depth cutoffs {0, 3, 4, 5, 6}; deeper regions replace coarse ancestors and switch among analytical, hybrid, recursive, predictive and BC4 models.',
+  adaptive: 'Adaptive 2.0 optimizes the mixed-codec octree with calibrated GPU costs, regional features, complete local/root 10-objective Pareto frontiers, bounded global beam search, homogeneous 256-word execution pages and LOD-aware depth cutoffs; deeper regions replace coarse ancestors while dictionary entries are pruned and frequency-sorted by usage.',
   neural_evolutionary: 'Six progressive depth cutoffs build from the evolved root expression (LOD 0, surface RMS 0.104) through deeper local quadratic residual models to LOD 5 (surface RMS 0.001121).',
   neural_lod_mimic: 'Six octree LODs at depth cutoffs 0, 1, 2, 4, 5 and 6. Per-LOD neural students mimic the original SDF (student validation surface RMS 0.0199–0.0294, average 0.0234); the distilled analytical FLDD hierarchy reaches 0.00170 surface RMS and 0.00752 max error at LOD 5.',
   neural_lod_mimic_normal: 'Six octree LODs at depth cutoffs 0, 1, 2, 4, 5 and 6 with auxiliary normal-vector student loss and normal-constrained leaf refits: 0.001477 surface RMS, 0.006808 max error, 9.63° normal mean and IoU 0.9884 at LOD 5 in the same 345.1 KB core.',
@@ -678,8 +678,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression paper',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · unified scientific paper with integrated specialist sections · 225 pages',
-    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 25 codecs in basic, difference-map and glass views (394 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-five codecs in both Basic material and Glass 8+8 (50 clips, 1 s per transition), the XDF paged GPU runtime with analytic gradients and certified bounds, the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Photosphere & Material Lab, XDF GPU Runtime Revolution and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all fourteen follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF and BASIS — the 10-representation Mathematical Basis Benchmark Laboratory) with their full figures, metrics, methods and limitations.',
+    kind: 'PDF · unified scientific paper with integrated specialist sections · 231 pages',
+    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 25 codecs in basic, difference-map and glass views (394 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-five codecs in both Basic material and Glass 8+8 (50 clips, 1 s per transition), the XDF paged GPU runtime with analytic gradients and certified bounds, the Adaptive Compression 2.0 calibrated multi-objective hierarchy, the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Adaptive Compression 2.0, Photosphere & Material Lab, XDF GPU Runtime Revolution and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all fifteen follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF, BASIS and Adaptive 2.0 ablations/search studies) with their full figures, metrics, methods and limitations.',
   },
   {
     title: 'XDF GPU runtime revolution',
@@ -687,6 +687,13 @@ export const REPORT_LINKS = [
     url: `${PAGES_URL}report/xdf_gpu_runtime.pdf`,
     kind: 'PDF · implementation and benchmark report · 13 pages',
     desc: 'Production XDF GPU runtime (FLDD evaluator type 15, format v1.7): parent-predicted sparse quadratic residuals in Morton-ordered 64-cell pages with fixed 24-byte cell records, bitsets/prefix ranks/page directories, page-shared 8/16/32-bit quantization, packed coefficient pool, bounded state-carrying traversal, smooth blend-gradient-correct sibling blending, analytic gradients reused for normals, certified conservative bounds and safe stepping, instrumentation, deterministic serialization/malformed-payload rejection, automated tests and same-experiment 25-codec rabbit results.',
+  },
+  {
+    title: 'Adaptive Compression 2.0',
+    file: 'docs/report/adaptive_compression_2.pdf',
+    url: `${PAGES_URL}report/adaptive_compression_2.pdf`,
+    kind: 'PDF · implementation, ablation and search study · 13 pages',
+    desc: 'Adaptive Compression 2.0 (FLDD type 13 v2): Vulkan-timestamp GPU calibration (19 kernel families, device/driver metadata, held-out-validated 12-feature cost model and portable fallback), measurable regional features, bounded diverse portfolio, complete 10-objective local/root Pareto records, deterministic bounded-beam global optimization without locked internal choices, homogeneous 256-word execution pages, dictionary pruning/frequency-sorted lookup, LOD-aware schedules, gradient/blending/topology/quantization safety bounds, controlled A–G ablations on the shared rabbit experiment, 12-strategy search/checkpoint study and 284-check verification.',
   },
   {
     title: 'Mathematical basis benchmark laboratory',
@@ -715,8 +722,8 @@ export const DOC_LINKS = [
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Research prototype results (14 prototypes)', file: 'docs/PROTOTYPE_RESULTS.md' },
-  { label: 'Testing (265 C++/GPU + 54 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Research prototype results (15 prototypes)', file: 'docs/PROTOTYPE_RESULTS.md' },
+  { label: 'Testing (284 C++/GPU + 54 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Execution-aware compression design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
   { label: 'Local SDF mathematical basis research (PDF)', file: 'docs/report/local_sdf_basis_research.pdf' },
@@ -724,4 +731,6 @@ export const DOC_LINKS = [
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON (25-codec benchmark)', file: 'assets/algorithms/comparison.json' },
   { label: 'XDF GPU runtime report (PDF)', file: 'docs/report/xdf_gpu_runtime.pdf' },
+  { label: 'Adaptive Compression 2.0 report (PDF)', file: 'docs/report/adaptive_compression_2.pdf' },
+  { label: 'Adaptive 2.0 calibration metadata', file: 'assets/calibration/current.json' },
 ]

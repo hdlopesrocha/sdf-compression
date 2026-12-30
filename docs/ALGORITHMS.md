@@ -25,7 +25,7 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `gpu_texture` | Hardware BC4_UNORM / BC4_SNORM 4×4 slice-block texture codec with exact shader-side BC4 decoding, device Vulkan format capability query, affine scale/offset and fallback metadata; direct buffer-backed GPU decoding without dense cache | 1 | 8 bytes per 4×4 slice block | BC4/DXT-style block textures; GPU texture compression |
 | `lifting_wavelet` | Multilevel separable CDF 5/3, CDF 9/7 or Haar lifting blocks with symmetric/periodic boundaries, surface-aware sparse selection, adaptive scaling, quantization and progressive layers | 1–3 layers | sparse lifting coefficients on disk ↔ per-LOD FP16 cache | Sweldens 1998; Cohen–Daubechies–Feauveau 1992 |
 | `tensor_train` | Per-block TT-SVD low-rank tensor trains with adaptive ranks, quantized cores, rank-refinement progressive LODs and selectable direct GPU contraction or cache runtime | 1–3 layers | quantized TT cores on disk ↔ direct float cores or per-LOD FP16 cache | Oseledets 2011 |
-| `adaptive` | Multi-codec hierarchical SDF: per-region candidate fitting over analytical, hybrid, parent-predicted recursive, predictive, block transform, BC4 texture, lifting wavelet, shared symbol dictionary, tensor train and direct fallback; Pareto frontiers, complete disk/runtime/eval/boundary cost accounting, shared dictionary pruning/cost sharing, global bottom-up hierarchy DP with conservative target constraints, Lipschitz+covering bounds and smooth mixed-codec blending | up to 8 | adaptive descriptors (16 words/node) + shared dictionary + per-node compact payloads; deterministic mixed runtime payloads/caches | Recursive/adaptive SDFs; rate–distortion optimization; symbol dictionaries; low-rank/tensor approximation |
+| `adaptive` | Adaptive Compression 2.0 calibrated multi-objective multi-codec hierarchy (FLDD type 13 v2, legacy v1 compatible): Vulkan-timestamp cost model with held-out validation and portable fallback, 14-field regional features, bounded diverse portfolio over analytical/hybrid/XDF-style recursive constant-linear-quadratic/predictive/block-transform/BC4/lifting/wavelet/symbol/tensor-train/fallback families, complete 10-objective local Pareto records, deterministic bounded-beam global hierarchical optimization over child frontiers and internal coarse choices, shared dictionary pruning/frequency-sorted lookup, homogeneous 256-word execution pages with page metadata and hot/cold accounting, LOD-aware cutoff schedule, gradient/blending/topology/quantization safety bounds and smooth mixed-codec blending | up to 5 (LOD-aware schedule) | adaptive descriptors (16 words/node, v2 flags) + pruned dictionary + compact payloads packed into homogeneous 256-word pages; deterministic grouped runtime payloads; calibration metadata stored separately under assets/calibration/ | Recursive/adaptive SDFs; rate–distortion/multi-objective optimization; Pareto frontiers; symbol dictionaries; low-rank/tensor approximation; hardware-calibrated execution costs |
 | `analytical` | Shared primitive dictionary + postfix CSG expression graph (10 primitives, 19 ops), no residuals | 1 | 2.5 KB core (1.4 KB expression) | Ricci 1973; constructive solid geometry |
 | `hybrid` | Analytical expression as LOD 0 + adaptive octree (60,641 nodes) with progressive shared-vertex trilinear residuals, spectral guidance, symmetry folding | 5 (depth cutoffs 0,3,4,5,6) | 6,753.2 KB core (1,894.7 KB residuals + 4,856.0 KB octree/bounds) | ADFs (Frisken et al. 2000); level sets (Osher & Fedkiw 2003); Museth 2013 |
 | `neural_evolutionary` | Standalone neural-guided hybrid evolutionary trainer (NumPy/PyTorch, exact triangle-BVH dataset with curvature/thin/cavity sampling, neural proposal field + classifier guidance, selectable NSGA-II/NSGA-III/MOEA-D, CMA-ES/DE/Adam/L-BFGS continuous refinement, UCB1/Thompson/contextual mutation, MAP-Elites/novelty/islands/historical Pareto archives, SIREN/hash-MLP/ensemble, active learning/multi-fidelity/LOD/topology-aware quantization-aware fitness, compression-aware simplification, adaptive exact-probe refinement, Pareto/LOD exports) producing a hierarchical analytical expression tree evaluated by FLDD type 14 on the GPU with no runtime neural inference | 6 (cutoffs 0–5 at depth 5) | 471.6 KB core (229.9 KB FLDD type-14 descriptors/instructions/params + 240.7 KB octree/bounds); 2,801 nodes, 2,803 instructions, 2 root primitives + 2,800 local quadratic residuals | Neural-guided evolutionary program synthesis; analytical SDF primitives/CSG; multi-objective/quality-diversity optimization |
@@ -38,37 +38,37 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `neural_evolutionary_skeleton_lod_mimic` | Neural Evolutionary octree warm start + rabbit-skeleton-anchored LOD-0 root: detailed 69-joint/68-bone skeleton with 19-vertebra vertebral column (3 sacral, 5 lumbar, 7 thoracic, 4 cervical), five rib pairs, skull/jaw/snout, two 3-joint ears, forelimbs, hindlimbs and tail, stored head/shoulder/elbow/wrist/hip/knee/hock pose rotations and 11 animation rules; 25 shapes placed around named bones using all nine basic SDF primitive types (4 ellipsoids, 3 rounded boxes, 9 capsules, 1 sphere, 3 cones, 1 cylinder, 2 boxes, 1 torus, 1 plane) with 24 non-unit scales and 24 rotated quaternions refined within a 0.12 bone-anchor radius (mean offset 0.0426; loss 2.467e-4), conservative root projection (4 flagged 1-Lipschitz ellipsoids + 21 exact 1-Lipschitz primitives), plus all NLM techniques: six four-output per-LOD students (300 epochs), 120-epoch coupled adjacent-LOD fine-tuning, smoothstep C1 blending (delta 0.08), six-pass endpoint/interpolation residual refits over 90,000 surface + 45,000 near + 42,000 lattice/domain probes and audited conservative descriptor lip 3.6118; skeleton JSON + overlay serialized and drawn in renders and videos (no runtime neural inference) | 6 (cutoffs 0, 1, 2, 3, 4, 5) | 473.4 KB core (231.7 KB FLDD type-14 + 240.7 KB octree/bounds); 2,801 nodes (2,451 leaves, 350 subdivided), 2,849 instructions, 25 root primitives + 2,800 quadratic residuals; surface RMS 0.001318, max 0.008707, normal 9.90°, IoU 0.9983; continuous interp mean surface RMS 0.090009→0.007101 (−92.1%; vs evolved baseline 0.025506→0.007101, −72.2%) | Rabbit-skeleton-guided shape placement (69 joints / 68 bones / 19 vertebrae / five rib pairs / rotated head, arms and legs); skeleton-anchored mixed-shape root fitting; skeleton overlay visualization in renders and videos; Neural Evolutionary warm start; all Neural LOD Mimic techniques; conservative 1-Lipschitz sphere tracing |
 | `xdf` | Execution-Aware Predictive Cell Hierarchy (FLDD evaluator type 15, format v1.7): parent-predicted quantized sparse quadratic residuals with adaptive per-cell term masks, deterministic Morton-ordered 64-cell pages, fixed 24-byte cell records, level presence bitsets/prefix ranks and sparse page directories, page-shared 8/16/32-bit quantization scales, packed coefficient pool, bounded state-carrying GPU traversal, smooth sibling blending with blend-gradient term, bounded C1 local extension, analytic gradients reused for normals, certified expanded-cell error/Lipschitz bounds, interval sign classification and conservative safe stepping; specialized lazy-compiled XDF shaders and detailed instrumentation | 4 (depth cutoffs 3/4/5/6) | 2,875.1 KB core: 848.7 KB FLDD paged payload (847.2 KB hot LOD cells; 27,289 cells = 3,411 internal + 23,878 leaves in 1,007 pages; 80,469 active 16-bit coefficients in 49,134 pool words) + ~1,918.8 KB cold OCTREE/BOUNDS selection metadata | Execution-aware predictive cell hierarchy; sparse quadratic parent-predicted residuals; paged GPU runtime; analytic gradients and certified conservative bounds |
 
-All algorithms produce the same versioned `.sdfc` asset format (format v1.7 adds FLDD evaluator type 15 XDF paged runtime payloads plus guarded XDF statistics in `META`/`CDEC`; format v1.6 added FLDD evaluator type 14 neural-evolutionary, neural-LOD-mimic, normal-aware, Lipschitz, interpolation-aware Lipschitz, evolutionary all-NLM, evolutionary mixed-shape all-NLM and rabbit-skeleton evolutionary all-NLM analytical payloads and optional neural metadata; all remain backward compatible with v1.1–v1.6, preserving optional `CDEC` metadata and evaluator types 8–15) and share one GPU runtime evaluator, validation pipeline and interactive editor. The codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.7 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), 719.5/1027.9 KB (adaptive), 229.9/229.9 KB (neural_evolutionary, plus 240.7 KB octree/bounds) 168.0/168.0 KB (neural_lod_mimic, plus 176.1 KB octree/bounds) and 168.0/168.0 KB (neural_lod_mimic_normal, plus 176.1 KB octree/bounds) 168.0/168.0 KB (neural_lod_mimic_lipschitz, plus 176.1 KB octree/bounds) 230.4/230.4 KB (neural_evolutionary_lod_mimic, plus 240.7 KB octree/bounds) and 231.1/231.1 KB (neural_evolutionary_mixed_lod_mimic, plus 240.7 KB octree/bounds) 231.7/231.7 KB (neural_evolutionary_skeleton_lod_mimic, plus 240.7 KB octree/bounds) and 848.7/848.7 KB (xdf direct paged runtime, plus 1,918.8 KB cold octree/bounds selection metadata); the adaptive run selected hybrid, recursive, predictive and BC4 texture regions with `bounded_dp`, 6,457 regions, 0 fallbacks, dictionary 0 entries after pruning, certified near bound 0.19529 vs empirical 0.00499, safe transitions and measured thresholds satisfied. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
+All algorithms produce the same versioned `.sdfc` asset format (format v1.7 adds FLDD evaluator type 15 XDF paged runtime payloads plus guarded XDF statistics in `META`/`CDEC`; format v1.6 added FLDD evaluator type 14 neural-evolutionary, neural-LOD-mimic, normal-aware, Lipschitz, interpolation-aware Lipschitz, evolutionary all-NLM, evolutionary mixed-shape all-NLM and rabbit-skeleton evolutionary all-NLM analytical payloads and optional neural metadata; all remain backward compatible with v1.1–v1.6, preserving optional `CDEC` metadata and evaluator types 8–15) and share one GPU runtime evaluator, validation pipeline and interactive editor. The codecs below are registered through `CodecRegistry`; their measured bunny values are from the generated v1.7 `sdfc compare` run (`assets/algorithms/comparison.json`, `docs/ALGORITHM_BENCHMARK.md`): stored/runtime field sizes are 3255.5/8192.1 KB (predictive), 504.3/12288.1 KB (block_transform), 1024.1/1024.1 KB (gpu_texture direct), 583.1/12288.1 KB (lifting_wavelet), 578.6/8192.1 KB (tensor_train), 353.0/506.8 KB (adaptive), 229.9/229.9 KB (neural_evolutionary, plus 240.7 KB octree/bounds) 168.0/168.0 KB (neural_lod_mimic, plus 176.1 KB octree/bounds) and 168.0/168.0 KB (neural_lod_mimic_normal, plus 176.1 KB octree/bounds) 168.0/168.0 KB (neural_lod_mimic_lipschitz, plus 176.1 KB octree/bounds) 230.4/230.4 KB (neural_evolutionary_lod_mimic, plus 240.7 KB octree/bounds) and 231.1/231.1 KB (neural_evolutionary_mixed_lod_mimic, plus 240.7 KB octree/bounds) 231.7/231.7 KB (neural_evolutionary_skeleton_lod_mimic, plus 240.7 KB octree/bounds) and 848.7/848.7 KB (xdf direct paged runtime, plus 1,918.8 KB cold octree/bounds selection metadata); Adaptive 2.0 selected 3009 regions (2633 leaves, 376 subdivided; analytical=114, hybrid=348, recursive=126, predictive=2202, block_transform=1, gpu_texture=200, lifting_wavelet=1, symbol=9, tensor_train=8), 82956 candidate evaluations, 79234 local frontier records, 6 dictionary entries (768 B), 161 homogeneous pages, calibration R² 0.9830, certified near bound 0.31388 vs empirical 0.00597, safe transitions and measured thresholds SATISFIED. The Vulkan device capability query reports BC4_UNORM/BC4_SNORM support on the RADV test device; the benchmark uses `bc4_snorm` with no format fallback.
 
 ## Key measured results (AMD RADV Rembrandt, 128³ reference grid, 12,000 validation samples)
 
 | Algorithm | Core KB | Ratio vs grid | Surface RMS | Surface max | Normal mean | IoU | Finest ray ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 8.83 |
-| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 5.39 |
-| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 7.34 |
-| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 7.41 |
-| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 4.11° | 0.9907 | 39.59 |
-| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 82.68 |
-| `self_optimizing` | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69° | 0.9930 | 112.87 |
-| `symbol` | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87° | 0.9870 | 203.53 |
-| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 20.82 |
-| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 17.82 |
-| `predictive` | 3256.6 | 2.52× | 0.000300 | 0.004590 | 4.47° | 0.9999 | 8.08 |
-| `block_transform` | 505.4 | 16.21× | 0.000526 | 0.005066 | 6.08° | 0.9964 | 9.07 |
-| `gpu_texture` | 1025.1 | 7.99× | 0.000740 | 0.004749 | 9.27° | 0.9942 | 13.16 |
-| `lifting_wavelet` | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78° | 0.9955 | 2.72 |
-| `tensor_train` | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44° | 0.9984 | 12.66 |
-| `adaptive` | 1239.0 | 6.61× | 0.001116 | 0.005866 | 7.56° | 0.9898 | 96.80 |
-| `neural_evolutionary` | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45° | 0.9910 | 632.32 |
-| `neural_lod_mimic` | 345.1 | 23.74× | 0.001693 | 0.008400 | 10.92° | 0.9983 | 657.57 |
-| `neural_lod_mimic_normal` | 345.1 | 23.74× | 0.001486 | 0.008984 | 9.79° | 1.0000 | 669.89 |
-| `neural_lod_mimic_lipschitz` | 345.1 | 23.74× | 0.004765 | 0.017872 | 11.39° | 0.9884 | 696.29 |
-| `neural_lod_mimic_lipschitz_interp` | 345.1 | 23.74× | 0.001555 | 0.007987 | 9.09° | 0.9983 | 944.92 |
-| `neural_evolutionary_lod_mimic` | 472.1 | 17.35× | 0.001200 | 0.007047 | 9.22° | 1.0000 | 1947.56 |
-| `neural_evolutionary_mixed_lod_mimic` | 472.8 | 17.33× | 0.001444 | 0.009850 | 10.60° | 1.0000 | 2827.50 |
-| `neural_evolutionary_skeleton_lod_mimic` | 473.4 | 17.30× | 0.001318 | 0.008707 | 9.90° | 0.9983 | 3632.32 |
-| `xdf` | 2875.1 | 2.85× | 0.001274 | 0.006283 | 9.58° | 0.9889 | 32.87 |
+| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.22 |
+| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.20 |
+| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.24 |
+| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.35 |
+| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 26.34 |
+| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 61.80 |
+| `self_optimizing` | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69° | 0.9930 | 133.49 |
+| `symbol` | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87° | 0.9870 | 150.84 |
+| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 10.21 |
+| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 12.12 |
+| `predictive` | 3256.6 | 2.52× | 0.000300 | 0.004590 | 4.47° | 0.9999 | 4.64 |
+| `block_transform` | 505.4 | 16.21× | 0.000526 | 0.005066 | 6.08° | 0.9964 | 4.57 |
+| `gpu_texture` | 1025.1 | 7.99× | 0.000740 | 0.004749 | 9.27° | 0.9942 | 6.25 |
+| `lifting_wavelet` | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78° | 0.9955 | 4.41 |
+| `tensor_train` | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44° | 0.9984 | 4.61 |
+| `adaptive` | 596.4 | 13.74× | 0.001735 | 0.009043 | 8.81° | 0.9826 | 67.64 |
+| `neural_evolutionary` | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45° | 0.9910 | 631.91 |
+| `neural_lod_mimic` | 345.1 | 23.74× | 0.001693 | 0.008400 | 10.92° | 0.9860 | 657.09 |
+| `neural_lod_mimic_normal` | 345.1 | 23.74× | 0.001486 | 0.008984 | 9.79° | 0.9884 | 669.89 |
+| `neural_lod_mimic_lipschitz` | 345.1 | 23.74× | 0.004765 | 0.017872 | 11.39° | 0.9552 | 695.86 |
+| `neural_lod_mimic_lipschitz_interp` | 345.1 | 23.74× | 0.001555 | 0.007987 | 9.09° | 0.9862 | 945.75 |
+| `neural_evolutionary_lod_mimic` | 472.1 | 17.35× | 0.001200 | 0.007047 | 9.22° | 0.9889 | 1947.01 |
+| `neural_evolutionary_mixed_lod_mimic` | 472.8 | 17.33× | 0.001444 | 0.009850 | 10.60° | 0.9878 | 2827.09 |
+| `neural_evolutionary_skeleton_lod_mimic` | 473.4 | 17.30× | 0.001318 | 0.008707 | 9.90° | 0.9890 | 3631.95 |
+| `xdf` | 2875.1 | 2.85× | 0.001274 | 0.006283 | 9.58° | 0.9889 | 32.80 |
 
 Honest notes:
 - `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
@@ -926,29 +926,48 @@ layout deterministically on load; `storedFieldBytes` and `runtimeFieldBytes` (an
 `codecDiskBytes`/`codecRuntimeBytes`) are reported separately in `info`, `compare` JSON and
 the editor statistics panel.
 
-### Adaptive multi-codec codec (FLDD type 13)
+### Adaptive multi-codec codec (FLDD type 13, Adaptive 2.0)
 
 `adaptive` builds an absolute octree whose regions choose independently among candidate
-families enabled by `--adaptive-codecs` (comma-separated names or `all`):
+families enabled by `--adaptive-codecs` (comma-separated names or `all`): analytical expression,
+hybrid expression + local quadratic residual, parent-predicted recursive/XDF-style quadratic
+corrections (term-limited constant/linear/quadratic variants), local 4³ predictive lattice,
+sparse continuous cosine block transform, local BC4 blocks, lifting-wavelet lattice, shared
+dictionary symbols (signed-axis permutation/reflection, amplitude/bias plus optional sparse
+continuous-cosine residual), local tensor-train cores and direct quantized fallback.
 
-* analytical expression and hybrid expression + local quadratic residual;
-* parent-predicted recursive quadratic corrections (with bounded ancestor evaluation);
-* local 4³ predictive lattice, sparse continuous cosine block transform, local BC4 blocks,
-  lifting-wavelet lattice, shared dictionary symbols (signed-axis permutation/reflection,
-  amplitude/bias plus optional sparse continuous-cosine residual), local tensor-train cores and direct quantized fallback.
+**Adaptive 2.0 (default, FLDD type 13 v2; `--adaptive-mode A..G`, `--adaptive-version 2`)**
+adds: (i) a separate Vulkan timestamp calibration (`sdfc calibrate-gpu`, 45 measured
+microbenchmark rows over 19 model/memory/divergence/gradient/blend operations, batches
+65k–1M and working sets 4/64/512 KB) fitted to a non-negative 12-feature cost model with held-out
+validation and a documented portable fallback; (ii) measurable per-region features (curvature,
+gradient variation, surface proximity, complexity, thin-feature/topology risk, sign distribution,
+difficulty, repetition, symmetry, parent prediction quality, neighbour properties, expected
+evaluation frequency) driving a bounded diverse candidate portfolio; (iii) complete 10-objective
+local Pareto records (RMS, surface max, normal deviation, topology risk, disk bytes, runtime GPU
+bytes, calibrated/time-weighted predicted GPU ns, boundary discontinuity, LOD refinement cost,
+deterministic build cost) with optional raw dump (`--adaptive-dump-pareto`); (iv) deterministic
+bounded-beam global hierarchical optimization over child frontiers and internal coarse choices
+(no internal model locking) with shared dictionary accounting and cumulative budgets
+(`--adaptive-beam`, `--adaptive-frontier`, `--adaptive-search`); (v) execution-coherent
+256-word homogeneous pages with Morton-ordered payloads, page metadata/shared-scale counts,
+hot/cold byte separation and runtime repacking (`--adaptive-mode E+`); (vi) gradient/blending,
+topology and quantization safety flags with conservative bounds including blend-weight
+derivatives (`--adaptive-mode F+`); (vii) LOD-aware cutoff schedule search and actual per-LOD
+error bounds (`--adaptive-mode G`), plus legacy v1 payload compatibility (`--adaptive-version 1`
+or `--adaptive-mode A`). Ablations A–G, calibration, regional frontier records and the
+search-strategy study are reported in `docs/report/adaptive_compression_2.pdf` and
+`docs/PROTOTYPE_RESULTS.md`; raw experiment JSON lives under `assets/calibration/` and
+`assets/prototypes/adaptive2_*`.
 
-Each region fits all enabled candidates at 4³ lattice points plus interior cell-center checks,
-computes empirical RMS/max, surface-weighted and boundary errors, normal error, local
-Lipschitz/certified bounds, disk/runtime bytes and evaluation cost, and forms a Pareto
-frontier. A deterministic weighted objective (`--adaptive-weight-*`) drives local selection. A
-shared symbol dictionary is trained from deterministic multi-scale surface-aware patches,
+A shared symbol dictionary is trained from deterministic multi-scale surface-aware patches,
 clustered by farthest-first + Lloyd iterations and pruned/remapped by actual selected usage
-with dictionary bytes amortized over users. Tree expansion respects depth/node/candidate/
-memory/time budgets; a bottom-up DP with locked internal coarse models optimizes splits globally
-while respecting the error target (`--adaptive-error`) where refinement is available, and
-labels budget/depth-limited/fallback regions explicitly. Runtime uses bounded iterative shared-
-stack traversal (no shader recursion), smooth midplane octant blending, temporal activation
-mixing, conservative classification clamps and separate empirical/certified bounds.
+then frequency-sorted for lookup locality, with dictionary bytes accounted exactly at the root.
+Tree expansion respects depth/node/candidate/memory/time budgets and uses a cost-aware
+affordable-candidate refinement rule; regions remain labeled for budget/depth/fallback status.
+Runtime uses bounded iterative shared-stack traversal (no shader recursion), smooth midplane
+octant blending, temporal activation mixing, conservative classification clamps and separate
+empirical/certified bounds; legacy v1 assets load and render unchanged.
 
 CLI examples:
 
@@ -959,7 +978,8 @@ CLI examples:
 ./build/sdfc compress --input rabbit.obj --output rabbit_lift.sdfc --algorithm lifting_wavelet --wavelet cdf53
 ./build/sdfc compress --input rabbit.obj --output rabbit_tt.sdfc --algorithm tensor_train --tensor-rank 16 --tensor-runtime cache
 ./build/sdfc compress --input rabbit.obj --output rabbit_sym.sdfc --algorithm symbol --dictionary-size 256
-./build/sdfc compress --input rabbit.obj --output rabbit_adapt.sdfc --algorithm adaptive     --adaptive-codecs analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train     --adaptive-error 0.004
+./build/sdfc compress --input rabbit.obj --output rabbit_adapt.sdfc --algorithm adaptive     --adaptive-codecs analytical,hybrid,recursive,predictive,block_transform,gpu_texture,lifting_wavelet,symbol,tensor_train     --adaptive-error 0.004 --adaptive-mode G --adaptive-calibration assets/calibration/current.json
+./build/sdfc calibrate-gpu --out assets/calibration/current.json --portable-fallback assets/calibration/portable_fallback.json
 ```
 
 Debug modes 36–41 visualize adaptive-selected codec, candidate/Pareto counts, region storage,

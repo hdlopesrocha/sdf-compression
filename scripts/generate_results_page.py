@@ -28,7 +28,7 @@ LABELS = {
     "gpu_texture": "Direct BC4 texture",
     "lifting_wavelet": "CDF lifting wavelets",
     "tensor_train": "Tensor-train low-rank blocks",
-    "adaptive": "Adaptive multi-codec hierarchy",
+    "adaptive": "Adaptive 2.0 calibrated multi-objective hierarchy",
     "neural_evolutionary": "Neural-evolutionary analytical hierarchy",
     "neural_lod_mimic": "Neural LOD mimic — per-octree-LOD neural SDF distillation",
     "neural_lod_mimic_normal": "Neural LOD mimic + normal — normal-aware per-octree-LOD neural SDF distillation",

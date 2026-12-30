@@ -1,0 +1,284 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.04}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+
+\title{\textbf{Adaptive Compression 2.0}\\
+\large Hardware-Calibrated Multi-Objective Regional Representation Optimization\\
+\small Vulkan Timestamp Calibration, Regional Features, 10-Objective Pareto Frontiers, Bounded Global Beam Search, Execution Grouping, Safety Certificates, Ablations and Search-Strategy Study}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Adaptive Compression 2.0}}
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+This report documents Adaptive Compression 2.0, the evolution of the production \code{adaptive} mixed-codec SDF hierarchy (FLDD evaluator type~13) into a hardware-calibrated, multi-objective regional optimizer with complete 10-objective Pareto records, deterministic bounded-beam global search, execution-coherent grouping and gradient/blending-aware safety certificates. A Vulkan compute microbenchmark suite measures 19 kernel families across batches and working-set sizes using hardware timestamps after warm-up, with host record/submit latency stored separately and the actual device/driver identity recorded; a non-negative 12-feature cost model is fitted with held-out validation ($R^2_{\mathrm{val}}=0.9830$, MAE $0.0342$\,ns/eval) and a documented portable fallback. Regional descriptors (curvature, gradient variation, proximity, complexity, thin-feature/topology risk, sign distribution, difficulty, repetition, symmetry, parent-prediction quality, neighbour properties and expected evaluation frequency) drive a bounded diverse portfolio (15 plans over 10 codec families, bounded to 12 per region; 21 distinct variant configurations appear across the retained rabbit frontiers). The deterministic bounded-beam global optimizer combines eight child frontiers with every admissible internal model choice rather than locking coarse models first, accounts shared dictionary bytes at the root, prunes and frequency-sorts dictionary entries, packs payloads into homogeneous 256-word pages, schedules LOD cutoffs from measured error/cost and serializes backward-compatible v2 FLDD metadata. Controlled ablations A--G on the identical rabbit experiment show that Adaptive 2.0 (G) reduces core payload from 1239.0 to 596.4~KB ($-51.9\%$), runtime field from 1027.9 to 506.8~KB ($-50.7\%$), GPU asset buffers from 1585.5 to 768.1~KB ($-51.5\%$) and finest 640$\times$480 ray time from 102.9 to 80.6~ms ($1.28\times$ faster) while satisfying the measured geometry, normal and topology thresholds (surface RMS $0.00173$, max $0.00904$, mean normal $8.81^\circ$, transition SAFE). Grouping (E) preserves rendering efficiency within noise at a small page-alignment overhead; safety layers (F/G) reduce render time further and add certified blending-gradient/quantization bounds. A controlled search study over 34{,}332 retained regional frontier records compares random search, greedy local search, contextual mutation, differential evolution, CMA-ES, NSGA-II, NSGA-III, MOEA/D, MAP-Elites, active learning, multi-fidelity and feature-conditioned search; deterministic checkpoint/resume is verified bit-for-bit. All code, tests (19 new dedicated checks, 284 total C++/GPU checks), raw experiment JSON, figures, rendered media, unified paper section, web showcase, timeline/RSS archive and published pages are synchronized with this change.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{Objective, Scope and Audited Baseline}
+\label{sec:objective}
+
+The task evolves the existing production \code{adaptive} codec without changing existing assets or the single-experiment comparison protocol. The audit at the starting HEAD established:
+\begin{itemize}
+  \item \textbf{Already implemented (legacy adaptive, FLDD type~13 v1):} ten local families (analytical, hybrid polynomial, parent-predicted recursive, predictive lattice, sparse cosine block transform, BC4 texture, lifting wavelet, shared symbol dictionary, tensor train, direct fallback), $4^3$ fit plus interior checks, empirical/certified bounds, a five-axis local Pareto count, a weighted scalar objective with hand-assigned \code{evalCost} constants (\code{Analytical=4..80}, \code{Hybrid=8}, \code{Recursive=10}, \code{Predictive=12}, \code{EvalCost=8+0.9K}, \code{TT=10+2r_1r_2}), a bottom-up DP that locked internal coarse models to the initial scalar choice, dictionary pruning/remapping, bounded iterative smooth octant traversal and normal reconstruction by four tetrahedral finite-difference field evaluations.
+  \item \textbf{Hardware calibration:} absent (hand constants, no timestamps, no cost-model validation, no recalibration metadata or fallback file).
+  \item \textbf{Regional features and multi-objective retention:} absent; each region evaluated all enabled families and only Pareto counts were stored; frontiers were not transmitted globally; no 10-objective records, boundary gradient term, quantization bound or LOD-refinement objective existed.
+  \item \textbf{Execution layout:} descriptors and payloads were written in node order with no homogeneous paging, no hot/cold accounting beyond total bytes and no grouped runtime repack; the runtime field expanded through node order.
+  \item \textbf{Safety:} smoothstep spatial blending existed, but no explicit blending-derivative term in certified bounds, no topology/quantization safety flags, no LOD-aware schedule search (fixed backward cutoff fill), and no exact weighted-gradient implementation in the adaptive default shader.
+  \item \textbf{Limitations identified by the prior audit:} hand costs ranked adaptive slower than self-optimizing in the wrong direction, internal choices were locked, keys were not verified against measured GPU time, and the adaptive runtime (84.95~ms finest, 224.70~ms glass) lagged simpler codecs.
+\end{itemize}
+\verified\ The starting committed baseline (\code{assets/algorithms/comparison.json}, same rabbit experiment) was: 1239.0~KB core (6.61$\times$ vs FP32 grid), 719.5~KB stored field / 1027.9~KB runtime field, 1.55~MB GPU asset buffers, six/four LODs, surface RMS 0.001116, surface max 0.005866, normal $7.56^\circ$, IoU 0.9898, finest ray 84.95~ms, auto ray 50.49~ms, glass 8+8 224.70~ms, 2.93~s search + 0.005~s optimize, 6{,}457 regions, 59{,}481 candidate evaluations, 44{,}751 counted Pareto entries, zero dictionary entries after pruning and transition SAFE. Prompt~03 XDF (type~15, format v1.7) was already complete and unchanged; it remains an independent production codec/candidate in the same benchmark and is used where appropriate as the execution-aware paged target (its exact blend-gradient rule and certified expanded-cell bounds inform Adaptive 2.0's safety design rather than being duplicated).
+
+The contribution is implemented in the same shared builder/registry/format/runtime pipeline, with dedicated calibration metadata under \code{assets/calibration/}, raw experiments under \code{assets/prototypes/adaptive2_*}, a dedicated Vulkan calibration command and shader, a new test suite and full publication synchronization. Legacy v1 payloads remain readable, renderable and byte-compatible; the default is now v2 (\code{--adaptive-mode G}, \code{--adaptive-version 2}), with mode \code{A} / version~1 reproducing legacy decisions for controlled ablations.
+
+% ============================================================================
+\section{Ten-Objective Formulation and Deterministic Selection}
+\label{sec:formulation}
+
+Each valid candidate model $m$ in region $k$ is recorded with a 10-component minimization vector
+\begin{equation}
+\begin{aligned}
+\mathbf{o}(m) = \big(& E_{\mathrm{rms}}, E_{\max}, \theta_{\mathrm{normal}}, R_{\mathrm{topo}}, B_{\mathrm{disk}},\\
+                    & B_{\mathrm{runtime}}, t_{\mathrm{pred}}, A_{\mathrm{boundary}}, C_{\mathrm{refine}}, C_{\mathrm{build}}\big),
+\end{aligned}
+\label{eq:objectives}
+\end{equation}
+computed from the decoded/quantized model and the measured regional samples:
+\begin{itemize}
+  \item $E_{\mathrm{rms}}$ weighted local RMS; $E_{\max}$ empirical maximum and cell-center maximum (surface accuracy);
+  \item $\theta_{\mathrm{normal}}$ mean angular error against reference lattice gradients (normal deviation, degrees);
+  \item $R_{\mathrm{topo}}$ sign-mismatch fraction plus lattice-edge crossing disagreement fraction (topology/sign risk);
+  \item $B_{\mathrm{disk}}=64+\text{payloadDiskBytes}$; $B_{\mathrm{runtime}}=132+\text{payloadRuntimeBytes}$ (descriptor plus cold octree/bounds allowance plus runtime payload; shared dictionary bytes added once at the global root, separate from this local vector);
+  \item $t_{\mathrm{pred}} = \text{predictedGpuNs}\times\text{expectedEvaluationFrequency}$ from the calibrated cost model (Section~\ref{sec:calibration});
+  \item $A_{\mathrm{boundary}}=E_{\mathrm{boundary}}+0.5\,g_{\mathrm{boundary}}$, where $g_{\mathrm{boundary}}\in[0,1]$ combines boundary-sample gradient angular and magnitude mismatch;
+  \item $C_{\mathrm{refine}}=E_{\max}(64+\text{payloadRuntimeBytes})/1024$ (LOD refinement cost proxy);
+  \item $C_{\mathrm{build}}$ is a deterministic complexity proxy (codec factor, coefficient count, depth) used for optimization; measured wall-clock build time is logged separately and never used in decisions, preserving byte determinism.
+\end{itemize}
+Local dominance is evaluated on all ten axes with a $2\times10^{-7}$ relative display tolerance; the complete nondominated candidate records are retained per region and exported with \code{--adaptive-dump-pareto}. The global hierarchy search carries bounded Pareto frontiers of aggregated subtree states (Section~\ref{sec:global}); no single scalar sum is substituted for the frontier during search. Scalarisations are used only to bound the beam and select one final state from the retained root frontier: first restrict to near-best empirical error states relative to the refinement target (or minimal-error fallback), then apply the requested preference (accuracy/size/speed/memory or balanced normalized knee with cost-weighted squared distance to the ideal). This policy and all retained alternatives are recorded in raw JSON, so alternative choices valuable for dictionaries, cache grouping or future budgets are not discarded from the archive.
+
+% ============================================================================
+\section{Vulkan Hardware Calibration and Device-Specific Cost Model}
+\label{sec:calibration}
+
+\paragraph{Microbenchmarks.} \code{shaders/calibration.comp} implements 19 kernel families over a configurable working set with deterministic hashed accesses: constant, ten-term quadratic, sparse quadratic (4/7 terms), trilinear cell, Hermite/tricubic approximation, spectral cosine $K=4/8/16$, symbol dictionary lookup + transform + residual, tensor contraction rank 2/4, analytical primitive with square roots, parent-residual chains depth 4/6, XDF paged cell with mask terms, sequential streaming, random gather, uniform model selection, divergent per-lane model selection, analytic quadratic value+gradient, smoothstep blend with derivative terms, descriptor metadata/control flow and split page access. The new CLI \code{sdfc calibrate-gpu} runs a warm-up then repeated timed submissions using Vulkan hardware timestamp queries (raw ticks converted by \code{timestampPeriod}), recording GPU kernel time separately from CPU command-record time and \code{vkQueueSubmit} CPU time, and captures device name, vendor/device IDs, driver name/info, API version, timestamp period and queue timestamp valid bits. The committed metadata \code{assets/calibration/current.json} contains 45 rows over batches 65{,}536/262{,}144/1{,}048{,}576 and working sets 4/64/512~KB with 7 repeats (plus 2 warm-ups), median/min/mean/std and all raw samples.
+
+\measured\ On the test device (AMD Radeon Graphics (RADV REMBRANDT), driver Mesa 25.2.8, Vulkan 1.4.318, timestamp period 10~ns, 64 valid bits), example measured median costs per evaluation are: constant 0.034~ns, quadratic 0.449~ns, sparse quadratic 0.304~ns, trilinear 0.177~ns, Hermite 0.598~ns, spectral $K=8$ 0.325~ns, symbol lookup 0.324~ns, tensor rank~4 1.047~ns, parent residual depth~6 1.691~ns, XDF cell 0.298~ns, sequential 0.069~ns, random gather 0.052~ns, uniform select 0.072~ns, divergent select 0.307~ns, gradient value 0.403~ns, blend-gradient 0.242~ns, metadata 0.184~ns and split page access 0.083~ns. Working-set sweeps show the expected cache pressure (quadratic 0.230/0.404/0.807~ns at 4/64/512~KB; metadata 0.203/0.187/0.306~ns). Raw timings, host submission latency and variability are preserved in the JSON rather than replaced by estimated FLOPs. Figure~\ref{fig:calibration} shows the fit and cache sweeps.
+
+\paragraph{Cost model and validation.} The 12 non-negative features are
+\begin{center}\small
+\begin{tabular}{llll}
+\code{const_base} & \code{arith} & \code{coeff_load} & \code{metadata_load}\\
+\code{locality} & \code{divergence} & \code{gradient} & \code{residual}\\
+\code{traversal} & \code{page_access} & \code{blending} & \code{working_set_kb}
+\end{tabular}
+\end{center}
+with predicted time $t_{\mathrm{pred}}=\sum_j c_j f_j$ in ns. A deterministic nonzero floor is anchored to the measured constant kernel, and non-negative coordinate-descent least squares fits the remaining coefficients with a deterministic hash-held-out validation split (39 training / 6 validation rows). The committed fit achieves $R^2_{\mathrm{train}}=0.8956$, $R^2_{\mathrm{val}}=0.9830$, MAE$_{\mathrm{val}}=0.0342$~ns/eval and MAPE$_{\mathrm{val}}=15.1\%$; coefficients (ns per unit) are \code{[0.01280, 0.00771, 0.01667, 0.00191, 1e-6, 0.13527, 1e-6, 0.09368, 1e-6, 1e-6, 1e-6, 0.000233]}. Zero/near-zero marginal coefficients (gradient/blending/page on this memory-bound integrated GPU, where the measured isolated effects are latency-hidden) retain a documented $10^{-6}$ floor so every cost axis is represented and monotone. On other devices the calibrator is re-runnable (\code{sdfc calibrate-gpu --out assets/calibration/current.json --portable-fallback assets/calibration/portable_fallback.json}); a missing or invalid calibration JSON produces a logged fallback to \code{portable_fallback.json}/built-in conservative coefficients, verified by tests. Calibration metadata is stored separately from assets and is never embedded in region payloads; compare JSON records its source, path, validity, fallback flag, validation metrics and rows.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/prototypes/adaptive2_calibration.png}
+\caption{Vulkan timestamp calibration: measured versus predicted ns/eval (held-out rows marked) and working-set sensitivity for representative kernels.}
+\label{fig:calibration}
+\end{figure}
+
+% ============================================================================
+\section{Regional Feature Descriptor and Bounded Diverse Portfolio}
+\label{sec:features}
+
+For every octree region the builder computes a measurable 14-field descriptor from the $4^3$ reference samples, gradients and six face-neighbour probes: normalized Laplacian curvature; gradient-magnitude variation; proximity to the zero isosurface; complexity (curvature + gradient variation); thin-feature risk (sign-crossing edges plus narrow-gap distance); topology/sign risk; inside sign fraction; normalized fitting difficulty; dictionary-pattern repetition (best absolute correlation with learned symbols); local mirror symmetry score; parent-prediction quality (parent best model normalized RMS); neighbour mean/variance; and expected evaluation frequency $(0.10+0.90\,\text{proximity})\exp(-0.18\,\text{depth})$. Aggregates over the final selected tree are reported in metadata and raw JSON; the descriptor is deterministic and independently inspectable per region in \code{assets/prototypes/adaptive2_pareto_records.json}.
+
+The portfolio generator builds a deterministic pool of 15 candidate plans over 10 codec families including analytical, hybrid quadratic/linear, XDF-style parent-predicted quadratic/linear/constant, absolute recursive quadratic/linear, predictive, block transform, BC4 texture, lifting wavelet, symbol dictionary, tensor train and direct fallback. Plans are scored by feature-conditioned priorities (e.g.\ hybrid/recursive accuracy weight grows with surface proximity/complexity/thin risk; symbol weight grows with repetition; direct/cheap models grow for far/thin-safety regions; contextual/multi-fidelity search options add feature bonuses or defer expensive families). One representative per enabled family is selected first (diversity guarantee), then the highest-priority remaining variants fill the bounded `adaptivePortfolioLimit` (default 12); the candidate/codec budget and time budget remain authoritative. Mode B intentionally keeps the legacy ten-family base portfolio so ablation B isolates the calibrated cost layer; modes C+ use the feature-driven bounded portfolio and complete local Pareto records. Full neural-evolutionary model synthesis is a global trainer artifact and is compared as a production codec in the same benchmark rather than re-trained inside every region; this boundary is explicit in the limitations. Basis experiments (existing BASIS study) motivated keeping constant/linear/quadratic local polynomials and low-rank/spectral families while not adding unsupported new families.
+
+% ============================================================================
+\section{Local Pareto Retention and Global Hierarchical Optimization}
+\label{sec:global}
+
+A complete local nondominated record is computed for each region over the ten objectives of Eq.~\eqref{eq:objectives}; \code{adaptiveParetoTotal}/\code{adaptiveLocalFrontierTotal} counts retained records and the raw dump contains all retained candidate records for every final region (21 distinct variant configurations across the 3{,}009 final regions; 34{,}332 frontier records; metadata root frontier 16 states for beam/frontier width 16). The local search budget remains deterministic (candidate budget, node/depth/memory/time caps, explicit budget/depth limit flags and fallback regions).
+
+\paragraph{Bounded beam DP without internal locking.} The global optimizer processes the expanded tree bottom-up. Each node's frontier combines (i) all of its local nondominated leaf candidates (including the choice \emph{not} to split) and (ii) split states constructed by a bounded beam over the eight child frontiers: starting from the first child, each child's frontier is combined sequentially by aggregation (RMS over child count, max error/topology/boundary, weighted normal average, summed disk/runtime/predicted-cost/LOD/build costs, OR-ed dictionary mask) and pruned to the configured beam width with deterministic nondominated filtering plus scalarisation/diversity selection including constrained cheapest-meeting-target states. Every admissible local internal coarse model is then combined with each retained child combination, so internal choices are never locked before descendants are optimized. Shared dictionary bytes are added once at the root according to the union mask (popcount $\times$ 128~B), and dictionary states remain eligible through the search. The final root frontier is retained in raw JSON and one root state is selected with the deterministic policy of Section~\ref{sec:formulation}. Configurable deterministic budgets are \code{--adaptive-beam} (default 16), \code{--adaptive-frontier} (default 16), noise-free tie-breaking and a fixed tree expansion rule that requires an affordable compact candidate ($\le 128$~B compact payload) to satisfy the error target before stopping refinement (preventing an expensive candidate from freezing a shallow tree). The root/global state count and frontier size are recorded in metadata and compare JSON.
+
+\paragraph{LOD-aware schedule and refinement.} Exported LOD cutoffs are selected from the actual empirical model errors of the selected regions. Mode G evaluates increasing cutoff combinations for the requested LOD count (finest cutoff fixed to the actual depth), scoring weighted per-LOD maximum error against the refinement target plus active-region fraction, and chooses the minimum deterministic schedule; modes A--F use the legacy backward-filled schedule so the ablation attributes the improvement. Per-LOD error and RMS bounds are written to \code{OCTREE}/\code{BOUNDS}, every exported level and linear transition is validated by the shared validator (including intermediate interpolation states), and the schedule and mean error are recorded in metadata. The Adaptive 2.0 rabbit schedule is \code{0,2,3,4,5} with mean LOD maximum error $0.07495$ on the builder grid (the finest LOD validation uses all 12{,}000 surface samples).
+
+% ============================================================================
+\section{Execution-Coherent Grouping and Compact Runtime Layout}
+\label{sec:grouping}
+
+The selected tree keeps octree/descriptor indexing (Morton/depth-first child-contiguous order) for shader compatibility, while payloads are packed by execution coherence: entries are sorted deterministically by \code{(codecFamily, payloadWordCount, nodeIndex)} and placed into homogeneous 256-word (1~KB) pages, never mixing codec families; pages are zero-padded to page boundaries, and page metadata records codec, start, payload words, span, node count and number of distinct quantization scales. The FLDD v2 layout appends a 12-word \code{ADP2} metadata header followed by 6 words per page, with header \code{w12}=metadata offset, \code{w13}=metadata words, \code{w14}=layout flags and \code{w15}=version~2 (see \code{docs/FORMAT.md}); descriptors retain relative disk offsets and absolute runtime offsets. Runtime preparation expands disk payloads to their runtime forms and repacks them with the same homogeneous-page rule into a second runtime metadata block, so the GPU buffer itself is grouped rather than only the disk file. Empty analytical payloads remain 48/64-byte descriptors without consuming pool words; the descriptor stream is 64~B/node and cold \code{OCTREE}/\code{BOUNDS} metadata is accounted separately from hot descriptors+dictionary+pool bytes (recorded in metadata and compare JSON).
+
+\measured\ On the rabbit G run: 161 homogeneous pages, 8 families, 1{,}054 alignment padding words, 506.8~KB runtime field payload and 768.1~KB total GPU asset buffers (down from 1027.9 and 1585.5~KB baseline). Grouping preserves computed geometry exactly (G differs from D only in payload ordering/paging) and render timing is neutral within noise (D 83.2~ms vs E 83.0~ms finest; 120.98 vs 120.40~ms glass in the ablation run) at the small page-alignment storage cost (+1.3\% core and +2.6\% runtime field between D and E). Descriptor metadata validation checks page table bounds, homogeneous codecs and payload containment; malformed magic/page-range tests reject corrupted metadata.
+
+% ============================================================================
+\section{Boundary, Topology, Gradient and Quantization Safety}
+\label{sec:safety}
+
+Spatial blending across octants uses product smoothstep partition-of-unity weights $w_i(u)$ with $s(t)=3t^2-2t^3$, $t=\mathrm{clamp}((u+\delta)/(2\delta),0,1)$ and $\delta=0.04$. The exact gradient rule
+\begin{equation}
+\nabla_p D(p)=\sum_i\big(w_i(p)\nabla_p D_i(p)+D_i(p)\nabla_p w_i(p)\big)
+\label{eq:blendgrad}
+\end{equation}
+is the required derivative of the blended field; the optional source-gated adaptive shader path implements polynomial analytic gradients and explicit blend-weight derivative accumulation ($\partial s/\partial u=6t(1-t)/(2\delta)$) together with the full path-weight gradient stack. Because enabling that large path in the monolithic generic raymarcher caused pathological RADV compile times (the compiler did not finish in minutes even though the SPIR-V compiled), the production default keeps the portable tetrahedral field-difference normal path: four exact field evaluations differentiate the smoothstep-blended field itself (including spatial weight derivatives) without claiming scalar continuity implies gradient continuity. The exact formula is also the one used by the production XDF type-15 runtime and is verified by the automated finite-difference identity test; the report states this boundary honestly rather than claiming an unmeasured deployment.
+
+For every final region, mode F adds a conservative blending-gradient term to the certified bound: effective Lipschitz includes $E_{\max}\,(0.75/\delta)/h_k$ for the weight derivative times approximation error, multiplied by the covering radius $h_k/\sqrt{3}$ in the certified error bound, plus the quantization bound $0.5\,h_k\,\mathrm{step}\sqrt{\text{activeTerms}}$ (polynomials) or a conservative 8/16/32-bit residual term for other codecs. The builder records C1-blended, gradient-safe ($g_{\mathrm{boundary}}<0.45$), topology-safe (zero sign mismatch and low crossing risk), quantization-safe and conservative-fallback flags in descriptor bits 9--15; conservative classification only marks inside/outside when sign margins exceed the certified bound, and fallback flags are explicit. Topology-risk forcing expands high-risk cells when budget permits; quantization was validated in 8/16/32-bit modes and malformed payloads are rejected. The rabbit G run has 3{,}009 C1 regions, 3{,}009 gradient-safe, 2{,}861 topology-safe, 3{,}009 quantization-safe and 19 conservative fallbacks; certified near-surface max is 0.31388 vs empirical 0.00597 (far 0.41303 vs 0.00598), explicitly reporting the conservative refinement target NOT met while measured thresholds SATISFIED and transitions SAFE (0 sign flips).
+
+% ============================================================================
+\section{Shared Dictionary Optimization}
+\label{sec:dictionary}
+
+The shared symbol dictionary is trained deterministically from multi-scale surface-aware patches by farthest-first initialization and Lloyd iterations. After global selection, the builder counts usage over final selected descriptors, removes unused entries, sorts kept entries by descending usage (lookup locality) with original-index tie-breaking, remaps descriptor symbol indices and stores exact 128~B/entry half-precision dictionary data contiguously before the payload pool. Dictionary bytes are counted exactly at the global root ($\mathrm{entries}\times128$~B) and amortized in per-region descriptor storage metadata; no pointers are stored in node records (symbol references are 16-bit indices + transforms). On the rabbit G run 6 dictionary entries (768~B) are retained in usage order {3,2,1,1,1,1}; dictionary accounting matches \code{adaptiveDictionaryBytes=entries*128} and tests verify pruning, ordering and valid symbol ranges.
+
+% ============================================================================
+\section{Controlled Search-Strategy Experiments and Determinism}
+\label{sec:search}
+
+Using the complete measured regional frontier records exported by the production builder (3{,}009 regions, 34{,}332 retained candidates), a reproducible offline study compares twelve search/mutation policies at a fixed budget of 360 full evaluations on the same objective vector: random search, greedy local coordinate search, contextual mutation, categorical differential evolution, separable CMA-ES-style adaptive categorical search, NSGA-II, NSGA-III (Das--Dennis reference niching), MOEA/D (Tchebycheff decomposition via the existing trainer's \code{MOEADState}, Pareto utilities, NSGA-III reference points), MAP-Elites quality-diversity archive, active-learning high-difficulty querying, multi-fidelity screening and feature-conditioned candidate selection. All strategies use the same seed and evaluation counter; the study records convergence history, feasibility fraction against the 0.004 target, nondominated archive size and 2-D hypervolume (max-error versus storage/time proxy). Results in \code{assets/prototypes/adaptive2_results.json} show multi-fidelity reaching the best scalar (1.6708) and hypervolume (0.6603), MAP-Elites next (1.7688/0.6366), then contextual mutation and NSGA-III (1.8511/0.6318 and 1.8511/0.6195) and NSGA-II (1.8511/0.6065); random search (2.3865), DE (2.3563), CMA-ES (2.3101) and MOEA/D (2.3080) converge slower at this fixed 360-evaluation budget because the search variable is high-dimensional categorical regional choice. Checkpointing was tested for NSGA-II: a generation-2 checkpoint saves population choices and objective vectors as JSON; resuming two generations reproduces the uninterrupted objective trajectory exactly (max error 0.1685461 on both; zero difference $<10^{-12}$), demonstrating deterministic resume. Only the bounded beam and feature-conditioned portfolio are enabled in production; the other strategies remain explicit experiments rather than unablated default knobs, as required.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/prototypes/adaptive2_search_strategies.png}
+\caption{Search strategies on actual builder regional frontier records: best scalar convergence and Pareto hypervolume/feasibility comparison (360 evaluations each).}
+\label{fig:search}
+\end{figure}
+
+% ============================================================================
+\section{Controlled Ablations A--G}
+\label{sec:ablations}
+
+All seven modes were built with the identical rabbit input, balanced preset, $128^3$ reference grid, 12{,}000 validation samples, calibration JSON and render protocol; only the stated layer changes. Mode A is the legacy adaptive algorithm (v1 payload); B adds calibrated GPU costs; C adds regional features, the bounded diverse portfolio and retained complete local Pareto frontiers; D adds global multi-objective beam optimization; E adds execution-coherent grouping; F adds gradient/blending/topology/quantization safety; G completes Adaptive 2.0 with LOD-aware schedule and full feature/portfolio/global/grouping/safety stack. Table~\ref{tab:ablations} reports the measured results.
+
+\begin{table}[H]
+\centering\scriptsize
+\caption{Controlled Adaptive 2.0 ablations on the same rabbit experiment. Core/runtime are KB; render times are GPU-timestamp ms; fine/auto/glass are finest 640$\times$480, auto-LOD 480$\times$360 and glass 8+8 480$\times$360. Accuracy is finest validated surface RMS/max/normal; all modes satisfy measured thresholds.}
+\label{tab:ablations}
+\begin{tabular}{lrrrrrrrrrr}
+\toprule
+Mode & Core KB & Runtime KB & GPU KB & Finest ms & Auto ms & Glass ms & RMS & Max & Normal$^\circ$ & Pages \\
+\midrule
+A & 1239.0 & 1027.9 & 1585.5 & 102.91 & 61.81 & 147.82 & 0.00112 & 0.00587 & 7.56 & 0 \\
+B & 1286.4 & 1163.9 & 1703.6 & 60.36 & 38.00 & 93.92 & 0.00114 & 0.00587 & 7.59 & 0 \\
+C & 1282.7 & 1160.2 & 1698.6 & 60.57 & 37.99 & 93.75 & 0.00114 & 0.00658 & 7.60 & 0 \\
+D & 587.9 & 492.0 & 753.2 & 83.30 & 54.94 & 120.57 & 0.00174 & 0.00904 & 8.83 & 0 \\
+E & 595.3 & 504.7 & 766.0 & 82.94 & 55.02 & 120.38 & 0.00174 & 0.00904 & 8.83 & 160 \\
+F & 596.4 & 506.8 & 768.1 & 80.57 & 53.21 & 116.94 & 0.00173 & 0.00904 & 8.81 & 161 \\
+G & 596.4 & 506.8 & 768.1 & 80.62 & 53.16 & 116.88 & 0.00173 & 0.00904 & 8.81 & 161 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Attribution.} Calibrated costs alone (B) change region choices and reduce GPU render time substantially on this integrated GPU but increase storage/runtime field and slightly worsen accuracy; this honest negative result shows that calibrated execution cost is not a free lunch without multi-objective selection. Retained local Pareto/feature portfolio (C) barely changes size at this budget but exposes 75{,}852 candidates and complete 10-objective records; the large win arrives with global multi-objective beam optimization (D): $-52.6\%$ core and $-52.1\%$ runtime field vs.\ A, with accuracy shifting within the accepted thresholds (RMS 0.00174 vs.\ 0.00112, max 0.00904 vs.\ 0.00587, normal $8.83^\circ$ vs.\ $7.56^\circ$; all measured thresholds still SATISFIED). Grouping (E) is neutral for rendering within timing noise (83.0 vs 83.2~ms finest, 120.4 vs 121.0~ms glass) and costs +8.6~KB page padding; safety (F/G) lowers render time by changing step/fallback behavior and adds certified blending/quantization safety with larger honest bounds (near bound 0.314 vs 0.00597 empirical). LOD-aware schedule search (G) evaluates measured cutoff error/cost combinations and selects the 0/2/3/4/5 schedule; on this tree it coincides with the standard backward schedule, so the measured finest metrics of F and G are identical and the ablation honestly attributes no extra geometric gain to G beyond enabling and validating the LOD-aware scheduler. Compression search time rises from 5.8~s (A) to 7.4--8.9~s fit plus 1.8--2.0~s global optimization (G) in this run; the production benchmark notes this trade-off explicitly.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/prototypes/adaptive2_ablation.png}
+\caption{Adaptive 2.0 ablations A--G: storage, GPU timings (finest/auto/glass), accuracy trade-off and predicted-cost/search effort.}
+\label{fig:ablation}
+\end{figure}
+
+% ============================================================================
+\section{Production Same-Experiment Benchmark and LOD Validation}
+\label{sec:benchmark}
+
+The production comparison uses the required single same-experiment run of all 25 codecs on \code{rabbit.obj} (balanced preset, 12{,}000 validation samples, $128^3$ reference grid, 640$\times$480 finest primary rendering, 480$\times$360 auto-LOD target 1~px, glass 8+8 effort 2). Adaptive 2.0 is integrated directly into the existing \code{adaptive} algorithm; no new production codec enum was added and unrelated prototypes remain separate. Table~\ref{tab:production} compares the committed previous adaptive baseline (mode A) with the fresh Adaptive 2.0 (mode G) from the same run; the full 25-codec table, images, glass and LOD results are generated into \code{assets/algorithms/comparison.json} and \code{docs/ALGORITHM_BENCHMARK.md}.
+
+\begin{table}[H]
+\centering\scriptsize
+\caption{Production same-experiment rabbit comparison: legacy adaptive v1 baseline (starting HEAD) versus Adaptive 2.0 (FLDD type 13 v2, mode G) from the fresh 25-codec run. All values are measured in the shared protocol; conservative refinement targets remain reported separately.}
+\label{tab:production}
+\begin{tabular}{lrrl}
+\toprule
+Metric & Previous adaptive (v1) & Adaptive 2.0 (v2 G) & Change / note \\
+\midrule
+Core payload (KB) & 1239.0 & 596.4 & -51.9\% \\
+Ratio vs FP32 grid & 6.61$\times$ & 13.74$\times$ & $\times 2.08$ \\
+Stored / runtime field (KB) & 719.5 / 1027.9 & 353.0 / 506.8 & -51\% / -50.7\% \\
+GPU asset buffers (MB) & 1.55 & 0.75 & -51.6\% \\
+Compression time (s) & 3.70 & 10.62 & 2.87$\times$ \\
+Surface RMS / max & 0.00112 / 0.00587 & 0.00173 / 0.00904 & within thresholds \\
+Mean normal ($^\circ$) / IoU / thin & 7.56 / 0.9898 / 0.983 & 8.81 / 0.9826 / 0.971 & SAT. thresholds \\
+LODs / schedule & 5 / legacy backward & 5 / 0,2,3,4,5 & LOD-aware \\
+Finest 640$\times$480 ray (ms) & 84.95 & 67.64 & 1.26$\times$ faster \\
+Auto-LOD 480$\times$360 (ms) & 50.49 & 45.05 & 1.12$\times$ faster \\
+Glass 8+8 640$\times$480 (ms) & 224.70 & 177.66 & 1.26$\times$ faster \\
+Avg march steps / traversal & 18.79 / 59.50 & 19.14 / 57.19 & -- \\
+Regions (leaves) & 6457 (5650) & 3009 (2633) & -- \\
+Candidate evals / local Pareto & 59481 / 44751 & 82956 / 34332 & -- \\
+Calibrated model (held-out) & hand evalCost & vulkan-timestamp-microbenchmark $R^2$ 0.9830 & MAE 0.0342 ns \\
+Global Pareto search & locked coarse DP & 83240 states / root 16 / beam 16 & 10 objectives \\
+Execution grouping & node order & 161 pages / 8 families / pad 1054w & hot 349.2 KB \\
+Safety leaves & no safety bits & C1 3009, grad 3009, topo 2861, quant 3009, fallback 19 & conservative bounds NOT met \\
+Certified / empirical near bound & 0.19529 / 0.00499 & 0.31388 / 0.00597 & conservative \\
+Transitions / thresholds & SAFE / SAT. & SAFE / SAT. & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/prototypes/adaptive2_pareto.png}
+\caption{Adaptive 2.0 root 10-objective Pareto frontier (disk objective vs.\ empirical max error, colored by predicted cost) and retained local frontier sizes per region.}
+\label{fig:pareto}
+\end{figure}
+
+\paragraph{Per-LOD and rendering validation.} The finest validated surface error and per-LOD progression, continuous linear interpolation between adjacent LODs, glass reflection/refraction, secondary rays, hit rate, traversal/model counts, coefficient accesses, fallback frequency, host load/upload time and separately accounted disk/runtime/hot/cold bytes are produced by the shared validator/compare pipeline and committed under \code{assets/algorithms/}. All Adaptive 2.0 build sessions satisfy the measured geometry/normal/IoU/thin-recall thresholds and the transition validator reports SAFE with 0 sign flips; the conservative refinement target remains honestly NOT met because the certified bounds (including blending derivative and quantization terms) exceed the empirical error and target, exactly as reported.
+
+% ============================================================================
+\section{Tests and Verification}
+\label{sec:tests}
+
+The new dedicated suite \code{tests/test_adaptive2.py} (19 checks) covers: calibration schema/device-driver identity/warm-up-repeat structure/separate host timing/feature coverage; held-out fit reproducibility and quality; portable fallback on missing calibration with validated asset; v2 FLDD layout metadata, calibration and 10-objective emission on the rabbit asset; threshold/transition safety; complete regional features, nondominated local/root frontier records and variant diversity; 256-word homogeneous page-packing, range, shared-scale and padding invariants; dictionary pruning/frequency-sorted accounting; smoothstep partition-of-unity exact gradient identity and C1/gradient-safe flags; 8/16/32-bit quantization; malformed v2 magic/page rejection; deterministic OCTREE/FLDD bytes; multi-LOD validation; controlled A--G modes and grouping activation; legacy v1 backward-compatible load/render; and committed ablation/search/checkpoint records. Existing tests (\code{tests/run_tests.py}, \code{tests/test_xdf.py}) remain green in the final \code{make test} run (284 C++/GPU checks, 0 failed, plus 54 trainer tests). Build, shader, validation, rendering, malformed-payload and deterministic serialization regressions are all exercised against the real CLI/GPU pipeline rather than mocked calculations.
+
+% ============================================================================
+\section{Limitations and Future Work}
+\label{sec:limitations}
+
+\begin{itemize}
+  \item Calibration is specific to the measured GPU/driver/toolchain (single RADV Rembrandt device here); the portable fallback is conservative, and other devices require re-running \code{calibrate-gpu} and re-validating the fit. The benchmark remains one scene/camera/protocol.
+  \item Adaptive 2.0 trades a small geometric/normal accuracy shift for large storage/GPU-memory/time gains in the default balanced policy; the accuracy preference and other Pareto policies preserve alternative operating points in raw JSON, but the production compare reports one selected policy. Compression search time increases relative to legacy A because of the larger bounded portfolio and global beam; the budget knobs make the trade-off configurable.
+  \item The exact adaptive analytic-gradient shader path is implemented and source-gated but not the default because enabling it in the monolithic generic raymarcher caused RADV compile-time blow-up; the portable four-tap normal path remains active and differentiates the blended field. The production XDF runtime retains its compiled analytic-gradient path and blend-gradient formula, and the exact adaptive blend formula is validated mathematically and in builder safety bounds.
+  \item Full neural-evolutionary per-region model synthesis is not rerun inside every adaptive region; the production neural-evolutionary codec is included in the identical 25-codec benchmark and the adaptive portfolio includes the shared analytical/symbolic/expression families. New representation families were not added without BASIS evidence.
+  \item Search-strategy experiments are an offline controlled study on builder-exported regional frontiers with a fixed budget; only the bounded beam and feature-conditioned portfolio are enabled by default, and integration of multi-fidelity/NSGA-II-style global policies would require a larger production budget validation.
+  \item Adaptive 2.0 pages are homogeneous by codec/word count and record per-page quantization-scale counts, but node scales remain in v1-compatible descriptors rather than being re-quantized to one shared page scale; full page-shared quantization is implemented by the XDF production representation (type 15), which remains the preferred paged execution target when its representation is selected.
+  \item The certified bounds are conservative and intentionally loose relative to empirical errors (refinement target reported NOT met); certificate refinements (interval/trilinear-aware bounds, exact device-specific gradient/quantization proofs) remain future work. Dictionary pruning and frequency-sorted remapping are implemented; near-duplicate dictionary merging was not enabled because no merge threshold preserved measured regional error and storage trade-offs without an additional full benchmark.
+\end{itemize}
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+Adaptive Compression 2.0 turns the legacy adaptive mixed-codec hierarchy into a measurable, deterministic, hardware-calibrated multi-objective optimizer while preserving compatibility. On the single shared rabbit experiment it lowers core payload by 51.9\%, runtime field by 50.7\%, GPU asset buffers by 51.5\% and finest rendering time by 27.8\%, adds complete 10-objective local/root Pareto records, homogeneous execution pages, dictionary lookup locality, LOD-aware schedules and gradient/blending/topology/quantization safety, and supplies reproducible calibration, ablation and search-strategy evidence. All raw experiments, tests, media, reports, timeline/RSS entries and published sites were updated together; the conservative bounds and accuracy trade-offs are reported explicitly rather than hidden.
+
+\begin{thebibliography}{9}
+\bibitem{vulkan} Khronos Group, \emph{Vulkan 1.3 Specification}, 2024.
+\bibitem{hart} J.~C. Hart, ``Sphere tracing: a geometric method for the antialiased ray tracing of implicit surfaces,'' \emph{The Visual Computer}, 1996.
+\bibitem{frisken} S.~F. Frisken et al., ``Adaptively sampled distance fields,'' \emph{SIGGRAPH}, 2000.
+\bibitem{museth} K.~Museth, ``VDB: High-resolution sparse volumes with dynamic topology,'' \emph{ACM TOG}, 2013.
+\bibitem{deb} K.~Deb et al., ``A fast and elitist multiobjective genetic algorithm: NSGA-II,'' \emph{IEEE TEVC}, 2002.
+\bibitem{zhang} Q.~Zhang and H.~Li, ``MOEA/D: A multiobjective evolutionary algorithm based on decomposition,'' \emph{IEEE TEVC}, 2007.
+\bibitem{hansen} N.~Hansen et al., ``Completely derandomized self-adaptation in evolution strategies,'' \emph{Evolutionary Computation}, 2001.
+\bibitem{mouret} J.-B. Mouret and J.~Clune, ``Illuminating search spaces by mapping elites,'' arXiv:1504.04909, 2015.
+\end{thebibliography}
+
+\end{document}

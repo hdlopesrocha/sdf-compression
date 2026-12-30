@@ -5,6 +5,7 @@ Run the complete suite from the repository root:
 ```bash
 make test
 # equivalent to: make app shaders && python3 tests/run_tests.py
+#                && python3 tests/test_xdf.py && python3 tests/test_adaptive2.py
 ```
 
 The suite builds/runs the real CLI and checks:
@@ -215,6 +216,24 @@ finest difference, auto-LOD target adaptation and gallery/LOD-map coverage, whil
 backward-compatibility fixture helper to strip the new 96-byte v1.7 XDF `META` tail before
 constructing v1.1--v1.6 fixtures.
 
+## Adaptive Compression 2.0 dedicated test coverage (FLDD type 13 v2)
+
+`make test` also runs `tests/test_adaptive2.py` (19 checks). It covers: `sdfc calibrate-gpu`
+Vulkan timestamp microbenchmark metadata (device/driver identity, timestamp period, warm-up and
+repeats, separate GPU/host timings, 19 op families, multiple batches and working-set sizes),
+held-out validation fit reproducibility and quality; missing/invalid calibration file fallback to
+the portable metadata and validated asset; v2 FLDD layout header/metadata/grouped pages,
+10-objective regional Pareto dump with measurable 14-field features, nondominated frontier
+records and variant diversity; safety flags and grouping metadata serialized consistently;
+256-word homogeneous page packing, payload containment, shared-scale counts and padding
+accounting; dictionary pruning, usage ordering and FLDD accounting; smoothstep partition-of-unity
+gradient identity and C1/gradient-safe flags; 8/16/32-bit quantization; malformed v2 magic/page
+metadata rejection; deterministic OCTREE/FLDD bytes; multi-LOD validation and safe transitions;
+controlled ablation modes A--G with grouping enabled from E; legacy FLDD type-13 v1
+load/render compatibility; and consistency of the committed ablation/search/checkpoint raw JSON.
+The main suite's adaptive checks were updated to the new status/accounting semantics while
+retaining all legacy v1 regressions.
+
 ## Runtime selftest details
 
 `sdfc selftest <asset.sdfc>` prints PASS/FAIL lines and exits non-zero on failure. It uses the same
@@ -222,8 +241,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite plus **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`) in the current full run
-(shared-machine runtime varies with load), including all twenty-five algorithms, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
+`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite, **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`) and **19 passed, 0 failed** Adaptive Compression 2.0 checks (`tests/test_adaptive2.py`) in the current full run (284 C++/GPU checks total; shared-machine runtime varies with load), including all twenty-five algorithms, Adaptive 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
 Lipschitz-constrained Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.6 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/

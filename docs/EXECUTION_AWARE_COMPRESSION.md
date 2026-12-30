@@ -4,7 +4,12 @@ Status: research/design report against repository HEAD `0306aa5` (2026-12-27).
 No codec behaviour, serialized format or benchmark data was changed for that study.
 The production implementation of this design is now available as the `xdf` codec
 (FLDD evaluator type 15, format v1.7); see `docs/report/xdf_gpu_runtime.pdf` and
-`docs/FORMAT.md` for measured results and the serialized paged layout.
+`docs/FORMAT.md` for measured results and the serialized paged layout. The follow-on
+Adaptive Compression 2.0 evolution of the `adaptive` codec (FLDD type 13 v2) implements
+Vulkan-calibrated costs, regional features, complete 10-objective Pareto records, bounded
+global beam optimization, homogeneous execution pages, safety certificates and LOD-aware
+schedules; see `docs/report/adaptive_compression_2.pdf`, `docs/FORMAT.md` and
+`assets/calibration/current.json`.
 
 The goal is a compressed representation that is **compact to store, cheap to execute, cache-friendly,
 predictable in cost, progressively refinable, and accurate around the zero isosurface**. This report

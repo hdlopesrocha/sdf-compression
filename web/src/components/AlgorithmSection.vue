@@ -217,7 +217,7 @@ function renderTooltip(p) {
           GPU validation pipeline: 12,000 surface samples, geometry, normals, topology and exact
           serialized sizes. Two log–log frontiers compare compressed size and finest-LOD render time
           against surface RMS. Pick a point or row to open it in the unified viewer panel above, with
-          render, difference-map, LOD-map, Basic/Glass and Material Lab views. The 14 research
+          render, difference-map, LOD-map, Basic/Glass and Material Lab views. The 15 research
           prototypes — different problem classes — have their own compact
           <a class="inline-link" href="#prototypes">comparison section ↓</a>.
         </p>

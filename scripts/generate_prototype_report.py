@@ -24,7 +24,7 @@ MD_OUT = ROOT / "docs" / "PROTOTYPE_RESULTS.md"
 ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
-    "temporal", "xdf", "basis",
+    "temporal", "xdf", "basis", "adaptive2",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -55,6 +55,8 @@ META = {
             "State-carrying traversal, calibrated execution cost and compact cell layout"),
     "basis": ("BASIS", "Mathematical Basis Benchmark Laboratory", "mathematical_basis_benchmark.tex",
               "Identical-protocol CPU benchmark of Hermite, Chebyshev/Legendre, Bernstein, compact RBF, low-rank tensor and baseline local SDF representations"),
+    "adaptive2": ("ADP2", "Adaptive Compression 2.0", "adaptive_compression_2.tex",
+                  "Vulkan-calibrated costs, regional Pareto ablation, execution grouping and search-strategy study"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -116,6 +118,10 @@ PROTOTYPE_INFO = {
         "Representation synthesis", "Local mathematical basis lab",
         "Hermite, Chebyshev/Legendre, Bernstein, compact RBF, local tensor-train and baselines under one local/hierarchical/quantization protocol.",
     ),
+    "adaptive2": (
+        "Hierarchical & runtime representation", "Adaptive 2.0 ablations",
+        "Controlled A-G ablations and search strategies on calibrated regional Pareto records for the production adaptive codec.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -134,6 +140,7 @@ PREFERRED = {
     "temporal": ["bytes", "motion", "frame", "ms", "time", "error", "normal", "seek", "memory", "gpu", "random"],
     "xdf": ["eval", "step", "reduc", "cost", "bytes", "region", "time", "seconds", "node", "traversal"],
     "basis": ["geometries", "best", "rabbit", "bytes", "violations", "runtime", "representation", "bound"],
+    "adaptive2": ["core", "runtime", "finest", "calibration", "search", "deterministic", "reduction", "speedup", "pareto", "mode"],
 }
 
 
@@ -348,6 +355,22 @@ def curate_metrics(slug, data):
         add("Geometric RD pick at visual lambda", "selection.visual_geometric_pick")
         add("Perceptual RD pick at visual lambda", "selection.visual_perceptual_pick")
         add("Largest rank disagreement", lambda: (gp(m, "ranking.largest_disagreements.0.candidate", "n/a") + f" ({gp(m,'ranking.largest_disagreements.0.geometric_rank')} -> {gp(m,'ranking.largest_disagreements.0.perceptual_rank')})") if gp(m, "ranking.largest_disagreements") else None)
+    elif slug == "adaptive2":
+        km = data.get("key_metrics", {})
+        def kmv(k):
+            return km.get(k)
+        add("Mode G core KB", lambda: kmv("adaptive2_g_core_kb"))
+        add("Mode A legacy core KB", lambda: kmv("adaptive2_a_core_kb"))
+        add("Mode G runtime field KB", lambda: kmv("adaptive2_g_runtime_field_kb"))
+        add("Mode A runtime field KB", lambda: kmv("adaptive2_a_runtime_field_kb"))
+        add("Mode G finest 640x480 ms", lambda: kmv("adaptive2_g_finest_ms"))
+        add("Mode A finest 640x480 ms", lambda: kmv("adaptive2_a_finest_ms"))
+        add("Mode G auto-LOD ms", lambda: kmv("adaptive2_g_auto_ms"))
+        add("Mode G glass 8+8 ms", lambda: kmv("adaptive2_g_glass_ms"))
+        add("Calibration held-out R2", lambda: kmv("adaptive2_calibration_r2"))
+        add("Calibration MAE (ns/eval)", lambda: kmv("adaptive2_calibration_mae_ns"))
+        add("Best search strategy", lambda: kmv("adaptive2_search_best_strategy"))
+        add("Checkpoint resume deterministic", lambda: kmv("adaptive2_search_checkpoint_deterministic"))
     elif slug == "basis":
         keys = [
             "Geometries evaluated", "Representations per geometry", "Shared partition leaves",
@@ -750,7 +773,7 @@ def build_tex(items):
         r"\section{Research Prototype Algorithms: Measured Results}",
         r"\label{sec:proto_results}",
         f"This section reports implemented, measured prototypes for the {len(items)} research/design "
-        "reports that proposed missing algorithms, mathematical-basis studies and runtime layers beyond the twenty-four production "
+        "reports that proposed missing algorithms, mathematical-basis studies and runtime layers beyond the twenty-five production "
         "codecs. Each entry is backed by executable source under \\texttt{tools/report\\_prototypes/<slug>/}, "
         r"raw JSON measurements under \texttt{assets/prototypes/} and generated figures under "
         r"\texttt{docs/report/figures/prototypes/}. Offline/CPU prototype timings are explicitly labelled "
@@ -854,7 +877,7 @@ def build_md(items):
         "",
         "This index mirrors the Research Prototype section of the unified paper and the live web showcase. "
         "Each entry is an implemented, runnable prototype for a design report that proposed a missing "
-        "algorithm/runtime layer beyond the 24 production codecs. Values are measured by the scripts under "
+        "algorithm/runtime layer beyond the 25 production codecs. Values are measured by the scripts under "
         "`tools/report_prototypes/<slug>/`; `assets/prototypes/<slug>_results.json` holds the raw measurements. "
         "Offline/CPU prototype timings are labelled as such and are not GPU benchmark claims.",
         "",

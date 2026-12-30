@@ -589,11 +589,36 @@ absolute-offset runtime payloads in the same header/descriptor/dictionary layout
 payload re-encoding): hybrid/recursive 10 float32 coefficient words; predictive/lifting/direct
 32 words of packed FP16 normalized 4³ lattice; block_transform packed indices + K float32
 coefficients; BC4 8 direct block words; TT dequantized float32 cores; symbol optional packed indices + float32 cosine residual coefficients; analytical none.
+
+**Adaptive 2.0 payload version 2 (backward compatible with v1):** `w15` low 31 bits store the
+payload version (`0`/v1 for legacy assets, `2` for Adaptive 2.0; bit 31 remains the runtime-prepared
+marker on the GPU copy). In v2 `w12=layoutMetadataOffset` (0 when absent), `w13=layoutMetadataWords`
+(0 when absent), `w14=layoutFlags` (bit0 homogeneous 256-word execution grouping, bit1 Morton /
+depth-first ordered hierarchy, bit2 gradient/blending safety, bit3 LOD-aware schedule, bit4 compact
+aligned pages). Node descriptor flag bits 9..15 add C1-blended, gradient-safe, topology-safe,
+quantization-safe, conservative-fallback, grouped-page and LOD-aware markers. For hybrid/recursive
+nodes `w13` low 16 bits hold the active polynomial term count (1 constant, 4 linear, or 10
+quadratic; the ten stored coefficient slots remain wire-compatible with v1). Layout metadata is a
+12-word header (`ADP2` magic `0x41445032`, version 2, layout flags, page words=256, page count,
+family count, homogeneous page count, padding words, hot payload bytes, descriptor bytes,
+dictionary bytes, reserved) followed by 6 words per page: codec family, page start relative to the
+payload pool, payload words, page span words, node count and unique quantization-scale count.
+Pages never mix codec families; payloads are sorted by `(codec, wordCount, node)` and aligned to
+256-word (1 KB) boundaries with zero padding counted in the header. The runtime payload is repacked
+with the same homogeneous-page policy into a second layout metadata block after the runtime pool.
+Disk descriptors carry relative pool offsets; runtime descriptors carry absolute FLDD word offsets.
+Validation checks the version, magic, page table bounds, page ranges and descriptor/payload bounds;
+legacy v1 headers (`w12=0,w13=1,w14=0,w15=0`) and legacy `adaptive.sdfc` assets remain valid.
+
 The adaptive shader performs bounded iterative traversal over the OCTREE `GpuNode` hierarchy
 (shared stack, no recursion), smooth midplane octant blending and transition activation;
 per-node evaluation dispatches to the selected codec, including parent-predicted recursive
 ancestor chains bounded by maxDepth. Descriptor bounds and payload offsets are range-checked by
-both disk validation and load-time reconstruction.
+both disk validation and load-time reconstruction. Smoothstep blending uses the partition of unity
+and weight derivatives in the optional `SDFC_ADAPTIVE_GRADIENT` gradient path; production normals
+use tetrahedral field differences of the smoothstep-blended field, while the builder/full report
+also implements the exact weighted gradient formula for certification and the production XDF
+runtime implements the same blend-gradient rule directly.
 
 ## Neural evolutionary / Neural LOD Mimic evaluator payload (format v1.6, `FLDD` type 14)
 

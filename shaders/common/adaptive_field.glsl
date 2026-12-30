@@ -425,4 +425,248 @@ float evalAdaptiveField(ExprView v, vec3 p, int cutoffDepth, int terms, bool red
     return result;
 }
 
+// ----------------------------------------------------------------------------
+// Adaptive 2.0: analytic polynomial gradients, smooth blend-weight derivatives
+// and the exact weighted-field gradient rule
+//   grad D = sum_i (w_i grad D_i + D_i grad w_i).
+// Optional specialized pipeline path (enabled with SDFC_ADAPTIVE_GRADIENT);
+// the portable default uses the tetrahedral field-difference normal path,
+// which differentiates the blended field including spatial blend weights.
+// ----------------------------------------------------------------------------
+#ifdef SDFC_ADAPTIVE_GRADIENT
+vec3 adaptivePolyGrad(int wordOff, vec3 u, int maxTerms) {
+    float c[10];
+    int lim = clamp(maxTerms, 1, 10);
+    for (int k = 0; k < 10; ++k) c[k] = uintBitsToFloat(gAlg[wordOff + k]);
+    vec3 g = vec3(0.0);
+    if (lim >= 2) g.x += c[1];
+    if (lim >= 3) g.y += c[2];
+    if (lim >= 4) g.z += c[3];
+    if (lim >= 10) {
+        g.x += 2.0 * c[4] * u.x + c[5] * u.y + c[6] * u.z;
+        g.y += c[5] * u.x + 2.0 * c[7] * u.y + c[8] * u.z;
+        g.z += c[6] * u.x + c[8] * u.y + 2.0 * c[9] * u.z;
+    }
+    return g;
+}
+
+vec3 adaptiveExpressionGrad(ExprView v, vec3 p, float eps) {
+    if (v.opCount <= 0) return vec3(0.0);
+    return vec3(
+        (evalExpression(v, p + vec3(eps, 0.0, 0.0)) - evalExpression(v, p - vec3(eps, 0.0, 0.0))) / (2.0 * eps),
+        (evalExpression(v, p + vec3(0.0, eps, 0.0)) - evalExpression(v, p - vec3(0.0, eps, 0.0))) / (2.0 * eps),
+        (evalExpression(v, p + vec3(0.0, 0.0, eps)) - evalExpression(v, p - vec3(0.0, 0.0, eps))) / (2.0 * eps));
+}
+
+void adaptiveModelValueGradRaw(int idx, vec3 p, ExprView v, int terms, bool reduced,
+                               out float val, out vec3 grad, out float localLip, out bool isRelative) {
+    int base = int(gAlg[1]) + idx * 16;
+    uint w0 = gAlg[base + 0];
+    int codec = int(w0 & 0xFFu);
+    int pOff = int(gAlg[base + 1]);
+    uint w13 = gAlg[base + 13];
+    int activeTerms = int(w13 & 0xFFFFu);
+    if (activeTerms <= 0 || activeTerms > 10) activeTerms = 10;
+    float lipTmp = 0.0; bool relTmp = false;
+    val = adaptiveModelRaw(idx, p, v, terms, reduced, lipTmp, relTmp);
+    localLip = lipTmp; isRelative = relTmp;
+    vec3 center = gNodes[idx].centerHalf.xyz;
+    float half_ = max(gNodes[idx].centerHalf.w, 1e-8);
+    vec3 u = (p - center) / half_;
+    if (codec == 2) {
+        int lim = (terms <= 0) ? 1 : ((terms == 1) ? 4 : 10);
+        lim = min(lim, activeTerms);
+        grad = adaptivePolyGrad(pOff, u, lim);
+        return;
+    }
+    if (codec == 1) {
+        float eps = max(half_ * 0.002, 1e-5);
+        int lim = (terms <= 0) ? 1 : ((terms == 1) ? 4 : 10);
+        lim = min(lim, activeTerms);
+        grad = adaptivePolyGrad(pOff, u, lim) + adaptiveExpressionGrad(v, p, eps);
+        return;
+    }
+    float eps = max(half_ * 0.002, 1e-5);
+    if (codec == 0) {
+        grad = adaptiveExpressionGrad(v, p, eps);
+        return;
+    }
+    float lip1, lip2; bool rel1, rel2;
+    float vpx = adaptiveModelRaw(idx, p + vec3(eps, 0.0, 0.0), v, terms, false, lip1, rel1);
+    float vmx = adaptiveModelRaw(idx, p - vec3(eps, 0.0, 0.0), v, terms, false, lip2, rel2);
+    float vpy = adaptiveModelRaw(idx, p + vec3(0.0, eps, 0.0), v, terms, false, lip1, rel1);
+    float vmy = adaptiveModelRaw(idx, p - vec3(0.0, eps, 0.0), v, terms, false, lip2, rel2);
+    float vpz = adaptiveModelRaw(idx, p + vec3(0.0, 0.0, eps), v, terms, false, lip1, rel1);
+    float vmz = adaptiveModelRaw(idx, p - vec3(0.0, 0.0, eps), v, terms, false, lip2, rel2);
+    grad = vec3((vpx - vmx) / (2.0 * eps), (vpy - vmy) / (2.0 * eps), (vpz - vmz) / (2.0 * eps));
+}
+
+float recAdaptiveWeightDeriv(float u, float delta) {
+    float t = clamp((u + delta) / (2.0 * delta), 0.0, 1.0);
+    if (t <= 0.0 || t >= 1.0) return 0.0;
+    return 6.0 * t * (1.0 - t) / (2.0 * delta);
+}
+
+shared float gAdStackGY[kRecThreads * kRecStack];
+shared float gAdStackGZ[kRecThreads * kRecStack];
+
+vec3 evalAdaptiveGradient(ExprView v, vec3 p, int cutoffDepth, int terms, bool reduced,
+                          out float valueOut, out float lipOut) {
+    const int kStack = kRecStack;
+    int tbase = int(gl_LocalInvocationIndex) * kStack;
+    int root = int(gAlg[6]);
+    gRecStackNode[tbase] = root;
+    gRecStackW[tbase] = 1.0;
+    gRecStackParent[tbase] = 0.0;
+    gRecStackErr[tbase] = 0.0;      // weight gradient x
+    gAdStackGY[tbase] = 0.0;
+    gAdStackGZ[tbase] = 0.0;
+    int sp = 1;
+    float delta = max(abs(uintBitsToFloat(gAlg[4])), 1e-4);
+    float result = 0.0;
+    vec3 grad = vec3(0.0);
+    float maxLip = 1.0;
+    int maxDepth = int(gAlg[7]);
+    int visited = 0;
+    while (sp > 0) {
+        --sp;
+        int curNode = gRecStackNode[tbase + sp];
+        float w = gRecStackW[tbase + sp];
+        vec3 wg = vec3(gRecStackErr[tbase + sp], gAdStackGY[tbase + sp], gAdStackGZ[tbase + sp]);
+        bool forceFine = gRecStackParent[tbase + sp] > 0.5;
+        if (visited >= 192) break;
+        if (w < 1e-4) continue;
+        visited++;
+        GpuNode n = gNodes[curNode];
+        int depth = n.info.y;
+        if (adaptiveNodeActivation(curNode, depth, cutoffDepth) <= 0.002) continue;
+        bool hasChildren = (n.cp.x >= 0) && (depth < maxDepth);
+        bool evalNode = false;
+        float nodeW = w;
+        vec3 nodeWGrad = wg;
+        if (hasChildren) {
+            float invH = 1.0 / max(n.centerHalf.w, 1e-8);
+            vec3 u = (p - n.centerHalf.xyz) / max(n.centerHalf.w, 1e-8);
+            bool bx = abs(u.x) < delta, by = abs(u.y) < delta, bz = abs(u.z) < delta;
+            if (!bx && !by && !bz) {
+                int oct = ((u.x >= 0.0) ? 1 : 0) | ((u.y >= 0.0) ? 2 : 0) | ((u.z >= 0.0) ? 4 : 0);
+                int child = n.cp.x + oct;
+                float ca = adaptiveNodeActivation(child, gNodes[child].info.y, cutoffDepth);
+                if (forceFine) {
+                    if (ca > 0.002 && sp < kStack) {
+                        gRecStackNode[tbase + sp] = child; gRecStackW[tbase + sp] = w; gRecStackParent[tbase + sp] = 1.0;
+                        gRecStackErr[tbase + sp] = wg.x; gAdStackGY[tbase + sp] = wg.y; gAdStackGZ[tbase + sp] = wg.z;
+                        sp++; continue;
+                    }
+                    evalNode = true; nodeW = w; nodeWGrad = wg;
+                } else if (ca >= 0.998) {
+                    if (sp < kStack) {
+                        gRecStackNode[tbase + sp] = child; gRecStackW[tbase + sp] = w; gRecStackParent[tbase + sp] = 0.0;
+                        gRecStackErr[tbase + sp] = wg.x; gAdStackGY[tbase + sp] = wg.y; gAdStackGZ[tbase + sp] = wg.z;
+                        sp++; continue;
+                    }
+                    evalNode = true; nodeW = w; nodeWGrad = wg;
+                } else if (ca > 0.002) {
+                    if (sp < kStack) {
+                        gRecStackNode[tbase + sp] = child; gRecStackW[tbase + sp] = w * ca; gRecStackParent[tbase + sp] = 1.0;
+                        gRecStackErr[tbase + sp] = wg.x * ca; gAdStackGY[tbase + sp] = wg.y * ca; gAdStackGZ[tbase + sp] = wg.z * ca;
+                        sp++;
+                    }
+                    nodeW = w * (1.0 - ca); nodeWGrad = wg * (1.0 - ca);
+                    evalNode = nodeW > 0.0005;
+                } else {
+                    evalNode = true; nodeW = w; nodeWGrad = wg;
+                }
+            } else {
+                float wpx = recAxisWeightPlus(u.x, delta);
+                float wpy = recAxisWeightPlus(u.y, delta);
+                float wpz = recAxisWeightPlus(u.z, delta);
+                float dwpx = recAdaptiveWeightDeriv(u.x, delta) * invH;
+                float dwpy = recAdaptiveWeightDeriv(u.y, delta) * invH;
+                float dwpz = recAdaptiveWeightDeriv(u.z, delta) * invH;
+                float wx0 = bx ? (1.0 - wpx) : (u.x < 0.0 ? 1.0 : 0.0);
+                float wx1 = bx ? wpx : (u.x >= 0.0 ? 1.0 : 0.0);
+                float wy0 = by ? (1.0 - wpy) : (u.y < 0.0 ? 1.0 : 0.0);
+                float wy1 = by ? wpy : (u.y >= 0.0 ? 1.0 : 0.0);
+                float wz0 = bz ? (1.0 - wpz) : (u.z < 0.0 ? 1.0 : 0.0);
+                float wz1 = bz ? wpz : (u.z >= 0.0 ? 1.0 : 0.0);
+                float dwx0 = bx ? -dwpx : 0.0, dwx1 = bx ? dwpx : 0.0;
+                float dwy0 = by ? -dwpy : 0.0, dwy1 = by ? dwpy : 0.0;
+                float dwz0 = bz ? -dwpz : 0.0, dwz1 = bz ? dwpz : 0.0;
+                float nodeFrac = 0.0;
+                vec3 nodeFracGrad = vec3(0.0);
+                for (int oct = 0; oct < 8; ++oct) {
+                    float wx = ((oct & 1) != 0 ? wx1 : wx0);
+                    float wy = ((oct & 2) != 0 ? wy1 : wy0);
+                    float wz = ((oct & 4) != 0 ? wz1 : wz0);
+                    float dwx = ((oct & 1) != 0 ? dwx1 : dwx0);
+                    float dwy = ((oct & 2) != 0 ? dwy1 : dwy0);
+                    float dwz = ((oct & 4) != 0 ? dwz1 : dwz0);
+                    float wc = wx * wy * wz;
+                    if (wc < 1e-4) continue;
+                    vec3 dwc = vec3(dwx * wy * wz, wx * dwy * wz, wx * wy * dwz);
+                    int child = n.cp.x + oct;
+                    float ca = adaptiveNodeActivation(child, gNodes[child].info.y, cutoffDepth);
+                    vec3 childWGrad = wg * wc + w * dwc;
+                    if (forceFine) {
+                        if (ca > 0.002 && sp < kStack) {
+                            gRecStackNode[tbase + sp] = child; gRecStackW[tbase + sp] = w * wc; gRecStackParent[tbase + sp] = 1.0;
+                            gRecStackErr[tbase + sp] = childWGrad.x; gAdStackGY[tbase + sp] = childWGrad.y; gAdStackGZ[tbase + sp] = childWGrad.z;
+                            sp++;
+                        } else { nodeFrac += wc; nodeFracGrad += dwc; }
+                    } else if (ca <= 0.002) {
+                        nodeFrac += wc; nodeFracGrad += dwc;
+                    } else if (ca >= 0.998) {
+                        if (sp < kStack) {
+                            gRecStackNode[tbase + sp] = child; gRecStackW[tbase + sp] = w * wc; gRecStackParent[tbase + sp] = 0.0;
+                            gRecStackErr[tbase + sp] = childWGrad.x; gAdStackGY[tbase + sp] = childWGrad.y; gAdStackGZ[tbase + sp] = childWGrad.z;
+                            sp++;
+                        } else { nodeFrac += wc; nodeFracGrad += dwc; }
+                    } else {
+                        nodeFrac += wc * (1.0 - ca);
+                        nodeFracGrad += dwc * (1.0 - ca);
+                        if (sp < kStack) {
+                            gRecStackNode[tbase + sp] = child; gRecStackW[tbase + sp] = w * wc * ca; gRecStackParent[tbase + sp] = 1.0;
+                            gRecStackErr[tbase + sp] = childWGrad.x * ca; gAdStackGY[tbase + sp] = childWGrad.y * ca; gAdStackGZ[tbase + sp] = childWGrad.z * ca;
+                            sp++;
+                        } else { nodeFrac += wc * ca; nodeFracGrad += dwc * ca; }
+                    }
+                }
+                nodeW = w * nodeFrac;
+                nodeWGrad = wg * nodeFrac + w * nodeFracGrad;
+                evalNode = nodeW > 0.0005;
+            }
+        } else {
+            evalNode = true;
+        }
+        if (!evalNode) continue;
+        int path[10];
+        int pn = 0;
+        int cur = curNode;
+        for (int i = 0; i < 10 && cur >= 0; ++i) { path[pn++] = cur; cur = gNodes[cur].cp.y; }
+        int baseK = -1;
+        for (int k = 0; k < pn; ++k) { if (!adaptiveDescriptorIsRelative(path[k])) { baseK = k; break; } }
+        int startK = (baseK >= 0) ? baseK : (pn - 1);
+        float val = 0.0;
+        vec3 gpath = vec3(0.0);
+        for (int k = startK; k >= 0; --k) {
+            float mv; vec3 mg; float ltmp; bool relTmp;
+            adaptiveModelValueGradRaw(path[k], p, v, terms, reduced, mv, mg, ltmp, relTmp);
+            maxLip = max(maxLip, max(ltmp, 1.0));
+            if (k == startK) { if (relTmp) { val += mv; gpath += mg; } else { val = mv; gpath = mg; } }
+            else { val += mv; gpath += mg; }
+        }
+        uint w0 = gAlg[int(gAlg[1]) + curNode * 16];
+        uint flags = w0 >> 16u;
+        if ((flags & 3u) == 1u && val < 1e-5) { val = 1e-5; gpath = vec3(0.0); }
+        else if ((flags & 3u) == 2u && val > -1e-5) { val = -1e-5; gpath = vec3(0.0); }
+        result += nodeW * val;
+        grad += nodeW * gpath + val * nodeWGrad;
+    }
+    valueOut = result;
+    lipOut = max(maxLip, 1.0);
+    return grad;
+}
+#endif // SDFC_ADAPTIVE_GRADIENT
+
 #endif

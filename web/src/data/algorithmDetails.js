@@ -70,10 +70,19 @@ export function buildExtraFacts(a) {
     add('Trainer time', `${fixed(a.neuralTrainingTimeSec, 1)} s`)
     add('Params', `${a.neuralQuantBits}-bit`)
   } else if (a.name === 'adaptive') {
-    add('Regions', `${integer(a.adaptiveRegions)} (${integer(a.adaptiveLeaves)} leaves)`)
-    add('Selected codecs', `${a.adaptiveCodecUsage.hybrid} hybrid · ${a.adaptiveCodecUsage.recursive} recursive · ${a.adaptiveCodecUsage.predictive} predictive · ${a.adaptiveCodecUsage.gpu_texture} BC4`)
-    add('Candidates', `${integer(a.adaptiveCandidateCount)} · ${integer(a.adaptiveParetoTotal)} Pareto`)
-    add('Fallbacks', `${a.adaptiveFallbackRegions} · ${a.adaptiveStatus}`)
+    add('Regions', `${integer(a.adaptiveRegions)} (${integer(a.adaptiveLeaves)} leaves · ${integer(a.adaptiveSubdivided)} internal)`)
+    add('Selected codecs', `${a.adaptiveCodecUsage.hybrid} hybrid · ${a.adaptiveCodecUsage.recursive} recursive · ${a.adaptiveCodecUsage.predictive} predictive · ${a.adaptiveCodecUsage.gpu_texture} BC4 · ${a.adaptiveCodecUsage.lifting_wavelet || 0} lifting`)
+    if (a.adaptiveVersion >= 2) {
+      add('Version / mode', `FLDD type 13 v${a.adaptiveVersion} · mode ${a.adaptiveMode}`)
+      add('Calibration', `${a.adaptiveCalibrationSource || 'fallback'} · held-out R² ${fixed(a.adaptiveCalibrationR2, 4)} · MAE ${fixed(a.adaptiveCalibrationMAE, 4)} ns`)
+      add('Objectives', `${a.adaptiveObjectiveCount || 10}-objective Pareto · ${integer(a.adaptiveLocalFrontierTotal || 0)} local frontier · ${integer(a.adaptiveGlobalStates || 0)} global states (beam ${a.adaptiveGlobalBeamWidth || 0})`)
+      add('Grouping', `${integer(a.adaptiveGroupingPages || 0)} pages · ${a.adaptiveGroupingFamilies || 0} families · ${integer(a.adaptiveGroupingPaddingWords || 0)} pad words`)
+      add('Hot / cold runtime', `${kb(a.adaptiveHotRuntimeBytes || 0)} KB / ${kb(a.adaptiveColdRuntimeBytes || 0)} KB`)
+      add('Safety leaves', `C1 ${integer(a.adaptiveC1Leaves || 0)} · grad ${integer(a.adaptiveGradientSafeLeaves || 0)} · topo ${integer(a.adaptiveTopologySafeLeaves || 0)} · quant ${integer(a.adaptiveQuantSafeLeaves || 0)} · fallback ${integer(a.adaptiveConservativeFallbacks || 0)}`)
+      add('LOD schedule', `${a.adaptiveLodSchedule || '—'} · mean max error ${fixed(a.adaptiveMeanLodError || 0, 5)}`)
+    }
+    add('Candidates', `${integer(a.adaptiveCandidateCount)} · ${integer(a.adaptiveParetoTotal)} local Pareto`)
+    add('Fallbacks', `${a.adaptiveFallbackRegions} · ${a.adaptiveOptimizationStatus || a.adaptiveStatus}`)
     add('Certified near', `${fixed(a.boundNear, 5)} vs empirical ${fixed(a.boundNearEmpirical, 5)}`)
   } else if (a.name === 'xdf') {
     add('Cells', `${integer(a.xdfCells)} (${integer(a.xdfInternalCells)} internal · ${integer(a.xdfLeafCells)} leaves)`)
@@ -205,7 +214,7 @@ export function algorithmCaution(a) {
     case 'self_optimizing':
       return 'Certified bounds are valid but very conservative (0.090 vs ≈0.010 empirical); candidate fitting and multi-family evaluation make it one of the slower codecs on the shared test GPU.'
     case 'adaptive':
-      return 'Per-region codec selection pays off in storage (1,239 KB, 6.61×) with no fallback regions, but certified bounds are loose (0.195 vs 0.005 empirical) and mixed traversal costs more than single-codec transforms.'
+      return 'Adaptive 2.0 calibrates GPU costs with Vulkan timestamps and optimizes 10 objectives over a bounded diverse portfolio and global beam, packing payloads into homogeneous 256-word pages. On the rabbit it builds 3,009 regions (2,633 leaves) with 82,956 candidate evaluations, 79,234 local frontier records, 6 dictionary entries (768 B) and 161 pages; selected models mix 2,202 predictive, 348 hybrid quadratic, 200 BC4, 114 analytical, 126 recursive/XDF-cell, 9 symbol, 8 tensor-train and 1 block-transform regions with 0 fallbacks. Core is 596.4 KB (13.74× vs grid; 353.0/506.8 KB stored/runtime field), surface RMS 0.001735, max 0.009043, normal 8.81°, IoU 0.9826, 5 LODs at cutoffs 0/2/3/4/5, 67.64 ms finest and 177.66 ms glass 8+8. Certified near/far bounds are conservative (0.314/0.413 vs 0.006 empirical), so the conservative refinement target is reported NOT met while measured thresholds are SATISFIED.'
     case 'hybrid':
       return 'Satisfies measured thresholds, while the conservative leaf-bound target is explicitly reported NOT met (0.0233 sampled bound vs 0.004 target). Most of the payload is octree metadata and bounds, not residuals.'
     case 'narrowband':

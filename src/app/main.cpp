@@ -10,6 +10,7 @@
 #include "compression/NeuralEvolutionaryBuilder.hpp"
 #include "compression/XdfBuilder.hpp"
 #include "runtime/Runtime.hpp"
+#include "runtime/Calibration.hpp"
 #include "render/SkeletonOverlay.hpp"
 #include "Interactive.hpp"
 #include <cstdio>
@@ -499,6 +500,23 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("adaptive-time")) cfg.adaptiveTimeSec = a.getf("adaptive-time", cfg.adaptiveTimeSec);
     if (a.has("no-adaptive-global")) cfg.adaptiveGlobalOptimization = false;
     if (a.has("adaptive-pareto")) cfg.adaptiveParetoSelection = a.get("adaptive-pareto", cfg.adaptiveParetoSelection);
+    if (a.has("adaptive-mode")) cfg.adaptiveMode = a.get("adaptive-mode", cfg.adaptiveMode);
+    if (a.has("adaptive-version")) cfg.adaptiveVersion = a.geti("adaptive-version", cfg.adaptiveVersion);
+    if (a.has("adaptive-calibration")) { cfg.adaptiveCalibrationPath = a.get("adaptive-calibration", cfg.adaptiveCalibrationPath); cfg.adaptiveCalibrationEnabled = true; }
+    if (a.has("no-adaptive-calibration")) cfg.adaptiveCalibrationEnabled = false;
+    if (a.has("adaptive-beam")) cfg.adaptiveBeamWidth = a.geti("adaptive-beam", cfg.adaptiveBeamWidth);
+    if (a.has("adaptive-frontier")) cfg.adaptiveFrontierCap = a.geti("adaptive-frontier", cfg.adaptiveFrontierCap);
+    if (a.has("adaptive-search")) {
+        std::string s = a.get("adaptive-search", "beam");
+        if (s == "beam") cfg.adaptiveSearchStrategy = 0;
+        else if (s == "contextual" || s == "feature") cfg.adaptiveSearchStrategy = 1;
+        else if (s == "multifidelity" || s == "multi-fidelity") cfg.adaptiveSearchStrategy = 2;
+        else if (s == "greedy") cfg.adaptiveSearchStrategy = 3;
+    }
+    if (a.has("adaptive-portfolio")) cfg.adaptivePortfolioLimit = a.geti("adaptive-portfolio", cfg.adaptivePortfolioLimit);
+    if (a.has("adaptive-dump-pareto")) cfg.adaptiveDumpParetoPath = a.get("adaptive-dump-pareto", cfg.adaptiveDumpParetoPath);
+    if (a.has("adaptive-dump-features")) cfg.adaptiveFeatureStatsPath = a.get("adaptive-dump-features", cfg.adaptiveFeatureStatsPath);
+    if (a.has("adaptive-seed")) cfg.adaptiveSeed = a.geti("adaptive-seed", cfg.adaptiveSeed);
     if (a.has("dictionary-size")) {
         int ds = a.geti("dictionary-size", 64);
         if (cfg.algorithm == CompressionAlgorithm::Adaptive) cfg.adaptiveDictionarySize = ds;
@@ -660,6 +678,16 @@ void printCodecDetails(const CompressedAsset& asset) {
         printf("Adaptive codec usage: analytical=%d hybrid=%d recursive=%d predictive=%d block_transform=%d gpu_texture=%d lifting_wavelet=%d symbol=%d tensor_train=%d direct_fallback=%d\n",
                c.adaptiveCodecCounts[0], c.adaptiveCodecCounts[1], c.adaptiveCodecCounts[2], c.adaptiveCodecCounts[3], c.adaptiveCodecCounts[4],
                c.adaptiveCodecCounts[5], c.adaptiveCodecCounts[6], c.adaptiveCodecCounts[7], c.adaptiveCodecCounts[8], c.adaptiveCodecCounts[9]);
+        if (c.adaptiveVersion >= 2) {
+            printf("Adaptive 2.0: mode=%s calibration=%s valid=%d fallback=%d R2=%.4f MAE=%.5fns objectives=%d localFrontier=%llu globalStates=%d beam=%d rootFrontier=%d groups=%d homogeneousPages=%d families=%d hotRuntime=%.1fKB coldRuntime=%.1fKB safety(C1=%d grad=%d topo=%d quant=%d conservative=%d) lodSchedule=%s meanLodError=%.5f predictedNs=%llu maxPredNs=%.3f\n",
+                   c.adaptiveMode.c_str(), c.adaptiveCalibrationSource.c_str(), c.adaptiveCalibrationValid ? 1 : 0, c.adaptiveCalibrationFallback ? 1 : 0,
+                   c.adaptiveCalibrationR2, c.adaptiveCalibrationMAE, c.adaptiveObjectiveCount, (unsigned long long)c.adaptiveLocalFrontierTotal,
+                   c.adaptiveGlobalStates, c.adaptiveGlobalBeamWidth, c.adaptiveGlobalFrontierRoot, c.adaptiveGroupingPages,
+                   c.adaptiveGroupingHomogeneousPages, c.adaptiveGroupingFamilies, c.adaptiveHotRuntimeBytes / 1024.0, c.adaptiveColdRuntimeBytes / 1024.0,
+                   c.adaptiveC1Leaves, c.adaptiveGradientSafeLeaves, c.adaptiveTopologySafeLeaves, c.adaptiveQuantSafeLeaves,
+                   c.adaptiveConservativeFallbacks, c.adaptiveLodSchedule.c_str(), c.adaptiveMeanLodError,
+                   (unsigned long long)c.adaptiveTotalPredictedNs, c.adaptiveMaxPredictedNs);
+        }
     } else if (alg.evaluatorType == 14) {
         const auto& m = asset.meta;
         const bool evolvedSkeletonNlm = m.algorithmId == (int)CompressionAlgorithm::NeuralEvolutionarySkeletonLodMimic;
@@ -1941,6 +1969,30 @@ const CompareResult* findResult(const std::vector<CompareResult>& results, const
     return nullptr;
 }
 
+int cmdCalibrateGpu(const Args& a) {
+    CalibrationOptions opt;
+    opt.outPath = a.get("out", opt.outPath);
+    opt.portableFallbackPath = a.get("portable-fallback", "assets/calibration/portable_fallback.json");
+    if (a.has("no-portable-fallback")) opt.portableFallbackPath.clear();
+    opt.repeats = std::clamp(a.geti("repeats", opt.repeats), 1, 50);
+    opt.warmup = std::clamp(a.geti("warmup", opt.warmup), 0, 20);
+    opt.iterations = std::clamp(a.geti("iterations", opt.iterations), 1, 512);
+    opt.seed = (uint32_t)std::max(1, a.geti("seed", (int)opt.seed));
+    opt.verbose = a.has("verbose");
+    std::error_code ec;
+    std::filesystem::path p(opt.outPath);
+    if (p.has_parent_path()) std::filesystem::create_directories(p.parent_path(), ec);
+    if (!opt.portableFallbackPath.empty()) {
+        std::filesystem::path pp(opt.portableFallbackPath);
+        if (pp.has_parent_path()) std::filesystem::create_directories(pp.parent_path(), ec);
+    }
+    VulkanContext ctx;
+    ctx.init(false, nullptr, false, a.get("shader-dir", "build/shaders"));
+    int rc = runGpuCalibration(ctx, opt);
+    ctx.shutdown();
+    return rc;
+}
+
 int cmdCompare(const Args& a) {
     std::string outAssetsDir = a.get("out-assets", "assets/algorithms");
     std::string outReport = a.get("out", "docs/ALGORITHM_BENCHMARK.md");
@@ -2420,6 +2472,15 @@ int cmdCompare(const Args& a) {
                       c.adaptiveRegionsAnalyzed, c.adaptiveLeaves, c.adaptiveSubdivided, c.adaptiveCandidateCount, (unsigned long long)c.adaptiveParetoTotal,
                       (unsigned long long)c.adaptiveDictionaryEntries, (unsigned long long)c.adaptiveDictionaryBytes, c.adaptiveFallbackRegions,
                       c.adaptiveStatus.c_str(), c.adaptiveSearchTimeSec, c.adaptiveOptimizeTimeSec, c.diskBytes / 1024.0, c.runtimeBytes / 1024.0);
+            if (c.adaptiveVersion >= 2) {
+                md += fmt("- `adaptive` 2.0 (mode %s): calibrated GPU cost model (%s, validation R² %.4f, MAE %.4f ns), %d-objective local/global Pareto frontiers (%llu local frontier entries, %d global states, beam %d, root frontier %d), regional feature descriptor (%d regions), execution grouping (%d homogeneous pages, %d families, %.1f KB hot runtime field + %.1f KB cold metadata), gradient/blending-safe bounds (C1=%d, gradient-safe=%d, topology-safe=%d, quantization-safe=%d, conservative fallbacks=%d), LOD schedule [%s], mean LOD max error %.5f.\n",
+                          c.adaptiveMode.c_str(), c.adaptiveCalibrationSource.c_str(), c.adaptiveCalibrationR2, c.adaptiveCalibrationMAE,
+                          c.adaptiveObjectiveCount, (unsigned long long)c.adaptiveLocalFrontierTotal, c.adaptiveGlobalStates, c.adaptiveGlobalBeamWidth,
+                          c.adaptiveGlobalFrontierRoot, c.adaptiveFeatureRegions, c.adaptiveGroupingPages, c.adaptiveGroupingFamilies,
+                          c.adaptiveHotRuntimeBytes / 1024.0, c.adaptiveColdRuntimeBytes / 1024.0,
+                          c.adaptiveC1Leaves, c.adaptiveGradientSafeLeaves, c.adaptiveTopologySafeLeaves, c.adaptiveQuantSafeLeaves,
+                          c.adaptiveConservativeFallbacks, c.adaptiveLodSchedule.c_str(), c.adaptiveMeanLodError);
+            }
         } else if (rc->asset.alg.evaluatorType == 8 || rc->asset.alg.evaluatorType == 9 || rc->asset.alg.evaluatorType == 10 || rc->asset.alg.evaluatorType == 11 || rc->asset.alg.evaluatorType == 12) {
             md += fmt("- `%s` (%s, evaluator %d): disk %.1f KB vs runtime %.1f KB, %llu blocks of size %d, %d-bit quant, %d LODs, transform=%s wavelet=%s texture=%s runtimeMode=%s, formatFallback=%d, RLE blocks=%d, sparse blocks=%d.\n",
                       nm, c.codecName.c_str(), c.evaluatorType, c.diskBytes / 1024.0, c.runtimeBytes / 1024.0, (unsigned long long)c.blockCount,
@@ -2523,6 +2584,26 @@ int cmdCompare(const Args& a) {
                 json += fmt("      \"adaptiveRegions\": %d, \"adaptiveCandidates\": %d, \"adaptiveFallbackFraction\": %.6f,\n",
                             c.adaptiveRegionsAnalyzed, c.adaptiveCandidateEvals,
                             c.adaptiveRegionsAnalyzed > 0 ? (double)c.adaptiveFallbackRegions / (double)c.adaptiveRegionsAnalyzed : 0.0);
+                json += fmt("      \"adaptiveOptimizationStatus\": \"%s\", \"adaptiveVersion\": %d, \"adaptiveMode\": \"%s\", \"adaptiveCalibrationSource\": \"%s\", \"adaptiveCalibrationPath\": \"%s\", \"adaptiveCalibrationValid\": %s, \"adaptiveCalibrationFallback\": %s, \"adaptiveCalibrationR2\": %.5f, \"adaptiveCalibrationMAE\": %.5f, \"adaptiveCalibrationRows\": %d,\n",
+                            c.adaptiveOptimizationStatus.c_str(), c.adaptiveVersion, c.adaptiveMode.c_str(), c.adaptiveCalibrationSource.c_str(), c.adaptiveCalibrationPath.c_str(),
+                            c.adaptiveCalibrationValid ? "true" : "false", c.adaptiveCalibrationFallback ? "true" : "false",
+                            c.adaptiveCalibrationR2, c.adaptiveCalibrationMAE, c.adaptiveCalibrationRows);
+                json += fmt("      \"adaptivePortfolioEvaluated\": %d, \"adaptiveLocalFrontierTotal\": %llu, \"adaptiveObjectiveCount\": %d, \"adaptiveGlobalStates\": %d, \"adaptiveGlobalBeamWidth\": %d, \"adaptiveGlobalFrontierRoot\": %d, \"adaptiveGlobalSplits\": %d, \"adaptiveGlobalLeaves\": %d,\n",
+                            c.adaptivePortfolioEvaluated, (unsigned long long)c.adaptiveLocalFrontierTotal, c.adaptiveObjectiveCount,
+                            c.adaptiveGlobalStates, c.adaptiveGlobalBeamWidth, c.adaptiveGlobalFrontierRoot, c.adaptiveGlobalSplits, c.adaptiveGlobalLeaves);
+                json += fmt("      \"adaptiveGroupingPages\": %d, \"adaptiveGroupingFamilies\": %d, \"adaptiveGroupingHomogeneousPages\": %d, \"adaptiveGroupingPaddingWords\": %d, \"adaptiveHotRuntimeBytes\": %llu, \"adaptiveColdRuntimeBytes\": %llu, \"adaptiveDictionaryPackBytes\": %llu,\n",
+                            c.adaptiveGroupingPages, c.adaptiveGroupingFamilies, c.adaptiveGroupingHomogeneousPages, c.adaptiveGroupingPaddingWords,
+                            (unsigned long long)c.adaptiveHotRuntimeBytes, (unsigned long long)c.adaptiveColdRuntimeBytes, (unsigned long long)c.adaptiveDictionaryPackBytes);
+                json += fmt("      \"adaptiveTotalPredictedNs\": %llu, \"adaptiveMaxPredictedNs\": %.5f, \"adaptiveMaxBlendDerivative\": %.5f, \"adaptiveC1Leaves\": %d, \"adaptiveGradientSafeLeaves\": %d, \"adaptiveTopologySafeLeaves\": %d, \"adaptiveQuantSafeLeaves\": %d, \"adaptiveConservativeFallbacks\": %d,\n",
+                            (unsigned long long)c.adaptiveTotalPredictedNs, c.adaptiveMaxPredictedNs, c.adaptiveMaxBlendDerivative,
+                            c.adaptiveC1Leaves, c.adaptiveGradientSafeLeaves, c.adaptiveTopologySafeLeaves, c.adaptiveQuantSafeLeaves, c.adaptiveConservativeFallbacks);
+                json += fmt("      \"adaptiveFeatureRegions\": %d, \"adaptiveMeanCurvature\": %.6f, \"adaptiveMeanGradientVariation\": %.6f, \"adaptiveMeanSurfaceProximity\": %.6f, \"adaptiveMeanComplexity\": %.6f, \"adaptiveMeanThinRisk\": %.6f, \"adaptiveMeanTopologyRisk\": %.6f, \"adaptiveMeanDifficulty\": %.6f, \"adaptiveMeanRepetition\": %.6f, \"adaptiveMeanSymmetry\": %.6f, \"adaptiveMeanParentQuality\": %.6f, \"adaptiveMeanExpectedFrequency\": %.6f,\n",
+                            c.adaptiveFeatureRegions, c.adaptiveMeanCurvature, c.adaptiveMeanGradientVariation, c.adaptiveMeanSurfaceProximity,
+                            c.adaptiveMeanComplexity, c.adaptiveMeanThinRisk, c.adaptiveMeanTopologyRisk, c.adaptiveMeanDifficulty,
+                            c.adaptiveMeanRepetition, c.adaptiveMeanSymmetry, c.adaptiveMeanParentQuality, c.adaptiveMeanExpectedFrequency);
+                json += fmt("      \"adaptiveLodScheduleDepths\": %d, \"adaptiveLodSchedule\": \"%s\", \"adaptiveMeanLodError\": %.6f, \"adaptiveSearchStrategy\": %d, \"adaptivePredictedSavingsNs\": %llu,\n",
+                            c.adaptiveLodScheduleDepths, c.adaptiveLodSchedule.c_str(), c.adaptiveMeanLodError, c.adaptiveSearchStrategy,
+                            (unsigned long long)c.adaptivePredictedSavingsNs);
                 json += fmt("      \"descriptorBytes\": %llu, \"payloadBytes\": %llu, \"blockCount\": %llu, \"blockSize\": %d, \"quantBits\": %d, \"textureFormat\": \"%s\", \"runtimeMode\": \"%s\", \"formatFallbackUsed\": %s,\n",
                             (unsigned long long)c.descriptorBytes, (unsigned long long)c.payloadBytes, (unsigned long long)c.blockCount,
                             c.blockSize, c.quantBits, c.textureFormat.c_str(), c.runtimeMode.c_str(), c.formatFallbackUsed ? "true" : "false");
@@ -2856,6 +2937,8 @@ void printUsage() {
     printf("  neural_evolutionary_lod_mimic: Neural Evolutionary hierarchy + NLM multi-ellipsoid root distillation + all NLM techniques (normal-aware Lipschitz/eikonal per-LOD students, conservative 1-Lipschitz root, smoothstep blending, multi-pass interpolation-aware refit and descriptor lip; train-neural-evolutionary-lod-mimic); runtime FLDD type 14 only; accepts --neural-model PATH\n");
     printf("  neural_evolutionary_mixed_lod_mimic: Neural Evolutionary hierarchy + mixed-shape NLM root (all nine basic SDF primitive types: sphere, ellipsoid, box, rounded box, capsule, cylinder, cone, torus, plane; optimized non-uniform scale and quaternion rotations) + all NLM techniques (train-neural-evolutionary-mixed-lod-mimic); runtime FLDD type 14 only; accepts --neural-model PATH\n");
     printf("  neural_evolutionary_skeleton_lod_mimic: Neural Evolutionary hierarchy + rabbit-skeleton NLM root (detailed 69-joint/68-bone skeleton: 19-vertebra vertebral column, five rib pairs, rotated head/shoulders/elbows/wrists/hips/knees/hocks, ears and tail; 25 shapes anchored around bones using all nine basic SDF primitive types with scale and rotation) + all NLM techniques (train-neural-evolutionary-skeleton-lod-mimic); skeleton JSON + overlay serialized for render/video visualization; runtime FLDD type 14 only; accepts --neural-model PATH and --skeleton-overlay PATH\n");
+  printf("  adaptiv2: --adaptive-mode A|B|C|D|E|F|G --adaptive-calibration path --adaptive-beam N --adaptive-frontier N\n");
+  printf("  calibrate-gpu: [--out assets/calibration/current.json] [--portable-fallback path] [--repeats R] [--warmup W] [--iterations I] [--seed S] [--verbose]\n");
   printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 
@@ -2875,6 +2958,7 @@ int main(int argc, char** argv) {
         if (cmd == "view") return cmdView(a);
         if (cmd == "benchmark") return cmdBenchmark(a);
         if (cmd == "compare") return cmdCompare(a);
+        if (cmd == "calibrate-gpu") return cmdCalibrateGpu(a);
         if (cmd == "inspect-neural") return cmdInspectNeural(a);
         if (cmd == "train-neural") return cmdTrainNeural(a);
         if (cmd == "train-ehsc" || cmd == "ehsc-train") return cmdTrainEhsc(a);

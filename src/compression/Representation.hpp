@@ -445,6 +445,58 @@ struct CodecMetadata {
     float adaptiveBestError = 0.0f;
     float adaptiveEstEvalCost = 0.0f;
     std::string adaptiveStatus = "not_run";
+    std::string adaptiveOptimizationStatus = "not_run";
+    // Adaptive 2.0 calibrated multi-objective optimization statistics
+    int adaptiveVersion = 1;
+    std::string adaptiveMode = "A";
+    std::string adaptiveCalibrationSource = "none";
+    std::string adaptiveCalibrationPath;
+    bool adaptiveCalibrationValid = false;
+    bool adaptiveCalibrationFallback = false;
+    double adaptiveCalibrationR2 = 0.0;
+    double adaptiveCalibrationMAE = 0.0;
+    int adaptiveCalibrationRows = 0;
+    int adaptivePortfolioEvaluated = 0;
+    uint64_t adaptiveLocalFrontierTotal = 0;
+    int adaptiveObjectiveCount = 10;
+    int adaptiveGlobalStates = 0;
+    int adaptiveGlobalBeamWidth = 0;
+    int adaptiveGlobalFrontierRoot = 0;
+    int adaptiveGlobalSplits = 0;
+    int adaptiveGlobalLeaves = 0;
+    int adaptiveGlobalPrunedByDictionary = 0;
+    int adaptiveGroupingPages = 0;
+    int adaptiveGroupingFamilies = 0;
+    int adaptiveGroupingHomogeneousPages = 0;
+    int adaptiveGroupingPaddingWords = 0;
+    uint64_t adaptiveHotRuntimeBytes = 0;
+    uint64_t adaptiveColdRuntimeBytes = 0;
+    uint64_t adaptiveDictionaryPackBytes = 0;
+    uint64_t adaptiveTotalPredictedNs = 0;
+    float adaptiveMaxPredictedNs = 0.0f;
+    float adaptiveMaxBlendDerivative = 0.0f;
+    int adaptiveC1Leaves = 0;
+    int adaptiveGradientSafeLeaves = 0;
+    int adaptiveTopologySafeLeaves = 0;
+    int adaptiveQuantSafeLeaves = 0;
+    int adaptiveConservativeFallbacks = 0;
+    int adaptiveFeatureRegions = 0;
+    float adaptiveMeanCurvature = 0.0f;
+    float adaptiveMeanGradientVariation = 0.0f;
+    float adaptiveMeanSurfaceProximity = 0.0f;
+    float adaptiveMeanComplexity = 0.0f;
+    float adaptiveMeanThinRisk = 0.0f;
+    float adaptiveMeanTopologyRisk = 0.0f;
+    float adaptiveMeanDifficulty = 0.0f;
+    float adaptiveMeanRepetition = 0.0f;
+    float adaptiveMeanSymmetry = 0.0f;
+    float adaptiveMeanParentQuality = 0.0f;
+    float adaptiveMeanExpectedFrequency = 0.0f;
+    int adaptiveLodScheduleDepths = 0;
+    std::string adaptiveLodSchedule;
+    float adaptiveMeanLodError = 0.0f;
+    int adaptiveSearchStrategy = 0;
+    uint64_t adaptivePredictedSavingsNs = 0;
     // Neural evolutionary statistics (format 1.6, FLDD evaluator type 14)
     int neuralNodes = 0;
     int neuralPrimitives = 0;
@@ -499,7 +551,14 @@ enum AdaptiveNodeFlags : uint32_t {
     AdaptiveFlagFallback = 1u << 5,
     AdaptiveFlagBudgetLimited = 1u << 6,
     AdaptiveFlagDepthLimited = 1u << 7,
-    AdaptiveFlagMirrorSkipped = 1u << 8
+    AdaptiveFlagMirrorSkipped = 1u << 8,
+    AdaptiveFlagC1Blended = 1u << 9,
+    AdaptiveFlagGradientSafe = 1u << 10,
+    AdaptiveFlagTopologySafe = 1u << 11,
+    AdaptiveFlagQuantSafe = 1u << 12,
+    AdaptiveFlagConservativeFallback = 1u << 13,
+    AdaptiveFlagGroupedPage = 1u << 14,
+    AdaptiveFlagLodAware = 1u << 15
 };
 enum AdaptiveDecisionCode : int32_t {
     AdaptiveDecisionLeaf = 0,

@@ -1713,6 +1713,100 @@
         "Sparse serialization uses a fixed 1% relative magnitude mask; better entropy coding/dictionaries are not explored.",
         "RBF fitting uses a fixed 9-centre template with adaptive support radius from four candidates rather than freely optimised centres; TT/CP/HT variants are limited to local TT-SVD rank 1-3 on 5^3 samples."
       ]
+    },
+    {
+      "slug": "adaptive2",
+      "short": "ADP2",
+      "title": "Adaptive Compression 2.0",
+      "report": "adaptive_compression_2.tex",
+      "group": "Hierarchical & runtime representation",
+      "problemClass": "Adaptive 2.0 ablations",
+      "comparison": "Controlled A-G ablations and search strategies on calibrated regional Pareto records for the production adaptive codec.",
+      "algorithm": "Adaptive Compression 2.0",
+      "status": "ok",
+      "description": "Vulkan-calibrated costs, regional Pareto ablation, execution grouping and search-strategy study",
+      "metrics": [
+        {
+          "label": "Mode G core KB",
+          "value": "596.4"
+        },
+        {
+          "label": "Mode A legacy core KB",
+          "value": "1239.0"
+        },
+        {
+          "label": "Mode G runtime field KB",
+          "value": "506.8"
+        },
+        {
+          "label": "Mode A runtime field KB",
+          "value": "1027.9"
+        },
+        {
+          "label": "Mode G finest 640x480 ms",
+          "value": "80.6192"
+        },
+        {
+          "label": "Mode A finest 640x480 ms",
+          "value": "102.909"
+        },
+        {
+          "label": "Mode G auto-LOD ms",
+          "value": "53.1584"
+        },
+        {
+          "label": "Mode G glass 8+8 ms",
+          "value": "116.8813"
+        },
+        {
+          "label": "Calibration held-out R2",
+          "value": "0.983"
+        },
+        {
+          "label": "Calibration MAE (ns/eval)",
+          "value": "0.0342"
+        },
+        {
+          "label": "Best search strategy",
+          "value": "multifidelity"
+        },
+        {
+          "label": "Checkpoint resume deterministic",
+          "value": "true"
+        }
+      ],
+      "figures": [
+        {
+          "path": "docs/report/figures/prototypes/adaptive2_ablation.png",
+          "caption": "Adaptive 2.0 controlled ablations A-G: storage, GPU timings, accuracy and cost/search effort."
+        },
+        {
+          "path": "docs/report/figures/prototypes/adaptive2_calibration.png",
+          "caption": "Vulkan timestamp microbenchmark calibration fit and working-set sensitivity."
+        },
+        {
+          "path": "docs/report/figures/prototypes/adaptive2_pareto.png",
+          "caption": "Root 10-objective Pareto frontier and retained per-region local frontier sizes."
+        },
+        {
+          "path": "docs/report/figures/prototypes/adaptive2_search_strategies.png",
+          "caption": "Search-strategy convergence, Pareto hypervolume and feasibility on measured regional candidate records."
+        }
+      ],
+      "animations": [],
+      "notes": [
+        "All ablation modes use the identical input mesh, preset, reference grid, validation samples, calibration and render protocol; only the stated Adaptive 2.0 layer changes.",
+        "Calibration timings are measured with Vulkan timestamp queries after warm-up; host record/submit latency is reported separately in assets/calibration/current.json.",
+        "Write-time build wall clock is recorded for transparency; the deterministic cost proxy is used for objective optimization so repeated runs produce byte-identical assets.",
+        "Ablation B (calibrated costs) changes only the cost/objective layer and is reported honestly even where it trades storage for predicted execution cost; D/E/F/G carry the measurable multi-objective, grouping and safety gains.",
+        "Search strategies operate on measured candidate records from the real production builder; only the bounded beam and feature-conditioned portfolio are enabled in production after this ablation."
+      ],
+      "limitations": [
+        "Single GPU/vendor (RADV Rembrandt) and single scene/camera; calibration is device-specific and must be recalibrated elsewhere (portable fallback is provided but conservative).",
+        "Regional feature descriptors drive candidate ordering and costs, but full neural-evolutionary model synthesis is not run per region inside the adaptive builder; the production neural codec is compared in the same-experiment benchmark.",
+        "The optional analytic-gradient adaptive shader path is source-gated because enabling it in the monolithic generic raymarch shader triggered pathological RADV compile times; the portable tetrahedral normal path differentiates the smoothstep-blended field and remains the production default, while exact blended-gradient certificates and the production XDF runtime both implement the explicit weight-derivative formula.",
+        "Search-strategy comparison is a controlled offline study on builder-exported regional records with a fixed 360-evaluation budget; results are not merged into the production benchmark JSON."
+      ]
     }
   ]
 }

@@ -359,6 +359,20 @@ struct CompressionConfig {
     float adaptiveTimeSec = 35.0f;
     bool adaptiveGlobalOptimization = true;
     std::string adaptiveParetoSelection = "balanced";
+    // Adaptive 2.0: calibrated GPU costs, regional features, full Pareto
+    // frontiers, bounded global beam optimization, execution grouping,
+    // gradient-safe blending/topology safety and LOD-aware scheduling.
+    int adaptiveVersion = 2;                       // 1 = legacy v1 layout, 2 = Adaptive 2.0
+    std::string adaptiveMode = "G";                // ablation stage A..G (A = legacy adaptive)
+    std::string adaptiveCalibrationPath = "assets/calibration/current.json";
+    bool adaptiveCalibrationEnabled = true;
+    int adaptiveBeamWidth = 16;                    // bounded global Pareto beam width
+    int adaptiveFrontierCap = 16;                  // bounded subtree frontier states
+    int adaptiveSearchStrategy = 0;                // 0 beam, 1 contextual, 2 multifidelity
+    int adaptivePortfolioLimit = 12;               // bounded candidate portfolio per region
+    std::string adaptiveDumpParetoPath;            // optional raw per-region Pareto JSON
+    std::string adaptiveFeatureStatsPath;          // optional regional feature JSON
+    int adaptiveSeed = 42;                         // deterministic tie-break seed
     // Neural evolutionary hierarchical analytical codec
     std::string neuralModelPath;                 // optional trainer .nevs file or model directory
     std::string neuralParetoSelection = "balanced"; // balanced|accuracy|compact|speed|memory

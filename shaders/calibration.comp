@@ -1,0 +1,233 @@
+#version 450
+// Adaptive 2.0 hardware calibration microbenchmark kernels.
+// Each invocation executes a controlled number of SDF-model-like evaluation
+// operations over a configurable working set. Timed externally with Vulkan
+// timestamp queries and separately with CPU submission timing.
+
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) readonly buffer InputBuffer { float src[]; };
+layout(set = 0, binding = 1) writeonly buffer OutputBuffer { float dst[]; };
+
+layout(push_constant) uniform CalPC {
+    int op;
+    int iterations;
+    int batch;
+    int workingSet;
+    int variant;
+    int pad0;
+    int pad1;
+    int pad2;
+} pc;
+
+uint hashU(uint x) {
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float load(int index) {
+    int n = max(pc.workingSet, 8);
+    int i = index - (index / n) * n;
+    if (i < 0) i += n;
+    return src[i];
+}
+
+float triSample(int base, float fx, float fy, float fz) {
+    int n = max(pc.workingSet, 8);
+    int b0 = base - (base / n) * n;
+    int b1 = (b0 + 1) - ((b0 + 1) / n) * n;
+    int b2 = (b0 + 4) - ((b0 + 4) / n) * n;
+    int b3 = (b0 + 5) - ((b0 + 5) / n) * n;
+    int b4 = (b0 + 32) - ((b0 + 32) / n) * n;
+    int b5 = (b0 + 33) - ((b0 + 33) / n) * n;
+    int b6 = (b0 + 36) - ((b0 + 36) / n) * n;
+    int b7 = (b0 + 37) - ((b0 + 37) / n) * n;
+    float c00 = mix(src[b0], src[b1], fx);
+    float c10 = mix(src[b2], src[b3], fx);
+    float c01 = mix(src[b4], src[b5], fx);
+    float c11 = mix(src[b6], src[b7], fx);
+    return mix(mix(c00, c10, fy), mix(c01, c11, fy), fz);
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (int(gid) >= pc.batch) return;
+    float acc = 0.0;
+    int ws = max(pc.workingSet, 8);
+    int v = pc.variant;
+    for (int it = 0; it < pc.iterations; ++it) {
+        int seq = int(gid) * pc.iterations + it;
+        uint h = hashU(uint(seq) * 747796405u + 2891336453u);
+        int idx = int(h % uint(ws));
+        float x = float(int(h & 255u) - 128) / 128.0;
+        float y = float(int((h >> 8u) & 255u) - 128) / 128.0;
+        float z = float(int((h >> 16u) & 255u) - 128) / 128.0;
+        if (pc.op == 0) {
+            // Constant model.
+            acc += 0.125 * x;
+        } else if (pc.op == 1) {
+            // Ten-term polynomial model loads and evaluation (linear/quadratic).
+            float c0 = load(idx + 0), c1 = load(idx + 1), c2 = load(idx + 2), c3 = load(idx + 3);
+            float c4 = load(idx + 4), c5 = load(idx + 5), c6 = load(idx + 6), c7 = load(idx + 7);
+            float c8 = load(idx + 8), c9 = load(idx + 9);
+            float val = c0 + c1*x + c2*y + c3*z + c4*x*x + c5*x*y + c6*x*z + c7*y*y + c8*y*z + c9*z*z;
+            acc += val;
+        } else if (pc.op == 2) {
+            // Sparse quadratic model: select active terms by mask variant (4 or 7 terms).
+            uint mask = (v <= 0) ? 0x00Fu : 0x1B7u;
+            float c[10];
+            for (int k = 0; k < 10; ++k) {
+                c[k] = (mask & (1u << uint(k))) != 0u ? load(idx + k) : 0.0;
+            }
+            float val = c[0] + c[1]*x + c[2]*y + c[3]*z;
+            if ((mask & 16u) != 0u) val += c[4]*x*x;
+            if ((mask & 32u) != 0u) val += c[5]*x*y;
+            if ((mask & 64u) != 0u) val += c[6]*x*z;
+            if ((mask & 128u) != 0u) val += c[7]*y*y;
+            if ((mask & 256u) != 0u) val += c[8]*y*z;
+            if ((mask & 512u) != 0u) val += c[9]*z*z;
+            acc += val;
+        } else if (pc.op == 3) {
+            // Trilinear cell lookup (8 gathers).
+            acc += triSample(idx * 7, x * 0.5 + 0.5, y * 0.5 + 0.5, z * 0.5 + 0.5);
+        } else if (pc.op == 4) {
+            // Hermite/tricubic cell: value + 3 derivatives per corner approximation (32 gathers).
+            float val = triSample(idx * 9, x, y, z);
+            float dx = triSample(idx * 9 + 1, x, y, z);
+            float dy = triSample(idx * 9 + 2, x, y, z);
+            float dz = triSample(idx * 9 + 3, x, y, z);
+            acc += val + 0.25 * (dx * x + dy * y + dz * z);
+        } else if (pc.op == 5) {
+            // Spectral cosine local model with K = 4, 8 or 16 active modes.
+            int K = (v <= 0) ? 4 : ((v == 1) ? 8 : 16);
+            float cx = cos((x + 1.0) * 1.5707963);
+            float cy = cos((y + 1.0) * 1.5707963);
+            float cz = cos((z + 1.0) * 1.5707963);
+            float px = 1.0, py = 1.0, pz = 1.0;
+            float val = 0.0;
+            for (int k = 0; k < K; ++k) {
+                int kx = k & 3, ky = (k >> 2) & 3, kz = (k >> 4) & 3;
+                float bx = (kx == 0) ? 1.0 : ((kx == 1) ? cx : ((kx == 2) ? 2.0*cx*cx - 1.0 : cos(3.0*(x+1.0)*1.5707963)));
+                float by = (ky == 0) ? 1.0 : ((ky == 1) ? cy : ((ky == 2) ? 2.0*cy*cy - 1.0 : cos(3.0*(y+1.0)*1.5707963)));
+                float bz = (kz == 0) ? 1.0 : ((kz == 1) ? cz : ((kz == 2) ? 2.0*cz*cz - 1.0 : cos(3.0*(z+1.0)*1.5707963)));
+                float co = load(idx + k);
+                val += co * bx * by * bz;
+                px *= cx; py *= cy; pz *= cz;
+            }
+            acc += val;
+        } else if (pc.op == 6) {
+            // Symbol dictionary lookup + transformed trilinear sample + residual coefficient.
+            int dict = (v <= 0) ? 16 : 64;
+            int sym = int(h % uint(dict));
+            float pat = triSample(sym * 64, x, y, z);
+            float resid = load(idx + 0) * x + load(idx + 1) * y + load(idx + 2) * z;
+            acc += pat + resid;
+        } else if (pc.op == 7) {
+            // Tensor-train contraction rank r1/r2 = 2/2 or 4/4.
+            int r = (v <= 0) ? 2 : 4;
+            float s = 0.0;
+            for (int a = 0; a < 4; ++a) {
+                if (a >= r) break;
+                float v1 = load(idx + a);
+                for (int b = 0; b < 4; ++b) {
+                    if (b >= r) break;
+                    float v2 = load(idx + 16 + a * 4 + b);
+                    float v3 = load(idx + 64 + b);
+                    s += v1 * v2 * v3;
+                }
+            }
+            acc += s;
+        } else if (pc.op == 8) {
+            // Analytical primitive: sphere/torus-like expression with sqrt.
+            float rx = x * 0.7, ry = y * 0.7, rz = z * 0.7;
+            float q = sqrt(rx * rx + ry * ry);
+            float d = q - 0.45;
+            float t = rx * rx + ry * ry + rz * rz;
+            acc += sqrt(max(t + 0.02, 0.0)) + abs(d) * 0.1;
+        } else if (pc.op == 9) {
+            // Parent-predicted residual chain of depth 4/6.
+            int depth = (v <= 0) ? 4 : 6;
+            float val = 0.0;
+            for (int d = 0; d < depth; ++d) {
+                int base = idx + d * 10;
+                val += load(base) + load(base + 1) * x + load(base + 2) * y + load(base + 3) * z;
+                val += load(base + 4) * x * x + load(base + 5) * x * y + load(base + 6) * x * z;
+            }
+            acc += val;
+        } else if (pc.op == 10) {
+            // XDF page lookup + mask-selected sparse quadratic.
+            int pages = max(ws / 64, 1);
+            int page = int(h % uint(pages));
+            uint pageMask = (load(page * 64) > 0.0) ? 0x3FFu : 0x00Fu;
+            int termCount = 0;
+            float val = load(page * 64 + 1 + int(pageMask & 15u));
+            float sx = x, sy = y, sz = z;
+            if ((pageMask & 16u) != 0u) { val += load(page * 64 + 4) * sx * sx; termCount++; }
+            if ((pageMask & 32u) != 0u) { val += load(page * 64 + 5) * sx * sy; termCount++; }
+            if ((pageMask & 64u) != 0u) { val += load(page * 64 + 6) * sx * sz; termCount++; }
+            if ((pageMask & 128u) != 0u) { val += load(page * 64 + 7) * sy * sy; termCount++; }
+            if ((pageMask & 256u) != 0u) { val += load(page * 64 + 8) * sy * sz; termCount++; }
+            if ((pageMask & 512u) != 0u) { val += load(page * 64 + 9) * sz * sz; termCount++; }
+            acc += val + float(termCount) * 1e-4;
+        } else if (pc.op == 11) {
+            // Sequential streaming memory access (coalesced) with one arithmetic op.
+            int seqIdx = (seq * 32) - ((seq * 32) / ws) * ws;
+            acc += load(seqIdx) * 0.5 + 0.125;
+        } else if (pc.op == 12) {
+            // Random gather access over the working set.
+            acc += load(idx) * 0.5 + 0.125;
+        } else if (pc.op == 13) {
+            // Uniform model selection: all invocations choose the same model family.
+            int model = (seq >> 4) & 1;
+            if (model == 0) acc += load(idx) + x;
+            else acc += load(idx + 1) * y + load(idx + 2) * z + load(idx + 3);
+        } else if (pc.op == 14) {
+            // Divergent model selection: per-lane hash picks different branches.
+            int model = int(h & 3u);
+            if (model == 0) acc += load(idx) + x;
+            else if (model == 1) acc += triSample(idx, x, y, z);
+            else if (model == 2) {
+                float cx = cos(x * 2.0), cy = cos(y * 2.0);
+                acc += load(idx) * cx * cy + load(idx + 1);
+            } else acc += load(idx + 4) * x * x + load(idx + 5) * y * y + load(idx + 6);
+        } else if (pc.op == 15) {
+            // Analytic value + gradient of a quadratic model.
+            float c[10];
+            for (int k = 0; k < 10; ++k) c[k] = load(idx + k);
+            float gx = c[1] + 2.0 * c[4] * x + c[5] * y + c[6] * z;
+            float gy = c[2] + c[5] * x + 2.0 * c[7] * y + c[8] * z;
+            float gz = c[3] + c[6] * x + c[8] * y + 2.0 * c[9] * z;
+            acc += c[0] + gx * x + gy * y + gz * z;
+        } else if (pc.op == 16) {
+            // Blending of two quadratic models with smoothstep weights and derivative terms.
+            float t = clamp((x + 0.04) / 0.08, 0.0, 1.0);
+            float w = t * t * (3.0 - 2.0 * t);
+            float dw = 6.0 * t * (1.0 - t) / 0.08;
+            float a = load(idx) + load(idx + 1) * x + load(idx + 2) * y;
+            float b = load(idx + 10) + load(idx + 11) * x + load(idx + 12) * y;
+            float v = mix(a, b, w);
+            float gx = mix(load(idx + 1), load(idx + 11), w) + (b - a) * dw;
+            acc += v + 0.01 * gx;
+        } else if (pc.op == 17) {
+            // Descriptor metadata loads and control flow (16 words per node).
+            int base = (idx * 16) - ((idx * 16) / ws) * ws;
+            uint w0 = uint((load(base) + 1.0) * 100000.0);
+            uint w1 = uint((load(base + 3) + 1.0) * 100000.0);
+            int codec = int(w0 & 255u);
+            float val = 0.0;
+            if (codec < 3) val = load(base + 4) + load(base + 5) * x;
+            else if (codec < 6) val = triSample(base + 8, x, y, z);
+            else val = load(base + 9) * x + load(base + 10);
+            acc += val + float(w1 & 1u);
+        } else {
+            // Split page access + SDF evaluation (sparse page traversal).
+            int pages = max(ws / 16, 1);
+            int page = int(h % uint(pages));
+            float scale = load(page * 16);
+            acc += scale * (x + y * z + load(page * 16 + 1));
+        }
+    }
+    dst[gid] = acc;
+}

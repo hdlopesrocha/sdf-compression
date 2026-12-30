@@ -306,6 +306,16 @@ MarchResult marchRay(vec3 ro, vec3 rd, ExprView v, int cfgIdx, bool useResiduals
 }
 
 vec3 evalNormal(vec3 p, ExprView v) {
+    // Adaptive 2.0: analytic/gradient-aware traversal with explicit blend-weight
+    // derivatives for the safety-enabled payload (layout flag bit 2).
+#ifdef SDFC_ADAPTIVE_GRADIENT
+    if (gAlg[0] == 13u && (gAlg[14] & 4u) != 0u && gP.motionTime.z < 0.5 && gP.symFlags.x == 0) {
+        float valOut = 0.0, lipOut = 1.0;
+        vec3 gA = evalAdaptiveGradient(v, p, -1, 2, false, valOut, lipOut);
+        float lA = length(gA);
+        if (lA > 1e-8) return gA / lA;
+    }
+#endif
     // Tetrahedral 4-tap gradient (instead of 6 central-difference taps):
     // for any tetrahedron with vertex directions v_i, grad = sum_i v_i f(p+e v_i) / (4e).
     // A wide fixed stencil (~3 cells of a 128^3 grid on the normalized bunny domain)

@@ -98,13 +98,18 @@ optional `CDEC` metadata and backward-compatible appended `META` fields (format 
 * `tensor_train` — block TT-SVD low-rank codec (`FLDD` type 12) using deterministic Jacobi
   decomposition, adaptive ranks, quantized cores, progressive rank LODs and direct GPU contraction
   or cache runtime.
-* `adaptive` — per-region multi-codec hierarchy (`FLDD` type 13) selecting analytical, hybrid,
-  parent-predicted recursive, predictive, block transform, BC4 texture, lifting wavelet, shared
-  symbol dictionary, local tensor-train or direct fallback models with Pareto frontiers, complete
-  rate-distortion/eval/boundary accounting, global bottom-up hierarchy DP, shared dictionary
-  pruning/usage amortization, Lipschitz+covering bounds and smooth bounded iterative GPU traversal.
-  Implemented in `AdaptiveBuilder.*` and `shaders/common/adaptive_field.glsl`; runtime preparation
-  stores per-node compact payloads/lattices in the same persistent GPU buffer.
+* `adaptive` — Adaptive Compression 2.0 per-region multi-codec hierarchy (`FLDD` type 13 v2,
+  legacy v1 compatible) selecting analytical, hybrid, parent-predicted recursive/XDF-style
+  constant/linear/quadratic, predictive, block transform, BC4 texture, lifting wavelet, shared
+  symbol dictionary, local tensor-train or fallback models with measurable 14-field regional
+  features, a bounded diverse portfolio, Vulkan-timestamp calibrated 12-feature GPU cost model
+  (`src/compression/AdaptiveCalibration.*`, `src/runtime/Calibration.*`, `shaders/calibration.comp`),
+  complete 10-objective local Pareto records, deterministic bounded-beam global hierarchical
+  optimization over child frontiers and internal models, shared dictionary pruning/frequency-sorted
+  lookup, homogeneous 256-word execution pages with layout metadata and hot/cold accounting,
+  LOD-aware schedules and gradient/blending/topology/quantization safety bounds. Implemented in
+  `AdaptiveBuilder.*`, `AdaptiveCalibration.*` and `shaders/common/adaptive_field.glsl`; runtime
+  preparation stores grouped per-node compact payloads/lattices in the persistent GPU buffer.
 * `neural_evolutionary` — neural-guided evolutionary hierarchical analytical SDF (`FLDD` type 14):
   a standalone Python trainer (NumPy MLP with optional Torch backend, exact triangle-BVH
   signed-distance datasets, coordinate/SDF+normal proposal field, NSGA-II multi-objective

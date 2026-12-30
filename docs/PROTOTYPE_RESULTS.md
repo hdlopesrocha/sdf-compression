@@ -1,6 +1,6 @@
 # SDF Compression — Research Prototype Algorithms: Measured Results
 
-This index mirrors the Research Prototype section of the unified paper and the live web showcase. Each entry is an implemented, runnable prototype for a design report that proposed a missing algorithm/runtime layer beyond the 24 production codecs. Values are measured by the scripts under `tools/report_prototypes/<slug>/`; `assets/prototypes/<slug>_results.json` holds the raw measurements. Offline/CPU prototype timings are labelled as such and are not GPU benchmark claims.
+This index mirrors the Research Prototype section of the unified paper and the live web showcase. Each entry is an implemented, runnable prototype for a design report that proposed a missing algorithm/runtime layer beyond the 25 production codecs. Values are measured by the scripts under `tools/report_prototypes/<slug>/`; `assets/prototypes/<slug>_results.json` holds the raw measurements. Offline/CPU prototype timings are labelled as such and are not GPU benchmark claims.
 
 ## CASL — Certificate-Aware SDF Layer
 
@@ -809,4 +809,51 @@ Code/results: [`tools/report_prototypes/xdf/`](../tools/report_prototypes/xdf/) 
 **Limitations / scope:** Offline Python/NumPy prototypes only; no production codec, shader or .sdfc format change. Rabbit main metrics use the committed 128^3 trilinear reference grid and 12,000 RSFC samples; exact triangle-mesh distance is evaluated only on a deterministic held-out BVH subset and uses reference-grid sign. The synthetic geometries are exact analytic SDFs but axis-aligned/simple parametric shapes; results may differ on complex scanned geometry. Local fitting uses 125 samples per cell and no production smoothing/quantization-aware refinement or GPU traversal; GPU cost ordering requires later Vulkan implementation and measurement. The shared partition is error-driven using trilinear interpolation error independent of model family, but is fixed at 127 leaves; cell-budget and resolution trade-offs are not exhaustively swept. Sparse serialization uses a fixed 1% relative magnitude mask; better entropy coding/dictionaries are not explored. RBF fitting uses a fixed 9-centre template with adaptive support radius from four candidates rather than freely optimised centres; TT/CP/HT variants are limited to local TT-SVD rank 1-3 on 5^3 samples.
 
 Code/results: [`tools/report_prototypes/basis/`](../tools/report_prototypes/basis/) · [`assets/prototypes/basis_results.json`](../assets/prototypes/basis_results.json)
+
+## ADP2 — Adaptive Compression 2.0
+
+- **Report source:** [`adaptive_compression_2.tex`](report/adaptive_compression_2.tex)
+- **Algorithm:** Adaptive Compression 2.0
+- **Status:** ok
+- **Method:** Vulkan-calibrated costs, regional Pareto ablation, execution grouping and search-strategy study
+- All ablation modes use the identical input mesh, preset, reference grid, validation samples, calibration and render protocol; only the stated Adaptive 2.0 layer changes.
+- Calibration timings are measured with Vulkan timestamp queries after warm-up; host record/submit latency is reported separately in assets/calibration/current.json.
+- Write-time build wall clock is recorded for transparency; the deterministic cost proxy is used for objective optimization so repeated runs produce byte-identical assets.
+- Ablation B (calibrated costs) changes only the cost/objective layer and is reported honestly even where it trades storage for predicted execution cost; D/E/F/G carry the measurable multi-objective, grouping and safety gains.
+- Search strategies operate on measured candidate records from the real production builder; only the bounded beam and feature-conditioned portfolio are enabled in production after this ablation.
+
+| Metric | Value |
+|---|---:|
+| Mode G core KB | 596.4 |
+| Mode A legacy core KB | 1239.0 |
+| Mode G runtime field KB | 506.8 |
+| Mode A runtime field KB | 1027.9 |
+| Mode G finest 640x480 ms | 80.6192 |
+| Mode A finest 640x480 ms | 102.909 |
+| Mode G auto-LOD ms | 53.1584 |
+| Mode G glass 8+8 ms | 116.8813 |
+| Calibration held-out R2 | 0.983 |
+| Calibration MAE (ns/eval) | 0.0342 |
+| Best search strategy | multifidelity |
+| Checkpoint resume deterministic | true |
+
+![Adaptive 2.0 controlled ablations A-G: storage, GPU timings, accuracy and cost/search effort.](report/figures/prototypes/adaptive2_ablation.png)
+
+*Adaptive 2.0 controlled ablations A-G: storage, GPU timings, accuracy and cost/search effort.*
+
+![Vulkan timestamp microbenchmark calibration fit and working-set sensitivity.](report/figures/prototypes/adaptive2_calibration.png)
+
+*Vulkan timestamp microbenchmark calibration fit and working-set sensitivity.*
+
+![Root 10-objective Pareto frontier and retained per-region local frontier sizes.](report/figures/prototypes/adaptive2_pareto.png)
+
+*Root 10-objective Pareto frontier and retained per-region local frontier sizes.*
+
+![Search-strategy convergence, Pareto hypervolume and feasibility on measured regional candidate records.](report/figures/prototypes/adaptive2_search_strategies.png)
+
+*Search-strategy convergence, Pareto hypervolume and feasibility on measured regional candidate records.*
+
+**Limitations / scope:** Single GPU/vendor (RADV Rembrandt) and single scene/camera; calibration is device-specific and must be recalibrated elsewhere (portable fallback is provided but conservative). Regional feature descriptors drive candidate ordering and costs, but full neural-evolutionary model synthesis is not run per region inside the adaptive builder; the production neural codec is compared in the same-experiment benchmark. The optional analytic-gradient adaptive shader path is source-gated because enabling it in the monolithic generic raymarch shader triggered pathological RADV compile times; the portable tetrahedral normal path differentiates the smoothstep-blended field and remains the production default, while exact blended-gradient certificates and the production XDF runtime both implement the explicit weight-derivative formula. Search-strategy comparison is a controlled offline study on builder-exported regional records with a fixed 360-evaluation budget; results are not merged into the production benchmark JSON.
+
+Code/results: [`tools/report_prototypes/adaptive2/`](../tools/report_prototypes/adaptive2/) · [`assets/prototypes/adaptive2_results.json`](../assets/prototypes/adaptive2_results.json)
 

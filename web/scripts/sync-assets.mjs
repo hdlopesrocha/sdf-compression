@@ -102,7 +102,7 @@ const prototypesDir = path.join(repoRoot, 'assets', 'prototypes')
 const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
-  'temporal', 'xdf', 'basis',
+  'temporal', 'xdf', 'basis', 'adaptive2',
 ]
 const prototypeMeta = {
   certified: {
@@ -174,6 +174,11 @@ const prototypeMeta = {
     short: 'BASIS', title: 'Mathematical Basis Benchmark Laboratory', report: 'mathematical_basis_benchmark.tex',
     group: 'Representation synthesis', problemClass: 'Local mathematical basis lab',
     comparison: 'Hermite, Chebyshev/Legendre, Bernstein, compact RBF, local tensor-train and baselines under one local/hierarchical/quantization protocol.',
+  },
+  adaptive2: {
+    short: 'ADP2', title: 'Adaptive Compression 2.0', report: 'adaptive_compression_2.tex',
+    group: 'Hierarchical & runtime representation', problemClass: 'Adaptive 2.0 ablations',
+    comparison: 'Controlled A-G ablations and search strategies on calibrated regional Pareto records for the production adaptive codec.',
   },
 }
 
