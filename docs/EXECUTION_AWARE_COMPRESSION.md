@@ -791,3 +791,17 @@ page-packed, additive predictive cell hierarchy, evaluated by a uniform state-ca
 analytic gradients, tight local bounds, surface-gated LOD, no dense GPU cache, and a GPU-calibrated
 multi-objective compressor**. This directly targets both representation size and GPU rendering time
 while keeping the existing validation, safety and `.sdfc` evolution path intact.
+
+
+## Prompt 05 certification integration
+
+XDF supports the shared `--certification-profile` selection: by default
+`fast_empirical` preserves the committed behavior. Non-empirical profiles leave
+quantization/expanded-cell headroom in leaf fitting, count post-quantization
+leaves whose conservative `certBound` exceeds the profile target, write
+explicit unresolved counts and can fail a build when the unresolved fraction
+exceeds the profile limit. `--certification-sidecar manifest.json` writes
+32-byte per-cell certificate records; `sdfc certification-audit` can generate
+the same manifest from a committed asset. The XDF expanded-cell voxel-clipped
+certificate remains relative to the declared trilinear reference grid; see
+`docs/report/certified_geometry_topology.pdf`.

@@ -1,6 +1,7 @@
 #include "XdfBuilder.hpp"
 #include "Algorithms.hpp"
 #include "Serialization.hpp"
+#include "Certification.hpp"
 #include "../core/Util.hpp"
 #include <algorithm>
 #include <array>
@@ -265,6 +266,9 @@ struct Builder {
     std::vector<int> lodDepth;
     int actualMaxDepth = 0;
     int budgetLimitedCount = 0;
+    CertProfile certProfile;
+    double certTarget = 1e9;
+    int certUnresolvedLeaves = 0;
     double buildStart = 0.0;
     double sampleTime = 0.0;
 
@@ -277,6 +281,13 @@ struct Builder {
         spacingZ = (gridMax.z - gridMin.z) / (float)std::max(dim - 1, 1);
         invSpacing = Vec3{1.0f / std::max(spacingX, 1e-9f), 1.0f / std::max(spacingY, 1e-9f), 1.0f / std::max(spacingZ, 1e-9f)};
         targetErr = std::max(1e-5f, cfg.xdfErrorTarget);
+        certProfile = certProfileForConfig(cfg.certificationProfile, cfg.certificationErrorTarget,
+                                           cfg.certificationMaxUnresolved,
+                                           cfg.certificationRequireError, cfg.certificationRequireRegularity,
+                                           cfg.certificationRequireSign, cfg.certificationRequireBoundary,
+                                           cfg.certificationRequireTopology, cfg.certificationRejectQuantization);
+        certTarget = certProfile.customErrorTarget >= 0.0 ? certProfile.customErrorTarget
+                   : (double)targetErr * certProfile.errorTargetScale;
         maxDepth = std::clamp(cfg.xdfMaxDepth, 1, kXdfMaxDepth);
         maxLods = std::clamp(cfg.xdfMaxLods, 1, kMaxLods);
         quantBits = cfg.xdfQuantBits;
@@ -346,6 +357,13 @@ struct Builder {
         FitResult chosen{};
         bool meets = false;
         float tol = targetErr;
+        if (!certProfile.empiricalOnly && certProfile.requireErrorCertificate) {
+            // Leave headroom for quantization/expanded-cell certificate terms so
+            // the post-quantization certificate can meet the profile target.
+            double pt = certProfile.customErrorTarget >= 0.0 ? certProfile.customErrorTarget
+                       : (double)targetErr * certProfile.errorTargetScale;
+            tol = (float)std::max(1e-6, 0.5 * pt);
+        }
         if (fc.ok && fc.maxErr <= tol) { chosen = fc; chosenMask = 0x001u; meets = true; }
         else if (fl.ok && fl.maxErr <= tol) { chosen = fl; chosenMask = 0x00Fu; meets = true; }
         else if (fq.ok && fq.maxErr <= tol) {
@@ -754,6 +772,17 @@ struct Builder {
             for (int k = 0; k < kTerms; ++k) node.worldQ[k] = wq[k];
             computeCertificate(node);
         }
+        certUnresolvedLeaves = 0;
+        int certLeaves = 0;
+        if (!certProfile.empiricalOnly) {
+            for (const auto& node : nodes) {
+                if (node.internal) continue;
+                certLeaves++;
+                bool certOk = std::isfinite(node.certBound) && node.certBound >= 0.0f &&
+                              (!certProfile.requireErrorCertificate || node.certBound <= certTarget + 1e-6);
+                if (!certOk) certUnresolvedLeaves++;
+            }
+        }
 
         // Compute layout offsets.
         int numLevels = maxDepth + 1;
@@ -980,6 +1009,18 @@ struct Builder {
         out.log.push_back(fmt("XDF payload layout: %d words (%.1f KB): level tables %d, bitsets %d, prefix ranks %d, page dirs %d, cell records %d, coefficient pool %d words",
             totalWords, totalWords * 4.0 / 1024.0, numLevels * kXdfLevelWords, totalBitWords, totalPrefixWords,
             (int)pages.size() * kXdfPageWords, N * kXdfCellWords, coeffPoolWords));
+        double unresolvedFrac = leafCells > 0 ? (double)certUnresolvedLeaves / (double)leafCells : 0.0;
+        out.log.push_back(fmt("XDF certification [%s]: target=%.6f leaves=%d unresolved=%d (%.4f, max %.4f) status=%s",
+            certProfileDescription(certProfile).c_str(), certTarget, leafCells, certUnresolvedLeaves,
+            unresolvedFrac, certProfile.maxUnresolvedFraction,
+            certUnresolvedLeaves == 0 ? "certified_candidates_complete" : "unresolved"));
+        if (!certProfile.empiricalOnly && certProfile.requireErrorCertificate &&
+            unresolvedFrac > certProfile.maxUnresolvedFraction + 1e-9) {
+            if (errOut) *errOut = fmt("certification profile '%s' unresolved leaf fraction %.4f exceeds allowed %.4f (%d of %d leaves above cert target %.6f)",
+                                      certProfile.name.c_str(), unresolvedFrac, certProfile.maxUnresolvedFraction,
+                                      certUnresolvedLeaves, leafCells, certTarget);
+            return false;
+        }
         return true;
     }
 };

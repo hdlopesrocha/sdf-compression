@@ -1,5 +1,21 @@
 # SDFC Compressed SDF Asset Format (`.sdfc`)
 
+## Certification metadata (optional sidecar; no format change)
+
+Prompt 05 certification does not alter the `.sdfc` binary format or existing
+FLDD layouts. Stored descriptor flags/bounds retain their existing semantics;
+consolidated certification levels, quantization-aware bounds and topology
+conditions are produced by the shared `Certification` module and written to an
+optional JSON sidecar (`--certification-sidecar` or
+`sdfc certification-audit <asset> --out manifest.json`). Each region record is
+a fixed 32-byte cold record (`status`, `method`, `precision`, `signClass`,
+flags/domain half, conservative error, quantization error, Lipschitz/gradient
+error and sign margin), serialized as hex in the manifest; these records are
+not uploaded to GPU hot traversal buffers. The production recursive and
+self-optimizing builders use the corrected true covering radius
+`sqrt(3)H/(N-1)` via `certTrueCoveringRadius`; the existing serialized
+descriptor fields stay backward compatible.
+
 ## Header (20 bytes)
 
 | Offset | Type | Field |

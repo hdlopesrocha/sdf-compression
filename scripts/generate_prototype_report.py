@@ -24,7 +24,7 @@ MD_OUT = ROOT / "docs" / "PROTOTYPE_RESULTS.md"
 ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
-    "temporal", "xdf", "basis", "adaptive2",
+    "temporal", "xdf", "basis", "adaptive2", "certtopo",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -57,6 +57,8 @@ META = {
               "Identical-protocol CPU benchmark of Hermite, Chebyshev/Legendre, Bernstein, compact RBF, low-rank tensor and baseline local SDF representations"),
     "adaptive2": ("ADP2", "Adaptive Compression 2.0", "adaptive_compression_2.tex",
                   "Vulkan-calibrated costs, regional Pareto ablation, execution grouping and search-strategy study"),
+    "certtopo": ("CGTP", "Certified Geometry & Topology Preservation", "certified_geometry_topology.tex",
+                 "Interval/Bernstein/Taylor/quantization/sign/isotopy certification, topology suite, LOD/GPU checks and ablations A-K"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -122,6 +124,10 @@ PROTOTYPE_INFO = {
         "Hierarchical & runtime representation", "Adaptive 2.0 ablations",
         "Controlled A-G ablations and search strategies on calibrated regional Pareto records for the production adaptive codec.",
     ),
+    "certtopo": (
+        "Certification & compiler", "Certified geometry & topology",
+        "Interval/Bernstein/Taylor bounds, quantization, sign/isotopy conditions, adversarial geometry suite, LOD transitions, GPU numerical checks and ablations A-K.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -141,6 +147,7 @@ PREFERRED = {
     "xdf": ["eval", "step", "reduc", "cost", "bytes", "region", "time", "seconds", "node", "traversal"],
     "basis": ["geometries", "best", "rabbit", "bytes", "violations", "runtime", "representation", "bound"],
     "adaptive2": ["core", "runtime", "finest", "calibration", "search", "deterministic", "reduction", "speedup", "pareto", "mode"],
+    "certtopo": ["geometry", "covering", "certif", "quant", "topology", "isotopy", "gpu", "record", "exact", "runtime"],
 }
 
 
@@ -371,6 +378,21 @@ def curate_metrics(slug, data):
         add("Calibration MAE (ns/eval)", lambda: kmv("adaptive2_calibration_mae_ns"))
         add("Best search strategy", lambda: kmv("adaptive2_search_best_strategy"))
         add("Checkpoint resume deterministic", lambda: kmv("adaptive2_search_checkpoint_deterministic"))
+    elif slug == "certtopo":
+        add("Analytic geometry shapes exact (48^3)", lambda: f"{gp(m,'geometry_suite.summary.exact_match_count')}/{gp(m,'geometry_suite.summary.total_shapes')}")
+        add("Simple / topological / adversarial exact", lambda: f"{gp(m,'geometry_suite.summary.simple_exact')}/{gp(m,'geometry_suite.summary.simple_total')}, {gp(m,'geometry_suite.summary.topological_exact')}/{gp(m,'geometry_suite.summary.topological_total')}, {gp(m,'geometry_suite.summary.adversarial_exact')}/{gp(m,'geometry_suite.summary.adversarial_total')}")
+        add("Covering witness true / legacy radius (H=1,N=5)", lambda: f"{gp(m,'local_certification.covering_witness.true_covering_radius'):.4f} / {gp(m,'local_certification.covering_witness.legacy_half_radius'):.4f}")
+        add("Legacy covering underbound factor", lambda: gp(m,'local_certification.covering_witness.factor_true_over_legacy'))
+        add("Bernstein rabbit pass @0.01", "local_certification.methods.bernstein_vs_trilinear.cert_pass_at_target")
+        add("Taylor finite / unresolved cells", lambda: f"{gp(m,'local_certification.methods.taylor_model.finite_cells')} / {gp(m,'local_certification.methods.taylor_model.nonfinite_unresolved')}")
+        add("Quantization formats dominate measured", lambda: f"{gp(m,'quantization.formats.int8.dominates_measured_count')}/{gp(m,'quantization.formats.int8.cells')} cells each")
+        add("LOD endpoints same / intermediate differs", lambda: f"{gp(m,'lod_transition.counterexample.endpoint_topology_equal')} / {gp(m,'lod_transition.counterexample.intermediate_topology_differs')}")
+        add("GPU max diff none (world units)", "gpu_numerical.none.gpu_minus_cpu_max")
+        add("GPU FP32 budget dominates measured", "gpu_numerical.none.budget_dominates_measured")
+        add("Rabbit mesh boundary / non-manifold edges", lambda: f"{gp(m,'mesh_audit.rabbit_mesh.boundary_edges')} / {gp(m,'mesh_audit.rabbit_mesh.nonmanifold_edges')}")
+        add("ToBe-unresolved cells (BnB)", "local_certification.methods.interval_adaptive_bnb.toBe_unresolved")
+        add("Certificate record bytes (compact)", "certificate_overhead.compact_record_bytes")
+        add("Prototype runtime (s)", "runtime_seconds.total")
     elif slug == "basis":
         keys = [
             "Geometries evaluated", "Representations per geometry", "Shared partition leaves",

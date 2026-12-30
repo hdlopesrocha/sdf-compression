@@ -17,7 +17,7 @@ treatment with equations, citations, public-domain figures, and plots is in
 | `deflate16` | FP16 grid compressed with zlib/DEFLATE on disk, inflated at load | 1 | 3,181.5 KB stored → 4,096.1 KB runtime | RFC 1950/1951 |
 | `narrowband` | Sparse 8³-cell bricks intersecting a ±0.10 surface band; FP16 corners + brick sign bitmap + 32³ FP16 far-field proxy | 1 | 2,336.1 KB field (1,582 / 4,096 bricks + 64 KB proxy) | Narrow-band level sets (DT-Grid, H-RLE, OpenVDB, Nielsen et al. 2007) |
 | `wavelet` | Sparse 3D Haar/Walsh–Hadamard wavelet: 26-neighbour detail-cell dilation, presence bitsets, popcount prefix ranks, per-level int8 details, threshold 0.0038 | 5 (cutoffs 3–7) | 1,910.1 KB field (268,691 of 299,593 detail cells) | Haar 1910; Mallat 1989; Laney et al. 2002; Jones 2004 |
-| `recursive` | Parent-predicted octree of quantized local models (constant/linear/quadratic/windowed spectral/root CSG); smooth octant blending; certified classification/bounds; memory budget | 5 (cutoffs 0,2,3,5,6) | 3,573.2 KB core: 1,235.6 KB FLDD descriptors+coeffs (156,757 coefficients, 29,161 descriptors) + 2,335.2 KB octree/bounds | Recursive SDF correction; ADF/octree ideas (Frisken 2000; Museth 2013); GPU FFT spectral guidance |
+| `recursive` | Parent-predicted octree of quantized local models (constant/linear/quadratic/windowed spectral/root CSG); smooth octant blending; certified classification/bounds; memory budget | 5 (cutoffs 0,2,3,5,6) | 3,570.6 KB core: 1,233.1 KB FLDD descriptors+coeffs (155,366 coefficients, 29,161 descriptors) + 2,335.2 KB octree/bounds | Recursive SDF correction; ADF/octree ideas (Frisken 2000; Museth 2013); GPU FFT spectral guidance |
 | `self_optimizing` | Self-optimizing function-discovery tree: per-region automatic choice of analytic primitive/composed CSG, linear/quadratic, local cosine spectral, Haar/WHT trilinear cell, or root expression; Pareto rate-distortion selection; bounded global hierarchy optimization; canonical shared templates; certified vs empirical bounds; Lipschitz-aware stepping | 5 (cutoffs 0,2,3,5,6) | 4,070.8 KB core: 1,691.5 KB FLDD descriptors+deduplicated coeff pool (272,238 logical coefficients, 29,681 descriptors) + 2,376.8 KB octree/bounds + 1.4 KB expression | Modular mathematical function discovery; parent-predicted residuals; Pareto/rate-distortion optimization; ADF/octree/spectral/wavelet ideas |
 | `symbol` | JPEG-inspired learned SDF symbol dictionary: reference patches clustered into 4³ reconstructed block symbols and sparse 3³ cosine transform-domain symbols; regions reference shared symbols through signed-permutation/quaternion rotation, offset, amplitude and optional progressive sparse 4³ DCT residual layers; local block, quadratic and root coarse-block fallbacks; bounded global dictionary splitting/pruning/merging/reassignment; certified vs empirical bounds | 5 (cutoffs 0,3,4,5,6) | 650.9 KB core: 6.1 KB dictionary headers+coeffs (52 symbols: 30 block, 22 cosine) + 259.5 KB node fallback/residual coeff words (3,745 descriptors) + 299.9 KB octree/bounds; stored disk 350.0 KB zlib ↔ 435.1 KB runtime words | JPEG/DCT transform coding (Ahmed 1974; Taubman 2002), vector quantization/dictionary learning, adaptive SDFs (Frisken 2000; Museth 2013), gradient-aligned quaternion transforms |
 | `predictive` | Causal/adaptive block predictor codec (8/10/12/16/24-bit residuals, first-order/linear/gradient/second-order predictors, RLE/zero-run and optional zlib disk streams, progressive residual layers) with compact disk blocks and deterministic FP16 runtime cache | 1–3 layers | compact bitstream descriptors+pool on disk ↔ per-LOD FP16 cache at runtime | Vector prediction/DCPCM; Taubman & Marcellin 2002 |
@@ -44,40 +44,40 @@ All algorithms produce the same versioned `.sdfc` asset format (format v1.7 adds
 
 | Algorithm | Core KB | Ratio vs grid | Surface RMS | Surface max | Normal mean | IoU | Finest ray ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.22 |
-| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.20 |
-| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.24 |
-| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.35 |
-| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 26.34 |
-| `recursive` | 3573.2 | 2.29× | 0.001164 | 0.006015 | 10.75° | 0.9887 | 61.80 |
-| `self_optimizing` | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69° | 0.9930 | 133.49 |
-| `symbol` | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87° | 0.9870 | 150.84 |
-| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 10.21 |
-| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 12.12 |
-| `predictive` | 3256.6 | 2.52× | 0.000300 | 0.004590 | 4.47° | 0.9999 | 4.64 |
-| `block_transform` | 505.4 | 16.21× | 0.000526 | 0.005066 | 6.08° | 0.9964 | 4.57 |
-| `gpu_texture` | 1025.1 | 7.99× | 0.000740 | 0.004749 | 9.27° | 0.9942 | 6.25 |
-| `lifting_wavelet` | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78° | 0.9955 | 4.41 |
-| `tensor_train` | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44° | 0.9984 | 4.61 |
-| `adaptive` | 596.4 | 13.74× | 0.001735 | 0.009043 | 8.81° | 0.9826 | 67.64 |
+| `none` | 8193.1 | 1.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.25 |
+| `uniform16` | 4097.1 | 2.00× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.02 |
+| `deflate16` | 3182.5 | 2.57× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 3.98 |
+| `narrowband` | 2337.1 | 3.51× | 0.000300 | 0.004590 | 4.47° | 1.0000 | 4.31 |
+| `wavelet` | 1911.1 | 4.29× | 0.001057 | 0.006452 | 5.35° | 0.9907 | 26.40 |
+| `recursive` | 3570.6 | 2.29× | 0.001166 | 0.006015 | 10.75° | 0.9887 | 62.02 |
+| `self_optimizing` | 4070.8 | 2.01× | 0.000922 | 0.006015 | 8.69° | 0.9930 | 133.45 |
+| `symbol` | 650.9 | 12.58× | 0.001540 | 0.008353 | 9.87° | 0.9870 | 150.74 |
+| `analytical` | 2.5 | 3294.82× | 0.028705 | 0.123166 | 42.60° | 0.6900 | 10.33 |
+| `hybrid` | 6753.2 | 1.21× | 0.001511 | 0.013071 | 9.13° | 0.9898 | 11.91 |
+| `predictive` | 3256.6 | 2.52× | 0.000300 | 0.004590 | 4.47° | 0.9999 | 4.56 |
+| `block_transform` | 505.4 | 16.21× | 0.000526 | 0.005066 | 6.08° | 0.9964 | 4.27 |
+| `gpu_texture` | 1025.1 | 7.99× | 0.000740 | 0.004749 | 9.27° | 0.9942 | 6.09 |
+| `lifting_wavelet` | 584.2 | 14.02× | 0.000670 | 0.005465 | 6.78° | 0.9955 | 4.55 |
+| `tensor_train` | 579.7 | 14.13× | 0.000430 | 0.005133 | 5.44° | 0.9984 | 4.70 |
+| `adaptive` | 596.4 | 13.74× | 0.001735 | 0.009043 | 8.81° | 0.9826 | 67.57 |
 | `neural_evolutionary` | 471.6 | 17.37× | 0.001121 | 0.009030 | 9.45° | 0.9910 | 631.91 |
-| `neural_lod_mimic` | 345.1 | 23.74× | 0.001693 | 0.008400 | 10.92° | 0.9860 | 657.09 |
-| `neural_lod_mimic_normal` | 345.1 | 23.74× | 0.001486 | 0.008984 | 9.79° | 0.9884 | 669.89 |
-| `neural_lod_mimic_lipschitz` | 345.1 | 23.74× | 0.004765 | 0.017872 | 11.39° | 0.9552 | 695.86 |
-| `neural_lod_mimic_lipschitz_interp` | 345.1 | 23.74× | 0.001555 | 0.007987 | 9.09° | 0.9862 | 945.75 |
-| `neural_evolutionary_lod_mimic` | 472.1 | 17.35× | 0.001200 | 0.007047 | 9.22° | 0.9889 | 1947.01 |
-| `neural_evolutionary_mixed_lod_mimic` | 472.8 | 17.33× | 0.001444 | 0.009850 | 10.60° | 0.9878 | 2827.09 |
-| `neural_evolutionary_skeleton_lod_mimic` | 473.4 | 17.30× | 0.001318 | 0.008707 | 9.90° | 0.9890 | 3631.95 |
-| `xdf` | 2875.1 | 2.85× | 0.001274 | 0.006283 | 9.58° | 0.9889 | 32.80 |
+| `neural_lod_mimic` | 345.1 | 23.74× | 0.001693 | 0.008400 | 10.92° | 0.9860 | 656.78 |
+| `neural_lod_mimic_normal` | 345.1 | 23.74× | 0.001486 | 0.008984 | 9.79° | 0.9884 | 669.69 |
+| `neural_lod_mimic_lipschitz` | 345.1 | 23.74× | 0.004765 | 0.017872 | 11.39° | 0.9552 | 695.69 |
+| `neural_lod_mimic_lipschitz_interp` | 345.1 | 23.74× | 0.001555 | 0.007987 | 9.09° | 0.9862 | 945.57 |
+| `neural_evolutionary_lod_mimic` | 472.1 | 17.35× | 0.001200 | 0.007047 | 9.22° | 0.9889 | 1947.11 |
+| `neural_evolutionary_mixed_lod_mimic` | 472.8 | 17.33× | 0.001444 | 0.009850 | 10.60° | 0.9878 | 2827.02 |
+| `neural_evolutionary_skeleton_lod_mimic` | 473.4 | 17.30× | 0.001318 | 0.008707 | 9.90° | 0.9890 | 3630.91 |
+| `xdf` | 2875.1 | 2.85× | 0.001274 | 0.006283 | 9.58° | 0.9889 | 32.62 |
 
 Honest notes:
-- `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,928 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). The certified upper bounds are valid but very loose (near-surface 0.09127, far-field 0.09984 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
+- `recursive` builds on the CPU over the existing GPU reference SDF grid and reuses GPU spectral analysis, primitive discovery, validation, LOD selection/activation and rendering. Its octree has 29,161 nodes / 25,516 leaves; 25,502 leaves have valid Lipschitz+covering certified error descriptors, 18,048 are conservatively classified (verified with no sign crossings on synthetic test grids), and memory-budget overloads are flagged (`budgetLimited`). Following the Prompt 05 true covering-radius correction the certified upper bounds are valid but very loose (near-surface 0.18133, far-field 0.19625 vs empirical leaf maxima 0.00495 / 0.00410), so the report states `conservative refinement target NOT met` while measured thresholds pass. Smooth blending uses octant weights over a local band δ=0.04 and a bounded shared-memory iterative stack; typical points take a single path, but near-midplane branching plus near-hit finest full-quality fallback make ray time slower than hybrid/wavelet (see compare JSON traversal/evaluation/bandwidth metrics). Timings on the shared test machine vary with external load.
 - `self_optimizing` also builds on the CPU over the reference grid and shares the spectral/primitive
   discovery, validation, LOD and runtime plumbing. Its octree has 29,681 nodes / 25,971 leaves;
   29,680 nodes carry valid Lipschitz+covering certified error bounds and one expression root is
-  explicitly empirical-only, while 21,211 leaves are conservatively classified (verified with no
-  sign crossings on test grids). Certified bounds are valid but very loose (near-surface 0.09044,
-  far-field 0.09984 vs empirical leaf maxima 0.01042 / 0.00943), so the report states
+  explicitly empirical-only, while 20,265 leaves are conservatively classified (verified with no
+  sign crossings on test grids). Certified bounds are valid but very loose after the corrected true
+  covering radius (near-surface 0.17744, far-field 0.19625 vs empirical leaf maxima 0.01042 / 0.00943), so the report states
   `conservative refinement target NOT met` while measured thresholds pass. Canonical template
   sharing is exact-equality based (0 shared on the bunny; 24--71 templates with 416--1,352 B saved
   on synthetic repeated/symmetric cases). Multi-family type dispatch, Lipschitz-aware stepping and
@@ -201,17 +201,17 @@ safe. The selected model mix is constant 138, linear 840, quadratic 19,440, spec
 wavelet/trilinear 6,011, local primitive 26, composed analytical 6, expression 1; 29,681 tree nodes
 (25,971 leaves, 3,710 subdivided, 43 depth-limited), 272,238 logical coefficients in a 544,816-byte
 unique coefficient pool (plus 1,187,240 bytes of descriptors), 153,291 candidate evaluations,
-133,013 Pareto-frontier evaluations, 21,211 conservatively classified leaves, 29,680 certified-bound
+133,013 Pareto-frontier evaluations, 20,265 conservatively classified leaves, 29,680 certified-bound
 nodes and one empirical-only expression node. Global optimization compared 49 leaf-vs-subdivision
-alternatives and retained optimized leaves (`bounded_dp`), fit time ~6.94 s and optimization time
-~2.61 s; local spectral truncation prediction MAE 0.000222 over 30,073 spectral candidates. Certified
-bounds are valid but very conservative (near 0.090438, far 0.099843 vs empirical leaf maxima 0.010421
+alternatives and retained optimized leaves (`bounded_dp`), fit time ~6.32 s and optimization time
+~2.77 s; local spectral truncation prediction MAE 0.000222 over 30,073 spectral candidates. Certified
+bounds are valid but very conservative after the corrected covering radius (near 0.177443, far 0.196245 vs empirical leaf maxima 0.010421
 / 0.009432), so the report states `conservative refinement target NOT met` while measured thresholds
 pass. Shared template reuse is shape-dependent (bunny 0 shared with canonicalization; synthetic
 repeated/symmetric cases 24--71 shared nodes with 416--1,352 B saved and 3.4e-5 cross-depth
-continuity). Rendering is more expensive than recursive/hybrid (average 8.36 march steps, 33.66
-model evaluations/pixel, estimated evaluator traffic 851.7 MB/frame; 107.95 ms finest under the
-shared-machine load of the final benchmark run, with auto-LOD 73.37 ms and avg LOD 3.25), reflecting
+continuity). Rendering is more expensive than recursive/hybrid (average 8.66 march steps, 32.50
+model evaluations/pixel, estimated evaluator traffic 998.1 MB/frame; 133.45 ms finest under the
+shared-machine load of the final benchmark run, with auto-LOD 90.53 ms and avg LOD 3.25), reflecting
 multi-family branching, conservative stepping and near-hit fallback.
 
 ## Investigation findings: JPEG-inspired SDF symbol dictionary (new experimental algorithm)
@@ -988,3 +988,25 @@ state; neural modes 42–48 visualize neural family, expression complexity, dict
 refinement/error heatmap, candidate/Pareto count, storage and cost/bound status. `sdfc compare --algorithms all` now covers all twenty-four algorithms (including `neural_evolutionary`, `neural_lod_mimic`, `neural_lod_mimic_normal`, `neural_lod_mimic_lipschitz`, `neural_lod_mimic_lipschitz_interp`, `neural_evolutionary_lod_mimic`, `neural_evolutionary_mixed_lod_mimic` and `neural_evolutionary_skeleton_lod_mimic`), including separate
 stored/runtime sizes, codec metadata and adaptive region/dictionary statistics in JSON, and
 the editor exposes per-algorithm controls and adaptive region inspection.
+
+
+## Shared geometry & topology certification (Prompt 05)
+
+Certification is a shared capability rather than a separate codec. The C++20
+module `src/compression/Certification.{hpp,cpp}` provides outward-rounded
+interval arithmetic, degree-2 Bernstein conversion/elevation, rigorous Taylor
+models with sqrt composition, true lattice covering geometry
+(`sqrt(3)H/(N-1)`), quantization-aware decoded coefficients (FP32/FP16/INT16/
+INT8), conservative sign classification and safe stepping, complete
+blending-gradient and LOD interpolation bounds, explicit status levels from
+`empirical` through `topology_certified`, six certification profiles
+(`--certification-profile`) and a compact 32-byte cold record. The production
+recursive and self-optimizing builders now use the corrected covering radius;
+adaptive and XDF builders can filter candidates/leaves and emit sidecar
+manifests via `--certification-profile` and `--certification-sidecar`, rejecting
+unresolved regions under strict profiles instead of silently accepting them.
+`docs/report/certified_geometry_topology.pdf` and
+`assets/prototypes/certtopo_results.json` document the 28-shape geometry suite,
+adversarial quantization/LOD/isotopy counterexamples, GPU query checks and
+ablations A-K. Empirical voxel Betti/Euler metrics remain resolution-dependent
+estimates, not global topology proofs.

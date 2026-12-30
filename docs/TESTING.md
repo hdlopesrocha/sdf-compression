@@ -6,6 +6,7 @@ Run the complete suite from the repository root:
 make test
 # equivalent to: make app shaders && python3 tests/run_tests.py
 #                && python3 tests/test_xdf.py && python3 tests/test_adaptive2.py
+#                && python3 tests/test_certification.py
 ```
 
 The suite builds/runs the real CLI and checks:
@@ -234,6 +235,24 @@ load/render compatibility; and consistency of the committed ablation/search/chec
 The main suite's adaptive checks were updated to the new status/accounting semantics while
 retaining all legacy v1 regressions.
 
+## Certified geometry & topology dedicated test coverage (Prompt 05)
+
+`make test` also runs `tests/test_certification.py` (22 checks). It covers the
+native C++ `sdfc certification-selftest` (outward-rounded intervals, Bernstein
+range/elevation, Taylor remainder, corrected covering witness, quantization for
+FP32/FP16/INT16/INT8, conservative sign/safe step, gradient/FP32 budget,
+blending derivative, LOD interpolation, zero-set isotopy, profiles and 32-byte
+record); independent Python interval/Bernstein/Taylor/quantization/sign/blending/
+LOD/isotopy probes; production covering-radius source audit (no legacy
+half-radius expression, shared `certTrueCoveringRadius` in recursive/self-
+optimizing, correct symbol/adaptive/XDF formulas); `sdfc certification-audit`
+manifests on adaptive/XDF/recursive assets with no topology overclaim; adaptive
+and XDF `--certification-profile` integration and sidecar files; strict
+unresolved-region rejection; unknown profile rejection; direct synthetic
+geometry Betti checks; and consistency of the committed Prompt 05 raw JSON
+(`assets/prototypes/certtopo_results.json`) including GPU, LOD, mesh-audit and
+ablation evidence.
+
 ## Runtime selftest details
 
 `sdfc selftest <asset.sdfc>` prints PASS/FAIL lines and exits non-zero on failure. It uses the same
@@ -241,7 +260,7 @@ GPU runtime as the renderer/editor (no CPU reimplementation).
 
 ## Latest automated run (reference environment: AMD RADV Rembrandt, Mesa 25.2.8)
 
-`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite, **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`) and **19 passed, 0 failed** Adaptive Compression 2.0 checks (`tests/test_adaptive2.py`) in the current full run (284 C++/GPU checks total; shared-machine runtime varies with load), including all twenty-five algorithms, Adaptive 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
+`python3 tests/run_tests.py` reported **245 passed, 0 failed** checks in the main suite, **20 passed, 0 failed** dedicated XDF checks (`tests/test_xdf.py`), **19 passed, 0 failed** Adaptive Compression 2.0 checks (`tests/test_adaptive2.py`) and **22 passed, 0 failed** certification checks (`tests/test_certification.py`) in the current full run (306 C++/GPU checks total; shared-machine runtime varies with load), including all twenty-five algorithms, Adaptive 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification/audit/topology/GPU/profile checks, the XDF paged runtime, continuous LOD field interpolation and MP4 export/selftest checks, neural-LOD-mimic, normal-aware and
 Lipschitz-constrained Neural LOD Mimic compare/asset/import checks, glass 8+8 rendering, and a strict neutral/basic opacity regression (zero transmission rays and zero foreground background-leak against changing skies). Coverage includes: end-to-end compression, progressive LOD accuracy, asset-only validation/render,
 format integrity/versioning and v1.1–v1.6 compatibility, all core/recursive/self-optimizing/symbol
 debug modes, manual/auto/ortho/distance LOD selection, runtime selftest for hybrid/recursive/

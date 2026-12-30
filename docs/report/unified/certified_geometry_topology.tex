@@ -1,0 +1,121 @@
+% Prompt 05: certified geometry and topology preservation (integrated section)
+\section{Certified Geometry and Topology Preservation}
+\label{sec:certified_geometry_topology}
+
+Approximate scalar distance error is not a topology guarantee. Prompt 05 adds a
+shared C++20 certification subsystem
+(\code{src/compression/Certification.hpp,.cpp}) with outward-rounded binary64
+interval arithmetic, degree-2 tensor Bernstein conversion/elevation, rigorous
+Taylor-model arithmetic with interval remainders and square-root composition,
+quantization-aware decoding for FP32/FP16/INT16/INT8, conservative sign
+classification, conservative safe stepping, complete blending-gradient and LOD
+interpolation bounds, explicit status levels and a 32-byte cold certificate
+record. The standalone report
+\code{docs/report/certified_geometry_topology.pdf} gives the full audit,
+equations, presets, adversarial counterexamples and bibliography; this section
+summarizes the measured results and the exact evidence boundaries.
+
+\paragraph{Audit and corrections.}
+The prior recursive and self-optimizing builders used a covering constant half
+the true radius of their $5^3$ lattice. Both now use the shared
+\code{certTrueCoveringRadius(half, kLatticeN)} $=\sqrt{3}H/(N-1)$; for $N=5$,
+$H=1$ the true radius is $0.4330127$ versus the legacy $0.2165064$, and an
+adversarial Lipschitz witness attains $0.4330127$ at a subcube centre. Symbol
+and adaptive $4^3$ lattices use the correct $0.57735026919$ ratio; XDF bounds
+use clipped grid-voxel corners plus a quadratic remainder over its expanded
+cell. The production default keeps \code{fast_empirical} for backward
+compatibility, while selectable profiles \code{balanced_safe},
+\code{strict_certified}, \code{topology_preserving}, \code{maximum_accuracy}
+and \code{custom_certification} enforce explicit error, quantization,
+regularity, sign and topology constraints; strict profiles reject unresolved
+regions instead of claiming success. Compact audit manifests are optional
+sidecars and are not uploaded to GPU hot buffers; the \code{.sdfc} format is
+unchanged.
+
+\paragraph{Certification levels.}
+Every region has an explicit status: \code{uncertified}, \code{empirical},
+\code{error_certified}, \code{sign_certified}, \code{regularity_certified},
+\code{boundary_certified}, \code{conditional_topology_certified},
+\code{topology_certified} or \code{rejected}. A valid scalar error certificate
+never automatically promotes to regularity, sign or topology. The topological
+\code{topology_certified} status requires the explicit sufficient isotopy
+condition: on the tubular band $T_E=\{|D|\le E\}$ the declared reference is
+$C^1$ with certified gradient lower bound $m>0$ and reach $\rho>E$, the
+perturbation satisfies $\|\nabla(\hat D-D)\|\le G<m$, and $|D|>E$ on the domain
+boundary. Then $D_t=(1-t)D+t\hat D$ has nonzero gradient on $T_E$ and no zeros
+outside for every $t\in[0,1]$, so the zero sets form an ambient isotopy.
+Without the reference smoothness/reach proof the result is only
+\code{conditional_topology_certified}; non-smooth meshes/boxes or missing
+regularity evidence remain conditional or unresolved.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Prompt 05 measured highlights (same fixed suite/cells/targets; raw
+JSON in \code{assets/prototypes/certtopo_results.json}).}\label{tab:certtopo_highlights}
+\begin{tabular}{@{}p{0.36\linewidth}p{0.57\linewidth}@{}}
+\toprule
+Measurement & Result \\
+\midrule
+Analytic geometry suite ($48^3$) & 27/28 exact expected Betti tuples: 6/6 simple, 9/9 topological, 12/13 adversarial; only the deliberate $0.004$-gap precision-limit pair missed \\
+Rabbit OBJ mesh audit & 69,451 triangles, 1 face component, 0 degenerate, 0 duplicate, 0 non-manifold edges, 0 inconsistent edges, 223 boundary edges, $\chi=-3$ (not watertight) \\
+Local certification (256 synthetic + 48 rabbit cells) & no sound method false-accepted; Bernstein rabbit bound/actual median $1.00000000004$; interval/Lipschitz bounds $8$--$28\times$ looser; Taylor resolved 104/192 cells (88 unresolved), ratio $1.00000000001$ \\
+Quantization-aware bounds & FP32/FP16/INT16/INT8 dominate measured coefficient errors on 80/80 cells each; median bounds $9.8\times10^{-9}$ / $8.4\times10^{-5}$ / $1.1\times10^{-5}$ / $3.1\times10^{-3}$ for 40/20/24/14 bytes \\
+Sign and safe step & 400 interval sign probes and 400 safe-step probes: 0 false classifications/violations; native C++ selftest passes all checks \\
+Topology-changing bias examples & Near-touching merge at $E=0.005$ on $48^3$; narrow bridge breaks at $0.045$; thin tunnel closes at $0.315$; hollow cavity fills at $0.340$; tiny sphere gone at $0.030$; small cavity fills at $0.060$ \\
+LOD interpolation & Torus endpoint fields both $\beta=(1,1,0)$, but $t=0.5$ has $\beta=(2,0,0)$; endpoint scalar bounds do not certify topology along $t$ \\
+GPU numerical validation & Vulkan query vs CPU float64 trilinear over 72 points: max diff $5.47\times10^{-7}$ (\code{none}) and $5.73\times10^{-7}$ (\code{uniform16}), below explicit FP32 budgets $1.21\times10^{-5}$ and $2.56\times10^{-4}$; XDF repeat queries identical \\
+Certificate record & 32 bytes per region (cold sidecar/audit); six certification profiles; adaptive and XDF profile integration tested \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_geometry_suite.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_methods.png}
+\caption{Prompt 05 geometry suite/resolution sensitivity (left) and
+certificate tightness versus target pass rate on the same local cells (right).}
+\label{fig:certtopo_suite_methods}
+\end{figure}
+
+\paragraph{Quantization and adversarial findings.}
+Applying uniform field rounding to analytic SDFs can change topology at small
+value error: at $64^3$, step $0.1$ merges near-touching components while step
+$0.01$ preserves them; on the $48^3$ precision sweep the near-touching pair
+preserved its expected Betti tuple only at steps $\le0.001$. Coefficient
+quantization budgets are conservative for all four storage formats, but INT8's
+median bound ($3.1\times10^{-3}$) is far above FP16/INT16 ($\sim10^{-5}$) and
+exceeds a $0.01$ total target on most local cells in this selected sample;
+precision should therefore be assigned per region/feature. Direct constant-bias
+counterexamples above show topology changes at RMS errors far below typical
+visual tolerances and far below the domain scale; an RMS objective alone cannot
+protect thin bridges, narrow gaps, tiny components, tunnels or cavities.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_lod_isotopy.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_quantization_topology.png}
+\caption{Prompt 05 LOD interpolation counterexample and reach/isotopy margin
+(left); quantization-induced topology changes on adversarial/reference shapes
+(right).}
+\label{fig:certtopo_lod_quant}
+\end{figure}
+
+\paragraph{Ablations and production integration.}
+Controlled ablations A--K on the shared local-cell/geometry/LOD/GPU protocol
+measure: legacy covering pass rate $0.076$ at $\tau=0.01$ with zero false
+accepts on smooth fits (but an unsound covering witness), corrected covering
+witness fixed, adaptive interval branch-and-bound leaving 256/256 synthetic
+cells unresolved at the aggressive target and explicitly reporting them,
+Bernstein rabbit pass $1.0$ at $\tau=0.01$, Taylor finite 104/192 cells with 88
+unresolved, zero quantization false accepts across 320 format-cell pairs, zero
+sign/safe-step failures, 600 gradient enclosure samples with zero false
+enclosures, 9/9 isotopy certificates/rejections on smooth synthetic shapes, and
+clean blending/LOD derivative tests. \code{sdfc certification-selftest} and
+\code{sdfc certification-audit} provide machine-readable proof-check/audit
+artifacts; adaptive and XDF builders honor the selected certification profile
+and sidecar option in tests, with unresolved-region rejection verified.
+Remaining limitations are explicit: arbitrary triangle-mesh global topology is
+not certified, voxel Betti/cavity metrics are empirical resolution-dependent
+estimates, full degree-1/2 persistent homology is not implemented (0D
+diagnostics only), and GPU agreement is measured rather than formally proved.

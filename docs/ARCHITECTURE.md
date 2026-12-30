@@ -679,6 +679,31 @@ debug mode 11 difference views work for every algorithm. New Environment/Photosp
 Library, Material Mixer, Lighting and Rendering Quality panels edit `rcfg.render` live without
 recompressing or reloading assets.
 
+## Geometry & topology certification subsystem (`Certification.*`)
+
+Prompt 05 adds a shared C++20 certification module
+(`src/compression/Certification.hpp/.cpp`) used by tests, the CLI audit and
+builder profiles. It implements outward-rounded binary64 `CertInterval`
+arithmetic (`std::nextafter`), degree-2 tensor Bernstein conversion/elevation,
+rigorous Taylor-model polynomial+interval-remainder arithmetic with square-root
+composition, conservative covering geometry (`certTrueCoveringRadius(H,N) =
+sqrt(3)*H/(N-1)`), quantization-aware decoded coefficients for FP32/FP16/INT16/
+INT8, conservative sign classification, conservative safe stepping,
+blending-gradient and LOD interpolation bounds, an explicit zero-set isotopy
+sufficient condition, a 32-byte cold `CertRecord`, explicit status levels and
+six profiles (`fast_empirical` default, `balanced_safe`, `strict_certified`,
+`topology_preserving`, `maximum_accuracy`, `custom_certification`). Adaptive
+and XDF builders honor the selected profile and can write an optional
+per-region sidecar manifest; unresolved strict-profile regions cause the build
+to fail explicitly. The recursive and self-optimizing builders now call the
+shared true covering radius (fixing the previous half-radius constant).
+`sdfc certification-selftest` and `sdfc certification-audit` expose
+machine-readable proof checks and stored-descriptor audit manifests. No hot
+`.sdfc` layout change was made; certificates are cold metadata/sidecars. The
+full mathematical scope, measured geometry/topology/GPU results and limitations
+are in `docs/report/certified_geometry_topology.pdf`; empirical grid Betti
+metrics are never promoted to global topology proofs.
+
 ## Validation
 
 GPU validation stages: volume SDF errors (strided reference grid), surface displacement & normal

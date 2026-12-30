@@ -102,7 +102,7 @@ const prototypesDir = path.join(repoRoot, 'assets', 'prototypes')
 const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
-  'temporal', 'xdf', 'basis', 'adaptive2',
+  'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo',
 ]
 const prototypeMeta = {
   certified: {
@@ -179,6 +179,11 @@ const prototypeMeta = {
     short: 'ADP2', title: 'Adaptive Compression 2.0', report: 'adaptive_compression_2.tex',
     group: 'Hierarchical & runtime representation', problemClass: 'Adaptive 2.0 ablations',
     comparison: 'Controlled A-G ablations and search strategies on calibrated regional Pareto records for the production adaptive codec.',
+  },
+  certtopo: {
+    short: 'CGTP', title: 'Certified Geometry & Topology Preservation', report: 'certified_geometry_topology.tex',
+    group: 'Certification & compiler', problemClass: 'Certified geometry & topology',
+    comparison: 'Interval/Bernstein/Taylor bounds, quantization, sign/isotopy conditions, adversarial geometry suite, LOD transitions, GPU numerical checks and ablations A-K.',
   },
 }
 

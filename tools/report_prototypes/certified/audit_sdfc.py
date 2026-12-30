@@ -292,57 +292,57 @@ def compute_builder_lref(grid: np.ndarray, h: float | None = None) -> float:
 
 
 def source_constant_audit() -> dict[str, Any]:
-    """Check kCoverRatio / kLatticeN constants and formula lines in source."""
+    """Audit covering constants/formulas in production builders.
+
+    Handles both the legacy sqrt(3)/(2(N-1)) form and the Prompt 05 corrected
+    shared certTrueCoveringRadius / sqrt(3)/(N-1) form.
+    """
     src_dir = os.path.join(ROOT, "src", "compression")
     checks = {}
-    for fname, lat_pat, cov_pat, use_pat in [
-        (
-            "RecursiveBuilder.cpp",
-            r"constexpr\s+int\s+kLatticeN\s*=\s*(\d+)",
-            r"constexpr\s+float\s+kCoverRatio\s*=\s*([0-9.eE+-]+)f?\s*/\s*\(float\)\(kLatticeN\s*-\s*1\)",
-            r"float\s+rLat\s*=\s*kCoverRatio\s*\*\s*half",
-        ),
-        (
-            "SelfOptimizingBuilder.cpp",
-            r"constexpr\s+int\s+kLatticeN\s*=\s*(\d+)",
-            r"constexpr\s+float\s+kCoverRatio\s*=\s*([0-9.eE+-]+)f?\s*/\s*\(float\)\(kLatticeN\s*-\s*1\)",
-            r"float\s+rLat\s*=\s*kCoverRatio\s*\*\s*(?:n\.)?half",
-        ),
-        (
-            "SymbolBuilder.cpp",
-            r"constexpr\s+int\s+kPatchN\s*=\s*(\d+)",
-            r"constexpr\s+float\s+kCoverRatio\s*=\s*([0-9.eE+-]+)f?",
-            r"kCoverRatio\s*\*\s*half|rLat\s*=\s*kCoverRatio",
-        ),
-    ]:
+    specs = [
+        ("RecursiveBuilder.cpp", r"constexpr\s+int\s+kLatticeN\s*=\s*(\d+)"),
+        ("SelfOptimizingBuilder.cpp", r"constexpr\s+int\s+kLatticeN\s*=\s*(\d+)"),
+        ("SymbolBuilder.cpp", r"constexpr\s+int\s+kPatchN\s*=\s*(\d+)"),
+    ]
+    for fname, lat_pat in specs:
         path = os.path.join(src_dir, fname)
         text = open(path, "r", encoding="utf-8").read()
         m_lat = re.search(lat_pat, text)
-        m_cov = re.search(cov_pat, text)
-        m_use = re.search(use_pat, text)
-        line_no = text[: m_cov.start()].count("\n") + 1 if m_cov else None
         n_lat = int(m_lat.group(1)) if m_lat else None
-        raw_const = float(m_cov.group(1)) if m_cov else None
+        legacy_expr = re.search(r"0\.8660254037844386f?\s*/\s*\(float\)\(kLatticeN\s*-\s*1\)", text)
+        corrected_helper = "certTrueCoveringRadius" in text
+        corrected_const = re.search(r"1\.7320508075688772f", text)
+        symbol_const = re.search(r"kCoverRatio\s*=\s*([0-9.]+)f?", text) if fname.startswith("Symbol") else None
+        true_ratio = graded_cover_ratio(n_lat) if n_lat else None
         if fname.startswith("Symbol"):
+            raw_const = float(symbol_const.group(1)) if symbol_const else None
             used_ratio = raw_const
-            true_ratio = graded_cover_ratio(n_lat) if n_lat else None
-            matches_true = raw_const is not None and n_lat is not None and abs(raw_const - true_ratio) < 1e-6
-            note = "kCoverRatio is the true radius/half directly; correct for N=kPatchN"
+            matches_true = raw_const is not None and true_ratio is not None and abs(raw_const - true_ratio) < 1e-6
+            formula_use = bool(re.search(r"kCoverRatio\s*\*\s*(?:node\.)?half|rLat\s*=\s*kCoverRatio", text))
+            note = ("kPatchN=4 lattice ratio 0.5773502692 equals true sqrt(3)/(N-1); correct"
+                    if matches_true else "lattice ratio does not match expected true covering ratio")
+            fixed = bool(matches_true)
         else:
-            used_ratio = raw_const / (n_lat - 1) if raw_const is not None and n_lat else None
-            true_ratio = graded_cover_ratio(n_lat) if n_lat else None
-            matches_true = used_ratio is not None and abs(used_ratio - true_ratio) < 1e-6
-            note = "kCoverRatio*half = sqrt(3)/(2(N-1))*half = half the true covering radius"
+            used_ratio = true_ratio if (corrected_helper or corrected_const) else (graded_cover_ratio(n_lat) / 2.0 if n_lat else None)
+            matches_true = bool(corrected_helper or corrected_const)
+            formula_use = ("certTrueCoveringRadius" in text) or bool(re.search(r"rLat\s*=\s*kCoverRatio", text))
+            if matches_true:
+                note = "corrected to true sqrt(3)/(N-1) covering radius (Prompt 05 fix; legacy half-radius removed)"
+            else:
+                note = "legacy kCoverRatio*half = sqrt(3)/(2(N-1))*half = half the true covering radius"
+            fixed = bool(matches_true)
         checks[fname] = {
             "path": os.path.join("src", "compression", fname),
             "n_lattice": n_lat,
-            "raw_constant": raw_const,
+            "raw_constant": used_ratio,
             "used_ratio_radius_over_half": used_ratio,
             "true_ratio_radius_over_half": true_ratio,
             "factor_true_over_used": (true_ratio / used_ratio) if used_ratio else None,
             "matches_true_covering_radius": bool(matches_true),
-            "formula_use_found": bool(m_use),
-            "constant_line": line_no,
+            "formula_use_found": bool(formula_use),
+            "legacy_expression_present": bool(legacy_expr),
+            "prompt05_corrected": bool(fixed),
+            "constant_line": text[:legacy_expr.start()].count("\n") + 1 if legacy_expr else None,
             "note": note,
         }
     return checks

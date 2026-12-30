@@ -857,3 +857,60 @@ Code/results: [`tools/report_prototypes/basis/`](../tools/report_prototypes/basi
 
 Code/results: [`tools/report_prototypes/adaptive2/`](../tools/report_prototypes/adaptive2/) · [`assets/prototypes/adaptive2_results.json`](../assets/prototypes/adaptive2_results.json)
 
+## CGTP — Certified Geometry & Topology Preservation
+
+- **Report source:** [`certified_geometry_topology.tex`](report/certified_geometry_topology.tex)
+- **Algorithm:** Prompt 05 certified geometry/topology preservation: interval/Bernstein/Taylor/quantization/sign/isotopy/GPU/ablation study
+- **Status:** success
+- **Method:** Interval/Bernstein/Taylor/quantization/sign/isotopy certification, topology suite, LOD/GPU checks and ablations A-K
+- Quantified covering-radius audit: production RecursiveBuilder/SelfOptimizingBuilder constants corrected to true sqrt(3)H/(N-1) via shared certTrueCoveringRadius; adaptive/symbol 4^3 and XDF expanded-cell formulas audited separately.
+- Interval/Taylor/Bernstein/Lipschitz bounds apply to declared decoded coefficients and declared reference conventions; they are not proofs of arbitrary GPU shader execution.
+- Topology metrics are empirical cubical-complex measurements at stated grids; 0D persistence is a diagnostic, not an unconditional topology guarantee.
+- Zero-set isotopy condition is a sufficient mathematical condition under explicit C1/reach/gradient/boundary hypotheses; arbitrary meshes and non-smooth geometry remain conditional/unresolved.
+- Unresolved branch-and-bound/subdivision regions are reported explicitly and never counted as certified.
+
+| Metric | Value |
+|---|---:|
+| Analytic geometry shapes exact (48^3) | 27/28 |
+| Simple / topological / adversarial exact | 6/6, 9/9, 12/13 |
+| Covering witness true / legacy radius (H=1,N=5) | 0.4330 / 0.2165 |
+| Legacy covering underbound factor | 2 |
+| Bernstein rabbit pass @0.01 | 1 |
+| Taylor finite / unresolved cells | 104 / 88 |
+| Quantization formats dominate measured | 80/80 cells each |
+| LOD endpoints same / intermediate differs | True / True |
+| GPU max diff none (world units) | 5.467e-07 |
+| GPU FP32 budget dominates measured | true |
+| Rabbit mesh boundary / non-manifold edges | 223 / 0 |
+| ToBe-unresolved cells (BnB) | 256 |
+| Certificate record bytes (compact) | 32 |
+| Prototype runtime (s) | 77.4218 |
+
+![certtopo geometry suite](report/figures/prototypes/certtopo_geometry_suite.png)
+
+*certtopo geometry suite*
+
+![certtopo methods](report/figures/prototypes/certtopo_methods.png)
+
+*certtopo methods*
+
+![certtopo ablation](report/figures/prototypes/certtopo_ablation.png)
+
+*certtopo ablation*
+
+![certtopo quantization topology](report/figures/prototypes/certtopo_quantization_topology.png)
+
+*certtopo quantization topology*
+
+![certtopo lod isotopy](report/figures/prototypes/certtopo_lod_isotopy.png)
+
+*certtopo lod isotopy*
+
+![certtopo quantization formats](report/figures/prototypes/certtopo_quantization_formats.png)
+
+*certtopo quantization formats*
+
+**Limitations / scope:** Global topology proofs for arbitrary triangle-mesh SDFs are not provided; reference convention (trilinear grid vs analytic SDF) must be declared per certificate. The local-cell benchmark uses 256 synthetic + 48 rabbit surface-band cells; rabbit cells are a surface-band subset, not the entire production hierarchy. Taylor models are evaluated on smooth analytic references (sphere/torus/plane); box/sharp edges are non-smooth and not Taylor-certified. Full cubical persistent homology in degrees 1 and 2 is not implemented; 0D sublevel/superlevel diagnostics are provided as feature-persistence evidence only. Mesh self-intersection detection is exact only for the small invalid fixtures; rabbit.obj 69k-triangle exhaustive self-intersection is not checked. GPU validation measures compiled Vulkan shader output against CPU float64 trilinear evaluation and an FP32 arithmetic budget; it does not formally prove FMA/transcendental/device behavior. Strict/topology certification profiles reject candidates without the required evidence; unresolved fallback regions are explicit and may make strict builds fail when budgets are tight.
+
+Code/results: [`tools/report_prototypes/certtopo/`](../tools/report_prototypes/certtopo/) · [`assets/prototypes/certtopo_results.json`](../assets/prototypes/certtopo_results.json)
+

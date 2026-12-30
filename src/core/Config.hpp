@@ -372,6 +372,19 @@ struct CompressionConfig {
     int adaptivePortfolioLimit = 12;               // bounded candidate portfolio per region
     std::string adaptiveDumpParetoPath;            // optional raw per-region Pareto JSON
     std::string adaptiveFeatureStatsPath;          // optional regional feature JSON
+    // Shared geometry/topology certification profile (Prompt 05).
+    // fast_empirical preserves the legacy empirical/validation policy; other
+    // presets add conservative error/quantization/regularity/topology constraints.
+    std::string certificationProfile = "fast_empirical";
+    double certificationErrorTarget = -1.0;        // <0: use profile scale * codec target
+    double certificationMaxUnresolved = -1.0;      // <0: use profile default; else max unresolved fraction
+    bool certificationRequireError = false;        // custom_certification flags
+    bool certificationRequireRegularity = false;
+    bool certificationRequireSign = false;
+    bool certificationRequireBoundary = false;
+    bool certificationRequireTopology = false;
+    bool certificationRejectQuantization = false;
+    std::string certificationSidecarPath;          // optional compact sidecar manifest
     int adaptiveSeed = 42;                         // deterministic tie-break seed
     // Neural evolutionary hierarchical analytical codec
     std::string neuralModelPath;                 // optional trainer .nevs file or model directory

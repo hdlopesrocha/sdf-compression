@@ -292,3 +292,20 @@ minimum stored certBound is 0.01191 / 0.01213.)
   bound; tighter local/trilinear derivative bounds could reduce the gap.
 - Timings are single-process Python/NumPy wall-clock measurements on the JSON-
   reported CPU; they are not C++/GPU performance claims.
+
+## Prompt 05 addendum (certified geometry & topology preservation)
+
+The Prompt 05 audit corrected the production covering-radius constant in
+`src/compression/RecursiveBuilder.cpp` and `SelfOptimizingBuilder.cpp`: both now
+use the shared `certTrueCoveringRadius` / `sqrt(3)H/(N-1)` radius (the legacy
+half-radius expression was removed). New quantization-aware formats, rigorous
+Taylor models with sqrt composition, adaptive branch-and-bound, conservative sign
+classification, zero-set isotopy conditions, LOD interpolation and GPU numerical
+validation are implemented in `tools/report_prototypes/certified/cert_models.py`,
+`src/compression/Certification.{hpp,cpp}` and the combined experiment
+`tools/report_prototypes/certtopo/run_certtopo.py` (results:
+`assets/prototypes/certtopo_results.json`, report:
+`docs/report/certified_geometry_topology.tex`). The historical numbers in this
+CASL RESULTS.md are from the pre-correction audit and are kept for provenance;
+the new experiment measures the corrected implementation and still distinguishes
+empirical checks from mathematical certificates.

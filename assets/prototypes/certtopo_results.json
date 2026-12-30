@@ -1,0 +1,6347 @@
+{
+  "schema": "certtopo-experiment-v1",
+  "report": "certified_geometry_topology.tex",
+  "algorithm": "Prompt 05 certified geometry/topology preservation: interval/Bernstein/Taylor/quantization/sign/isotopy/GPU/ablation study",
+  "status": "success",
+  "metrics": {
+    "environment": {
+      "generated_utc": "2026-12-30T05:20:35.026571+00:00",
+      "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+      "processor": "x86_64",
+      "cpu_count": 16,
+      "python": "3.12.4",
+      "numpy": "2.5.3",
+      "matplotlib": "3.11.2",
+      "timing_note": "CPU Python/NumPy wall-clock timings plus actual Vulkan query subprocesses; not GPU benchmark timings."
+    },
+    "runtime_seconds": {
+      "total": 77.42184933199314,
+      "phases": {
+        "mesh_audit": 6.711551561020315,
+        "build_cells": 0.5248711609747261,
+        "local_certification": 1.5571377080050297,
+        "quantization": 35.87865618499927,
+        "geometry_suite": 29.427859681018163,
+        "lod": 1.36907852999866,
+        "gpu_numerical": 0.6802489300025627,
+        "math_probes": 0.017082430014852434
+      }
+    },
+    "mesh_audit": {
+      "rabbit_mesh": {
+        "vertices": 35947,
+        "vertices_used": 34834,
+        "triangles": 69451,
+        "valid_triangles": 69451,
+        "degenerate_triangles": 0,
+        "degenerate_examples": [],
+        "edges": 104288,
+        "boundary_edges": 223,
+        "nonmanifold_edges": 0,
+        "inconsistent_orientation_edges": 0,
+        "duplicate_triangles": 0,
+        "connected_components": 1,
+        "component_sizes_top": [
+          69451
+        ],
+        "euler_characteristic": -3,
+        "triangle_areas_min": 1.3338492980844065e-08,
+        "closed_manifold_like": false,
+        "self_intersection_pairs_checked": false,
+        "self_intersection_pairs": null,
+        "analysis_sec": 6.252809719997458,
+        "source": "rabbit.obj",
+        "self_intersection_note": "not exhaustively checked for 69k triangles in the Python prototype"
+      },
+      "invalid_cases": {
+        "valid_tetrahedron": {
+          "vertices": 4,
+          "vertices_used": 4,
+          "triangles": 4,
+          "valid_triangles": 4,
+          "degenerate_triangles": 0,
+          "degenerate_examples": [],
+          "edges": 6,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 0,
+          "inconsistent_orientation_edges": 0,
+          "duplicate_triangles": 0,
+          "connected_components": 1,
+          "component_sizes_top": [
+            4
+          ],
+          "euler_characteristic": 2,
+          "triangle_areas_min": 0.5,
+          "closed_manifold_like": true,
+          "self_intersection_pairs_checked": true,
+          "self_intersection_pairs": 0,
+          "analysis_sec": 0.0007985199918039143
+        },
+        "degenerate_triangle": {
+          "vertices": 3,
+          "vertices_used": 3,
+          "triangles": 2,
+          "valid_triangles": 1,
+          "degenerate_triangles": 1,
+          "degenerate_examples": [
+            1
+          ],
+          "edges": 3,
+          "boundary_edges": 3,
+          "nonmanifold_edges": 0,
+          "inconsistent_orientation_edges": 0,
+          "duplicate_triangles": 0,
+          "connected_components": 1,
+          "component_sizes_top": [
+            1
+          ],
+          "euler_characteristic": 1,
+          "triangle_areas_min": 0.0,
+          "closed_manifold_like": false,
+          "self_intersection_pairs_checked": true,
+          "self_intersection_pairs": 0,
+          "analysis_sec": 0.0003087029908783734
+        },
+        "open_mesh": {
+          "vertices": 4,
+          "vertices_used": 4,
+          "triangles": 3,
+          "valid_triangles": 3,
+          "degenerate_triangles": 0,
+          "degenerate_examples": [],
+          "edges": 6,
+          "boundary_edges": 3,
+          "nonmanifold_edges": 0,
+          "inconsistent_orientation_edges": 0,
+          "duplicate_triangles": 0,
+          "connected_components": 1,
+          "component_sizes_top": [
+            3
+          ],
+          "euler_characteristic": 1,
+          "triangle_areas_min": 0.5,
+          "closed_manifold_like": false,
+          "self_intersection_pairs_checked": true,
+          "self_intersection_pairs": 0,
+          "analysis_sec": 0.0004592769546434283
+        },
+        "non_manifold_edge": {
+          "vertices": 5,
+          "vertices_used": 5,
+          "triangles": 3,
+          "valid_triangles": 3,
+          "degenerate_triangles": 0,
+          "degenerate_examples": [],
+          "edges": 7,
+          "boundary_edges": 6,
+          "nonmanifold_edges": 1,
+          "inconsistent_orientation_edges": 0,
+          "duplicate_triangles": 0,
+          "connected_components": 1,
+          "component_sizes_top": [
+            3
+          ],
+          "euler_characteristic": 1,
+          "triangle_areas_min": 0.5,
+          "closed_manifold_like": false,
+          "self_intersection_pairs_checked": true,
+          "self_intersection_pairs": 0,
+          "analysis_sec": 0.0004413819988258183
+        },
+        "inconsistent_orientation": {
+          "vertices": 4,
+          "vertices_used": 4,
+          "triangles": 2,
+          "valid_triangles": 2,
+          "degenerate_triangles": 0,
+          "degenerate_examples": [],
+          "edges": 5,
+          "boundary_edges": 4,
+          "nonmanifold_edges": 0,
+          "inconsistent_orientation_edges": 1,
+          "duplicate_triangles": 0,
+          "connected_components": 1,
+          "component_sizes_top": [
+            2
+          ],
+          "euler_characteristic": 1,
+          "triangle_areas_min": 0.5,
+          "closed_manifold_like": false,
+          "self_intersection_pairs_checked": true,
+          "self_intersection_pairs": 0,
+          "analysis_sec": 0.00031226000282913446
+        },
+        "duplicate_components": {
+          "vertices": 8,
+          "vertices_used": 8,
+          "triangles": 8,
+          "valid_triangles": 8,
+          "degenerate_triangles": 0,
+          "degenerate_examples": [],
+          "edges": 12,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 0,
+          "inconsistent_orientation_edges": 0,
+          "duplicate_triangles": 0,
+          "connected_components": 2,
+          "component_sizes_top": [
+            4,
+            4
+          ],
+          "euler_characteristic": 4,
+          "triangle_areas_min": 0.5,
+          "closed_manifold_like": true,
+          "self_intersection_pairs_checked": true,
+          "self_intersection_pairs": 0,
+          "analysis_sec": 0.007531127019319683
+        },
+        "self_intersection": {
+          "vertices": 6,
+          "vertices_used": 6,
+          "triangles": 2,
+          "valid_triangles": 2,
+          "degenerate_triangles": 0,
+          "degenerate_examples": [],
+          "edges": 6,
+          "boundary_edges": 6,
+          "nonmanifold_edges": 0,
+          "inconsistent_orientation_edges": 0,
+          "duplicate_triangles": 0,
+          "connected_components": 2,
+          "component_sizes_top": [
+            1,
+            1
+          ],
+          "euler_characteristic": 2,
+          "triangle_areas_min": 0.29,
+          "closed_manifold_like": false,
+          "self_intersection_pairs_checked": true,
+          "self_intersection_pairs": 1,
+          "analysis_sec": 0.0004883939982391894
+        }
+      }
+    },
+    "local_certification": {
+      "setup": {
+        "synthetic_cells": 256,
+        "rabbit_cells": 48,
+        "total_cells": 304,
+        "fixed_target": 0.01,
+        "synthetic_shapes": [
+          "sphere",
+          "box",
+          "torus",
+          "plane"
+        ],
+        "cell_half_synthetic": 0.18,
+        "rabbit_k_spans": [
+          2,
+          4
+        ],
+        "model": "degree-2 least-squares local polynomial quantized 16-bit, evaluated on actual decoded coefficients",
+        "dense_check": "17^3 synthetic / 21^3 rabbit real-arithmetic float64 samples (empirical reference, not proof)",
+        "adaptive_bnb_budget": {
+          "target": 0.01,
+          "max_subtiles": 64,
+          "max_depth": 3
+        }
+      },
+      "methods": {
+        "interval_fixed_4": {
+          "cells": 304,
+          "finite_cells": 304,
+          "nonfinite_unresolved": 0,
+          "toBe_unresolved": 0,
+          "bound_stats": {
+            "count": 304,
+            "min": 0.010256835012910451,
+            "median": 0.16385994913414317,
+            "mean": 0.14850539733192117,
+            "p90": 0.203959148962594,
+            "max": 0.23967922733166797
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 304,
+            "min": 2.5763937353609676,
+            "median": 14.744386370301802,
+            "mean": 176522.98055357471,
+            "p90": 48905.74912876727,
+            "max": 6291456.723307363
+          },
+          "dominates_dense_count": 304,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 0.5197368421052632,
+          "cert_pass_at_target": 0.0,
+          "false_reject_rate_of_acceptable": 1.0,
+          "false_accept_count": 0,
+          "generation_ms_median": 1.8001474963966757,
+          "generation_ms_total": 546.3244602433406
+        },
+        "interval_adaptive_bnb": {
+          "cells": 256,
+          "finite_cells": 256,
+          "nonfinite_unresolved": 0,
+          "toBe_unresolved": 256,
+          "bound_stats": {
+            "count": 256,
+            "min": 0.18000000655651172,
+            "median": 0.3152026014957163,
+            "mean": 0.3247550023316261,
+            "p90": 0.3680338371279426,
+            "max": 0.40716837195189454
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 256,
+            "min": 4.15457318268408,
+            "median": 28.173087019067296,
+            "mean": 419230.1577773118,
+            "p90": 124002.29147043244,
+            "max": 12582912.446614638
+          },
+          "dominates_dense_count": 256,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 0.4296875,
+          "cert_pass_at_target": 0.0,
+          "false_reject_rate_of_acceptable": 1.0,
+          "false_accept_count": 0,
+          "generation_ms_median": 1.4095994702074677,
+          "generation_ms_total": 358.31681499257684
+        },
+        "bernstein_vs_shape": {
+          "cells": 256,
+          "finite_cells": 256,
+          "nonfinite_unresolved": 0,
+          "toBe_unresolved": 0,
+          "bound_stats": {
+            "count": 256,
+            "min": 0.18000000655655188,
+            "median": 0.29841487933354716,
+            "mean": 0.2868418819061842,
+            "p90": 0.31113789979924716,
+            "max": 0.32167231021574366
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 256,
+            "min": 3.3113330683622584,
+            "median": 25.713537995998,
+            "mean": 419228.2593532068,
+            "p90": 124002.29147043772,
+            "max": 12582912.446617445
+          },
+          "dominates_dense_count": 256,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 0.4296875,
+          "cert_pass_at_target": 0.0,
+          "false_reject_rate_of_acceptable": 1.0,
+          "false_accept_count": 0,
+          "generation_ms_median": 0.9202484798152,
+          "generation_ms_total": 246.15536391502246
+        },
+        "taylor_model": {
+          "cells": 192,
+          "finite_cells": 104,
+          "nonfinite_unresolved": 88,
+          "toBe_unresolved": 0,
+          "bound_stats": {
+            "count": 104,
+            "min": 5.852652122245738e-07,
+            "median": 9.004461133999015e-06,
+            "mean": 4409.676814844703,
+            "p90": 33.043663127852895,
+            "max": 406670.96571847453
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 104,
+            "min": 0.9999999999762899,
+            "median": 1.000000000008304,
+            "mean": 336731.25055221136,
+            "p90": 3341.16527089389,
+            "max": 30531163.437500007
+          },
+          "dominates_dense_count": 104,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 0.53125,
+          "cert_pass_at_target": 0.3333333333333333,
+          "false_reject_rate_of_acceptable": 0.37254901960784315,
+          "false_accept_count": 0,
+          "generation_ms_median": 0.4577545332722366,
+          "generation_ms_total": 110.89670681394637
+        },
+        "lipschitz_corrected": {
+          "cells": 304,
+          "finite_cells": 304,
+          "nonfinite_unresolved": 0,
+          "toBe_unresolved": 0,
+          "bound_stats": {
+            "count": 304,
+            "min": 0.01176187753636938,
+            "median": 0.17359716907067274,
+            "mean": 0.16274353230576105,
+            "p90": 0.24881036169759896,
+            "max": 0.26791821254946535
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 304,
+            "min": 2.964381725523136,
+            "median": 15.739782956861701,
+            "mean": 298405.9874283841,
+            "p90": 51127.758238150236,
+            "max": 10904112.707546929
+          },
+          "dominates_dense_count": 304,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 0.5197368421052632,
+          "cert_pass_at_target": 0.0,
+          "false_reject_rate_of_acceptable": 1.0,
+          "false_accept_count": 0,
+          "generation_ms_median": 0.001241976860910654,
+          "generation_ms_total": 0.40521123446524143
+        },
+        "lipschitz_legacy": {
+          "cells": 304,
+          "finite_cells": 304,
+          "nonfinite_unresolved": 0,
+          "toBe_unresolved": 0,
+          "bound_stats": {
+            "count": 304,
+            "min": 0.0059791355606048716,
+            "median": 0.09199871718366899,
+            "mean": 0.09001314857061417,
+            "p90": 0.15279490801273515,
+            "max": 0.17331380189144213
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 304,
+            "min": 1.836969789450365,
+            "median": 8.37436052260837,
+            "mean": 149299.131321308,
+            "p90": 25580.767600966632,
+            "max": 5455552.107103543
+          },
+          "dominates_dense_count": 304,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 0.5197368421052632,
+          "cert_pass_at_target": 0.0756578947368421,
+          "false_reject_rate_of_acceptable": 0.8544303797468354,
+          "false_accept_count": 0,
+          "generation_ms_median": 0.0006110058166086674,
+          "generation_ms_total": 0.19083434017375112
+        },
+        "bernstein_exact_plane": {
+          "cells": 64,
+          "finite_cells": 64,
+          "nonfinite_unresolved": 0,
+          "toBe_unresolved": 0,
+          "bound_stats": {
+            "count": 64,
+            "min": 5.852652661697692e-07,
+            "median": 4.807808704361396e-06,
+            "mean": 6.022248080136958e-06,
+            "p90": 1.2302786609891081e-05,
+            "max": 2.2341596452510444e-05
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 64,
+            "min": 1.0000000056570775,
+            "median": 1.000000014603519,
+            "mean": 1.000000018252455,
+            "p90": 1.0000000319058495,
+            "max": 1.0000000921485124
+          },
+          "dominates_dense_count": 64,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 1.0,
+          "cert_pass_at_target": 1.0,
+          "false_reject_rate_of_acceptable": 0.0,
+          "false_accept_count": 0,
+          "generation_ms_median": 1.2611144920811057,
+          "generation_ms_total": 82.64134003547952
+        },
+        "bernstein_vs_trilinear": {
+          "cells": 48,
+          "finite_cells": 48,
+          "nonfinite_unresolved": 0,
+          "toBe_unresolved": 0,
+          "bound_stats": {
+            "count": 48,
+            "min": 9.639358485521514e-05,
+            "median": 0.0009247797134068105,
+            "mean": 0.0013821061402463205,
+            "p90": 0.0032798699641913656,
+            "max": 0.004619401297544778
+          },
+          "ratio_bound_over_dense_actual": {
+            "count": 48,
+            "min": 1.0000000000027587,
+            "median": 1.0000000000362352,
+            "mean": 1.0243187493819115,
+            "p90": 1.0791067776770076,
+            "max": 1.3936003705718851
+          },
+          "dominates_dense_count": 48,
+          "below_dense_count": 0,
+          "actual_pass_at_target": 1.0,
+          "cert_pass_at_target": 1.0,
+          "false_reject_rate_of_acceptable": 0.0,
+          "false_accept_count": 0,
+          "generation_ms_median": 4.192743508610874,
+          "generation_ms_total": 203.9399078930728
+        }
+      },
+      "covering_witness": {
+        "lattice_N": 5,
+        "half_extent": 1.0,
+        "true_covering_radius": 0.4330127018922193,
+        "legacy_half_radius": 0.21650635094610965,
+        "witness_point": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "witness_distance_to_lattice": 0.4330127018922193,
+        "legacy_bound_for_zero_error": 0.21660635094610964,
+        "corrected_bound_for_zero_error": 0.4331127018922193,
+        "legacy_underbounds_witness": true,
+        "factor_true_over_legacy": 2.0
+      },
+      "production_source_audit": {
+        "RecursiveBuilder.cpp": {
+          "mentions_certTrueCoveringRadius": true,
+          "legacy_expression_present": false,
+          "true_sqrt3_over_n_minus_1": true,
+          "snake_case_0_577_used": false
+        },
+        "SelfOptimizingBuilder.cpp": {
+          "mentions_certTrueCoveringRadius": true,
+          "legacy_expression_present": false,
+          "true_sqrt3_over_n_minus_1": true,
+          "snake_case_0_577_used": false
+        },
+        "SymbolBuilder.cpp": {
+          "mentions_certTrueCoveringRadius": false,
+          "legacy_expression_present": false,
+          "true_sqrt3_over_n_minus_1": false,
+          "snake_case_0_577_used": true
+        },
+        "AdaptiveBuilder.cpp": {
+          "mentions_certTrueCoveringRadius": false,
+          "legacy_expression_present": false,
+          "true_sqrt3_over_n_minus_1": true,
+          "snake_case_0_577_used": true
+        },
+        "XdfBuilder.cpp": {
+          "mentions_certTrueCoveringRadius": false,
+          "legacy_expression_present": false,
+          "true_sqrt3_over_n_minus_1": false,
+          "snake_case_0_577_used": false
+        }
+      },
+      "time_sec": 1.556977435015142
+    },
+    "quantization": {
+      "formats": {
+        "fp32": {
+          "cells": 80,
+          "model_bytes": 40,
+          "quant_bound_stats": {
+            "count": 80,
+            "min": 2.9779086358234854e-10,
+            "median": 9.815415858473509e-09,
+            "mean": 9.424383874353964e-09,
+            "p90": 1.685030974690408e-08,
+            "max": 2.513584734410197e-08
+          },
+          "measured_error_stats": {
+            "count": 80,
+            "min": 2.9491356579036676e-10,
+            "median": 8.082597091618737e-09,
+            "mean": 8.034857963779637e-09,
+            "p90": 1.3616530036841845e-08,
+            "max": 2.5135846265511574e-08
+          },
+          "dominates_measured_count": 80,
+          "total_cert_pass_at_0p01": 0.2,
+          "median_tightness_quant_over_measured": 1.1414824190171982
+        },
+        "fp16": {
+          "cells": 80,
+          "model_bytes": 20,
+          "quant_bound_stats": {
+            "count": 80,
+            "min": 9.639209934677142e-07,
+            "median": 8.351622638967773e-05,
+            "mean": 7.817944016236891e-05,
+            "p90": 0.00013013698362426655,
+            "max": 0.0001762668553326564
+          },
+          "measured_error_stats": {
+            "count": 80,
+            "min": 7.655492849506507e-07,
+            "median": 6.955126843724568e-05,
+            "mean": 6.755886900547635e-05,
+            "p90": 0.00011897386182210814,
+            "max": 0.0001702605419074965
+          },
+          "dominates_measured_count": 80,
+          "total_cert_pass_at_0p01": 0.2,
+          "median_tightness_quant_over_measured": 1.11240510840413
+        },
+        "int16": {
+          "cells": 80,
+          "model_bytes": 24,
+          "quant_bound_stats": {
+            "count": 80,
+            "min": 5.037415405792317e-07,
+            "median": 1.1089395551524859e-05,
+            "mean": 1.253144389449035e-05,
+            "p90": 2.4093396353642687e-05,
+            "max": 4.02236162105629e-05
+          },
+          "measured_error_stats": {
+            "count": 80,
+            "min": 2.1779170081455412e-07,
+            "median": 7.348441465972189e-06,
+            "mean": 8.322580107030344e-06,
+            "p90": 1.5071142088374234e-05,
+            "max": 2.1560360131567258e-05
+          },
+          "dominates_measured_count": 80,
+          "total_cert_pass_at_0p01": 0.2,
+          "median_tightness_quant_over_measured": 1.512326522692527
+        },
+        "int8": {
+          "cells": 80,
+          "model_bytes": 14,
+          "quant_bound_stats": {
+            "count": 80,
+            "min": 0.00011272762501792247,
+            "median": 0.0030845396676816407,
+            "mean": 0.003238751406019649,
+            "p90": 0.006084689383111244,
+            "max": 0.008496722166139024
+          },
+          "measured_error_stats": {
+            "count": 80,
+            "min": 7.771559668298678e-05,
+            "median": 0.002138494478959115,
+            "mean": 0.0021946506194834765,
+            "p90": 0.004105725552221635,
+            "max": 0.006571207919897293
+          },
+          "dominates_measured_count": 80,
+          "total_cert_pass_at_0p01": 0.2,
+          "median_tightness_quant_over_measured": 1.4376359051815313
+        }
+      },
+      "cells": 80,
+      "selection": [
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3111303064131768,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.7111823719892446e-08,
+              "measured_quant_error": 1.68803378219895e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31113032352500053,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00016093104200759313,
+              "measured_quant_error": 0.00015489203749335934,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3112912374551844,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 1.2080960004823282e-05,
+              "quant_bound": 3.27446010272171e-05,
+              "measured_quant_error": 2.1560360131567258e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.311163051014204,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.003116982989013195,
+              "quant_bound": 0.005917930706624808,
+              "measured_quant_error": 0.00528376470023062,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3170482371198016,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3076617389547887,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 6.6425371685900836e-09,
+              "measured_quant_error": 5.084027004942371e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3076617455973259,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00010605466462745413,
+              "measured_quant_error": 9.358649077456649e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30776779361941614,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 7.996765816642437e-06,
+              "quant_bound": 2.032024838220664e-05,
+              "measured_quant_error": 1.4628713241648938e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30768205920317093,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.002063228515908122,
+              "quant_bound": 0.004486450970521587,
+              "measured_quant_error": 0.0027060225959056883,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3121481899253103,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.30370212656472906,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 2.1655387405519547e-08,
+              "measured_quant_error": 2.016807365556872e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3037021482201165,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 6.184919537235165e-05,
+              "measured_quant_error": 5.05347635466058e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3037639757601014,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 7.719476343481801e-06,
+              "quant_bound": 1.7929087687855987e-05,
+              "measured_quant_error": 1.1594066590181473e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3037200556524169,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.001991685712710023,
+              "quant_bound": 0.005928748189396274,
+              "measured_quant_error": 0.004059399283691367,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3096308747541253,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.31104403714278533,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 8.777112339390955e-09,
+              "measured_quant_error": 7.347834063420322e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31104404591989765,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00011196717875624743,
+              "measured_quant_error": 0.00010390310578350936,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31115600432154156,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 1.1383221135474741e-05,
+              "quant_bound": 2.8434639321025762e-05,
+              "measured_quant_error": 2.135698653454865e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31107247178210634,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0029369606636464596,
+              "quant_bound": 0.006077118085962456,
+              "measured_quant_error": 0.005345516174449894,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3171211552287478,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.301809809457397,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.6821252638794258e-08,
+              "measured_quant_error": 1.2696794837729897e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3018098262786496,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00011912777690300893,
+              "measured_quant_error": 9.208106185132348e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3019289372343,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 8.670660463394597e-06,
+              "quant_bound": 1.7150552964860184e-05,
+              "measured_quant_error": 1.1203623076661007e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30182696001036186,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0022370987571775913,
+              "quant_bound": 0.0049411676841357175,
+              "measured_quant_error": 0.0031136589408394394,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3067509771415327,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3044521171653544,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.0854369636769149e-08,
+              "measured_quant_error": 9.437226014541444e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30445212801972404,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00010601649592175319,
+              "measured_quant_error": 8.47945681232698e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30455813366127615,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.811399776372127e-06,
+              "quant_bound": 9.663465379001871e-06,
+              "measured_quant_error": 6.495619763402516e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3044617806307334,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0012413790682330728,
+              "quant_bound": 0.0022872306037559098,
+              "measured_quant_error": 0.0022871020676579756,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3067393477691103,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.30105529875444437,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.1186737110852881e-08,
+              "measured_quant_error": 1.0390010463101618e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30105530994118146,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 9.298704216808914e-05,
+              "measured_quant_error": 8.439284980821249e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30114828579661246,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.897289727523457e-06,
+              "quant_bound": 1.115369151881734e-05,
+              "measured_quant_error": 7.40665747984981e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3010664524459632,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.001263539306819439,
+              "quant_bound": 0.003075420762440293,
+              "measured_quant_error": 0.0026097985601442053,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30413071951688464,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3024442058817698,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.4760349237441849e-08,
+              "measured_quant_error": 1.2958211587088542e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.302444220642119,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.0001762668553326564,
+              "measured_quant_error": 0.000165793834722483,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30262047273710246,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 7.857863238314167e-06,
+              "quant_bound": 1.3001803226685164e-05,
+              "measured_quant_error": 9.7374461426325e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30245720768499645,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0020273905247449875,
+              "quant_bound": 0.004657638884511288,
+              "measured_quant_error": 0.003227206692491935,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30710184476628105,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.30809691584083704,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 2.156977616512352e-08,
+              "measured_quant_error": 2.1367262188765057e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3080969374106132,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 8.64513886728751e-05,
+              "measured_quant_error": 5.06187738236602e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3081833672295099,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 9.06695186131401e-06,
+              "quant_bound": 2.3874646684063645e-05,
+              "measured_quant_error": 1.4041110726670247e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3081207904875211,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0023393449373543262,
+              "quant_bound": 0.00635993225975208,
+              "measured_quant_error": 0.004749632182475205,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3144568481005891,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.30959092985272246,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.472909699949871e-08,
+              "measured_quant_error": 1.324501735372463e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30959094458181946,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 9.709914180565756e-05,
+              "measured_quant_error": 9.709914180477952e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30968802899452813,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.689809884439455e-06,
+              "quant_bound": 1.0578351006247535e-05,
+              "measured_quant_error": 5.013361629981061e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3096015082037287,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0012100078165531158,
+              "quant_bound": 0.002819539420220308,
+              "measured_quant_error": 0.0021514767978554825,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31241046927294275,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.30616593957331684,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.5819075444284195e-08,
+              "measured_quant_error": 1.3367578766132482e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3061659553923923,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 8.747515997654843e-05,
+              "measured_quant_error": 8.419506714732461e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30625341473329337,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.769926363223931e-06,
+              "quant_bound": 9.387021477650638e-06,
+              "measured_quant_error": 7.2184401151143e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30617532659479446,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0012306785210967064,
+              "quant_bound": 0.003276652237337918,
+              "measured_quant_error": 0.0019048869246361955,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30944259181065475,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3084671306511652,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.5652982463628323e-08,
+              "measured_quant_error": 1.3157526179696788e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3084671463041477,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.0001145985546390589,
+              "measured_quant_error": 9.710296713300037e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3085817292058043,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 8.269633326563053e-06,
+              "quant_bound": 2.272731300155282e-05,
+              "measured_quant_error": 1.5067283263281439e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3084898579641668,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.002133630681782961,
+              "quant_bound": 0.005254213550396596,
+              "measured_quant_error": 0.0035381452777223377,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3137213442015618,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.31187955006348683,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.0916367983097887e-08,
+              "measured_quant_error": 1.0201398392695182e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3118795609798548,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 7.511846003470036e-05,
+              "measured_quant_error": 6.605929832190216e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31195466852352155,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 1.3092486369714607e-05,
+              "quant_bound": 4.02236162105629e-05,
+              "measured_quant_error": 2.093414171716601e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3119197736796974,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0033779647201299667,
+              "quant_bound": 0.008496722166139024,
+              "measured_quant_error": 0.006571207919897293,
+              "dominates_measured": true,
+              "total_cert_bound": 0.32037627222962584,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3070401492160867,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.297256775728818e-08,
+              "measured_quant_error": 1.04405163472987e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30704016218865443,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00011909885983834223,
+              "measured_quant_error": 0.0001184032141360869,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30715924807592504,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 9.196790415444411e-06,
+              "quant_bound": 2.6153762651461218e-05,
+              "measured_quant_error": 1.335700994731237e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30706630297873816,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0023728441447019577,
+              "quant_bound": 0.004015539473108556,
+              "measured_quant_error": 0.002884569017641614,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31105568868919525,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.302809553657406,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 7.972550441445575e-09,
+              "measured_quant_error": 6.732060131575679e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3028095616299565,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00010496659064357256,
+              "measured_quant_error": 9.92246060317406e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3029145202480496,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 8.934998732001986e-06,
+              "quant_bound": 1.949490379587811e-05,
+              "measured_quant_error": 1.2872356549842312e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3028290485612019,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.00230529997497797,
+              "quant_bound": 0.006978272088506204,
+              "measured_quant_error": 0.004522661968994007,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30978782574591224,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3112360589584778,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 8.302500694938194e-09,
+              "measured_quant_error": 7.849969563267223e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31123606726097847,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00013378497523267846,
+              "measured_quant_error": 0.0001186910748103287,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3113698439337105,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 1.2422624422470108e-05,
+              "quant_bound": 2.8263328037059945e-05,
+              "measured_quant_error": 1.6332147037001477e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31126432228651485,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.003205134766176343,
+              "quant_bound": 0.007734761738307438,
+              "measured_quant_error": 0.004833948944635735,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31897082069678523,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.31008940662026535,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 2.513584734410197e-08,
+              "measured_quant_error": 2.5135846265511574e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3100894317561127,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00017406546251341732,
+              "measured_quant_error": 0.0001702605419074965,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31026347208277877,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 7.721488145762123e-06,
+              "quant_bound": 1.8748071754610812e-05,
+              "measured_quant_error": 9.089117786187373e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31010815469201997,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0019922046922147274,
+              "quant_bound": 0.003838732397067646,
+              "measured_quant_error": 0.0032568538015437243,
+              "dominates_measured": true,
+              "total_cert_bound": 0.313928139017333,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.31544964215516064,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.102820630737383e-08,
+              "measured_quant_error": 9.958395774667395e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31544965318336693,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 9.01075839660977e-05,
+              "measured_quant_error": 5.9546538464114174e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31553974973912674,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.46038757218048e-06,
+              "quant_bound": 6.877806801447457e-06,
+              "measured_quant_error": 6.756439645705381e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3154565199619621,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0011508151656016707,
+              "quant_bound": 0.0027756178667812997,
+              "measured_quant_error": 0.0013822312171241635,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31822526002194196,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3131835262250575,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 8.400758075201108e-09,
+              "measured_quant_error": 7.030814375141858e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3131835346258156,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 5.161410798013714e-05,
+              "measured_quant_error": 3.744729806598457e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3132351403330377,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.552593054540921e-06,
+              "quant_bound": 9.118641039564556e-06,
+              "measured_quant_error": 6.025043787660778e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3131926448660971,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0011746047530323267,
+              "quant_bound": 0.0031974124775745283,
+              "measured_quant_error": 0.0016465999466639403,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31638093870263206,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3115607919582639,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.2863047017370193e-08,
+              "measured_quant_error": 1.2005699101536038e-08,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31156080482131093,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 6.223834170697541e-05,
+              "measured_quant_error": 4.820902437155383e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3116230302999709,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 6.8704325713042635e-06,
+              "quant_bound": 1.6480954085652874e-05,
+              "measured_quant_error": 1.0905896371260493e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31157727291234955,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0017726257210597396,
+              "quant_bound": 0.004442786937984079,
+              "measured_quant_error": 0.0026322497997254835,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31600357889624797,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.30757102894092775,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 7.547621268665944e-09,
+              "measured_quant_error": 6.699934884668579e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.307571036488549,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00010695917381306956,
+              "measured_quant_error": 9.157852642266429e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30767798811474084,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.7136491048149765e-06,
+              "quant_bound": 1.0911989785179777e-05,
+              "measured_quant_error": 5.413927445574451e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30758194093071295,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.001216158620081842,
+              "quant_bound": 0.0025995889153120266,
+              "measured_quant_error": 0.0019134261816926568,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3101706178562398,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.30761918950494155,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.0145192865947215e-08,
+              "measured_quant_error": 6.205276070758714e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3076191996501344,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.00012986167705138194,
+              "measured_quant_error": 9.466526608022108e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3077490511819929,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 3.990793629782274e-06,
+              "quant_bound": 1.033694084910491e-05,
+              "measured_quant_error": 6.0985875076635665e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30762952644579067,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.001029656152240932,
+              "quant_bound": 0.002231720710339037,
+              "measured_quant_error": 0.0013980757203780891,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3098509102152806,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3090013795142559,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 1.3457191398303903e-08,
+              "measured_quant_error": 8.861287481565228e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3090013929714473,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 0.0001010539465128951,
+              "measured_quant_error": 7.413925727187826e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.30910243346076877,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.679909579863306e-06,
+              "quant_bound": 1.1025099584232376e-05,
+              "measured_quant_error": 8.564830196622353e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3090124046138401,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.001207453547976911,
+              "quant_bound": 0.0022216034840979054,
+              "measured_quant_error": 0.0015525795320671873,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31122298299835377,
+              "certified_at_0p01": false
+            }
+          }
+        },
+        {
+          "dataset": "synthetic",
+          "shape": "sphere",
+          "base_cert": 0.3114246978331699,
+          "formats": {
+            "fp32": {
+              "bytes": 40,
+              "step": 1.0,
+              "quant_bound": 4.084859027572363e-09,
+              "measured_quant_error": 2.5202046560757196e-09,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3114247019180289,
+              "certified_at_0p01": false
+            },
+            "fp16": {
+              "bytes": 20,
+              "step": 1.0,
+              "quant_bound": 8.410020791554284e-05,
+              "measured_quant_error": 7.713594676450608e-05,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31150879804108544,
+              "certified_at_0p01": false
+            },
+            "int16": {
+              "bytes": 24,
+              "step": 4.603332854458131e-06,
+              "quant_bound": 9.653445413427601e-06,
+              "measured_quant_error": 8.382752973264823e-06,
+              "dominates_measured": true,
+              "total_cert_bound": 0.3114343512785833,
+              "certified_at_0p01": false
+            },
+            "int8": {
+              "bytes": 14,
+              "step": 0.0011876961216330528,
+              "quant_bound": 0.0026301875169430387,
+              "measured_quant_error": 0.002011957413659171,
+              "dominates_measured": true,
+              "total_cert_bound": 0.31405488535011294,
+              "certified_at_0p01": false
+            }
+          }
+        }
+      ],
+      "field_quantization_topology": [
+        {
+          "shape": "sphere",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "reference_betti": [
+            1,
+            0,
+            0
+          ],
+          "reference_components_6_26": [
+            1,
+            1
+          ],
+          "reference_cavities": 0,
+          "quantization_steps": {
+            "step_0.1": {
+              "step": 0.1,
+              "max_value_error_bound": 0.05,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.025482177734375
+            },
+            "step_0.05": {
+              "step": 0.05,
+              "max_value_error_bound": 0.025,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.011932373046875
+            },
+            "step_0.02": {
+              "step": 0.02,
+              "max_value_error_bound": 0.01,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.005584716796875
+            },
+            "step_0.01": {
+              "step": 0.01,
+              "max_value_error_bound": 0.005,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.00311279296875
+            },
+            "step_0.005": {
+              "step": 0.005,
+              "max_value_error_bound": 0.0025,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0003662109375
+            },
+            "step_0.002": {
+              "step": 0.002,
+              "max_value_error_bound": 0.001,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0003662109375
+            },
+            "fp32_exact": {
+              "step": 0.0,
+              "max_value_error_bound": 0.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            }
+          },
+          "fp16": {
+            "betti_tuple": [
+              1,
+              0,
+              0
+            ],
+            "exact_match": true,
+            "max_value_error": 0.00047247613261225396,
+            "sign_mismatch_fraction": 0.0
+          }
+        },
+        {
+          "shape": "torus",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "reference_betti": [
+            1,
+            1,
+            0
+          ],
+          "reference_components_6_26": [
+            1,
+            1
+          ],
+          "reference_cavities": 0,
+          "quantization_steps": {
+            "step_0.1": {
+              "step": 0.1,
+              "max_value_error_bound": 0.05,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.018310546875
+            },
+            "step_0.05": {
+              "step": 0.05,
+              "max_value_error_bound": 0.025,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.00885009765625
+            },
+            "step_0.02": {
+              "step": 0.02,
+              "max_value_error_bound": 0.01,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.003143310546875
+            },
+            "step_0.01": {
+              "step": 0.01,
+              "max_value_error_bound": 0.005,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.001953125
+            },
+            "step_0.005": {
+              "step": 0.005,
+              "max_value_error_bound": 0.0025,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.000946044921875
+            },
+            "step_0.002": {
+              "step": 0.002,
+              "max_value_error_bound": 0.001,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0003662109375
+            },
+            "fp32_exact": {
+              "step": 0.0,
+              "max_value_error_bound": 0.0,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            }
+          },
+          "fp16": {
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "exact_match": true,
+            "max_value_error": 0.0004876612034176997,
+            "sign_mismatch_fraction": 0.0
+          }
+        },
+        {
+          "shape": "narrow_bridge",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "reference_betti": [
+            1,
+            0,
+            0
+          ],
+          "reference_components_6_26": [
+            1,
+            1
+          ],
+          "reference_cavities": 0,
+          "quantization_steps": {
+            "step_0.1": {
+              "step": 0.1,
+              "max_value_error_bound": 0.05,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.011627197265625
+            },
+            "step_0.05": {
+              "step": 0.05,
+              "max_value_error_bound": 0.025,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.005340576171875
+            },
+            "step_0.02": {
+              "step": 0.02,
+              "max_value_error_bound": 0.01,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.002105712890625
+            },
+            "step_0.01": {
+              "step": 0.01,
+              "max_value_error_bound": 0.005,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.000946044921875
+            },
+            "step_0.005": {
+              "step": 0.005,
+              "max_value_error_bound": 0.0025,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.000518798828125
+            },
+            "step_0.002": {
+              "step": 0.002,
+              "max_value_error_bound": 0.001,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.00030517578125
+            },
+            "fp32_exact": {
+              "step": 0.0,
+              "max_value_error_bound": 0.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            }
+          },
+          "fp16": {
+            "betti_tuple": [
+              1,
+              0,
+              0
+            ],
+            "exact_match": true,
+            "max_value_error": 0.0004882578356386613,
+            "sign_mismatch_fraction": 0.0
+          }
+        },
+        {
+          "shape": "nested_shells",
+          "expected_betti": [
+            2,
+            0,
+            1
+          ],
+          "reference_betti": [
+            2,
+            0,
+            1
+          ],
+          "reference_components_6_26": [
+            2,
+            2
+          ],
+          "reference_cavities": 1,
+          "quantization_steps": {
+            "step_0.1": {
+              "step": 0.1,
+              "max_value_error_bound": 0.05,
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.051422119140625
+            },
+            "step_0.05": {
+              "step": 0.05,
+              "max_value_error_bound": 0.025,
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.02484130859375
+            },
+            "step_0.02": {
+              "step": 0.02,
+              "max_value_error_bound": 0.01,
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.009918212890625
+            },
+            "step_0.01": {
+              "step": 0.01,
+              "max_value_error_bound": 0.005,
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.00506591796875
+            },
+            "step_0.005": {
+              "step": 0.005,
+              "max_value_error_bound": 0.0025,
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.002227783203125
+            },
+            "step_0.002": {
+              "step": 0.002,
+              "max_value_error_bound": 0.001,
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.000823974609375
+            },
+            "fp32_exact": {
+              "step": 0.0,
+              "max_value_error_bound": 0.0,
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            }
+          },
+          "fp16": {
+            "betti_tuple": [
+              2,
+              0,
+              1
+            ],
+            "exact_match": true,
+            "max_value_error": 0.0004347743350514577,
+            "sign_mismatch_fraction": 0.0
+          }
+        },
+        {
+          "shape": "small_cavity",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "reference_betti": [
+            1,
+            0,
+            1
+          ],
+          "reference_components_6_26": [
+            1,
+            1
+          ],
+          "reference_cavities": 1,
+          "quantization_steps": {
+            "step_0.1": {
+              "step": 0.1,
+              "max_value_error_bound": 0.05,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.031524658203125
+            },
+            "step_0.05": {
+              "step": 0.05,
+              "max_value_error_bound": 0.025,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 9.1552734375e-05
+            },
+            "step_0.02": {
+              "step": 0.02,
+              "max_value_error_bound": 0.01,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            },
+            "step_0.01": {
+              "step": 0.01,
+              "max_value_error_bound": 0.005,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            },
+            "step_0.005": {
+              "step": 0.005,
+              "max_value_error_bound": 0.0025,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            },
+            "step_0.002": {
+              "step": 0.002,
+              "max_value_error_bound": 0.001,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            },
+            "fp32_exact": {
+              "step": 0.0,
+              "max_value_error_bound": 0.0,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            }
+          },
+          "fp16": {
+            "betti_tuple": [
+              1,
+              0,
+              1
+            ],
+            "exact_match": true,
+            "max_value_error": 0.0002433480593649895,
+            "sign_mismatch_fraction": 0.0
+          }
+        },
+        {
+          "shape": "near_touching_components",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "reference_betti": [
+            2,
+            0,
+            0
+          ],
+          "reference_components_6_26": [
+            2,
+            2
+          ],
+          "reference_cavities": 0,
+          "quantization_steps": {
+            "step_0.1": {
+              "step": 0.1,
+              "max_value_error_bound": 0.05,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "sign_mismatch_fraction": 0.01654052734375
+            },
+            "step_0.05": {
+              "step": 0.05,
+              "max_value_error_bound": 0.025,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "sign_mismatch_fraction": 0.00775146484375
+            },
+            "step_0.02": {
+              "step": 0.02,
+              "max_value_error_bound": 0.01,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "sign_mismatch_fraction": 0.0030517578125
+            },
+            "step_0.01": {
+              "step": 0.01,
+              "max_value_error_bound": 0.005,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0015869140625
+            },
+            "step_0.005": {
+              "step": 0.005,
+              "max_value_error_bound": 0.0025,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.000762939453125
+            },
+            "step_0.002": {
+              "step": 0.002,
+              "max_value_error_bound": 0.001,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.000457763671875
+            },
+            "fp32_exact": {
+              "step": 0.0,
+              "max_value_error_bound": 0.0,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            }
+          },
+          "fp16": {
+            "betti_tuple": [
+              2,
+              0,
+              0
+            ],
+            "exact_match": true,
+            "max_value_error": 0.0004843780976717671,
+            "sign_mismatch_fraction": 0.0
+          }
+        },
+        {
+          "shape": "thin_tunnel",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "reference_betti": [
+            1,
+            1,
+            0
+          ],
+          "reference_components_6_26": [
+            1,
+            1
+          ],
+          "reference_cavities": 0,
+          "quantization_steps": {
+            "step_0.1": {
+              "step": 0.1,
+              "max_value_error_bound": 0.05,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.00518798828125
+            },
+            "step_0.05": {
+              "step": 0.05,
+              "max_value_error_bound": 0.025,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.00225830078125
+            },
+            "step_0.02": {
+              "step": 0.02,
+              "max_value_error_bound": 0.01,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0003662109375
+            },
+            "step_0.01": {
+              "step": 0.01,
+              "max_value_error_bound": 0.005,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.000244140625
+            },
+            "step_0.005": {
+              "step": 0.005,
+              "max_value_error_bound": 0.0025,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0001220703125
+            },
+            "step_0.002": {
+              "step": 0.002,
+              "max_value_error_bound": 0.001,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            },
+            "fp32_exact": {
+              "step": 0.0,
+              "max_value_error_bound": 0.0,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "sign_mismatch_fraction": 0.0
+            }
+          },
+          "fp16": {
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "exact_match": true,
+            "max_value_error": 0.00048818276581430453,
+            "sign_mismatch_fraction": 0.0
+          }
+        }
+      ],
+      "precision_thresholds": [
+        {
+          "shape": "narrow_bridge",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "reference_betti_at_R48": [
+            1,
+            0,
+            0
+          ],
+          "largest_preserving_quant_step_at_R48": 0.1,
+          "first_failing_step_descending": null,
+          "preserving_steps": [
+            0.1,
+            0.05,
+            0.02,
+            0.01,
+            0.005,
+            0.002,
+            0.001,
+            0.0005,
+            0.0002,
+            0.0001
+          ],
+          "feature_scale": 0.06,
+          "reach_over_step": 0.6
+        },
+        {
+          "shape": "thin_tunnel",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "reference_betti_at_R48": [
+            1,
+            1,
+            0
+          ],
+          "largest_preserving_quant_step_at_R48": 0.1,
+          "first_failing_step_descending": null,
+          "preserving_steps": [
+            0.1,
+            0.05,
+            0.02,
+            0.01,
+            0.005,
+            0.002,
+            0.001,
+            0.0005,
+            0.0002,
+            0.0001
+          ],
+          "feature_scale": 0.035,
+          "reach_over_step": 0.35000000000000003
+        },
+        {
+          "shape": "closed_thin_shell",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "reference_betti_at_R48": [
+            1,
+            0,
+            1
+          ],
+          "largest_preserving_quant_step_at_R48": 0.1,
+          "first_failing_step_descending": null,
+          "preserving_steps": [
+            0.1,
+            0.05,
+            0.02,
+            0.01,
+            0.005,
+            0.002,
+            0.001,
+            0.0005,
+            0.0002,
+            0.0001
+          ],
+          "feature_scale": 0.02,
+          "reach_over_step": 0.19999999999999998
+        },
+        {
+          "shape": "near_touching_components",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "reference_betti_at_R48": [
+            2,
+            0,
+            0
+          ],
+          "largest_preserving_quant_step_at_R48": 0.001,
+          "first_failing_step_descending": 0.1,
+          "preserving_steps": [
+            0.001,
+            0.0005,
+            0.0002,
+            0.0001
+          ],
+          "feature_scale": 0.02,
+          "reach_over_step": 20.0
+        },
+        {
+          "shape": "precision_limit_pair",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "reference_betti_at_R48": [
+            1,
+            0,
+            0
+          ],
+          "largest_preserving_quant_step_at_R48": null,
+          "first_failing_step_descending": 0.1,
+          "preserving_steps": [],
+          "feature_scale": 0.002,
+          "reach_over_step": null
+        },
+        {
+          "shape": "tiny_isolated_component",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "reference_betti_at_R48": [
+            2,
+            0,
+            0
+          ],
+          "largest_preserving_quant_step_at_R48": 0.1,
+          "first_failing_step_descending": null,
+          "preserving_steps": [
+            0.1,
+            0.05,
+            0.02,
+            0.01,
+            0.005,
+            0.002,
+            0.001,
+            0.0005,
+            0.0002,
+            0.0001
+          ],
+          "feature_scale": 0.06,
+          "reach_over_step": 0.6
+        }
+      ],
+      "note": "Global grid rounding is an empirical stress test of stored-field quantization; it is not a proof of topology preservation."
+    },
+    "geometry_suite": {
+      "setup": {
+        "resolution": 48,
+        "grid": "cell-center occupancy in [-1,1]^3; 6/26 connectivity conventions",
+        "total_shapes": 28,
+        "conventions": "beta0=26-connected solid components; beta2=6-connected bounded empty cavities; chi=V-E+F-C; beta1=beta0+beta2-chi; empirical grid estimates only"
+      },
+      "shapes": [
+        {
+          "shape": "sphere",
+          "category": "simple",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.55,
+          "smooth_reference": true,
+          "solid_voxels": 9568,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "box",
+          "category": "simple",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": null,
+          "smooth_reference": false,
+          "solid_voxels": 7040,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "capsule",
+          "category": "simple",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.18,
+          "smooth_reference": true,
+          "solid_voxels": 1344,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "torus",
+          "category": "simple",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "measured_betti": [
+            1,
+            1,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 0,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.15,
+          "smooth_reference": true,
+          "solid_voxels": 2768,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "cylinder",
+          "category": "simple",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": null,
+          "smooth_reference": false,
+          "solid_voxels": 2960,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "ellipsoid",
+          "category": "simple",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "implicit ellipsoid approximation (zero set exact; not exact distance)",
+          "reach_bound": null,
+          "smooth_reference": true,
+          "solid_voxels": 3480,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "two_components",
+          "category": "topological",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "measured_betti": [
+            2,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 2,
+          "components_26": 2,
+          "cavities": 0,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.14,
+          "smooth_reference": true,
+          "solid_voxels": 2048,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "three_components",
+          "category": "topological",
+          "expected_betti": [
+            3,
+            0,
+            0
+          ],
+          "measured_betti": [
+            3,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 3,
+          "components_26": 3,
+          "cavities": 0,
+          "euler_characteristic": 3,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.12,
+          "smooth_reference": true,
+          "solid_voxels": 280,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "hollow_sphere",
+          "category": "topological",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "measured_betti": [
+            1,
+            0,
+            1
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 1,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.12,
+          "smooth_reference": true,
+          "solid_voxels": 9024,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "nested_shells",
+          "category": "topological",
+          "expected_betti": [
+            2,
+            0,
+            1
+          ],
+          "measured_betti": [
+            2,
+            0,
+            1
+          ],
+          "exact_match": true,
+          "components_6": 2,
+          "components_26": 2,
+          "cavities": 1,
+          "euler_characteristic": 3,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.08,
+          "smooth_reference": true,
+          "solid_voxels": 8640,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "narrow_tunnel_torus",
+          "category": "topological",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "measured_betti": [
+            1,
+            1,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 0,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.06,
+          "smooth_reference": true,
+          "solid_voxels": 384,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "multiple_cavities",
+          "category": "topological",
+          "expected_betti": [
+            1,
+            0,
+            2
+          ],
+          "measured_betti": [
+            1,
+            0,
+            2
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 2,
+          "euler_characteristic": 3,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.07,
+          "smooth_reference": true,
+          "solid_voxels": 16968,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "interconnected_cavities",
+          "category": "topological",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "measured_betti": [
+            1,
+            0,
+            1
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 1,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.06,
+          "smooth_reference": true,
+          "solid_voxels": 18248,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "multiple_tunnels_components",
+          "category": "topological",
+          "expected_betti": [
+            3,
+            3,
+            0
+          ],
+          "measured_betti": [
+            3,
+            3,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 3,
+          "components_26": 3,
+          "cavities": 0,
+          "euler_characteristic": 0,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.1,
+          "smooth_reference": true,
+          "solid_voxels": 4040,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "closed_thin_shell",
+          "category": "topological",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "measured_betti": [
+            1,
+            0,
+            1
+          ],
+          "exact_match": true,
+          "components_6": 7,
+          "components_26": 1,
+          "cavities": 1,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.02,
+          "smooth_reference": true,
+          "solid_voxels": 2192,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "thin_slab",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.025,
+          "smooth_reference": false,
+          "solid_voxels": 1568,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "narrow_bridge",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.06,
+          "smooth_reference": true,
+          "solid_voxels": 1656,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "near_touching_components",
+          "category": "adversarial",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "measured_betti": [
+            2,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 2,
+          "components_26": 2,
+          "cavities": 0,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.02,
+          "smooth_reference": true,
+          "solid_voxels": 3128,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "narrow_gap",
+          "category": "adversarial",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "measured_betti": [
+            2,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 2,
+          "components_26": 2,
+          "cavities": 0,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.06,
+          "smooth_reference": true,
+          "solid_voxels": 3136,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "tiny_isolated_component",
+          "category": "adversarial",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "measured_betti": [
+            2,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 2,
+          "components_26": 2,
+          "cavities": 0,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.06,
+          "smooth_reference": true,
+          "solid_voxels": 1912,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "thin_tunnel",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "measured_betti": [
+            1,
+            1,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 0,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.035,
+          "smooth_reference": true,
+          "solid_voxels": 136,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "high_curvature_torus",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "measured_betti": [
+            1,
+            1,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 0,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.11,
+          "smooth_reference": true,
+          "solid_voxels": 1816,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "sharp_edge_box",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": null,
+          "smooth_reference": false,
+          "solid_voxels": 8000,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "close_parallel_slabs",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.025,
+          "smooth_reference": false,
+          "solid_voxels": 1152,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "close_parallel_plates_gap",
+          "category": "adversarial",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "measured_betti": [
+            2,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 2,
+          "components_26": 2,
+          "cavities": 0,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.025,
+          "smooth_reference": false,
+          "solid_voxels": 1152,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "small_cavity",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "measured_betti": [
+            1,
+            0,
+            1
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 1,
+          "euler_characteristic": 2,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.08,
+          "smooth_reference": true,
+          "solid_voxels": 17544,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "rapidly_varying_curvature",
+          "category": "adversarial",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": true,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "implicit radial perturbation (sign/zero set exact; not exact distance)",
+          "reach_bound": null,
+          "smooth_reference": true,
+          "solid_voxels": 5968,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        },
+        {
+          "shape": "precision_limit_pair",
+          "category": "adversarial",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "measured_betti": [
+            1,
+            0,
+            0
+          ],
+          "exact_match": false,
+          "components_6": 1,
+          "components_26": 1,
+          "cavities": 0,
+          "euler_characteristic": 1,
+          "reference_convention": "exact analytic SDF",
+          "reach_bound": 0.002,
+          "smooth_reference": true,
+          "solid_voxels": 3088,
+          "thin_proxy_voxels": null,
+          "resolution": 48
+        }
+      ],
+      "summary": {
+        "total_shapes": 28,
+        "exact_match_count": 27,
+        "exact_match_rate": 0.9642857142857143,
+        "simple_exact": 6,
+        "simple_total": 6,
+        "topological_exact": 9,
+        "topological_total": 9,
+        "adversarial_exact": 12,
+        "adversarial_total": 13,
+        "resolution_sensitive_count": 1
+      },
+      "resolution_sensitivity": [
+        {
+          "shape": "sphere",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "first_resolution_exact": 16,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "24": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "32": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "48": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "64": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            }
+          }
+        },
+        {
+          "shape": "torus",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "first_resolution_exact": 16,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "24": {
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "32": {
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "48": {
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "64": {
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            }
+          }
+        },
+        {
+          "shape": "nested_shells",
+          "expected_betti": [
+            2,
+            0,
+            1
+          ],
+          "first_resolution_exact": 16,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 1
+            },
+            "24": {
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 1
+            },
+            "32": {
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 1
+            },
+            "48": {
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 1
+            },
+            "64": {
+              "betti_tuple": [
+                2,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 1
+            }
+          }
+        },
+        {
+          "shape": "multiple_cavities",
+          "expected_betti": [
+            1,
+            0,
+            2
+          ],
+          "first_resolution_exact": 16,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                1,
+                0,
+                2
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 2
+            },
+            "24": {
+              "betti_tuple": [
+                1,
+                0,
+                2
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 2
+            },
+            "32": {
+              "betti_tuple": [
+                1,
+                0,
+                2
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 2
+            },
+            "48": {
+              "betti_tuple": [
+                1,
+                0,
+                2
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 2
+            },
+            "64": {
+              "betti_tuple": [
+                1,
+                0,
+                2
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 2
+            }
+          }
+        },
+        {
+          "shape": "narrow_bridge",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "first_resolution_exact": 24,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 0
+            },
+            "24": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "32": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "48": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "64": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            }
+          }
+        },
+        {
+          "shape": "thin_tunnel",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "first_resolution_exact": 48,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                0,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                0,
+                0
+              ],
+              "cavities": 0
+            },
+            "24": {
+              "betti_tuple": [
+                0,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                0,
+                0
+              ],
+              "cavities": 0
+            },
+            "32": {
+              "betti_tuple": [
+                8,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                12,
+                8
+              ],
+              "cavities": 0
+            },
+            "48": {
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "64": {
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            }
+          }
+        },
+        {
+          "shape": "near_touching_components",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "first_resolution_exact": 48,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "24": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "32": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "48": {
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 0
+            },
+            "64": {
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                2,
+                2
+              ],
+              "cavities": 0
+            }
+          }
+        },
+        {
+          "shape": "closed_thin_shell",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "first_resolution_exact": 48,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                7,
+                5,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                38,
+                7
+              ],
+              "cavities": 0
+            },
+            "24": {
+              "betti_tuple": [
+                1,
+                83,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                102,
+                1
+              ],
+              "cavities": 0
+            },
+            "32": {
+              "betti_tuple": [
+                1,
+                77,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                72,
+                1
+              ],
+              "cavities": 0
+            },
+            "48": {
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                7,
+                1
+              ],
+              "cavities": 1
+            },
+            "64": {
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 1
+            }
+          }
+        },
+        {
+          "shape": "small_cavity",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "first_resolution_exact": 24,
+          "by_resolution": {
+            "16": {
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "exact_match": false,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 0
+            },
+            "24": {
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 1
+            },
+            "32": {
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 1
+            },
+            "48": {
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 1
+            },
+            "64": {
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "exact_match": true,
+              "components_6_26": [
+                1,
+                1
+              ],
+              "cavities": 1
+            }
+          }
+        }
+      ],
+      "time_sec": 10.998699332005344
+    },
+    "feature_reach_isotopy": {
+      "feature_reach_table": [
+        {
+          "shape": "sphere",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "declared_reach_bound": 0.55,
+          "critical_error_for_reach": 0.55,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "torus",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "declared_reach_bound": 0.15,
+          "critical_error_for_reach": 0.15,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "narrow_bridge",
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "declared_reach_bound": 0.06,
+          "critical_error_for_reach": 0.06,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "closed_thin_shell",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "declared_reach_bound": 0.02,
+          "critical_error_for_reach": 0.02,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "tiny_isolated_component",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "declared_reach_bound": 0.06,
+          "critical_error_for_reach": 0.06,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "near_touching_components",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "declared_reach_bound": 0.02,
+          "critical_error_for_reach": 0.02,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "narrow_gap",
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "declared_reach_bound": 0.06,
+          "critical_error_for_reach": 0.06,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "small_cavity",
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "declared_reach_bound": 0.08,
+          "critical_error_for_reach": 0.08,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        },
+        {
+          "shape": "thin_tunnel",
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "declared_reach_bound": 0.035,
+          "critical_error_for_reach": 0.035,
+          "isotopy_at_E0p005_G0p05": {
+            "status": "topology_certified",
+            "certified": true,
+            "conditional": false,
+            "rejected": false,
+            "reason": "regular zero set on tubular band; boundary signs preserved; gradient perturbation < lower bound"
+          },
+          "isotopy_violated_E_over_reach": {
+            "status": "rejected",
+            "certified": false,
+            "conditional": false,
+            "rejected": true,
+            "reason": "error bound >= declared reach"
+          },
+          "isotopy_conditional_without_reference_proof": {
+            "status": "conditional_topology_certified",
+            "certified": false,
+            "conditional": true,
+            "rejected": false,
+            "reason": "error/gradient/boundary inequalities hold; reference smoothness/reach proof missing"
+          },
+          "reference_convention": "exact analytic SDF"
+        }
+      ],
+      "topology_counterexamples": [
+        {
+          "shape": "near_touching_components",
+          "perturbation": "surface inflation merges near-touching components",
+          "critical_feature_scale": 0.02,
+          "declared_reach_bound": 0.02,
+          "reference_betti": [
+            2,
+            0,
+            0
+          ],
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "first_topology_failure": {
+            "error_offset": 0.005,
+            "factor_of_critical_scale": 0.25,
+            "betti_tuple": [
+              1,
+              0,
+              0
+            ],
+            "matches_reference_betti": false,
+            "rms_error": 0.005,
+            "max_error": 0.005
+          },
+          "sweep": [
+            {
+              "error_offset": 0.0,
+              "factor_of_critical_scale": 0.0,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.0,
+              "max_error": 0.0
+            },
+            {
+              "error_offset": 0.005,
+              "factor_of_critical_scale": 0.25,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.005,
+              "max_error": 0.005
+            },
+            {
+              "error_offset": 0.01,
+              "factor_of_critical_scale": 0.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.01,
+              "max_error": 0.01
+            },
+            {
+              "error_offset": 0.015,
+              "factor_of_critical_scale": 0.75,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.015,
+              "max_error": 0.015
+            },
+            {
+              "error_offset": 0.02,
+              "factor_of_critical_scale": 1.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.02,
+              "max_error": 0.02
+            },
+            {
+              "error_offset": 0.025,
+              "factor_of_critical_scale": 1.25,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.025,
+              "max_error": 0.025
+            },
+            {
+              "error_offset": 0.03,
+              "factor_of_critical_scale": 1.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.03,
+              "max_error": 0.03
+            },
+            {
+              "error_offset": 0.04,
+              "factor_of_critical_scale": 2.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.04,
+              "max_error": 0.04
+            }
+          ],
+          "topology_failed_at_small_error": true
+        },
+        {
+          "shape": "narrow_bridge",
+          "perturbation": "erosion breaks a thin bridge",
+          "critical_feature_scale": 0.06,
+          "declared_reach_bound": 0.06,
+          "reference_betti": [
+            1,
+            0,
+            0
+          ],
+          "expected_betti": [
+            1,
+            0,
+            0
+          ],
+          "first_topology_failure": {
+            "error_offset": 0.045,
+            "factor_of_critical_scale": 0.75,
+            "betti_tuple": [
+              2,
+              0,
+              0
+            ],
+            "matches_reference_betti": false,
+            "rms_error": 0.045,
+            "max_error": 0.045
+          },
+          "sweep": [
+            {
+              "error_offset": 0.0,
+              "factor_of_critical_scale": 0.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.0,
+              "max_error": 0.0
+            },
+            {
+              "error_offset": 0.015,
+              "factor_of_critical_scale": 0.25,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.015,
+              "max_error": 0.015
+            },
+            {
+              "error_offset": 0.03,
+              "factor_of_critical_scale": 0.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.03,
+              "max_error": 0.03
+            },
+            {
+              "error_offset": 0.045,
+              "factor_of_critical_scale": 0.75,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.045,
+              "max_error": 0.045
+            },
+            {
+              "error_offset": 0.06,
+              "factor_of_critical_scale": 1.0,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.06,
+              "max_error": 0.06
+            },
+            {
+              "error_offset": 0.075,
+              "factor_of_critical_scale": 1.25,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.075,
+              "max_error": 0.075
+            },
+            {
+              "error_offset": 0.09,
+              "factor_of_critical_scale": 1.5,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.09,
+              "max_error": 0.09
+            },
+            {
+              "error_offset": 0.12,
+              "factor_of_critical_scale": 2.0,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.12,
+              "max_error": 0.12
+            }
+          ],
+          "topology_failed_at_small_error": true
+        },
+        {
+          "shape": "thin_tunnel",
+          "perturbation": "inflation closes a torus tunnel when bias approaches hole radius R-r",
+          "critical_feature_scale": 0.315,
+          "declared_reach_bound": 0.035,
+          "reference_betti": [
+            1,
+            1,
+            0
+          ],
+          "expected_betti": [
+            1,
+            1,
+            0
+          ],
+          "first_topology_failure": {
+            "error_offset": 0.315,
+            "factor_of_critical_scale": 1.0,
+            "betti_tuple": [
+              1,
+              0,
+              0
+            ],
+            "matches_reference_betti": false,
+            "rms_error": 0.315,
+            "max_error": 0.315
+          },
+          "sweep": [
+            {
+              "error_offset": 0.0,
+              "factor_of_critical_scale": 0.0,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.0,
+              "max_error": 0.0
+            },
+            {
+              "error_offset": 0.07875,
+              "factor_of_critical_scale": 0.25,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.07875,
+              "max_error": 0.07875
+            },
+            {
+              "error_offset": 0.1575,
+              "factor_of_critical_scale": 0.5,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.1575,
+              "max_error": 0.1575
+            },
+            {
+              "error_offset": 0.23625000000000002,
+              "factor_of_critical_scale": 0.75,
+              "betti_tuple": [
+                1,
+                1,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.23625000000000002,
+              "max_error": 0.23625000000000002
+            },
+            {
+              "error_offset": 0.315,
+              "factor_of_critical_scale": 1.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.315,
+              "max_error": 0.315
+            },
+            {
+              "error_offset": 0.39375,
+              "factor_of_critical_scale": 1.25,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.39375,
+              "max_error": 0.39375
+            },
+            {
+              "error_offset": 0.47250000000000003,
+              "factor_of_critical_scale": 1.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.47250000000000003,
+              "max_error": 0.47250000000000003
+            },
+            {
+              "error_offset": 0.63,
+              "factor_of_critical_scale": 2.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.63,
+              "max_error": 0.63
+            }
+          ],
+          "topology_failed_at_small_error": true
+        },
+        {
+          "shape": "hollow_sphere",
+          "perturbation": "inflation fills a cavity when bias approaches inner radius",
+          "critical_feature_scale": 0.34,
+          "declared_reach_bound": 0.12,
+          "reference_betti": [
+            1,
+            0,
+            1
+          ],
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "first_topology_failure": {
+            "error_offset": 0.34,
+            "factor_of_critical_scale": 1.0,
+            "betti_tuple": [
+              1,
+              0,
+              0
+            ],
+            "matches_reference_betti": false,
+            "rms_error": 0.34,
+            "max_error": 0.34
+          },
+          "sweep": [
+            {
+              "error_offset": 0.0,
+              "factor_of_critical_scale": 0.0,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.0,
+              "max_error": 0.0
+            },
+            {
+              "error_offset": 0.085,
+              "factor_of_critical_scale": 0.25,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.085,
+              "max_error": 0.085
+            },
+            {
+              "error_offset": 0.17,
+              "factor_of_critical_scale": 0.5,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.17,
+              "max_error": 0.17
+            },
+            {
+              "error_offset": 0.255,
+              "factor_of_critical_scale": 0.75,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.255,
+              "max_error": 0.255
+            },
+            {
+              "error_offset": 0.34,
+              "factor_of_critical_scale": 1.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.34,
+              "max_error": 0.34
+            },
+            {
+              "error_offset": 0.42500000000000004,
+              "factor_of_critical_scale": 1.25,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.42500000000000004,
+              "max_error": 0.42500000000000004
+            },
+            {
+              "error_offset": 0.51,
+              "factor_of_critical_scale": 1.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.51,
+              "max_error": 0.51
+            },
+            {
+              "error_offset": 0.68,
+              "factor_of_critical_scale": 2.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.68,
+              "max_error": 0.68
+            }
+          ],
+          "topology_failed_at_small_error": true
+        },
+        {
+          "shape": "tiny_isolated_component",
+          "perturbation": "erosion removes a tiny isolated component",
+          "critical_feature_scale": 0.06,
+          "declared_reach_bound": 0.06,
+          "reference_betti": [
+            2,
+            0,
+            0
+          ],
+          "expected_betti": [
+            2,
+            0,
+            0
+          ],
+          "first_topology_failure": {
+            "error_offset": 0.03,
+            "factor_of_critical_scale": 0.5,
+            "betti_tuple": [
+              1,
+              0,
+              0
+            ],
+            "matches_reference_betti": false,
+            "rms_error": 0.03,
+            "max_error": 0.03
+          },
+          "sweep": [
+            {
+              "error_offset": 0.0,
+              "factor_of_critical_scale": 0.0,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.0,
+              "max_error": 0.0
+            },
+            {
+              "error_offset": 0.015,
+              "factor_of_critical_scale": 0.25,
+              "betti_tuple": [
+                2,
+                0,
+                0
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.015,
+              "max_error": 0.015
+            },
+            {
+              "error_offset": 0.03,
+              "factor_of_critical_scale": 0.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.03,
+              "max_error": 0.03
+            },
+            {
+              "error_offset": 0.045,
+              "factor_of_critical_scale": 0.75,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.045,
+              "max_error": 0.045
+            },
+            {
+              "error_offset": 0.06,
+              "factor_of_critical_scale": 1.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.06,
+              "max_error": 0.06
+            },
+            {
+              "error_offset": 0.075,
+              "factor_of_critical_scale": 1.25,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.075,
+              "max_error": 0.075
+            },
+            {
+              "error_offset": 0.09,
+              "factor_of_critical_scale": 1.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.09,
+              "max_error": 0.09
+            },
+            {
+              "error_offset": 0.12,
+              "factor_of_critical_scale": 2.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.12,
+              "max_error": 0.12
+            }
+          ],
+          "topology_failed_at_small_error": true
+        },
+        {
+          "shape": "small_cavity",
+          "perturbation": "inflation fills a small cavity",
+          "critical_feature_scale": 0.08,
+          "declared_reach_bound": 0.08,
+          "reference_betti": [
+            1,
+            0,
+            1
+          ],
+          "expected_betti": [
+            1,
+            0,
+            1
+          ],
+          "first_topology_failure": {
+            "error_offset": 0.06,
+            "factor_of_critical_scale": 0.75,
+            "betti_tuple": [
+              1,
+              0,
+              0
+            ],
+            "matches_reference_betti": false,
+            "rms_error": 0.06,
+            "max_error": 0.06
+          },
+          "sweep": [
+            {
+              "error_offset": 0.0,
+              "factor_of_critical_scale": 0.0,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.0,
+              "max_error": 0.0
+            },
+            {
+              "error_offset": 0.02,
+              "factor_of_critical_scale": 0.25,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.02,
+              "max_error": 0.02
+            },
+            {
+              "error_offset": 0.04,
+              "factor_of_critical_scale": 0.5,
+              "betti_tuple": [
+                1,
+                0,
+                1
+              ],
+              "matches_reference_betti": true,
+              "rms_error": 0.04,
+              "max_error": 0.04
+            },
+            {
+              "error_offset": 0.06,
+              "factor_of_critical_scale": 0.75,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.06,
+              "max_error": 0.06
+            },
+            {
+              "error_offset": 0.08,
+              "factor_of_critical_scale": 1.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.08,
+              "max_error": 0.08
+            },
+            {
+              "error_offset": 0.1,
+              "factor_of_critical_scale": 1.25,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.1,
+              "max_error": 0.1
+            },
+            {
+              "error_offset": 0.12,
+              "factor_of_critical_scale": 1.5,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.12,
+              "max_error": 0.12
+            },
+            {
+              "error_offset": 0.16,
+              "factor_of_critical_scale": 2.0,
+              "betti_tuple": [
+                1,
+                0,
+                0
+              ],
+              "matches_reference_betti": false,
+              "rms_error": 0.16,
+              "max_error": 0.16
+            }
+          ],
+          "topology_failed_at_small_error": true
+        }
+      ],
+      "persistent_homology_0d": {
+        "setup": "0D cubical sublevel persistence (solid components) and superlevel persistence with boundary-as-elder ocean (cavity diagnostics) at R=32; H1/H2 persistence and stability proof are not computed.",
+        "records": [
+          {
+            "shape": "sphere",
+            "grid_R": 32,
+            "reference_sublevel": {
+              "finite_pairs": 32767,
+              "essential_components": 1,
+              "finite_lifetimes_top": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_finite_lifetime": 0.0
+            },
+            "reference_superlevel_boundary": {
+              "finite_pairs": 27000,
+              "finite_lifetimes_top": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_finite_lifetime": 0.0
+            },
+            "quantized": {
+              "step_0.05": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.0,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.02": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.0,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.01": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.0,
+                "max_lifetime_delta_superlevel": 0.0
+              }
+            }
+          },
+          {
+            "shape": "torus",
+            "grid_R": 32,
+            "reference_sublevel": {
+              "finite_pairs": 32767,
+              "essential_components": 1,
+              "finite_lifetimes_top": [
+                0.020998948764579778,
+                0.020998948764579778,
+                0.020998948764579778,
+                0.01952785938388181,
+                0.01952785938388181,
+                0.01952785938388181,
+                0.01952785938388181,
+                0.01598053048598319,
+                0.01598053048598319,
+                0.01598053048598319,
+                0.01598053048598319,
+                0.012236811213954785
+              ],
+              "max_finite_lifetime": 0.020998948764579778
+            },
+            "reference_superlevel_boundary": {
+              "finite_pairs": 27000,
+              "finite_lifetimes_top": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_finite_lifetime": 0.0
+            },
+            "quantized": {
+              "step_0.05": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.020998948764579778,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.02": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999
+                  ],
+                  "max_finite_lifetime": 0.01999999999999999
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.0009989487645797879,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.01": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999
+                  ],
+                  "max_finite_lifetime": 0.01999999999999999
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.0009989487645797879,
+                "max_lifetime_delta_superlevel": 0.0
+              }
+            }
+          },
+          {
+            "shape": "nested_shells",
+            "grid_R": 32,
+            "reference_sublevel": {
+              "finite_pairs": 32767,
+              "essential_components": 1,
+              "finite_lifetimes_top": [
+                0.1819643872484319,
+                0.035010505429105776,
+                0.035010505429105776,
+                0.035010505429105776,
+                0.035010505429105776,
+                0.035010505429105776,
+                0.035010505429105776,
+                0.028180904152177222,
+                0.028180904152177222,
+                0.028180904152177222,
+                0.028180904152177222,
+                0.028180904152177222
+              ],
+              "max_finite_lifetime": 0.1819643872484319
+            },
+            "reference_superlevel_boundary": {
+              "finite_pairs": 27000,
+              "finite_lifetimes_top": [
+                0.18310370803166853,
+                0.02255368273424968,
+                0.02255368273424968,
+                0.02255368273424968,
+                0.02255368273424968,
+                0.02255368273424968,
+                0.020925111720256184,
+                0.015314733731910224,
+                0.015314733731910224,
+                0.015314733731910224,
+                0.015314733731910224,
+                0.015314733731910224
+              ],
+              "max_finite_lifetime": 0.18310370803166853
+            },
+            "quantized": {
+              "step_0.05": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.2,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05,
+                    0.05
+                  ],
+                  "max_finite_lifetime": 0.2
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.15000000000000002,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.15000000000000002
+                },
+                "max_lifetime_delta_sublevel": 0.01803561275156812,
+                "max_lifetime_delta_superlevel": 0.03310370803166851
+              },
+              "step_0.02": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.18,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.020000000000000004,
+                    0.020000000000000004,
+                    0.020000000000000004,
+                    0.020000000000000004,
+                    0.020000000000000004
+                  ],
+                  "max_finite_lifetime": 0.18
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.18,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999
+                  ],
+                  "max_finite_lifetime": 0.18
+                },
+                "max_lifetime_delta_sublevel": 0.001964387248431898,
+                "max_lifetime_delta_superlevel": 0.0031037080316685395
+              },
+              "step_0.01": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.18,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.04,
+                    0.03,
+                    0.03,
+                    0.03,
+                    0.03,
+                    0.03
+                  ],
+                  "max_finite_lifetime": 0.18
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.18,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.01999999999999999,
+                    0.009999999999999995,
+                    0.009999999999999995,
+                    0.009999999999999995,
+                    0.009999999999999995,
+                    0.009999999999999995
+                  ],
+                  "max_finite_lifetime": 0.18
+                },
+                "max_lifetime_delta_sublevel": 0.001964387248431898,
+                "max_lifetime_delta_superlevel": 0.0031037080316685395
+              }
+            }
+          },
+          {
+            "shape": "narrow_bridge",
+            "grid_R": 32,
+            "reference_sublevel": {
+              "finite_pairs": 32767,
+              "essential_components": 1,
+              "finite_lifetimes_top": [
+                0.17791040237022518,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_finite_lifetime": 0.17791040237022518
+            },
+            "reference_superlevel_boundary": {
+              "finite_pairs": 27000,
+              "finite_lifetimes_top": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_finite_lifetime": 0.0
+            },
+            "quantized": {
+              "step_0.05": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.2,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.2
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.022089597629774832,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.02": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.18000000000000002,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.18000000000000002
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.002089597629774842,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.01": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.17,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.17
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.007910402370225167,
+                "max_lifetime_delta_superlevel": 0.0
+              }
+            }
+          },
+          {
+            "shape": "near_touching_components",
+            "grid_R": 32,
+            "reference_sublevel": {
+              "finite_pairs": 32767,
+              "essential_components": 1,
+              "finite_lifetimes_top": [
+                0.24194087633984215,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_finite_lifetime": 0.24194087633984215
+            },
+            "reference_superlevel_boundary": {
+              "finite_pairs": 27000,
+              "finite_lifetimes_top": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max_finite_lifetime": 0.0
+            },
+            "quantized": {
+              "step_0.05": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.25,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.25
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.008059123660157846,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.02": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.24,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.24
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.0019408763398421625,
+                "max_lifetime_delta_superlevel": 0.0
+              },
+              "step_0.01": {
+                "sublevel": {
+                  "finite_pairs": 32767,
+                  "essential_components": 1,
+                  "finite_lifetimes_top": [
+                    0.24,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.24
+                },
+                "superlevel_boundary": {
+                  "finite_pairs": 27000,
+                  "finite_lifetimes_top": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max_finite_lifetime": 0.0
+                },
+                "max_lifetime_delta_sublevel": 0.0019408763398421625,
+                "max_lifetime_delta_superlevel": 0.0
+              }
+            }
+          }
+        ]
+      },
+      "note": "Zero-set isotopy certification requires all hypotheses of the submersion/isotopy condition; sampled topology metrics are empirical and cannot replace them."
+    },
+    "lod_transition": {
+      "counterexample": {
+        "description": "D0 = torus R=0.45 r=0.12; D1 = same torus shifted +0.25 in y. Endpoints both have beta=(1,1,0); linear field interpolation D_t=(1-t)D0+tD1 is evaluated separately at each t on a 48^3 grid.",
+        "endpoint_0": [
+          1,
+          1,
+          0
+        ],
+        "endpoint_1": [
+          1,
+          1,
+          0
+        ],
+        "intermediate_rows": [
+          {
+            "t": 0.0,
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "components_6_26": [
+              1,
+              1
+            ],
+            "cavities": 0,
+            "euler_characteristic": 0
+          },
+          {
+            "t": 0.25,
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "components_6_26": [
+              1,
+              1
+            ],
+            "cavities": 0,
+            "euler_characteristic": 0
+          },
+          {
+            "t": 0.4,
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "components_6_26": [
+              1,
+              1
+            ],
+            "cavities": 0,
+            "euler_characteristic": 0
+          },
+          {
+            "t": 0.5,
+            "betti_tuple": [
+              2,
+              0,
+              0
+            ],
+            "components_6_26": [
+              2,
+              2
+            ],
+            "cavities": 0,
+            "euler_characteristic": 2
+          },
+          {
+            "t": 0.6,
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "components_6_26": [
+              1,
+              1
+            ],
+            "cavities": 0,
+            "euler_characteristic": 0
+          },
+          {
+            "t": 0.75,
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "components_6_26": [
+              1,
+              1
+            ],
+            "cavities": 0,
+            "euler_characteristic": 0
+          },
+          {
+            "t": 1.0,
+            "betti_tuple": [
+              1,
+              1,
+              0
+            ],
+            "components_6_26": [
+              1,
+              1
+            ],
+            "cavities": 0,
+            "euler_characteristic": 0
+          }
+        ],
+        "endpoint_topology_equal": true,
+        "intermediate_topology_differs": true
+      },
+      "convex_bound_check": {
+        "error_a": 0.01,
+        "error_b": 0.02,
+        "grad_a": 0.05,
+        "grad_b": 0.04,
+        "value_error_bound": 0.02,
+        "gradient_error_bound": 0.05,
+        "max_error_at_t1": 0.02,
+        "max_error_at_half": 0.015,
+        "note": "endpoint scalar bounds imply convex scalar bounds for all t against same reference; topology still requires the isotopy/gradient/boundary condition"
+      },
+      "blending": {
+        "finite_difference_max_error": 0.00011999892796143996,
+        "bound_at_test_point": {
+          "weight_sum_lo": 0.9999999999999998,
+          "weight_sum_hi": 1.0000000000000002,
+          "weight_sum_error": 2.2204460492503136e-16,
+          "value_error_bound": 0.017000000000000005,
+          "gradient_error_bound": 4.043000000000003
+        },
+        "gradient_formula_verified": true
+      },
+      "production_lod_metadata_audit": {
+        "entries": 25,
+        "with_per_lod_component_metric": 0,
+        "with_per_lod_cavity_metric": 0,
+        "with_per_lod_thin_recall": 0,
+        "with_lod_count": 19
+      },
+      "note": "The synthetic endpoints have identical Betti tuples but the interpolation path is not certified; endpoint certification alone is insufficient."
+    },
+    "gpu_numerical": {
+      "none": {
+        "available": true,
+        "points": 72,
+        "gpu_minus_cpu_rms": 2.9847362576794375e-07,
+        "gpu_minus_cpu_max": 5.466597865488865e-07,
+        "gpu_minus_cpu_mean": 2.5909014842986015e-07,
+        "gpu_vals_min": -0.143878,
+        "gpu_vals_max": 0.514508,
+        "fp32_budget": {
+          "operations": 28,
+          "fp32_roundoff": 1.214697305909807e-05,
+          "decode_error": 5e-324,
+          "total": 1.2146973059098072e-05,
+          "note": "binary32 straight-line arithmetic model; excludes FMA contraction, exact transcendental deviations and device-specific behavior"
+        },
+        "budget_dominates_measured": true,
+        "wall_sec": 0.14879945298889652,
+        "query_command": "sdfc query <asset> --points ... --manual-lod 0 --shader-dir build/shaders"
+      },
+      "uniform16": {
+        "available": true,
+        "points": 72,
+        "gpu_minus_cpu_rms": 2.964176204664444e-07,
+        "gpu_minus_cpu_max": 5.730913101853474e-07,
+        "gpu_minus_cpu_mean": 2.439101296807593e-07,
+        "gpu_vals_min": -0.143874,
+        "gpu_vals_max": 0.51443,
+        "fp32_budget": {
+          "operations": 28,
+          "fp32_roundoff": 1.2144463759551514e-05,
+          "decode_error": 0.00024414000000000003,
+          "total": 0.0002562844637595516,
+          "note": "binary32 straight-line arithmetic model; excludes FMA contraction, exact transcendental deviations and device-specific behavior"
+        },
+        "budget_dominates_measured": true,
+        "wall_sec": 0.10080275003565475,
+        "query_command": "sdfc query <asset> --points ... --manual-lod 0 --shader-dir build/shaders"
+      },
+      "xdf_repeatability": {
+        "available": true,
+        "returncodes": [
+          0,
+          0
+        ],
+        "parsed_values": 8,
+        "identical_values": true,
+        "max_abs_difference": 0.0
+      },
+      "device": "AMD Radeon Graphics (RADV REMBRANDT)",
+      "note": "GPU query differences measure compiled Vulkan shader output against CPU float64 trilinear evaluation; the FP32 budget is an arithmetic model, not a formal GPU proof."
+    },
+    "math_probes": {
+      "native_selftest": {
+        "schema": "certification-selftest-v1",
+        "ok": true,
+        "checks": 11,
+        "elapsed_ms": 0.144,
+        "record_bytes": 32,
+        "covering_radius_N5_H1": 0.433012701892,
+        "legacy_covering_N5_H1": 0.216506350946,
+        "profile_names": [
+          "fast_empirical",
+          "balanced_safe",
+          "strict_certified",
+          "topology_preserving",
+          "maximum_accuracy",
+          "custom_certification"
+        ],
+        "results": [
+          {
+            "name": "interval_outward_rounding",
+            "pass": true,
+            "detail": "add/mul/square/sqrt/div enclosures conservative; division through zero returns unbounded interval"
+          },
+          {
+            "name": "bernstein_range_and_elevation",
+            "pass": true,
+            "detail": "degree-elevation identity and tensor Bernstein enclosure on sub-box"
+          },
+          {
+            "name": "taylor_model_enclosure",
+            "pass": true,
+            "detail": "product of linear Taylor models has nonempty rigorous remainder and gradient remainder"
+          },
+          {
+            "name": "covering_radius_true_and_legacy_witness",
+            "pass": true,
+            "detail": "true sqrt3*H/(N-1)=0.4330127H; legacy half-radius 0.216506H underbounds witness 0.4330127H"
+          },
+          {
+            "name": "quantization_aware_bound_all_formats",
+            "pass": true,
+            "detail": "\"fp32\":2.92063e-08,\"fp16\":0.000268555,\"int16\":4.61064e-07,\"int8\":0.00527601"
+          },
+          {
+            "name": "conservative_sign_and_safe_step",
+            "pass": true,
+            "detail": "200 sign intervals classified only when proved; safe step never exceeds (|D|-E)/L"
+          },
+          {
+            "name": "gradient_enclosure_and_gpu_budget",
+            "pass": true,
+            "detail": "gradient interval encloses 200 samples; FP32 budget includes gamma_n and decode error"
+          },
+          {
+            "name": "blending_gradient_and_error_bound",
+            "pass": true,
+            "detail": "maxErr=0.000119999 value=0.017 grad=4.043"
+          },
+          {
+            "name": "lod_interpolation_convex_bounds",
+            "pass": true,
+            "detail": "D_t=(1-t)D_A+tD_B error and gradient bounds are convex; shared-reference endpoints imply all t"
+          },
+          {
+            "name": "zero_set_isotopy_condition",
+            "pass": true,
+            "detail": "sufficient condition certifies; missing reference proof stays conditional; violated reach/gradient/boundary rejects"
+          },
+          {
+            "name": "profiles_status_nonpromotion_and_compact_record",
+            "pass": true,
+            "detail": "empirical never promoted; strict rejects missing certificate; 32-byte pack round-trip"
+          }
+        ],
+        "returncode": 0
+      },
+      "python_sign": {
+        "points": 400,
+        "false_certifications": 0,
+        "class_counts": {
+          "inside": 173,
+          "outside": 183,
+          "uncertain": 44
+        },
+        "time_sec": 0.0017657889984548092
+      },
+      "python_safe_step": {
+        "points": 400,
+        "violations": 0,
+        "time_sec": 0.0016809030203148723
+      },
+      "python_gradient_intervals": {
+        "points": 600,
+        "false_enclosures": 0,
+        "time_sec": 0.010287215991411358
+      }
+    },
+    "ablations": {
+      "A_legacy_casl": {
+        "description": "Legacy half-radius covering + fixed 4^3 interval; no quantization budget/sign/topology constraints",
+        "cert_pass_rate": 0.0756578947368421,
+        "false_accept_count": 0,
+        "tightness_median": 8.37436052260837,
+        "gen_ms_median": 0.0006110058166086674,
+        "covers_actual_all": true,
+        "covering_witness_valid": true
+      },
+      "B_corrected_covering": {
+        "description": "Correct sqrt(3)H/(N-1) covering radius and shared production helper",
+        "cert_pass_rate": 0.0,
+        "false_accept_count": 0,
+        "tightness_median": 15.739782956861701,
+        "gen_ms_median": 0.001241976860910654,
+        "covers_actual_all": true,
+        "witness_fixed": true
+      },
+      "C_adaptive_interval_subdivision": {
+        "description": "Adaptive interval branch-and-bound with subtile budget and explicit unresolved status",
+        "cert_pass_rate": 0.0,
+        "unresolved_cells": 256,
+        "false_accept_count": 0,
+        "tightness_median": 28.173087019067296,
+        "gen_ms_median": 1.4095994702074677,
+        "finite_cells": 256
+      },
+      "D_bernstein_certificates": {
+        "description": "Degree-2 tensor Bernstein enclosures (shape interval / trilinear elevation)",
+        "cert_pass_rate": 0.0,
+        "rabbit_cert_pass_rate": 1.0,
+        "false_accept_count": 0,
+        "tightness_median": 25.713537995998,
+        "rabbit_tightness_median": 1.0000000000362352,
+        "gen_ms_median": 0.9202484798152,
+        "below_dense_count": 0
+      },
+      "E_taylor_models": {
+        "description": "Rigorous Taylor models with interval remainders and sqrt composition for smooth analytic references",
+        "cert_pass_rate": 0.3333333333333333,
+        "finite_cells": 104,
+        "nonfinite_unresolved": 88,
+        "false_accept_count": 0,
+        "tightness_median": 1.000000000008304,
+        "gen_ms_median": 0.4577545332722366,
+        "below_dense_count": 0
+      },
+      "F_quantization_aware": {
+        "description": "Quantization-aware budgets FF32/FP16/INT16/INT8 on decoded serialized coefficients",
+        "formats": {
+          "fp32": {
+            "cert_pass_at_0p01": 0.2,
+            "dominates_measured_count": 80,
+            "cells": 80,
+            "model_bytes": 40
+          },
+          "fp16": {
+            "cert_pass_at_0p01": 0.2,
+            "dominates_measured_count": 80,
+            "cells": 80,
+            "model_bytes": 20
+          },
+          "int16": {
+            "cert_pass_at_0p01": 0.2,
+            "dominates_measured_count": 80,
+            "cells": 80,
+            "model_bytes": 24
+          },
+          "int8": {
+            "cert_pass_at_0p01": 0.2,
+            "dominates_measured_count": 80,
+            "cells": 80,
+            "model_bytes": 14
+          }
+        },
+        "false_accepts_across_formats": 0,
+        "quant_topology_shape_failures_fp16": 0,
+        "quant_topology_shapes": 7
+      },
+      "G_conservative_sign": {
+        "description": "Interval sign classification only when [D-E,D+E] excludes zero; conservative safe step",
+        "sign_certificate_test_points": 400,
+        "sign_false_certifications": 0,
+        "sign_class_counts": {
+          "inside": 173,
+          "outside": 183,
+          "uncertain": 44
+        },
+        "safe_step_points": 400,
+        "safe_step_violations": 0,
+        "native_selftest_ok": true,
+        "topology_suite_exact_match_rate": 0.9642857142857143
+      },
+      "H_topology_aware_policy": {
+        "description": "Feature-aware geometry suite/resolution sensitivity and adversarial reach/gap tests",
+        "geometry_exact_match_rate_48": 0.9642857142857143,
+        "topological_exact": "9/9",
+        "adversarial_exact": "12/13",
+        "resolution_sensitive_shapes": 1,
+        "topology_counterexamples": 6,
+        "counterexamples_with_topology_failure_at_small_error": 6
+      },
+      "I_gradient_regularity": {
+        "description": "Interval gradient enclosure and model gradient upper-bound certification",
+        "gradient_interval_false_enclosures": 0,
+        "gradient_samples_tested": 600,
+        "gradient_probe_time_sec": 0.010287215991411358,
+        "isotopy_conditional_count": 9,
+        "isotopy_certified_count": 9,
+        "isotopy_rejected_on_violation_count": 9
+      },
+      "J_boundary_lod": {
+        "description": "Blending product-rule bound, parent/child error composition and LOD interpolation convex bounds",
+        "blend_fd_max_error": 0.00011999892796143996,
+        "blend_gradient_formula_verified": true,
+        "lod_endpoint_equal_topology": true,
+        "lod_intermediate_topology_differs": true,
+        "lod_interpolation_value_bound": 0.02,
+        "gpu_none_budget_dominates": true
+      },
+      "K_complete_certification_aware": {
+        "description": "Combined decoded-model error + quantization + conservative sign/regularity + hierarchy/topology constraints",
+        "requires_failure_free_decode": true,
+        "local_false_accepts": 0,
+        "unresolved_reported": 344,
+        "cert_record_bytes": 32,
+        "certificate_overhead_vs_20B_poly": 1.6,
+        "mesh_audit_detects_all_synthetic_invalid_cases": true,
+        "not_claimed": "No global topology proof for arbitrary triangle meshes; strict profiles reject unresolved regions rather than promoting empirical samples."
+      }
+    },
+    "certificate_overhead": {
+      "compact_record_bytes": 32,
+      "casl_legacy_record_bytes": {
+        "runtime": 16,
+        "indexed": 24,
+        "full": 48
+      },
+      "overhead_vs_quadratic_model_20B": 1.6,
+      "adaptive_sidecar_manifest_example": "sdfc certification-audit <asset> --out manifest.json emits 32 B per region (cold sidecar, not uploaded to GPU hot traversal)"
+    }
+  },
+  "notes": [
+    "Quantified covering-radius audit: production RecursiveBuilder/SelfOptimizingBuilder constants corrected to true sqrt(3)H/(N-1) via shared certTrueCoveringRadius; adaptive/symbol 4^3 and XDF expanded-cell formulas audited separately.",
+    "Interval/Taylor/Bernstein/Lipschitz bounds apply to declared decoded coefficients and declared reference conventions; they are not proofs of arbitrary GPU shader execution.",
+    "Topology metrics are empirical cubical-complex measurements at stated grids; 0D persistence is a diagnostic, not an unconditional topology guarantee.",
+    "Zero-set isotopy condition is a sufficient mathematical condition under explicit C1/reach/gradient/boundary hypotheses; arbitrary meshes and non-smooth geometry remain conditional/unresolved.",
+    "Unresolved branch-and-bound/subdivision regions are reported explicitly and never counted as certified."
+  ],
+  "limitations": [
+    "Global topology proofs for arbitrary triangle-mesh SDFs are not provided; reference convention (trilinear grid vs analytic SDF) must be declared per certificate.",
+    "The local-cell benchmark uses 256 synthetic + 48 rabbit surface-band cells; rabbit cells are a surface-band subset, not the entire production hierarchy.",
+    "Taylor models are evaluated on smooth analytic references (sphere/torus/plane); box/sharp edges are non-smooth and not Taylor-certified.",
+    "Full cubical persistent homology in degrees 1 and 2 is not implemented; 0D sublevel/superlevel diagnostics are provided as feature-persistence evidence only.",
+    "Mesh self-intersection detection is exact only for the small invalid fixtures; rabbit.obj 69k-triangle exhaustive self-intersection is not checked.",
+    "GPU validation measures compiled Vulkan shader output against CPU float64 trilinear evaluation and an FP32 arithmetic budget; it does not formally prove FMA/transcendental/device behavior.",
+    "Strict/topology certification profiles reject candidates without the required evidence; unresolved fallback regions are explicit and may make strict builds fail when budgets are tight."
+  ],
+  "figures": [
+    "docs/report/figures/prototypes/certtopo_geometry_suite.png",
+    "docs/report/figures/prototypes/certtopo_methods.png",
+    "docs/report/figures/prototypes/certtopo_ablation.png",
+    "docs/report/figures/prototypes/certtopo_quantization_topology.png",
+    "docs/report/figures/prototypes/certtopo_lod_isotopy.png",
+    "docs/report/figures/prototypes/certtopo_quantization_formats.png"
+  ]
+}

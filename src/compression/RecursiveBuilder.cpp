@@ -1,6 +1,7 @@
 #include "RecursiveBuilder.hpp"
 #include "Serialization.hpp"
 #include "Algorithms.hpp"
+#include "Certification.hpp"
 #include "../core/Util.hpp"
 #include <cmath>
 #include <algorithm>
@@ -18,7 +19,11 @@ constexpr int kLatticePts = kLatticeN * kLatticeN * kLatticeN;
 constexpr int kPolyTerms = 10;
 constexpr int kSpectralModes = 27;
 constexpr float kPi = 3.14159265358979323846f;
-constexpr float kCoverRatio = 0.8660254037844386f / (float)(kLatticeN - 1); // sqrt(3)/(2*(N-1))
+// Correct covering radius for the N^3 tensor lattice on [-H,H]^3 is
+// sqrt(3)*H/(N-1).  The earlier sqrt(3)/(2*(N-1)) constant omitted half the
+// geometric covering radius (audited and corrected in Prompt 05); use the
+// shared certification helper rather than duplicating the constant.
+constexpr float kCoverRatio = 1.7320508075688772f / (float)(kLatticeN - 1);
 
 // Local model type aliases (public enum in Representation.hpp).
 constexpr int MtConstant = RecModelConstant;
@@ -680,7 +685,7 @@ struct Builder {
         }
 
         // Conservative classification check relative to the trilinear reference field Lipschitz bound.
-        float rLat = kCoverRatio * half;
+        float rLat = (float)certTrueCoveringRadius((double)half, kLatticeN);
         float margin = (float)Lref * rLat + 1e-4f;
         bool certOutside = cfg.recursiveEnableClassification && minV > margin;
         bool certInside = cfg.recursiveEnableClassification && maxV < -margin;

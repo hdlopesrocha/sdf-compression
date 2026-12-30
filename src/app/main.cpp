@@ -9,6 +9,7 @@
 #include "compression/Validation.hpp"
 #include "compression/NeuralEvolutionaryBuilder.hpp"
 #include "compression/XdfBuilder.hpp"
+#include "compression/Certification.hpp"
 #include "runtime/Runtime.hpp"
 #include "runtime/Calibration.hpp"
 #include "render/SkeletonOverlay.hpp"
@@ -517,6 +518,17 @@ CompressionConfig configureCompressionFromArgs(const Args& a) {
     if (a.has("adaptive-dump-pareto")) cfg.adaptiveDumpParetoPath = a.get("adaptive-dump-pareto", cfg.adaptiveDumpParetoPath);
     if (a.has("adaptive-dump-features")) cfg.adaptiveFeatureStatsPath = a.get("adaptive-dump-features", cfg.adaptiveFeatureStatsPath);
     if (a.has("adaptive-seed")) cfg.adaptiveSeed = a.geti("adaptive-seed", cfg.adaptiveSeed);
+    // Shared geometry/topology certification profile and optional sidecar manifest.
+    if (a.has("certification-profile")) cfg.certificationProfile = a.get("certification-profile", cfg.certificationProfile);
+    if (a.has("certification-target")) cfg.certificationErrorTarget = a.getf("certification-target", (float)cfg.certificationErrorTarget);
+    if (a.has("certification-max-unresolved")) cfg.certificationMaxUnresolved = a.getf("certification-max-unresolved", (float)cfg.certificationMaxUnresolved);
+    if (a.has("certification-require-error")) cfg.certificationRequireError = true;
+    if (a.has("certification-require-regularity")) cfg.certificationRequireRegularity = true;
+    if (a.has("certification-require-sign")) cfg.certificationRequireSign = true;
+    if (a.has("certification-require-boundary")) cfg.certificationRequireBoundary = true;
+    if (a.has("certification-require-topology")) cfg.certificationRequireTopology = true;
+    if (a.has("certification-reject-quantization")) cfg.certificationRejectQuantization = true;
+    if (a.has("certification-sidecar")) cfg.certificationSidecarPath = a.get("certification-sidecar", cfg.certificationSidecarPath);
     if (a.has("dictionary-size")) {
         int ds = a.geti("dictionary-size", 64);
         if (cfg.algorithm == CompressionAlgorithm::Adaptive) cfg.adaptiveDictionarySize = ds;
@@ -726,6 +738,10 @@ void printCodecDetails(const CompressedAsset& asset) {
 
 int cmdCompress(const Args& a) {
     CompressionConfig cfg = configureCompressionFromArgs(a);
+    if (!certProfileNameIsValid(cfg.certificationProfile)) {
+        LOGE("compress: unknown certification profile '%s'", cfg.certificationProfile.c_str());
+        return 1;
+    }
     if (!a.has("output")) cfg.outputPath = "rabbit.sdfc";
     VulkanContext ctx;
     ctx.init(false, nullptr, a.has("validation"), a.get("shader-dir", "build/shaders"));
@@ -734,6 +750,22 @@ int cmdCompress(const Args& a) {
     CompressionOutput out;
     bool ok = comp.compress(cfg, out, true);
     if (!ok) { LOGE("compress failed: %s", out.error.c_str()); return 1; }
+    if (!cfg.certificationSidecarPath.empty()) {
+        std::string aerr;
+        double sidecarTarget = cfg.certificationErrorTarget;
+        if (sidecarTarget < 0.0) {
+            double baseTarget = cfg.algorithm == CompressionAlgorithm::Adaptive ? cfg.adaptiveErrorTarget
+                              : (cfg.algorithm == CompressionAlgorithm::Xdf ? cfg.xdfErrorTarget : cfg.refinementErrorTarget);
+            CertProfile sidecarProfile = certProfileForConfig(cfg.certificationProfile, -1.0, -1.0, false, false, false, false, false, false);
+            sidecarTarget = baseTarget * sidecarProfile.errorTargetScale;
+        }
+        if (!writeCertificationAudit(cfg.outputPath, cfg.certificationSidecarPath,
+                                     cfg.certificationProfile, sidecarTarget, &aerr)) {
+            LOGE("certification sidecar failed: %s", aerr.c_str());
+            return 1;
+        }
+        LOGI("Certification sidecar written: %s (profile=%s)", cfg.certificationSidecarPath.c_str(), cfg.certificationProfile.c_str());
+    }
     const auto& m = out.asset.meta;
     printf("\n=== COMPRESSED ASSET SUMMARY ===\n");
     printf("Preset: %s | Algorithm: %s | Source: %s | Output: %s\n", m.preset.c_str(), m.algorithmName.c_str(), m.sourcePath.c_str(), cfg.outputPath.c_str());
@@ -2939,6 +2971,9 @@ void printUsage() {
     printf("  neural_evolutionary_skeleton_lod_mimic: Neural Evolutionary hierarchy + rabbit-skeleton NLM root (detailed 69-joint/68-bone skeleton: 19-vertebra vertebral column, five rib pairs, rotated head/shoulders/elbows/wrists/hips/knees/hocks, ears and tail; 25 shapes anchored around bones using all nine basic SDF primitive types with scale and rotation) + all NLM techniques (train-neural-evolutionary-skeleton-lod-mimic); skeleton JSON + overlay serialized for render/video visualization; runtime FLDD type 14 only; accepts --neural-model PATH and --skeleton-overlay PATH\n");
   printf("  adaptiv2: --adaptive-mode A|B|C|D|E|F|G --adaptive-calibration path --adaptive-beam N --adaptive-frontier N\n");
   printf("  calibrate-gpu: [--out assets/calibration/current.json] [--portable-fallback path] [--repeats R] [--warmup W] [--iterations I] [--seed S] [--verbose]\n");
+  printf("  certification: [--certification-profile fast_empirical|balanced_safe|strict_certified|topology_preserving|maximum_accuracy|custom_certification] [--certification-target E] [--certification-max-unresolved F] [--certification-require-error|regularity|sign|boundary|topology] [--certification-sidecar file.json]\n");
+  printf("  sdfc certification-selftest [--out selftest.json]\n");
+  printf("  sdfc certification-audit <asset.sdfc> [--out manifest.json]\n");
   printf("  aliases: symbol accepts --dictionary-size K; diagnostics include adaptive debug modes 36..41 in the editor.\n");
 }
 
@@ -2959,6 +2994,33 @@ int main(int argc, char** argv) {
         if (cmd == "benchmark") return cmdBenchmark(a);
         if (cmd == "compare") return cmdCompare(a);
         if (cmd == "calibrate-gpu") return cmdCalibrateGpu(a);
+        if (cmd == "certification-selftest") {
+            std::string js, err;
+            bool selftestOk = runCertificationSelftest(js, &err);
+            if (a.has("out")) {
+                std::ofstream f(a.get("out"));
+                if (!f) { LOGE("cannot write %s", a.get("out").c_str()); return 1; }
+                f << js;
+            }
+            printf("%s", js.c_str());
+            if (!selftestOk) { LOGE("certification selftest failed: %s", err.c_str()); return 1; }
+            return 0;
+        }
+        if (cmd == "certification-audit") {
+            std::string ap = a.has("asset") ? a.get("asset") : (a.pos.empty() ? "" : a.pos[0]);
+            if (ap.empty()) { LOGE("certification-audit requires an asset path"); return 1; }
+            std::string out = a.get("out", "");
+            if (out.empty()) { LOGE("certification-audit requires --out manifest.json"); return 1; }
+            std::string err;
+            std::string prof = a.get("profile", "fast_empirical");
+            if (!certProfileNameIsValid(prof)) { LOGE("certification-audit: unknown profile '%s'", prof.c_str()); return 1; }
+            double target = a.has("target") ? a.getf("target", -1.0f) : -1.0;
+            if (!writeCertificationAudit(ap, out, prof, target, &err)) {
+                LOGE("certification audit failed: %s", err.c_str()); return 1;
+            }
+            printf("Wrote certification audit %s\n", out.c_str());
+            return 0;
+        }
         if (cmd == "inspect-neural") return cmdInspectNeural(a);
         if (cmd == "train-neural") return cmdTrainNeural(a);
         if (cmd == "train-ehsc" || cmd == "ehsc-train") return cmdTrainEhsc(a);

@@ -134,3 +134,14 @@ Component-mismatch entries:
 - Thin-feature proxy recall follows the repository's +/-2-voxel axis heuristic; semantic thin/gap/cavity metrics are shape-specific analytic regions.
 - Committed codec topology fields are taken from assets/algorithms/comparison.json and are distinct from prototype measurements; the comparison artifact contains no cavity/Betti/Euler fields and no per-LOD component/cavity/Betti fields.
 - Runtime numbers are CPU Python wall-clock measurements/estimators only; no GPU timings are fabricated or claimed.
+
+## Prompt 05 addendum (certified geometry & topology preservation)
+
+The Prompt 05 experiment extends these grid topology measurements with adaptive
+certification methods, quantization-induced topology stress tests, reach and
+zero-set isotopy conditions, LOD interpolation counterexamples, 0D persistent
+homology diagnostics and a robust OBJ topology audit. See
+`tools/report_prototypes/certtopo/run_certtopo.py`,
+`assets/prototypes/certtopo_results.json` and
+`docs/report/certified_geometry_topology.tex`. All voxel Betti/Euler/component
+metrics remain empirical grid-resolution estimates, never topology certificates.

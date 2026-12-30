@@ -1,6 +1,7 @@
 #include "SelfOptimizingBuilder.hpp"
 #include "Algorithms.hpp"
 #include "Serialization.hpp"
+#include "Certification.hpp"
 #include "../core/Util.hpp"
 #include <cmath>
 #include <algorithm>
@@ -20,7 +21,8 @@ constexpr int kPolyTerms = 10;
 constexpr int kSpectralModes = 27;
 constexpr int kWaveletModes = 8;
 constexpr float kPi = 3.14159265358979323846f;
-constexpr float kCoverRatio = 0.8660254037844386f / (float)(kLatticeN - 1);
+// Correct 5^3 lattice covering ratio sqrt(3)/(N-1) (Prompt 05 covering audit).
+constexpr float kCoverRatio = 1.7320508075688772f / (float)(kLatticeN - 1);
 
 constexpr int kDecisionLeaf = 0;
 constexpr int kDecisionSubdivided = 1;
@@ -1407,7 +1409,7 @@ struct Builder {
         n.totalLip = parentLip + m.lip;
         n.parentEmpError = parentEmpErr;
         n.parentCertBound = parentCertBound;
-        float rLat = kCoverRatio * n.half;
+        float rLat = (float)certTrueCoveringRadius((double)n.half, kLatticeN);
         if (certified) {
             float cb = n.empError + ((float)Lref + n.totalLip) * rLat + 1e-4f;
             n.certifiedBound = std::isfinite(cb) ? cb : n.empError;
@@ -1549,7 +1551,7 @@ struct Builder {
 
         int leafIdx = pickBestValidLeaf(evals);
         auto applyClassificationFlags = [&](int candIdx, bool& outCertOutside, bool& outCertInside, bool& outClassified) {
-            float rLat = kCoverRatio * half;
+            float rLat = (float)certTrueCoveringRadius((double)half, kLatticeN);
             float margin = (float)Lref * rLat + 1e-4f;
             outCertOutside = cfg.selfOptEnableClassification && minV > margin;
             outCertInside = cfg.selfOptEnableClassification && maxV < -margin;

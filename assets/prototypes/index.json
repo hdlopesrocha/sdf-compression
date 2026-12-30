@@ -1807,6 +1807,119 @@
         "The optional analytic-gradient adaptive shader path is source-gated because enabling it in the monolithic generic raymarch shader triggered pathological RADV compile times; the portable tetrahedral normal path differentiates the smoothstep-blended field and remains the production default, while exact blended-gradient certificates and the production XDF runtime both implement the explicit weight-derivative formula.",
         "Search-strategy comparison is a controlled offline study on builder-exported regional records with a fixed 360-evaluation budget; results are not merged into the production benchmark JSON."
       ]
+    },
+    {
+      "slug": "certtopo",
+      "short": "CGTP",
+      "title": "Certified Geometry & Topology Preservation",
+      "report": "certified_geometry_topology.tex",
+      "group": "Certification & compiler",
+      "problemClass": "Certified geometry & topology",
+      "comparison": "Interval/Bernstein/Taylor bounds, quantization, sign/isotopy conditions, adversarial geometry suite, LOD transitions, GPU numerical checks and ablations A-K.",
+      "algorithm": "Prompt 05 certified geometry/topology preservation: interval/Bernstein/Taylor/quantization/sign/isotopy/GPU/ablation study",
+      "status": "success",
+      "description": "Interval/Bernstein/Taylor/quantization/sign/isotopy certification, topology suite, LOD/GPU checks and ablations A-K",
+      "metrics": [
+        {
+          "label": "Analytic geometry shapes exact (48^3)",
+          "value": "27/28"
+        },
+        {
+          "label": "Simple / topological / adversarial exact",
+          "value": "6/6, 9/9, 12/13"
+        },
+        {
+          "label": "Covering witness true / legacy radius (H=1,N=5)",
+          "value": "0.4330 / 0.2165"
+        },
+        {
+          "label": "Legacy covering underbound factor",
+          "value": "2"
+        },
+        {
+          "label": "Bernstein rabbit pass @0.01",
+          "value": "1"
+        },
+        {
+          "label": "Taylor finite / unresolved cells",
+          "value": "104 / 88"
+        },
+        {
+          "label": "Quantization formats dominate measured",
+          "value": "80/80 cells each"
+        },
+        {
+          "label": "LOD endpoints same / intermediate differs",
+          "value": "True / True"
+        },
+        {
+          "label": "GPU max diff none (world units)",
+          "value": "5.467e-07"
+        },
+        {
+          "label": "GPU FP32 budget dominates measured",
+          "value": "true"
+        },
+        {
+          "label": "Rabbit mesh boundary / non-manifold edges",
+          "value": "223 / 0"
+        },
+        {
+          "label": "ToBe-unresolved cells (BnB)",
+          "value": "256"
+        },
+        {
+          "label": "Certificate record bytes (compact)",
+          "value": "32"
+        },
+        {
+          "label": "Prototype runtime (s)",
+          "value": "77.4218"
+        }
+      ],
+      "figures": [
+        {
+          "path": "docs/report/figures/prototypes/certtopo_geometry_suite.png",
+          "caption": "certtopo geometry suite"
+        },
+        {
+          "path": "docs/report/figures/prototypes/certtopo_methods.png",
+          "caption": "certtopo methods"
+        },
+        {
+          "path": "docs/report/figures/prototypes/certtopo_ablation.png",
+          "caption": "certtopo ablation"
+        },
+        {
+          "path": "docs/report/figures/prototypes/certtopo_quantization_topology.png",
+          "caption": "certtopo quantization topology"
+        },
+        {
+          "path": "docs/report/figures/prototypes/certtopo_lod_isotopy.png",
+          "caption": "certtopo lod isotopy"
+        },
+        {
+          "path": "docs/report/figures/prototypes/certtopo_quantization_formats.png",
+          "caption": "certtopo quantization formats"
+        }
+      ],
+      "animations": [],
+      "notes": [
+        "Quantified covering-radius audit: production RecursiveBuilder/SelfOptimizingBuilder constants corrected to true sqrt(3)H/(N-1) via shared certTrueCoveringRadius; adaptive/symbol 4^3 and XDF expanded-cell formulas audited separately.",
+        "Interval/Taylor/Bernstein/Lipschitz bounds apply to declared decoded coefficients and declared reference conventions; they are not proofs of arbitrary GPU shader execution.",
+        "Topology metrics are empirical cubical-complex measurements at stated grids; 0D persistence is a diagnostic, not an unconditional topology guarantee.",
+        "Zero-set isotopy condition is a sufficient mathematical condition under explicit C1/reach/gradient/boundary hypotheses; arbitrary meshes and non-smooth geometry remain conditional/unresolved.",
+        "Unresolved branch-and-bound/subdivision regions are reported explicitly and never counted as certified."
+      ],
+      "limitations": [
+        "Global topology proofs for arbitrary triangle-mesh SDFs are not provided; reference convention (trilinear grid vs analytic SDF) must be declared per certificate.",
+        "The local-cell benchmark uses 256 synthetic + 48 rabbit surface-band cells; rabbit cells are a surface-band subset, not the entire production hierarchy.",
+        "Taylor models are evaluated on smooth analytic references (sphere/torus/plane); box/sharp edges are non-smooth and not Taylor-certified.",
+        "Full cubical persistent homology in degrees 1 and 2 is not implemented; 0D sublevel/superlevel diagnostics are provided as feature-persistence evidence only.",
+        "Mesh self-intersection detection is exact only for the small invalid fixtures; rabbit.obj 69k-triangle exhaustive self-intersection is not checked.",
+        "GPU validation measures compiled Vulkan shader output against CPU float64 trilinear evaluation and an FP32 arithmetic budget; it does not formally prove FMA/transcendental/device behavior.",
+        "Strict/topology certification profiles reject candidates without the required evidence; unresolved fallback regions are explicit and may make strict builds fail when budgets are tight."
+      ]
     }
   ]
 }

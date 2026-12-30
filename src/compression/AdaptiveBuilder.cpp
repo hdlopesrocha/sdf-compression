@@ -1,5 +1,6 @@
 #include "AdaptiveBuilder.hpp"
 #include "AdaptiveCalibration.hpp"
+#include "Certification.hpp"
 #include "BlockCodecs.hpp"
 #include "RecursiveBuilder.hpp"
 #include "Serialization.hpp"
@@ -525,6 +526,9 @@ struct AdaptiveModel {
     double measuredBuildMs = 0.0;
     double deterministicBuildMs = 0.0;
     double lodRefinementCost = 0.0;
+    // Prompt 05 shared certification evidence (not serialized; sidecar/audit).
+    uint8_t certStatus = 0;
+    float certQuantError = 0.0f;
     std::array<double, 10> objectives{};
 };
 
@@ -3057,6 +3061,15 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
     if (!ctx.grid || !ctx.cfg) { if (err) *err = "adaptive codec missing context"; return false; }
     const CompressionConfig& cfg = *ctx.cfg;
     AdaptiveModeFlags mf = parseAdaptiveModeFlags(cfg.adaptiveMode, cfg.adaptiveVersion);
+    CertProfile certProfile = certProfileForConfig(cfg.certificationProfile, cfg.certificationErrorTarget,
+                                                    cfg.certificationMaxUnresolved,
+                                                    cfg.certificationRequireError,
+                                                    cfg.certificationRequireRegularity,
+                                                    cfg.certificationRequireSign,
+                                                    cfg.certificationRequireBoundary,
+                                                    cfg.certificationRequireTopology,
+                                                    cfg.certificationRejectQuantization);
+    int certRejectedCandidates = 0, certAcceptedCandidates = 0;
     double tStart = nowSeconds();
     double tFitStart = tStart;
 
@@ -3194,6 +3207,47 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
         return chosen;
     };
 
+    auto evaluateAdaptiveCertificate = [&](const AdaptiveModel& m, const NodeBuild& nd,
+                                           bool finalRegion, float finalCert, float finalEmp,
+                                           float fieldMin, float fieldMax, uint32_t regionFlags,
+                                           CertRecord& rec) -> bool {
+        RegionCertEvidence ev;
+        ev.hasEmpiricalEvidence = std::isfinite(finalEmp);
+        ev.hasErrorCertificate = std::isfinite(finalCert) && finalCert + 1e-5f >= finalEmp;
+        ev.hasSignCertificate = (regionFlags & AdaptiveFlagCertifiedClass) != 0;
+        ev.hasRegularityCertificate = std::isfinite(m.localLip) && m.localLip >= 0.0f;
+        ev.hasBoundaryCertificate = false; // sampled boundary gradients are not a mathematical proof
+        ev.hasConditionalTopologyCertificate =
+            (regionFlags & AdaptiveFlagCertifiedError) != 0 &&
+            (regionFlags & AdaptiveFlagTopologySafe) != 0 && m.signMismatchCount == 0 &&
+            m.topologyRisk <= certProfile.maxTopologyRisk;
+        ev.hasTopologyCertificate = false; // production adaptive cannot prove global isotopy
+        ev.quantizationSafe = std::isfinite(m.quantizationRisk) &&
+                              m.quantizationRisk <= std::max(certProfile.maxQuantizationRisk, 1e6) &&
+                              (!certProfile.rejectQuantizationUnsafe ||
+                               m.quantizationRisk <= certProfile.maxQuantizationRisk ||
+                               finalEmp <= (float)std::max(1e-12, (double)certProfile.customErrorTarget) * 2.0f);
+        ev.finite = std::isfinite(finalEmp) && std::isfinite(finalCert);
+        ev.empiricalError = finalEmp;
+        ev.certifiedError = finalCert;
+        ev.quantizationError = std::max(0.0, (double)nd.half * (double)m.quantizationRisk);
+        ev.localLip = std::max(0.0, (double)m.localLip);
+        ev.gradientError = 0.0;
+        ev.fieldMin = fieldMin;
+        ev.fieldMax = fieldMax;
+        ev.halfExtent = nd.half;
+        ev.targetError = std::max(cfg.adaptiveErrorTarget, 0.0005f);
+        ev.topologyRisk = m.topologyRisk;
+        ev.signMismatchCount = m.signMismatchCount;
+        ev.method = ev.hasErrorCertificate ? CertMethod::LipschitzCovering : CertMethod::Empirical;
+        int qb = cfg.adaptiveQuantBits;
+        ev.precision = qb == 32 ? CertQuantFormat::Fp32 : (qb == 8 ? CertQuantFormat::Int8 : CertQuantFormat::Int16);
+        (void)finalRegion;
+        return certClassifyRegion(ev, certProfile, rec);
+    };
+    double certStopTarget = certProfile.customErrorTarget >= 0.0 ? certProfile.customErrorTarget
+                          : std::max(cfg.adaptiveErrorTarget, 0.0005f) * certProfile.errorTargetScale;
+
     auto fitNodeV2 = [&](int idx) -> bool {
         NodeBuild& nd = nodes[(size_t)idx];
         prepareNodeSamples(ctx, cfg, nd.center, nd.half, nd);
@@ -3239,6 +3293,16 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
             if (ok && m.valid) {
                 finalizeV2Candidate(bc, nd, m, buildMs, nd.features);
                 if (m.variantName.empty()) m.variantName = item.name;
+                CertRecord rec;
+                bool accepted = evaluateAdaptiveCertificate(m, nd, false, m.certBound, m.empMax,
+                                                            nd.minWorld, nd.maxWorld, m.flags, rec);
+                if (!certProfile.empiricalOnly && !accepted) {
+                    certRejectedCandidates++;
+                    continue;
+                }
+                if (accepted) certAcceptedCandidates++;
+                m.certStatus = rec.status;
+                m.certQuantError = rec.quantEps;
                 models.push_back(std::move(m));
             }
         }
@@ -3248,6 +3312,13 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
             if (makeDirectCandidate(bc, nd, m)) {
                 m.variantName = "direct_fallback";
                 finalizeV2Candidate(bc, nd, m, (nowSeconds() - t0) * 1000.0, nd.features);
+                CertRecord rec;
+                bool accepted = evaluateAdaptiveCertificate(m, nd, false, m.certBound, m.empMax,
+                                                            nd.minWorld, nd.maxWorld, m.flags, rec);
+                // Preserve the safe fallback asset, but mark it rejected/unresolved
+                // when a strict profile could not certify it (never silently accepted).
+                m.certStatus = accepted ? rec.status : (uint8_t)CertStatus::Rejected;
+                m.certQuantError = rec.quantEps;
                 models.push_back(std::move(m));
             }
         }
@@ -3284,21 +3355,22 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
         if (!fitNodeV2(idx)) { nodeFitFailed = true; return; }
         NodeBuild& nd = nodes[(size_t)idx];
         // Cost-aware refinement: require an affordable compact candidate (not an
-        // expensive lifting/block/symbol option) to satisfy the empirical target
+        // expensive lifting/block/symbol option) to satisfy the profile target
         // before stopping subdivision; otherwise global selection is forced onto
         // expensive models to meet the refinement target.
         float refErr = 1e30f;
         for (const auto& m : nd.candidates) {
             if (!m.valid || !m.hardValid) continue;
-            if (m.payloadDiskBytes <= 128) refErr = std::min(refErr, m.empMax);
+            if (m.payloadDiskBytes <= 128) refErr = std::min(refErr, certProfile.empiricalOnly ? m.empMax : m.certBound);
         }
         if (refErr == 1e30f) {
             float minAll = 1e30f;
-            for (const auto& m : nd.candidates) if (m.valid) minAll = std::min(minAll, m.empMax);
+            for (const auto& m : nd.candidates) if (m.valid) minAll = std::min(minAll, certProfile.empiricalOnly ? m.empMax : m.certBound);
             refErr = minAll;
         }
+        float refineTarget = certProfile.empiricalOnly ? stopThreshold : (float)std::max(certStopTarget, 1e-6);
         bool canExpand = nd.depth < maxDepth && ((int)nodes.size() + 8 <= cfg.adaptiveMaxNodes) && !budgetStopped && !timeStopped && !memoryBudgetStopped;
-        bool wantExpand = refErr > stopThreshold;
+        bool wantExpand = refErr > refineTarget;
         if (nd.depth == 0 && maxLodsRequested > 1 && maxDepth > 0 && ((int)nodes.size() + 8 <= cfg.adaptiveMaxNodes) && !budgetStopped && !timeStopped)
             wantExpand = true;
         if (mf.localPareto && mf.safety && nd.features.topologyRisk > 0.30f && nd.depth < maxDepth && !budgetStopped && !timeStopped && !memoryBudgetStopped)
@@ -3444,6 +3516,8 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
     float maxBlendDerivative = 0.0f, maxCert = 0.0f, maxPredNs = 0.0f;
     double totalPredNs = 0.0;
     int c1Leaves = 0, gradSafeLeaves = 0, topoSafeLeaves = 0, quantSafeLeaves = 0, consFallbacks = 0;
+    int certStatusCounts[9] = {0,0,0,0,0,0,0,0,0};
+    int certUnresolvedRegions = 0, certCertifiedRegions = 0, certConditionalRegions = 0;
     double blendDelta = std::max((double)cfg.adaptiveBlendDelta, 1e-4);
     for (auto& fr : finalNodes) {
         AdaptiveModel& m = fr.model;
@@ -3496,9 +3570,29 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
             }
             if (fr.leaf) fr.flags |= AdaptiveFlagLodAware;
         }
+        {
+            CertRecord rec;
+            bool accepted = evaluateAdaptiveCertificate(m, nodes[(size_t)std::max(0, fr.srcNode)], true,
+                                                        fr.certBound, m.empMax, fr.minWorld, fr.maxWorld,
+                                                        fr.flags, rec);
+            if (!accepted) {
+                rec.status = (uint8_t)CertStatus::Rejected;
+                rec.flags |= CertFlagRejected | CertFlagUnresolved;
+            }
+            m.certStatus = rec.status;
+            m.certQuantError = rec.quantEps;
+            int st = std::clamp((int)rec.status, 0, 8);
+            certStatusCounts[st]++;
+            if (st == (int)CertStatus::Rejected || st == (int)CertStatus::Uncertified) certUnresolvedRegions++;
+            else if (st == (int)CertStatus::ConditionalTopologyCertified) { certConditionalRegions++; certCertifiedRegions++; }
+            else if (st >= (int)CertStatus::Empirical && st <= (int)CertStatus::TopologyCertified) {
+                if (st >= (int)CertStatus::ErrorCertified) certCertifiedRegions++;
+            }
+        }
         totalPredNs += (double)m.predictedGpuNs * (double)std::max(0.01f, m.expectedEvalWeight);
         maxPredNs = std::max(maxPredNs, m.predictedGpuNs);
     }
+    double certUnresolvedFraction = (double)certUnresolvedRegions / (double)std::max(1, N);
 
     // LOD schedule: standard backward schedule or LOD-aware cost/error schedule (G).
     int maxLods = std::clamp(maxLodsRequested, 1, std::min(kMaxLods, actualDepth + 1));
@@ -3982,6 +4076,19 @@ static bool buildAdaptiveV2(CodecContext& ctx, CodecBuildOutput& out, std::strin
 
     out.tree = std::move(tree); out.alg = std::move(alg); out.codec = cm;
     out.maxDepthReached = actualDepth;
+    out.log.push_back(fmt("Adaptive 2.0 certification [%s]: mode=%s accepted=%d rejectedCandidates=%d final statuses empirical=%d error=%d sign=%d regularity=%d boundary=%d conditionalTopology=%d topology=%d rejected=%d unresolvedFraction=%.4f (max %.4f)",
+        certProfileDescription(certProfile).c_str(), cm.adaptiveMode.c_str(), certAcceptedCandidates, certRejectedCandidates,
+        certStatusCounts[(int)CertStatus::Empirical], certStatusCounts[(int)CertStatus::ErrorCertified],
+        certStatusCounts[(int)CertStatus::SignCertified], certStatusCounts[(int)CertStatus::RegularityCertified],
+        certStatusCounts[(int)CertStatus::BoundaryCertified], certStatusCounts[(int)CertStatus::ConditionalTopologyCertified],
+        certStatusCounts[(int)CertStatus::TopologyCertified], certStatusCounts[(int)CertStatus::Rejected],
+        certUnresolvedFraction, certProfile.maxUnresolvedFraction));
+    if (!certProfile.empiricalOnly && certUnresolvedFraction > certProfile.maxUnresolvedFraction + 1e-9) {
+        if (err) *err = fmt("certification profile '%s' unresolved region fraction %.4f exceeds allowed %.4f (%d of %d regions unresolved)",
+                            certProfile.name.c_str(), certUnresolvedFraction, certProfile.maxUnresolvedFraction,
+                            certUnresolvedRegions, N);
+        return false;
+    }
     std::string countsStr;
     for (int c = 0; c < 10; ++c) if (codecCounts[c] > 0) countsStr += fmt("%s=%d ", adaptiveCodecDisplayName(c), codecCounts[c]);
     out.log.push_back(fmt("Adaptive 2.0 [%s]: %d regions (%d leaves, %d subdivided), candidates %d, local Pareto %llu, global states %d/root frontier %d (beam %d), dictionary %d entries (%llu B), fallback %d; calibration=%s valR2=%.4f; grouping %d pages/%d families; safety C1=%d grad=%d topo=%d quant=%d fallback=%d; LODs=%s; codecs: %s| disk %.1f KB, runtime %.1f KB, search %.3fs, optimize %.3fs, status %s",

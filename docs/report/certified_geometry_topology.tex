@@ -1,0 +1,850 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+\newcommand{\conditional}{\textbf{[Conditional]}}
+\newcommand{\unresolved}{\textbf{[Unresolved]}}
+
+\title{\textbf{Certified Geometry \& Topology Preservation}\\
+\large Mathematical Guarantees, Adaptive Certification, Quantization Safety and Topology-Aware SDF Compression\\
+\small Shared certification contract, interval/Bernstein/Taylor bounds, 0D persistent homology diagnostics, zero-set isotopy conditions and Vulkan validation}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Certified Geometry \& Topology Preservation}}
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+Compressed signed distance fields (SDFs) are routinely judged by finite-sample error, yet visual or RMS agreement does not imply preservation of zero-level topology: disconnected components can merge, thin bridges can break, tunnels can close and cavities can fill under small scalar error or coarse quantization. This report audits the repository's existing certification claims and implements a shared certification subsystem in C++20 (\code{src/compression/Certification.hpp,.cpp}) with outward-rounded binary64 interval arithmetic, tensor-product Bernstein conversion/elevation, rigorous Taylor-model arithmetic with interval remainders and square-root composition, quantization-aware coefficient decoding for FP32, FP16, INT16 and INT8, conservative sign classification, conservative safe stepping, blending-gradient and LOD interpolation bounds, a compact 32-byte certificate record, explicit status levels (\code{uncertified}, \code{empirical}, \code{error_certified}, \code{sign_certified}, \code{regularity_certified}, \code{boundary_certified}, \code{conditional_topology_certified}, \code{topology_certified}, \code{rejected}) and an explicit zero-set isotopy sufficient condition. The production covering-radius error in the recursive and self-optimizing builders is corrected from the legacy half-radius expression to $\sqrt{3}H/(N-1)$ through the shared helper. A reproducible Python/NumPy + Vulkan study on 28 analytic shapes, 304 local synthetic/rabbit cells, invalid mesh fixtures and actual \code{sdfc query} shader output reports: corrected covering witness $0.433013$ vs.\ legacy $0.216506$ ($2\times$); exact Betti tuples on 27/28 shapes at $48^3$ (the remaining pair is the deliberate $0.004$ precision-limit gap); all four quantization formats' analytic budgets dominate measured errors on 80/80 cells; a two-torus LOD interpolation whose endpoints both have $\beta=(1,1,0)$ but whose $t=0.5$ field has $\beta=(2,0,0)$; zero false sign certifications in 400 random intervals and zero safe-step violations; GPU versus CPU trilinear max difference $5.47\times10^{-7}$ (FP32) and $5.73\times10^{-7}$ (FP16 grid), both below the explicit FP32 budget; and controlled ablations A--K. The report separates established mathematics, empirical measurements and unresolved universal guarantees: arbitrary triangle-mesh SDF topology is not certified globally, voxel Betti/cavity measurements are resolution-dependent empirical estimates, GPU agreement is measured rather than formally proved, and unsupported or unresolved regions are explicitly reported rather than promoted.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{Existing Implementation Audit}
+\label{sec:audit}
+
+\verified\ The audit inspected the prior CASL prototype
+(\code{tools/report_prototypes/certified/}), the TACP topology prototype
+(\code{tools/report_prototypes/topology/}), XDF, adaptive compression, recursive
+and self-optimizing builders, symbol dictionaries, tensor-train/predictive/block
+codecs, neural-evolutionary/type-14 hierarchies and the runtime shaders. The
+existing reports already correctly identified the principal weakness of the
+pipeline: stored ``certified'' bounds were finite-sample maxima multiplied by
+heuristic margins or covering expressions, not global proofs over decoded
+fields and declared references. This Prompt 05 change turns that audit into a
+shared, tested subsystem and corrects a concrete production unsoundness.
+
+\paragraph{Covering-radius correction.}
+For an $N$-point-per-axis tensor lattice spanning $[-H,H]^3$, spacing is
+$2H/(N-1)$ and the maximum distance from any point of the cube to its nearest
+lattice sample is
+\begin{equation}
+  r_{\mathrm{cover}} = \frac{\sqrt{3}}{2}\frac{2H}{N-1} = \frac{\sqrt{3}H}{N-1}.
+  \label{eq:cover}
+\end{equation}
+The old \code{RecursiveBuilder.cpp} and \code{SelfOptimizingBuilder.cpp}
+constants used $\sqrt{3}/(2(N-1))$, exactly half of the true radius. This change
+replaces both uses with \code{certTrueCoveringRadius(half, kLatticeN)} from the
+shared certification module and tests the adversarial witness: for $e(x)=
+L\,\mathrm{dist}(x,\text{lattice})$, $L=1$, $N=5$, $H=1$, the maximum error is
+$0.4330127$ at an elementary subcube centre while the legacy bound was
+$0.2165064$; a target in that interval would have been falsely accepted.
+\code{SymbolBuilder.cpp} uses $N=4$ with $0.57735026919=\sqrt{3}/3$ and is
+correct; \code{AdaptiveBuilder.cpp} uses $0.57735026919$ for its $4^3$ lattice
+and is correct; XDF derives its expanded-cell bound from grid-voxel corner
+differences plus a quadratic remainder over clipped voxels. No prior generated
+artifacts were reused as new measurements: the operation benchmark, reports and
+media are regenerated from a fresh complete run after the production fix.
+
+\paragraph{What existing evidence did and did not establish.}
+\begin{itemize}
+\item \textbf{Mathematically established:} outward-rounded interval arithmetic
+  enclosures, exact range enclosures of polynomial expressions via Bernstein
+  convex-hull coefficients, Taylor remainder propagation under stated domains,
+  Lipschitz covering when the covering radius and both Lipschitz constants are
+  valid, and the elementary covering-radius calculation above.
+\item \textbf{Formally certified under explicit assumptions:} local polynomial
+  bounds on the decoded real coefficients, provided the reference convention and
+  evaluation arithmetic are declared; XDF bounds are conservative relative to
+  the trilinear reference grid; the isotopy criterion of
+  Section~\ref{sec:isotopy} is sufficient under its stated $C^1$/gradient/reach/
+  boundary hypotheses.
+\item \textbf{Verified on the Vulkan GPU:} the repository's production XDF,
+  adaptive, recursive, symbol, neural and grid evaluators; the new GPU test
+  measures actual compiled \code{sdfc query} output against CPU float64 trilinear
+  evaluation.
+\item \textbf{Empirical only:} voxel-grid component/cavity/Betti/Euler numbers,
+  thin-feature recall, sampled error surfaces and 0D persistence diagnostics.
+\item \textbf{Previously missing and now implemented:} shared quantized
+  coefficient error accounting, Bernstein/Taylor enclosures for local shapes,
+  branch-and-bound with explicit unresolved status, conservative interval sign
+  classification, blending-gradient and LOD interpolation certificates, status/
+  profile enforcement, compact 32-byte records and an asset audit manifest.
+\item \textbf{Not established:} a global topology proof for arbitrary triangle
+  meshes, a formal proof of compiled GPU bit-level behavior, or a guarantee that
+  empirical surface RMS implies topology preservation.
+\end{itemize}
+
+% ============================================================================
+\section{Certification Model}
+\label{sec:model}
+
+Every certified region carries an explicit status and evidence flags. A model
+may have a valid scalar error certificate without having a topology
+certificate; empirical topology agreement never promotes it to Level F.
+\begin{table}[H]
+\centering\footnotesize
+\caption{Explicit certification levels and statuses.}\label{tab:status}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Level & Status & Exact evidence / assumption \\
+\midrule
+-- & \code{uncertified} & no usable claim or missing inputs \\
+A & \code{empirical} & independent samples/regression tests only \\
+B & \code{error_certified} & conservative error bound over the region for the declared decoded model/reference \\
+C & \code{sign_certified} & interval field $[D-E,D+E]$ proves strictly positive or negative; no zero crossing \\
+D & \code{regularity_certified} & derivative enclosure or proven model Lipschitz/upper-gradient regularity \\
+E & \code{boundary_certified} & certified parent/child, neighbour/blending derivative and boundary conditions \\
+F- & \code{conditional_topology_certified} & isotopy sufficient-condition inequalities hold; a reference assumption remains unproved \\
+F & \code{topology_certified} & all hypotheses of the declared topology criterion established; arbitrary meshes remain out of scope \\
+-- & \code{rejected} & profile constraint violated or certificate invalid; never treated as success \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The C++ API exposes certificate generation/validation/composition, sign
+classification, error/gradient queries, topology and boundary status and a
+compact 32-byte record. The packed record stores status, method, precision,
+sign class, flags, $\varepsilon$, quantization error, Lipschitz bound, gradient
+error, domain half-extent and sign margin. It is cold metadata (sidecar or
+in-memory audit), not uploaded to GPU hot traversal buffers; the optional
+per-region audit sidecar is $32N$ bytes and was measured on production assets.
+
+% ============================================================================
+\section{Mathematical Foundations}
+\label{sec:foundations}
+
+Let $D:\Omega\to\mathbb{R}$ be the declared reference field and
+$\hat D$ the decoded model. A local certificate establishes a bound
+$E$ such that $|D(x)-\hat D(x)|\le E$ on a declared cell $C$.
+The reference must be named explicitly: an analytic 1-Lipschitz sphere/torus/
+plane, the trilinear interpolation of a $\code{128^3}$ grid, or a composition
+of parent and child residuals. The trilinear grid is \emph{not} the exact
+Euclidean distance field of the source mesh. For a mesh-normalized field, the
+reference-grid construction itself has an approximation error not contained in
+the grid's node values unless separately bounded.
+
+For a partition of a cell by boxes $C_j$, a valid bound is
+$\max_j E_j$; an interval or Bernstein enclosure on every sub-box certifies the
+whole cell because the union of sub-boxes covers it. Sampling alone never
+supplies that universal quantifier. Quantization is treated as a separate
+source: the polynomial evaluated by the decoder uses decoded stored
+coefficients; the budget for the change from intended to decoded coefficients
+is added to (or folded into) the decoded-model enclosure.
+
+% ============================================================================
+\section{Interval Arithmetic}
+\label{sec:interval}
+
+\code{CertInterval} implements closed intervals with outward rounding using
+\code{std::nextafter} in binary64 for addition, subtraction, multiplication,
+division, square, square root, absolute value, min/max and affine maps.
+Division through an interval containing zero returns the unbounded interval
+$[-\infty,+\infty]$; square root of a non-positive interval is validated before
+use. Quadratic polynomial evaluation and gradient components are enclosed by
+interval arithmetic over a local box. Tests in
+\code{tests/test_certification.py} and \code{certification-selftest} verify
+outward rounding, enclosure of dense samples and conservative behavior for
+division through zero; no operation is assumed to round outward merely because
+the host IEEE-754 mode is round-to-nearest.
+
+The Python prototype implements an independent interval class with the same
+outward-rounding contract for the research measurements. Binary64 interval
+arithmetic is a proof over a mathematical real-arithmetic model only if all
+operations and coefficient decoding are covered; the GPU binary32 discussion in
+Section~\ref{sec:gpu} is separate.
+
+% ============================================================================
+\section{Bernstein Certification}
+\label{sec:bernstein}
+
+A degree-$\le2$ polynomial in local coordinates $u\in[-1,1]^3$ has ten
+monomials $(1,u_x,u_y,u_z,u_x^2,u_xu_y,u_xu_z,u_y^2,u_yu_z,u_z^2)$.
+For an axis-aligned sub-box $[a,b]^3$ we substitute
+$u_i=a_i+(b_i-a_i)t_i$, $t_i\in[0,1]$, convert each axis from power to
+degree-2 Bernstein coefficients, and tensor-contract the three axes. The
+minimum and maximum Bernstein coefficient bound the polynomial range by the
+convex-hull property; a conservative floating-point forward-error pad covers
+the linear transform. Degree elevation from degree $n$ to $m$ uses the exact
+binomial formula
+\begin{equation}
+  b'_k = \sum_{j=0}^{n} b_j \frac{\binom{n}{j}\binom{m-n}{k-j}}{\binom{m}{k}},
+\end{equation}
+which leaves a degree-2 polynomial's range enclosure unchanged while enabling
+degree-matched comparisons with higher-degree bases. For a trilinear reference
+grid, each subcell is a degree-$(1,1,1)$ tensor Bernstein polynomial whose
+corners are the eight grid values; elevation to degree $(2,2,2)$ lets the
+polynomial-minus-reference difference be bounded by its Bernstein coefficient
+range. The local benchmark shows that on aligned rabbit cells this is
+nearly exact (median bound/actual ratio $1.00000000004$) whereas interval and
+Lipschitz bounds remain very loose ($\sim15$--$28\times$ median). This is the
+expected tightness/cost trade-off: Bernstein is especially effective for
+polynomial vs.\ trilinear-reference comparisons, while interval arithmetic is
+cheaper and more generic.
+
+% ============================================================================
+\section{Taylor Models}
+\label{sec:taylor}
+
+A Taylor model represents $f(u)=P(u)+R$ with a degree-$\le2$ polynomial
+$P$ and interval remainder $R$. Multiplication truncates terms of total degree
+$>2$ and adds their interval evaluations over the box to the remainder, plus
+cross terms with input remainders and rounding pads. For smooth analytic
+references we compose a rigorous square-root Taylor model: for an input model
+$g$ with interval enclosure $G$ strictly positive, expand $\sqrt{t}$ around
+$t_0\in G$, bound the third derivative
+$|\frac{d^3}{dt^3}\sqrt t|=\frac{3}{8t^{5/2}}$ on $G$ and propagate the
+Lagrange remainder through polynomial/remainder operations. Sphere and torus
+SDFs are then represented by arithmetic and \code{sqrt} composition on local
+boxes; boxes containing the sphere/torus axis singularities are marked
+unresolved rather than returning a finite bound.
+
+\measured\ On the fixed local benchmark, Taylor models produced finite
+enclosures on 104 of 192 tested synthetic sphere/torus/plane cells and
+unresolved on 88 cells (principally singular/box/unsupported cases); no finite
+Taylor bound fell below the dense reference sample, with median
+bound/actual ratio $1.000000000008$ and median generation time $0.458$\,ms/cell.
+Taylor models are tighter than generic interval/Lipschitz bounds but require
+smooth reference structure and careful domain handling; unsupported cells are
+reported as unresolved, not silently bounded.
+
+% ============================================================================
+\section{Quantization-Aware Certification}
+\label{sec:quantization}
+
+Quantization is audited on the actual decoded serialized coefficients, not
+only on the floating-point fit. Four formats are implemented in the shared
+module and matched in the Python prototype: FP32 coefficient rounding, FP16
+(IEEE-754 binary16 with round-to-nearest-even), signed INT16 with per-model step
+$\mathrm{step}=\max|c|/32767$ and signed INT8 with step $\max|c|/127$.
+The decoder reconstructs the stored value (for integer formats the float32
+product $q\cdot\mathrm{step}$), computes per-coefficient
+$\delta_i\ge|\text{intended}_i-\text{decoded}_i|$ with outward rounding, and
+bounds the polynomial perturbation over $[-1,1]^3$ by evaluating the
+non-negative error basis polynomial or its conservative sum bound.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Quantization-aware budgets on 80 local cells (FP32/FP16/INT16/INT8; all formats dominate measured errors on 80/80).}\label{tab:quant}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Format & model bytes & median quantization bound & dominates measured & total cert pass @0.01 \\
+\midrule
+FP32 & 40 & $9.82\times10^{-9}$ & 80/80 & 0.200 \\
+FP16 & 20 & $8.35\times10^{-5}$ & 80/80 & 0.200 \\
+INT16 & 24 & $1.11\times10^{-5}$ & 80/80 & 0.200 \\
+INT8 & 14 & $3.08\times10^{-3}$ & 80/80 & 0.200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\measured\ The global field-quantization stress test on seven shapes at
+$64^3$ showed that rounding a field to step $0.1$ merges the near-touching
+components (step error bound $0.05$) while step $0.01$ preserves their expected
+two components; on the $48^3$ precision sweep, near-touching components
+preserved their expected Betti tuple only at steps $\le0.001$ (largest preserving
+step $0.001$, first descending failure $0.1$), while the deliberately
+precision-limit pair (gap $0.004$, reach $0.002$) was not resolved even by the
+unquantized $48^3$ reference. This is a direct demonstration that a small
+uniform field-error budget or a large quantization step can change topology and
+that precision must be assigned per region/feature, not globally.
+
+% ============================================================================
+\section{Conservative Sign Classification and Safe Ray Marching}
+\label{sec:sign}
+
+Given decoded field interval $[\hat D_{\min},\hat D_{\max}]$ and certified error
+$E$, the conservative interval is
+\begin{equation}
+  I(x)=\bigl[\hat D_{\min}(x)-E(x),\;\hat D_{\max}(x)+E(x)\bigr].
+\end{equation}
+Only $I_{\mathrm{lo}}>0$ (definitely outside) or $I_{\mathrm{hi}}<0$ (definitely inside) is
+classified; otherwise the point/cell remains uncertain. A cell is definitely
+positive only when its lower bound is positive and definitely negative only
+when its upper bound is negative. Safe advancement uses
+\begin{equation}
+  s_{\mathrm{safe}} = \frac{\max(0,\,|\hat D(x)|-E(x))}{L},
+  \label{eq:safestep}
+\end{equation}
+rounded downward, where $L$ is a valid local Lipschitz upper bound on the
+reconstructed field over the ray segment containing no zero crossing. If $E$ is
+not valid, or the reference is only a trilinear grid, this formula is valid only
+for the declared reference convention; the production fallback is retained.
+\measured\ In 400 random sign intervals no false classification occurred (173
+inside, 183 outside, 44 uncertain), and in 400 random safe-step probes no step
+exceeded the true conservative distance. The native C++ selftest also passes
+sign/safe-step, interval, Bernstein, Taylor, quantization, gradient, blending,
+LOD and isotopy checks. Safe-step conservatism is not a proof that a particular
+shader traversal cannot overshoot due to unmodeled rounding or approximate
+branching; that remains an explicit GPU-validation/Discussion limitation.
+
+% ============================================================================
+\section{Zero-Set Regularity and Isotopy}
+\label{sec:isotopy}
+
+Let $D$ be a declared reference on a compact domain $\Omega$ and
+$\hat D$ an approximation with $|\hat D-D|\le E$. For
+$D_t=(1-t)D+t\hat D$ ($t\in[0,1]$), the following sufficient condition is
+implemented and tested:
+\begin{enumerate}
+\item $D$ is $C^1$ on the tubular band $T_E=\{x\in\Omega:|D(x)|\le E\}$ with a
+  certified lower bound $\|\nabla D(x)\|\ge m>0$ there and certified reach
+  $\rho>E$ (or an equivalent proof that $T_E$ lies in the smooth normal tube);
+\item $\|\nabla(\hat D-D)(x)\|\le G<m$ on $T_E$;
+\item $|D(x)|>E$ on the domain boundary $\partial\Omega$ (and hence $D_t$ has
+  the same nonzero boundary sign as $D$ for all $t$).
+\end{enumerate}
+Then $\|\nabla D_t\|\ge m-G>0$ on $T_E$ and $D_t$ has no zero outside $T_E$
+because $|D_t(x)|\ge|D(x)|-E>0$. Zero sets of $D_t$ stay inside $T_E$, are
+regular embedded hypersurfaces and vary continuously with nonzero normal;
+by the parametrized submersion/isotopy theorem they form an ambient isotopy for
+all $t\in[0,1]$. The sum of $D$ and the perturbation is not required to be the
+average of two separately certified endpoints; the same reference $D$ and
+uniform-in-$t$ bounds are used. This is a sufficient condition, not a necessary
+one: non-smooth references (boxes, sharp edges, mesh medial axes) fail the
+$C^1$/reach hypotheses and are marked conditional or unresolved.
+
+\measured\ Nine smooth shapes with declared reach bounds (sphere $0.55$, torus
+$0.15$, narrow bridge $0.06$, closed thin shell $0.02$, tiny component $0.06$,
+near-touching pair $0.02$, narrow gap $0.06$, small cavity $0.08$, thin tunnel
+$0.035$) satisfy the criterion at $E=0.005$, $G=0.05$; every shape is rejected
+when $E$ exceeds its reach bound; and every shape becomes only
+\code{conditional_topology_certified} when the reference smoothness/reach proof
+is withheld. This explicitly prevents automatic promotion from empirical
+agreement to topology certification.
+
+% ============================================================================
+\section{Topology Preservation and Invariants}
+\label{sec:topology}
+
+For a solid $S=\{x:f(x)\le0\}$ in a cubic domain, grid measurements track
+$\beta_0$ (components), $\beta_1$ (tunnels/loops), $\beta_2$ (bounded cavities),
+Euler characteristic $\chi=V-E+F-C$ of the occupied cubical complex and the
+connectivity relation $\beta_1=\beta_0+\beta_2-\chi$. We report both
+6-connectivity and 26-connectivity components and bounded complement components
+with 6-connectivity; the convention is stated with every measurement. These are
+empirical grid-resolution estimates, not proofs of the continuum topology.
+
+\measured\ At $R=48$ (cell centres in $[-1,1]^3$), 27 of 28 analytic shapes
+match their expected Betti tuple: 6/6 simple, 9/9 topological and 12/13
+adversarial. The single miss is the deliberate precision-limit pair (surface gap
+$0.004$, reach $0.002$), unresolved even on an unquantized $48^3$ grid. A
+resolution sweep on nine selected shapes locates the first resolution giving
+exact expected topology: sphere/torus/two-component/narrow-bridge/cavity shapes
+resolve at moderate grids, while thin shells, narrow tunnels, near-touching pairs
+and the precision-limit pair require progressively finer grids. The
+connected-component result at lower resolutions is shown in
+Figure~\ref{fig:suite}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_geometry_suite.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_methods.png}
+\caption{Analytic geometry suite and resolution requirements (left);
+certificate tightness and target pass rate on the same local cells (right).}
+\label{fig:suite}
+\end{figure}
+
+% ============================================================================
+\section{Local Feature Size and Reach}
+\label{sec:reach}
+
+The local feature size/reach controls which features can survive an error
+perturbation. For an exact signed distance $D$ to a smooth surface with reach
+$\rho$, $D$ is $C^1$ with $\|\nabla D\|=1$ on the open tubular neighbourhood of
+radius $\rho$; a sufficient certification requires $E<\rho$ and
+$G<1$. We tabulate declared reach bounds for the analytic suite:
+sphere $0.55$, torus $0.15$, narrow bridge capsule $0.06$, closed thin shell
+$0.02$, tiny isolated sphere $0.06$, near-touching spheres $0.02$, narrow gap
+spheres $0.06$, small cavity $0.08$, thin tunnel torus $0.035$. A region whose
+feature scale is smaller than the error budget must be subdivided, encoded at
+higher precision or rejected; a feature must not be erased simply because its
+volume contribution to global RMS is tiny.
+
+\measured\ Direct constant-bias experiments (RMS error equals the constant
+offset) show topology failure well before typical visual RMS tolerances:
+near-touching components merge at $E=0.005$ on the $48^3$ measurement grid
+(critical geometric gap half-width $0.02$), the thin bridge breaks into two
+components at $E=0.045$ (bridge radius $0.06$), the thin tunnel closes at
+$E=0.315$ (hole radius $R-r=0.315$), the hollow sphere fills its cavity at
+$E=0.340$ (inner radius $0.34$), the tiny isolated component disappears at
+$E=0.030$ (radius $0.06$) and the small cavity fills at $E=0.060$ (cavity radius
+$0.08$). All six have scalar RMS equal to the offset and no other error;
+topology preservation therefore cannot be inferred from scalar RMS alone.
+
+% ============================================================================
+\section{Adaptive Cubical Complexes and Feature-Aware Policies}
+\label{sec:cubical}
+
+The prototype uses cell-centre occupancy as an explicit cubical complex:
+vertices are grid vertices, edges/faces/cells are incident cubical cells, and
+boundary/extraction sign conventions are documented. Adaptive subdivision is
+required near thin features: a uniform grid at $R=16$ already misses the thin
+bridge and near-contact gap, while higher resolutions recover them. The
+branch-and-bound interval ablation (C) subdivides only boxes whose certified
+interval bound exceeds the target, with a fixed subtile budget; when the budget
+is exhausted the cell is reported unresolved (256/256 at the aggressive
+$\tau=0.01$ budget of four subdivisions). This is preferable to silently
+accepting a loose bound: a feature-aware policy is exactly the decision rule
+``subdivide, increase precision, switch to a certified fallback, or reject'',
+with explicit unresolved accounting.
+
+% ============================================================================
+\section{Persistent Homology Diagnostics}
+\label{sec:persistence}
+
+As a feature-stability diagnostic we compute 0-dimensional cubical sublevel
+persistence of solid occupancy (components born at local minima and merging at
+saddles) and superlevel persistence with boundary voxels treated as an elder
+exterior ocean (bounded superlevel components as cavity diagnostics) on
+$32^3$ grids. This is not a full degree-1/degree-2 persistent homology of the
+surface/volume complex, nor is a persistence threshold claimed as a topology
+guarantee. It is useful for detecting features that disappear under coarser
+quantization or LOD reduction.
+
+\measured\ Reference and quantized fields at steps $0.05,0.02,0.01$ are compared
+in \code{metrics.feature_reach_isotopy.persistent_homology_0d} in the raw JSON.
+Finite-lifetime counts and maximum lifetimes remain stable on smooth shapes and
+change on thin/adversarial shapes when the quantization step exceeds their
+feature scale. These diagnostics are reported alongside, never instead of, the
+explicit isotopy checks and interval/error certificates.
+
+% ============================================================================
+\section{Parent--Child, Blending and Boundary Certification}
+\label{sec:hierarchy}
+
+For an additive hierarchy $D_{\text{child}}=D_{\text{parent}}+R_{\text{child}}$,
+error bounds compose by addition:
+$E_{\text{child}}\le E_{\text{parent}}+\|R_{\text{child}}\|_\infty$; Lipschitz
+constants compose by addition of Lipschitz bounds. For spatial blending
+$D(x)=\sum_i w_i(x)D_i(x)$ with partition of unity, the exact gradient is
+\begin{equation}
+  \nabla D = \sum_i \bigl[w_i(x)\nabla D_i(x) + D_i(x)\nabla w_i(x)\bigr].
+  \label{eq:blend}
+\end{equation}
+The implementation's blend bound includes $\sum_i|w_i|E_i$ for value error and
+$\sum_i(|w_i|G_i+|D_i|\,|\nabla w_i|)$ for gradient error plus a conservative
+weight-sum rounding term. The smoothstep weight derivative identity was
+checked against central finite differences on 81 points (max error
+$1.20\times10^{-4}$) and the native selftest verifies the product rule and
+enclosure. Shared-face value equality at samples does not imply continuity
+everywhere; boundary/blending certificates require the full derivative term.
+Adaptive/XDF descriptors store compact conservative bounds (localLip,
+certifiedBound, flags); no extra hot GPU buffer is added by the 32-byte cold
+records.
+
+% ============================================================================
+\section{LOD and Temporal Interpolation Certification}
+\label{sec:lod}
+
+For $D_t=(1-t)D_i+tD_{i+1}$ with $t\in[0,1]$ and a shared reference, the scalar
+error bound is convex:
+$|D_t-D_{\text{ref}}|\le(1-t)E_i+tE_{i+1}\le\max(E_i,E_{i+1})$, and similarly
+for a gradient-error bound. Endpoint certificates for the same reference
+therefore imply scalar bounds for every $t$; they do \emph{not} alone imply
+topology preservation for every $t$. Two endpoints must satisfy the isotopy
+condition or the transition must be marked conditional/empirical and use a safe
+fallback.
+
+\measured\ The synthetic counterexample uses two torus LOD endpoints
+($R=0.45$, $r=0.12$; second shifted $+0.25$ along $y$). Both endpoints have
+$\beta=(1,1,0)$, but at $t=0.5$ the linear field has $\beta=(2,0,0)$ (rows at
+$t=0,0.25,0.4,0.5,0.6,0.75,1.0$ are in
+Figure~\ref{fig:lod} and raw JSON). Thus a validation that checks only endpoint
+LODs or a single midpoint scalar error is insufficient. Production per-LOD
+metadata also lacks per-LOD component/cavity/Betti fields for most codecs
+(only seven codecs have per-LOD thin recall), reinforcing that LOD topology
+must be explicitly audited.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_lod_isotopy.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/prototypes/certtopo_quantization_topology.png}
+\caption{Endpoint-equal LOD interpolation counterexample and reach/isotopy
+margin (left); quantization-induced topology changes (right).}
+\label{fig:lod}
+\end{figure}
+
+% ============================================================================
+\section{GPU Numerical Certification}
+\label{sec:gpu}
+
+The mathematical certificate is for decoded real coefficients over declared
+references. The actual Vulkan evaluator uses binary32 arithmetic, possibly
+FMA contraction, specific evaluation order, branch/fallback logic and
+approximate normals. We define a conservative straight-line binary32 budget
+\begin{equation}
+  \gamma_n = \frac{n u}{1-nu},\qquad
+  B_{\mathrm{fp32}} = \gamma_n\sum_j |a_j| + \text{decode error},
+\end{equation}
+with $u=2^{-24}$ and explicit guard floors, and separately record CPU/GPU
+agreement experiments. This is an arithmetic model, not a formal proof of
+compiled GLSL, FMA contraction, transcendental approximations or device-specific
+behavior. We therefore keep empirical fallback/validation and do not claim a
+formal GPU proof from CPU float64 calculations.
+
+\measured\ On 72 deterministic points (random interior plus reference
+surface-band grid corners), actual \code{sdfc query} output on the Vulkan RADV
+device compared with independent CPU float64 trilinear evaluation of the
+decoded dense grid gives max/rms absolute difference $5.47\times10^{-7}$ /
+$2.98\times10^{-7}$ for \code{none.sdfc} and $5.73\times10^{-7}$ /
+$2.96\times10^{-7}$ for \code{uniform16.sdfc}. Both are below the explicit
+budgets ($1.21\times10^{-5}$ FP32; $2.56\times10^{-4}$ including FP16 decode
+term). Repeated XDF queries produced identical parsed values (max difference
+0). These validate the implementation numerically on this device; they are not
+a proof for every GPU or shader path.
+
+% ============================================================================
+\section{Compression Integration}
+\label{sec:integration}
+
+Certification is implemented as a shared C++ subsystem
+(\code{src/compression/Certification.hpp,.cpp}) used by builders, tests, the
+CLI audit and the Python research models. Six profiles are selectable with
+\code{--certification-profile}:
+\code{fast_empirical} (legacy empirical/validation behavior, default for
+backward compatibility of production benchmarks), \code{balanced_safe}
+(requires finite error certificates, rejects unsafe quantization and uses
+$8\times$ target scale with explicit unresolved allowance),
+\code{strict_certified} (requires error and regularity certificates,
+quantization safety, conservative target scale and unresolved fraction limit),
+\code{topology_preserving} (adds zero sign mismatch, low topology risk and
+conditional topology status), \code{maximum_accuracy} (tighter scale/risk) and
+\code{custom_certification} (CLI flags for target, unresolved limit and
+required error/regularity/sign/boundary/topology/quantization constraints).
+Invalid profile names are rejected. Unresolved regions are explicitly marked;
+a strict profile fails with a descriptive error if its unresolved fraction
+exceeds the allowed limit, rather than claiming success.
+
+\measured\ On the small blob integration test, \code{balanced_safe} accepted
+88 candidates and rejected 20, built 8 certified regions and one rejected
+fallback region with explicit unresolved accounting (sidecar manifest written).
+The strict XDF test produced a manifest with per-cell 32-byte records and zero
+unresolved cells at the configured target; strict adaptive at a tight target
+correctly failed with ``unresolved region fraction exceeds allowed'' instead of
+silently returning an unproved asset. Production XDF/adaptive default
+\code{fast_empirical} behavior is preserved when no profile is requested;
+certification metadata is not serialized into the hot \code{.sdfc} format
+(32-byte records live in an optional sidecar/audit manifest). Existing codec
+compatibility is preserved and all old assets remain readable.
+
+% ============================================================================
+\section{Test Geometry Suite and Mesh Audit}
+\label{sec:suite}
+
+The analytic suite contains 28 shapes in three classes: simple (sphere, box,
+capsule, torus, cylinder, ellipsoid), topological (two/three components,
+hollow sphere, nested shells, narrow tunnel torus, multiple cavities,
+interconnected cavities, multiple parallel tori, closed thin shell) and
+adversarial (thin slab, narrow bridge, near-touching components, narrow gap,
+tiny isolated component, thin tunnel, high-curvature torus, sharp edges,
+close parallel plates, small cavity, rapidly varying curvature, precision-limit
+pair). Every shape has an explicit reference convention, expected Betti tuple
+and, where meaningful, a declared reach bound. The box/cylinder/sharp-edge
+references are explicitly non-smooth; the ellipsoid and radial curvature shapes
+use declared implicit zero-set conventions rather than exact Euclidean distance.
+
+\paragraph{Robust OBJ audit.}
+\code{rabbit.obj} has 35,947 vertices (34,834 referenced by faces), 69,451
+triangles, 104,288 edges, 1 connected face component, 0 degenerate triangles,
+0 duplicate triangles, 0 non-manifold edges, 0 inconsistent orientation edges,
+223 boundary edges and Euler characteristic $-3$; it is therefore not treated
+as a closed watertight manifold without declaring the boundary convention.
+Degenerate triangles, open boundaries, non-manifold edges, inconsistent
+orientation, duplicate components and self-intersecting triangle pairs are
+synthetic invalid fixtures and are detected separately from compression
+failures; exhaustive self-intersection checking of 69k rabbit triangles is a
+declared limitation.
+
+% ============================================================================
+\section{Adversarial Experiments}
+\label{sec:adversarial}
+
+The adversarial suite exposes the failure modes this task targets:
+\begin{itemize}
+\item \textbf{Disappearing components/thin bridges/tiny features:} erosion bias
+  breaks the narrow bridge at $E=0.045$ and removes the tiny component at
+  $E=0.030$.
+\item \textbf{Merging components/narrow gaps:} inflation merges near-touching
+  components at $E=0.005$ on the finite grid and near the critical gap
+  half-width on a resolved continuum.
+\item \textbf{Tunnels and cavities:} inflation closes a thin tunnel at
+  $E=0.315$ and fills a spherical cavity at $E=0.340$ (hollow sphere) or
+  $E=0.060$ (small box cavity).
+\item \textbf{Quantization:} global uniform field rounding can merge
+  near-touching components at coarse steps while preserving simple shapes;
+  per-format coefficient quantization budgets remain conservative ($0$
+  false-accept cells across all 320 format-cell combinations).
+\item \textbf{LOD interpolation:} shifted torus endpoints both have
+  $\beta=(1,1,0)$ but $t=0.5$ has $\beta=(2,0,0)$.
+\item \textbf{Non-smooth/invalid input:} boxes/sharp edges fail the
+  $C^1$/reach assumptions; invalid OBJ fixtures are diagnosed as mesh failures
+  before compression semantics are asserted.
+\end{itemize}
+None of these adversarial cases is hidden by RMS error: each reports the
+critical feature scale and the scalar RMS offset at which topology changes.
+
+% ============================================================================
+\section{Controlled Ablations A--K}
+\label{sec:ablations}
+
+All ablations use the same local cell dataset (256 synthetic + 48 rabbit
+surface-band cells), the same target $\tau=0.01$, the same dense check grids
+and the same branch-and-bound budget; topology/GPU/LOD components use the shared
+geometry suite and Vulkan query protocol. Results are summary; full raw values
+are in \code{assets/prototypes/certtopo_results.json}.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Controlled ablation summary (all measured in this run; see raw JSON for all fields).}\label{tab:ablations}
+\begin{tabular}{@{}p{0.17\linewidth}p{0.76\linewidth}@{}}
+\toprule
+Ablation & Measured result \\
+\midrule
+A legacy CASL & pass @0.01 $=0.076$, false accepts 0, median tightness $8.37$, median $6.1\times10^{-4}$\,ms; covering witness underbounds by $2\times$ \\
+B corrected covering & pass $=0.0$, false accepts 0, median tightness $15.74$, witness fixed true; proof no longer unsound \\
+C adaptive interval & pass $=0.0$, 256/256 unresolved at $\tau=0.01$ with 64-subtile budget, false accepts 0, $1.41$\,ms median \\
+D Bernstein & synthetic pass $=0.0$ (loose shape-vs-interval), rabbit pass $=1.0$, rabbit tightness median $1.00000000004$, false accepts 0 \\
+E Taylor models & finite 104/192, 88 unresolved, pass on resolved $=0.333$, tightness median $1.00000000001$, false accepts 0, $0.458$\,ms \\
+F quantization-aware & 0 false accepts across FP32/FP16/INT16/INT8 $\times80$ cells; FP16 topology stress 7/7 expected on selected shapes; precision sweep identifies near-touch threshold \\
+G conservative sign & 400 sign probes, 0 false certifications; 400 safe-step probes, 0 violations; causal C++ selftest true \\
+H topology-aware policy & 27/28 suite exact at $48^3$ (9/9 topological, 12/13 adversarial); 6/6 adversarial feature perturbations destroy topology at small bias; 1 resolution-sensitive shape \\
+I gradient/regularity & 600 gradient interval samples, 0 false enclosures; 9/9 isotopy certificates at $E=0.005,G=0.05$; 9/9 conditional without reference proof; 9/9 rejected when $E>\rho$ \\
+J boundary/LOD & blending FD max $1.20\times10^{-4}$, formula verified; endpoints equal topology, intermediate differs; convex error bound $0.02$; GPU FP32 budget dominates \\
+K complete & local false accepts 0; 344 unresolved explicitly reported (256 BnB + 88 Taylor); 32-byte record = $1.6\times$ a 20\,B quadratic; invalid mesh fixtures all detected; arbitrary-mesh global topology not claimed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Certification Performance and Overhead}
+\label{sec:performance}
+
+\measured\ The complete Prompt 05 experiment runs in $77.4$\,s on this CPU
+with Python/NumPy plus Vulkan query subprocesses; mesh audit is $6.25$\,s,
+local cell certification $1.4$\,s, quantization/topology stress $40.5$\,s,
+geometry suite/isotopy/persistence $23.7$\,s, LOD/blending $1.05$\,s, GPU
+validation $0.67$\,s. Per-cell generation medians are: legacy/corrected
+Lipschitz $0.0006/0.0012$\,ms, Bernstein (shape/rabbit) $0.92/4.19$\,ms,
+interval fixed $1.8$\,ms, adaptive BnB $1.41$\,ms, Taylor $0.458$\,ms. The
+compact record is 32\,B; per-node certificate sidecars on production assets are
+$32N$ bytes and remain cold metadata (not GPU hot data). For comparison the
+earlier CASL layouts were 16/24/48\,B; our unified record includes method,
+quantization, gradient and sign fields in 32\,B. Overhead must be weighed
+against tighter certificates and avoided false accepts; strict profiles make
+unresolved regions explicit and may fail builds when budgets are insufficient.
+
+% ============================================================================
+\section{Production Integration and Preset Semantics}
+\label{sec:presets}
+
+CLI entry points:
+\begin{verbatim}
+sdfc certification-selftest [--out selftest.json]
+sdfc certification-audit asset.sdfc --out manifest.json [--profile P] [--target T]
+sdfc compress ... --certification-profile fast_empirical|balanced_safe|
+  strict_certified|topology_preserving|maximum_accuracy|custom_certification
+  [--certification-target E] [--certification-max-unresolved F]
+  [--certification-require-error|regularity|sign|boundary|topology]
+  [--certification-sidecar manifest.json]
+\end{verbatim}
+\code{fast_empirical} preserves legacy empirical behavior and is the default
+so the committed production benchmark protocol remains reproducible.
+\code{balanced_safe} enforces error certificates, rejects quantization-unsafe
+candidates and allows a bounded unresolved fraction; \code{strict_certified}
+requires regularity evidence and zero unresolved regions by default;
+\code{topology_preserving} additionally requires zero sign mismatch and low
+topology risk and labels only conditional topology status; \code{maximum_accuracy}
+tightens targets/risk; \code{custom_certification} applies explicit CLI flags.
+The audit manifest maps stored descriptors to explicit statuses without
+promoting heuristic topology flags to topology certificates. The production
+\code{.sdfc} format was not changed; optional manifests are sidecar JSON.
+
+% ============================================================================
+\section{Limitations and Unresolved Mathematical Problems}
+\label{sec:limitations}
+
+\begin{itemize}
+\item \textbf{Reference ambiguity.} Certificates bind to a declared reference
+  (analytic SDF vs trilinear reference grid vs mesh). Exact Euclidean distance
+  of an arbitrary triangle mesh and its medial-axis/edge singularities is not
+  certified here.
+\item \textbf{Topology proof scope.} The isotopy condition is sufficient under
+  $C^1$, gradient lower bound, reach and boundary hypotheses. It does not
+  establish topology for arbitrary non-manifold, sharp, non-watertight or
+  self-intersecting meshes; those remain conditional or unresolved. Voxel-grid
+  Betti/cavity/Euler measurements are resolution/connectivity-dependent
+  empirical estimates.
+\item \textbf{Quantization and evaluation.} Real-coefficient certificates do
+  not prove compiled GPU binary32 behavior (FMA, evaluation order, approximate
+  functions, device differences); GPU validation is empirical and separate from
+  the certificate. The global field-quantization experiments are stress tests,
+  not proofs.
+\item \textbf{Persistent homology.} Only 0-dimensional sublevel/superlevel
+  diagnostics are implemented; full degree-1/degree-2 persistence, stability
+  under arbitrary metrics and topology guarantees are not claimed.
+\item \textbf{Mesh audit.} Exhaustive self-intersection detection on 69k
+  rabbit triangles was not run; exact checks cover synthetic invalid fixtures.
+  OBJ parsing conventions and boundary/non-manifold diagnosis are documented.
+\item \textbf{Coverage and budgets.} Local-cell benchmark is 256 synthetic +
+  48 rabbit surface-band cells, not the entire production hierarchy. Interval
+  branch-and-bound with a 64-subtile budget left 256 synthetic cells unresolved
+  at $\tau=0.01$; unresolved is reported, never counted as certified. Strict
+  profiles may reject more candidates or fail where tighter references,
+  higher precision or smaller cells are required.
+\item \textbf{Performance.} Python/NumPy prototype timings are not production
+  GPU timings; C++ certificate generation/traversal integration has separate
+  costs and production default remains empirical for compatibility.
+\end{itemize}
+
+% ============================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+This work replaces heuristic ``certified'' labels with a shared, explicit
+certification system: outward-rounded intervals, Bernstein and Taylor
+enclosures, quantization-aware decoded-model bounds, conservative sign and
+safe stepping, complete blending-gradient and LOD interpolation bounds,
+zero-set isotopy sufficient conditions, compact 32-byte records, explicit
+status levels and enforcement profiles. It corrects the production
+recursive/self-optimizing covering radius, and empirically demonstrates both
+the capabilities and limits of certification: tight Bernstein/Taylor bounds on
+compatible cells, conservative but loose interval/Lipschitz bounds, explicit
+unresolved regions, quantization-induced topology changes, reach-limited
+feature loss, endpoint-insufficient LOD interpolation, measured GPU agreement
+with an explicit FP32 budget, and controlled ablations A--K. The central
+principle is preserved in implementation: a compressed SDF must know what it
+has preserved, under which reference and assumptions, and when it cannot
+safely certify a region. Empirical evidence is never silently promoted to a
+mathematical guarantee.
+
+% ============================================================================
+\section{Complete Bibliography}
+\label{sec:bibliography}
+\begin{thebibliography}{99}
+
+\bibitem{moore1966}
+R.~E. Moore.
+\emph{Interval Analysis}. Prentice-Hall, 1966.
+
+\bibitem{neumaier1990}
+A.~Neumaier.
+\emph{Interval Methods for Systems of Equations}. Cambridge University Press, 1990.
+
+\bibitem{ratschek1985}
+H.~Ratschek and J.~Rokne.
+\emph{Computer Methods for the Range of Functions}. Ellis Horwood, 1984.
+
+\bibitem{tucker2011}
+W.~Tucker.
+\emph{Validated Numerics: A Short Introduction to Rigorous Computations}.
+Princeton University Press, 2011.
+
+\bibitem{bernstein1912}
+S.~N. Bernstein.
+On the best approximation of continuous functions by polynomials of a given
+degree. \emph{Communications of the Kharkov Mathematical Society}, 13:49--194, 1912.
+
+\bibitem{farouki2012}
+R.~T. Farouki.
+The Bernstein polynomial basis: a centennial retrospective.
+\emph{Computer Aided Geometric Design}, 29(6):379--419, 2012.
+
+\bibitem{berz1998}
+M.~Berz and K.~Makino.
+Verified integration of ODEs and flows using differential algebraic methods on
+high-order Taylor models. \emph{Reliable Computing}, 4:361--369, 1998.
+
+\bibitem{makino2003}
+K.~Makino and M.~Berz.
+Taylor models and other validated functional inclusion methods.
+\emph{International Journal of Pure and Applied Mathematics}, 4(4):379--456, 2003.
+
+\bibitem{federer1959}
+H.~Federer.
+Curvature measures. \emph{Transactions of the American Mathematical Society},
+93(3):418--491, 1959.
+
+\bibitem{chazal2009}
+F.~Chazal, D.~Cohen-Steiner, and A.~Lieutier.
+A sampling theorem for restricted Delaunay filtrations.
+\emph{Journal of the ACM}, 56(1):1--32, 2009.
+
+\bibitem{edelsbrunner2002}
+H.~Edelsbrunner and J.~L. Harer.
+\emph{Computational Topology: An Introduction}. American Mathematical Society, 2010.
+
+\bibitem{zomorodian2005}
+A.~Zomorodian and G.~Carlsson.
+Computing persistent homology.
+\emph{Discrete \& Computational Geometry}, 33(2):249--274, 2005.
+
+\bibitem{niyogi2008}
+P.~Niyogi, S.~Smale, and S.~Weinberger.
+Finding the homology of submanifolds with high confidence from random samples.
+\emph{Discrete \& Computational Geometry}, 39:419--441, 2008.
+
+\bibitem{ehresmann1951}
+C.~Ehresmann.
+Les connexions infinitésimales dans un espace fibré différentiable.
+In \emph{Colloque de Topologie (Bruxelles)}, 29--55, 1951.
+
+\bibitem{milnor1963}
+J.~Milnor.
+\emph{Morse Theory}. Princeton University Press, 1963.
+
+\bibitem{osher2003}
+S.~Osher and R.~Fedkiw.
+\emph{Level Set Methods and Dynamic Implicit Surfaces}. Springer, 2003.
+
+\bibitem{hart1996}
+J.~C. Hart.
+Sphere tracing: a geometric method for the antialiased ray tracing of implicit
+surfaces. \emph{The Visual Computer}, 12(10):527--545, 1996.
+
+\bibitem{kearfott1996}
+R.~B. Kearfott.
+\emph{Rigorous Global Search: Continuous Problems}. Kluwer, 1996.
+
+\bibitem{casl2026}
+H.~L. Rocha.
+\emph{Mathematically Certified SDF Compression: CASL report}.
+\code{docs/report/certified_sdf_compression.tex}, repository, 2026.
+
+\bibitem{tacp2026}
+H.~L. Rocha.
+\emph{Topology-Aware SDF Compression Policy (TACP) report}.
+\code{docs/report/topology_aware_sdf_compression.tex}, repository, 2026.
+
+\end{thebibliography}
+
+\end{document}

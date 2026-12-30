@@ -5,8 +5,8 @@ A GPU-accelerated C++20 / Vulkan framework that converts a triangle mesh (defaul
 that is ray-marched directly on the GPU without reconstructing the mesh. It implements and compares
 **25 production SDF compression algorithms** (including a no-compression baseline), each measured by the same
 GPU validation pipeline and available for **real-time side-by-side comparison** in the interactive
-editor, plus **15 implemented and measured research-prototype entries** from the follow-on design
-reports (including the 10-representation BASIS mathematical-basis laboratory and the Adaptive Compression 2.0 ablation/search study; 40 measured codec/prototype entries in total). A single unified scientific paper with one title, abstract, table of contents and bibliography,
+editor, plus **16 implemented and measured research-prototype entries** from the follow-on design
+reports (including the 10-representation BASIS mathematical-basis laboratory, the Adaptive Compression 2.0 ablation/search study and the Certified Geometry & Topology Preservation study; 41 measured codec/prototype entries in total). A single unified scientific paper with one title, abstract, table of contents and bibliography,
 literature citations, public-domain figures, measured results, complete individual picture galleries
 for every algorithm result and every exported LOD (394 gallery images across all 25 codecs, including
 per-LOD difference maps and glass 8+8 renders), 50 continuous L0→Ln→L0 ping-pong linear
@@ -19,31 +19,32 @@ sources in `docs/report/unified/`; gallery generator
 [`scripts/generate_report_gallery.py`](scripts/generate_report_gallery.py)). The unified paper
 integrates the Neural Evolutionary SDF, Advanced Hybrid Optimization with comparative benchmark,
 EHSC design and benchmark, Recursive parent-predicted, Self-optimizing, Symbol dictionary,
-Multi-codec v1.5, Adaptive Compression 2.0, XDF GPU Runtime Revolution and Photosphere \& Material Lab designs into a conventional paper structure
+Multi-codec v1.5, Adaptive Compression 2.0, Certified Geometry & Topology Preservation, XDF GPU Runtime Revolution and Photosphere \& Material Lab designs into a conventional paper structure
 (introduction, related work, theory, system, methods, rendering/interactive system, methodology,
 results, discussion, conclusion, appendices) with one linear table of contents. Original specialist
 LaTeX sources remain in `docs/` for reference; `scripts/build_consolidated_report.sh` compiles only
 the unified `docs/report/technical_report.tex` and syncs the compact web copy. Standalone PDFs for
 each individual report are built by `scripts/build_individual_reports.sh` under `docs/report/` and
-`docs/` (25 reports plus the unified paper), including the no-code-change Local SDF Mathematical
+`docs/` (26 reports plus the unified paper), including the no-code-change Local SDF Mathematical
 Basis Frontier study [`docs/report/local_sdf_basis_research.pdf`](docs/report/local_sdf_basis_research.pdf)
 (adaptive Hermite, Chebyshev/Legendre, compact Wendland RBF, Bernstein and low-rank tensor local
 residuals), the implemented Mathematical Basis Benchmark Laboratory report
 [`docs/report/mathematical_basis_benchmark.pdf`](docs/report/mathematical_basis_benchmark.pdf)
 (constant/linear/quadratic/parent-quadratic baselines plus Hermite, Chebyshev, Legendre, Bernstein,
 Wendland RBF and local tensor-train under one identical-protocol CPU benchmark), and the production
-XDF GPU runtime report [`docs/report/xdf_gpu_runtime.pdf`](docs/report/xdf_gpu_runtime.pdf) and the Adaptive Compression 2.0 report
-[`docs/report/adaptive_compression_2.pdf`](docs/report/adaptive_compression_2.pdf). For an immediately browsable visual comparison of all
+XDF GPU runtime report [`docs/report/xdf_gpu_runtime.pdf`](docs/report/xdf_gpu_runtime.pdf), the Adaptive Compression 2.0 report
+[`docs/report/adaptive_compression_2.pdf`](docs/report/adaptive_compression_2.pdf) and the Certified Geometry & Topology Preservation report
+[`docs/report/certified_geometry_topology.pdf`](docs/report/certified_geometry_topology.pdf). For an immediately browsable visual comparison of all
 algorithms and all LOD levels, see [`docs/RESULTS.md`](docs/RESULTS.md) (25 production codecs and
 all 98 exported LODs in basic, difference-map and glass 8+8 views, plus 25 auto-LOD maps and 50 continuous LOD animation MP4 loops (Basic + Glass 8+8), with
 metrics, GPU ray-march render times, compression times and estimated FLOPs per frame), and the
 measured research-prototype results index [`docs/PROTOTYPE_RESULTS.md`](docs/PROTOTYPE_RESULTS.md)
-covering all fifteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
-TACP, MVT, XDF, BASIS and Adaptive 2.0 ablations/search) with 77 generated figures, 237 reported metrics, raw JSON measurements and two
+covering all sixteen design reports (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP,
+TACP, MVT, XDF, BASIS, Adaptive 2.0 ablations/search and Certified Geometry & Topology Preservation) with 83 generated figures, 251 reported metrics, raw JSON measurements and two
 live Vulkan GPU motion clips rendered by `tools/report_prototypes/temporal/render_temporal_animation.py`.
 The web showcase keeps the original benchmark template: hero, unified viewer, algorithm frontier
 charts/table and results for the 25 production codecs, plus one compact problem-class comparison
-section for the 15 research prototypes (40 codec/prototype entries total). `assets/algorithms/comparison.json`
+section for the 16 research prototypes (41 codec/prototype entries total). `assets/algorithms/comparison.json`
 remains the single `sdfc compare` experiment for the 25 production codecs; the prototypes cover
 different problem classes and keep their own experiments and raw outputs under
 `assets/prototypes/*_results.json`, indexed by `assets/prototypes/index.json` and compared by
@@ -97,7 +98,7 @@ requires Python or PyTorch.
 ```bash
 make -j6              # compiles SPIR-V shaders and build/sdfc (CLI + editor)
 make shaders          # shaders only
-make test             # builds then runs tests/run_tests.py, test_xdf.py and test_adaptive2.py
+make test             # builds then runs tests/run_tests.py, test_xdf.py, test_adaptive2.py and test_certification.py
 ```
 
 The build is self-contained; third-party ImGui sources are vendored under `third_party/imgui`.
@@ -135,6 +136,13 @@ The build is self-contained; third-party ImGui sources are vendored under `third
     --algorithm adaptive --preset balanced --adaptive-mode G \
     --adaptive-beam 16 --adaptive-frontier 16 --adaptive-error 0.004 \
     --adaptive-calibration assets/calibration/current.json
+
+# 1c4) Prompt 05 certification subsystem: mathematical selftest, asset audit and profile
+./build/sdfc certification-selftest --out /tmp/certification_selftest.json
+./build/sdfc certification-audit assets/algorithms/xdf.sdfc --out /tmp/xdf_cert_manifest.json
+./build/sdfc compress --input rabbit.obj --output rabbit_certified.sdfc \
+    --algorithm adaptive --certification-profile balanced_safe \
+    --certification-sidecar /tmp/rabbit_cert_manifest.json
 
 # 1d) Neural-evolutionary hierarchical analytical SDF (standalone trainer -> NEVS -> FLDD type 14)
 #     The committed trained model lives in models/rabbit_evolved/ and is used automatically for
@@ -347,31 +355,31 @@ cd docs/report && pdflatex technical_report && bibtex technical_report && \
 
 | Algorithm | Representation | LODs | Core payload | Ratio vs 128³ grid | Surface RMS | Surface max | Normal mean | Ray ms (finest) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 4.22 |
-| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 4.20 |
-| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 4.24 |
-| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 4.35 |
-| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 5.35° | 26.34 |
-| `recursive` | Recursive parent-predicted octree of quantized local polynomial/spectral/root-expression models with smooth blending and certified bounds | 5 | 3573.2 KB | 2.29× | 0.001164 | 0.006015 | 10.75° | 61.80 |
-| `self_optimizing` | Self-optimizing function discovery: primitives/composed CSG/polynomial/spectral/wavelet cells, Pareto rate-distortion selection, global hierarchy optimization, shared templates, certified bounds | 5 | 4070.8 KB | 2.01× | 0.000922 | 0.006015 | 8.69° | 133.49 |
-| `symbol` | JPEG-inspired learned SDF symbol dictionary: 4³ block and sparse 3³ cosine symbols, gradient-aligned quaternion rotations/reflections, offsets, amplitude, sparse 4³ DCT residual layers, local block/polynomial/root fallbacks, global dictionary optimization, certified bounds | 5 | 650.9 KB | 12.58× | 0.001540 | 0.008353 | 9.87° | 150.84 |
-| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 10.21 |
-| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 12.12 |
-| `predictive` | Causal/adaptive block vector predictor (first/linear/gradient/second), signed 8–24-bit residuals, RLE/zlib disk streams, progressive layers, per-LOD FP16 runtime cache | 2 | 3256.6 KB stored / 8192.1 KB runtime | 2.52× | 0.000300 | 0.004590 | 4.47° | 4.64 |
-| `block_transform` | Block-adaptive 3D DCT-II/Haar/lifting with sparse coefficients, quantization matrix and progressive layers | 3 | 505.4 KB stored / 12288.1 KB runtime | 16.21× | 0.000526 | 0.005066 | 6.08° | 4.57 |
-| `gpu_texture` | Direct BC4 4×4 slice-block texture codec with Vulkan format capability query, affine mapping and fallback metadata | 1 | 1025.1 KB stored/runtime | 7.99× | 0.000740 | 0.004749 | 9.27° | 6.25 |
-| `lifting_wavelet` | Multilevel CDF 5/3 / CDF 9/7 / Haar lifting wavelet blocks with sparse coefficients and progressive cache layers | 3 | 584.2 KB stored / 12288.1 KB runtime | 14.02× | 0.000670 | 0.005465 | 6.78° | 4.41 |
-| `tensor_train` | Per-block TT-SVD with adaptive ranks, quantized cores, rank LODs, direct contraction or cache runtime | 2 | 579.7 KB stored / 8192.1 KB runtime | 14.13× | 0.000430 | 0.005133 | 5.44° | 4.61 |
-| `adaptive` | Adaptive 2.0 calibrated multi-objective mixed-codec hierarchy (FLDD type 13 v2; 10-objective Pareto, bounded global beam, grouping, safety, LOD schedule) | 5 | 596.4 KB stored / 506.8 KB runtime | 13.74× | 0.001735 | 0.009043 | 8.81° | 67.64 |
+| `none` | Uncompressed dense FP32 grid (no compression baseline) | 1 | 8193.1 KB | 1.00× | 0.000300 | 0.004590 | 4.47° | 4.25 |
+| `uniform16` | Dense FP16 grid, trilinear lookup | 1 | 4097.1 KB | 2.00× | 0.000300 | 0.004590 | 4.47° | 4.02 |
+| `deflate16` | FP16 grid + zlib/DEFLATE on disk, inflated at load | 1 | 3182.5 KB | 2.57× | 0.000300 | 0.004590 | 4.47° | 3.98 |
+| `narrowband` | Sparse 8³-cell FP16 bricks in ±0.10 band + 32³ far-field proxy + sign bits | 1 | 2337.1 KB | 3.51× | 0.000300 | 0.004590 | 4.47° | 4.31 |
+| `wavelet` | Sparse 3D Haar/WHT with 26-neighbour detail dilation, bitsets + prefix ranks, int8 details | 5 | 1911.1 KB | 4.29× | 0.001057 | 0.006452 | 5.35° | 26.40 |
+| `recursive` | Recursive parent-predicted octree of quantized local polynomial/spectral/root-expression models with smooth blending and certified bounds | 5 | 3570.6 KB | 2.29× | 0.001166 | 0.006015 | 10.75° | 62.02 |
+| `self_optimizing` | Self-optimizing function discovery: primitives/composed CSG/polynomial/spectral/wavelet cells, Pareto rate-distortion selection, global hierarchy optimization, shared templates, certified bounds | 5 | 4070.8 KB | 2.01× | 0.000922 | 0.006015 | 8.69° | 133.45 |
+| `symbol` | JPEG-inspired learned SDF symbol dictionary: 4³ block and sparse 3³ cosine symbols, gradient-aligned quaternion rotations/reflections, offsets, amplitude, sparse 4³ DCT residual layers, local block/polynomial/root fallbacks, global dictionary optimization, certified bounds | 5 | 650.9 KB | 12.58× | 0.001540 | 0.008353 | 9.87° | 150.74 |
+| `analytical` | Shared primitive dictionary + CSG expression graph | 1 | 2.5 KB | 3294.82× | 0.028705 | 0.123166 | 42.60° | 10.33 |
+| `hybrid` | Analytical CSG base + adaptive octree trilinear residuals | 5 | 6753.2 KB | 1.21× | 0.001511 | 0.013071 | 9.13° | 11.91 |
+| `predictive` | Causal/adaptive block vector predictor (first/linear/gradient/second), signed 8–24-bit residuals, RLE/zlib disk streams, progressive layers, per-LOD FP16 runtime cache | 2 | 3256.6 KB stored / 8192.1 KB runtime | 2.52× | 0.000300 | 0.004590 | 4.47° | 4.56 |
+| `block_transform` | Block-adaptive 3D DCT-II/Haar/lifting with sparse coefficients, quantization matrix and progressive layers | 3 | 505.4 KB stored / 12288.1 KB runtime | 16.21× | 0.000526 | 0.005066 | 6.08° | 4.27 |
+| `gpu_texture` | Direct BC4 4×4 slice-block texture codec with Vulkan format capability query, affine mapping and fallback metadata | 1 | 1025.1 KB stored/runtime | 7.99× | 0.000740 | 0.004749 | 9.27° | 6.09 |
+| `lifting_wavelet` | Multilevel CDF 5/3 / CDF 9/7 / Haar lifting wavelet blocks with sparse coefficients and progressive cache layers | 3 | 584.2 KB stored / 12288.1 KB runtime | 14.02× | 0.000670 | 0.005465 | 6.78° | 4.55 |
+| `tensor_train` | Per-block TT-SVD with adaptive ranks, quantized cores, rank LODs, direct contraction or cache runtime | 2 | 579.7 KB stored / 8192.1 KB runtime | 14.13× | 0.000430 | 0.005133 | 5.44° | 4.70 |
+| `adaptive` | Adaptive 2.0 calibrated multi-objective mixed-codec hierarchy (FLDD type 13 v2; 10-objective Pareto, bounded global beam, grouping, safety, LOD schedule) | 5 | 596.4 KB stored / 506.8 KB runtime | 13.74× | 0.001735 | 0.009043 | 8.81° | 67.57 |
 | `neural_evolutionary` | Neural-guided evolutionary hierarchy: root analytical expression tree over primitives/CSG/smooth ops plus local quadratic residuals on an octree (standalone NumPy/PyTorch trainer; runtime executes FLDD type 14 only) | 6 | 471.6 KB | 17.37× | 0.001121 | 0.009030 | 9.45° | 631.91 |
-| `neural_lod_mimic` | Per-octree-LOD neural SDF mimic distillation: one neural student per LOD against the original SDF, student-disagreement guided octree refinement + local quadratic residuals (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001693 | 0.008400 | 10.92° | 657.09 |
-| `neural_lod_mimic_normal` | Normal-aware Neural LOD Mimic: auxiliary surface-normal head per LOD student + normal-constrained leaf quadratic refits (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001486 | 0.008984 | 9.79° | 669.89 |
-| `neural_lod_mimic_lipschitz` | Lipschitz-constrained normal-aware Neural LOD Mimic: analytic 1-Lipschitz/eikonal student penalties, conservative 1-Lipschitz ellipsoid root, 2,037 node value+normal+Lipschitz hinge refits, linear blending + audited descriptor lip bound (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.004765 | 0.017872 | 11.39° | 695.86 |
-| `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 octree blending, coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.006525 (vs 0.011917 Lipschitz NLM), descriptor lip 2.6315 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.001555 | 0.007987 | 9.09° | 945.75 |
-| `neural_evolutionary_lod_mimic` | Neural evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, six-pass endpoint/interpolation 1-Lipschitz hinge refits and audited descriptor lip bound covering endpoints and interpolated fields; continuous interp mean surface RMS 0.094379→0.009563 before→after refit (vs evolved baseline 0.025506→0.009563), descriptor lip 6.8820 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.1 KB | 17.35× | 0.001200 | 0.007047 | 9.22° | 1947.01 |
-| `neural_evolutionary_mixed_lod_mimic` | Neural evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (ellipsoid, sphere, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 blending, six-pass endpoint/interpolation residual refits and audited descriptor lip covering endpoints and interpolated fields; continuous interp mean surface RMS 0.091667→0.007069 before→after refit (vs evolved baseline 0.025506→0.007069), descriptor lip 4.1806 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.8 KB | 17.33× | 0.001444 | 0.009850 | 10.60° | 2827.09 |
-| `neural_evolutionary_skeleton_lod_mimic` | Neural evolutionary octree warm start + detailed 69-joint/68-bone rabbit-skeleton-anchored LOD-0 root (19-vertebra vertebral column, five rib pairs, rotated head/arms/legs; 25 shapes placed around bones using all nine basic SDF primitive types with non-uniform scale and quaternion rotations within a 0.12 bone-anchor radius, loss 2.467e-4) + all NLM techniques; color-coded skeleton overlay drawn in basic renders and embedded in Basic + Glass 8+8 MP4 videos; continuous interp mean surface RMS 0.090009→0.007101 before→after refit (vs evolved baseline 0.025506→0.007101), descriptor lip 3.6118 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 473.4 KB | 17.30× | 0.001318 | 0.008707 | 9.90° | 3631.95 |
-| `xdf` | Execution-Aware Predictive Cell Hierarchy (FLDD evaluator type 15, format v1.7): parent-predicted sparse quantized quadratic residuals in Morton-ordered 64-cell pages, 24-byte cell records, level bitsets/prefix ranks/page directories, page-shared quantization, packed coefficient pool, bounded state-carrying traversal, blend-gradient-correct smooth sibling blending, analytic gradients reused for normals and certified conservative bounds | 4 | 2875.1 KB | 2.85× | 0.001274 | 0.006283 | 9.58° | 32.80 |
+| `neural_lod_mimic` | Per-octree-LOD neural SDF mimic distillation: one neural student per LOD against the original SDF, student-disagreement guided octree refinement + local quadratic residuals (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001693 | 0.008400 | 10.92° | 656.78 |
+| `neural_lod_mimic_normal` | Normal-aware Neural LOD Mimic: auxiliary surface-normal head per LOD student + normal-constrained leaf quadratic refits (standalone NumPy trainer; runtime executes FLDD type 14 only) | 6 | 345.1 KB | 23.74× | 0.001486 | 0.008984 | 9.79° | 669.69 |
+| `neural_lod_mimic_lipschitz` | Lipschitz-constrained normal-aware Neural LOD Mimic: analytic 1-Lipschitz/eikonal student penalties, conservative 1-Lipschitz ellipsoid root, 2,037 node value+normal+Lipschitz hinge refits, linear blending + audited descriptor lip bound (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.004765 | 0.017872 | 11.39° | 695.69 |
+| `neural_lod_mimic_lipschitz_interp` | Interpolation-aware Lipschitz Neural LOD Mimic: extends the previous mode with an interpolation-optimized six-LOD cutoff schedule (0/2/3/4/5/6), smoothstep C1 octree blending, coupled adjacent-LOD linear interpolation blend loss during student fine-tuning and four-pass endpoint/interpolation residual refits with 1-Lipschitz hinge constraints; continuous interp mean surface RMS 0.006525 (vs 0.011917 Lipschitz NLM), descriptor lip 2.6315 covering interpolated-field gradient audit (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 345.1 KB | 23.74× | 0.001555 | 0.007987 | 9.09° | 945.57 |
+| `neural_evolutionary_lod_mimic` | Neural evolutionary octree warm start + NLM multi-ellipsoid root distillation + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD blend loss, conservative 1-Lipschitz root projection, smoothstep C1 octree blending, six-pass endpoint/interpolation 1-Lipschitz hinge refits and audited descriptor lip bound covering endpoints and interpolated fields; continuous interp mean surface RMS 0.094379→0.009563 before→after refit (vs evolved baseline 0.025506→0.009563), descriptor lip 6.8820 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.1 KB | 17.35× | 0.001200 | 0.007047 | 9.22° | 1947.11 |
+| `neural_evolutionary_mixed_lod_mimic` | Neural evolutionary octree warm start + mixed-shape LOD-0 root using all nine basic SDF primitive types (ellipsoid, sphere, box, rounded box, capsule, cylinder, cone, torus, plane) with optimized non-uniform scale and quaternion rotations + all NLM techniques: normal-aware Lipschitz/eikonal per-LOD students, coupled adjacent-LOD fine-tuning, conservative 1-Lipschitz root projection, smoothstep C1 blending, six-pass endpoint/interpolation residual refits and audited descriptor lip covering endpoints and interpolated fields; continuous interp mean surface RMS 0.091667→0.007069 before→after refit (vs evolved baseline 0.025506→0.007069), descriptor lip 4.1806 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 472.8 KB | 17.33× | 0.001444 | 0.009850 | 10.60° | 2827.02 |
+| `neural_evolutionary_skeleton_lod_mimic` | Neural evolutionary octree warm start + detailed 69-joint/68-bone rabbit-skeleton-anchored LOD-0 root (19-vertebra vertebral column, five rib pairs, rotated head/arms/legs; 25 shapes placed around bones using all nine basic SDF primitive types with non-uniform scale and quaternion rotations within a 0.12 bone-anchor radius, loss 2.467e-4) + all NLM techniques; color-coded skeleton overlay drawn in basic renders and embedded in Basic + Glass 8+8 MP4 videos; continuous interp mean surface RMS 0.090009→0.007101 before→after refit (vs evolved baseline 0.025506→0.007101), descriptor lip 3.6118 (standalone NumPy trainer; FLDD type 14 runtime only) | 6 | 473.4 KB | 17.30× | 0.001318 | 0.008707 | 9.90° | 3630.91 |
+| `xdf` | Execution-Aware Predictive Cell Hierarchy (FLDD evaluator type 15, format v1.7): parent-predicted sparse quantized quadratic residuals in Morton-ordered 64-cell pages, 24-byte cell records, level bitsets/prefix ranks/page directories, page-shared quantization, packed coefficient pool, bounded state-carrying traversal, blend-gradient-correct smooth sibling blending, analytic gradients reused for normals and certified conservative bounds | 4 | 2875.1 KB | 2.85× | 0.001274 | 0.006283 | 9.58° | 32.62 |
 
 Additional v1.5 algorithms are selectable and benchmarked by `sdfc compare --algorithms all`:
 `predictive` (causal block vector prediction + adaptive quantization/RLE/zlib), `block_transform`
@@ -743,7 +751,7 @@ See `docs/ARCHITECTURE.md` for details, `docs/FORMAT.md` for the binary format,
 per-algorithm benchmarks, `docs/BENCHMARK.md` for the hybrid/LOD benchmark,
 `docs/COMPRESSION_REPORT.md` for the generated hybrid asset report,
 `docs/EXECUTION_AWARE_COMPRESSION.md` for the execution-aware compression research/design report,
-`docs/PROTOTYPE_RESULTS.md` for the measured results/figures of all fifteen research-prototype entries (including the BASIS mathematical-basis laboratory and Adaptive 2.0 ablations/search),
+`docs/PROTOTYPE_RESULTS.md` for the measured results/figures of all sixteen research-prototype entries (including the BASIS mathematical-basis laboratory, Adaptive 2.0 ablations/search and Certified Geometry & Topology Preservation),
 `docs/TESTING.md` / `docs/PHASES.md` for test coverage and phase status, and
 `docs/report/technical_report.pdf` for the single unified scientific paper with citations, all specialist
 designs and benchmarks integrated as internal sections, complete algorithm/all-LOD picture galleries,
@@ -842,7 +850,7 @@ material laboratory without modifying compressed geometry or `.sdfc` assets:
 * **Editor:** Environment / Photosphere, Material Library, Material Mixer, Lighting and Rendering
   Quality panels in the existing ImGui sidebar, with reset buttons, 0–8 refraction-step and 0–32
   reflection-step sliders and live secondary-ray/TIR counters.
-* **Tests and measurements:** `make test` reports **284 passed, 0 failed** (including Adaptive Compression 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, all twenty-five codecs, XDF paged runtime, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, mixed-shape evolutionary all-NLM and rabbit-skeleton NLM Neural LOD Mimic, skeleton-overlay render/video checks and glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **54 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 11 Neural LOD Mimic tests); full details, CLI flags,
+* **Tests and measurements:** `make test` reports **306 passed, 0 failed** (including Adaptive Compression 2.0 calibration/fallback/Pareto/grouping/dictionary/legacy-v1 checks, Prompt 05 certification math/audit/profile/topology/GPU checks, all twenty-five codecs, XDF paged runtime, continuous LOD interpolation, ping-pong MP4 export, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz, evolutionary all-NLM, mixed-shape evolutionary all-NLM and rabbit-skeleton NLM Neural LOD Mimic, skeleton-overlay render/video checks and glass 8+8 rendering, v1.5 multi-codec/adaptive checks and expanded lab coverage), and the standalone trainer suite reports **54 passed** (9 legacy + 11 EHSC + 23 advanced optimization + 11 Neural LOD Mimic tests); full details, CLI flags,
   screenshots and measured performance are in [`docs/PHOTOSPHERE_MATERIAL_LAB.md`](docs/PHOTOSPHERE_MATERIAL_LAB.md)
   all included in the single unified [`docs/report/technical_report.pdf`](docs/report/technical_report.pdf).
   Measured multi-bounce performance on the reference GPU is tabulated in that document.
