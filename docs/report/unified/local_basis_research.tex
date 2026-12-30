@@ -1,0 +1,109 @@
+% Integrated internal section of the unified technical paper.
+% Full derivations, comparisons and bibliography are in docs/report/local_sdf_basis_research.tex/.pdf.
+\providecommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\section{Local SDF Mathematical Basis Frontier: Hermite, Spectral, RBF, Bernstein and Low-Rank Tensors}
+\label{sec:local_basis_research}
+
+This section integrates the research audit and design study documented in full in \code{docs/report/local_sdf_basis_research.tex} (standalone PDF: \code{docs/report/local_sdf_basis_research.pdf}). It does not modify any codec, shader, serialization format or production benchmark value. The study asks which mathematical local bases can substantially improve compression and reconstruction quality while remaining cheap to evaluate directly on the GPU in a Vulkan compute ray marcher, and how those bases fit an execution-aware hierarchical residual architecture. Evidence is separated into verified implementation facts, established mathematics, hypotheses and proposed experiments.
+
+\subsection{Audit of the current local representation and hierarchy}
+The verified production facts at HEAD \code{a274442} are:
+\begin{itemize}
+  \item The hierarchical codecs (\code{recursive}, \code{self_optimizing}, \code{adaptive}, \code{neural_*}) use normalized cell coordinates $u=(p-c_n)/h_n\in[-1,1]^3$ and additive parent-predicted residuals $D_n(p)=D_{\mathrm{parent}}(p)+R_n(u)$. The dominant polynomial is the ten-term monomial total-degree-2 basis $\{1,u_x,u_y,u_z,u_x^2,u_xu_y,u_xu_z,u_y^2,u_yu_z,u_z^2\}$ fitted on a $5^3$ lattice. A sparse $3^3$ tensor-cosine spectral candidate (27 possible modes, up to 8 selected) and local primitive/wavelet/TT candidates coexist in other builders.
+  \item Coefficients are quantized with a per-node maximum-magnitude step (default signed 16-bit; 8/32-bit supported) and decoded before error evaluation. The recursive codec uses 8-word (32~B) descriptors, self-optimizing 10-word (40~B), adaptive 16-word (64~B); GPU nodes are 48~B. Metadata dominates stored hierarchical payloads: for example, recursive has 29{,}161 nodes, 156{,}757 coefficients and 1{,}265{,}216~B stored field (933{,}152~B descriptors, 332{,}000~B coefficients); self-optimizing has 29{,}681 nodes and 1{,}732{,}120~B; adaptive has 6{,}457 nodes and 736{,}740~B stored / 1{,}052{,}584~B runtime.
+  \item Traversal is iterative and shared-memory bounded, but adaptive/self-optimizing/symbol/neural evaluators re-walk ancestor chains; recursive has a single-pass traversal. Normals are four finite-difference field queries at fixed world offset $0.03$, not analytic gradients, and those four traversals are not included in the reported traversal/correction counters. Smooth midplane octant blending gives $C^0$ value continuity with $\delta=0.04$; the blend-gradient term $w'(u)(f_1-f_0)$ is not included in conservative bounds.
+  \item Certified bounds use $\varepsilon_{\mathrm{emp}}+(L_{\mathrm{ref}}+L_{\mathrm{path}})r_{\mathrm{cov}}+10^{-4}$ with $r_{\mathrm{cov}}=\sqrt{3}h/8$ for a $5^3$ lattice. This is half the true lattice covering radius $\sqrt{3}h/4$ (audited by the CASL prototype). Bounds are loose: certified near errors are $0.0913$ (recursive), $0.0904$ (self-optimizing) and $0.1953$ (adaptive) versus empirical $0.00495$--$0.01042$, causing 100\% hit fallback for self-optimizing/adaptive. CASL measured Bernstein enclosures near-exact (median bound/dense error ratio 1) on tested cells, while interval/corrected-Lipschitz bounds were $15$--$20\times$ looser.
+  \item The committed rabbit benchmark on AMD RADV REMBRANDT gives: recursive 3{,}573.2~KB core / 61.94~ms / surface RMS 0.001164 / normal $10.75^\circ$; self-optimizing 4{,}070.8~KB / 133.79~ms / 0.000922 / $8.69^\circ$; adaptive 1{,}239.0~KB / 85.26~ms / 0.001116 / $7.56^\circ$; tensor-train 579.7~KB core / 4.35~ms / 0.000430 / $5.44^\circ$ but 8{,}192.1~KB runtime field because the comparison uses its dense two-LOD FP16 cache ($14.16\times$ expansion). The direct tensor-train shader path exists but was not benchmarked. The adaptive codec's local $4^3$ tensor-train candidate is implemented but selected zero regions on the rabbit.
+  \item Prior reports/prototypes already cover CASL certification (including Bernstein certificate evaluation), XDF state-carrying traversal and calibrated cost, HRRC regional selection, CPSR paged runtime and other problems. This research does not duplicate those investigations; it focuses on the local mathematical bases and their hierarchical residual storage.
+\end{itemize}
+
+\subsection{Mathematical representations and key derivations}
+With $u=(p-c)/h$, the chain rule is $\nabla_p R=(1/h)\nabla_u R$ and $\nabla_p^2 R=(1/h^2)\nabla_u^2 R$. The exact field is a signed distance only if it is sign-correct and 1-Lipschitz ($|\nabla D|=1$ away from the medial axis); none of the bases below preserves the eikonal condition or sign/topology automatically. An approximate scalar field $F$ with a certified error $|F-d_\Omega|\le\varepsilon$ permits a safe positive step $F(p)-\varepsilon$ only after sign safety is established, so each basis needs an error/certificate layer.
+
+\paragraph{A. Adaptive Hermite.} On $t=(u+1)/2\in[0,1]$, cubic Hermite basis functions $H_{00},H_{10},H_{01},H_{11}$ match endpoint values and $t$-derivatives \cite{hermite1878,farin2002curves}. The full tensor-product tricubic Hermite space has $4^3=64$ coefficients per cell (eight scalar data per vertex: value, three first, three mixed second and one third mixed derivative); sharing all vertex data gives $C^1$ continuity on conforming faces \cite{lekien2005tricubic,birkhoff1967hermite}. Corner values plus three gradients give only 32 data per cell (four per vertex); this is not automatically the full $C^1$ tensor-product space without mixed-derivative compatibility rules or blending. Value evaluation by separable Horner contraction costs ~63 FMA and 64 coefficient loads; simple derivative-basis contractions add ~168 FMA (about 231 total), or forward-mode AD can share work. Shared vertices are attractive on regular grids but hanging faces/T-junctions in an adaptive octree require constraints/refinement. Quantized gradients need coherent per-vertex quantization. The natural role is a future vertex-shared model for normal accuracy/$C^1$ smoothness, not the first compression target.
+
+\paragraph{B. Chebyshev and Legendre.} The recurrences
+$T_0=1,T_1=u,T_{n+1}=2uT_n-T_{n-1}$ and
+$P_0=1,P_1=u,P_{n+1}=((2n+1)uP_n-nP_{n-1})/(n+1)$
+generate orthogonal polynomial bases with $|T_n|,|P_n|\le1$ on $[-1,1]$ \cite{clenshaw1955,shen2011spectral,gottlieb1977spectral,trefethen2019approximation}. Derivative recurrences avoid endpoint divisions. The total-degree space has dimension $\binom{p+3}{3}=10,20,35$ for $p=2,3,4$; tensor-product spaces have $(p+1)^3=27,64,125$; sparse lower-set masks retain a downward-closed subset \cite{bungartz2004sparse,chkifa2015sparse}. Clenshaw evaluation is stable for dense series; sparse basis accumulation costs $O(K)$ plus $O(p)$ basis work and supports active masks. The current monomial quadratic is exactly the $p=2$ total space, so gain at degree 2 is limited to conditioning/quantization; degree 3--4 adds expressiveness. Table~\ref{tab:local_basis_conditioning} reports conditioning computed for this report in float64 (not repository measurements). Chebyshev/Legendre are far better conditioned than monomials at degree 3--4; the $5^3$ uniform lattice cannot determine degree $>4$ along an axis (aliasing).
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\caption{Computed basis conditioning (float64, this report): $\kappa_2$ of the unweighted 3D $L^2$ Gram matrix and of the collocation design matrix on the builders' $5^3$ uniform lattice. Total-degree spaces have 10/20/35 terms for $p=2/3/4$.}
+\label{tab:local_basis_conditioning}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+& & \multicolumn{3}{c}{$\kappa_2(G)$ 3D} & \multicolumn{3}{c}{$\kappa_2(A_{5^3})$ 3D} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Space & Basis & $p=2$ & $p=3$ & $p=4$ & $p=2$ & $p=3$ & $p=4$ \\
+\midrule
+Total & monomial & 20.7 & 89.1 & 557.6 & 4.37 & 8.87 & 32.9 \\
+Total & Chebyshev & 12.98 & 38.94 & 48.82 & 2.00 & 2.83 & 3.74 \\
+Total & Legendre & 9.00 & 27.00 & 45.00 & 2.26 & 3.19 & 5.53 \\
+Tensor & monomial & -- & -- & -- & 29.27 & 358.5 & -- \\
+Tensor & Chebyshev & -- & -- & -- & 2.83 & 3.95 & -- \\
+Tensor & Bernstein & -- & -- & -- & 12.82 & 92.22 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For a per-node max-abs quantizer with step $\Delta=\max_k|c_k|/(2^{b-1}-1)$ and coefficient error $|\delta c_k|\le\eta=\Delta/2$, the value error is bounded by $\sum_{k\in A}|\delta c_k||\Phi_k(u)|\le K\eta$ for $|\Phi_k|\le1$. The key practical difference is coefficient magnitude: for example $T_4(u)=8u^4-8u^2+1$, so a bounded rank-one product $T_4(u_x)T_4(u_y)T_4(u_z)$ with $|R|\le1$ can have a monomial coefficient of magnitude $8^3=512$, making a fixed-bit max-abs monomial step up to $\sim512\times$ coarser. Parent prediction can inherit the parent polynomial restricted to the child cell by affine substitution, initialize/predict child low-order coefficients from parent value/gradients and store only significant difference/high-order coefficients with a mask. Progressive LOD can activate degree bands or coefficient masks. This is a closed uniform FMA kernel with analytic gradients and no trig; however extra terms can cost more than they save unless node counts drop, and no automatic Lipschitz/sign guarantee exists.
+
+\paragraph{C. Compact Wendland RBF.} In 3D, $\phi_{3,1}(r)=(1-r)_+^4(4r+1)$ is $C^2$, positive definite and compactly supported \cite{wendland1995,wendland2005,buhmann2003}. With $r=\|u-\xi\|/\rho$,
+\[
+\phi'(r)=-20r(1-r)_+^3,\qquad
+\nabla_u\phi=-20(1-r)_+^3\frac{u-\xi}{\rho^2},
+\]
+where the factor $r$ cancels and avoids a centre singularity. A local residual is $R(u)=\sum_{j=1}^M c_j\phi(\|u-\xi_j\|/\rho_j)+q(u)$ with optional linear/quadratic polynomial reproduction and active centres satisfying $r_j<1$. Interpolation matrices are banded but conditioning grows with support radius/separation; error constants live in a native-space norm not carried by the stored coefficients \cite{wendland1998,wu1993,floater1996}. Value evaluation needs a square root per active centre plus ~12--15 FLOP; gradient adds ~5--8 FLOP; $M\leftrightarrow M_{\mathrm{eff}}(u)$ varies, requiring spatial indexing and causing warp divergence. Centre/radius quantization changes the basis nonlinearly; coefficient quantization is coupled to the interpolation system. The model's own value/gradient bounds follow from triangle/interval bounds, but approximation error to the SDF still needs a separate certificate. RBF is expressive for curved data but has the highest per-query unpredictability and least developed conservative/error pipeline of the five families.
+
+\paragraph{D. Bernstein polynomials.} On $t=(u+1)/2$, $B_i^p(t)=\binom{p}{i}t^i(1-t)^{p-i}\ge0$ sum to 1. A tensor degree-$p$ model has $(p+1)^3$ control coefficients ($27$ at $p=2$, $64$ at $p=3$) and satisfies the convex-hull enclosure $\min b_{ijk}\le R(u)\le\max b_{ijk}$ \cite{prautzsch2002,farouki1987,farouki1988,garloff1986,ray2012}. Derivatives are given by the difference control net:
+\[
+\frac{\partial R}{\partial u_x}=\frac{p}{2}\sum_{i,j,k}(b_{i+1,j,k}-b_{i,j,k})B_i^{p-1}(t_x)B_j^p(t_y)B_k^p(t_z),
+\]
+giving direct derivative bounds and Lipschitz estimates. If decoded coefficients have error $|\delta b_{ijk}|\le\eta$, partition of unity gives $|\delta R(u)|\le\eta$ for all $u$ and local derivative error $\le p\eta$ (each component, before $1/h$ scaling)---a much stronger quantization guarantee than a generic sum bound. Midpoint subdivision by de Casteljau produces exact subpatches; degree reduction can be certified by elevating the reduced control net back and comparing control nets \cite{lane1980,farouki1988}. Evaluation costs $L(p)=\frac{p+1}{2}((p+1)^3-1)$ lerps: 39 at $p=2$, 126 at $p=3$, more than a compact total-degree quadratic/cubic but branch-free and numerically stable; gradients require derivative nets/dual AD. Bernstein Gram conditioning grows faster than Chebyshev/Legendre (Table~\ref{tab:local_basis_conditioning}) and the cube tensor basis is not total-degree. Its unique value is certification: it can provide tight range/derivative/quantization bounds and subdivision, and can certify a Chebyshev/monomial polynomial via offline conversion, extending CASL without duplicating it.
+
+\paragraph{E. Low-rank local tensors.} For a local $n^3$ tensor of trilinear samples or polynomial coefficients, TT decomposition $\sum_{a,b}U_{i,a}V_{a,j,b}W_{b,k}$ stores $nr_1+r_1nr_2+r_2n$ scalars with TT-SVD truncation control \cite{oseledets2011tensor}; CP decomposition $\sum_{r=1}^R a_i^{(r)}b_j^{(r)}c_k^{(r)}$ stores $R(3n)$ but has nonlinear, potentially ill-posed fitting \cite{carroll1970,kolda2009}; HT uses a dimension tree with SVD truncation and transfer tensors \cite{hackbusch2009,grasedyck2010,grasedyck2013}. For $n=4$, full-rank TT stores 96 values, larger than the dense 64; low rank is essential. A key evaluation improvement over the current direct tensor-train shader (eight independent corners with nested rank loops) is factored separable contraction at a point with only two nonzero trilinear weights per axis:
+\[
+R(u)=\sum_{a,b}\Bigl(\sum_i w_{x,i}U_{i,a}\Bigr)\Bigl(\sum_j w_{y,j}V_{a,j,b}\Bigr)\Bigl(\sum_k w_{z,k}W_{b,k}\Bigr),
+\]
+and analogously for CP with $O(R)$. This reduces a rank-2 TT query from roughly 96 FLOP (eight corners $\times 4$ terms $\times3$) to ~28 FMA and avoids repeated corner loads. The existing standalone \code{tensor_train} codec (8${}^3$ blocks, max rank 4, 16-bit cores) has 592{,}496~B stored field but 8{,}388{,}672~B cache runtime; its direct runtime layout dequantizing committed cores to FP32 is estimated from metadata at $\approx 64+196{,}608+2\times395{,}824\approx 0.94$~MB (a layout calculation, not a measured direct-mode benchmark), about $8.5\times$ less than cache. Local TT/HT/CP residuals can be parent-predicted and rank-refined for LOD; trilinear tensors remain $C^0$ across faces and need bounds/blending. CP is cheapest in storage/eval if a stable low rank exists; TT/HT have stronger SVD stability.
+
+\subsection{Execution-aware comparison}
+Table~\ref{tab:local_basis_summary} summarises the joint comparison. Theoretical operation counts exclude traversal, descriptor loads and coordinate transforms and are not GPU measurements. The dominant runtime bottlenecks in the committed baseline are traversal/descriptor/ancestor work, four-tap normals and loose-bound fallback, not quadratic arithmetic; a heavier basis is only worthwhile if it reduces cells/traversal/fallback enough to pay for its per-cell arithmetic.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{Execution-aware comparison of the five candidate families plus the current quadratic. ``Coeffs'' are full scalar coefficients per cell; bytes assume 16-bit scalars before masks/descriptors. No automatic basis guarantees 1-Lipschitzness or valid SDF semantics.}
+\label{tab:local_basis_summary}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}p{2.1cm}p{1.9cm}p{2.3cm}p{2.2cm}p{2.2cm}p{2.5cm}p{2.3cm}@{}}
+\toprule
+Family & Coeffs / bytes & Value / gradient cost & Conditioning / quant. & Continuity & Conservative range / derivative & GPU suitability \\
+\midrule
+Monomial quadratic (current) & 10 / 20~B & ~25 FLOP; analytic grad ~+12 FLOP if added; 10 loads & moderate deg 2; poor at $\ge4$; max-abs coupled & smooth inside; $C^0$ blend & interval/Bernstein conversion; legacy bound loose & cheapest; metadata/traversal dominate \\
+Adaptive Hermite & 64 full / 128~B; 32 value+grad / 64~B & ~63 FMA value; ~231 FMA value+grad; 64 loads & shared vertex quant.; mixed deriv. compatibility & $C^1$ conforming; T-junction needs blending/constraints & convert cubic to Bernstein/interval; fit error still needed & vertex indexing; high load/ALU; fixed loops \\
+Cheb/Leg total deg 3 & 20 / 40~B; sparse mask & basis + ~$4K$ FLOP; analytic grad ~3x; no trig & excellent ($\kappa_A\approx2.8$--$3.2$); coefficients bounded & polynomial inside; $C^0$/blended across cells & convert to Bernstein/interval; recurrence derivatives; fit error needed & pure FMA; bounded loops; mask divergence possible \\
+Bernstein tensor deg 2/3 & 27/64; 54/128~B & 39/126 lerps (~117/378 FLOP naive); grad via net/AD & Gram grows; control coeffs stable & convex combination stable; polynomial inside & exact hull; diff-net derivative; quant. value $\le\eta$, deriv. $\le p\eta$ & branch-free; higher ALU/register; best as cert/selected cells \\
+Wendland RBF & $M$ coeffs + template; $2M$~B + dict. & per centre ~12--15 FLOP + sqrt; grad +5--8 FLOP & nonlinear centre/radius quant.; support/sep. conditioning & $C^2$ basis; global $C^2$ only shared coeffs & interval/triangle model bounds; no stored native fit bound & sqrt, irregular loads, variable $M$, divergence risk \\
+Local TT/HT/CP & TT $nr_1+r_1nr_2+r_2n$; CP $3nR$ & factored ~$5r_1r_2+2r_1+2r_2$ FMA (r=2: ~28); CP ~$12R$ & global scale coupled; CP fitting unstable; per-core scale helps & trilinear $C^0$; polynomial tensor cohesive inside cell & SVD truncation; corner hull + quant. error; fit cert needed & direct mode removes 8~MB cache; rank loops/divergence; factored contraction key \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Recommendations and first target}
+The ranked recommendations from the full report are:
+\begin{enumerate}[label=(\arabic*)]
+  \item \textbf{Sparse parent-predicted total-degree Chebyshev (with Legendre comparison) as a uniform XDF local-model family---the first implementation target.} It is the lowest-risk extension of the existing quadratic: no trig, pure FMA recurrences, bounded loops, analytic gradients, degree/term masks, parent coefficient prediction and progressive coefficient activation. Chebyshev/Legendre improve conditioning/quantization at degree 3--4 and can reduce node counts/descriptor bytes, but degree 2 is the same polynomial space as today; the gain must be measured. Risks: sparse-mask divergence, extra coefficients not paying off, $5^3$ aliasing for degree $>4$, no automatic Lipschitz/sign guarantee, blend-gradient bounds.
+  \item \textbf{Bernstein control-net local model/certificate layer.} Tight convex-hull value and derivative bounds, quantization-safe coefficient bounds, stable subdivision/degree reduction and a direct path to fixing the loose-bound/100\% fallback problem. Larger coefficient counts and de Casteljau cost make it strongest as a certification layer over the polynomial family and as an optional selected-cell model; CASL already supplies prototype evidence for Bernstein tightness.
+  \item \textbf{Local hierarchical low-rank tensor residuals (TT/HT; CP exploratory).} Directly targets the measured $14.16\times$ tensor-train cache expansion; compact direct layout ($\approx0.94$~MB layout estimate vs 8.39~MB cache) and factored separable contraction are concrete wins to measure; parent-predicted rank-refined tensor cells fit XDF. Risks: rank-loop divergence, core quantization coupling, CP instability, $C^0$ trilinear derivatives, local $4^3$ full rank waste.
+  \item \textbf{Adaptive Hermite} is promising for $C^1$ normals and shared vertex data but has 32--64 coefficients/cell, 63--231 FMA value+gradient, hanging-face/mixed-derivative complexity and higher gradient quantization sensitivity; defer until a shared-vertex prototype proves compact indexing and normal gains.
+  \item \textbf{Compact Wendland RBF} is the least suitable first runtime target because of square roots, variable active neighbourhoods/spatial indexing, warp divergence, nonlinear centre/radius quantization and lack of a stored-coefficient fit bound; retain as offline/exploratory research.
+\end{enumerate}
+
+The full report proposes eight same-experiment validation tasks (E1--E8) covering offline conditioning/quantization, rabbit degree/term sweeps, analytic-gradient/state-carrying GPU A/B, Bernstein certificate/traversal A/B, existing tensor-train direct vs cache mode, local TT/HT/CP hierarchy, RBF fixed-stencil viability and adaptive Hermite shared vertices. No candidate was implemented or GPU-benchmarked for this study; every future codec/local-model addition must follow the repository's same-experiment benchmark, report, timeline/RSS and site-sync rules. The detailed derivations, complete storage/complexity tables and full bibliography are in \code{local_sdf_basis_research.pdf}.

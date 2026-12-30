@@ -60,12 +60,12 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
       <div class="results-hero panel" v-reveal>
         <div class="results-hero-copy">
           <span class="tag mono">Single unified scientific paper</span>
-          <h3>213 · unified scientific paper · compact PDF</h3>
+          <h3>219 · unified scientific paper · compact PDF</h3>
           <p>
             One title, abstract, table of contents and bibliography, integrating the technical report,
             the Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design &amp; benchmark,
             Recursive parent-predicted, Self-optimizing, Symbol dictionary, Multi-codec v1.5,
-            Photosphere &amp; Material Lab and measured Research Prototype studies as internal
+            Photosphere &amp; Material Lab, the Local SDF Mathematical Basis Frontier and measured Research Prototype studies as internal
             sections, with 48 continuous LOD interpolation MP4 loops for all 24 production codecs
             (Basic + Glass 8+8) and a complete appendix containing {{ totalGalleryImages }} labeled
             result images.
@@ -102,7 +102,7 @@ const resultsUrl = `${REPO_BLOB}/docs/RESULTS.md`
             <span class="mono">gallery images</span>
           </div>
           <div class="result-stat">
-            <strong>213</strong>
+            <strong>219</strong>
             <span class="mono">paper pages</span>
           </div>
         </div>

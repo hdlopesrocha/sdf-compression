@@ -654,8 +654,15 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression paper',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · unified scientific paper with integrated specialist sections · 213 pages',
-    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 24 codecs in basic, difference-map and glass views (378 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-four codecs in both Basic material and Glass 8+8 (48 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5 and Photosphere & Material Lab. A measured Research Prototype Algorithms section covers all thirteen follow-on designs (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT and XDF) with their full figures, metrics, methods and limitations.',
+    kind: 'PDF · unified scientific paper with integrated specialist sections · 219 pages',
+    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 24 codecs in basic, difference-map and glass views (378 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-four codecs in both Basic material and Glass 8+8 (48 clips, 1 s per transition), the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Photosphere & Material Lab and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all thirteen follow-on designs (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT and XDF) with their full figures, metrics, methods and limitations.',
+  },
+  {
+    title: 'Local SDF mathematical basis frontier',
+    file: 'docs/report/local_sdf_basis_research.pdf',
+    url: `${PAGES_URL}report/local_sdf_basis_research.pdf`,
+    kind: 'PDF · research report · 35 pages',
+    desc: 'Deep research and mathematical analysis of five local SDF approximation families — adaptive Hermite, Chebyshev/Legendre, compact Wendland RBF, Bernstein and local low-rank tensors (TT/HT/CP) — audited against the current quadratic parent-predicted XDF hierarchy. Derives normalized-coordinate residual representations, coefficient storage, analytic-gradient and evaluation complexity, quantization sensitivity, conditioning tables, conservative derivative/range bounds, boundary-continuity conditions, certification requirements and hierarchical integration opportunities. Ranks sparse parent-predicted Chebyshev/Legendre local models (first implementation target), Bernstein control-net certificates and local hierarchical low-rank tensor residuals; clearly separates verified facts, established mathematics, hypotheses and proposed same-experiment validation. No codec, shader, format or production benchmark was changed.',
   },
 ]
 
@@ -674,6 +681,7 @@ export const DOC_LINKS = [
   { label: 'Testing (241 C++/GPU + 54 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Execution-aware compression design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
+  { label: 'Local SDF mathematical basis research (PDF)', file: 'docs/report/local_sdf_basis_research.pdf' },
   { label: 'Compression report', file: 'docs/COMPRESSION_REPORT.md' },
   { label: 'Comparison JSON (24-codec benchmark)', file: 'assets/algorithms/comparison.json' },
 ]
