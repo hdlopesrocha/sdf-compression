@@ -1271,3 +1271,90 @@ Code/results: [`tools/report_prototypes/compiler/`](../tools/report_prototypes/c
 
 Code/results: [`tools/report_prototypes/runtime_scheduler/`](../tools/report_prototypes/runtime_scheduler/) · [`assets/prototypes/runtime_scheduler_results.json`](../assets/prototypes/runtime_scheduler_results.json)
 
+## ASRI — Autonomous SDF Research & Compression Intelligence
+
+- **Report source:** [`autonomous_sdf_research_compression_intelligence.tex`](report/autonomous_sdf_research_compression_intelligence.tex)
+- **Algorithm:** Prompt 11 Autonomous SDF Research & Compression Intelligence research prototype: algorithm catalogue, deterministic 12-shape dataset, isolated checkpointable multi-objective experiment engine, hypothesis generation, composition/search strategies, transfer, failure memory, actual Vulkan finalist validation and strict production promotion gate
+- **Status:** success
+- **Method:** Autonomous research framework that catalogues actual repository algorithms, generates falsifiable representation-composition hypotheses, runs reproducible isolated experiments under explicit resource budgets, compares ten discovery/research strategies, learns from failure classes and cross-geometry features, validates finalists on actual Vulkan hardware and gates production promotion behind strict checks and explicit human review.
+- All reported candidate quality/bytes/timing numbers are measured by executing actual encoders/evaluators and (for finalists) actual Vulkan compute kernels; no hand-entered measurements.
+- The knowledge catalogue separates measured values, theoretical/documented semantics, and unverified transfer hypotheses; production rabbit metrics are never merged with autonomous candidate protocol numbers.
+- Templates/hypotheses are unverified until measured; supported/rejected/inconclusive status is computed from actual per-shape comparisons.
+- The composition engine requires semantic compatibility (analytic residual disabled, shapes/params valid, finite deterministic serialization); malformed/incompatible candidates are rejected and recorded.
+- The frame-level production runtime and .sdfc/FLDD codecs are untouched; research candidates are USIR prototype modules, not production .sdfc assets.
+- Failure classes drive corrective search and are archived with experiment IDs/config/seeds/dataset hashes/all raw objectives; previous archive records are never overwritten.
+- Actual Vulkan measurements are CPU/SPIR-V compiled finalists run through the standalone Prompt 09 GPU runner; search-time GPU cost is a calibrated static surrogate and not presented as measured hardware time.
+- The production promotion gate requires explicit human review and never self-approves; in this benchmark no human approval token was supplied, so candidates remain pending_review or rejected.
+
+| Metric | Value |
+|---|---:|
+| Catalogue entries (production + prototypes) | 46 (25 + 21) |
+| Benchmark shapes (train / heldout) | 12 (8 / 4) |
+| Shared per-shape search budget | 8 |
+| Pilot evaluations / observed failure labels | 152 / 1302 |
+| Best development mean test max error | combined_pipeline (0.00732, bytes 2479, feasible 0.88) |
+| Manual selection mean test max error / bytes | 0.01188 / 3008 |
+| Hypotheses generated / supported subset / rejected / inconclusive | 8 / 2 / 0 / 6 |
+| Cross-geometry transfer heldout mean test error | 0.038113045035022004 |
+| Heldout oracle portfolio mean test error | 0.027702190746385767 |
+| Heldout cold search mean test error / evals | 0.028535747887738827 / 32 |
+| Reproducibility selected specs/metrics equal | True / True |
+| Checkpoint cancel/resume passed | True (8/8) |
+| Actual Vulkan finalists ok | 10 / 10 |
+| Actual GPU eval mean ns/point / march ms (96x72) | 223.28846149999998 / 0.31832099999999997 |
+| Max CPU/GPU abs diff | 1.1451780246307663e-07 |
+| Production inventory unchanged | True |
+| Total prototype runtime (s) | 69.42 |
+
+![Controlled 12-shape dataset: 14 geometric descriptors per shape, split/category distribution and validation point budget; held-out shapes are reserved for transfer/final verification.](report/figures/prototypes/autonomous_research_dataset.png)
+
+*Controlled 12-shape dataset: 14 geometric descriptors per shape, split/category distribution and validation point budget; held-out shapes are reserved for transfer/final verification.*
+
+![Knowledge catalogue: 46 actual entries (25 production codecs + 21 prior prototypes), provenance classes, shared components/overlap groups and unexplored composition space derived from the repository audit.](report/figures/prototypes/autonomous_research_catalogue.png)
+
+*Knowledge catalogue: 46 actual entries (25 production codecs + 21 prior prototypes), provenance classes, shared components/overlap groups and unexplored composition space derived from the repository audit.*
+
+![Same-experiment comparison of the nine required discovery strategies on eight development shapes: test error, serialized size, feasibility/topology satisfaction and CPU evaluation cost.](report/figures/prototypes/autonomous_research_strategy_comparison.png)
+
+*Same-experiment comparison of the nine required discovery strategies on eight development shapes: test error, serialized size, feasibility/topology satisfaction and CPU evaluation cost.*
+
+![Anytime validation trace, wall/logical compute and logical-vs-physical evaluation counts for each strategy under the matched search budget and shared evaluation cache.](report/figures/prototypes/autonomous_research_search_efficiency.png)
+
+*Anytime validation trace, wall/logical compute and logical-vs-physical evaluation counts for each strategy under the matched search budget and shared evaluation cache.*
+
+![Error-versus-bytes Pareto fronts from all unique measured candidates on four representative development shapes; green = feasible, red x = failed constraints, star = manual baseline.](report/figures/prototypes/autonomous_research_pareto.png)
+
+*Error-versus-bytes Pareto fronts from all unique measured candidates on four representative development shapes; green = feasible, red x = failed constraints, star = manual baseline.*
+
+![Measured failure-class map by shape and failure label frequency across all unique evaluated candidates; failure records drive failure-informed search and are archived.](report/figures/prototypes/autonomous_research_failure_map.png)
+
+*Measured failure-class map by shape and failure label frequency across all unique evaluated candidates; failure records drive failure-informed search and are archived.*
+
+![Falsifiable hypotheses generated from the catalogue/pilot and their measured status; bars show feasible shape count and values Pareto-improving over the manual baseline.](report/figures/prototypes/autonomous_research_hypotheses.png)
+
+*Falsifiable hypotheses generated from the catalogue/pilot and their measured status; bars show feasible shape count and values Pareto-improving over the manual baseline.*
+
+![Cross-geometry transfer on four reserved held-out shapes versus nearest-shape, manual, portfolio-oracle and cold-search comparators; held-out shapes never contributed to candidate search.](report/figures/prototypes/autonomous_research_transfer.png)
+
+*Cross-geometry transfer on four reserved held-out shapes versus nearest-shape, manual, portfolio-oracle and cold-search comparators; held-out shapes never contributed to candidate search.*
+
+![Actual Vulkan/SPIR-V execution of strategy finalists: measured GPU evaluation time (ns/point), ray-march frame time (ms at 96x72) and CPU/GPU field consistency (all below the 1e-3 threshold) on AMD Radeon RADV.](report/figures/prototypes/autonomous_research_gpu_validation.png)
+
+*Actual Vulkan/SPIR-V execution of strategy finalists: measured GPU evaluation time (ns/point), ray-march frame time (ms at 96x72) and CPU/GPU field consistency (all below the 1e-3 threshold) on AMD Radeon RADV.*
+
+![Reproducibility and checkpoint/resume: cancelled run checkpoint, resumed evaluation count, per-shape selected-candidate and metric equality against the uninterrupted and repeated runs.](report/figures/prototypes/autonomous_research_reproducibility.png)
+
+*Reproducibility and checkpoint/resume: cancelled run checkpoint, resumed evaluation count, per-shape selected-candidate and metric equality against the uninterrupted and repeated runs.*
+
+![Resource accounting per strategy: wall/CPU time and unique physical builds versus logical cache hits, demonstrating budget enforcement and shared-cache reuse.](report/figures/prototypes/autonomous_research_resource_budget.png)
+
+*Resource accounting per strategy: wall/CPU time and unique physical builds versus logical cache hits, demonstrating budget enforcement and shared-cache reuse.*
+
+![Promotion gate matrix for finalist, hypothesis and positive-control candidates: mathematical correctness, error bounds, serialization, CPU/GPU consistency, measured performance, memory safety, regression smoke test, compatibility/immutability and explicit human review; no candidate was self-approved.](report/figures/prototypes/autonomous_research_promotion_gate.png)
+
+*Promotion gate matrix for finalist, hypothesis and positive-control candidates: mathematical correctness, error bounds, serialization, CPU/GPU consistency, measured performance, memory safety, regression smoke test, compatibility/immutability and explicit human review; no candidate was self-approved.*
+
+**Limitations / scope:** The autonomous candidate space is a bounded declarative grammar over the existing USIR research encoders and pass pipeline, not an unbounded arbitrary-code synthesis system; this is intentional for safety and reproducibility. The benchmark dataset is 12 deterministic procedural/reference shapes in one normalized domain; terrain/rabbit/aircraft/mechanical are research fields, not all committed production .sdfc assets, and absolute numbers are not comparable to the production rabbit codec benchmark. Cross-geometry transfer uses 8 development shapes only; 4 held-out shapes are a small statistical sample, so transfer correlations/regret are indicative rather than definitive. CPU search-time timings are single-process Python/NumPy measurements and subject to host load; actual GPU validation is limited to finalists at the 208 available test evaluation points and 96x72 ray-march frames. Offline neural guidance uses a tiny NumPy MLP trained on pilot outcomes; no runtime neural inference is performed by candidates. Its benefit may be modest or negative on small/biased pilots and is reported honestly. The production promotion gate validates research USIR candidates only; passing it would still require implementing a reviewed production adapter and format-compatible integration before any deployment. Only one GPU (AMD Radeon RADV REMBRANDT), one CPU host and one software environment were measured; resource budgets limit search but do not guarantee globally optimal algorithms. Hypothesis support is subset/context-specific and measured on validation/test splits of the selected shapes; it is not a theorem or proof of general superiority.
+
+Code/results: [`tools/report_prototypes/autonomous_research/`](../tools/report_prototypes/autonomous_research/) · [`assets/prototypes/autonomous_research_results.json`](../assets/prototypes/autonomous_research_results.json)
+

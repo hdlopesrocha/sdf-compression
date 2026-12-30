@@ -1,0 +1,67 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/autonomous_sdf_research_compression_intelligence.tex / .pdf; raw data:
+% assets/prototypes/autonomous_research_results.json,
+% assets/prototypes/autonomous_research_catalogue.json,
+% assets/prototypes/autonomous_research_archive.json and
+% assets/prototypes/autonomous_research_experiment_schema.json.
+\providecommand{\code}[1]{\texttt{\detokenize{#1}}}
+\section{Autonomous SDF Research and Compression Intelligence}
+\label{sec:autonomous_research}
+
+Prompt~11 studies an isolated autonomous research and compression-intelligence framework for signed distance fields: it catalogues the repository's actual algorithm inventory, generates falsifiable representation-composition hypotheses, runs checkpointable isolated experiments under explicit resource budgets, compares ten discovery/research strategies under matched budgets, learns from failure classes and geometry descriptors, validates finalist candidates on actual Vulkan hardware and gates any hypothetical production promotion behind strict checks plus explicit human review. The complete standalone report is \code{docs/report/autonomous_sdf_research_compression_intelligence.tex} (PDF \code{docs/report/autonomous_sdf_research_compression_intelligence.pdf}); reproducible sources live under \code{tools/report_prototypes/autonomous_research/}, raw results in \code{assets/prototypes/autonomous_research_results.json}, catalogue in \code{autonomous_research_catalogue.json}, schema in \code{autonomous_research_experiment_schema.json} and append-only archive in \code{autonomous_research_archive.json}. No production codec, shader, runtime path, \code{.sdfc} asset or FLDD compatibility contract was modified.
+
+\paragraph{Catalogue, dataset and bounded representation protocol.} The catalogue parses the actual production codec registry and measured comparison plus committed prototype results, yielding 46 entries (25 production codecs + 21 research prototypes), 19 shared components and explicit per-field provenance tags (measured, documented, theoretical, unverified, verified source), overlap groups and unexplored combinations. A deterministic 12-shape dataset contains 8 development shapes (analytical sphere/torus, mechanical/aircraft/architectural CSG, thin deep-concavity, hollow-shell topology and terrain) and 4 held-out shapes (thin slab, disconnected parts, rippled high-frequency geometry and the Stanford bunny reference field); each shape has 14 geometry descriptors, train/validation/test point splits and a $14^3$ reference topology grid. Candidate specifications use a declarative \code{asri-candidate-v1} grammar over the repository's actual USIR encoders (\code{analytic_csg}, \code{grid}, \code{wavelet}, \code{symbol}, \code{tensor}, \code{rbf}, adaptive \code{region}), optional residual composition and bounded compiler passes (\code{canonicalize}, \code{algebraic}, \code{cse_dce}, \code{structural}). Malformed, out-of-range, incompatible and residual-on-analytic candidates are rejected before evaluation; valid candidates are built, serialized deterministically, round-trip checked and measured on train/validation/test splits with explicit error bounds.
+
+\paragraph{Isolation, budgets, archive and hypotheses.} Every experiment is schema-validated with explicit wall, CPU, memory, dataset-point, candidate-evaluation, population/generation/depth, GPU-compile, serialized-byte and concurrency limits. A \code{PathGuard} confines writes to an explicit workspace and rejects traversal/absolute paths; \code{CheckpointStore} persists JSON-serializable strategy state; the append-only archive deduplicates identical records, appends revisions for changed records and verifies content hashes. A controlled pilot of 19 candidate specifications across the eight development shapes yields 152 measured evaluations and 1{,}302 classified failure events across ten labels (lost topology 392 overall, incorrect sign 261, gradient inaccuracy 165, thin-feature destruction 164, unstable LOD transition 156, error-bound underestimation 76, excessive geometric error 48, excessive shader complexity 20, poor compression 15, incompatible composition 5 across all unique outcomes). Eight falsifiable hybrid hypotheses are generated from catalogue overlaps and pilot weaknesses: H4 (grid+symbol residual) and H7 (wavelet+symbol residual) are supported on a subset of development shapes, six are inconclusive and none is rejected outright; no hypothesis is claimed production-ready.
+
+\paragraph{Matched-budget strategy comparison.} Nine required strategies receive eight logical candidate evaluations per development shape and share an evaluation cache whose logical and physical work are reported separately. Table~\ref{tab:autonomous_strategies} reports measured outcomes. The combined autonomous pipeline achieves the best development test field max (0.00732, 2{,}479 zlib bytes, 0.875 feasibility, 0.875 topology exact) using 64 logical evaluations but only 28 unique physical builds because it re-evaluates the catalogue manual prior and reuses shared cache; hybrid composition is second (0.00880, 2{,}086 bytes, 0.875 feasibility), manual selection third (0.01188, 3{,}008 bytes, 0.75 feasibility) and grammar synthesis fourth (0.01361, 4{,}821 bytes, 0.75 feasibility). Automated parameter optimization of a single region family is weak (0.03306, 33{,}145 bytes, 0.25 feasibility); evolutionary (0.02920) and neural-guided (0.02798) trail the hybrid/combined approaches; Pareto NSGA-II (0.01863, 2{,}651 bytes, 0.75 feasibility, 0.875 topology) and failure-informed search (0.02043, 13{,}141 bytes, 0.75 feasibility, 0.875 topology) are competitive. Failure-informed search improves over its failure-agnostic ablation in feasibility (0.75 vs 0.50), topology exactness (0.875 vs 0.625) and test error (0.02043 vs 0.02515), at higher wall time (7.48 vs 3.28~s).
+
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Autonomous research matched-budget comparison on eight development shapes ($B=8$ logical candidate evaluations per shape; test metrics computed after validation-based selection).}
+\label{tab:autonomous_strategies}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule Strategy & Evals & Phys. & Wall s & Test max & zlib B & Feas. & CPU $\mu$s/pt \\ \midrule
+Manual selection & 8 & 2 & 0.19 & 0.01188 & 3008 & 0.750 & 3.35 \\
+Parameter optimization & 64 & 63 & 6.78 & 0.03306 & 33145 & 0.250 & 22.49 \\
+Evolutionary discovery & 64 & 58 & 3.76 & 0.02920 & 3732 & 0.625 & 3.36 \\
+Grammar program synthesis & 64 & 50 & 6.99 & 0.01361 & 4821 & 0.750 & 5.51 \\
+Neural-guided generation & 64 & 62 & 4.51 & 0.02798 & 5278 & 0.500 & 4.56 \\
+Hybrid composition & 62 & 0 & 0.62 & 0.00880 & 2086 & 0.875 & 2.42 \\
+Failure-informed search & 64 & 59 & 7.48 & 0.02043 & 13141 & 0.750 & 8.35 \\
+Failure-agnostic ablation & 64 & 45 & 3.28 & 0.02515 & 13580 & 0.500 & 9.55 \\
+Pareto NSGA-II & 64 & 43 & 2.93 & 0.01863 & 2651 & 0.750 & 1.99 \\
+Combined pipeline & 64 & 28 & 3.45 & 0.00732 & 2479 & 0.875 & 2.58 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_strategy_comparison.png}
+\caption{Autonomous research strategy comparison under the same protocol: held-out test error, serialized zlib bytes, feasibility/topology exactness and CPU evaluation cost.}
+\label{fig:autonomous_strategies}
+\end{figure}
+
+\paragraph{Transfer, failure analysis and Pareto fronts.} Cross-geometry transfer trains a ridge model on training-pilot shape+candidate features with compatibility filtering and evaluates four held-out shapes with one recommendation per shape (4 evaluations). It reaches mean held-out test field max 0.03811 with 1.0 feasibility and 6{,}457 bytes, versus manual 0.03897/0.75 feasibility/8{,}008 bytes, nearest-shape 0.04055/0.75/11{,}373, portfolio oracle 0.02770/1.0/9{,}591 and cold combined search 0.02854/1.0/8{,}622 using 32 evaluations; transfer therefore improves feasibility and bytes at low budget but still has a substantial error gap to per-shape search/oracle (leave-one-out top-1 oracle match 1/8). Pareto fronts over six explicit minimization objectives (validation field max, sign error, thin-feature loss, topology loss, zlib bytes and deterministic static IR reachable-node complexity; measured CPU timing is recorded separately) are preserved; global measured front sizes range from 5 (sphere) to 29 (terrain), with aircraft 24, repeated architecture 21, mechanical 18, thin concavity 14, hollow shell 10 and torus 8. Measured failure labels dominate in lost topology, incorrect sign, thin-feature destruction and gradient inaccuracy and concentrate on architectural, thin, terrain and hollow-shell geometry; failures are archived with experiment IDs and drive corrective mutation rather than being hidden.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/autonomous_research_pareto.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/autonomous_research_failure_map.png}
+\caption{Measured error-versus-bytes Pareto fronts on representative development shapes (left) and failure-label counts by shape (right).}
+\label{fig:autonomous_pareto_failure}
+\end{figure}
+
+\paragraph{Actual Vulkan validation, reproducibility and promotion gate.} Ten unique finalist pairs (development strategy finalists on thin-concavity plus held-out transfer/cold/manual/nearest candidates on rabbit) are compiled to SPIR-V, validated with \code{spirv-val}, and executed on the actual AMD Radeon RADV REMBRANDT device. All 10/10 pass actual execution and CPU/GPU consistency with maximum field difference $1.15\times10^{-7}$; measured GPU evaluation time averages 223.3~ns/point (range 17.1--1192.3) and 96$\times$72 ray-march frames average 0.318~ms (range 0.016--1.027). Reproducibility repeats produce identical selected specifications and metrics; cancellation after 12 logical evaluations plus resume matches the uninterrupted run in all 8/8 checks; the append-only archive verifies all 18 records. The promotion gate evaluates nine technical checks (malformed rejection, mathematical correctness, error bounds, deterministic serialization/corruption rejection, CPU/GPU consistency, measured performance, memory safety, production smoke regression and compatibility/immutability) plus explicit human review. In the benchmark all three technically valid candidates remain \code{pending_review}, an intentionally incompatible negative control is \code{rejected}, no candidate is self-approved, and the production inventory aggregate hash is unchanged before/after.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/autonomous_research_gpu_validation.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/autonomous_research_promotion_gate.png}
+\caption{Actual Vulkan finalist measurements (left) and production promotion gate matrix (right); all finalists pass CPU/GPU consistency and no candidate is self-approved.}
+\label{fig:autonomous_gpu_promotion}
+\end{figure}
+
+\noindent\textbf{Limitations / scope.} The autonomous candidate space is a bounded declarative grammar over existing USIR encoders and passes (no arbitrary code synthesis); the 12-shape dataset is deterministic procedural/reference geometry in one normalized domain and is not merged with the production rabbit protocol; the pilot (152 evaluations) and four held-out shapes are small, so neural guidance and transfer are weak/non-oracle (LOO top-1 1/8); logical evaluations count cache hits while physical builds are reported separately (hybrid composition has zero fresh physical builds because the pilot already measured its hypotheses); search-time GPU costs are static heuristics and are not presented as measured hardware timings; actual Vulkan measurements cover 10 finalists at the 208 available test points and 96$\times$72 frames only; failure labels/bounds are empirical diagnostics rather than formal proofs; only one AMD RADV GPU and host were measured; no production codec, shader, runtime, \code{.sdfc} asset or format path was modified; the promotion gate requires explicit human review and still would require a reviewed production adapter before deployment.

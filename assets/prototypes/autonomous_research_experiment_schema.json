@@ -1,0 +1,166 @@
+{
+  "json_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://hdlopesrocha.github.io/sdf-compression/autonomous_research_experiment_schema.json",
+    "title": "Autonomous SDF research experiment specification",
+    "type": "object",
+    "required": [
+      "schema",
+      "experiment_id",
+      "hypothesis",
+      "algorithm_config",
+      "dataset_id",
+      "baseline",
+      "error_budget",
+      "hardware_target",
+      "compiler_settings",
+      "benchmark_parameters",
+      "metrics",
+      "expected_outcome",
+      "failure_criteria",
+      "seed",
+      "resource_budget"
+    ],
+    "properties": {
+      "schema": {
+        "const": "asri-experiment-spec-v1"
+      },
+      "experiment_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{1,95}$"
+      },
+      "hypothesis": {
+        "type": "object",
+        "required": [
+          "id",
+          "statement",
+          "falsification"
+        ]
+      },
+      "algorithm_config": {
+        "type": "object"
+      },
+      "dataset_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "baseline": {
+        "type": "string",
+        "minLength": 1
+      },
+      "error_budget": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "hardware_target": {
+        "type": "string",
+        "minLength": 1
+      },
+      "compiler_settings": {
+        "type": "object"
+      },
+      "benchmark_parameters": {
+        "type": "object"
+      },
+      "metrics": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      },
+      "expected_outcome": {
+        "type": "string",
+        "minLength": 1
+      },
+      "failure_criteria": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      },
+      "seed": {
+        "type": "integer"
+      },
+      "resource_budget": {
+        "type": "object"
+      }
+    }
+  },
+  "sample": {
+    "schema": "asri-experiment-spec-v1",
+    "experiment_id": "schema-sample",
+    "hypothesis": {
+      "id": "H0",
+      "statement": "sample hypothesis",
+      "falsification": "sample falsification"
+    },
+    "algorithm_config": {
+      "base": {
+        "op": "grid",
+        "params": {
+          "dim": 12,
+          "bits": 16
+        }
+      },
+      "residual": null,
+      "passes": []
+    },
+    "dataset_id": "asri-schema-sample",
+    "baseline": "manual selection",
+    "error_budget": 0.08,
+    "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+    "compiler_settings": {
+      "target": "vulkan_glsl",
+      "glslc": "-O",
+      "spirv_val": true
+    },
+    "benchmark_parameters": {
+      "shapes": "12-shape training/held-out protocol",
+      "deterministic_seed": 20261230
+    },
+    "metrics": [
+      "field_max",
+      "asset_bytes_zlib",
+      "cpu_eval_us_per_point",
+      "occupancy_iou"
+    ],
+    "expected_outcome": "sample expected outcome",
+    "failure_criteria": [
+      "excessive_geometric_error"
+    ],
+    "seed": 20261230,
+    "resource_budget": {
+      "max_wall_seconds": 300.0,
+      "max_cpu_seconds": 300.0,
+      "max_memory_mb": 4096.0,
+      "max_candidate_evaluations": 1000,
+      "max_dataset_points": 4000,
+      "max_population": 64,
+      "max_generations": 32,
+      "max_search_depth": 8,
+      "max_gpu_compiles": 12,
+      "max_serialized_bytes": 2000000,
+      "max_concurrent_experiments": 1,
+      "checkpoint_every": 1
+    }
+  },
+  "engine_version": "asri-experiment-engine-v1",
+  "required_record_fields": [
+    "experiment_id",
+    "source_commit",
+    "algorithm_versions",
+    "config",
+    "dataset_ids",
+    "dataset_hashes",
+    "hardware",
+    "compiler",
+    "environment",
+    "random_seed",
+    "raw_measurements",
+    "artifacts",
+    "validation",
+    "status"
+  ]
+}

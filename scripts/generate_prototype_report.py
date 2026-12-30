@@ -25,7 +25,7 @@ ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
-    "universal_compiler", "runtime_scheduler",
+    "universal_compiler", "runtime_scheduler", "autonomous_research",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -70,6 +70,8 @@ META = {
                            "Contract-preserving multi-family USIR, bounded optimization/e-graph passes, CPU/GLSL/SPIR-V targets, calibrated GPU cost model, error-budget planner and ten controlled experiments/ablations"),
     "runtime_scheduler": ("RSP", "SDF Runtime Scheduler & Execution Planner", "sdf_runtime_scheduler_execution_planner.tex",
                           "Adaptive work decomposition, projected-error LOD, hierarchical pruning, GPU mappings, temporal reuse/invalidation and frame-budget execution planning on ten controlled scenes"),
+    "autonomous_research": ("ASRI", "Autonomous SDF Research & Compression Intelligence", "autonomous_sdf_research_compression_intelligence.tex",
+                            "Algorithm catalogue, falsifiable hypothesis generation, isolated reversible experiment engine, discovery strategies, failure-informed search, cross-geometry transfer, actual Vulkan validation and strict promotion gate"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -159,6 +161,10 @@ PROTOTYPE_INFO = {
         "Traversal & runtime policy", "Runtime scheduling & execution planning",
         "Controlled 10-scene benchmark of 10 runtime scheduling strategies with actual Vulkan timestamps, RADV register stats, temporal stability, GPU mapping sweeps and frame-budget planning.",
     ),
+    "autonomous_research": (
+        "Research & discovery intelligence", "Autonomous research & compression intelligence",
+        "Controlled 12-shape comparison of ten discovery strategies with catalogue/hypotheses, failure analysis, transfer, actual Vulkan finalists and strict production promotion gating.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -184,6 +190,7 @@ PREFERRED = {
     "evolution": ["field", "combined", "surface", "bytes", "feasible", "pareto", "mutation", "query", "neural", "gpu", "runtime"],
     "universal_compiler": ["families", "pass ablation", "cost-model", "planner", "precision", "topology", "lod", "cache", "end-to-end", "selected", "runtime"],
     "runtime_scheduler": ["strategies", "baseline", "hierarchical", "adaptive", "compaction", "persistent", "wavefront", "temporal", "frame-budget", "cost model", "vgpr", "runtime"],
+    "autonomous_research": ["catalogue entries", "benchmark shapes", "shared per-shape", "pilot evaluations", "best development", "manual selection", "hypotheses generated", "cross-geometry transfer", "heldout oracle", "reproducibility", "checkpoint", "actual vulkan", "max cpu/gpu", "production inventory", "total prototype runtime"],
 }
 
 
@@ -734,6 +741,30 @@ def curate_metrics(slug, data):
         add("On-demand block nodes generated", "on_demand.surface_queries.final.block_nodes_generated")
         add("Full plan block node generations", "on_demand.full_lattice_node_generations")
         add("Lazy-vs-full max abs diff", "on_demand.max_lazy_vs_full_lattice_abs_diff")
+    elif slug == "autonomous_research":
+        mm = data.get("metrics", {})
+        keys = [
+            "Catalogue entries (production + prototypes)",
+            "Benchmark shapes (train / heldout)",
+            "Shared per-shape search budget",
+            "Pilot evaluations / observed failure labels",
+            "Best development mean test max error",
+            "Manual selection mean test max error / bytes",
+            "Hypotheses generated / supported subset / rejected / inconclusive",
+            "Cross-geometry transfer heldout mean test error",
+            "Heldout oracle portfolio mean test error",
+            "Heldout cold search mean test error / evals",
+            "Reproducibility selected specs/metrics equal",
+            "Checkpoint cancel/resume passed",
+            "Actual Vulkan finalists ok",
+            "Actual GPU eval mean ns/point / march ms (96x72)",
+            "Max CPU/GPU abs diff",
+            "Production inventory unchanged",
+            "Total prototype runtime (s)",
+        ]
+        for k in keys:
+            if k in mm:
+                out.append((k, str(mm[k])))
     elif slug == "runtime_scheduler":
         mm = data.get("metrics", {})
         keys = [

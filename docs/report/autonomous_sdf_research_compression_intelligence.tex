@@ -1,0 +1,414 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{2.6pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+\newcommand{\pendingrev}{\textbf{[Pending human review]}}
+
+\title{\textbf{Autonomous SDF Research and Compression Intelligence}\\
+\large Algorithm Catalogue, Falsifiable Hypothesis Generation, Isolated Reversible Experiment Engine, Hybrid Composition, Failure-Informed Search, Cross-Geometry Transfer, Actual Vulkan Validation and Strict Promotion Gating\\
+\small Isolated research prototype with a controlled 12-shape dataset, matched search budgets, append-only reproducibility archive and no production codec or shader changes}
+\author{Henrique Lopes Rocha\\
+\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Autonomous SDF Research and Compression Intelligence}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section{Abstract}
+This report documents an isolated autonomous research and compression intelligence framework for signed distance fields (SDFs), built as a safety-bounded research prototype under \code{tools/report_prototypes/autonomous_research/}. The prototype catalogues the repository's actual algorithm inventory, builds a deterministic 12-shape geometry benchmark covering analytical, CSG, organic, aircraft, mechanical, architectural, terrain, thin, high-curvature, deep-concavity and complex-topology geometry, generates falsifiable representation-composition hypotheses, runs controlled and reproducible experiments under explicit resource budgets, compares ten required research/discovery strategies under matched per-shape budgets, learns from measured failure classes and shape descriptors, validates finalist candidates on actual Vulkan hardware, and gates any hypothetical production promotion behind strict technical checks and explicit human review. No production codec, shader, runtime path, \code{.sdfc} asset or format contract is modified.
+
+The catalogue contains 46 actual entries (25 production codecs and 21 prior research prototypes) and 19 shared components derived from repository sources. The controlled dataset has 12 shapes split into 8 development shapes and 4 held-out shapes that never participate in candidate search. A single controlled pilot of 19 candidate specifications across the eight development shapes produced 152 measured evaluations and 1{,}302 classified failure events across ten failure labels. All nine adaptive strategies receive the same budget of eight logical candidate evaluations per shape and share an evaluation cache whose logical and physical work are reported separately. Across the eight development shapes, the best mean test field error is achieved by the combined autonomous pipeline (0.00732, 2{,}479 zlib bytes, 0.875 feasibility), followed by hybrid composition (0.00880, 2{,}086 bytes, 0.875 feasibility) and manual selection (0.01188, 3{,}008 bytes, 0.75 feasibility). The combined pipeline uses 64 logical evaluations and 28 unique physical builds due to shared cache reuse and catalogue-prior re-evaluation.
+
+Cross-geometry transfer from training pilot outcomes to the four held-out shapes reaches a mean held-out test field error of 0.03811 with one recommendation per shape (four logical evaluations), slightly better than manual selection (0.03897) and nearest-shape transfer (0.04055), but behind the validation-ranked portfolio oracle (0.02770) and cold per-shape search (0.02854 with 32 evaluations). Transfer achieves 1.0 feasibility and 6{,}457 mean zlib bytes versus 0.75 feasibility for manual and nearest baselines. Eight falsifiable hybrid hypotheses are measured: two (H4 grid+symbol residual and H7 wavelet+symbol residual) are supported on a subset of development shapes, six remain inconclusive and none is rejected outright by the predeclared rule. Actual Vulkan/SPIR-V validation passes for all 10 unique finalist pairs with a maximum CPU/GPU field difference of $1.15\times10^{-7}$; finalists average 223.3~ns per evaluated point and 0.318~ms per 96$\times$72 ray-march frame on the AMD Radeon RADV device. The strict promotion gate leaves three technically valid candidates in \code{pending_review} and rejects an intentionally incompatible negative control; no candidate is self-approved and the production inventory hash is unchanged before and after the run. Reproducibility repeats produce identical selected specifications and metrics, checkpoint cancellation/resumes match the uninterrupted run in all 8/8 checks, and the append-only archive verifies all 18 records. All raw measurements, failure labels, archive records, figures and negative results are reported without fabrication.
+
+\tableofcontents
+\newpage
+
+\section{Motivation, Scope and Research Questions}
+\label{sec:motivation}
+The SDF compression repository already contains a large and growing body of production codecs and research prototypes: analytical CSG, hierarchical adaptive models, wavelets, symbol dictionaries, tensor trains, RBFs, predictive/XDF structures, multiresolution residual models, compilers, temporal compression, topology-aware representations and autonomous runtime schedulers. Each family was developed and benchmarked in a separate experiment or protocol. A central question is whether an automated research system can inspect that existing work, identify combinations that were never evaluated together, propose falsifiable hypotheses, run budgeted controlled experiments, learn from failures and geometry features, and present only candidates that satisfy strict validation and review requirements.
+
+The framework addresses the following concrete questions:
+\begin{enumerate}
+\item Can repository algorithms and prototypes be catalogued automatically from actual source files, codec registries and measured JSON artifacts, with explicit provenance and overlap analysis?
+\item Can we represent research candidates declaratively over the repository's actual USIR encoders while rejecting malformed or semantically incompatible compositions before evaluation?
+\item Can we run controlled, isolated, checkpointable experiments under explicit wall, CPU, memory, evaluation, population, GPU and serialized-size budgets, with an append-only reproducible archive?
+\item Which discovery strategies---manual rule selection, parameter optimization, evolutionary search, grammar synthesis, neural-guided proposals, hybrid composition, failure-informed search, cross-geometry transfer, Pareto search and a combined autonomous pipeline---produce the best quality/resource trade-offs under the same budget, and what are their failure modes?
+\item Can measured failure classes and shape descriptors improve search efficiency or held-out transfer, and what remains inconclusive?
+\item Do candidate representations pass actual Vulkan/SPIR-V execution, CPU/GPU consistency and performance checks, and can a strict promotion gate prevent autonomous self-approval and production contamination?
+\end{enumerate}
+
+The deliverable is an isolated framework prototype, a standalone report, a raw result JSON, an experiment schema, a catalogue JSON, an append-only archive, 12 figures and an automated test suite. It is explicitly not a production integration: passing the promotion gate would still require human review, a production adapter and format-compatible integration.
+
+\section{Existing Repository Audit and Algorithm Catalogue}
+\label{sec:catalogue}
+\verified\ The repository was audited read-only at the start of this work. Section~\ref{sec:safety} and the test suite confirm that production codecs, shaders, runtime sources and \code{.sdfc} assets remain unchanged after the complete benchmark.
+
+\paragraph{Catalogue construction.} \code{catalog.py} parses the actual production codec registry in \code{src/compression/CodecRegistry.cpp}, the measured production comparison in \code{assets/algorithms/comparison.json}, and the committed prototype result JSON files under \code{assets/prototypes/}. The resulting \code{assets/prototypes/autonomous_research_catalogue.json} contains 46 entries: 25 production codecs and 21 prior research prototypes, with the autonomous-research prototype itself excluded to avoid self-reference. Each entry records its identifier, version, mathematical representation, input/output formats, supported geometry classes, compression behaviour, geometric accuracy and error characteristics, Lipschitz/gradient characteristics, memory/CPU/GPU/compute costs, compilation requirements, LOD capabilities, known limitations, dependencies, compatibility notes, explicit provenance, unverified hypotheses and repository sources. Provenance classes separate measured values, theoretical or documented semantics, and unverified transfer hypotheses; production rabbit benchmark numbers are never merged with the autonomous candidate protocol numbers.
+
+The catalogue also inventories 19 shared repository components (registry, format parser/writer, GPU evaluator, command-line tools, USIR compiler/evaluator/passes/backends, prior prototype runners, dataset builders and other reusable infrastructure), groups overlapping or duplicate mechanisms, and lists unexplored combinations derived from the actual audit. These lists feed hypothesis generation and the combined research loop rather than hard-coded claims.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_catalogue.png}
+\caption{Algorithm knowledge catalogue built from repository sources: 46 actual entries (25 production codecs and 21 research prototypes), provenance classification, shared-component inventory and overlap/unexplored-space counts.}
+\label{fig:catalogue}
+\end{figure}
+
+\section{Controlled Geometry Dataset and Validation Protocol}
+\label{sec:dataset}
+The dataset is built deterministically by \code{dataset.py} and has a stable dataset hash (\code{b5d7b0ca8b63...}). It contains 12 shapes chosen to cover the geometry classes required by the research protocol:
+\begin{itemize}
+\item \textbf{Development/training shapes (8):} analytical sphere, analytical torus, mechanical CSG assembly, aircraft CSG assembly, repeated architectural CSG, thin deep-concavity CSG, hollow-shell complex topology, and procedural terrain.
+\item \textbf{Held-out shapes (4, never used for candidate search):} thin slab adversarial geometry, disconnected-parts topology, radially rippled high-frequency curved geometry, and the committed Stanford bunny trilinear reference field.
+\end{itemize}
+All shapes share a normalized domain and deterministic train/validation/test splits: 224 uniform/near-surface points plus 56 surface points for training, 160 plus 44 for validation, and 208 plus 56 test points, together with a $14^3$ reference topology occupancy grid that classifies occupied cells, connected components, cavities and thin-feature cells. Each shape is described by 14 geometry descriptors: negative fraction, near-zero fraction, field standard deviation, mean absolute field, mean and 95th-percentile gradient magnitude, mean and 95th-percentile curvature, high-frequency energy fraction, zero-crossing edge fraction, components, cavities, directional anisotropy and repeat autocorrelation. The held-out shapes are used only by the cross-geometry transfer experiment, the cold-search baseline, the final Vulkan verification and the production promotion gate.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Controlled 12-shape dataset split and reference topology metadata. Analytic flags indicate shapes for which the repository USIR frontends provide an exact analytical CSG module.}
+\label{tab:dataset}
+\begin{tabular}{@{}llccccc@{}}
+\toprule Shape & Category & Split & Analytic & Components & Cavities & Thin frac. \\ \midrule
+\code{sphere} & analytical primitive & train & yes & 1 & 0 & 0.105 \\
+\code{torus} & analytical curved & train & yes & 1 & 0 & 0.093 \\
+\code{mechanical_assembly} & mechanical CSG & train & yes & 1 & 0 & 0.101 \\
+\code{aircraft_assembly} & aircraft CSG & train & yes & 3 & 0 & 0.087 \\
+\code{repeated_architecture} & architecture CSG & train & yes & 1 & 0 & 0.332 \\
+\code{thin_concavity} & adversarial deep concavity & train & yes & 1 & 0 & 0.099 \\
+\code{hollow_shell} & adversarial topology & train & no & 1 & 1 & 0.187 \\
+\code{terrain} & terrain & train & no & 2 & 0 & 0.183 \\
+\code{thin_slab} & adversarial thin & held-out & no & 1 & 0 & 0.102 \\
+\code{disconnected_parts} & adversarial topology & held-out & no & 2 & 0 & 0.050 \\
+\code{curved_ripple} & adversarial high frequency & held-out & no & 1 & 0 & 0.103 \\
+\code{rabbit} & organic scanned reference & held-out & no & 3 & 0 & 0.124 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_dataset.png}
+\caption{Controlled 12-shape dataset: z-scored 14 geometric descriptors per shape, category/split composition and validation/test point budget. Held-out shapes (H) are reserved for transfer and final verification.}
+\label{fig:dataset}
+\end{figure}
+
+\paragraph{Metrics and validation protocol.} Every candidate evaluation measures field maximum, mean and RMS error on train/validation/test splits, surface error on surface points, confident sign error (at points with $|f_{\text{ref}}|\ge0.02$) plus all-point sign error, normal angular error, gradient norm, occupancy IoU, thin-feature recall, components and cavities versus the reference topology grid, topology exactness, LOD level states, deterministic raw and zlib-compressed serialization sizes, build/serialization/evaluation timing, timing coefficient of variation, USIR node/register/static-cost metadata and declared error-bound validation. Search selection uses validation metrics and a scalarised utility key; test metrics are reported only after selection. All individual objectives remain recorded in raw outcomes; the scalar key does not replace them.
+
+\section{Candidate Representation, Compatibility and Composition Engine}
+\label{sec:candidates}
+Research candidates use a declarative JSON schema, \code{asri-candidate-v1}, consisting of a base component, an optional residual component and an optional bounded sequence of USIR compiler passes. Base operations are the actual repository encoders: \code{analytic_csg}, sampled \code{grid}, \code{wavelet}, \code{symbol}, \code{tensor} (tensor train), \code{rbf} and adaptive \code{region} polynomials. Residual operations may be \code{region}, \code{wavelet}, \code{symbol}, \code{grid} or \code{rbf}; residual data is fitted to the training residual and combined with the base USIR module through a genuine IR addition node. Passes are limited to the existing \code{canonicalize}, \code{algebraic}, \code{cse_dce} and \code{structural} stages. Arbitrary code execution is not supported; every candidate is validated against operation parameter ranges, residual compatibility, pass ordering/uniqueness, shape compatibility (e.g. \code{analytic_csg} is unavailable for non-analytic shapes), and semantic constraints before any build or evaluation.
+
+The compatibility engine rejects, among others: non-object or malformed specifications, unknown operations or parameters, out-of-range grid/wavelet/symbol/tensor/RBF/region parameters, unknown or duplicated passes, analytic bases on non-analytic shapes, and residuals on exact \code{analytic_csg} bases (whose residual target would be identically zero and would destroy exact semantics). A malformed or incompatible candidate is converted into a failure outcome with \code{malformed_candidate} or \code{incompatible_composition} labels rather than raising an exception into the search loop.
+
+Valid candidates are built with the repository USIR frontends, serialized twice to verify deterministic output, deserialized and evaluated for field equality, and passed through actual CPU evaluation. Evaluation records retention of declared semantics, error class, bound satisfaction and all metrics without collapsing them into one score. Candidate feature vectors are derived from operation and parameter structure and are used by transfer and neural/ridge proposals.
+
+\paragraph{Actual GPU validation.} Selected finalists are compiled through the repository's universal GPU/SPIR-V backend to evaluation and ray-march kernels, validated with \code{spirv-val}, and executed on the actual Vulkan device through the standalone GPU runner. CPU and GPU field values are compared on the 208 available held-out test points (the per-call cap is 512), and real timestamps measure evaluation time and 96$\times$72 ray-march frame time. Search-time GPU cost is a static surrogate and is not presented as measured hardware time; the report and results JSON keep the two measurement protocols distinct.
+
+\section{Experiment Schema, Resource Limits, Isolation and Archive}
+\label{sec:engine}
+Each experiment is specified by a schema-validated JSON record (\code{assets/prototypes/autonomous_research_experiment_schema.json}) containing experiment ID, hypothesis statement and falsification rule, algorithm configuration, dataset ID, baseline, error budget, hardware target, compiler settings, benchmark parameters, metric list, expected outcome, failure criteria, random seed and explicit resource budget. The engine validates required fields, IDs, hypothesis text, numeric finiteness and budget positivity before execution.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Experiment specification fields and resource budget dimensions enforced by the isolated runner.}
+\label{tab:engine}
+\begin{tabular}{@{}p{0.30\linewidth}p{0.64\linewidth}@{}}
+\toprule Field/limit & Role \\ \midrule
+\code{experiment_id}, \code{hypothesis} & Stable ID and statement + falsification rule; invalid or traversal-like IDs rejected \\
+\code{algorithm_config}, \code{benchmark_parameters} & Strategy name and controlled parameters (shapes, per-shape budget, population, seed) \\
+\code{dataset_id}, \code{metrics}, \code{failure_criteria} & Dataset hash/name, metric list and declared failure conditions \\
+\code{seed}, \code{resource_budget} & Deterministic SplitMix64 seed and explicit limits \\
+\code{max_wall_seconds}, \code{max_cpu_seconds} & Wall and process CPU time accounting with offsets across resume \\
+\code{max_memory_mb}, \code{max_dataset_points} & Resident-memory monitoring and dataset split-point cap \\
+\code{max_candidate_evaluations} & Logical candidate evaluation budget (cache hits count logically) \\
+\code{max_population}, \code{max_generations}, \code{max_search_depth} & Search complexity bounds \\
+\code{max_gpu_compiles}, \code{max_serialized_bytes} & Actual formal GPU compile cap and serialized-payload size cap \\
+\code{max_concurrent_experiments} & Sequential isolation enforced (only value 1 accepted) \\
+\code{checkpoint_every} & State checkpoint cadence; every strategy step is JSON-serializable \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Isolation and path safety.} All prototype writes pass through \code{PathGuard}, which resolves relative paths under an explicit temporary workspace and rejects absolute paths, empty paths, null bytes, \code{.} / \code{..} traversal components and symlink escapes. Atomic writes use temporary files renamed into place. No experiment writes to the repository source tree; committed result/archive files are written only by the benchmark driver at the end of a run.
+
+\paragraph{Append-only archive.} The archive (\code{assets/prototypes/autonomous_research_archive.json}) stores each experiment record with experiment/base ID, source commit, algorithm versions, full config, dataset IDs and per-shape dataset hashes, CPU/GPU/compiler environment, random seed, raw measurements, artifacts with hashes, validation status, resource usage, failure summary, timestamps and a content integrity hash. Existing records are never overwritten: an identical re-store is reported as a duplicate, while a changed record for an existing base ID is appended as a numbered revision (\code{-r2}, \code{-r3}, ...), leaving prior records intact. \code{verify_all()} recomputes all integrity hashes; the final committed archive verifies 18 records with no bad IDs.
+
+\paragraph{Checkpointing, cancellation and resume.} Each strategy implements \code{init_state}, one-candidate-per-step \code{step} and \code{finalize}. State is plain JSON; the runner checkpoints after every step together with restored history and resource-monitor snapshot. Cancellation can occur through a token or after a configured number of logical evaluations; the partial run is archived and checkpointed, and a resume restores the strategy state and monitor offsets. A failed or budget-exhausted run is archived with its error and partial state rather than hidden. The test suite exercises cancellation before start, mid-run cancellation followed by resume with a fresh empty oracle (forcing history fallback), budget exhaustion, malformed experiment rejection, intentional strategy failure, archive duplicates/revisions and tamper detection.
+
+\section{Algorithm Knowledge Base and Falsifiable Hypotheses}
+\label{sec:hypotheses}
+The pilot study evaluates 19 specifications (10 deterministically sampled candidates, two analytic controls and eight hypothesis candidates) across all eight development shapes, producing 152 measured outcomes with 1{,}302 failure-label events. Observed pilot failure counts are: \code{lost_topology} 83, \code{incorrect_sign} 52, \code{gradient_inaccuracy} 40, \code{thin_feature_destruction} 34, \code{unstable_lod_transition} 21, \code{error_bound_underestimated} 17, \code{excessive_geometric_error} 9 and \code{incompatible_composition} 4. These failure statistics, together with catalogue provenance/overlap and dataset descriptors, inform eight falsifiable hybrid hypotheses:
+
+\begin{enumerate}
+\item \textbf{H1 symbol + quadratic region residual:} compact symbol blocks plus localized region corrections for repeated/thin detail.
+\item \textbf{H2 wavelet + region residual:} global multiscale wavelet base plus adaptive local quadratic correction.
+\item \textbf{H3 tensor train + region residual:} low-rank global tensor core plus local region residual.
+\item \textbf{H4 grid + symbol residual:} coarse grid base and symbol-compressed residual blocks for repeated geometry.
+\item \textbf{H5 RBF + region residual:} smooth radial basis global field plus local adaptive correction.
+\item \textbf{H6 symbol + grid residual:} symbol base with a small dense grid residual.
+\item \textbf{H7 wavelet + symbol residual:} spectral base plus dictionary-compressed repeated residual patterns.
+\item \textbf{H8 compiler structural factoring for analytic CSG:} canonicalize/algebraic/CSE-DCE/structural passes expected to reduce analytic representation bytes without changing exact semantics.
+\end{enumerate}
+Each hypothesis records its problem, combined approaches, existing repository approaches, rationale, expected failure modes, falsification experiment and explicit unverified status. Status is computed from measured outcomes under a predeclared rule: \code{supported_on_subset} if at least one feasible shape Pareto-dominates the manual baseline in validation error/bytes and at least 50\% of evaluated shapes are feasible; \code{rejected} if no shape is feasible or errors exceed threshold on a majority; otherwise \code{inconclusive}. Measured status is H4 and H7 \code{supported_on_subset}, H1, H2, H3, H5, H6 and H8 \code{inconclusive}, and none rejected. H4 is feasible on 4/8 shapes and improves over manual on hollow-shell; H7 is feasible on 6/8 shapes and improves over manual on hollow-shell (0.01851 validation field max vs 0.06049, 4{,}530 vs 12{,}359 bytes). H8 preserves exact analytic semantics on six analytic shapes with identical bytes to the manual analytic baseline and is incompatible on the two non-analytic shapes, hence inconclusive rather than falsely claimed as a byte reduction. No hypothesis is promoted to production.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_hypotheses.png}
+\caption{Falsifiable hypotheses generated from the catalogue and measured pilot: feasible shape counts, improvements over manual selection and final computed status (two supported on a subset, six inconclusive, zero rejected).}
+\label{fig:hypotheses}
+\end{figure}
+
+\section{Discovery Strategies and Controlled Comparison Protocol}
+\label{sec:strategies}
+Nine required strategies plus a failure-agnostic ablation, a cross-geometry transfer study and a cold held-out search are run under one shared protocol. The development strategies receive a search budget of $B=8$ logical candidate evaluations per shape; the transfer strategy spends one recommendation evaluation per held-out shape (four total) plus analysis tasks for baselines and compatible portfolio-oracle evaluation; the cold held-out baseline uses the combined pipeline with $B=8$ per held-out shape (32 evaluations).
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Compared discovery strategies and their operational definitions.}
+\label{tab:strategies}
+\begin{tabular}{@{}p{0.25\linewidth}p{0.67\linewidth}@{}}
+\toprule Strategy & Definition \\ \midrule
+Manual selection & Human rule from catalogue/tags: exact analytic CSG for analytic shapes; grid16 for terrain/organic; wavelet16 for high-frequency; quadratic region for thin/topology shapes. \\
+Automated parameter optimization & Fixed region-polynomial family with a deterministic eight-configuration parameter sweep per shape (budget, depth, basis, bits, lattice, adaptivity). \\
+Evolutionary discovery & Population of 4 composed candidates; random initialization, tournament mutation (\code{op_replace}, parameter mutation, residual toggle, pass mutation) and 22\% crossover; steady-state replacement; deterministic SplitMix64 RNG. \\
+Grammar-based program synthesis & Bounded deterministic context-free enumeration of base op, base template, residual template and pass preset, pruning incompatible productions before evaluation. \\
+Neural-guided generation & Tiny NumPy tanh MLP (12 hidden units, 110 epochs, offline training) on shape+candidate features, excluding the target shape from pilot training, predicting log error, log bytes and feasibility; candidates ranked by predicted utility; no neural inference in generated representations. \\
+Hybrid algorithm composition & One fixed evaluation of the eight curated hypothesis candidates per shape (within budget), selecting the best measured candidate. \\
+Failure-informed search & Failure-memory and corrective mutation: after a failure, mutate the candidate with a failure-specific hint (add/increase residual, resolution or region depth; adjust topology/LOD), avoid known-failed pilot hashes, resample duplicates; compared against a failure-agnostic random-grammar ablation. \\
+Multi-objective Pareto search & NSGA-II-style non-dominated sorting and crowding-distance replacement over six explicit objectives: validation field max, confident sign error, thin-feature loss, topology loss, zlib bytes and deterministic static IR reachable-node complexity (measured CPU evaluation time is still recorded and reported separately, but is not used for dominance/search decisions so trajectories remain identical across fresh processes). \\
+Combined autonomous pipeline & Catalogue manual prior + hypotheses + grammar + failure-corrected mutations + random proposals, online standardized ridge surrogate, novelty penalty, re-evaluation of the cached prior, multi-objective Pareto fronts and next-experiment proposals. \\
+Cross-geometry transfer & Standardized ridge model over shape+candidate features trained on other-shape pilot outcomes, with compatibility filtering, nearest-shape baseline and validation-ranked portfolio oracle analysis on held-out shapes. \\
+GPU finalist validation & Actual SPIR-V compile/validation and Vulkan execution on unique selected finalists plus held-out transfer/manual/cold candidates. \\
+Production promotion gate & Nine technical checks plus explicit review flag; writes only isolated proposals, never production files. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_strategy_comparison.png}
+\caption{Same-experiment comparison of the nine required discovery strategies on eight development shapes under matched per-shape search budgets: held-out test error, serialized zlib bytes, feasibility/topology satisfaction and CPU evaluation cost.}
+\label{fig:strategies}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Measured strategy comparison on the eight development shapes (same protocol, $B=8$ logical evaluations per shape). Test metrics are computed after selection; logical and physical evaluations count cache hits separately.}
+\label{tab:strategy-results}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule Strategy & Evals & Phys. & Wall s & Test max & Test RMSE & zlib B & Feas. & Topo & CPU $\mu$s/pt \\ \midrule
+Manual selection & 8 & 2 & 0.19 & 0.01188 & 0.00320 & 3008 & 0.750 & 0.750 & 3.35 \\
+Parameter optimization & 64 & 63 & 6.78 & 0.03306 & 0.00848 & 33145 & 0.250 & 0.750 & 22.49 \\
+Evolutionary discovery & 64 & 58 & 3.76 & 0.02920 & 0.00853 & 3732 & 0.625 & 0.625 & 3.36 \\
+Grammar synthesis & 64 & 50 & 6.99 & 0.01361 & 0.00284 & 4821 & 0.750 & 0.875 & 5.51 \\
+Neural-guided & 64 & 62 & 4.51 & 0.02798 & 0.00783 & 5278 & 0.500 & 0.750 & 4.56 \\
+Hybrid composition & 62 & 0 & 0.62 & 0.00880 & 0.00181 & 2086 & 0.875 & 0.875 & 2.42 \\
+Failure-informed & 64 & 59 & 7.48 & 0.02043 & 0.00560 & 13141 & 0.750 & 0.875 & 8.35 \\
+Failure-agnostic ablation & 64 & 45 & 3.28 & 0.02515 & 0.00718 & 13580 & 0.500 & 0.625 & 9.55 \\
+Pareto search & 64 & 43 & 2.93 & 0.01863 & 0.00520 & 2651 & 0.750 & 0.875 & 1.99 \\
+Combined pipeline & 64 & 28 & 3.45 & 0.00732 & 0.00166 & 2479 & 0.875 & 0.875 & 2.58 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Quality and resource observations.} The combined pipeline and hybrid composition are the strongest development strategies, both reaching 0.875 feasibility and mean test field max below 0.009. The combined pipeline benefits from re-evaluating the catalogue manual prior first and then spending the remaining seven evaluations per shape on hypothesis/grammar/failure-informed candidates ranked by the ridge surrogate; 36 of its 64 logical evaluations are cache hits, so only 28 unique physical builds occur. Hybrid composition evaluates the eight curated hypothesis specifications once per shape and gets 62 logical cache hits because the pilot already measured those hypotheses; its 0.62~s wall time therefore reflects shared cache reuse, not a claim of zero physical cost in a fresh environment. Manual selection is the cheapest strong baseline (0.19~s, 3.35~$\mu$s/point) and reaches 0.75 feasibility, failing on hollow-shell and terrain. Parameter optimization is weak under this protocol: a single region family cannot express analytic shapes and produces large assets (33{,}145 mean zlib bytes) and low feasibility (0.25), illustrating that automated tuning of one family is not a substitute for representation discovery. Grammar synthesis is the best non-hybrid systematic search (0.01361, 0.75 feasibility) but costs 6.99~s. Evolutionary discovery reaches 0.02920 with 0.625 feasibility. Pareto search is competitive (0.01863, 2{,}651 bytes, 0.75 feasibility, 0.875 topology) while preserving fronts; its scalar selection trades a little feasibility/topology relative to hybrid/combined for lower error and bytes. Failure-informed search improves feasibility and error over the failure-agnostic ablation (0.75 vs 0.50 feasibility; 0.02043 vs 0.02515 test max; 0.875 vs 0.625 topology exact), though at higher wall time (7.48 vs 3.28~s), showing a genuine but cost-sensitive benefit. Neural-guided proposals are weaker than grammar here (0.02798, 0.50 feasibility) on a 152-row pilot, and are reported honestly as modest/negative evidence for tiny-pilot neural guidance.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_search_efficiency.png}
+\caption{Discovery efficiency under the shared per-shape budget: anytime best validation trace, wall versus logical compute, and logical versus unique physical evaluations under shared caching.}
+\label{fig:efficiency}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_resource_budget.png}
+\caption{Resource accounting per experiment: wall/CPU time and unique physical builds versus logical cache hits, demonstrating budget enforcement and shared-cache reuse.}
+\label{fig:resource}
+\end{figure}
+
+\section{Failure Analysis and Failure-Informed Search}
+\label{sec:failures}
+Across all unique measured candidate-shape outcomes, the failure labels are dominated by \code{lost_topology} (392), \code{incorrect_sign} (261), \code{gradient_inaccuracy} (165), \code{thin_feature_destruction} (164), \code{unstable_lod_transition} (156), \code{error_bound_underestimated} (76), \code{excessive_geometric_error} (48), \code{excessive_shader_complexity} (20), \code{poor_compression} (15) and \code{incompatible_composition} (5). Failures concentrate differently by geometry: repeated architecture and thin concavity suffer most from lost topology, incorrect sign and thin-feature destruction, while hollow-shell has many topology and unstable-LOD failures. These measured distributions are archived per shape and drive corrective proposal policies; no failure label is invented or hand-assigned.
+
+Failure-informed search records 937 policy adjustments and proves better than the failure-agnostic ablation on feasibility (0.75 vs 0.50), topology exactness (0.875 vs 0.625) and mean test error (0.02043 vs 0.02515), while producing slightly smaller mean zlib bytes (13{,}141 vs 13{,}582) and lower CPU evaluation cost (8.43 vs 9.43~$\mu$s/point). It does not avoid any known-failed pilot hash in this run (count 0), because the generated candidate hashes were novel; the gain comes from failure-driven mutation and resampling rather than literal hash rejection. Its wall time (7.51~s) is more than twice the ablation's (3.27~s) because corrective mutations and retries evaluate more expensive residual candidates. The combined pipeline records 30 failure-driven policy adjustments and improves further by combining failure memory with the catalogue prior, grammar proposals and surrogate ranking. Failures were also observed honestly in the selected candidates (e.g. manual terrain grid fails error bound/topology; combined terrain remains infeasible), rather than censored.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_failure_map.png}
+\caption{Measured failure-class map by shape and failure-label frequency across all unique evaluated candidates. Failure classes are archived with experiment IDs and guide failure-informed mutation.}
+\label{fig:failures}
+\end{figure}
+
+\section{Hybrid Composition, Compiler Passes and Hypothesis Outcomes}
+\label{sec:hybrid}
+Hybrid composition produces the best mean zlib size among the required strategies (2{,}086 bytes) and the second-best test error (0.00880) with 0.875 feasibility. Its per-shape selections are exact analytic CSG with structural passes on the six analytic development shapes (zero or machine-precision error, 501--1{,}886 bytes), wavelet+symbol residual on hollow-shell (test max 0.01988, 4{,}530 bytes, feasible) and wavelet+region residual on terrain (test max 0.05050, 6{,}006 bytes, fails only \code{lost_topology}). Compared with manual selection, hybrid composition fixes hollow-shell (manual region failed with \code{lost_topology} and \code{unstable_lod_transition} at 0.05592 test max and 12{,}359 bytes) and reduces terrain bytes slightly while keeping error comparable; it does not make terrain feasible.
+
+The per-hypothesis evidence is mixed and reported in full in the results JSON: H7 is the broadest feasible hybrid (6/8 shapes) and dominates manual on hollow-shell; H4 is feasible on 4/8 shapes and also improves hollow-shell; H2 is feasible on 3/8 shapes and improves hollow-shell but is dominated on analytic shapes by exact CSG; H1, H3, H5 and H6 are feasible on only 1--2 shapes with significant incorrect-sign, topology and LOD failures. H8 structural factoring preserves exact semantics on six analytic shapes with no measured byte reduction against the already-simplified manual analytic module on this dataset, and is incompatible on the two non-analytic shapes. Therefore structural factoring remains unverified rather than being claimed as a win. The combined autonomous pipeline uses the eight hypothesis candidates as one part of its proposal pool; its final per-shape selections include the exact analytic CSG prior on the analytic shapes and hybrid/grammar-selected candidates on hollow-shell and terrain.
+
+\section{Cross-Geometry Transfer and Held-Out Generalization}
+\label{sec:transfer}
+The cross-geometry transfer experiment trains a standardized ridge regression on the 152 pilot outcomes from the eight training shapes, using the 14 shape descriptors plus candidate feature vectors to predict log validation error, log zlib bytes and feasibility. Candidate portfolio filtering excludes shapes-incompatible operations (notably analytic CSG on non-analytic held-out shapes) before recommendation and oracle analysis. The held-out outcomes are never used to fit the model or choose recommendations.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Cross-geometry transfer on four held-out shapes (test split): mean field max, zlib bytes and feasibility for each method. Transfer uses one recommendation evaluation per shape (4 logical evaluations); cold search spends 32 evaluations. Oracle is the best validation-ranked compatible candidate from the training pilot portfolio.}
+\label{tab:transfer}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule Method & Mean test field max & Mean zlib bytes & Feasibility & Evaluations \\ \midrule
+Cross-geometry transfer & 0.03811 & 6457 & 1.00 & 4 (1/shape) \\
+Nearest-shape baseline & 0.04055 & 11373 & 0.75 & analysis \\
+Manual selection & 0.03897 & 8008 & 0.75 & analysis \\
+Pilot-portfolio oracle & 0.02770 & 9591 & 1.00 & analysis \\
+Cold combined search & 0.02854 & 8622 & 1.00 & 32 (8/shape) \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Transfer slightly improves mean held-out field error over manual and nearest-shape baselines, primarily because it achieves 1.0 feasibility and avoids the invalid analytic recommendation that a naive nearest-shape rule would make on non-analytic held-out geometry; it also uses far fewer bytes (6{,}457) than manual (8{,}008), oracle (9{,}591) or nearest (11{,}373). However, the validation-ranked portfolio oracle (0.02770) and cold search (0.02854) are materially better in field error, and transfer's gap to the oracle is 0.01041. Per-shape, transfer equals nearest on thin-slab (0.04130), improves disconnected-parts (0.01554 vs nearest 0.02760 and manual 0.03523), trails nearest on curved-ripple (0.05779 vs 0.05548) and trails manual on rabbit (0.03782 vs 0.033997). The leave-one-out top-1 oracle match rate within training shapes is only 1/8, indicating that the small pilot and ridge model rank one candidate type (wavelet+symbol) broadly across shapes rather than customizing per geometry. Geometry-feature correlation analysis with best observed test error is included in the raw results JSON and should be read as indicative with only 12 shapes. Transfer is therefore useful as a low-budget prior/feasibility filter, not as a replacement for per-shape search.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_transfer.png}
+\caption{Cross-geometry transfer to four reserved held-out shapes versus nearest-shape, manual, portfolio-oracle and cold-search comparators; held-out outcomes never contributed to candidate search.}
+\label{fig:transfer}
+\end{figure}
+
+\section{Multi-Objective Pareto Optimization}
+\label{sec:pareto}
+Every candidate evaluation preserves six explicit minimization objectives: validation field maximum, confident sign error, thin-feature loss ($1-$ recall), topology loss (0 if exact else 1), zlib asset bytes and deterministic static IR reachable-node complexity. Measured CPU evaluation time per point is recorded and summarized in every raw outcome but is deliberately not used for dominance or scalar search decisions, because wall/CPU timing varies between processes; using the deterministic IR complexity objective makes repeated fresh-process benchmark runs select identical candidates and produce identical non-timing metrics. The Pareto strategy uses NSGA-II non-dominated sorting and crowding distance for steady-state population replacement; its frontier sizes per shape are sphere 1, torus 2, mechanical 4, aircraft 5, repeated architecture 5, thin concavity 3, hollow shell 5 and terrain 8. Across all unique measured candidates (not only one strategy), the global measured Pareto fronts are larger: terrain 29, aircraft 24, repeated architecture 21, mechanical 18, thin concavity 14, hollow shell 10, torus 8 and sphere 5. The front structure shows real trade-offs between exact analytic error/bytes and approximate hybrid candidates rather than a single dominant representation.
+
+Pareto strategy selection reaches test max 0.01863 and 2{,}651 bytes with 0.75 feasibility and 0.875 topology exactness, outperforming several single-objective strategies on error/bytes while preserving the non-dominated set and objective vectors. The value of the experiment is the preserved non-dominated trade-off set, not a claim that one scalar pick from the front is universally optimal. Future work can apply explicit decision preferences over the six objectives after review; all individual metrics (including measured CPU timing) remain in raw outcomes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_pareto.png}
+\caption{Measured error-versus-bytes Pareto sets on four representative development shapes (all unique evaluated candidates, validation split); green circles are feasible, red crosses violate constraints and stars mark manual selection.}
+\label{fig:pareto}
+\end{figure}
+
+\section{Actual Vulkan Finalist Validation and CPU/GPU Consistency}
+\label{sec:gpu}
+Ten unique shape-spec finalist pairs are selected from the development strategies on thin-concavity plus held-out transfer, cold-search, manual and nearest candidates on rabbit (grammar and Pareto share one finalist specification on thin-concavity). Each is compiled to GLSL/SPIR-V evaluation and ray-march kernels through the repository backend, validated with \code{spirv-val}, and executed on the AMD Radeon Graphics RADV REMBRANDT device (driver radv). All 10/10 pass SPIR-V validation and actual execution. Real timestamps on 208 evaluation points give a mean of 223.29~ns/point (range 17.1--1192.3~ns/point), and 96$\times$72 ray-march frames average 0.318~ms (range 0.016--1.027~ms). Maximum CPU/GPU field difference is $1.15\times10^{-7}$, far below the $10^{-3}$ consistency threshold. Compilation took 203--218~ms per finalist; kernels use 392--823 SPIR-V instructions and 10--24 estimated registers.
+
+The cost differences reflect representation complexity: exact analytic CSG candidates evaluate in about 17~ns/point and 0.018~ms march time, while heavier region-polynomial or residual candidates require 450--1192~ns/point and 0.90--1.03~ms (the heaviest failure-informed finalist is a large region+wavelet residual model). The four held-out rabbit finalists evaluate in 19--25~ns/point and 0.016--0.099~ms march time. Search-time static surrogate estimates are not used as measured timings because the static evaluator is a rough IR/register heuristic rather than a calibrated hardware model for these novel compositions; actual Vulkan measurements are the authoritative timing evidence and are stored separately in the archive and results JSON.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_gpu_validation.png}
+\caption{Actual Vulkan/SPIR-V finalist validation: measured GPU evaluation cost, measured ray-march frame time at 96$\times$72 and CPU/GPU field consistency (all 10/10 below the $10^{-3}$ threshold).}
+\label{fig:gpu}
+\end{figure}
+
+\section{Combined Autonomous Research Pipeline and Autonomy Analysis}
+\label{sec:combined}
+The combined pipeline implements a bounded autonomous loop: inspect catalogue/weaknesses from the pilot; propose hypotheses; generate grammar, hypothesis, failure-corrected mutation, random and catalogue-prior candidates; rank them with an online standardized ridge surrogate plus novelty penalty; evaluate one candidate per step under the shared budget; record failures and update the surrogate; track per-shape Pareto fronts; and emit next-experiment proposals for unverified hypotheses or shapes whose selected candidate still fails. In this run it performs 64 logical evaluations, 28 unique physical builds (36 cache hits), 64 model refits and 30 failure-driven policy adjustments, and finishes in 3.45~s wall time. Its per-shape selections are the exact analytic CSG manual prior on all six analytic development shapes, plus grid+grid residual candidates on hollow-shell (test 0.01989, 2{,}807 bytes, feasible) and terrain (test 0.03870, 10{,}872 bytes, fails only lost topology); its mean test field max is 0.00732 with 2{,}479 zlib bytes, 0.875 feasibility and 0.875 topology exactness, the best development quality in the study. It also emits 12 next-experiment proposals covering unverified hypotheses and remaining failures.
+
+The result is a measured combination effect rather than full autonomy: the pipeline does not reach a new globally optimal representation on every shape (terrain remains infeasible), its gain partly reflects reusing the catalogue manual prior and shared pilot cache, and it inherits the pilot's limited candidate pool. Those dependencies are explicit in the archive (logical evaluations, unique physical builds, model refits, policy adjustments, dataset/candidate hashes and deterministic seed), so the claim is bounded and reproducible. The neural-guided strategy shows that a tiny neural utility model trained on only other-shape pilot outcomes is weaker than grammar/hybrid proposals, while the combined pipeline's simple ridge surrogate is useful for ranking; larger pilot data and calibrated cost models are future work.
+
+\section{Production Promotion Gate, Compatibility and Safety}
+\label{sec:safety}
+The promotion gate evaluates candidate specifications on nine explicit checks plus human review: malformed-candidate rejection, mathematical correctness (module validation, finite and deterministic evaluation), error-bound validation, deterministic serialization with corrupt-payload rejection and round-trip field equality, CPU/GPU consistency ($\le10^{-3}$), measured performance benchmark availability, memory safety (serialized/data/GPU estimates under limits), existing production regression smoke test (\code{sdfc render} on \code{none.sdfc}) and compatibility/immutability (production source/shader/\code{.sdfc} inventory hash unchanged). A candidate is \code{approved_for_review} only if every technical check passes and an explicit reviewer ID plus approval token are supplied; absent approval a technically valid candidate is \code{pending_review}; any technical failure is \code{rejected}. The gate never writes to production codecs, shaders, runtime or assets; an approval writes only an isolated proposal artifact and rollback manifest inside the experiment workspace.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Promotion gate results on the thin-concavity finalist, hybrid hypothesis H2 and exact analytic positive control (all technically valid, no approval supplied), plus an intentionally incompatible negative control.}
+\label{tab:promotion}
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule Candidate & Status & Tech. & Malformed & Math & Bound & Serial. & GPU & Memory & Regression \\ \midrule
+Combined finalist & pending & pass & pass & pass & pass & pass & pass & pass & pass \\
+Hybrid H2 & pending & pass & pass & pass & pass & pass & pass & pass & pass \\
+Exact analytic control & pending & pass & pass & pass & pass & pass & pass & pass & pass \\
+Incompatible negative & rejected & fail & fail & fail & fail & fail & fail & fail & pass \\ \bottomrule
+\end{tabular}
+\end{table}
+
+All three technically valid candidates are in \code{pending_review}; the incompatible residual-on-analytic negative control is rejected, as are malformed candidates in tests even if an approval request is supplied. The production inventory aggregate hash is identical before and after all gate runs, and all 25 production codecs and \code{none.sdfc} remain compatible. The test suite additionally exercises an explicit approval token and verifies that it produces only an isolated proposal artifact while production remains unchanged. This design enforces reversibility and reviewability: an autonomous system cannot silently alter production codecs, shaders or file formats.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_promotion_gate.png}
+\caption{Production promotion gate matrix for finalist, hypothesis and positive/negative control candidates: nine technical checks plus explicit human review. No candidate is self-approved; production inventory is unchanged.}
+\label{fig:promotion}
+\end{figure}
+
+\section{Reproducibility, Checkpoint/Resume and Determinism}
+\label{sec:repro}
+The complete benchmark runs in 69.4~s on the AMD Ryzen 9 6900HX host (16 threads, Python 3.12.4, NumPy 2.5.3, RADV GPU). Reproducibility is verified in three ways: (i) repeating the combined pipeline with the same code, dataset hash, seed and configuration reproduces all selected specifications and non-timing metrics exactly; (ii) cancelling after 12 logical evaluations leaves a checkpoint and partial archive record, and resuming with a fresh empty oracle reproduces the uninterrupted final selected specifications and metrics (8/8 checks passed); (iii) the append-only archive verifies all 18 records with valid integrity hashes. Wall-clock timings naturally vary between runs and are not claimed to be bit-identical; all selection/determinism comparisons use specifications and non-timing metrics.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/autonomous_research_reproducibility.png}
+\caption{Reproducibility and checkpoint/resume: cancelled/resumed evaluation counts, determinism checks and per-shape repeat-run specification/metric equality.}
+\label{fig:repro}
+\end{figure}
+
+\section{Results Summary and Verification Checks}
+\label{sec:summary}
+All 15 benchmark self-checks pass: catalogue populated from the repository (46 total, 25 production), deterministic dataset (12 shapes, 8/4 split), all ten required experiments archived successfully, hybrid compositions tested, failures recorded and classified, resource limits enforced in every experiment spec, checkpoint cancel/resume, reproducibility repeat equality, actual GPU validation present, CPU/GPU consistency, promotion requiring review and production unchanged, negative-control rejection, archive integrity and production inventory unchanged. The raw results JSON is 4.2~MB with 653 unique outcome records, 12 figures, 18 archive records and full per-experiment histories.
+
+The best development quality is achieved by the combined pipeline (0.00732 test field max, 2{,}479 bytes, 0.875 feasibility), followed by hybrid composition (0.00880, 2{,}086 bytes, 0.875 feasibility), manual selection (0.01188, 3{,}008 bytes, 0.75 feasibility), grammar synthesis (0.01361, 4{,}821 bytes, 0.75 feasibility), Pareto search (0.01863, 2{,}651 bytes, 0.75 feasibility) and failure-informed search (0.02043, 13{,}141 bytes, 0.75 feasibility). Failure-informed search beats its failure-agnostic ablation on feasibility, topology and error; parameter optimization and tiny-pilot neural guidance lag; Pareto search preserves useful trade-off fronts and is competitive on error/bytes. Held-out transfer achieves 1.0 feasibility and modest improvement over manual/nearest but still trails cold search and the portfolio oracle in raw error. Actual Vulkan validation passes 10/10 finalist pairs with maximum CPU/GPU difference $1.15\times10^{-7}$; promotion gate leaves three candidates pending human review, rejects an incompatible negative control and never modifies production.
+
+\section{Discussion, Negative Results and Limitations}
+\label{sec:limitations}
+\begin{itemize}
+\item \textbf{Bounded candidate grammar.} The candidate space is a declarative grammar over existing USIR encoders and passes, not unbounded arbitrary code synthesis. This is intentional for safety, isolation, reproducibility and rejection of malformed/composition-incompatible candidates, but limits the novelty of discovered algorithms.
+\item \textbf{Dataset scale and protocol separation.} The benchmark uses 12 deterministic procedural/reference shapes in one normalized domain; terrain, aircraft, mechanical and rabbit here are research fields, not all committed production \code{.sdfc} assets. Absolute numbers are not comparable to the production rabbit 25-codec benchmark, and 4 held-out shapes are a small statistical sample.
+\item \textbf{Pilot and transfer weakness.} The 152-evaluation pilot and 8 development shapes give a small training sample. Neural guidance and ridge transfer are unstable; leave-one-out top-1 oracle match is only 1/8. Geometry-feature correlations on 12 shapes are indicative only.
+\item \textbf{Cost accounting.} Logical evaluations count cache hits while physical builds are reported separately; hybrid composition has 0 physical builds in this run because the pilot already evaluated its hypotheses. Wall-clock and CPU timings are single-process Python/NumPy measurements sensitive to host load. Search-time GPU estimates are static heuristics, not actual GPU timings; actual Vulkan measurements cover 10 finalists at 208 points and 96$\times$72 ray-march frames only.
+\item \textbf{Failure labels and bounds.} Failure classification uses empirical thresholds on validation metrics and declared error bounds; declared bounds can be conservative or underestimated (observed in failures), and topology exactness depends on the $14^3$ reference grid resolution. These are measured research diagnostics, not formal proofs.
+\item \textbf{Hypothesis status.} H4 and H7 are supported only on a subset of development shapes; six hypotheses remain inconclusive and none is rejected outright. No hypothesis is claimed as universally superior or production-ready.
+\item \textbf{No production integration.} The promotion gate validates research USIR candidates and requires explicit human review; passing it would still require a reviewed production adapter and format-compatible integration. The prototype deliberately leaves production codecs, shaders, runtime and \code{.sdfc} assets untouched.
+\item \textbf{Single hardware/software environment.} Measurements come from one AMD Ryzen 9 6900HX host and one AMD RADV GPU; device-specific timing, driver, register and compile behaviour may differ elsewhere.
+\end{itemize}
+
+\section{Production Integration Recommendation}
+\label{sec:recommendation}
+No production integration is performed by this work. If a future human review accepts any candidate, the recommended staged path is:
+\begin{enumerate}
+\item Reproduce the experiment from the committed archive and result JSON, verify figures/tests and re-run the full benchmark in a clean environment.
+\item Review the candidate specification and its measured metrics, limitations and failure labels; require explicit reviewer identity and approval token in the promotion gate.
+\item Implement a reviewed production adapter or compiler path outside the isolated prototype, preserving existing \code{.sdfc}/FLDD compatibility and production codec registry semantics.
+\item Validate on the same-experiment production benchmark (never merge the 12-shape research protocol with production rabbit metrics), compare against identical baselines and check CPU/GPU consistency on production assets.
+\item Introduce the change behind an explicit feature flag or review gate with rollback inventory, and keep the production promotion gate blocking autonomous self-approval.
+\end{enumerate}
+Evidence supports the catalogue/hypothesis-driven hybrid search, failure-informed mutation and strict validation/gating as reusable research infrastructure; it does not yet justify replacing production codecs wholesale.
+
+\section{Reproducibility, Tests and How to Run}
+\label{sec:run}
+All raw measurements, failure analysis, Pareto fronts, transfer tables, GPU results, promotion gate checks and figure metadata are in \code{assets/prototypes/autonomous_research_results.json}; the catalogue, schema and append-only archive are in the sibling JSON files. The benchmark and tests are reproduced with:
+\begin{verbatim}
+python3 tools/report_prototypes/autonomous_research/run_autonomous_research.py
+python3 tests/test_autonomous_research.py
+\end{verbatim}
+The automated test suite covers catalogue/schema/file checks, deterministic dataset construction, candidate validation/composition/rejection, real USIR evaluation and serialization round-trips, isolation/path safety, resource limits, oracle caching, cancellation/checkpoint/resume with fresh-oracle history fallback, append-only archive integrity/revisions/tamper detection, failed experiments, malformed experiment rejection, deterministic RNG/grammar/Pareto/ridge/MLP utilities, strategy smoke tests, failure-informed search, transfer compatibility/isolation logic, actual Vulkan CPU/GPU consistency, promotion gate positive/negative/review paths, committed results/archive/figure/report metadata and production immutability/regression. Full tables and per-shape records are also summarized in \code{tools/report_prototypes/autonomous_research/RESULTS.md}.
+
+\section{Conclusion}
+\label{sec:conclusion}
+An autonomous SDF research and compression intelligence prototype was built without modifying production codecs, shaders, runtime or assets. It catalogued 46 real repository algorithms, constructed a deterministic 12-shape benchmark with reserved held-out geometry, generated and measured eight falsifiable hybrid hypotheses, compared ten required discovery/research strategies under shared budgets, analysed ten failure classes, quantified cross-geometry transfer and cold-search baselines, validated 10 finalist pairs on actual Vulkan hardware with maximum CPU/GPU difference $1.15\times10^{-7}$, and enforced a strict promotion gate that left valid candidates pending human review while rejecting an incompatible negative control. The combined autonomous pipeline and hybrid composition achieve the strongest development quality (0.00732 and 0.00880 mean test field max with 2{,}479 and 2{,}086 zlib bytes); failure-informed search improves over its failure-agnostic ablation; transfer improves feasibility but not oracle-level error; all limits, negative results and unresolved hypotheses are reported honestly. The framework provides a reproducible, isolated and reviewable foundation for continued SDF compression research, not a self-authorizing production research deployment.
+
+\end{document}

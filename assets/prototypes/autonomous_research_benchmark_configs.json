@@ -1,0 +1,1513 @@
+{
+  "schema": "asri-benchmark-configs-v1",
+  "generated_utc": "2026-12-30T15:19:02Z",
+  "source_archive": "assets/prototypes/autonomous_research_archive.json",
+  "archive_sha256": null,
+  "experiment_count": 18,
+  "protocol": {
+    "shared_search_budget_per_shape": 8,
+    "population_size": 4,
+    "pilot_spec_count": 19,
+    "dataset_shape_count": 12,
+    "train_shapes": 8,
+    "heldout_shapes": 4,
+    "deterministic_seed": 20261230
+  },
+  "experiments": [
+    {
+      "experiment_id": "asri_prompt11_pilot",
+      "base_id": "asri_prompt11_pilot",
+      "strategy": "pilot_controlled_portfolio",
+      "strategy_version": "1.0",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "asri_prompt11_pilot",
+        "hypothesis": {
+          "id": "H_PILOT",
+          "statement": "A diverse pilot portfolio across eight development shapes yields failure/success labels usable by learning and failure-aware strategies.",
+          "falsification": "If pilot yields no failures or no usable signal, learned/failure-informed methods must be reported as inconclusive rather than assumed better."
+        },
+        "algorithm_config": {
+          "strategy": "pilot_controlled_portfolio",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230,
+          "pilot_specs": 19
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 162,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "pilot_controlled_portfolio@1.0"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_manual_algorithm_selection",
+      "base_id": "prompt11_manual_algorithm_selection",
+      "strategy": "manual_algorithm_selection",
+      "strategy_version": "1.0",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_manual_algorithm_selection",
+        "hypothesis": {
+          "id": "H_MANUAL",
+          "statement": "Human rule-based algorithm selection from the populated catalogue provides a reproducible baseline.",
+          "falsification": "If automated research does not match or improve its measured quality/resource trade-offs, manual selection remains preferable."
+        },
+        "algorithm_config": {
+          "strategy": "manual_algorithm_selection",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "catalogue rule selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Manual per-shape candidate validation",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 120,
+          "max_cpu_seconds": 120,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 20,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "manual_algorithm_selection@1.0"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_parameter_optimization",
+      "base_id": "prompt11_parameter_optimization",
+      "strategy": "automated_parameter_optimization",
+      "strategy_version": "1.0",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_parameter_optimization",
+        "hypothesis": {
+          "id": "H_PARAM",
+          "statement": "Automated parameter sweep of a fixed region-polynomial family improves over manual selection under a matched per-shape budget.",
+          "falsification": "Reject if parameter optimization fails to improve validation objective within the shared evaluation budget on development shapes."
+        },
+        "algorithm_config": {
+          "strategy": "automated_parameter_optimization",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "automated_parameter_optimization@1.0"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_evolutionary_discovery",
+      "base_id": "prompt11_evolutionary_discovery",
+      "strategy": "evolutionary_algorithm_discovery",
+      "strategy_version": "1.1",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_evolutionary_discovery",
+        "hypothesis": {
+          "id": "H_EVO",
+          "statement": "Steady-state evolutionary search over composed candidate pipelines discovers better Pareto candidates per shape than manual selection.",
+          "falsification": "Reject if evolutionary discovery does not produce any feasible improvement within the same evaluation budget."
+        },
+        "algorithm_config": {
+          "strategy": "evolutionary_algorithm_discovery",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "evolutionary_algorithm_discovery@1.1"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_grammar_program_synthesis",
+      "base_id": "prompt11_grammar_program_synthesis",
+      "strategy": "grammar_based_program_synthesis",
+      "strategy_version": "1.1",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_grammar_program_synthesis",
+        "hypothesis": {
+          "id": "H_GRAMMAR",
+          "statement": "Bounded context-free grammar enumeration over compatible representation pipelines provides systematic discovery under the same budget.",
+          "falsification": "Reject if grammar synthesis cannot find feasible candidates or is strictly dominated by the comparator strategies."
+        },
+        "algorithm_config": {
+          "strategy": "grammar_based_program_synthesis",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "grammar_based_program_synthesis@1.1"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_neural_guided_generation",
+      "base_id": "prompt11_neural_guided_generation",
+      "strategy": "neural_guided_candidate_generation",
+      "strategy_version": "1.1",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_neural_guided_generation",
+        "hypothesis": {
+          "id": "H_NEURAL",
+          "statement": "A small offline neural utility model trained on other-shape pilot outcomes ranks new candidate proposals better than random grammar sampling.",
+          "falsification": "Reject if neural-guided proposals do not improve over grammar/evolution comparators under the same budget."
+        },
+        "algorithm_config": {
+          "strategy": "neural_guided_candidate_generation",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "grammar/evolution search; shared pilot prior; no neural inference in candidates",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "neural_guided_candidate_generation@1.1"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_hybrid_composition",
+      "base_id": "prompt11_hybrid_composition",
+      "strategy": "hybrid_algorithm_composition",
+      "strategy_version": "1.0",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_hybrid_composition",
+        "hypothesis": {
+          "id": "H_HYBRID",
+          "statement": "Compatible hybrid compositions of a base representation and adaptive residual outperform or Pareto-dominate manual baselines on at least a subset of shapes.",
+          "falsification": "Reject any composition that is incompatible, infeasible, or strictly worse in error and bytes across the development protocol."
+        },
+        "algorithm_config": {
+          "strategy": "hybrid_algorithm_composition",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "hybrid_algorithm_composition@1.0"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_failure_informed_search",
+      "base_id": "prompt11_failure_informed_search",
+      "strategy": "failure_informed_search",
+      "strategy_version": "1.1",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_failure_informed_search",
+        "hypothesis": {
+          "id": "H_FAILURE",
+          "statement": "Failure classification and corrective candidate mutations avoid repeated known-invalid configurations and improve search efficiency versus failure-agnostic sampling.",
+          "falsification": "Reject if failure-informed search provides no feasibility/quality/resource benefit over the failure-agnostic ablation."
+        },
+        "algorithm_config": {
+          "strategy": "failure_informed_search",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "failure_informed_search@1.1"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_failure_agnostic_ablation",
+      "base_id": "prompt11_failure_agnostic_ablation",
+      "strategy": "failure_agnostic_search_ablation",
+      "strategy_version": "1.0",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_failure_agnostic_ablation",
+        "hypothesis": {
+          "id": "H_FAILURE_BLIND",
+          "statement": "Failure-agnostic sampling ablation isolates the contribution of failure memory and corrective proposals.",
+          "falsification": "If ablation matches failure-informed search at lower cost, failure-aware policy has no measured justification."
+        },
+        "algorithm_config": {
+          "strategy": "failure_agnostic_search_ablation",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "failure_agnostic_search_ablation@1.0"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_pareto_search",
+      "base_id": "prompt11_pareto_search",
+      "strategy": "multi_objective_pareto_search",
+      "strategy_version": "1.1",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_pareto_search",
+        "hypothesis": {
+          "id": "H_PARETO",
+          "statement": "NSGA-II-style multi-objective search preserves non-dominated trade-offs in error, bytes, CPU evaluation time, topology and thin features.",
+          "falsification": "Reject if Pareto search yields no non-dominated improvement or collapses objectives into one arbitrary score."
+        },
+        "algorithm_config": {
+          "strategy": "multi_objective_pareto_search",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual selection and scalarized evolutionary search",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "multi_objective_pareto_search@1.1"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_combined_pipeline",
+      "base_id": "prompt11_combined_pipeline",
+      "strategy": "combined_autonomous_research_pipeline",
+      "strategy_version": "1.2",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_combined_pipeline",
+        "hypothesis": {
+          "id": "H_COMBINED",
+          "statement": "A bounded autonomous loop combining catalogue/hypothesis prior, failure memory, grammar/evolution proposals, learned utility ranking, Pareto tracking and checkpointing improves discovery efficiency.",
+          "falsification": "Reject if combined pipeline exceeds budget, fails reproducibility/checkpoint checks, or does not improve measured efficiency/quality over simpler strategies."
+        },
+        "algorithm_config": {
+          "strategy": "combined_autonomous_research_pipeline",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "combined_autonomous_research_pipeline@1.2"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_cross_geometry_transfer",
+      "base_id": "prompt11_cross_geometry_transfer",
+      "strategy": "cross_geometry_transfer",
+      "strategy_version": "1.2",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_cross_geometry_transfer",
+        "hypothesis": {
+          "id": "H_TRANSFER",
+          "statement": "Geometry-feature transfer from measured development-shape pilot outcomes can recommend reasonable candidates for held-out shapes without per-shape search.",
+          "falsification": "Reject if transfer recommendations are infeasible or fail to beat manual/nearest baselines within measured regret; report oracle regret honestly."
+        },
+        "algorithm_config": {
+          "strategy": "cross_geometry_transfer",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual selection on heldout; nearest-shape transfer; oracle over pilot portfolio",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "thin_slab",
+            "disconnected_parts",
+            "curved_ripple",
+            "rabbit"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 160,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "cross_geometry_transfer@1.2"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_cold_search_heldout",
+      "base_id": "prompt11_cold_search_heldout",
+      "strategy": "combined_autonomous_research_pipeline",
+      "strategy_version": "1.2",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_cold_search_heldout",
+        "hypothesis": {
+          "id": "H_TRANSFER_COLD",
+          "statement": "Per-shape combined search on held-out shapes provides the cold-start comparator for cross-geometry transfer.",
+          "falsification": "Transfer should be compared against cold search cost and quality; report honest regret/efficiency difference."
+        },
+        "algorithm_config": {
+          "strategy": "combined_autonomous_research_pipeline",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "thin_slab",
+            "disconnected_parts",
+            "curved_ripple",
+            "rabbit"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 180,
+          "max_cpu_seconds": 180,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 40,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "combined_autonomous_research_pipeline@1.2"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_reproducibility_repeat",
+      "base_id": "prompt11_reproducibility_repeat",
+      "strategy": "combined_autonomous_research_pipeline",
+      "strategy_version": "1.2",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_reproducibility_repeat",
+        "hypothesis": {
+          "id": "H_REPRO",
+          "statement": "Repeated execution with the same code, dataset, seed and configuration reproduces identical selected candidates and measurement outcomes.",
+          "falsification": "Any divergence in selected specs or non-timing metrics fails reproducibility."
+        },
+        "algorithm_config": {
+          "strategy": "combined_autonomous_research_pipeline",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "combined_autonomous_research_pipeline@1.2"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_checkpoint_resume",
+      "base_id": "prompt11_checkpoint_resume",
+      "strategy": "combined_autonomous_research_pipeline",
+      "strategy_version": "1.2",
+      "status": "cancelled",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_checkpoint_resume",
+        "hypothesis": {
+          "id": "H_CKPT",
+          "statement": "Cancellation mid-search preserves a checkpoint and resuming continues to the same final selection/metrics as an uninterrupted run.",
+          "falsification": "Reject if cancelled run leaves no checkpoint, resume fails, or resumed final selection/metrics differ from uninterrupted run."
+        },
+        "algorithm_config": {
+          "strategy": "combined_autonomous_research_pipeline",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "combined_autonomous_research_pipeline@1.2"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_checkpoint_resume-r2",
+      "base_id": "prompt11_checkpoint_resume",
+      "strategy": "combined_autonomous_research_pipeline",
+      "strategy_version": "1.2",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_checkpoint_resume",
+        "hypothesis": {
+          "id": "H_CKPT",
+          "statement": "Cancellation mid-search preserves a checkpoint and resuming continues to the same final selection/metrics as an uninterrupted run.",
+          "falsification": "Reject if cancelled run leaves no checkpoint, resume fails, or resumed final selection/metrics differ from uninterrupted run."
+        },
+        "algorithm_config": {
+          "strategy": "combined_autonomous_research_pipeline",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "manual algorithm selection",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "sphere",
+            "torus",
+            "mechanical_assembly",
+            "aircraft_assembly",
+            "repeated_architecture",
+            "thin_concavity",
+            "hollow_shell",
+            "terrain"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 300,
+          "max_cpu_seconds": 300,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 76,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 0,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "combined_autonomous_research_pipeline@1.2"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_gpu_finalist_validation",
+      "base_id": "prompt11_gpu_finalist_validation",
+      "strategy": "actual_vulkan_finalist_validation",
+      "strategy_version": "1.0",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_gpu_finalist_validation",
+        "hypothesis": {
+          "id": "H_GPU",
+          "statement": "Actual Vulkan/SPIR-V execution confirms real GPU timings and CPU/GPU consistency for strategy finalists.",
+          "falsification": "Reject any finalist with SPIR-V validation failure, non-finite kernel output or CPU/GPU max difference > 1e-3."
+        },
+        "algorithm_config": {
+          "strategy": "actual_vulkan_finalist_validation",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "static predicted cost and CPU evaluator",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "thin_concavity"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230,
+          "gpu_validation": true,
+          "heldout_shape": "rabbit"
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 180,
+          "max_cpu_seconds": 180,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 4,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 20,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "actual_vulkan_finalist_validation@1.0"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    },
+    {
+      "experiment_id": "prompt11_production_promotion_gate",
+      "base_id": "prompt11_production_promotion_gate",
+      "strategy": "production_promotion_gate",
+      "strategy_version": "1.0",
+      "status": "success",
+      "config": {
+        "schema": "asri-experiment-spec-v1",
+        "experiment_id": "prompt11_production_promotion_gate",
+        "hypothesis": {
+          "id": "H_PROMO",
+          "statement": "Strict validation and explicit review prevent unvalidated research candidates from modifying production codecs or assets.",
+          "falsification": "Any technical check failure rejects; absent explicit review leaves status pending_review; production inventory hash must be unchanged."
+        },
+        "algorithm_config": {
+          "strategy": "production_promotion_gate",
+          "candidate_schema": "asri-candidate-v1"
+        },
+        "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52",
+        "baseline": "existing production codecs/.sdfc assets",
+        "error_budget": 0.12,
+        "hardware_target": "CPU reference (search) + Vulkan finalist validation",
+        "compiler_settings": {
+          "target": "vulkan_glsl",
+          "glslc": "-O",
+          "spirv_val": true
+        },
+        "benchmark_parameters": {
+          "shapes": [
+            "thin_concavity"
+          ],
+          "search_budget_per_shape": 8,
+          "population_size": 4,
+          "deterministic_seed": 20261230,
+          "human_review_required": true
+        },
+        "metrics": [
+          "test_field_max",
+          "test_field_rmse",
+          "test_sign_error",
+          "test_occupancy_iou",
+          "test_thin_feature_recall",
+          "asset_bytes_zlib",
+          "cpu_eval_us_per_point",
+          "feasibility"
+        ],
+        "expected_outcome": "Measured candidate outcomes under the shared protocol",
+        "failure_criteria": [
+          "excessive_geometric_error",
+          "incorrect_sign",
+          "lost_topology",
+          "thin_feature_destruction"
+        ],
+        "seed": 20261230,
+        "resource_budget": {
+          "max_wall_seconds": 240,
+          "max_cpu_seconds": 240,
+          "max_memory_mb": 4096.0,
+          "max_candidate_evaluations": 12,
+          "max_dataset_points": 4000,
+          "max_population": 8,
+          "max_generations": 8,
+          "max_search_depth": 3,
+          "max_gpu_compiles": 12,
+          "max_serialized_bytes": 2000000,
+          "max_concurrent_experiments": 1,
+          "checkpoint_every": 1
+        }
+      },
+      "algorithm_versions": {
+        "candidate_spec_schema": "asri-candidate-v1",
+        "usir_schema": "usir-prototype/1",
+        "experiment_engine": "asri-experiment-engine-v1",
+        "runner": "asri-runner-v1",
+        "strategy": "production_promotion_gate@1.0"
+      },
+      "dataset_id": "b5d7b0ca8b63b5a5e3c71ae06ed706a4b6ebb08b30ba2581f7111a4f23f99f52"
+    }
+  ],
+  "source_archive_sha256": "bd502fda94b2e4b34817d3a98a6fc5806dff34f2a93ef18f363b119c2597680f"
+}

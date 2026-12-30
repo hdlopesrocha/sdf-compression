@@ -103,7 +103,7 @@ const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
   'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
-  'universal_compiler', 'runtime_scheduler',
+  'universal_compiler', 'runtime_scheduler', 'autonomous_research',
 ]
 const prototypeMeta = {
   certified: {
@@ -210,6 +210,11 @@ const prototypeMeta = {
     short: 'RSP', title: 'SDF Runtime Scheduler & Execution Planner', report: 'sdf_runtime_scheduler_execution_planner.tex',
     group: 'Traversal & runtime policy', problemClass: 'Runtime scheduling & execution planning',
     comparison: 'Controlled 10-scene benchmark of 10 runtime scheduling strategies with actual Vulkan timestamps, RADV register stats, temporal stability, GPU mapping sweeps and frame-budget planning.',
+  },
+  autonomous_research: {
+    short: 'ASRI', title: 'Autonomous SDF Research & Compression Intelligence', report: 'autonomous_sdf_research_compression_intelligence.tex',
+    group: 'Research & discovery intelligence', problemClass: 'Autonomous research & compression intelligence',
+    comparison: 'Controlled 12-shape comparison of ten discovery strategies with catalogue/hypotheses, failure analysis, transfer, actual Vulkan finalists and strict production promotion gating.',
   },
 }
 
