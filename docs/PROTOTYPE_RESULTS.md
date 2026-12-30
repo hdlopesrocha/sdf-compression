@@ -1540,3 +1540,95 @@ Code/results: [`tools/report_prototypes/universal_geometry/`](../tools/report_pr
 
 Code/results: [`tools/report_prototypes/universal_compiler/`](../tools/report_prototypes/universal_compiler/) · [`assets/prototypes/universal_geometry_compiler_results.json`](../assets/prototypes/universal_geometry_compiler_results.json)
 
+## IT14 — Geometry Compression at the Information-Theoretic Limit
+
+- **Report source:** [`geometry_compression_information_theoretic_limits.tex`](report/geometry_compression_information_theoretic_limits.tex)
+- **Algorithm:** Information-theoretic geometric rate-distortion analysis, conditional packing lower bounds, MDL selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization and joint storage/GPU optimization
+- **Status:** measured prototype
+- **Method:** Isolated Prompt 14 research prototype studying finite-bit geometry representation limits via information theory, computational geometry, approximation theory, statistical modeling and actual GPU execution; compares existing baselines and ten controlled experiments on a shared 14-shape dataset with explicit separation of proven/conditional bounds, statistical estimates and empirical codecs.
+
+| Metric | Value |
+|---|---:|
+| Benchmark shapes / methods | 14 / 10 experiments |
+| Conditional lower bound mean bytes | 9.40 B |
+| Statistical entropy estimate mean bytes | 5,879 B |
+| USIR d18 baseline mean bytes / best practical | 6,684 / 1,033 B |
+| Predictability / structural reuse | 24.2% / 8.3% |
+| E1 existing baselines mean bytes | 4,061 B |
+| E2 MDL bytes / test RMS / test pass | 1,577 B / 0.0171 / 9/14 |
+| E2 MDL saving vs error-only | 3,519 B |
+| E3 dictionary saving vs independent | 1,650 B (reuse 8.3%) |
+| E4 spatial prediction zlib saving / context delta_linear | 31.1% / -158 B |
+| E5 adaptive mean4 RMS uniform vs feature | 0.0334 vs 0.0088 |
+| E6 sensitivity mean5 RMS / bytes vs uniform5 | 0.0090 / 3,841 vs 0.0130 / 4,185 |
+| E7 best residual method | res_delta_linear_zlib_sparse3 |
+| E8 hierarchical saving vs independent zlib | -1,820 B |
+| E9 RD target bytes vs baseline saving | 1,196 vs 3,136 B (save 1,940 B) |
+| E10 GPU march ms fp32/fp16/int8/int4 | 0.0853 / 0.0719 / 0.1645 / 0.4477 |
+| E10 serialized zlib B fp32/int4 | 21,436 / 4,596 B |
+| Production baseline files / hash | 162 / b9a7c0382246 |
+
+![Overview of all measured coding methods and experiments: mean complete zlib bytes versus mean test surface RMS, and target-feasible bytes per experiment.](report/figures/prototypes/information_theory_overview.png)
+
+*Overview of all measured coding methods and experiments: mean complete zlib bytes versus mean test surface RMS, and target-feasible bytes per experiment.*
+
+![E1 existing compression baselines: mean complete bytes, mean surface RMS and target pass counts across the 14 shapes.](report/figures/prototypes/information_theory_baselines.png)
+
+*E1 existing compression baselines: mean complete bytes, mean surface RMS and target pass counts across the 14 shapes.*
+
+![MDL representation selection: mean complete bytes, test RMS and validation/test target pass counts for each selection rule.](report/figures/prototypes/information_theory_mdl_selection.png)
+
+*MDL representation selection: mean complete bytes, test RMS and validation/test target pass counts for each selection rule.*
+
+![E4 entropy estimator behavior: conditional vs unconditional entropy, actual coder sizes across predictors/entropy coders and predictability fractions.](report/figures/prototypes/information_theory_entropy_estimators.png)
+
+*E4 entropy estimator behavior: conditional vs unconditional entropy, actual coder sizes across predictors/entropy coders and predictability fractions.*
+
+![E3 entropy-aware structural compression: structural bytecode container sizes, repeated-block dictionary totals and per-shape reuse versus actual serialized byte savings.](report/figures/prototypes/information_theory_structural_entropy.png)
+
+*E3 entropy-aware structural compression: structural bytecode container sizes, repeated-block dictionary totals and per-shape reuse versus actual serialized byte savings.*
+
+![Adaptive quantization and sensitivity-driven bit allocation: rate-distortion frontier, allocation performance at matched bit budgets and coefficient/scale parameter sensitivity.](report/figures/prototypes/information_theory_adaptive_quantization.png)
+
+*Adaptive quantization and sensitivity-driven bit allocation: rate-distortion frontier, allocation performance at matched bit budgets and coefficient/scale parameter sensitivity.*
+
+![E7 predictive residual coding: residual entropy/sparsity, actual bytes vs surface RMS for predictors, entropy coders and sparse thresholds, and residual autocorrelation.](report/figures/prototypes/information_theory_predictive_residual.png)
+
+*E7 predictive residual coding: residual entropy/sparsity, actual bytes vs surface RMS for predictors, entropy coders and sparse thresholds, and residual autocorrelation.*
+
+![E8 hierarchical multiresolution coding: actual bytes versus independent coding, conditional entropy estimates and decode time trade-off.](report/figures/prototypes/information_theory_hierarchical.png)
+
+*E8 hierarchical multiresolution coding: actual bytes versus independent coding, conditional entropy estimates and decode time trade-off.*
+
+![E9 joint rate-distortion optimization: sweep points across resolutions/bits/predictors, and per-shape target-feasible minimum bytes for existing baseline versus joint RD optimization.](report/figures/prototypes/information_theory_rate_distortion.png)
+
+*E9 joint rate-distortion optimization: sweep points across resolutions/bits/predictors, and per-shape target-feasible minimum bytes for existing baseline versus joint RD optimization.*
+
+![E10 joint storage and GPU execution: serialized versus GPU-buffer bytes, actual Vulkan ray-march time and shader instruction count for fp32/fp16/int8/int4 grid formats.](report/figures/prototypes/information_theory_gpu_tradeoff.png)
+
+*E10 joint storage and GPU execution: serialized versus GPU-buffer bytes, actual Vulkan ray-march time and shader instruction count for fp32/fp16/int8/int4 grid formats.*
+
+![E10 per-shape storage versus GPU ray-march time and quantization impact on hit-mask IoU relative to fp32.](report/figures/prototypes/information_theory_gpu_storage_quality.png)
+
+*E10 per-shape storage versus GPU ray-march time and quantization impact on hit-mask IoU relative to fp32.*
+
+![Practical information-limit estimator per shape: conditional lower bound, statistical entropy estimate, USIR baseline and best practical codec bytes, gap ratios and predictability/reuse indicators.](report/figures/prototypes/information_theory_limits_estimator.png)
+
+*Practical information-limit estimator per shape: conditional lower bound, statistical entropy estimate, USIR baseline and best practical codec bytes, gap ratios and predictability/reuse indicators.*
+
+![Conditional lower-bound scaling with geometric tolerance and surface area/curvature (construction-based, not universal tight bounds).](report/figures/prototypes/information_theory_lower_bounds.png)
+
+*Conditional lower-bound scaling with geometric tolerance and surface area/curvature (construction-based, not universal tight bounds).*
+
+![Per-shape MDL selection bytes under error-only, parameter-count, model-only, complete-byte MDL and decoder-aware MDL rules.](report/figures/prototypes/information_theory_mdl_per_shape.png)
+
+*Per-shape MDL selection bytes under error-only, parameter-count, model-only, complete-byte MDL and decoder-aware MDL rules.*
+
+![Selected technique ablations: mean complete serialized bytes versus mean test surface RMS.](report/figures/prototypes/information_theory_ablation_summary.png)
+
+*Selected technique ablations: mean complete serialized bytes versus mean test surface RMS.*
+
+**Limitations / scope:** The benchmark uses a deterministic 14-shape analytic/sampled dataset with shared splits. Results characterize this protocol, not arbitrary production assets or all geometry classes. Conditional lower bounds are construction-based for specified classes (parameter packing, C^0/C^2 bump perturbations) with explicit constants/assumptions; they are conservative, not tight and not universal lower bounds. No provable optimality or distance to Shannon/Kolmogorov limits is claimed. Entropy estimates from finite samples (plug-in, Miller-Madow, Chao-Shen, conditional entropies, spectral effective dimension) are statistical estimates and may under- or over-estimate true information; model/table/header overhead is counted only in actual serialized bytes, not in raw entropy estimates. Kolmogorov complexity is uncomputable; zlib/grammar sizes are empirical upper bounds on description length, not lower bounds. Quantized grid coding with trilinear reconstruction is only one family; continuous analytic/parametric primitives can be orders of magnitude smaller for exact shape classes (e.g., analytic sphere/torus parameter bounds and structural programs), and those structures are accounted for separately rather than assuming grid coding represents all geometry. Zlib/LZ77 exploits long-range repetition strongly on smooth quantized grids; order-0 Huffman/arithmetic and simple context models can be larger at the same nominal bit depth. Context table/stream overhead is included and sometimes exceeds conditional entropy gains. Adaptive sensitivity allocation uses an encoder-side geometric importance proxy; gains depend on bit budget and shape and are modest at high bit rates where trilinear interpolation error dominates. Metadata precision (float32 scales/minima) is included. Vulkan timings are single-machine observations on an AMD RADV Rembrandt device subject to shared-machine load; fixed-width GPU formats are actual packed shaders, while entropy-coded file decoding occurs on the CPU into GPU buffers and is measured separately. The MDL selection experiment uses a finite candidate pool and a small residual grid; it improves the error/rate trade-off under the tested pool but is not a globally optimal MDL encoder. No production codec, shader, runtime, .sdfc/FLDD asset, or prior prompt artifact is modified; this is an isolated research prototype.
+
+Code/results: [`tools/report_prototypes/information_theory/`](../tools/report_prototypes/information_theory/) · [`assets/prototypes/information_theory_results.json`](../assets/prototypes/information_theory_results.json)
+

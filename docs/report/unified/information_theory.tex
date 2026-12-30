@@ -1,0 +1,31 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/geometry_compression_information_theoretic_limits.tex / .pdf; raw data:
+% assets/prototypes/information_theory_results.json; methods:
+% tools/report_prototypes/information_theory/RESULTS.md.
+\providecommand{\code}[1]{\texttt{\detokenize{#1}}}
+\section{Geometry Compression at the Information-Theoretic Limit}
+\label{sec:information_theory}
+
+Prompt~14 investigates the minimum information required to represent geometry within explicit error, topology and execution constraints. The isolated prototype under \code{tools/report_prototypes/information_theory/} separates computable statistical estimates and conditional construction bounds from uncomputable Kolmogorov limits, defines a multi-coordinate geometric rate--distortion model, and benchmarks ten experiments on the shared deterministic 14-shape dataset (hash \code{81b1ed720ebc7a2a}\ldots): existing baselines, MDL selection, entropy-aware structural compression, conditional spatial coding, adaptive quantization, sensitivity-driven allocation, predictive residual coding, hierarchical entropy coding, joint rate--distortion optimization and joint storage/GPU execution. All serialized sizes are complete ITG1 containers (header metadata, tables, payload and checksum; zlib-6 file size primary); production codecs, shaders, runtime, \code{.sdfc} assets and prior artifacts are unchanged.
+
+\paragraph{Theory and conditional bounds.} Entropy, conditional entropy, mutual information, source coding, rate--distortion, MDL, Kolmogorov complexity and minimum sufficient descriptions are defined and connected to geometry. Conditional lower bounds use parameter packing ($\log_2\prod\lfloor L/(8\varepsilon)\rfloor$) and independent bump constructions (C\textsuperscript{0} disks $r=2\varepsilon$ giving $N=\lfloor A/(16\pi\varepsilon^2)\rfloor$ bits; C\textsuperscript{2} bounded-curvature $r=\max(2\varepsilon,4\sqrt{\varepsilon/K})$) plus topology descriptor bits and covering entropy. These are conservative conditional constructions, not tight universal bounds: mean condensed lower bound is 9.40~B. Statistical plug-in/Miller-Madow/Chao-Shen/conditional entropy estimates average 5{,}879~B and can exceed actual zlib bytes because long-range repetition is not captured by short-context models.
+
+\paragraph{MDL, entropy and adaptive quantization.} Existing baselines average 4{,}061~B; complete-byte validation-constrained MDL averages 1{,}577~B at test RMS 0.0171 (9/14 test passes, 14/14 validation feasible), saving 3{,}519~B versus error-only selection; parameter-count selection picks structural programs everywhere at only 4/14 passes. Spatial prediction reduces zlib bytes by 31.1\% mean; context-Huffman conditioning is mixed after table overhead (-158~B for \code{delta_linear}). Repeated-block dictionaries save 1650~B mean versus independent Huffman (mean reuse 0.083). Adaptive allocation helps most at low bit budgets: mean4 feature boosts RMS from 0.0334 to 0.0088; mean5 sensitivity reaches 0.0090 at 3{,}841~B versus uniform5 0.0130 / 4{,}185~B. Coarse-to-fine conditional entropy shows some predictability, but actual hierarchical streams are larger by 1820~B mean after per-level metadata.
+
+\paragraph{Joint RD, GPU execution and recommendations.} Target-feasible joint RD selection averages 1{,}196~B versus 3{,}136~B for the best existing baseline on 14 shapes (mean saving 1{,}940~B). Actual Vulkan execution of fixed-width grid formats shows fp32 fastest (0.0853~ms) with the largest storage (21{,}436~B); fp16 halves bytes at 0.0719~ms; int8/int4 reach 9{,}434/4{,}596~B but slow to 0.1645/0.4477~ms (int4 min hit-mask IoU 0.949). We recommend treating conditional bounds as scale diagnostics, using complete-container MDL/two-part selection, combining spatial prediction with LZ-aware coding, spending adaptive precision where sensitivity is highest under low bit budgets, and optimizing storage and GPU execution jointly with explicit distortion constraints. Limitations include the closed-form 14-shape protocol, conservative/non-tight conditional constants, finite-sample entropy bias, table/metadata overhead, non-monotonicity and single-machine GPU timing variability. Full derivations, tables, 15 figures, raw JSON and tests are included; no production code or asset was modified.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/information_theory_overview.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/information_theory_limits_estimator.png}
+\caption{Information-theoretic geometry compression: all methods overview (left) and practical estimator categories per shape (right).}
+\label{fig:it_unified_overview}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/prototypes/information_theory_rate_distortion.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/prototypes/information_theory_gpu_tradeoff.png}
+\caption{Joint rate--distortion sweep (left) and actual Vulkan storage/execution trade-off for packed grid formats (right).}
+\label{fig:it_unified_rd}
+\end{figure}

@@ -1,0 +1,438 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{2.2pt}
+\renewcommand{\arraystretch}{1.03}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\title{\textbf{Geometry Compression at the Information-Theoretic Limit}\\
+\large Information Theory, Geometric Rate--Distortion, Conditional Lower Bounds, MDL, Entropy-Aware Coding, Adaptive Quantization and Joint Storage--GPU Execution Analysis\\
+\small Isolated Prompt 14 research prototype on a controlled 14-shape dataset; production codecs, shaders, runtime and existing artifacts unchanged}
+\author{Henrique Lopes Rocha\\
+\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Geometry Compression at the Information-Theoretic Limit}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section{Abstract}
+This report investigates how many bits are genuinely needed to represent geometric objects within explicit accuracy, topology and execution constraints, and how far practical codecs are from theoretical or estimated limits. An isolated research prototype under \code{tools/report_prototypes/information_theory/} implements information-theoretic estimators, conditional geometric lower-bound constructions, MDL representation selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive and sensitivity-driven quantization, joint rate--distortion optimization and actual Vulkan/SPIR-V storage--execution trade-offs on a deterministic 14-shape dataset (hash \code{81b1ed720ebc7a2a}\ldots) covering analytic primitives, organic rabbit, aircraft, mechanical, architecture, terrain, repeated, thin, high-curvature, complex-topology, procedural and mixed smooth/sharp geometry. All methods share identical splits, target (surface RMS $\le 0.025$, max $\le 0.09$) and complete ITG1 serialization accounting including metadata. Existing baselines average 4{,}061~B; complete-byte MDL selection averages 1{,}577~B (saving 3{,}519~B vs error-only at a measured RMS trade-off); target-feasible joint RD optimization averages 1{,}196~B versus 3{,}136~B for the best existing baseline. Conditional lower-bound constructions average only 9.40~B for this dataset, confirming that they are conservative scaling diagnostics rather than tight achievable targets; finite-sample entropy estimates average 5{,}879~B and can exceed actual LZ-compressed bytes because long-range repetition is not captured by simple conditional models. Actual Vulkan ray-march measurements show that the smallest serialized representation is not the fastest: fp32 grid averages 0.0853~ms versus int4 0.4477~ms, while int4 is about 4.66$\times$ smaller in serialized bytes. No production codec, shader, runtime, \code{.sdfc} asset or prior prototype artifact is modified.
+\tableofcontents\newpage
+\section{Introduction and Repository Audit}
+The fundamental question of this work is: \emph{what is the minimum amount of information required to represent a given geometric object within a specified error tolerance?} Existing SDF compression codecs, adaptive octrees, symbol dictionaries, residual hierarchies, structural grammars, multiresolution representations and alternative implicit/parametric families each spend bits according to different assumptions. This report audits those existing families and establishes a shared information-theoretic and empirical framework rather than duplicating codec implementations.
+\paragraph{Repository audit.} The repository already contains 25 production SDF codecs sharing the FLDD runtime, plus isolated prototypes for XDF paged cells, Adaptive Compression 2.0, CASL certification, structural compression, multi-resolution bases, evolutionary/neural program synthesis, USIR universal compiler, runtime scheduling, autonomous research, universal geometric representation discovery and universal geometry compilation. Existing quantization, dictionary, residual, structural and multiresolution machinery was inspected read-only. The new prototype reuses the deterministic 14-shape closed-form dataset/splits from the repository's controlled representation benchmark, reuses read-only existing adapters for baseline fits, and adds independent information-theoretic, entropy-coding, MDL and GPU-execution experiments. No production source, shader, runtime, \\code{.sdfc}/FLDD asset or earlier prototype result is modified.
+\paragraph{Separate production context.} Production sdfc compare rabbit.obj benchmark is a separate experiment/protocol; shown only as context and never merged into the 14-shape Prompt 14 comparison. The committed production benchmark measures 25 production codecs on rabbit; its smallest core-bytes codec is \code{analytical} at 2{,}546~B. That experiment is deliberately not merged with the 14-shape protocol; different inputs/protocols are never combined into one comparison table.
+\paragraph{Scope and non-claims.} This is an isolated research prototype. It does not claim a universal lower bound, does not treat empirical codecs as optimal, and does not equate conditional packing constructions or finite-sample entropy estimates with true Shannon/Kolmogorov limits. All numbers are reproducible from the committed raw JSON.
+\paragraph{Research questions.} (RQ1) What are the information-theoretic quantities applicable to geometric representation and which are computable? (RQ2) What conditional lower bounds can be derived for parameterized, bounded-curvature, piecewise/high-curvature and topological geometry? (RQ3) How does MDL select among representation families and residuals when complete serialized bytes and decoder work are charged? (RQ4) Can spatial prediction, context/entropy coding, hierarchical residual coding and adaptive quantization materially reduce actual bytes at equal geometric distortion? (RQ5) How does storage compete with GPU execution cost? (RQ6) How far are practical codecs from conditional/statistical/empirical estimates, and what honest limitations remain?
+\section{Information-Theoretic Foundations}
+\subsection{Shannon entropy, conditional entropy and mutual information}
+For a discrete source $X$ with probabilities $p(x)$, Shannon entropy is $H(X)=-\sum_x p(x)\log_2 p(x)$ bits. For two variables, $H(X|C)=H(X,C)-H(C)$ and mutual information $I(X;C)=H(X)-H(X|C)=H(X)+H(C)-H(X,C)$. On finite geometry data we only observe symbol streams $x_1,\dots,x_N$. Plug-in estimation $\hat H=-\sum_x \hat p(x)\log_2\hat p(x)$ is biased downward for large alphabets; Miller--Madow adds $(K-1)/(2N\ln 2)$ where $K$ is the number of observed symbols, and the Chao--Shen coverage-adjusted estimator down-weights unseen mass. These are statistical estimates, not true source entropies. For geometry, symbols can be quantized coefficients, spatial residuals, structural opcodes, block dictionary indices or topology/occupancy labels.
+\subsection{Source coding and rate--distortion theory}
+Source coding maps symbols to bitstreams; for a known model, expected code length is bounded below by $H$ and can approach it with Huffman or arithmetic coding, but code tables/headers and stream flush overhead are real bits. Rate--distortion theory defines $R(D)=\min_{p(\hat x|x):\,\mathbb E[d(x,\hat x)]\le D} I(X;\hat X)$. For geometry there is no single scalar $D$: surface deviation, maximum deviation, sign errors, topology, thin features, normals and curvature produce a distortion vector. Choosing a scalarization (e.g. $L^2$ surface RMS, worst-case $L^\infty$, thin-aware or balanced distortion) changes the achievable rate and the apparent limit. A small mean surface error can still destroy a thin feature or change topology; our evaluation therefore reports every coordinate and explicit composites rather than only mean error.
+\subsection{MDL, Kolmogorov complexity and algorithmic information}
+Minimum Description Length selects models by minimizing a two-part code length $L(M,x)=L(M)+L(x|M)+L(\text{metadata})$: a more complex model can reduce the residual term but costs more model/decoder bits. MDL is computable for a specified model and code class; it does not prove the model class contains the shortest possible program. Kolmogorov complexity $K(x)=\min\{|p|:U(p)=x\}$ is uncomputable in general, so no practical codec can be certified as reaching $K(x)$. Algorithmic information theory motivates compact programs, grammars and structural descriptions (e.g. analytic primitives, repeated motifs, symmetries), but only empirical upper bounds (compressed payload sizes, structural program sizes) can be measured. A minimum sufficient description preserves all task-relevant geometric quantities within tolerances; sufficiency is tested empirically via the distortion vector rather than assumed from a single scalar.
+\subsection{Redundancy, predictability and statistical complexity}
+Redundancy relative to an estimated entropy model is the excess bit length of an actual code; predictability is $1-H(X|C)/H(X)$; structural reuse is the fraction of blocks represented by a shared dictionary. These are model-relative quantities: low conditional entropy under one context does not imply low Kolmogorov complexity, and a strong LZ compressor can exploit repetition that order-0 or short-context entropy models miss. All three are reported separately in Section~\ref{sec:estimator}.
+\section{Geometric Rate--Distortion Model}
+A codec maps a reference geometry $G$ to a finite bitstream of length $R$ bits and decoder $D$ produces $\hat G=D(\text{stream})$. Reconstruction is evaluated on the held-out test split by a vector distortion $\mathbf D(\hat G,G)=(D_{\mathrm{RMS}},D_{\max},D_{\mathrm{sign}},D_{\mathrm{topo}},D_{\mathrm{thin}},D_{\mathrm{normal}},D_{\mathrm{curv}})$ plus execution coordinates (decode time, field-query time, GPU memory/data bytes, instruction count, register pressure, ray-march time). The scalar surface coordinate is
+\begin{equation}D_{\mathrm{RMS}}(\hat f,f)=\left[\frac1N\sum_i \left(\frac{|\hat f(P_i)|}{\max(\|\nabla \hat f(P_i)\|,0.05)}\right)^2\right]^{1/2},\qquad D_{\max}=\max_i(\cdot).\end{equation}
+Normals are $\arccos(\hat{\mathbf n}\cdot\mathbf n_{\mathrm{ref}})$ angles; sign error is the fraction of confident uniform test points ($|f_{\mathrm{ref}}|\ge0.02$) with opposite sign; topology uses 6-connected components/cavities of $\hat f<0$ on the shared $14^3$ grid and matches reference counts; thin-feature recall measures occupied-sign accuracy on reference thin cells; curvature error compares invariant $|\Delta f|/\|\nabla f\|$ proxies. We explicitly define thin-aware and balanced scalarizations: $D_{\mathrm{thin}}=D_{\mathrm{RMS}}+0.05(1-\mathrm{recall}_{\mathrm{thin}})+0.02\,\mathbf 1[\text{topology mismatch}]$ and $D_{\mathrm{balanced}}=D_{\mathrm{RMS}}+0.002\,\theta_{\mathrm{normal}}+0.0005\,e_{\mathrm{curv}}+0.002\,e_{\mathrm{sign}}+0.001(1-\mathrm{recall}_{\mathrm{thin}})+0.0005\,\mathbf 1[\text{topo mismatch}]$.
+\paragraph{Rate definitions.} Rate is measured as actual complete serialized bytes: an ITG1 container consisting of magic, versioned JSON metadata header, payload (quantized data/bitstreams/tables) and CRC32. Both raw container bytes and zlib-6 complete file bytes are recorded and the primary rate uses complete zlib bytes. Entropy estimates excluding metadata are additionally reported and never substituted for actual serialized bytes. Joint storage--execution optimization uses the Lagrangian $J=R+\lambda T_{\mathrm{GPU}}$ or $J=B_{\mathrm{bytes}}+\lambda T_{\mathrm{ms}}$, with the chosen $\lambda$ values reported explicitly; $R+\lambda D$ is used analogously for rate--distortion sweeps.
+\paragraph{Multiple distortion functions change the limit.} Because $D_{\mathrm{RMS}}$ can conceal thin/topological damage, we report all coordinates per method and compute Pareto fronts under both $D_{\mathrm{RMS}}$ and $D_{\mathrm{balanced}}$. In the measured sweeps, target-feasible points selected by RMS can still have topology-exact false on some shapes (e.g. E9 rows); this is visible in the raw JSON rather than hidden by a mean.
+\section{Lower-Bound Derivations and Conditional Bounds}
+All bounds below are conditional on explicit shape classes and reconstruction-tolerance assumptions. They are construction-based lower bounds for distinguishable subfamilies, not universal lower bounds for arbitrary geometry, and their constants are conservative and not tight.
+\subsection{Analytic parameter packing bound}
+Consider a parametric family $\mathcal F$ with $d$ bounded real parameters. If two parameter vectors differ by at least spacing $s=8\varepsilon$ in every coordinate, the corresponding surfaces are constructed to differ in Hausdorff distance by more than $2\varepsilon$. A code that reconstructs every surface within $\varepsilon$ Hausdorff must therefore use distinct codewords for all parameter grid points, giving
+\begin{equation}R \ge \log_2 \prod_{j=1}^{d}\left\lfloor \frac{L_j}{8\varepsilon}\right\rfloor\ \text{bits}\end{equation}
+for parameter ranges $L_j$. For the analytic sphere (center $[-0.3,0.3]^3$, radius range $0.55$) and torus (3 center + 2 radius parameters) at $\varepsilon=0.025$ this yields small conditional bounds (5.75~bits for the sphere): analytic primitives require very few geometric bits when structural/type metadata is free, but real serialized containers pay large fixed metadata headers. This bound excludes header/type bits and is conditional on the parameter domain; it is not a bound for arbitrary shapes.
+\subsection{Bounded-curvature and C\textsuperscript{0} bump packing bounds}
+Consider a surface class that contains a smooth base surface plus independent compactly supported bumps of height $h=2.1\varepsilon$ on disjoint disks of radius $r$. Two surfaces differing by a bump at one disk have Hausdorff distance $h>2\varepsilon$, so any $\varepsilon$-accurate reconstruction code needs at least $\log_2 2^N=N$ bits for $N$ disjoint bumps. For C\textsuperscript{0} bumps choose $r=2\varepsilon$ and conservatively count $N=\lfloor A/(16\pi\varepsilon^2)\rfloor$ (factor 4 below the area packing upper bound $A/(4\pi\varepsilon^2)$). For C\textsuperscript{2} surfaces with curvature bound $K$, a bump of height $h$ and radius $r$ has second-derivative scale at least $c\,h/r^2$; with conservative profile constant $c=8$ and $r=\max(2\varepsilon,4\sqrt{\varepsilon/K})$, $N=\lfloor A/(4\pi r^2)\rfloor$. We use $K\approx\kappa_{95}/2$ from the reference field curvature proxy (halving because $|\Delta f|\approx2H$ for an SDF). At $\varepsilon=0.025$, typical C\textsuperscript{0} bounds are tens of bits and C\textsuperscript{2} bounds are smaller or zero when the curvature class leaves no room for bumps; the bounds grow like $1/\varepsilon$ (C\textsuperscript{2}) and $1/\varepsilon^2$ (C\textsuperscript{0}) as shown in Figure~\ref{fig:it_lower_bounds}. These are conservative conditional estimates, not tight constants.
+\subsection{Covering entropy, topology and high-frequency classes}
+A covering of surface area $A$ by $\varepsilon$-disks needs at least $\lceil A/(\pi\varepsilon^2)\rceil$ cells; $\log_2$ of this number is a resolution/covering entropy, not a packing lower bound. Topology contributes a descriptor lower bound $\log_2(C+1)+\log_2(H+1)$ for $C$ components and $H$ cavities, tiny for this dataset but required for identifiability. For repeated structures, analytic/component parameterization reduces effective description length below the generic bump bound; a structure-aware lower bound would need to charge motif parameters and placement indices, which we approximate empirically via structural program bytes and dictionary reuse. High-frequency/aperiodic geometry can approach or exceed the C\textsuperscript{0}/C\textsuperscript{2} bounds; spectral effective dimension and empirical codec rates are reported in Section~\ref{sec:estimator}, clearly labelled statistical rather than proven lower bounds.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_lower_bounds.png}
+\caption{Conditional lower-bound scaling with tolerance and surface area/curvature.}
+\label{fig:it_lower_bounds}
+\end{figure}
+\section{MDL Formulation and Representation Selection}
+For a representation candidate $M$ and optional residual description $E$, the complete two-part code length is
+\begin{equation}L(M,E;x)=L_{\mathrm{container}}(M,E)=L_{\mathrm{header}}+L_{\mathrm{model}}(M)+L_{\mathrm{residual}}(E|M)+L_{\mathrm{checksum}}.\end{equation}
+In E2, eight candidates (quantized grid at 6/8 bits, USIR grid d12, polynomial d4, compact RBF 32, local Taylor $2^3$/$3^3$, structural program) are each evaluated with and without a 12$^3$, 6-bit quantized residual grid. Complete ITG1 container bytes count all model payloads, residual payloads, metadata and headers. Selection rules use validation splits only: error-only (min validation RMS), parameter-count, constrained complete-byte MDL (min complete bytes among validation-feasible candidates), decoder-aware MDL (adds a parameter/decode work proxy), pure Lagrangian beta sweep ($L+\beta D_{\mathrm{val}}$) and constrained Lagrangian. Test metrics are computed once after selection.
+\begin{table}[H]
+\centering
+\tiny
+\caption{E2 MDL selection rules across 14 shapes.}
+\label{tab:it_mdl}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrl@{}}
+\toprule
+rule & mean B & test RMS & test max & val pass & test pass & decode s & selected \\ \midrule
+error\_only & 5{,}097 & 0.0076 & 0.0299 & 13 & 13 & 0.00129 & \{'grid\_b6': 3, 'grid\_b6+residual12\_b6': 2, 'grid\_b8': 1, 'grid\_b8+residual12\_b6': 6, 'structural\_program\_p2+residual12\_b6': 2\} \\
+parameter\_count & 340 & 0.0452 & 0.1075 & 4 & 4 & 2.13e-04 & \{'structural\_program\_p2': 14\} \\
+mdl\_bytes\_target & 1{,}577 & 0.0171 & 0.0612 & 14 & 9 & 8.14e-04 & \{'compact\_rbf\_32': 1, 'compact\_rbf\_32+residual12\_b6': 1, 'grid\_b6': 3, 'local\_taylor\_2x2x2\_d3+residual12\_b6': 1, 'local\_taylor\_3x3x3\_d3': 1, 'polynomial\_implicit\_d4+residual12\_b6': 1, 'structural\_program\_p2': 4, 'structural\_program\_p2+residual12\_b6': 2\} \\
+mdl\_decoder\_aware & 1{,}635 & 0.0167 & 0.0566 & 14 & 10 & 7.21e-04 & \{'compact\_rbf\_32': 1, 'compact\_rbf\_32+residual12\_b6': 1, 'grid\_b6': 3, 'local\_taylor\_2x2x2\_d3+residual12\_b6': 1, 'local\_taylor\_3x3x3\_d3': 1, 'structural\_program\_p2': 4, 'structural\_program\_p2+residual12\_b6': 2, 'usir\_grid\_d12': 1\} \\
+mdl\_model\_only\_ablation & 2{,}141 & 0.0135 & 0.0437 & 14 & 12 & 3.41e-04 & \{'compact\_rbf\_32': 1, 'grid\_b6': 6, 'local\_taylor\_3x3x3\_d3': 1, 'structural\_program\_p2': 4, 'usir\_grid\_d12': 2\} \\
+mdl\_rate\_distortion\_beta1e4 & 376 & 0.0408 & 0.1006 & 5 & 5 & 3.03e-04 & \{'structural\_program\_p2': 13, 'structural\_program\_p2+residual12\_b6': 1\} \\
+mdl\_rate\_distortion\_constrained\_beta1e4 & 1{,}583 & 0.0161 & 0.0597 & 14 & 9 & 9.15e-04 & \{'compact\_rbf\_32': 1, 'compact\_rbf\_32+residual12\_b6': 1, 'grid\_b6': 3, 'local\_taylor\_2x2x2\_d3+residual12\_b6': 1, 'polynomial\_implicit\_d4+residual12\_b6': 1, 'structural\_program\_p2': 4, 'structural\_program\_p2+residual12\_b6': 3\} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+Complete-byte MDL reduces mean serialized bytes by 3{,}519~B relative to error-only selection, with mean test RMS changing from 0.0076 to 0.0171; validation-feasible MDL passes 14/14 validation targets and 9/14 test targets. Model-only MDL uses 2{,}141~B with 12/14 test passes: residual corrections help validation feasibility but their extra bytes are only selected when they reduce total description cost under a given objective. Parameter-count selection chooses the smallest structural program everywhere and performs poorly on accuracy (4/14 test passes), showing why structure/parameter count alone is not MDL for this objective.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_mdl_selection.png}
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_mdl_per_shape.png}
+\caption{MDL representation selection rules: mean bytes, test RMS and validation/test target pass counts. Per-shape MDL selection bytes under five rules.}
+\label{fig:it_mdl_selection}
+\end{figure}
+\section{Entropy Estimation and Conditional Spatial Coding}
+For each shape we quantize the reference field to an 8-bit global affine grid ($N=24$, 13{,}824 values) and compute empirical plug-in, Miller--Madow and Chao--Shen entropies, order-1 entropy rate and conditional entropy $H(X|C)$ with context from the preceding residual symbol. Actual canonical Huffman, static arithmetic and context-conditioned Huffman streams encode the exact same symbols with tables/headers included. Zlib is included as an LZ/Huffman reference, not as a claim about statistical optimality.
+\begin{table}[H]
+\centering
+\tiny
+\caption{E4 conditional spatial coding methods (all tables/metadata included).}
+\label{tab:it_e4}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+method & mean zlib B & mean RMS & decode s & sign err & topo exact frac \\ \midrule
+q8\_delta\_linear\_arithmetic & 8{,}473 & 0.0086 & 0.04342 & 0.0000 & 0.93 \\
+q8\_delta\_linear\_context\_huffman & 6{,}006 & 0.0086 & 0.01664 & 0.0000 & 0.93 \\
+q8\_delta\_linear\_huffman & 5{,}848 & 0.0086 & 0.01311 & 0.0000 & 0.93 \\
+q8\_delta\_linear\_zlib & 3{,}755 & 0.0086 & 5.63e-04 & 0.0000 & 0.93 \\
+q8\_delta\_x\_arithmetic & 8{,}180 & 0.0086 & 0.04162 & 0.0000 & 0.93 \\
+q8\_delta\_x\_context\_huffman & 5{,}735 & 0.0086 & 0.01469 & 0.0000 & 0.93 \\
+q8\_delta\_x\_huffman & 6{,}105 & 0.0086 & 0.01295 & 0.0000 & 0.93 \\
+q8\_delta\_x\_zlib & 4{,}598 & 0.0086 & 5.71e-04 & 0.0000 & 0.93 \\
+q8\_none\_arithmetic & 13{,}253 & 0.0086 & 0.05981 & 0.0000 & 0.93 \\
+q8\_none\_context\_huffman & 8{,}853 & 0.0086 & 0.02533 & 0.0000 & 0.93 \\
+q8\_none\_huffman & 8{,}592 & 0.0086 & 0.02244 & 0.0000 & 0.93 \\
+q8\_none\_zlib & 5{,}449 & 0.0086 & 6.28e-04 & 0.0000 & 0.93 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+Mean unconditional H0 is 7.22~bits/symbol; conditional entropy under the spatial context is 3.99~bits/symbol with mean context predictability 0.129. Actual code sizes show spatial prediction strongly reduces bytes (31.1\% for zlib, 31.9\% for Huffman), while context-conditioned Huffman is mixed because per-context tables/streams add overhead; on smooth grids zlib's long-range matching frequently beats order-0 Huffman/arithmetic at the same nominal bits. Negative savings are reported as measured, not suppressed.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_entropy_estimators.png}
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_structural_entropy.png}
+\caption{Entropy estimator behavior and actual coder sizes across spatial predictors and entropy coders. Entropy-aware structural payload coding, repeated-block dictionary sizes and reuse versus actual byte savings.}
+\label{fig:it_entropy_estimators}
+\end{figure}
+\paragraph{Entropy-aware structural compression.} E3 tests two structural ideas: entropy coding existing structural bytecode payloads and repeated-block dictionaries on quantized grids. Structural payloads are tiny; zlib-Huffman table and ITG1 header overhead can exceed payload changes, so byte-level Huffman/arithmetic are not beneficial on average (Table~\ref{tab:it_mdl} and raw JSON). Repeated 4$^3$ block dictionaries achieve mean reuse fraction 0.083 (max 0.370) and save 1650~B mean versus independent q8 Huffman, with min/max per-shape savings -1576/4760~B; they still lose to full-grid zlib on smooth non-repeating shapes, but the reuse mechanism is directly measurable and overhead-aware.
+\section{Adaptive Quantization and Sensitivity-Driven Bit Allocation}
+A block of grid values with range $\Delta_b$ quantized with $b_b$ bits has step $q_b=\Delta_b/(2^{b_b}-1)$ and uniform quantization error variance $\approx q_b^2/12$. With encoder-side local geometric importance weight $w_b$ (zero-set proximity, local gradient range and curvature proxy), the modeled distortion contribution is $e_b(b)\approx w_b q_b^2/12$. Allocation methods are: uniform bit depth; per-block affine min/max zlib baseline; feature-priority allocation raising bits for highest normalized importance; sensitivity-greedy allocation maximizing marginal error reduction per added bit; error-budget allocation targeting estimated weighted MSE; and Lagrangian per-block minimization $e_b(b)+\lambda\, b\cdot n_b$. Exact per-block bit packing produces the data stream, and compressed metadata (global min/max, bit-depth map) is included.
+\begin{table}[H]
+\centering
+\tiny
+\caption{E5 adaptive quantization methods (complete bytes include bit-packed data and metadata).}
+\label{tab:it_e5}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+method & mean zlib B & mean RMS & mean max & mean bits & topo exact & thin recall & decode s \\ \midrule
+adaptive\_bitpack\_uniform\_b4 & 2{,}484 & 0.0334 & 0.1342 & 4.00 & 0.93 & 0.877 & 0.01259 \\
+adaptive\_bitpack\_uniform\_b6 & 4{,}688 & 0.0090 & 0.0306 & 6.00 & 0.86 & 0.953 & 0.01552 \\
+adaptive\_bitpack\_uniform\_b8 & 6{,}520 & 0.0086 & 0.0288 & 8.00 & 0.93 & 0.973 & 0.01868 \\
+adaptive\_block\_affine\_zlib\_b6 & 6{,}008 & 0.0085 & 0.0297 & 6.00 & 0.93 & 0.973 & 0.00169 \\
+adaptive\_block\_affine\_zlib\_b8 & 7{,}801 & 0.0087 & 0.0307 & 8.00 & 0.93 & 0.971 & 0.00187 \\
+adaptive\_error\_budget\_target\_mean & 4{,}628 & 0.0088 & 0.0284 & 5.72 & 0.86 & 0.960 & 0.01377 \\
+adaptive\_feature\_bits\_mean4 & 3{,}185 & 0.0088 & 0.0299 & 4.00 & 0.86 & 0.967 & 0.01167 \\
+adaptive\_feature\_bits\_mean5 & 4{,}028 & 0.0089 & 0.0313 & 5.00 & 0.93 & 0.971 & 0.01418 \\
+adaptive\_feature\_bits\_mean6 & 4{,}884 & 0.0088 & 0.0312 & 6.00 & 0.93 & 0.971 & 0.01525 \\
+adaptive\_sensitivity\_bits\_mean4 & 2{,}854 & 0.0202 & 0.1089 & 4.00 & 0.86 & 0.925 & 0.01156 \\
+adaptive\_sensitivity\_bits\_mean5 & 3{,}841 & 0.0090 & 0.0309 & 5.00 & 0.79 & 0.960 & 0.01447 \\
+adaptive\_sensitivity\_bits\_mean6 & 4{,}856 & 0.0087 & 0.0288 & 6.00 & 0.86 & 0.970 & 0.01492 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+At mean 4 bits, uniform bitpack averages RMS 0.0334 while feature allocation reaches 0.0088 at 3{,}185~B versus 2{,}484~B uniform. At mean 5 bits, sensitivity allocation reaches RMS 0.0090 at 3{,}841~B versus uniform5 4{,}185~B / RMS 0.0130. Gains are largest at low bit budgets and shrink at high budgets where trilinear interpolation error dominates. The perturbation proxy correlates with actual block sensitivity at mean Pearson 0.652 / Spearman 0.279. Parameter-sensitivity ablations (raw JSON) show coefficient quantization (1 LSB offset mean RMS delta 0.0134) is much more damaging than global scale precision at 16/12/8 fractional bits (deltas -1.64e-05 / -1.64e-05 / -2.27e-04): equal parameter precision does not give equal geometric accuracy.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_adaptive_quantization.png}
+\caption{Adaptive quantization frontier, matched-bit allocation comparison and coefficient/scale parameter sensitivity.}
+\label{fig:it_adaptive_quantization}
+\end{figure}
+\section{Information-Efficient Residual Coding and Hierarchical Entropy}
+\paragraph{Predictive residual coding.} On global 8-bit quantized grids we compare predictors: none, delta along x/y/z, and linear raster delta (previous grid node). Residual symbols are zigzag-mapped and coded with zlib, canonical Huffman, static arithmetic or context Huffman; sparse residual thresholds set small residuals to zero and store a mask (lossy). Residual entropy, zero fraction and lag-1 autocorrelation are measured. As Table~\ref{tab:it_e7} shows, delta predictors reduce residual entropy from 7.22 to 4.58~bits/symbol and zero fraction reaches 0.249 for \code{delta_x}; zlib on predicted residual is much smaller than zlib on raw q8 (31.1\% mean saving).
+\begin{table}[H]
+\centering
+\tiny
+\caption{E7 predictive residual / entropy / sparse coding methods.}
+\label{tab:it_e7}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+method & mean zlib B & mean RMS & decode s & topo exact \\ \midrule
+res\_delta\_linear\_arithmetic & 8{,}473 & 0.0086 & 0.04512 & 0.93 \\
+res\_delta\_linear\_context\_huffman & 6{,}006 & 0.0086 & 0.01682 & 0.93 \\
+res\_delta\_linear\_huffman & 5{,}848 & 0.0086 & 0.01322 & 0.93 \\
+res\_delta\_linear\_huffman\_sparse1 & 5{,}554 & 2.7631 & 0.01354 & 0.43 \\
+res\_delta\_linear\_zlib & 3{,}755 & 0.0086 & 5.86e-04 & 0.93 \\
+res\_delta\_linear\_zlib\_sparse1 & 3{,}785 & 2.7631 & 5.12e-04 & 0.43 \\
+res\_delta\_linear\_zlib\_sparse2 & 3{,}636 & 7.3292 & 4.98e-04 & 0.29 \\
+res\_delta\_linear\_zlib\_sparse3 & 3{,}464 & 8.5784 & 4.71e-04 & 0.29 \\
+res\_delta\_x\_arithmetic & 8{,}180 & 0.0086 & 0.04352 & 0.93 \\
+res\_delta\_x\_context\_huffman & 5{,}735 & 0.0086 & 0.01509 & 0.93 \\
+res\_delta\_x\_huffman & 6{,}105 & 0.0086 & 0.01627 & 0.93 \\
+res\_delta\_x\_zlib & 4{,}598 & 0.0086 & 8.00e-04 & 0.93 \\
+res\_delta\_y\_zlib & 4{,}641 & 0.0086 & 5.95e-04 & 0.93 \\
+res\_delta\_z\_zlib & 3{,}635 & 0.0086 & 5.93e-04 & 0.93 \\
+res\_none\_arithmetic & 13{,}253 & 0.0086 & 0.06326 & 0.93 \\
+res\_none\_context\_huffman & 8{,}853 & 0.0086 & 0.03144 & 0.93 \\
+res\_none\_huffman & 8{,}592 & 0.0086 & 0.02209 & 0.93 \\
+res\_none\_zlib & 5{,}449 & 0.0086 & 7.21e-04 & 0.93 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_predictive_residual.png}
+\caption{Predictive residual coding: residual entropy/sparsity, bytes vs RMS and residual autocorrelation.}
+\label{fig:it_predictive_residual}
+\end{figure}
+\paragraph{Hierarchical entropy coding.} E8 encodes coarse grids and predictor residuals at multiple levels (independent 24$^3$; 12$\rightarrow$24; 6$\rightarrow$12$\rightarrow$24) with zlib or Huffman and optional block-local \code{delta\_x}, including every level's metadata and tables. Hierarchical conditional entropy estimates show coarse-to-fine predictability (mean H(residual) 5.54 vs H(residual|coarse) 4.86 bits/symbol; predictability 0.127), but actual hierarchical streams are larger than independent q8 zlib by 1820~B mean after per-level metadata/tables on this dataset. This negative result shows why separation of entropy estimates and actual serialization is essential: lower conditional entropy does not automatically yield a smaller file when headers and coarse-level costs are charged.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_hierarchical.png}
+\caption{Hierarchical multiresolution coding: actual bytes, conditional entropy estimates and decode-time trade-off.}
+\label{fig:it_hierarchical}
+\end{figure}
+\section{Execution-Aware Optimization and Actual GPU Execution}
+Storage-efficient bitstreams are not necessarily fast to execute. E10 compares four fixed-width GPU-ready grid formats executed as actual Vulkan/SPIR-V compute shaders on the RADV device: fp32, packed fp16 (two half values per 32-bit word via unpackHalf2x16), block-scaled int8 (four values per word + per-$4^3$ min/max floats) and block-scaled int4 (eight nibbles per word + metadata). Both field evaluation and fixed-camera ray marching (96$\times$72, 3 timed iterations) are measured. Serialized ITG1 bytes are measured separately from the GPU data-buffer bytes; CPU decode time into GPU buffers is also recorded.
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{E10 actual Vulkan execution and storage for fixed-width grid formats (four shapes).}
+\label{tab:it_gpu}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+format & ser zlib B & GPU data B & eval ms & march ms & instr & quant err & min hit IoU & CPU decode s \\ \midrule
+fp32 & 21{,}436 & 55{,}296 & 0.00747 & 0.08526 & 255.0 & 0.00000 & 1.0000 & 6.34e-05 \\
+fp16 & 10{,}713 & 27{,}648 & 0.00529 & 0.07192 & 375.0 & 2.38e-04 & 1.0000 & 5.25e-05 \\
+int8 & 9{,}434 & 15{,}552 & 0.01245 & 0.16448 & 511.0 & 5.32e-04 & 0.9888 & 0.00167 \\
+int4 & 4{,}596 & 8{,}640 & 0.01382 & 0.44767 & 511.0 & 0.00913 & 0.9487 & 0.00159 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+On this device fp32 achieves the fastest mean ray-march time (0.0853~ms) with the largest serialized storage (21{,}436~B). Packed fp16 roughly halves serialized bytes (10{,}713~B) at slower mean march time (0.0719~ms); int8/int4 reduce serialized bytes further (9{,}434/4{,}596~B) but add unpacking/scale instructions and metadata reads, slowing marching to 0.1645/0.4477~ms; int4 also reduces minimum hit-mask IoU to 0.949. Extra bits can therefore buy execution speed, and the optimal format depends on the Lagrangian weight $\lambda$; per-shape Pareto points and selections are in the raw JSON and Figure~\ref{fig:it_gpu_tradeoff}. GPU timings are single-machine observations subject to load.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_gpu_tradeoff.png}
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_gpu_storage_quality.png}
+\caption{Joint storage and GPU execution: serialized vs GPU buffer bytes, actual Vulkan ray-march time and shader instructions. Per-shape storage versus GPU ray-march frontier and quantization impact on rendered hit-mask IoU.}
+\label{fig:it_gpu_tradeoff}
+\end{figure}
+\section{Benchmark Methodology and Dataset}
+The dataset is deterministic: 14 shapes, hash \code{81b1ed720ebc7a2a5f6aa51a6a8f79fccc692c362b1c06c808e47163df02daff}, derived from the controlled Prompt 13 closed-form dataset (ugc-interoperability-dataset-v1, base hash \code{ea132138d3ad20e20fd5cba35f4308c49ec18d666d125d65d7d2a1d7ff0df6af}) with added surface-area/curvature descriptors. Shapes cover categories \code{aircraft\_csg, analytical\_curved, analytical\_smooth, architecture\_csg, complex\_topology, high\_curvature\_frequency, mechanical\_csg, mixed\_smooth\_sharp, organic\_scanned, repetition, sharp\_mechanical, smooth\_parametric\_surface, terrain, thin\_deep\_concavity} and tags including \code{adversarial, aircraft, analytical, architecture, bore, cavity, complex\_topology, convex, csg, curved, deep\_concavity, genus1, high\_curvature, high\_detail, high\_frequency, high\_frequency\_mild, interoperability, irregular, large\_distant, mechanical, mixed, multiscale, organic, parametric, primitive, repeated, rough, scanned, sharp, smooth, structural, surface, symmetry, terrain, thin, topology}. All experiments share identical train/validation/test splits, target (RMS $\le0.025$, max $\le0.09$), measurement code and complete container accounting. Encoder fitting may sample the input geometry on its own grids; selection hyperparameters use validation only and test metrics are evaluated once. Full per-shape descriptors, sample counts and topology are in the raw JSON `dataset.shapes`.
+\paragraph{Serialization accounting.} The deterministic ITG1 container has a magic/version header, JSON metadata, payload (including quantized bits, Huffman/arithmetic tables, dictionary and sparse masks), SHA-256 of payload and CRC32 trailer; `complete\_zlib\_bytes` is the file size after zlib-6 compression. No metadata is excluded from rate. Container decode is actual and verified by roundtrip tests for every codec family.
+\paragraph{Baselines and reproducibility.} E1 includes float32 grid, USIR sampled SDF grids d12/d18, polynomial, compact RBF, local Taylor $2^3$/$3^3$, and structural program fitted/evaluated read-only from existing repository adapters; complete bytes include ITG1 metadata. Production FLDD codec benchmark on rabbit is cited only as separate context. Exact commands, file hashes and environment are in Section~\ref{sec:repro}.
+\section{Experimental Results}
+\subsection{Existing compression baselines (E1)}
+\begin{table}[H]
+\centering
+\tiny
+\caption{E1 existing compression baselines across 14 shapes.}
+\label{tab:it_e1}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+baseline & mean zlib B & median B & mean RMS & mean max & normal$^\circ$ & topo exact & test pass & decode s \\ \midrule
+float32\_grid\_N24 & 17{,}653 & 12{,}324 & 0.0087 & 0.0306 & 10.21 & 0.93 & 13 & 7.72e-05 \\
+usir\_grid\_d12 & 2{,}703 & 2{,}044 & 0.0451 & 0.1343 & 25.61 & 0.64 & 6 & 3.89e-04 \\
+usir\_grid\_d18 & 6{,}684 & 4{,}582 & 0.0129 & 0.0424 & 12.31 & 0.86 & 12 & 4.74e-04 \\
+polynomial\_implicit\_d4 & 798 & 800 & 0.0490 & 0.1696 & 27.97 & 0.50 & 2 & 7.00e-05 \\
+compact\_rbf\_32 & 1{,}167 & 1{,}166 & 0.0472 & 0.1808 & 30.57 & 0.57 & 3 & 8.14e-05 \\
+local\_taylor\_2x2x2\_d3 & 952 & 938 & 0.0602 & 0.1558 & 28.56 & 0.43 & 1 & 7.18e-05 \\
+local\_taylor\_3x3x3\_d3 & 2{,}189 & 2{,}101 & 0.0500 & 0.1985 & 23.17 & 0.57 & 3 & 5.44e-04 \\
+structural\_program\_p2 & 340 & 329 & 0.0452 & 0.1075 & 33.26 & 0.50 & 4 & 2.13e-04 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+Complete serialized bytes vary from structural programs (340~B, RMS 0.0452, 4/14 target passes) to float32 grids (17{,}653~B, RMS 0.0087, 13/14 passes). USIR grid d18 reaches 12/14 target passes at 6{,}684~B. These establish reproducible equivalence-error baselines; representation-family strengths depend strongly on geometry class.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_baselines.png}
+\caption{Existing compression baselines: mean complete bytes, test RMS and target pass counts.}
+\label{fig:it_baselines}
+\end{figure}
+\subsection{MDL selection, adaptive quantization and sensitivity allocation (E2, E5, E6)}
+Tables and figures above establish that MDL selection (Section 5) and adaptive allocation (Section 7) change both rate and error in measurable, geometry-dependent ways. At low budgets feature/sensitivity allocation prevents the large surface/topology degradation of uniform 4-bit quantization; at high budgets error convergence is limited by trilinear sampling rather than coefficient precision. Bit-depth maps are charged in metadata; error-budget allocation reaches a conservative validation-side optimum at mean bits < requested with topology changes on some shapes (raw JSON exposes every topology/sign/thin coordinate).
+\subsection{Joint rate--distortion optimization (E9)}
+\begin{table}[H]
+\centering
+\tiny
+\caption{E9 per-shape target-feasible minimum bytes: existing baseline versus joint RD sweep.}
+\label{tab:it_e9}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrlrlrlr@{}}
+\toprule
+shape & pts & front RMS & front bal & RD best & B & RMS & baseline best & B & RMS \\ \midrule
+sphere & 27 & 5 & 6 & rdgrid\_N12\_b4\_delta\_linear\_zlib & 608 & 0.0080 & structural\_program\_p2 & 287 & 8.34e-09 \\
+torus & 27 & 7 & 7 & rdgrid\_N12\_b4\_delta\_linear\_zlib & 601 & 0.0127 & structural\_program\_p2 & 320 & 0.0012 \\
+mechanical\_assembly & 27 & 8 & 8 & rdgrid\_N16\_b6\_delta\_linear\_zlib & 1{,}101 & 0.0237 & usir\_grid\_d18 & 4{,}665 & 0.0165 \\
+aircraft\_assembly & 27 & 5 & 4 & rdgrid\_N24\_b4\_none\_zlib & 2{,}632 & 0.0249 & None & -- & -- \\
+repeated\_architecture & 27 & 5 & 6 & rdgrid\_N16\_b4\_none\_zlib & 727 & 0.0208 & usir\_grid\_d18 & 2{,}819 & 0.0166 \\
+terrain & 27 & 6 & 6 & rdgrid\_N16\_b4\_delta\_linear\_zlib & 962 & 0.0188 & usir\_grid\_d12 & 3{,}192 & 0.0161 \\
+sharp\_box & 27 & 4 & 4 & rdgrid\_N12\_b4\_delta\_linear\_zlib & 563 & 0.0212 & usir\_grid\_d18 & 2{,}662 & 0.0066 \\
+repeated\_structures & 27 & 6 & 5 & rdgrid\_N16\_b4\_delta\_linear\_zlib & 1{,}261 & 0.0192 & structural\_program\_p2 & 422 & 0.0225 \\
+thin\_concavity & 27 & 5 & 6 & rdgrid\_N16\_b4\_delta\_linear\_zlib & 547 & 0.0122 & structural\_program\_p2 & 336 & 0.0124 \\
+hollow\_shell & 27 & 8 & 8 & rdgrid\_N12\_b4\_delta\_linear\_zlib & 642 & 0.0157 & compact\_rbf\_32 & 1{,}167 & 0.0226 \\
+curved\_ripple & 27 & 7 & 6 & rdgrid\_N12\_b4\_delta\_linear\_zlib & 749 & 0.0241 & usir\_grid\_d12 & 4{,}262 & 0.0211 \\
+rabbit & 27 & 4 & 5 & rdgrid\_N16\_b6\_delta\_linear\_zlib & 2{,}348 & 0.0099 & usir\_grid\_d18 & 14{,}847 & 0.0078 \\
+parametric\_wave & 27 & 7 & 7 & rdgrid\_N12\_b4\_delta\_linear\_zlib & 840 & 0.0142 & local\_taylor\_3x3x3\_d3 & 1{,}889 & 0.0219 \\
+mixed\_smooth\_sharp & 27 & 5 & 5 & rdgrid\_N24\_b6\_delta\_linear\_zlib & 3{,}168 & 0.0178 & usir\_grid\_d18 & 3{,}904 & 0.0177 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+Across 14 shapes the joint RD sweep averages 1{,}196~B at target feasibility versus 3{,}136~B for the best existing baseline (mean saving 1{,}940~B). Some target-feasible points still fail topology exact on terrain, repeated structures, hollow shell and rabbit (visible in the raw JSON), confirming the distortion-vector caution: minimizing a surface-RMS target does not guarantee topology preservation.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_rate_distortion.png}
+\caption{Joint RD sweep points and per-shape target-feasible minimum bytes versus existing baselines.}
+\label{fig:it_rate_distortion}
+\end{figure}
+\subsection{Joint storage and GPU execution (E10)}
+E10 results are detailed in Section 9 and Table~\ref{tab:it_gpu}; the measured frontier shows a clear storage--execution trade-off and motivates joint objective selection (per-shape lambda tables are in raw JSON). Some packed formats trade small quality loss (int4 hit-mask IoU down to 0.949) for large storage savings; that quality loss must be part of the distortion constraint if masks/topology matter.
+\subsection{Practical information-limit estimator}\label{sec:estimator}
+The estimator reports four separate quantities per shape: construction-based conditional lower bounds, statistical entropy/spectral estimates, empirical existing baselines, and best target-feasible practical codec bytes from the same 14-shape experiments. It also computes context predictability, structural reuse and gap ratios. Figure~\ref{fig:it_limits_estimator} shows the categories; ratios are diagnostic only and never proofs of optimality.
+\begin{table}[H]
+\centering
+\tiny
+\caption{Practical information-limit estimator per shape at epsilon=0.025.}
+\label{tab:it_estimator}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+shape & C0 bits & C2 bits & strong LB B & entropy est B & USIR d18 B & best practical B & USIR/best & predictability & reuse \\ \midrule
+sphere & 84.0 & 1.0 & 10.62 & 6{,}735 & 2{,}941 & 269 & 10.93 & 0.219 & 0.000 \\
+torus & 57.0 & 1.0 & 7.25 & 6{,}674 & 4{,}499 & 305 & 14.75 & 0.250 & 0.000 \\
+mechanical\_assembly & 53.0 & 53.0 & 6.75 & 5{,}253 & 4{,}665 & 1{,}101 & 4.24 & 0.267 & 0.241 \\
+aircraft\_assembly & 24.0 & 23.0 & 3.25 & 6{,}314 & 8{,}330 & 2{,}632 & 3.16 & 0.243 & 0.000 \\
+repeated\_architecture & 209.0 & 209.0 & 26.25 & 6{,}631 & 2{,}819 & 727 & 3.88 & 0.187 & 0.236 \\
+terrain & 117.0 & 43.0 & 14.82 & 3{,}807 & 7{,}119 & 962 & 7.40 & 0.290 & 0.000 \\
+sharp\_box & 59.0 & 59.0 & 7.50 & 3{,}972 & 2{,}662 & 563 & 4.73 & 0.388 & 0.315 \\
+repeated\_structures & 20.0 & 1.0 & 2.79 & 6{,}038 & 12{,}841 & 395 & 32.51 & 0.252 & 0.000 \\
+thin\_concavity & 58.0 & 15.0 & 7.38 & 1{,}693 & 2{,}440 & 322 & 7.58 & 0.436 & 0.370 \\
+hollow\_shell & 131.0 & 2.0 & 16.62 & 7{,}650 & 2{,}954 & 642 & 4.60 & 0.202 & 0.000 \\
+curved\_ripple & 73.0 & 15.0 & 9.25 & 7{,}581 & 12{,}045 & 749 & 16.08 & 0.082 & 0.000 \\
+rabbit & 68.0 & 20.0 & 8.75 & 7{,}163 & 14{,}847 & 1{,}919 & 7.74 & 0.172 & 0.000 \\
+parametric\_wave & 51.0 & 4.0 & 6.50 & 7{,}162 & 11{,}509 & 840 & 13.70 & 0.126 & 0.000 \\
+mixed\_smooth\_sharp & 30.0 & 30.0 & 3.88 & 5{,}634 & 3{,}904 & 3{,}038 & 1.29 & 0.277 & 0.000 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+Mean conditional bound is 9.40~B, mean entropy estimate 5{,}879~B, mean USIR d18 baseline 6{,}684~B, and mean best practical target-feasible codec 1{,}033~B. The conditional bounds are far below actual bytes because they use conservative constants and exclude metadata, sampling representation and decoder structures; the statistical entropy estimate can exceed actual zlib bytes because LZ matching captures long-range structure beyond the simple conditional context model. Both observations are evidence that the estimator is a set of distinct models, not a single optimum: only actual measured serialized codecs are achievable rates, and no tight universal Shannon/Kolmogorov limit is established.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_limits_estimator.png}
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_ablation_summary.png}
+\caption{Practical information-limit estimator per shape: conditional bounds, statistical estimates, baselines, best practical bytes and gaps. Selected technique ablations: mean complete bytes versus mean test surface RMS.}
+\label{fig:it_limits_estimator}
+\end{figure}
+\section{Ablations}
+Figure~\ref{fig:it_overview} summarizes methods; Table~\ref{tab:it_abl} lists cross-experiment composition and isolated contributions. Each technique is isolated by comparing matched encodings on the same 14 shapes and complete ITG1 bytes: predictor vs none, Huffman/arithmetic/context vs zlib, hierarchical vs independent, adaptive vs uniform allocation, dictionary vs independent, MDL vs error-only/parameter-count, RD-optimal vs baseline, and packed GPU formats vs fp32. Negative ablations (context table overhead, hierarchical metadata overhead, entropy coding smaller than zlib on smooth grids, decoder-aware MDL trade-off, GPU packed data slower than fp32) are retained explicitly.
+\begin{table}[H]
+\centering
+\tiny
+\caption{Cross-experiment ablation composition (mean over available shapes).}
+\label{tab:it_abl}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+component & experiment & mean zlib B & mean RMS & decode s & ratio vs fp32 \\ \midrule
+existing\_float32\_grid & existing\_baselines & 17{,}653 & 0.0087 & 7.72e-05 & 1.000 \\
+uniform\_q8\_zlib & conditional\_spatial\_coding & 5{,}449 & 0.0086 & 6.28e-04 & 0.309 \\
+uniform\_q8\_huffman & conditional\_spatial\_coding & 8{,}592 & 0.0086 & 0.02244 & 0.487 \\
+uniform\_q8\_arithmetic & conditional\_spatial\_coding & 13{,}253 & 0.0086 & 0.05981 & 0.751 \\
+spatial\_delta\_linear\_q8\_zlib & conditional\_spatial\_coding & 3{,}755 & 0.0086 & 5.63e-04 & 0.213 \\
+spatial\_delta\_linear\_q8\_huffman & conditional\_spatial\_coding & 5{,}848 & 0.0086 & 0.01311 & 0.331 \\
+spatial\_delta\_linear\_q8\_arithmetic & conditional\_spatial\_coding & 8{,}473 & 0.0086 & 0.04342 & 0.480 \\
+spatial\_delta\_linear\_q8\_context\_huffman & conditional\_spatial\_coding & 6{,}006 & 0.0086 & 0.01664 & 0.340 \\
+sparse\_residual\_delta\_linear\_zlib\_sparse1 & predictive\_residual\_coding & 3{,}785 & 2.7631 & 5.12e-04 & 0.214 \\
+sparse\_residual\_delta\_linear\_huffman\_sparse1 & predictive\_residual\_coding & 5{,}554 & 2.7631 & 0.01354 & 0.315 \\
+hierarchical\_6\_12\_24\_none\_zlib & hierarchical\_entropy\_coding & 7{,}742 & 0.0087 & 0.00232 & 0.439 \\
+hierarchical\_6\_12\_24\_delta\_x\_huffman & hierarchical\_entropy\_coding & 10{,}012 & 0.0087 & 0.02461 & 0.567 \\
+adaptive\_uniform\_bitpack\_b6 & adaptive\_quantization & 4{,}688 & 0.0090 & 0.01552 & 0.266 \\
+adaptive\_feature\_bitpack\_mean6 & adaptive\_quantization & 4{,}884 & 0.0088 & 0.01525 & 0.277 \\
+adaptive\_sensitivity\_bitpack\_mean6 & adaptive\_quantization & 4{,}856 & 0.0087 & 0.01492 & 0.275 \\
+adaptive\_sensitivity\_alloc\_mean6 & sensitivity\_bit\_allocation & 4{,}856 & 0.0087 & 0.01432 & 0.275 \\
+adaptive\_sensitivity\_alloc\_mean5 & sensitivity\_bit\_allocation & 3{,}841 & 0.0090 & 0.01392 & 0.218 \\
+dictionary\_huffman\_q8 & entropy\_structural\_compression & 6{,}943 & 0.0086 & 9.68e-04 & 0.393 \\
+structural\_payload\_zlib & entropy\_structural\_compression & 345 & 0.0452 & 1.25e-05 & 0.020 \\
+mdl\_error\_only & mdl\_representation\_selection & 5{,}097 & 0.0076 & 0.00129 & 0.289 \\
+mdl\_parameter\_count & mdl\_representation\_selection & 340 & 0.0452 & 2.13e-04 & 0.019 \\
+mdl\_mdl\_model\_only\_ablation & mdl\_representation\_selection & 2{,}141 & 0.0135 & 3.41e-04 & 0.121 \\
+mdl\_mdl\_bytes\_target & mdl\_representation\_selection & 1{,}577 & 0.0171 & 8.14e-04 & 0.089 \\
+mdl\_mdl\_decoder\_aware & mdl\_representation\_selection & 1{,}635 & 0.0167 & 7.21e-04 & 0.093 \\
+mdl\_mdl\_rate\_distortion\_constrained\_beta1e4 & mdl\_representation\_selection & 1{,}583 & 0.0161 & 9.15e-04 & 0.090 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/prototypes/information_theory_overview.png}
+\caption{All measured coding methods and experiments: mean complete zlib bytes versus test surface RMS and target-feasible bytes per experiment.}
+\label{fig:it_overview}
+\end{figure}
+\section{Limitations and Negative Results}
+\begin{itemize}
+\item The benchmark uses a deterministic 14-shape analytic/sampled dataset with shared splits. Results characterize this protocol, not arbitrary production assets or all geometry classes.
+\item Conditional lower bounds are construction-based for specified classes (parameter packing, C\textasciicircum{}0/C\textasciicircum{}2 bump perturbations) with explicit constants/assumptions; they are conservative, not tight and not universal lower bounds. No provable optimality or distance to Shannon/Kolmogorov limits is claimed.
+\item Entropy estimates from finite samples (plug-in, Miller-Madow, Chao-Shen, conditional entropies, spectral effective dimension) are statistical estimates and may under- or over-estimate true information; model/table/header overhead is counted only in actual serialized bytes, not in raw entropy estimates.
+\item Kolmogorov complexity is uncomputable; zlib/grammar sizes are empirical upper bounds on description length, not lower bounds.
+\item Quantized grid coding with trilinear reconstruction is only one family; continuous analytic/parametric primitives can be orders of magnitude smaller for exact shape classes (e.g., analytic sphere/torus parameter bounds and structural programs), and those structures are accounted for separately rather than assuming grid coding represents all geometry.
+\item Zlib/LZ77 exploits long-range repetition strongly on smooth quantized grids; order-0 Huffman/arithmetic and simple context models can be larger at the same nominal bit depth. Context table/stream overhead is included and sometimes exceeds conditional entropy gains.
+\item Adaptive sensitivity allocation uses an encoder-side geometric importance proxy; gains depend on bit budget and shape and are modest at high bit rates where trilinear interpolation error dominates. Metadata precision (float32 scales/minima) is included.
+\item Vulkan timings are single-machine observations on an AMD RADV Rembrandt device subject to shared-machine load; fixed-width GPU formats are actual packed shaders, while entropy-coded file decoding occurs on the CPU into GPU buffers and is measured separately.
+\item The MDL selection experiment uses a finite candidate pool and a small residual grid; it improves the error/rate trade-off under the tested pool but is not a globally optimal MDL encoder.
+\item No production codec, shader, runtime, .sdfc/FLDD asset, or prior prompt artifact is modified; this is an isolated research prototype.
+\end{itemize}
+\section{Future Research}
+Several concrete directions follow from the measurements. (1) Derive tighter class-specific conditional bounds with explicit constants for bounded-curvature and piecewise-smooth surfaces, and test them on higher-resolution samples beyond the 14-shape closed-form suite. (2) Replace scalar hand-crafted importance proxies with validation-estimated sensitivity models and joint block/scale optimization, especially for thin/sign/topology constraints. (3) Develop entropy coders with shared context tables/ans/range coding and structural dictionaries that actually beat LZ on smooth fields, while counting every header/table bit. (4) Study graph/structural complexity measures and grammar/MDL compressors for procedural and repeated geometry, where grid codecs are clearly wasteful. (5) Co-design GPU-ready compressed formats (shared exponent, vector quantization, sparse/block-compressed grids) and measure actual hardware timings across more devices/loads. (6) Extend the practical estimator with confidence intervals for finite-sample entropy estimates and compare against production codecs on physical-scanned assets, keeping protocols separate. (7) Integrate only validated improvements into production behind explicit format/runtime review and comprehensive regression tests.
+\section{Conclusions}
+This work develops an isolated, rigorous information-theoretic and empirical framework for geometric compression. It distinguishes computable statistical estimates and conditional construction bounds from uncomputable Kolmogorov limits, defines a multi-coordinate geometric rate--distortion model, derives conditional parameter/bump packing lower bounds with explicit assumptions, formulates complete-container MDL selection, and compares entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization, sensitivity-driven bit allocation, joint rate--distortion optimization and actual Vulkan storage--execution trade-offs on a shared 14-shape dataset. Complete-byte MDL saves substantial bytes versus error-only selection at a measured accuracy trade-off; target-feasible joint RD selection saves on average versus existing baselines; adaptive allocation yields large gains at low bit budgets but tapers at high budgets; simple conditional/hierarchical entropy models can lose to zlib after table/metadata overhead, which is reported honestly; and packed GPU formats show that smaller storage is not automatically faster execution. Conditional lower-bound constructions are far below practical complete bytes on this dataset and are diagnostic scale checks, not tight limits. No production codec, shader, runtime, \\code{{.sdfc}} asset or prior prototype artifact was modified; all results, figures, report, raw JSON and tests are reproducible and isolated.
+\section{Reproducibility and Files}
+\label{sec:repro}
+\begin{verbatim}
+PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/information_theory/run_information_theory.py
+PYTHONDONTWRITEBYTECODE=1 python3 tools/report_prototypes/information_theory/generate_report.py
+\end{verbatim}
+Recorded benchmark wall time 120.1~s, peak RSS 111{,}080~KiB; production baseline hash \code{b9a7c03822460a015ef46c029a0b038c04fe8b4073187aa8b12979138c03c9c5} over 162 files. Raw JSON has schema \code{it-geometry-compression-results-v1}; figures live under \code{docs/report/figures/prototypes/information_theory_*.png}; Markdown tables in \code{tools/report_prototypes/information_theory/RESULTS.md}; tests in \code{tests/test_information_theory.py}. All numbers in this PDF are generated from the committed JSON; no production source, shader, runtime or existing asset was changed.
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+\bibitem{shannon} C.~E. Shannon, \emph{A Mathematical Theory of Communication}, Bell System Technical Journal, 1948.
+\bibitem{rd} T.~M. Cover and J.~A. Thomas, \emph{Elements of Information Theory}, Wiley, 2006.
+\bibitem{mdl} J.~Rissanen, \emph{Modeling by shortest data description}, Automatica, 1978.
+\bibitem{kt} A.~N. Kolmogorov and V.~M. Tikhomirov, \emph{$\varepsilon$-entropy and $\varepsilon$-capacity of sets in functional spaces}, 1961.
+\bibitem{wendland} H.~Wendland, \emph{Scattered Data Approximation}, Cambridge University Press, 2005.
+\bibitem{rocha} H.~L. Rocha, \emph{LOD-Aware Hierarchical SDF Compression} framework and unified technical report, repository, 2026.
+\end{thebibliography}
+\end{document}

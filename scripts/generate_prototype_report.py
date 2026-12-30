@@ -26,7 +26,7 @@ ORDER = [
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
     "universal_compiler", "runtime_scheduler", "autonomous_research", "universal_geometry",
-    "universal_geometry_compiler",
+    "universal_geometry_compiler", "information_theory",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -77,6 +77,8 @@ META = {
                            "Eleven representation families beyond SDFs under one 14-shape equivalent-error protocol: conversions, automatic decomposition, adaptive selection, LOD, joint compression and actual Vulkan execution"),
     "universal_geometry_compiler": ("UGC", "Universal Geometry Compiler & Representation Interoperability", "universal_geometry_compiler_interoperability.tex",
                                     "Typed capability contracts, conversion graph/planning, five-layer IR, hybrid spatial composition/boundaries, automatic region selection with Pareto archives, execution planner, UGC1 serialization, precision/LOD and actual unified vs specialized Vulkan dispatch"),
+    "information_theory": ("IT14", "Geometry Compression at the Information-Theoretic Limit", "geometry_compression_information_theoretic_limits.tex",
+                           "Conditional geometric lower bounds, MDL selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization, joint rate-distortion and actual Vulkan storage/GPU execution limits analysis"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -178,6 +180,10 @@ PROTOTYPE_INFO = {
         "Certification & compiler", "Universal geometry compilation & interoperability",
         "Typed contracts, conversion planning, multi-level IR, hybrid spatial composition/boundaries, region Pareto selection, execution planner, UGC1 serialization, precision/LOD and actual unified vs specialized Vulkan dispatch on one 14-shape protocol.",
     ),
+    "information_theory": (
+        "Information-theoretic limits", "Information-theoretic geometry compression",
+        "Conditional packing bounds, entropy estimates, MDL selection, entropy-aware structural/spatial/predictive/hierarchical coding, adaptive quantization, joint rate-distortion and actual Vulkan storage/execution trade-offs on one 14-shape protocol.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -206,6 +212,7 @@ PREFERRED = {
     "autonomous_research": ["catalogue entries", "benchmark shapes", "shared per-shape", "pilot evaluations", "best development", "manual selection", "hypotheses generated", "cross-geometry transfer", "heldout oracle", "reproducibility", "checkpoint", "actual vulkan", "max cpu/gpu", "production inventory", "total prototype runtime"],
     "universal_geometry": ["shapes", "families", "SDF baseline", "validation/test", "alternative byte", "best non-SDF", "adaptive selection", "patch seams", "shared dictionary", "actual GPU"],
     "universal_geometry_compiler": ["shapes", "contracts", "graph nodes", "E1 SDF-only", "E3 unified", "hybrid boundaries", "boundary links", "cross-rep", "unified GPU", "specialized GPU", "precision LOD", "serialization"],
+    "information_theory": ["shapes", "conditional", "statistical", "baseline", "best practical", "MDL", "dictionary", "spatial", "adaptive", "sensitivity", "hierarchical", "rate-distortion", "GPU", "serialization"],
 }
 
 
@@ -832,6 +839,38 @@ def curate_metrics(slug, data):
         for k in keys:
             if k in mm:
                 out.append((k, fmt_value(mm[k]) if not isinstance(mm[k], str) else mm[k]))
+    elif slug == "information_theory":
+        ex = data.get("experiments", {})
+        e1 = ex.get("existing_baselines", {}).get("summary", {})
+        e2 = ex.get("mdl_representation_selection", {}).get("summary", {})
+        e3 = ex.get("entropy_structural_compression", {}).get("summary", {})
+        e4 = ex.get("conditional_spatial_coding", {}).get("summary", {})
+        e5 = ex.get("adaptive_quantization", {}).get("summary", {})
+        e6 = ex.get("sensitivity_bit_allocation", {}).get("summary", {})
+        e7 = ex.get("predictive_residual_coding", {}).get("summary", {})
+        e8 = ex.get("hierarchical_entropy_coding", {}).get("summary", {})
+        e9 = ex.get("joint_rate_distortion", {}).get("summary", {})
+        e10 = ex.get("joint_storage_gpu_execution", {}).get("summary", {})
+        es = data.get("practical_estimator", {}).get("summary", {})
+        add("Benchmark shapes / methods", lambda: f"{data.get('dataset', {}).get('shape_count')} / 10 experiments")
+        add("Conditional lower bound mean bytes", lambda: f"{es.get('mean_conditional_total_bytes', 0):.2f} B")
+        add("Statistical entropy estimate mean bytes", lambda: f"{es.get('mean_statistical_entropy_bytes_no_metadata', 0):,.0f} B")
+        add("USIR d18 baseline mean bytes / best practical", lambda: f"{es.get('mean_baseline_bytes', 0):,.0f} / {es.get('mean_best_practical_target_bytes', 0):,.0f} B")
+        add("Predictability / structural reuse", lambda: f"{es.get('mean_predictability_fraction_context', 0)*100:.1f}% / {es.get('mean_structural_reuse_fraction', 0)*100:.1f}%")
+        add("E1 existing baselines mean bytes", lambda: f"{e1.get('mean_complete_zlib_bytes_across_methods', 0):,.0f} B")
+        add("E2 MDL bytes / test RMS / test pass", lambda: f"{e2.get('rules', {}).get('mdl_bytes_target', {}).get('mean_zlib_bytes', 0):,.0f} B / {e2.get('rules', {}).get('mdl_bytes_target', {}).get('mean_test_rms', 0):.4f} / {e2.get('rules', {}).get('mdl_bytes_target', {}).get('test_target_pass_count')}/{data.get('dataset', {}).get('shape_count')}")
+        add("E2 MDL saving vs error-only", lambda: f"{e2.get('mdl_saves_bytes_vs_error_only', 0):,.0f} B")
+        add("E3 dictionary saving vs independent", lambda: f"{e3.get('dictionary_saving_vs_independent_mean', 0):,.0f} B (reuse {e3.get('dictionary_reuse_fraction_mean', 0)*100:.1f}%)")
+        add("E4 spatial prediction zlib saving / context delta_linear", lambda: f"{e4.get('spatial_prediction_savings', {}).get('zlib', {}).get('saving_fraction', 0)*100:.1f}% / {e4.get('context_conditioning_savings', {}).get('delta_linear', {}).get('saving_bytes', 0):,.0f} B")
+        add("E5 adaptive mean4 RMS uniform vs feature", lambda: f"{e5.get('methods', {}).get('adaptive_bitpack_uniform_b4', {}).get('mean_surface_rms', 0):.4f} vs {e5.get('methods', {}).get('adaptive_feature_bits_mean4', {}).get('mean_surface_rms', 0):.4f}")
+        add("E6 sensitivity mean5 RMS / bytes vs uniform5", lambda: f"{e6.get('methods', {}).get('sensalloc_sensitivity_mean5', {}).get('mean_surface_rms', 0):.4f} / {e6.get('methods', {}).get('sensalloc_sensitivity_mean5', {}).get('mean_complete_zlib_bytes', 0):,.0f} vs {e6.get('methods', {}).get('sensalloc_uniform_mean5', {}).get('mean_surface_rms', 0):.4f} / {e6.get('methods', {}).get('sensalloc_uniform_mean5', {}).get('mean_complete_zlib_bytes', 0):,.0f}")
+        add("E7 best residual method", lambda: str(e7.get("best_method_by_mean_bytes")))
+        add("E8 hierarchical saving vs independent zlib", lambda: f"{e8.get('best_hierarchical_zlib_or_huf', {}).get('saving_vs_independent_zlib', 0):,.0f} B")
+        add("E9 RD target bytes vs baseline saving", lambda: f"{e9.get('mean_target_constrained_min_bytes', 0):,.0f} vs {e9.get('mean_baseline_best_target_bytes', 0):,.0f} B (save {e9.get('rd_optimization_saving_vs_baseline_mean_bytes', 0):,.0f} B)")
+        add("E10 GPU march ms fp32/fp16/int8/int4", lambda: " / ".join(f"{e10.get('formats', {}).get(k, {}).get('mean_gpu_march_ms', 0):.4f}" for k in ("fp32", "fp16", "int8", "int4")))
+        add("E10 serialized zlib B fp32/int4", lambda: f"{e10.get('formats', {}).get('fp32', {}).get('mean_serialized_zlib_bytes', 0):,.0f} / {e10.get('formats', {}).get('int4', {}).get('mean_serialized_zlib_bytes', 0):,.0f} B")
+        add("Production baseline files / hash", lambda: f"{data.get('production_baseline_hashes', {}).get('file_count')} / {str(data.get('production_baseline_hashes', {}).get('combined_sha256', ''))[:12]}")
+        return out[:20]
     elif slug == "universal_geometry_compiler":
         ex = data.get("experiments", {})
         e1 = ex.get("existing_sdf_only_pipeline", {}).get("summary", {})
