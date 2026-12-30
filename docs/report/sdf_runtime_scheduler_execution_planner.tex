@@ -1,0 +1,488 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.95cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{2.6pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+
+\title{\textbf{SDF Runtime Scheduler and Execution Planner}\\
+\large Adaptive Work Decomposition, Priority and Temporal Reuse, GPU Work Distribution, Calibrated Cost Models and Frame-Budget Execution for Signed Distance Fields\\
+\small Controlled 10-scene $\times$ 10-strategy benchmark with real Vulkan timestamp measurements, RADV register statistics, temporal stability and held-out budget planning}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={SDF Runtime Scheduler and Execution Planner}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section{Abstract}
+Signed distance field (SDF) renderers do substantial work that is not strictly required for the visible primary surface: they evaluate all primitives, follow every hierarchical branch that intersects a ray, shade materials that contribute little or no visible energy, trace secondary shadow/reflection/transmission queries even when the material does not need them, and repeat the same work when the camera is static. This report investigates an intelligent SDF runtime scheduler and execution planner that decides \emph{what} geometric work executes, \emph{when}, at \emph{which resolution/LOD}, in \emph{which order} and with \emph{which GPU execution mapping}, while preserving correctness and making deferred work and budget exhaustion explicit. The work is an isolated research prototype under \code{tools/report_prototypes/runtime_scheduler/}: no production codec, shader, runtime path or \code{.sdfc} asset is modified.
+
+We audit the existing production runtime (\code{src/runtime/Runtime.cpp}, \code{shaders/raymarch.comp}) and record separate-protocol production profiles for the committed rabbit assets. We then build ten deterministic procedural scenes that cover terrain, vegetation, organic, mechanical, repeated, thin-feature, transparent/reflective, high-detail foreground, large distant geometry and a rapid-camera mixed stress scene. Each scene is packed as an exact primitive CSG field plus an occupied octree with conservative $1$-Lipschitz interval bounds and leaf-local primitive lists. Fourteen GLSL~450 compute shaders compile to validated SPIR-V and run on the actual Vulkan device (AMD Radeon Graphics, RADV REMBRANDT, 10~ns timestamps) with per-pass timestamp queries, work counters, ray statistics and RADV shader compiler register/spill statistics. Ten scheduling strategies are compared under one protocol on a three-frame sequence (stable frame, identical static frame for temporal reuse, rapid camera worst case), supplemented by an 8-frame smooth-camera stability study, a 36-row GPU mapping granularity sweep, queue-overflow adversarial runs, and a held-out frame-budget planner sweep.
+
+On the controlled 256$\times$192 scenes, baseline direct-field one-ray-per-pixel execution averages $1.9358$~ms GPU time per frame. Hierarchical pruning with conservative interval rejection averages $0.9362$~ms (geomean $1.82\times$ speedup, $54.21$~dB PSNR versus baseline, hit IoU $0.9998$) and is the strongest high-quality strategy; front-to-back traversal reaches $0.998$~ms ($1.73\times$). Projected-error adaptive LOD averages $0.990$~ms ($1.73\times$) with $42.11$~dB PSNR and hit IoU $0.9985$. Active-ray compaction averages $1.136$~ms ($1.52\times$); wavefront secondary passes average $1.210$~ms ($1.40\times$); persistent work queues are slower at $2.904$~ms ($0.69\times$); temporal reuse is pixel-identical on the static frame with $0$~ms GPU time on frame~1, but invalidates and retraces on rapid camera changes (mean rapid-frame time $1.187$~ms). The frame-budget planner is the fastest mean strategy ($0.8377$~ms, $2.07\times$ geomean) but deliberately reduces quality (mean $36.28$~dB, hit IoU $0.9799$) and only meets 14 of 20 held-out budgets within 5\%; it flags exhausted budgets and never drops mandatory primary visibility or transmission. A calibrated ridge cost model attains held-out $R^2=0.420$ for 24 held-out plan rows and $R^2=0.699$ for 202 held-out pass rows. RADV reports up to $168$ VGPRs and zero VGPR/SGPR spills; workgroup-size 32 is faster for hierarchical/adaptive kernels in the 36-row mapping sweep while persistent pools need 256 groups to approach baseline. All measurements, negative results and limitations are reported without fabricating production integration benefits.
+
+\tableofcontents
+\newpage
+
+\section{Motivation and Problem Statement}
+\label{sec:motivation}
+Modern SDF renderers execute a mixture of \emph{mandatory} and \emph{optional/derived} work. A ray that misses the scene, a pixel whose primary ray hits an opaque surface, a shadow ray that only matters when the surface faces the light, a mirror reflection that a budget may defer, and a visible transparent surface whose transmission path must be preserved all have different correctness and contribution requirements. A scheduler that treats every pixel, every primitive, every LOD and every secondary query identically wastes geometry evaluations, bandwidth, register pressure and synchronization opportunities. A scheduler that is too aggressive can silently remove visible geometry, break silhouettes during camera motion, drop transparency, reuse stale caches after a camera or parameter change, or claim to satisfy a frame budget while overrunning it.
+
+This work asks five concrete questions:
+\begin{enumerate}
+\item What does the existing repository runtime actually execute, synchronize and measure today, and which scheduling hooks are missing?
+\item Can we separate mandatory work from optional refinement and schedule \emph{visibility, traversal order, LOD resolution, secondary query type and execution mapping} using projected screen-space error, geometric/uncertainty information, visibility/occlusion, material contribution and measured resource cost rather than distance alone?
+\item Which GPU execution mappings help on real hardware---one ray per invocation, front-to-back traversal, interval pruning, adaptive LOD, active-ray compaction, persistent queues, wavefront secondary queues and combined hybrid passes---and which are slower?
+\item How should temporal reuse, hysteresis, temporal stability and safe invalidation work, and what happens under rapid camera movement or static cameras?
+\item Can a GPU-calibrated cost model plan adaptive work under a frame budget with explicit budget-exhaustion and deferred-work semantics, and what do its held-out errors mean for production adoption?
+\end{enumerate}
+The deliverable is a standalone research prototype, a reproducible benchmark, tests and this report. It is explicitly \emph{not} a production integration: the audit and measurements show where integration may pay off, where it does not, and which safeguards would have to accompany a production scheduler.
+
+\section{Existing Runtime and Repository Audit}
+\label{sec:audit}
+\verified\ The repository HEAD before this prototype was inspected read-only. Production runtime compilation and rendering remain unchanged.
+
+\paragraph{Production dispatch and synchronization.} The production renderer in \code{src/runtime/Runtime.cpp} dispatches a render frame in three compute stages:
+\begin{enumerate}
+\item \code{lod_select.comp} with one node per invocation (dispatch groups of 64 nodes) writes per-node selected LODs;
+\item a compute barrier, then \code{lod_activate.comp} (again node-parallel) activates node LOD data;
+\item another compute barrier, then \code{raymarch.comp} with $8\times 8$ pixel workgroups traces primary rays and executes material shading, shadow, reflection and refraction/transmission work inline per ray.
+\end{enumerate}
+Host-to-device state is uploaded through mapped buffers followed by a host-to-compute memory barrier; one \code{vkQueueSubmit} and a queue/fence wait complete a frame, followed by device-to-host copies of pixels, pick data and statistics. Vulkan timestamp queries wrap the LOD-select, LOD-activate and raymarch passes when supported. Existing mechanisms also include host tiled-band submission (\code{--tile-bands}), GPU runtime counters, continuous-LOD motion/time state and field-query batch dispatch. Prior prototypes include the CPU hierarchy-first interval traversal study (SAIT) and the tensor-train direct/cache runtime policy study (OER); neither adds an active-ray scheduler, persistent work queues, wavefront secondary kernels, measured frame-budget control or validated cross-frame hit/depth caching to the production runtime.
+
+\paragraph{Production profile context (separate protocol).} To ground the audit in actual hardware behavior, the existing \code{sdfc render} path was profiled at $640\times480$, automatic LOD, neutral material and photosphere sky on committed rabbit assets (\code{assets/algorithms/*.sdfc}). These rows are context only and are never merged with the controlled scheduler scene matrix because the asset, resolution, shading model and measurement protocol differ.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Existing production renderer profiles on the committed rabbit assets ($640\times480$, auto LOD, neutral material; separate audit context).}
+\label{tab:production}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule Algorithm & Asset MB & March ms & Total ms & Avg steps & Avg LOD & Shadow rays \\ \midrule
+\code{none}    & 8.78 & 5.356 & 5.369  & 3.77 & 0.00 & 44{,}099 \\
+\code{hybrid}  & 7.31 & 14.850 & 15.245 & 3.79 & 3.29 & 43{,}912 \\
+\code{adaptive}& 1.00 & 81.238 & 81.283 & 19.14 & 3.44 & 43{,}094 \\
+\code{xdf}     & 3.33 & 36.574 & 36.818 & 6.16 & 2.78 & 43{,}453 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+The production \code{hybrid} profile uses average traversal depth $10.24$ and average residual accesses $8.19$ per primary step; \code{xdf} uses $26.43$ traversal steps, $23.24$ residual accesses and has a fallback-hit fraction of $1.0$ on this run. The data confirms two facts motivating a scheduler: (i) production nodes already pay node-parallel LOD selection and inline per-ray secondary work, and (ii) the existing raymarch pass is still one-ray-per-invocation with no active-ray compaction, query-type wavefront, dependency-aware priority queue or frame-budget controller. A scheduler must therefore be evaluated against the production architecture as a staged addition rather than assumed universally beneficial.
+
+\paragraph{Production gaps and preservation constraints.} The following scheduling capabilities are absent from the current runtime: (a) a validated priority/dependency queue separating mandatory primary visibility and transparency from optional shadows, reflections and detail refinement; (b) active-ray compaction or persistent/wavefront mappings for primary and secondary queries; (c) frame-budget planning with explicit deferral/exhaustion reporting; (d) cross-frame hit/depth caching with strict camera/geometry/parameter invalidation; and (e) projected-error LOD selection under a controlled empirical error table with hysteresis. All production codecs, shaders, \code{.sdfc}/FLDD compatibility and prior prototype artifacts remain intact.
+
+\section{Runtime Work Model, Dependencies and Priorities}
+\label{sec:model}
+\paragraph{Work taxonomy.} The scheduler models the following work classes, independent of the concrete representation used by a production codec:
+\begin{itemize}
+\item \textbf{Field evaluation and representation execution:} analytical/CSG primitive evaluation, hierarchical/structural traversal, symbolic/residual programs, data-family (grid/wavelet/symbol/tensor/neural-compiled) lookups, multiresolution residual combination and intersection/CSG composition. A query at point $p$ may traverse a hierarchy, then evaluate a leaf-local set, residual or data lookup.
+\item \textbf{Primary visibility (mandatory):} one primary ray per pixel determines the first visible surface or background; no budget or queue policy may drop or approximate away a potentially visible opaque surface without an explicit quality contract.
+\item \textbf{Transmission/refraction for transparent or partially occluding surfaces (mandatory in this prototype):} glass surfaces always retain their transmission query; the prototype conservatively keeps this query even when the shell is partially occluding or the budget is exhausted.
+\item \textbf{Optional/derived queries:} shadows (only when $n\cdot l>0$ and the surface receives direct light), reflections (glass/metal weighting), fine-detail LOD refinement (LOD 1/2), background-only rays detected by occupied-volume tests, and adaptive deferred refinement.
+\item \textbf{Dependencies:} secondary queries depend on primary hit position, normal, material and depth; LOD selection depends on camera basis, projected leaf error and previous LOD hint; reflection/reflection-resolution depend on the reflected hit; the wavefront resolver depends on all queued secondary contributions. Priority queues expose explicit \code{required_inputs} and reject work whose prerequisites are not ready.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Runtime work classes, priority treatment and correctness safeguards.}
+\label{tab:work}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}p{0.15\linewidth}p{0.11\linewidth}p{0.12\linewidth}p{0.30\linewidth}p{0.26\linewidth}@{}}
+\toprule Work class & Priority & Mandatory & Scheduling/visibility rule & Validation or fallback \\ \midrule
+Primary visibility & highest & yes & Occupied-node ray test compacts active rays; front-to-back octree traversal; first valid hit survives & Queue overflow traces inline; baseline/hierarchy hit-IoU and depth validation \\
+Glass transmission & high & yes & Always queued for glass material; never culled by budget or coarse LOD shadow gating & Counter \code{transmission_queries} $>0$; PSNR/IoU check \\
+Shadows & medium & optional & Only for diffuse-lit surfaces with $n\cdot l>0$; deferred when budget plan disables shadows & \code{deferred_shadow} counter; explicit plan flag \\
+Reflections & medium & optional & Only for metal/glass materials with positive weight; deferred by lower budget plans & \code{deferred_reflection} counter; explicit plan flag \\
+Fine detail LOD & low--medium & optional & Node-parallel projected-error selector with hysteresis and per-plan max LOD cap & LOD changes counted; hysteresis smooth-camera test \\
+Background rays & lowest & optional & Broad-phase occupied-node test writes sky without marching primitives & No visible geometry dropped; IoU preserved \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Conservative visibility for transparent and partially occluding surfaces.} The prototype's visibility culling is intentionally conservative. Active-ray compaction performs an occupied-leaf AABB test: it may reject a ray only when the ray misses every occupied node of the hierarchy; it never rejects a ray merely because a front surface is opaque or because a material is transparent. Queue overflow never drops work: active compaction and wavefront secondary enqueueing fall back to inline tracing. Hierarchical interval pruning removes a node only when its conservative interval proves the field has no zero inside the cell; this remains valid for CSG subtraction and unions and is independent of material opacity. The frame-budget planner always executes primary visibility and transmission for glass; only shadows, fine-detail LOD and reflections are deferrable. This conservative policy is validated in tests and in the adversarial capacity-8/16 overflow runs; more aggressive early elimination of internal transparent layers is left as future work because it requires reliable opacity/coverage bounds not present in the prototype representations.
+
+\section{Mathematical Formulation}
+\label{sec:math}
+Let a scene field be represented by a $1$-Lipschitz scalar function $f:\mathbb{R}^3\to\mathbb{R}$ (exact analytical primitive unions/hard subtractions in the controlled scenes). For an octree node $N$ with centre $c_N$, half-diagonal radius $\rho_N$ and exact centre value $f(c_N)$, the conservative interval bound is
+\begin{equation}
+\underline{f}_N = f(c_N) - \rho_N,\qquad \overline{f}_N = f(c_N) + \rho_N.
+\label{eq:bounds}
+\end{equation}
+Because $f$ is $1$-Lipschitz, every $p\in N$ satisfies $\underline f_N\le f(p)\le \overline f_N$. Consequently:
+\begin{itemize}
+\item if $\underline f_N>0$, the node lies strictly outside and cannot contain a surface zero; interval pruning skips it;
+\item if $\overline f_N<0$, the node lies strictly inside and cannot contain a surface zero; interval pruning skips it;
+\item otherwise the node may intersect the zero set and is visited (or refined/traced).
+\end{itemize}
+Leaf-local primitive lists include every primitive whose AABB intersects the leaf cell expanded by a margin $m=0.04$. All generated primitive fields are $1$-Lipschitz (sphere, box, rounded box, capsule, cylinder, torus and min/max CSG combinations); the test suite samples node intervals to confirm no interval violation.
+
+\paragraph{Projected-error LOD and hysteresis.} For a leaf node $N$ with empirical coarse-LOD approximation errors $e_0(N)$ (LOD0 error), $e_1(N)$ (LOD1 error), camera position $c_{\text{cam}}$, image height $H$, vertical half-field-angle tangent $t=\tan(\mathrm{FOV}_y/2)$, and leaf radius $r_N$, the projected pixel errors are
+\begin{align}
+d_N &= \max(\|c_N-c_{\text{cam}}\| - r_N,\,0.04), &
+s_N &= \frac{0.5H}{d_N\,t}, \label{eq:proj}\\
+p_0 &= s_N e_0(N), & p_1 &= s_N e_1(N). \label{eq:projerr}
+\end{align}
+The ideal discrete LOD is $0$ if $p_0\le\tau$, $1$ if $p_0>\tau$ and $p_1\le\tau$, and $2$ if $p_1>\tau$, with target $\tau$ in pixels (scene-specific $1.5$--$2.5$~px). The selector uses projected screen-space error and leaf uncertainty rather than distance alone; visibility/occlusion enters through hierarchical pruning and active-ray compaction. With hysteresis enabled, coarser-to-finer transitions are held until the old error exceeds $1.25\tau$, while finer-to-coarser transitions are held unless the new error is below $0.75\tau$:
+\begin{equation}
+\mathrm{LOD}_{k+1}(N) =
+\begin{cases}
+\min(\mathrm{ideal}, \mathrm{cap}), & \text{no hysteresis / first frame},\\
+\mathrm{old}, & \text{transition inside dead-band},\\
+\min(\mathrm{ideal}, \mathrm{cap}), & \text{outside dead-band}.
+\end{cases}
+\label{eq:hyst}
+\end{equation}
+LOD history is only a \emph{hint}: it is revalidated every frame against the current projected error, camera and target. The empirical error table is not a formal global certificate; it is measured from leaf samples and treated as an uncertainty input, not as a promise of exact LOD quality.
+
+\paragraph{Cost model.} Let scene features $\phi_s$ include log-counts of pixels, primitives, nodes, leaves, leaf-primitive entries, average leaf primitives, root radius, negative-field fraction and material fractions; and let plan/strategy features encode max LOD, shadow/reflection flags, hysteresis and target pixel error. A ridge regression with standardized features predicts
+\begin{equation}
+\log \hat y = \beta_0 + \boldsymbol{\beta}^{\top}\phi(s,\pi),
+\qquad \hat y = \exp(\beta_0+\boldsymbol{\beta}^{\top}\phi)
+\label{eq:ridge}
+\end{equation}
+for pass cost and full adaptive-plan cost, fitted only on training scenes and evaluated on held-out scenes. Predictions are never substituted for measured result tables; they are used only by the planner. A budget planner selects the highest-priority catalog plan whose predicted cost is at most the requested budget; if no plan fits, it selects the mandatory lowest-detail plan and sets \code{budget_exhausted}, records deferrals and reports any overrun honestly.
+
+\paragraph{Temporal reuse rule.} A previous frame's hit/depth buffer is reused only if the scene hash, moving-geometry hash, parameter/option hash (when supplied) and every scalar of the 16-value camera basis match within $\epsilon_{\text{cam}}=10^{-7}$:
+\begin{equation}
+\text{reuse} \iff (h_{\text{scene}}, h_{\text{geom}}, h_{\text{params}}) \text{ equal}
+\wedge \|c_t - c_{t-1}\|_\infty \le \epsilon_{\text{cam}}.
+\label{eq:temporal}
+\end{equation}
+Any difference---including a rapid camera move, moving geometry or a material/option change---invalidates the hit/depth cache and forces retracing; LOD history remains a revalidated hint. This rule is implemented in \code{scheduler_model.py}, GPU-tested via identical versus rapid camera frames, and unit-tested for scene/geometry/parameter/camera invalidation.
+
+\section{Prototype Architecture}
+\label{sec:arch}
+Figure~\ref{fig:arch} summarizes the research architecture. The implementation is isolated under \code{tools/report_prototypes/runtime_scheduler/}:
+\begin{itemize}
+\item \code{scene_library.py}: deterministic scene definitions (sphere, box, rounded box, capsule, cylinder, torus; union and hard-subtract CSG), occupied-octree construction, conservative bounds, leaf-local primitive lists, empirical LOD errors, camera sequences and binary \code{SCHD1} packing.
+\item \code{scheduler_model.py}: projected-error LOD selector mirror, deterministic priority work queue with readiness/overflow/rejection handling, budget planner and plan catalog, temporal invalidation rules, and ridge pass/plan cost model.
+\item \code{shaders/common.glsl} and 14 compute shaders: baseline trace, front-to-back, interval pruning, projected-error LOD selection/adaptive trace, occupancy compaction, persistent queue, three secondary wavefront kernels + resolve, combined pass, and wavefront primary.
+\item \code{scheduler_gpu_runner.cpp}: standalone Vulkan~1.2 compute runner using the same \code{SCHD1} scene binaries, compiling/loading SPIR-V, timing each pass with Vulkan timestamp queries, dispatching multi-frame sequences, recording counters, host wall time, per-pixel ray statistics and raw RGB-D outputs.
+\item \code{run_runtime_scheduler.py}: compiles/validates shaders and runner, builds scenes, profiles the existing production renderer as separate context, runs the main 10$\times$10 matrix, smooth-camera temporal stability study, plan calibration, held-out budget sweep, adversarial overflow checks, quality captures and mapping sweeps, then writes JSON, cost model, figures and \code{RESULTS.md}.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_architecture.png}
+\caption{Runtime scheduler architecture: work decomposition separates mandatory visibility/transmission from optional shadows, LOD refinement and reflections; the CPU planner handles temporal validity, hysteresis and budget selection; the standalone Vulkan runner measures ten execution strategies with timestamps, counters and RADV compiler statistics.}
+\label{fig:arch}
+\end{figure}
+
+\section{Adaptive Workload Scheduling and LOD}
+\label{sec:adaptive}
+The scheduler does not use distance alone. Its work-selection signals are:
+\begin{itemize}
+\item \textbf{Projected screen-space size and geometric error:} leaf empirical errors $e_0,e_1$ are multiplied by pixel scale $s_N$ from camera distance, leaf radius, image height and FOV (\eqref{eq:proj}); target error $\tau$ is in pixels.
+\item \textbf{Uncertainty:} each leaf's error is the maximum discrepancy observed across corners, centre and random interior samples when dropping higher-LOD primitives; conservative node intervals provide a separate zero-set safety bound for pruning. This is an empirical uncertainty estimate, not a certified global error bound.
+\item \textbf{Visibility and occlusion:} front-to-back child ordering visits the nearest child first; interval bounds discard surface-free nodes; a valid hit raises the lower depth bound and prunes farther nodes; active-ray compaction rejects only rays missing all occupied leaves.
+\item \textbf{Contribution:} material and query flags decide whether shadows/reflections/transmission are needed; shades are deferred by priority plan; glass transmission is always executed.
+\item \textbf{Resources:} the calibrated cost model includes scene size, node/leaf counts, material fractions and plan parameters; the frame-budget planner uses predicted GPU time, while runtime synchronization cost is measured as wall minus GPU time.
+\end{itemize}
+
+\paragraph{LOD pipeline.} The \code{lod_select.comp} node-parallel pass computes the ideal LOD from \eqref{eq:proj}--\eqref{eq:projerr}, applies optional hysteresis and max-LOD cap, writes the per-node LOD table and counts transitions. Adaptive tracing reads that table per leaf; LOD-dependent primitives are skipped when their stored LOD exceeds the leaf LOD. This captures progressive detail without changing geometry topology in the conservative (LOD2/full) path. Coarse LOD intentionally trades silhouette/detail quality for time; the report measures PSNR, hit-mask IoU, depth RMSE and frame-to-frame flicker rather than hiding the trade-off.
+
+\paragraph{Query prioritization.} The prototype defines explicit priorities: primary visibility and glass transmission are mandatory; shadow rays are requested only for lit diffuse surfaces; reflection rays only for glass/metal materials; background rays are resolved by occupied-volume tests before full tracing. In wavefront mode, primary visibility writes compacted per-type shadow/reflection/transmission queues; host dispatch reads their counts and launches only the needed secondary kernels and resolve. Overflow falls back inline. In the CPU \code{PriorityWorkQueue}, work items have priority, deterministic sequence, kind, pixel, cost estimate, required inputs and mandatory flag; invalid kind/id/pixel/cost items are rejected, mandatory items are never evicted, and optional overflow is deferred.
+
+\section{Hierarchical Traversal and Pruning}
+\label{sec:traversal}
+The baseline strategy is a faithful one-ray-per-invocation direct field tracer: for each pixel it evaluates every primitive at every sphere-tracing step, then shades and executes needed inline shadows/reflections/transmission. Hierarchical strategies use the same scene field and camera model but traverse the occupied octree:
+\begin{enumerate}
+\item Start at the root with a stack of node indices and ray interval $[t_{\min},t_{\max}]$.
+\item For each node, apply the conservative interval rejection test (\S\ref{sec:math}); if not pruned, intersect the node AABB with the ray.
+\item For internal nodes, intersect up to eight children, keep those with interval overlap before the current best hit, sort by entry distance and push so the nearest child is popped next (front-to-back traversal).
+\item For leaf nodes, evaluate the leaf-local primitive list with sphere tracing inside the leaf interval, updating the nearest hit.
+\end{enumerate}
+Front-to-back traversal alone (\code{trace_front}) orders children by entry distance and leaf-localises evaluation; hierarchical pruning (\code{trace_prune}) additionally applies the interval test at every node. The leaf-local field is a controlled approximation of the global field near leaf boundaries (the leaf list contains primitives whose AABBs intersect the expanded cell); this is measured against baseline and yields $54.21$~dB mean PSNR and $0.9998$ hit IoU on the controlled scenes, with tiny depth differences on a few hits. The persistent strategy tests a fixed workgroup pool consuming a global atomic pixel counter; the compaction strategy first runs a broad-phase occupied-leaf ray test in a separate pass, writes active pixel ids into a queue and dispatches tracing only for the active pixels. The combined strategy chains \code{lod_select} $\to$ \code{compact} $\to$ \code{trace_combined}.
+
+\paragraph{Complexity and synchronization.} Baseline complexity per primary ray is $O(N_{\text{prim}}\cdot S_{\text{steps}})$ primitive evaluations plus secondary shading. Hierarchical traversal replaces primitive scans with octree node tests, AABB intersections and leaf-local primitive evaluations; the real GPU time depends on register pressure (large traversal state), branch divergence and node/leaf data traffic, not only evaluation counts. Each separate pass in the runner requires a host submit/wait boundary; the number of compute passes per frame is recorded and reflected in host overhead. Active compaction adds a broad-phase pass plus a host readback/dispatch decision; wavefront adds up to four secondary/resolve dispatches; persistent execution removes per-pass global dispatch but uses an atomic work counter with load imbalance.
+
+\section{GPU Execution Mappings and Compared Strategies}
+\label{sec:gpu}
+Ten strategies are compared under the same scene and camera protocol:
+\begin{enumerate}
+\item \code{baseline}: one ray per invocation, direct brute-force primitive field, inline shadow/reflection/transmission.
+\item \code{front_to_back}: per-pixel octree traversal with front-to-back child ordering and leaf-local primitives; no interval classification pruning.
+\item \code{hierarchical_pruning}: front-to-back traversal with conservative interval pruning.
+\item \code{adaptive_lod}: pruning plus node-parallel projected-error LOD selection with hysteresis (main run) and separate no/yes hysteresis smooth-camera study.
+\item \code{active_compaction}: broad-phase occupied-node ray test compacted into a global queue; only active pixels traced; overflow falls back inline.
+\item \code{persistent_queue}: fixed workgroup pool pulling pixel ids from a global atomic counter, using baseline direct field/shading per item.
+\item \code{wavefront}: primary pass queues shadow/reflection/transmission queries into compacted per-type queues; host dispatches only nonempty secondary kernels then a resolve pass.
+\item \code{temporal}: adaptive LOD with hysteresis plus exact validated static-camera hit/depth reuse and rapid-camera invalidation.
+\item \code{frame_budget}: priority-ranked adaptive plan selected from the calibrated cost model under a budget (mandatory primary+transmission always; optional shadows/detail/reflections deferred), executed by the adaptive kernels with plan flags.
+\item \code{combined}: LOD select + active compaction + hierarchical pruning + adaptive LOD + inline shading.
+\end{enumerate}
+In addition, an auxiliary mapping sweep varies workgroup size (32/64/128) for baseline, hierarchical pruning and adaptive LOD, and persistent workgroup pool size (16/64/256) on three representative scenes. Subgroup warp intrinsics and batched multi-ray evaluation were not implemented and are not claimed; hardware occupancy is not directly exposed by RADV shader statistics, so register counts (VGPR/SGPR), spills, LDS/scratch size, code size and instruction counts are reported by the actual compiler.
+
+\section{Temporal Reuse, Hysteresis and Stability}
+\label{sec:temporal}
+The temporal strategy combines two different mechanisms that must not be conflated:
+\begin{itemize}
+\item \textbf{Hit/depth cache reuse} (\eqref{eq:temporal}): if and only if the camera basis and scene/geometry/parameters are unchanged within tolerance, the previous frame's hit/depth pixels are reused and no GPU pass is submitted for the frame (frame~1 on every controlled scene reports temporal hit, GPU time $0$, and identical pixels/depth). On rapid camera frame~2 the cache is invalidated and the adaptive tracer runs, reporting an explicit invalidation flag and quality validation against baseline.
+\item \textbf{LOD hysteresis} (\eqref{eq:hyst}): on smooth camera motion every frame is retraced (no reprojection or hit reuse is assumed), but LOD history suppresses threshold-crossing LOD churn. An 8-frame smooth orbital/zoom study compares adaptive LOD with no hysteresis, with hysteresis, and temporal hysteresis on mechanical, transparent/reflective, high-detail foreground and rapid-camera scenes.
+\end{itemize}
+Measured smooth-camera LOD changes drop from $85,15,63,50$ (no hysteresis) to $0,0,0,0$ with hysteresis on the four scenes. Frame-to-frame MAE flicker remains essentially identical to baseline (ratio $1.001$--$1.005$), because the residuals are dominated by actual smooth camera motion and the hysteresis changes in these sequences only affect a small fraction of pixels; we do not claim a flicker reduction. LOD history is never treated as geometry cache: it is revalidated against the current camera/projected error each frame. Temporal hit caching is only exact-static-camera reuse in this prototype; motion-vector reprojection, shadow-map caching, structural subexpression caching across frames and moving-geometry GPU tests remain future work (the CPU rule and tests cover moving-geometry/parameter invalidation).
+
+\section{Frame-Budget Planning and Calibrated Cost Model}
+\label{sec:budget}
+The adaptive plan catalog is ordered by explicit priority (not by predicted time):
+\begin{enumerate}
+\item \code{full_lod2_shadow_reflection} (priority 100): mandatory primary+transmission, shadows, medium/fine detail, reflections.
+\item \code{lod2_shadow_no_reflection} (80): mandatory + shadows + LOD2; reflections deferred.
+\item \code{lod1_shadow_no_reflection} (60): mandatory + shadows + medium detail; fine detail and reflections deferred.
+\item \code{lod0_shadow_no_reflection} (40): mandatory + shadows at base detail; detail/reflections deferred.
+\item \code{lod1_no_shadow_no_reflection} (20): mandatory + medium detail; shadows/fine detail/reflections deferred.
+\item \code{lod0_no_shadow_no_reflection} (0): mandatory primary+transmission only.
+\end{enumerate}
+The fitted cost model uses 23 plan features and 17 pass features (log scene/material features plus LOD/shadow/reflection/hysteresis/target controls) and a log-target ridge regression. It is trained on six scenes (\code{terrain}, \code{vegetation}, \code{organic}, \code{mechanical}, \code{repeated}, \code{thin}) and tested on four held-out scenes (\code{transparent_reflective}, \code{high_detail_foreground}, \code{large_distant}, \code{rapid_camera}). Plan calibration comprises 36 training rows and 24 held-out rows (six plans per scene); pass calibration has 285 training and 202 held-out pass rows. The planner selects the highest-priority plan whose prediction fits the budget; otherwise it executes the mandatory plan, sets \code{budget_exhausted}, reports the deferral list and compares measured time to budget. The fixed main budget is $0.60\times$ the baseline stable frame0 GPU time per scene; the held-out sweep uses fractions $0.35,0.50,0.65,0.80,1.00$ of baseline.
+
+\section{Controlled Scene Library and Benchmark Protocol}
+\label{sec:protocol}
+All ten scenes are deterministic constructions from the same exact primitive family (sphere, box, rounded box, capsule, cylinder, torus) with union and hard-subtract CSG. Table~\ref{tab:scenes} lists sizes; Figure~\ref{fig:gallery} shows baseline frame0 renders. Thin features use depth~6 and 62{,}294 leaves (8.93~MB scene file); other scenes use depth~5. Each scene is rendered at $256\times192$ with $f=45^\circ$ vertical FOV and a three-frame camera sequence: frame~0 stable base camera, frame~1 identical camera (temporal reuse test), frame~2 rapid $28^\circ$ orbit/zoom move (worst case). Main matrix runs use 4 repeats after 2 warmup frames; plan calibration uses 3 repeats after 2 warmup; adversarial/mapping runs use 2--4 repeats; smooth-camera study uses 3 repeats after 2 warmup on 8 frames (one timing run and a separate untimed capture sequence produce outputs so output copying does not perturb power/clock state). All GPU times are median actual Vulkan timestamp measurements per pass summed per frame; wall time includes host submission/wait overhead. The runner excludes shader/pipeline compilation from timing.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Controlled scheduler scenes (exact primitive CSG with occupied octree and leaf-local lists).}
+\label{tab:scenes}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrl@{}}
+\toprule Scene & Prims & Nodes & Leaves & Leaf entries & Avg local & Max depth & File KB / materials \\ \midrule
+terrain & 64 & 15{,}503 & 13{,}173 & 28{,}236 & 2.14 & 5 & 1{,}810 / stone, terrain \\
+vegetation & 145 & 20{,}701 & 17{,}494 & 47{,}350 & 2.71 & 5 & 2{,}458 / foliage, terrain, dark \\
+organic & 63 & 16{,}647 & 14{,}392 & 32{,}651 & 2.27 & 5 & 1{,}952 / stone, emissive, organic \\
+mechanical & 55 & 14{,}327 & 12{,}132 & 21{,}219 & 1.75 & 5 & 1{,}653 / stone, metal \\
+repeated & 77 & 11{,}313 & 9{,}088 & 12{,}958 & 1.43 & 5 & 1{,}293 / stone, metal \\
+thin & 48 & 75{,}094 & 62{,}294 & 128{,}854 & 2.07 & 6 & 8{,}720 / stone, metal \\
+transparent\_reflective & 10 & 14{,}240 & 12{,}128 & 16{,}514 & 1.36 & 5 & 1{,}623 / glass, metal, stone, emissive \\
+high\_detail\_foreground & 117 & 19{,}667 & 16{,}786 & 34{,}051 & 2.03 & 5 & 2{,}292 / stone, metal, emissive, organic \\
+large\_distant & 53 & 10{,}032 & 8{,}376 & 13{,}944 & 1.66 & 5 & 1{,}155 / stone, metal, terrain \\
+rapid\_camera & 42 & 11{,}117 & 9{,}262 & 11{,}999 & 1.30 & 5 & 1{,}266 / stone, glass, metal, emissive, terrain \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_scene_gallery.png}
+\caption{Controlled scene library: baseline frame0 renders ($256\times192$) of the ten procedural scheduler scenes.}
+\label{fig:gallery}
+\end{figure}
+
+\section{Results: Main Scheduling Matrix}
+\label{sec:results-main}
+Table~\ref{tab:summary} summarizes mean actual GPU time, rapid worst-case time, geomean speedup, host overhead, quality and work counts across the ten scenes; Table~\ref{tab:per-scene} gives stable-frame per-scene GPU times. Baseline averages $1.9358$~ms. Hierarchical pruning is the best high-quality strategy ($0.9362$~ms, geomean $1.82\times$, $54.21$~dB, hit IoU $0.9998$), and front-to-back traversal is close ($0.998$~ms, $1.73\times$). Adaptive LOD saves time over hierarchy in some scenes but averages $0.990$~ms with lower quality ($42.11$~dB, IoU $0.9985$). Active compaction ($1.136$~ms, $1.52\times$) pays broad-phase + host dispatch overhead; wavefront multi-pass costs $1.210$~ms ($1.40\times$); persistent queues are slower than baseline ($2.904$~ms, $0.69\times$). Temporal reuse is essentially adaptive LOD on frame~0/frame~2 but zero GPU on the identical static frame~1; the table reports frame~0 means and rapid frame~2 means. Frame-budget reaches the lowest mean GPU time ($0.8377$~ms, $2.07\times$) by selecting coarse/no-reflection plans on some scenes, with mean $36.28$~dB and IoU $0.9799$; this is a deliberate quality/latency trade-off and is not comparable to full-quality strategies without noting its lower fidelity.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Strategy summary over the ten controlled scenes (stable frame0 unless noted). PSNR baseline self-reference is $120$~dB; persistent-queue output is pixel-identical to baseline.}
+\label{tab:summary}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule Strategy & GPU ms & Rapid ms & Speedup & Host ms & PSNR dB & IoU & Field evals & VGPR \\ \midrule
+baseline & 1.936 & 1.954 & 1.00$\times$ & 0.144 & 120.00 & 1.0000 & 624{,}876 & 56 \\
+front-to-back & 0.998 & 1.208 & 1.73$\times$ & 0.115 & 54.21 & 0.9998 & 141{,}104 & 168 \\
+hierarchical pruning & 0.936 & 1.121 & 1.82$\times$ & 0.107 & 54.21 & 0.9998 & 117{,}553 & 168 \\
+adaptive LOD & 0.990 & 1.170 & 1.73$\times$ & 0.195 & 42.11 & 0.9985 & 117{,}381 & 168 \\
+active compaction & 1.136 & 1.311 & 1.52$\times$ & 0.257 & 54.21 & 0.9998 & 117{,}553 & 168 \\
+persistent queue & 2.904 & 3.616 & 0.69$\times$ & 0.183 & 120.00 & 1.0000 & 624{,}876 & 64 \\
+wavefront & 1.210 & 1.373 & 1.40$\times$ & 0.405 & 54.21 & 0.9998 & 117{,}553 & 168 \\
+temporal & 1.011 & 1.187 & 1.69$\times$ & 0.199 & 42.11 & 0.9985 & 117{,}381 & 168 \\
+frame-budget & 0.838 & 1.022 & 2.07$\times$ & 0.203 & 36.28 & 0.9799 & 105{,}757 & 168 \\
+combined & 1.194 & 1.375 & 1.44$\times$ & 0.291 & 42.11 & 0.9985 & 117{,}381 & 168 \\ \bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Per-scene stable frame0 GPU time (ms) for all ten strategies.}
+\label{tab:per-scene}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule Scene & Base & Front & Prune & Adap & Compact & Persist & Wave & Temp & Budget & Comb \\ \midrule
+terrain & 1.588 & 0.610 & 0.614 & 0.672 & 0.667 & 2.036 & 0.716 & 0.692 & 0.663 & 0.747 \\
+vegetation & 3.252 & 1.064 & 1.055 & 1.122 & 1.333 & 5.714 & 1.179 & 1.144 & 1.121 & 1.372 \\
+organic & 1.791 & 1.128 & 0.966 & 0.947 & 1.064 & 2.521 & 1.059 & 0.963 & 0.953 & 1.061 \\
+mechanical & 1.999 & 1.128 & 1.102 & 1.080 & 1.326 & 2.920 & 1.385 & 1.091 & 1.077 & 1.370 \\
+repeated & 2.399 & 0.812 & 0.810 & 0.848 & 1.100 & 3.659 & 1.158 & 0.871 & 0.852 & 1.119 \\
+thin & 1.728 & 1.448 & 1.255 & 1.501 & 1.754 & 2.025 & 1.550 & 1.556 & 0.892 & 1.948 \\
+transparent\_reflective & 0.330 & 1.201 & 1.141 & 1.192 & 1.153 & 0.472 & 1.457 & 1.194 & 0.746 & 1.220 \\
+high\_detail\_foreground & 3.772 & 1.251 & 1.091 & 1.145 & 1.361 & 6.036 & 1.506 & 1.190 & 1.129 & 1.378 \\
+large\_distant & 1.243 & 0.523 & 0.533 & 0.554 & 0.633 & 1.915 & 0.888 & 0.569 & 0.384 & 0.689 \\
+rapid\_camera & 1.254 & 0.811 & 0.796 & 0.838 & 0.972 & 1.747 & 1.204 & 0.838 & 0.561 & 1.033 \\ \bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_main_performance.png}
+\caption{Main controlled matrix: mean stable/rapid GPU time, geomean speedup and measured host/scheduling overhead (wall minus GPU timestamp time).}
+\label{fig:mainperf}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_scene_matrix.png}
+\caption{Per-scene GPU time and $\log_2$ speedup versus baseline: no single strategy dominates all scenes. The transparent/reflective scene with only ten primitives is a notable case where brute-force baseline ($0.330$~ms) beats hierarchy ($1.141$~ms).}
+\label{fig:scenematrix}
+\end{figure}
+
+\paragraph{Scene-dependent negative results.} The transparent/reflective scene has only ten primitives; brute-force baseline ($0.330$~ms) is much faster than hierarchy ($1.141$~ms), persistent queue ($0.472$~ms) or wavefront ($1.457$~ms) because node traversal/AABB work and secondary pass boundaries dominate. Persistent queue is slower than baseline on all scenes because atomic work distribution plus a divergent ray workload loses to straight-line one-pixel-per-thread dispatch on this GPU; even at 256 persistent groups the mean of three scenes is $3.183$~ms. Active compaction loses to plain hierarchy because its broad-phase pass and host dispatch boundary exceed the saved tracing work when a large fraction of pixels still see occupied leaves. Wavefront pays for 3--5 compute passes and host submit boundaries per frame; it is valuable as a correctness/queueing mechanism but not a speed win in this scene suite. Adaptive LOD is slower than LOD2 hierarchy on some scenes because the extra node-parallel LOD-select pass and lower density do not always offset the saved primitive work; coarse LOD also lowers quality on thin/detail scenes. These negative findings are retained rather than tuning them away.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_work_quality.png}
+\caption{Work accounting and quality validation across strategies: mean field/primitive evaluations per frame, PSNR versus baseline and hit-mask/depth agreement.}
+\label{fig:workquality}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_quality_diffs.png}
+\caption{Representative frame0 baseline renders and amplified absolute difference maps ($\times4$) for adaptive LOD, combined and frame-budget plans, with measured PSNR and hit IoU. Adaptive/combined residuals are small; coarse budget plans visibly change materials/detail as expected.}
+\label{fig:qualitydiff}
+\end{figure}
+
+\paragraph{Geometric correctness and leaf-local approximation.} Hierarchical and compaction strategies produce mean hit IoU $0.9998$ and $54.21$~dB versus baseline; the small residuals arise from leaf-local primitive lists ignoring far primitives near leaf boundaries (the leaf list includes every primitive whose AABB intersects the expanded cell). Persistent and temporal static reuse are exact for the baseline field; adaptive LOD intentionally trades detail ($42.11$~dB, IoU $0.9985$). Tests additionally verify conservative interval bounds and leaf-list coverage, CPU/GPU baseline depth agreement to $<10^{-4}$ on sampled pixels, and rapid-camera visibility. The prototype does not claim mathematically exact equivalence of hierarchical leaf shading to global brute-force shading; leaf-local shading is a measured numerical approximation in this research implementation.
+
+\section{Results: Temporal Stability, GPU Mapping Sweep, Divergence and Registers}
+\label{sec:results-map}
+\paragraph{Temporal reuse and smooth-camera stability.} On all ten main scenes the temporal strategy reuses the identical frame~1 with $0$~ms GPU time and exact pixel equality to frame~0; baseline spends $1.59$~ms on terrain frame~1 (mean baseline frame~1 across scenes is $1.926$~ms). On rapid camera frame~2, temporal invalidates and retraces; mean rapid GPU time is $1.187$~ms with quality matching adaptive LOD. The smooth-camera study (Figure~\ref{fig:temporal}) shows LOD changes drop from $85/15/63/50$ without hysteresis to $0/0/0/0$ with hysteresis across mechanical/transparent/high-detail/rapid scenes. Frame-to-frame MAE flicker ratios versus baseline are $1.000$--$1.005$; the smooth motion itself dominates image change, so hysteresis improves scheduling stability (no LOD churn) but does not measurably reduce flicker on these scenes. Temporal hysteresis adds exact camera reuse only when the camera does not change; on smooth sequences every frame retraces. The 8-frame smooth mean GPU times are $1.072/1.073/1.067$~ms (mechanical), $1.145/1.142/1.135$~ms (transparent), $1.119/1.118/1.114$~ms (high-detail) and $0.831/0.827/0.826$~ms (rapid) for no-hysteresis/hysteresis/temporal-hysteresis; baseline means are $1.819/0.350/3.544/1.274$~ms respectively.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_temporal.png}
+\caption{Smooth-camera temporal stability: LOD changes over 8 frames, frame-to-frame MAE flicker and GPU cost with/without hysteresis. Hysteresis suppresses LOD churn; flicker is dominated by smooth camera motion rather than LOD transitions on these sequences.}
+\label{fig:temporal}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{GPU mapping granularity sweep (mean frame0 GPU ms across terrain, vegetation and high-detail foreground). Workgroup-size 32 improves hierarchical/adaptive latency; persistent pools improve strongly with more groups but remain slower than baseline.}
+\label{tab:mapping}
+\begin{tabular}{@{}lrrr@{}}
+\toprule Mapping & 32 & 64 & 128/256 \\ \midrule
+Baseline, workgroup size & 2.952 & 2.864 & 3.009 \\
+Hierarchical pruning, workgroup size & 0.761 & 0.981 & 1.078 \\
+Adaptive LOD, workgroup size & 0.813 & 1.028 & 1.135 \\
+Persistent queue, group count (16/64/256) & 15.725 & 4.622 & 3.183 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_mapping.png}
+\caption{GPU mapping sweep, queue occupancy and divergence proxies: workgroup-size effects, persistent-pool sizes, active/queued pixel fractions and per-pixel work divergence (p95/mean).}
+\label{fig:mapping}
+\end{figure}
+
+\paragraph{Workgroups, persistent pools, queues and divergence.} Across three scenes, workgroup size~32 reduces mean hierarchical pruning time to $0.761$~ms versus $0.981$~ms at 64 and $1.078$~ms at 128, and adaptive LOD similarly improves ($0.813$ vs $1.028$ vs $1.135$~ms); baseline is essentially flat ($2.952/2.864/3.009$~ms). Why: smaller workgroups reduce register/wave scheduling pressure and tail effects for divergent traversal, while baseline is dominated by uniform primitive scans. Workgroup-size effects are scene-dependent (see per-scene rows in the raw JSON); this is a measured mapping effect, not an assumption that smaller is universally better. Persistent pool sizes 16/64/256 average $15.725/4.622/3.183$~ms: too few workgroups serialize the atomic queue, while 256 groups still cannot match one-pixel-per-thread baseline in this runner. Queue occupancy varies by scene (Figure~\ref{fig:mapping}): compaction active rays are 10--19\% of pixels, while wavefront queued secondary queries are 9--17\% of pixels; every pixel still executes primary visibility. Per-pixel divergence proxies (step/field p95/mean) are approximately $7.2$--$8.6$ across strategies; persistent queue has the highest divergence proxy ($8.62$) because atomic work assignment and variable secondary paths disrupt uniform work. These are workload proxies, not hardware performance-counter measurements.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Actual RADV shader compiler statistics per pipeline at pipeline creation (no VGPR spills; LDS/scratch 0 bytes).}
+\label{tab:radv}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule Strategy / pipeline & Pipeline & SGPR & VGPR & Instructions & Code bytes & Spills \\ \midrule
+Baseline & trace\_baseline & 128 & 56 & 2{,}298 & 11{,}948 & 0 \\
+Front-to-back & trace\_front & 128 & 168 & 10{,}276 & 55{,}644 & 0 \\
+Hierarchical pruning & trace\_prune & 128 & 168 & 10{,}330 & 55{,}908 & 0 \\
+Adaptive LOD & lod\_select / trace\_adaptive & 128 & 16 / 168 & 106 / 10{,}414 & 576 / 56{,}296 & 0 \\
+Active compaction & compact / trace\_compacted & 128 & 168 / 168 & 12{,}790 / 10{,}302 & 69{,}100 / 55{,}736 & 0 \\
+Persistent queue & persistent & 128 & 64 & 2{,}382 & 12{,}416 & 0 \\
+Wavefront & primary / shadow / refl / trans / resolve & 128 & 168 / 128 / 128 / 128 / 24 & 10{,}565 / 1{,}736 / 1{,}860 / 2{,}554 / 63 & 57{,}104 / 9{,}820 / 10{,}432 / 13{,}816 / 352 & 0 \\
+Combined & lod / compact / trace\_combined & 128 & 16 / 168 / 168 & 106 / 12{,}790 / 10{,}385 & 576 / 69{,}100 / 56{,}120 & 0 \\ \bottomrule
+\end{tabular}}
+\end{table}
+
+All complex traversal kernels sit at 168 VGPRs (the largest code size is 69{,}100~B for the compaction pass), while baseline needs only 56 VGPRs and 11{,}948~B; persistent uses 64 VGPRs. RADV reports zero spilled VGPRs/SGPRs and zero LDS/scratch bytes for every pipeline, but the high VGPR count likely limits active waves relative to baseline, contributing to the observed register-pressure trade-off. Hardware occupancy is not directly exposed by \code{RADV_DEBUG=shaderstats}; we report register counts and code size rather than claiming an occupancy number.
+
+\paragraph{Host/scheduling overhead.} Wall minus GPU time averages $0.107$--$0.405$~ms per frame across strategies; baseline $0.144$~ms, hierarchy $0.107$~ms, adaptive compaction $0.257$~ms, wavefront $0.405$~ms. Wavefront's 3.9 average passes/frame and compaction's host dispatch/readback explain much of their overhead; combined averages 3.0 passes/frame. The GPU memory accounting is constant across strategies in this prototype (about $8{,}126$~KB; all scene/queue/output buffers are allocated host-visible for research convenience), so memory savings from compaction/wavefront are not claimed even though queue occupancy is measured.
+
+\section{Results: Frame-Budget Planning, Cost Model and Adversarial Checks}
+\label{sec:results-budget}
+Figure~\ref{fig:costmodel} plots measured versus predicted plan and pass costs; Table~\ref{tab:cost} gives diagnostics. Plan ridge regression (23 features, regularization $\lambda=2$) fits training rows with $R^2=0.845$ (MAE $0.074$~ms) but held-out rows with $R^2=0.420$ (MAE $0.156$~ms, MAPE $21.0\%$); pass regression (17 features, $\lambda=0.5$) gets held-out $R^2=0.699$, MAE $0.337$~ms, MAPE $74.4\%$ (many tiny passes inflate relative error). The plan model's limited held-out generalization is the main source of budget overruns; it is reported honestly rather than replaced by measured times. The plan intercept is $-1.941$ in log-ms space; the pass intercept is $-3.342$.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Calibrated ridge cost-model diagnostics (actual Vulkan timestamp targets; predictions are estimates only).}
+\label{tab:cost}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule Model / split & Rows & $R^2$ & MAE (ms) & RMSE (ms) & MAPE \\ \midrule
+Plan train & 36 & 0.845 & 0.074 & 0.096 & 7.4\% \\
+Plan held-out & 24 & 0.420 & 0.156 & 0.190 & 21.0\% \\
+Pass train & 285 & 0.743 & 0.278 & 0.501 & 62.8\% \\
+Pass held-out & 202 & 0.699 & 0.337 & 0.508 & 74.4\% \\
+Pass leave-one-out & 487 & 0.638 & 0.304 & 0.581 & 68.0\% \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_cost_model.png}
+\caption{Calibrated scheduling cost models: measured versus predicted adaptive-plan GPU cost (training/held-out), pass cost for frame0 passes, and actual RADV register pressure (max VGPR/SGPR per strategy).}
+\label{fig:costmodel}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/runtime_scheduler_budget.png}
+\caption{Frame-budget scheduling on held-out scenes: actual GPU time versus configured budget, PSNR/time trade-off and planner-selected priority plans. Budget overruns occur on transparent/reflective scenes where the planner's hierarchy-based prediction underestimates fixed traversal overhead.}
+\label{fig:budget}
+\end{figure}
+
+\paragraph{Main budget rows and held-out sweep.} At the fixed $0.60\times$ baseline budget, the planner selects full plans on terrain, vegetation, mechanical, repeated and high-detail foreground, \code{lod2\_shadow\_no\_reflection} on organic, and lower shadow/no-reflection plans on thin, large-distant and rapid-camera. It marks transparent/reflective as budget-exhausted (budget $0.198$~ms, predicted $0.631$~ms, actual $0.746$~ms, overrun $0.547$~ms) because every adaptive hierarchy plan exceeds the tiny $0.33$~ms baseline; it still executes mandatory primary visibility and transmission (deferred transmission events $=0$) and reports deferred shadows/reflections ($3773/2057$). In total 14/20 held-out budget sweep runs meet the budget within 5\%. The six overruns are transparent/reflective at every fraction (planner chooses mandatory hierarchy plan $0.631$~ms predicted but actual $0.79$--$0.80$~ms while baseline $0.33$~ms; overrun $141$--$590\%$) and rapid-camera at $0.35\times$ ($0.439$~ms budget, actual $0.584$~ms, overrun $33.2\%$). Large-distant at $0.35\times$ is marked exhausted ($0.435$~ms budget, predicted $0.620$, actual $0.405$~ms) so it actually fits despite the conservative exhaustion flag; high-detail all fractions fit. These rows show the cost model is useful for relative plan ranking on scenes similar to training but not reliable enough for hard real-time budgets without online timestamp feedback or a conservative safety margin. Budget-exhausted runs still always execute mandatory primary+transmission; optional deferrals are explicit in counters and planner records. No critical geometry is silently dropped, though coarse LOD intentionally changes visible detail quality (PSNR $24$--$49$~dB depending on plan/scene).
+
+\paragraph{Adversarial queue overflow and validation.} With queue capacity~16 on terrain active compaction, $4{,}967$ active-ray pushes overflow and all $4{,}967$ fall back inline; primary visibility is preserved with $54.02$~dB PSNR and hit IoU $0.99977$. With wavefront secondary queue capacity~8 on transparent/reflective, $7{,}742$ secondary pushes overflow and are handled inline; queued counts are $3{,}550$ shadow / $2{,}709$ reflection / $1{,}507$ transmission and output reaches $50.44$~dB PSNR with hit IoU $1.0000$. In both cases the fallback path preserves geometry and shading; tests also exercise tiny capacity~2 on a synthetic transparent scene and verify mandatory transmission queries remain $>0$ in every strategy and budget plan.
+
+\section{Discussion, Limitations and Production Recommendation}
+\label{sec:discussion}
+\paragraph{What works.} Conservative hierarchical traversal is a robust win on medium/large scenes: $54.21$~dB mean PSNR, $0.9998$ hit IoU and up to $3.0\times$ GPU reduction on vegetation/high-detail scenes at $1.82\times$ geomean speedup across the suite. Front-to-back ordering is nearly as good even without interval pruning. Projected-error LOD adds a controllable quality/latency knob and hysteresis suppresses LOD churn without stale cache reuse; the temporal exact-static-camera cache is exact and explicitly invalidated. The frame-budget planner provides a transparent priority/deferral mechanism with measured overrun diagnostics; the cost model is calibrated on actual timestamps and exposes its held-out error rather than substituting predictions for measured tables. CPU priority/dependency queues reject invalid work and preserve mandatory items; GPU overflow paths preserve correctness; all four primitives' tests verify CPU/GPU depth consistency, visibility, overflow, LOD hysteresis, temporal invalidation, budget exhaustion and production renderer regression.
+
+\paragraph{What does not work or is not supported.} Persistent queues, wavefront multi-pass execution and active compaction are slower than plain hierarchy in this scene suite and GPU/runner; they are useful as implementation building blocks, not as default execution mappings without workload-specific selection (for example, wavefront may help scenes dominated by expensive secondary queries, which was not the case here). Hierarchy loses badly on a low-primitive transparent scene ($10$ primitives, baseline $0.330$~ms vs hierarchy $1.141$~ms), so a production scheduler would need a per-scene policy decision or primitive-count threshold. Adaptive LOD and budget plans intentionally trade quality; PSNR/hit-IoU metrics quantify that trade-off and show coarse plans are visually different. Workgroup-size 32 helps divergent traversal but not baseline, and register pressure (168 VGPRs, code size up to 69~KB) is high; persistent groups need more waves to amortize atomics. Subgroup intrinsics, batched multi-ray evaluation and hardware occupancy counters were not implemented. Leaf-local shading is a measured approximation rather than exact global field equivalence. Temporal GPU caching covers only identical-camera hit/depth reuse; reprojection, moving geometry GPU tests, shadow caching and structural caches are not implemented (CPU invalidation rules/tests cover moving geometry/parameters). Cost-model held-out $R^2=0.420$ for plans and 14/20 budget compliance are insufficient for hard production real-time guarantees without online calibration/safety margins. The prototype measures one GPU (AMD Radeon RADV REMBRANDT), one resolution ($256\times192$), one material/shading model (simplified single-bounce diffuse/shadow/mirror/transmission) and ten procedural scenes; absolute timings are not comparable to the $640\times480$ production rabbit profiles in Section~\ref{sec:audit}.
+
+\paragraph{Production integration recommendation.} The evidence supports a staged, gated integration rather than replacing production raymarch wholesale:
+\begin{enumerate}
+\item Integrate conservative octree interval pruning and front-to-back ordering as an execution option for production codec hierarchies, with the existing node-parallel LOD passes and a scene-dependent fallback to baseline for small primitive counts; verify against production assets with the existing benchmark protocol (not mixed with these procedural timings).
+\item Add projected-error LOD selection with hysteresis behind a separate node-parallel pass, but retain LOD2/full-quality default and formal validation against production LOD error tables; do not treat empirical leaf errors as certificates.
+\item Preserve primary visibility and glass transmission in any budget/deferral path; report deferred shadows/detail/reflections and budget exhaustion explicitly; add conservative safety margins and online timestamp feedback before enabling hard frame-budget enforcement.
+\item Treat temporal hit/depth caching as exact-state reuse only until reprojection/moving-geometry semantics are validated; cache key must include camera, scene, geometry and parameter hashes.
+\item Do not adopt persistent/wavefront/compaction by default yet; benchmark them on the production $640\times480$ scenes with real secondary material workload, register pressure and synchronization costs. Keep the production shader/runtime/.sdfc paths untouched until same-experiment production A/B validation passes.
+\end{enumerate}
+
+\section{Reproducibility and Tests}
+\label{sec:repro}
+All raw measurements, cost-model weights and figure metadata are in \code{assets/prototypes/runtime_scheduler_results.json} and \code{assets/prototypes/runtime_scheduler_cost_model.json}; the standalone report is \code{docs/report/sdf_runtime_scheduler_execution_planner.tex/.pdf}. Reproduce with:
+\begin{verbatim}
+python3 tools/report_prototypes/runtime_scheduler/run_runtime_scheduler.py
+python3 tests/test_runtime_scheduler.py
+\end{verbatim}
+The test suite validates deterministic SCHD1 scene construction, all six primitive types, leaf-local list coverage, $1$-Lipschitz interval bounds and pruning soundness, shader/runner compilation, CPU/GPU depth consistency on sampled pixels, all ten strategies, queue overflow fallback, priority/dependency/invalid-work semantics, projected-error LOD/hysteresis, temporal cache invalidation (scene/geometry/parameter/camera), budget planning/exhaustion, held-out mapping rows, GPU determinism, rapid-camera quality, existing production \code{sdfc render} regression and committed artifact/figure/report consistency. The prototype does not modify production codecs, shaders, runtime or assets; tests also confirm existing production rendering and \code{.sdfc} compatibility remain intact. Full measured tables, per-scene results, mapping rows, event counters and notes are preserved in JSON and \code{tools/report_prototypes/runtime_scheduler/RESULTS.md}.
+
+\section{Conclusion}
+\label{sec:conclusion}
+An intelligent SDF runtime scheduler must reason about work dependencies, projected screen-space error, visibility/occlusion, material contribution, temporal validity, GPU mapping resources and explicit frame budgets rather than simply ordering rays by distance. In a controlled ten-scene, ten-strategy Vulkan study with actual timestamps and RADV compiler statistics, conservative hierarchical pruning delivers the strongest high-quality speedup ($1.82\times$ geomean, $54.21$~dB, IoU $0.9998$); adaptive LOD and temporal reuse add useful quality/latency and static-cache controls; frame-budget scheduling exposes an explicit quality/latency policy but its calibrated cost model is not yet accurate enough for hard budgets ($14/20$ compliant, plan held-out $R^2=0.420$); persistent queues, wavefront passes, compaction and larger workgroups are not universally faster and must not be assumed to win. The prototype deliberately preserves mandatory primary visibility and transparent transmission, validates temporal invalidation and overflow fallbacks, reports negative results and leaves production runtime/codecs untouched pending same-experiment production A/B validation. A production scheduler should adopt conservative hierarchy/LOD/invalidation mechanisms selectively, add online calibration and conservative margins for budgets, and keep the production baseline path for scenes/mappings where measurement shows it wins.
+
+\end{document}

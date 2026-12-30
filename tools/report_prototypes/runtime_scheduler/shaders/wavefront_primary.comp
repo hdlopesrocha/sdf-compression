@@ -1,0 +1,45 @@
+#version 450
+#ifndef WG_SIZE
+#define WG_SIZE 64
+#endif
+layout(local_size_x = WG_SIZE) in;
+#define HIER_PRUNE 1
+#define HIER_ADAPTIVE 0
+#include "common.glsl"
+void main() {
+    uint px = gl_GlobalInvocationID.x;
+    uint W = uint(prm.camRight.w + 0.5);
+    uint H = uint(prm.camUp.w + 0.5);
+    if (px >= W * H) return;
+    Cnt c = emptyCnt();
+    vec3 ro, rd;
+    cameraRay(px, ro, rd);
+    RayHit h = traceScene(ro, rd, 0.0, prm.trace.x, c);
+    uint pSteps = c.steps, pField = c.field, pNode = c.nodeTests;
+    if (!h.hit) {
+        writeBackground(px, ro, rd, c);
+        rayStats[px] = uvec4(0u, 0u, 0u, 255u);
+        flushCnt(c);
+        return;
+    }
+    c.hits++;
+    vec3 p = ro + rd * h.t;
+    vec3 n = normalAt(p, c);
+    PixState st;
+    QueryFlags q;
+    setupPrimaryState(p, n, rd, h.t, h.mat, st, q, c);
+    uint cap = uint(prm.counts.w + 0.5);
+    if (q.shadow) {
+        if (!pushQueue(0u, px, cap, C_QUEUE_SHADOW)) st.shadow.x = traceShadow(p, n, c);
+    }
+    if (q.refl) {
+        if (!pushQueue(1u, px, cap, C_QUEUE_REFL)) st.refl.rgb = traceReflection(p, n, rd, c);
+    }
+    if (q.trans) {
+        if (!pushQueue(2u, px, cap, C_QUEUE_TRANS)) st.trans.rgb = traceTransmission(p, n, rd, c);
+    }
+    states[px] = st;
+    depths[px] = h.t;
+    rayStats[px] = uvec4(pSteps, pField, pNode, 2u);
+    flushCnt(c);
+}

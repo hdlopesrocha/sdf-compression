@@ -1,0 +1,60 @@
+#version 450
+#ifndef WG_SIZE
+#define WG_SIZE 64
+#endif
+layout(local_size_x = WG_SIZE) in;
+#define HIER_PRUNE 1
+#define HIER_ADAPTIVE 0
+#include "common.glsl"
+
+bool rayHitsAnyOccupiedLeaf(vec3 ro, vec3 rd, float tmax, inout Cnt c) {
+    int stackNodes[64];
+    int sp = 0;
+    stackNodes[sp++] = 0;
+    while (sp > 0) {
+        int ni = stackNodes[--sp];
+        Node nd = nodes[ni];
+        c.nodeTests++;
+        float t0, t1;
+        if (!intersectBox(ro, rd, nd.bmin.xyz, nd.bmax.xyz, t0, t1)) continue;
+        float a = max(t0, 0.0);
+        float b = min(t1, tmax);
+        if (b < a) continue;
+        if (nd.meta.z == 1) return true;
+        for (int code = 7; code >= 0; --code) {
+            int ci = childAt(nd, code);
+            if (ci >= 0 && sp < 63) stackNodes[sp++] = ci;
+        }
+    }
+    return false;
+}
+
+void main() {
+    uint px = gl_GlobalInvocationID.x;
+    uint W = uint(prm.camRight.w + 0.5);
+    uint H = uint(prm.camUp.w + 0.5);
+    if (px >= W * H) return;
+    Cnt c = emptyCnt();
+    vec3 ro, rd;
+    cameraRay(px, ro, rd);
+    atomicAdd(counters[C_COMPACT_TESTED], 1u);
+    if (!rayHitsAnyOccupiedLeaf(ro, rd, prm.trace.x, c)) {
+        writeBackground(px, ro, rd, c);
+        rayStats[px] = uvec4(0u, 0u, 0u, 255u);
+        flushCnt(c);
+        return;
+    }
+    uint cap = uint(prm.counts.w + 0.5);
+    uint idx = atomicAdd(counters[C_ACTIVE_RAYS], 1u);
+    if (idx < cap) {
+        queueIds[idx] = px;
+        atomicAdd(counters[C_QUEUE_PUSHES], 1u);
+        flushCnt(c);
+        return;
+    }
+    // Queue full: never drop visible geometry; trace this pixel inline.
+    atomicAdd(counters[C_QUEUE_OVERFLOW], 1u);
+    atomicAdd(counters[C_COMPACT_INLINE_FALLBACK], 1u);
+    inlineTracePixel(px, c);
+    flushCnt(c);
+}

@@ -1,0 +1,17 @@
+#version 450
+#ifndef WG_SIZE
+#define WG_SIZE 64
+#endif
+layout(local_size_x = WG_SIZE) in;
+#define USE_BASELINE 1
+#include "common.glsl"
+void main() {
+    uint npix = uint(prm.camRight.w + 0.5) * uint(prm.camUp.w + 0.5);
+    Cnt c = emptyCnt();
+    for (int guard = 0; guard < 100000; ++guard) {
+        uint idx = atomicAdd(counters[C_PERSISTENT_COUNTER], 1u);
+        if (idx >= npix) break;
+        inlineTracePixel(idx, c);
+    }
+    flushCnt(c);
+}

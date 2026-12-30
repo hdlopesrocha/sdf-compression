@@ -103,7 +103,7 @@ const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
   'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
-  'universal_compiler',
+  'universal_compiler', 'runtime_scheduler',
 ]
 const prototypeMeta = {
   certified: {
@@ -205,6 +205,11 @@ const prototypeMeta = {
     short: 'USIR', title: 'Universal SDF Representation Compiler', report: 'universal_sdf_representation_compiler.tex',
     group: 'Certification & compiler', problemClass: 'Universal representation compilation',
     comparison: 'Multi-family USIR contracts, bounded passes/e-graph, CPU/GLSL/SPIR-V compilation, calibrated GPU cost model, strict semantic error-budget planning and ten controlled experiments.',
+  },
+  runtime_scheduler: {
+    short: 'RSP', title: 'SDF Runtime Scheduler & Execution Planner', report: 'sdf_runtime_scheduler_execution_planner.tex',
+    group: 'Traversal & runtime policy', problemClass: 'Runtime scheduling & execution planning',
+    comparison: 'Controlled 10-scene benchmark of 10 runtime scheduling strategies with actual Vulkan timestamps, RADV register stats, temporal stability, GPU mapping sweeps and frame-budget planning.',
   },
 }
 

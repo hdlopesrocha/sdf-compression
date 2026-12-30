@@ -1191,3 +1191,83 @@ Code/results: [`tools/report_prototypes/evolution/`](../tools/report_prototypes/
 
 Code/results: [`tools/report_prototypes/compiler/`](../tools/report_prototypes/compiler/) · [`assets/prototypes/universal_compiler_results.json`](../assets/prototypes/universal_compiler_results.json)
 
+## RSP — SDF Runtime Scheduler & Execution Planner
+
+- **Report source:** [`sdf_runtime_scheduler_execution_planner.tex`](report/sdf_runtime_scheduler_execution_planner.tex)
+- **Algorithm:** Prompt 10 SDF Runtime Scheduler & Execution Planner research prototype: CPU priority/budget/temporal planner + standalone Vulkan compute scheduler kernels with actual timestamp measurements
+- **Status:** success
+- **Method:** Runtime scheduling and execution-planning architecture for SDF evaluation, hierarchical traversal, structural/data-family execution, adaptive LOD, active-ray compaction, persistent/wavefront work distribution, temporal reuse, frame-budget scheduling and combined scheduling; controlled 10-scene benchmark with stable and rapid-camera protocol, calibrated cost model and explicit negative results.
+- All controlled experiment GPU numbers are real Vulkan timestamp measurements of generated compute kernels from the standalone research runner; CPU planning/cost-model code is isolated under tools/report_prototypes/runtime_scheduler/.
+- The controlled scenes are procedural exact SDF primitive unions/subtractions; the production runtime audit uses existing .sdfc assets and is reported separately with a different protocol.
+- Baseline is one-ray-per-pixel direct primitive field evaluation with inline secondary queries; hierarchical strategies use the occupied octree with leaf-local primitive lists and conservative interval bounds from 1-Lipschitz scene fields.
+- Register counts (VGPRs/SGPRs/spills/code size) are actual RADV compiler statistics captured with RADV_DEBUG=shaderstats at pipeline creation; timing excludes pipeline compilation.
+- The temporal strategy reuses a previous frame's hit/depth buffer ONLY when scene identity and the complete camera basis match bitwise within tolerance; any rapid camera change invalidates the cache and retraces (reported in frame2). LOD history is a hint revalidated every frame against projected error.
+- Frame-budget planner always executes mandatory primary visibility and transmission; it defers optional shadows/detail/reflection under the priority plan, records budget exhaustion/overrun honestly instead of silently violating the budget.
+- Negative results are retained: persistent queues and wavefront multi-pass scheduling are slower on several scenes; active compaction adds broad-phase/host-sync overhead when active rays are a large fraction or per-ray work dominates; hierarchy can lose to brute force on tiny primitive counts due node traversal/register pressure.
+- Conservative visibility/transparency guarantees are enforced in the prototype: active-ray compaction only rejects rays that miss every occupied node (never opaque/transparent surface rays); queue overflow traces inline; the frame-budget planner always executes primary visibility and transmission for transparent materials; hierarchical pruning only drops nodes whose conservative 1-Lipschitz interval cannot contain the zero set.
+
+| Metric | Value |
+|---|---:|
+| Scenes / strategies | 10 scenes / 10 strategies (3-frame stable+static+rapid sequences) |
+| Baseline mean GPU ms/frame (frame0) | 1.9358 |
+| Best mean GPU frame0 strategy | frame_budget (0.8377 ms, x2.07 geomean) |
+| Best >=40 dB mean GPU strategy | hierarchical_pruning (0.9362 ms, PSNR 54.21 dB, x1.82) |
+| Hierarchical pruning mean GPU / speedup | 0.9362 ms / x1.82 |
+| Adaptive LOD mean GPU / speedup | 0.9900 ms / x1.73 |
+| Active compaction mean GPU / speedup | 1.1361 ms / x1.52 |
+| Persistent queue mean GPU / speedup | 2.9045 ms / x0.69 |
+| Wavefront mean GPU / speedup | 1.2103 ms / x1.40 |
+| Temporal mean GPU / rapid worst | 1.0107 ms / 1.1872 ms |
+| Frame-budget mean GPU / PSNR | 0.8377 ms / 36.28 dB |
+| Budget sweep compliant / total | 14 / 20 within 5% |
+| Plan cost model heldout R2 / MAE (ms) | 0.420 / 0.1561 |
+| Pass cost model heldout R2 / MAE (ms) | 0.699 / 0.3370 |
+| Max VGPRs / spilled VGPRs | 168 / 0 |
+| Adversarial overflow checks passed | 2 / 2 |
+| Workgroup / persistent mapping rows | 36 (WG 32/64/128 + persistent groups 16/64/256) |
+| Total prototype runtime (s) | 161.2 |
+
+![Runtime scheduler architecture: work decomposition, priority/temporal/budget planning, GPU work distribution and ten controlled strategies.](report/figures/prototypes/runtime_scheduler_architecture.png)
+
+*Runtime scheduler architecture: work decomposition, priority/temporal/budget planning, GPU work distribution and ten controlled strategies.*
+
+![Main matrix performance: mean stable/rapid GPU times, geomean speedup versus baseline and measured host/scheduling overhead.](report/figures/prototypes/runtime_scheduler_main_performance.png)
+
+*Main matrix performance: mean stable/rapid GPU times, geomean speedup versus baseline and measured host/scheduling overhead.*
+
+![Per-scene × strategy GPU time and log2 speedup versus baseline, highlighting strategy/scene dependence.](report/figures/prototypes/runtime_scheduler_scene_matrix.png)
+
+*Per-scene × strategy GPU time and log2 speedup versus baseline, highlighting strategy/scene dependence.*
+
+![Work counters (field/primitive evaluations) and image quality/visibility validation for every strategy.](report/figures/prototypes/runtime_scheduler_work_quality.png)
+
+*Work counters (field/primitive evaluations) and image quality/visibility validation for every strategy.*
+
+![Temporal stability: LOD changes, frame-to-frame flicker and GPU cost with/without hysteresis on smooth-camera sequences.](report/figures/prototypes/runtime_scheduler_temporal.png)
+
+*Temporal stability: LOD changes, frame-to-frame flicker and GPU cost with/without hysteresis on smooth-camera sequences.*
+
+![Cost model measured-vs-predicted plan/pass GPU costs and actual RADV register pressure statistics.](report/figures/prototypes/runtime_scheduler_cost_model.png)
+
+*Cost model measured-vs-predicted plan/pass GPU costs and actual RADV register pressure statistics.*
+
+![Frame-budget sweep on held-out scenes: actual versus configured budget, quality/time trade-off and selected priority plans.](report/figures/prototypes/runtime_scheduler_budget.png)
+
+*Frame-budget sweep on held-out scenes: actual versus configured budget, quality/time trade-off and selected priority plans.*
+
+![Controlled scene library: baseline renders of the ten procedural benchmark scenes.](report/figures/prototypes/runtime_scheduler_scene_gallery.png)
+
+*Controlled scene library: baseline renders of the ten procedural benchmark scenes.*
+
+![Representative baseline renders and amplified absolute difference maps for adaptive LOD, combined and frame-budget strategies with measured PSNR/hit IoU.](report/figures/prototypes/runtime_scheduler_quality_diffs.png)
+
+*Representative baseline renders and amplified absolute difference maps for adaptive LOD, combined and frame-budget strategies with measured PSNR/hit IoU.*
+
+![Auxiliary GPU-mapping experiments: workgroup-size and persistent-pool sweeps, active/queued pixel fractions and per-pixel divergence proxies.](report/figures/prototypes/runtime_scheduler_mapping.png)
+
+*Auxiliary GPU-mapping experiments: workgroup-size and persistent-pool sweeps, active/queued pixel fractions and per-pixel divergence proxies.*
+
+**Limitations / scope:** The controlled scenes use exact short analytical primitive lists (10-145 primitives) with representative procedural geometry, not committed production assets; absolute timings are not comparable to the 640x480 production rabbit benchmark. The GPU kernels are standalone research shaders with one large common include; compiler register allocation (up to ~168 VGPRs) and local stack arrays may differ from a hand-tuned production shader. Register pressure is measured via RADV shaderstats, but hardware occupancy is not directly exposed. Subgroup-level warp primitives and batched multi-ray tensor evaluation were not implemented; workgroup sizes 32/64/128 and persistent group-pool sizes 16/64/256 are measured instead. Secondary shading is a simplified single-bounce model (diffuse + shadow, mirror reflection, transmission through glass) rather than full production PBR material lab / multi-bounce refraction; images validate scheduling correctness, not final production appearance. The adaptive LOD uses empirical projected-error samples per leaf and hysteresis, not formal global error certificates; coarse LOD levels intentionally trade image/detail error for cost and are measured against baseline. Temporal reuse caches only exact-camera hit/depth results plus LOD history hints; reprojected motion-vector hit reuse, shadow-map caching and structural subexpression cache across frames are investigated/listed but not implemented in the GPU prototype. Frame-budget decisions use a calibrated host-side linear surrogate; predicted plan costs can differ from measured GPU time on held-out scenes (overruns and exhaustions are reported). A real production implementation would need GPU-side timestamp feedback and tighter calibration. Wavefront secondary queues and active-ray compaction require host dispatch boundaries in this prototype; queue overhead and host waits are included in wall time and reported separately from GPU timestamp time. Queue overflow falls back inline for correctness, but a production queue would need device-side continuation. Only one GPU (AMD Radeon RADV Rembrandt) and one resolution (256x192) are measured; power/clock state and background desktop GPU load can affect absolute timestamps, mitigated with warmup/repeats/medians.
+
+Code/results: [`tools/report_prototypes/runtime_scheduler/`](../tools/report_prototypes/runtime_scheduler/) · [`assets/prototypes/runtime_scheduler_results.json`](../assets/prototypes/runtime_scheduler_results.json)
+

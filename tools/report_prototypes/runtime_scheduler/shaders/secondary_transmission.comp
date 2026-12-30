@@ -1,0 +1,11 @@
+#version 450
+#ifndef WG_SIZE
+#define WG_SIZE 64
+#endif
+layout(local_size_x = WG_SIZE) in;
+#define HIER_PRUNE 1
+#define HIER_ADAPTIVE 0
+#include "common.glsl"
+void main() {
+    wavefrontTransmissionMain();
+}

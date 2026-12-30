@@ -25,7 +25,7 @@ ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
-    "universal_compiler",
+    "universal_compiler", "runtime_scheduler",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -68,6 +68,8 @@ META = {
                   "Evolutionary typed-SDF program synthesis with offline neural guidance, failure targeting, multi-fidelity evaluation, transfer, multi-resolution and GPU-calibrated selection (methods A-K)"),
     "universal_compiler": ("USIR", "Universal SDF Representation Compiler", "universal_sdf_representation_compiler.tex",
                            "Contract-preserving multi-family USIR, bounded optimization/e-graph passes, CPU/GLSL/SPIR-V targets, calibrated GPU cost model, error-budget planner and ten controlled experiments/ablations"),
+    "runtime_scheduler": ("RSP", "SDF Runtime Scheduler & Execution Planner", "sdf_runtime_scheduler_execution_planner.tex",
+                          "Adaptive work decomposition, projected-error LOD, hierarchical pruning, GPU mappings, temporal reuse/invalidation and frame-budget execution planning on ten controlled scenes"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -153,6 +155,10 @@ PROTOTYPE_INFO = {
         "Certification & compiler", "Universal representation compilation",
         "Multi-family USIR contracts, bounded passes/e-graph, CPU/GLSL/SPIR-V compilation, calibrated GPU cost model, strict semantic error-budget planning and ten controlled experiments.",
     ),
+    "runtime_scheduler": (
+        "Traversal & runtime policy", "Runtime scheduling & execution planning",
+        "Controlled 10-scene benchmark of 10 runtime scheduling strategies with actual Vulkan timestamps, RADV register stats, temporal stability, GPU mapping sweeps and frame-budget planning.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -177,6 +183,7 @@ PREFERRED = {
     "multiresolution": ["aircraft", "scale", "basis", "method", "ablation", "lod", "anisotropic", "certif", "bytes", "runtime"],
     "evolution": ["field", "combined", "surface", "bytes", "feasible", "pareto", "mutation", "query", "neural", "gpu", "runtime"],
     "universal_compiler": ["families", "pass ablation", "cost-model", "planner", "precision", "topology", "lod", "cache", "end-to-end", "selected", "runtime"],
+    "runtime_scheduler": ["strategies", "baseline", "hierarchical", "adaptive", "compaction", "persistent", "wavefront", "temporal", "frame-budget", "cost model", "vgpr", "runtime"],
 }
 
 
@@ -727,6 +734,31 @@ def curate_metrics(slug, data):
         add("On-demand block nodes generated", "on_demand.surface_queries.final.block_nodes_generated")
         add("Full plan block node generations", "on_demand.full_lattice_node_generations")
         add("Lazy-vs-full max abs diff", "on_demand.max_lazy_vs_full_lattice_abs_diff")
+    elif slug == "runtime_scheduler":
+        mm = data.get("metrics", {})
+        keys = [
+            "Scenes / strategies",
+            "Baseline mean GPU ms/frame (frame0)",
+            "Best mean GPU frame0 strategy",
+            "Best >=40 dB mean GPU strategy",
+            "Hierarchical pruning mean GPU / speedup",
+            "Adaptive LOD mean GPU / speedup",
+            "Active compaction mean GPU / speedup",
+            "Persistent queue mean GPU / speedup",
+            "Wavefront mean GPU / speedup",
+            "Temporal mean GPU / rapid worst",
+            "Frame-budget mean GPU / PSNR",
+            "Budget sweep compliant / total",
+            "Plan cost model heldout R2 / MAE (ms)",
+            "Pass cost model heldout R2 / MAE (ms)",
+            "Max VGPRs / spilled VGPRs",
+            "Adversarial overflow checks passed",
+            "Workgroup / persistent mapping rows",
+            "Total prototype runtime (s)",
+        ]
+        for k in keys:
+            if k in mm:
+                out.append((k, str(mm[k])))
     elif slug == "universal_compiler":
         mm = data.get("metrics", {})
         keys = [

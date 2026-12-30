@@ -1,0 +1,41 @@
+#version 450
+#ifndef WG_SIZE
+#define WG_SIZE 64
+#endif
+layout(local_size_x = WG_SIZE) in;
+#include "common.glsl"
+void main() {
+    uint ni = gl_GlobalInvocationID.x;
+    uint nNodes = uint(prm.counts.y + 0.5);
+    if (ni >= nNodes) return;
+    Node nd = nodes[ni];
+    if (nd.meta.z != 1) return;
+    vec3 center = 0.5 * (nd.bmin.xyz + nd.bmax.xyz);
+    float radius = nd.bounds.w;
+    float dist = max(length(center - prm.camPos.xyz) - radius, 0.04);
+    float tanHalf = max(prm.camPos.w, 1e-4);
+    float H = prm.camUp.w;
+    float pixelScale = 0.5 * H / (dist * tanHalf);
+    float e0 = nd.lodError.x * pixelScale;
+    float e1 = nd.lodError.y * pixelScale;
+    float target = max(prm.opts.z, 0.05);
+    int ideal = 0;
+    if (e0 > target) ideal = 1;
+    if (e1 > target) ideal = 2;
+    uint old = lodBuf[ni];
+    int chosen = ideal;
+    if (prm.opts.y > 0.5 && old <= 2u) {
+        int oldLod = int(old);
+        if (ideal > oldLod) {
+            float oldErr = (oldLod == 0) ? e0 : e1;
+            if (oldErr <= target * 1.25) chosen = oldLod;
+        } else if (ideal < oldLod) {
+            float idealErr = (ideal == 0) ? e0 : (ideal == 1 ? e1 : 0.0);
+            if (!(idealErr < target * 0.75)) chosen = oldLod;
+        }
+    }
+    if (prm.opts.x >= 0.0) chosen = min(chosen, int(prm.opts.x + 0.5));
+    chosen = clamp(chosen, 0, 2);
+    lodBuf[ni] = uint(chosen);
+    if (old != 0xFFFFFFFFu && old != uint(chosen)) atomicAdd(counters[C_LOD_CHANGES], 1u);
+}

@@ -680,7 +680,7 @@ export const COMMANDS = [
     id: 'test',
     label: 'Tests',
     prompt: '$',
-    lines: ['make test   # runs run_tests.py, test_xdf.py, test_adaptive2.py, test_certification.py, test_structure.py, test_multiresolution.py, test_evolution.py, test_universal_compiler.py',
+    lines: ['make test   # runs run_tests.py, test_xdf.py, test_adaptive2.py, test_certification.py, test_structure.py, test_multiresolution.py, test_evolution.py, test_universal_compiler.py, test_runtime_scheduler.py',
             '# trainer suites (54 tests):', 'PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests -v'],
   },
 ]
@@ -690,8 +690,8 @@ export const REPORT_LINKS = [
     title: 'Complete SDF compression paper',
     file: 'docs/report/technical_report.pdf',
     url: REPORT_URL,
-    kind: 'PDF · unified scientific paper with integrated specialist sections · 250 pages',
-    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 25 codecs in basic, difference-map and glass views (394 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-five codecs in both Basic material and Glass 8+8 (50 clips, 1 s per transition), the XDF paged GPU runtime with analytic gradients and certified bounds, the Adaptive Compression 2.0 calibrated multi-objective hierarchy, the Prompt 05 certified geometry/topology preservation subsystem, the Hierarchical Shape Intelligence & Structural Compression structural prototype, the Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression structural prototype, the Neural Structural Evolution prototype, the Universal SDF Representation Compiler prototype, the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Adaptive Compression 2.0, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression, Neural Structural Evolution, Universal SDF Representation Compiler, Photosphere & Material Lab, XDF GPU Runtime Revolution and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all twenty follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF, BASIS, Adaptive 2.0 ablations/search studies, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression, Neural Structural Evolution and Universal SDF Representation Compiler) with their full figures, metrics, methods and limitations.',
+    kind: 'PDF · unified scientific paper with integrated specialist sections · 256 pages',
+    desc: 'Single unified scientific paper with one title, abstract, linear table of contents and bibliography: a complete visual gallery of every algorithm result (basic and glass 8+8 renders, difference maps and auto-LOD maps) and every exported LOD for all 25 codecs in basic, difference-map and glass views (394 individual gallery images, compact PDF), continuous L0→Ln→L0 ping-pong linear field-interpolation MP4 animations for all twenty-five codecs in both Basic material and Glass 8+8 (50 clips, 1 s per transition), the XDF paged GPU runtime with analytic gradients and certified bounds, the Adaptive Compression 2.0 calibrated multi-objective hierarchy, the Prompt 05 certified geometry/topology preservation subsystem, the Hierarchical Shape Intelligence & Structural Compression structural prototype, the Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression structural prototype, the Neural Structural Evolution prototype, the Universal SDF Representation Compiler prototype, the SDF Runtime Scheduler & Execution Planner prototype, the Neural LOD Mimic, normal-aware, Lipschitz-constrained, interpolation-aware Lipschitz Neural LOD Mimic and Neural evolutionary + all NLM, Neural evolutionary + mixed-shape NLM and Neural evolutionary + rabbit-skeleton NLM sections, glass 8+8 experiment, interactive unified-viewer documentation, and all specialist designs and benchmarks integrated as internal sections: Neural Evolutionary SDF, Advanced Hybrid Optimization, EHSC design and benchmark, Recursive parent-predicted SDF, Self-optimizing SDF, Symbol dictionary, Multi-codec v1.5, Adaptive Compression 2.0, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression, Neural Structural Evolution, Universal SDF Representation Compiler, SDF Runtime Scheduler and Execution Planner, Photosphere & Material Lab, XDF GPU Runtime Revolution and the Local SDF Mathematical Basis Frontier. A measured Research Prototype Algorithms section covers all twenty-one follow-on design/prototype entries (CASL, MESP, GLDCL, CPSR, HRRC, SAIT, PRDL, SDF-IR, OER, SRHP, TACP, MVT, XDF, BASIS, Adaptive 2.0 ablations/search studies, Certified Geometry & Topology Preservation, Hierarchical Shape Intelligence & Structural Compression, Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression, Neural Structural Evolution, Universal SDF Representation Compiler and SDF Runtime Scheduler & Execution Planner) with their full figures, metrics, methods and limitations.',
   },
   {
     title: 'XDF GPU runtime revolution',
@@ -705,7 +705,7 @@ export const REPORT_LINKS = [
     file: 'docs/report/adaptive_compression_2.pdf',
     url: `${PAGES_URL}report/adaptive_compression_2.pdf`,
     kind: 'PDF · implementation, ablation and search study · 13 pages',
-    desc: 'Adaptive Compression 2.0 (FLDD type 13 v2): Vulkan-timestamp GPU calibration (19 kernel families, device/driver metadata, held-out-validated 12-feature cost model and portable fallback), measurable regional features, bounded diverse portfolio, complete 10-objective local/root Pareto records, deterministic bounded-beam global optimization without locked internal choices, homogeneous 256-word execution pages, dictionary pruning/frequency-sorted lookup, LOD-aware schedules, gradient/blending/topology/quantization safety bounds, controlled A–G ablations on the shared rabbit experiment, 12-strategy search/checkpoint study and verification within the current 546-check automated suite.',
+    desc: 'Adaptive Compression 2.0 (FLDD type 13 v2): Vulkan-timestamp GPU calibration (19 kernel families, device/driver metadata, held-out-validated 12-feature cost model and portable fallback), measurable regional features, bounded diverse portfolio, complete 10-objective local/root Pareto records, deterministic bounded-beam global optimization without locked internal choices, homogeneous 256-word execution pages, dictionary pruning/frequency-sorted lookup, LOD-aware schedules, gradient/blending/topology/quantization safety bounds, controlled A–G ablations on the shared rabbit experiment, 12-strategy search/checkpoint study and verification within the current 624-check automated suite.',
   },
   {
     title: 'Certified Geometry & Topology Preservation',
@@ -743,6 +743,13 @@ export const REPORT_LINKS = [
     desc: 'Prompt 09 standalone research prototype: typed contract-bearing USIR covering analytical/CSG, structural, region-polynomial, sampled-grid, wavelet, symbol-dictionary, tensor-train, RBF, neural-compiled and hybrid families; deterministic USIR1/USC1 serialization and cache; bounded canonicalization/algebraic/CSE-DCE/factoring/precision/error-trim/e-graph passes; CPU and GLSL/SPIR-V compilation; standalone Vulkan timestamp runner; 28-kernel calibrated cost model (held-out R2 0.795 eval / 0.954 march); strict semantic-contract error-budget planner; 14/14 valid GPU families, 10/12 feasible budget runs, selected test topology exact 7/8, mean ray IoU 0.973 and ten controlled experiments/ablations with honest negative precision and empirical-downgrade findings. No production codec, shader or .sdfc format changed.',
   },
   {
+    title: 'SDF Runtime Scheduler & Execution Planner',
+    file: 'docs/report/sdf_runtime_scheduler_execution_planner.pdf',
+    url: `${PAGES_URL}report/sdf_runtime_scheduler_execution_planner.pdf`,
+    kind: 'PDF · runtime scheduling, GPU mappings and budget planning report · 21 pages',
+    desc: 'Prompt 10 standalone research prototype: production runtime audit (node-parallel LOD select/activate plus per-pixel raymarch inline secondary queries) and separate-protocol rabbit profiles; runtime work model and dependency/priority classes; ten controlled procedural CSG scenes at 256×192 with stable/static/rapid camera sequences; actual Vulkan timestamp measurements and RADV register/spill statistics for ten scheduling strategies (baseline, front-to-back traversal, conservative hierarchical interval pruning, projected-error adaptive LOD with hysteresis, active-ray compaction, persistent work queues, wavefront secondary queues, validated temporal reuse/invalidation, frame-budget planning and combined scheduling); smooth-camera stability, workgroup-size 32/64/128 and persistent-group 16/64/256 mapping sweeps, queue-overflow/adversarial fallbacks, calibrated ridge plan/pass cost model and held-out budget sweep. Reports explicit negative results (persistent/wavefront/compaction slower; hierarchy loses on ten-primitive transparent scene; plan held-out R2 0.420 with 14/20 budgets compliant) and leaves production codecs, shaders, runtime and .sdfc compatibility unchanged.',
+  },
+  {
     title: 'Mathematical basis benchmark laboratory',
     file: 'docs/report/mathematical_basis_benchmark.pdf',
     url: `${PAGES_URL}report/mathematical_basis_benchmark.pdf`,
@@ -769,8 +776,8 @@ export const DOC_LINKS = [
   { label: 'EHSC guide', file: 'docs/EHSC.md' },
   { label: 'LOD interpolation & MP4 animations', file: 'docs/LOD_ANIMATION.md' },
   { label: 'Results gallery (all algos & all LODs)', file: 'docs/RESULTS.md' },
-  { label: 'Research prototype results (20 prototypes)', file: 'docs/PROTOTYPE_RESULTS.md' },
-  { label: 'Testing (546 automated checks + 54 trainer tests)', file: 'docs/TESTING.md' },
+  { label: 'Research prototype results (21 prototypes)', file: 'docs/PROTOTYPE_RESULTS.md' },
+  { label: 'Testing (624 automated checks + 54 trainer tests)', file: 'docs/TESTING.md' },
   { label: 'Advanced optimization guide', file: 'docs/ADVANCED_OPTIMIZATION.md' },
   { label: 'Execution-aware compression design', file: 'docs/EXECUTION_AWARE_COMPRESSION.md' },
   { label: 'Local SDF mathematical basis research (PDF)', file: 'docs/report/local_sdf_basis_research.pdf' },
@@ -785,4 +792,5 @@ export const DOC_LINKS = [
   { label: 'Multi-Resolution SDF Intelligence & Adaptive Cross-Scale Compression report (PDF)', file: 'docs/report/multiresolution_sdf_intelligence.pdf' },
   { label: 'Neural Structural Evolution report (PDF)', file: 'docs/report/neural_structural_evolution.pdf' },
   { label: 'Universal SDF Representation Compiler report (PDF)', file: 'docs/report/universal_sdf_representation_compiler.pdf' },
+  { label: 'SDF Runtime Scheduler & Execution Planner report (PDF)', file: 'docs/report/sdf_runtime_scheduler_execution_planner.pdf' },
 ]

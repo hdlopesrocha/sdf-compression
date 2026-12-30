@@ -1,0 +1,14 @@
+#version 450
+#ifndef WG_SIZE
+#define WG_SIZE 64
+#endif
+layout(local_size_x = WG_SIZE) in;
+#include "common.glsl"
+void main() {
+    uint px = gl_GlobalInvocationID.x;
+    uint W = uint(prm.camRight.w + 0.5);
+    uint H = uint(prm.camUp.w + 0.5);
+    if (px >= W * H) return;
+    PixState st = states[px];
+    pixels[px] = packColor(resolveColor(st));
+}
