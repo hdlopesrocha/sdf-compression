@@ -2299,6 +2299,162 @@
         "Multi-fidelity promotion saves substantial reference queries but lower-fidelity screening may reject latent good candidates; intra-generation promotion is bounded and finalists are all independently validated on the held-out test split.",
         "Mechanical/aircraft geometry references are analytic deterministic CSG fields; the bunny reference uses the committed 128^3 trilinear grid; metrics are on fixed deterministic splits and shared-machine timing varies."
       ]
+    },
+    {
+      "slug": "universal_compiler",
+      "short": "USIR",
+      "title": "Universal SDF Representation Compiler",
+      "report": "universal_sdf_representation_compiler.tex",
+      "group": "Certification & compiler",
+      "problemClass": "Universal representation compilation",
+      "comparison": "Multi-family USIR contracts, bounded passes/e-graph, CPU/GLSL/SPIR-V compilation, calibrated GPU cost model, strict semantic error-budget planning and ten controlled experiments.",
+      "algorithm": "Prompt 09 Universal SDF Representation Compiler (USIR): typed semantics-preserving IR, bounded optimization/e-graph passes, target-aware CPU/GLSL/SPIR-V compilation, calibrated GPU cost model, error-budget planner, deterministic cache and actual Vulkan measurements",
+      "status": "success",
+      "description": "Universal multi-family SDF representation compiler with explicit semantic/error/Lipschitz contracts, typed USIR DAG and data-backed families, bounded canonicalization/algebraic/CSE/DCE/factoring/fusion/precision/error-trim/e-graph optimization, CPU and GLSL/SPIR-V target compilation, calibrated GPU cost model, error-budget planner and ten controlled experiments/ablations.",
+      "metrics": [
+        {
+          "label": "Families audited / GPU-supported",
+          "value": "14 / 14"
+        },
+        {
+          "label": "Family audit max GPU\u2013CPU diff",
+          "value": "1.806e-06"
+        },
+        {
+          "label": "Pass ablation repeated nodes",
+          "value": "87 -> 33 (84 -> 33 reachable)"
+        },
+        {
+          "label": "Pass ablation USIR bytes",
+          "value": "38915 -> 14883 B"
+        },
+        {
+          "label": "Pass ablation GPU eval ns/pt",
+          "value": "0.278 -> 0.265"
+        },
+        {
+          "label": "Target modules / variants valid",
+          "value": "6 / 3 (all SPIR-V valid=True)"
+        },
+        {
+          "label": "Cost-model kernels / held-out",
+          "value": "28 / 7"
+        },
+        {
+          "label": "Cost-model held-out R\u00b2 eval / march",
+          "value": "0.795 / 0.954"
+        },
+        {
+          "label": "Planner budget-feasible runs",
+          "value": "10 / 12"
+        },
+        {
+          "label": "Precision mean payload reduction (%)",
+          "value": "47.9161"
+        },
+        {
+          "label": "Selected test topology exact",
+          "value": "7 / 8"
+        },
+        {
+          "label": "Selected mean occupancy IoU / thin recall",
+          "value": "0.982 / 0.982"
+        },
+        {
+          "label": "Selected mean GPU ray hit IoU",
+          "value": "0.9732"
+        },
+        {
+          "label": "LOD trim / GPU LOD levels",
+          "value": "12 / 8"
+        },
+        {
+          "label": "Serialization/cache checks",
+          "value": "14 / 14 passed"
+        },
+        {
+          "label": "Cache first vs hit wall (ms)",
+          "value": "362.9 vs 0.72"
+        },
+        {
+          "label": "End-to-end budget met",
+          "value": "8 / 8"
+        },
+        {
+          "label": "Selected median GPU eval / march",
+          "value": "0.441 ns/pt / 0.0207 ms"
+        },
+        {
+          "label": "Selected names",
+          "value": "sphere=exact, torus=exact, mechanical_assembly=exact, aircraft_assembly=exact, repeated_architecture=exact, thin_concavity=exact, curved_ripple=wavelet16, rabbit=grid12"
+        },
+        {
+          "label": "Total prototype runtime (s)",
+          "value": "110.8005"
+        }
+      ],
+      "figures": [
+        {
+          "path": "docs/report/figures/prototypes/universal_compiler_architecture.png",
+          "caption": "Universal SDF representation compiler architecture, semantic contract classes and the ten controlled experiments."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_pass_ablation.png",
+          "caption": "A2 pass ablation: nodes, serialized bytes, SPIR-V instructions and actual Vulkan timings."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_target_compilation.png",
+          "caption": "A3 target compilation: compile time, SPIR-V size, actual GPU eval time and CPU/GPU comparison."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_cost_model.png",
+          "caption": "A4 GPU cost model: measured vs predicted evaluation/march costs, held-out residuals and ridge coefficients."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_representation_pareto.png",
+          "caption": "A10 representation portfolio: asset bytes versus validation field error, measured GPU march size and planner selection."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_budget_selection.png",
+          "caption": "A5 planner budget sweep: selected validation error and actual GPU march time versus error budget."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_precision.png",
+          "caption": "A6 precision optimization: logical payload reduction and held-out test error / declared bounds."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_geometry_topology.png",
+          "caption": "A7 geometry/topology/ray validation of selected representations on held-out test splits."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_ray_validation.png",
+          "caption": "A7 GPU selected ray-march depth maps versus CPU reference for four representative objects."
+        },
+        {
+          "path": "docs/report/figures/prototypes/universal_lod_cache.png",
+          "caption": "A8 error-budget tree trimming and progressive LOD GPU costs; A9 cache hit timing and determinism checks."
+        }
+      ],
+      "animations": [],
+      "notes": [
+        "Semantics are explicit and never silently merged: exact SDF, conservative SDF, zero-set-only implicit, approximate field and sampled field; each node/root also records distance/zero-set/sign class, error bound/class, Lipschitz bound/class, precision, LOD count, value bound, provenance and preservation flags.",
+        "All GPU numbers come from actual Vulkan timestamp queries of generated SPIR-V kernels on the machine listed above; CPU numbers are separate NumPy/reference timings and never substituted for GPU claims.",
+        "Approximate-family declared error bounds in this prototype are empirical training/valuation estimates, not global proofs; held-out test bound satisfaction and violations are reported explicitly.",
+        "Precision optimization reduces logical payload bytes; generated prototype shaders currently always read float32 data from the SSBO, so GPU memory/time improvements from lower precision are not claimed.",
+        "Existing production codecs, runtime, shaders and .sdfc/FLDD compatibility were not modified; production comparison data is context with a different protocol and is never merged into USIR experiment tables.",
+        "The preceding minimal SDF-IR prototype and its compiler_results.json are preserved unchanged; the new prototype lives alongside it as universal_*.py.",
+        "Intentional negative/mixed findings are retained: empirical bounds can under-bound on held-out points, GPU pass speedups vary with structural expansion/loops, planner selected candidates do not always match the measured-march oracle, and precision pass may leave GPU time statistically unchanged."
+      ],
+      "limitations": [
+        "The prototype is a Python/NumPy compiler and standalone Vulkan compute research runner; it is not integrated into the production C++20 runtime or .sdfc format.",
+        "Approximate fit bounds are empirical on training/audit points; no global interval/Taylor/Bernstein proof is produced for arbitrary data families in this prompt.",
+        "The GLSL backend supports forward evaluation and ray marching only; gradient nodes are rejected explicitly rather than compiled to shader code. Data-family GLSL generation expands reconstructed grids into float32 SSBO data and assumes cubic grids.",
+        "Generated shaders use a fixed 160x120/96x72 fixed-camera ray-march validation and a 65,536-point eval batch; results do not model a full renderer, materials, multi-view perception or production upload costs.",
+        "Cost-model held-out errors and planner feasibility depend on the finite 29-kernel calibration set and the eight-shape dataset; evaluation used held-out rows/points but is not a proof of generalisation to arbitrary SDFs.",
+        "Precision pass does not yet pack half/int formats in shader ABI; actual GPU memory reduction would require additional backend work.",
+        "Ray-march validation compares a fixed camera and conservative step factor derived from declared Lipschitz metadata; approximate Lipschitz bounds can make steps small and do not certify image-level visual equivalence.",
+        "The e-graph pass uses a bounded deterministic rewrite subset (commutativity, identities, transforms) with explicit node/iteration budgets; it is not a full equality-saturation theorem prover."
+      ]
     }
   ]
 }

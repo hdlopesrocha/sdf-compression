@@ -27,7 +27,7 @@ LIB_SRC := $(CORE_SRC) $(MESH_SRC) $(COMP_SRC) $(RT_SRC)
 LIB_OBJ := $(patsubst %.cpp,$(OBJ)/%.o,$(LIB_SRC))
 APP_OBJ := $(patsubst %.cpp,$(OBJ)/%.o,$(APP_SRC))
 
-.PHONY: all app shaders clean test test-xdf test-adaptive2 test-certification test-structure test-multiresolution test-evolution test-trainer
+.PHONY: all app shaders clean test test-xdf test-adaptive2 test-certification test-structure test-multiresolution test-evolution test-universal test-trainer
 all: app shaders
 
 app: $(BUILD)/sdfc
@@ -66,6 +66,7 @@ test: app shaders
 	python3 tests/test_structure.py
 	python3 tests/test_multiresolution.py
 	python3 tests/test_evolution.py
+	python3 tests/test_universal_compiler.py
 
 test-xdf: app shaders
 	python3 tests/test_xdf.py
@@ -85,6 +86,9 @@ test-multiresolution: app shaders
 test-evolution: app shaders
 	python3 tests/test_evolution.py
 	python3 tests/test_evolution.py
+
+test-universal: app shaders
+	python3 tests/test_universal_compiler.py
 
 test-trainer:
 	PYTHONPATH=tools python3 -m unittest discover -s tools/neural_sdf_trainer/tests -v

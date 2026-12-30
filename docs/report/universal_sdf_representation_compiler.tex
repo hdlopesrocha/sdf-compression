@@ -1,0 +1,565 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,url,microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage[numbers,sort&compress]{natbib}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=green!35!black,urlcolor=blue!55!black}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,topsep=2pt}
+\setlength{\tabcolsep}{2.7pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\verified}{\textbf{[Verified]}}
+\newcommand{\measured}{\textbf{[Measured]}}
+\newcommand{\conditional}{\textbf{[Conditional]}}
+\newcommand{\unresolved}{\textbf{[Unresolved]}}
+
+\title{\textbf{Universal SDF Representation Compiler}\\
+\large A Contract-Preserving Multi-Family IR, Target-Aware Optimization, Calibrated GPU Cost Model and Error-Budget Planner for Executable Signed Distance Fields\\
+\small Typed USIR DAG, deterministic USIR1/USC1 assets, CPU/GLSL/SPIR-V compilation, actual Vulkan timestamp measurements, representation Pareto selection and ten controlled experiments}
+\author{Henrique Lopes Rocha\\\href{https://hdlopesrocha.github.io/}{https://hdlopesrocha.github.io/}}
+\date{December 2026}
+\hypersetup{pdfauthor={Henrique Lopes Rocha},pdftitle={Universal SDF Representation Compiler}}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section{Abstract}
+We investigate how to compile, preserve, optimize and select among heterogeneous mathematical representations of signed distance fields (SDFs) under one explicit semantic and error contract. The prototype implements a typed Universal SDF Representation IR (USIR) with hash-consed analytical/CSG operations, coordinate maps, repeated/symmetric structural groups, polynomial and region models, sampled grids, Walsh--Hadamard spectral wavelets, symbol dictionaries, tensor trains, RBF fields, neural-compiled explicit expressions and hybrid region residuals. Every node and root records semantics (exact SDF, conservative SDF, zero-set-only implicit, approximate field or sampled field), distance/zero-set/sign class, error bound and class, Lipschitz bound and class, precision, LOD count, value bound and preservation flags; transformations never silently merge these classes. Deterministic canonical serialization (USIR1) and a CRC32-protected USIR1/USC1 compiled asset format support content-addressed caching. Bounded passes implement canonicalization, algebraic/constant folding, CSE/DCE, structural repetition factorization, nonuniform quantization, error-budget octree trimming and bounded equality-saturation-style e-graph rewriting; a CPU reference evaluator supports analytic value/gradient propagation while CPU and GLSL/SPIR-V backends compile forward kernels and ray marchers. A standalone Vulkan compute runner executes generated SPIR-V on an AMD Radeon Graphics (RADV REMBRANDT) GPU and measures actual timestamps. Across 14 representation families, 14/14 validate and compile to valid SPIR-V with maximum GPU--CPU difference $1.81\times10^{-6}$. A 28-kernel calibrated ridge cost model achieves held-out $R^2=0.795$ (evaluation) and $0.954$ (ray march) on 21 training / 7 held-out kernels. In a 12-run error-budget sweep, 10/12 budgets are feasible; the end-to-end planner meets 8/8 object budgets and selects formal exact/structural representations for all six analytical shapes and sampled/spectral representations for the two reference fields. Under strict contract policy it preserves held-out topology for 7/8 selected objects, achieves mean occupancy IoU $0.982$, thin-feature recall $0.982$ and GPU ray-march hit IoU $0.973$. Independent ablations expose real limits: precision packing reduces logical payload by a mean $47.9\%$ but leaves the prototype's float32 SSBO GPU time unchanged; analytic-vs-empirical downgrade saves bytes and can accelerate march while destroying thin-feature topology on repeated architecture (occupancy IoU $1.000\to0.089$); pass optimization shrinks IR bytes $38915\to14883$ with exact equivalence but can slightly worsen or leave GPU evaluation time unchanged; empirical fit bounds can under-bound on held-out points. No production codec, shader, runtime or \code{.sdfc}/FLDD compatibility path is modified.
+
+\tableofcontents
+\newpage
+
+\section{Motivation}
+Signed distance fields are used for constructive solid geometry~\cite{ricci1973constructive}, smooth implicit modelling~\cite{wyvill1986soft}, sphere tracing~\cite{hart1996sphere}, adaptive distance fields~\cite{frisken2000adfs}, sparse hierarchies~\cite{museth2013vdb,laney2002multiresolution}, multiresolution LOD~\cite{luebke2003lod}, spectral/wavelet compression~\cite{mallat1989theory,daubechies1988orthonormal}, tensor decompositions~\cite{oseledets2011tensor}, radial basis functions~\cite{wendland2005,carr1997}, symbolic program synthesis~\cite{koza1992genetic,tate2009equality,willsey2021egg} and neural implicit fields~\cite{park2019deepsdf,mescheder2019occupancy,takikawa2021nglod,muller2022instant}. These families do not share the same mathematical promise. An analytical sphere evaluates an exact signed Euclidean distance everywhere; a smooth union changes the distance away from the surface; a triangle mesh or uniform grid usually determines a zero set only approximately; a region-polynomial, wavelet, dictionary, tensor-train or RBF model returns a fitted scalar field whose off-surface error is empirical; a compiled neural expression is an explicit evaluator but not a certified distance function.
+
+A production asset pipeline nevertheless needs to compare, rewrite and select among these families. Two failure modes motivate a universal compiler layer. First, algebraic rewriting can silently change semantics: replacing an exact primitive by a sampled grid under a loose field-error tolerance may preserve a scalar error bound while collapsing repeated thin structures, as we demonstrate quantitatively. Second, cost models must be target-specific: a representation that is cheap on a CPU evaluator can be expensive in a divergent data-heavy GPU kernel, and a smaller serialized program can execute slower than a larger one. Existing production codecs, shaders and \code{.sdfc} files are intentionally left untouched by this research prototype; the compiler is an offline, deterministic research prototype built alongside the preceding minimal SDF-IR study.
+
+This report answers five concrete questions: (i) can one typed IR represent all required SDF families while preserving explicit semantics/error/Lipschitz contracts? (ii) which bounded optimizations are semantics-preserving and actually useful on CPU and Vulkan targets? (iii) can a GPU-calibrated cost model predict target costs well enough to guide planning without replacing measurements? (iv) how should an error-budget planner trade storage, validation error, compilation cost and measured runtime under formal contract constraints? and (v) what are the negative results and unsupported cases?
+
+\section{Existing Architecture Audit}
+\label{sec:audit}
+\verified\ The repository inspection found these relevant subsystems and boundaries:
+\begin{itemize}
+\item \textbf{Production codecs/runtime} (\code{src/compression/}, \code{src/runtime/}, \code{shaders/}): twenty-five FLDD/type-14/type-15 codecs, Vulkan compute evaluators, runtime upload/adaptive pages and the production 25-codec rabbit benchmark. They are preserved unchanged.
+\item \textbf{Production format compatibility} (\code{docs/FORMAT.md}): \code{.sdfc} and FLDD compatibility is a hard constraint. The prototype's USIR1/USC1 containers are research artifacts and do not alter production loading or codec selection.
+\item \textbf{Preceding minimal SDF-IR prototype} (\code{tools/report_prototypes/compiler/sdf_ir.py}, \code{lower.py}, \code{passes.py}, \code{model.py}, \code{run_prototype.py}, \code{RESULTS.md}): a single-model rabbit-like typed IR with folding, CSE/DCE and derivative compilation. Its \code{assets/prototypes/compiler_results.json} and report \code{sdf_compiler_architecture.tex} remain unchanged. The Prompt 09 implementation is isolated alongside it as \code{universal_*.py}.
+\item \textbf{Representation-synthesis prototypes}: MESP (\code{tools/report_prototypes/mesp/mesp_core.py}) typed DAG search; GLDCL (\code{tools/report_prototypes/gldcl/}) operator discovery; structural grammar (\code{tools/report_prototypes/structure/sdf_grammar.py}, \code{sdf_program_compiler.py}) bounded primitives/compositions/transforms/residuals/calls; symbolic dictionary, wavelet, tensor-train, RBF, block-transform, recursive/adaptive and neural-evolutionary prototypes. USIR adds import adapters tested against these existing evaluators rather than reimplementing their semantics.
+\item \textbf{Geometry and validation utilities}: \code{field_primitives.py}, \code{geometry_analysis.py}, the shared 14-shape multi-resolution dataset and \code{evolution_dataset.py} supply reference primitives, curved/ripple/rabbit fields, procedural aircraft and the deterministic validation metrics reused under one protocol.
+\item \textbf{Calibration/context}: \code{assets/calibration/current.json} records production Vulkan timestamp microbenchmark rows on the same RADV device; \code{assets/algorithms/comparison.json} is the 25-codec production rabbit benchmark. Both are retained as separate context with different protocols and are never merged into USIR experiment rows.
+\end{itemize}
+\paragraph{Observed gap.} There is no representation-neutral IR that distinguishes exact/conservative/zero-set/approximate/sampled semantics, no single compiler that adapts MESP/GLDCL/structural programs and data families, no unified bounded pass pipeline with contract propagation, no CPU/GLSL/SPIR-V target layer with deterministic asset/cache semantics, no GPU-calibrated cost model spanning these families and no validation-enforced planner that refuses silent semantic downgrades. This report fills that gap as a measured research prototype and explicitly reports failures.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_compiler_architecture.png}
+\caption{Universal SDF representation compiler architecture. Source families are lowered to a typed USIR DAG with explicit contract metadata; bounded passes and a target-aware planner feed CPU and GLSL/SPIR-V backends and a standalone Vulkan timing runner. The bottom strip lists the ten controlled experiments.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Mathematical Foundations}
+\label{sec:math}
+Let $\Omega\subset\mathbb{R}^3$ be a solid with boundary $\Gamma=\partial\Omega$. A scalar field $f:\mathbb{R}^3\to\mathbb{R}$ has a semantics class and a contract signature. We distinguish five classes explicitly:
+\begin{align}
+\textbf{exact SDF:}\quad & f(p)=\operatorname{sdist}(p,\Omega) &&\text{with } |\nabla f|=1 \text{ a.e.;}\\
+\textbf{conservative SDF:}\quad & f(p)\le \operatorname{dist}(p,\Omega) \text{ (or } |f(p)|\le d\text{)}, &&\text{sign or one-sided bound;}\\
+\textbf{zero-set implicit:}\quad & f(p)=0\iff p\in\Gamma, &&\text{distance not Euclidean;}\\
+\textbf{approximate field:}\quad & \|f-\tilde f\|_\infty\le \epsilon &&\text{with error class};\\
+\textbf{sampled field:}\quad & f(p)=\mathcal{I}(f|_{\mathcal{L}})(p) &&\text{interpolated lattice samples.}
+\end{align}
+Here $\operatorname{sdist}$ is the signed Euclidean distance, negative inside. The contract of node $v$ is
+\begin{equation}
+\mathcal{C}(v)=\langle \mathsf{sem},\mathsf{dist\ class},\mathsf{zero\ class},\mathsf{sign\ class},
+\epsilon_v,\mathsf{err\ class},L_v,\mathsf{lip\ class},g_v,b_v,\mathsf{prec},\ell_v,\mathsf{preserve}\rangle,
+\label{eq:contract}
+\end{equation}
+where $\epsilon_v$ is the declared error bound, $L_v>0$ a Lipschitz bound, $g_v$ analytic-gradient availability, $b_v$ value bound, $\ell_v$ LOD count and \code{preserve} the set of preserved properties. Semantics are never merged implicitly: a transformation that only preserves a zero set is labelled \code{zero_set_implicit} or \code{approximate_field}, not \code{exact_sdf}.
+
+\paragraph{Error propagation.} For scalar operations, a conservative propagation rule is
+\begin{align}
+\epsilon_{a\pm b}&\le\epsilon_a+\epsilon_b, &
+\epsilon_{ab}&\le |a|\epsilon_b+|b|\epsilon_a+\epsilon_a\epsilon_b, \\
+\epsilon_{\min(a,b)}&\le\max(\epsilon_a,\epsilon_b), &
+\epsilon_{s_k(a,b)}&\le\max(\epsilon_a,\epsilon_b)+\beta(k),
+\label{eq:errorprop}
+\end{align}
+where $s_k$ is the chosen polynomial smooth minimum and $\beta(k)$ is a declared blending/semantic margin (the prototype stores an explicit conservative term). Smooth intersections/subtractions are derived as $-s_k(-a,-b)$ and $-s_k(-a,b)$; the analytic evaluator implements the exact derivative chain for these formulas and tests them against central finite differences. For coordinate maps $T$, exact isometries (translation, rotation, reflection) preserve distance and Lipschitz constant; non-uniform scaling, folding, periodic reduction and twists preserve zero sets and declare conservative/zero-set distance classes. A Lipschitz bound $L$ yields a safe positive-field step
+\begin{equation}
+t_{k+1}=t_k+\max\!\left(\frac{f(\mathbf{o}+t_k\mathbf{d})}{L},\,t_{\min}\right)
+\label{eq:marche}
+\end{equation}
+when $f>0$ and the representation declares a valid Lipschitz contract; this is the rule embedded in both CPU reference and generated GLSL ray marchers.
+
+\paragraph{Representation families.} The implemented families and their canonical formulas are:
+\begin{itemize}
+\item \textbf{Analytical/CSG:} primitives (sphere, box, rounded box, ellipsoid, capsule, cylinder, cone, torus, plane), hard/soft union, intersection, subtraction and residual composition. Ellipsoid is explicitly \code{zero_set_implicit}; smooth union reports conservative error/Lipschitz metadata.
+\item \textbf{MESP/GLDCL/structural:} adapters preserve the semantics of an existing MESP DAG (sphere/torus smooth union), a GLDCL bounded twist warp and a bounded \code{sdf_grammar.Program} (primitives, combines, transforms, residuals).
+\item \textbf{Polynomial region fields:} an octree over the domain; each active leaf stores center $c_i$, half-extent $h_i$, local coordinate $u=(p-c_i)/h_i$, basis kind $b_i\in\{0,1,2\}$ and local polynomial
+\begin{equation}
+f_i(u)=c_0+\sum_{j\in\{x,y,z\}}c_j u_j+\sum_{j\le k}c_{jk}u_j u_k,\qquad |u|\le1,
+\label{eq:region}
+\end{equation}
+with per-node training error, precision bits, quantization step and parent/children records; adaptive splitting compares training error to the local budget. Evaluation supports an LOD cutoff and constant extension outside the root box (implemented identically on CPU and GLSL).
+\item \textbf{Sampled grid:} cubic grid $V[z,y,x]$ on $[-0.62,0.62]^3$ with trilinear interpolation and piecewise analytic gradient. Axis order is $z$ slow, $x$ fast and is tested on a linear field.
+\item \textbf{Spectral wavelet:} 3D normalized Walsh--Hadamard transform $C=\mathcal{H}_3 V$, top-$k$ coefficient keeping by magnitude, inverse transform on evaluation and explicit truncation/quantization bounds~\cite{mallat1989theory,daubechies1988orthonormal}.
+\item \textbf{Symbol dictionary:} blocks of size $b^3$ ($b=4$ here) clustered into $K$ dictionary entries; field reconstructed from per-block symbol IDs~\cite{podolak2006symmetry,mitra2006symmetry}.
+\item \textbf{Tensor train:} order-3 TT decomposition with ranks $(1,r_1,r_2,1)$, core offsets and SVD truncation bound~\cite{oseledets2011tensor,grasedyck2010}; trilinear evaluation on the reconstructed grid.
+\item \textbf{RBF:} Gaussian kernels $f(p)=\sum_{j=1}^{M} w_j\exp(-\epsilon^2\|p-c_j\|^2)$ fitted by ridge least squares; analytic Lipschitz and value bounds are conservative~\cite{wendland2005,carr1997}.
+\item \textbf{Neural-compiled:} offline tiny tanh MLP distilled into an explicit USIR arithmetic graph $f(p)=\sum_j W_{2j}\tanh(W_{1j}\hat p+b_{1j})+b_2$ ($\hat p=p/0.62$); no neural interpreter is executed at runtime. It declares empirical semantics~\cite{park2019deepsdf,mescheder2019occupancy}.
+\item \textbf{Hybrid:} base coarse region field plus residual region field added in a single module.
+\end{itemize}
+
+\section{IR Design}
+\label{sec:ir}
+USIR is a typed directed acyclic graph of immutable nodes plus content-addressed data blocks. Each node has an id, operation, argument ids, canonical parameters, output kind (\code{scalar}/\code{vec3}), digest and contract metadata~\eqref{eq:contract}. Hash-consing is controlled by \code{Module(intern=True/False)} so baselines can retain duplicates and dead nodes while optimized modules deduplicate; dead nodes are preserved by serialization and included in the structural SHA-256 hash. Canonical parameters normalize negative zero, round deterministic floats, normalize quaternion sign and sort/fuse data parameters; the canonicalization pass additionally sorts commutative operands and composes transforms.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{USIR operation groups and contract treatment.}
+\label{tab:ops}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}p{0.16\linewidth}p{0.42\linewidth}p{0.36\linewidth}@{}}
+\toprule Group & Operations & Declared semantics / preservation \\ \midrule
+Vector/coordinate & coord, vconst, vec3, vadd, vsub, vmul, vscale, vneg, vdot, vlen, vcomp, translate, rotate, scale\_point, fold\_x, mirror\_point, repeat\_point, warp\_twist & Rigid maps preserve distance/zero-set/Lipschitz; scale/warp/fold conservatively declare zero-set or approximate distance. \\
+Analytical SDF & sphere, box, rounded\_box, capsule, cylinder, torus, plane, ellipsoid, cone & Exact for sphere, box, capsule, cylinder, torus and plane (in their valid regions), zero-set for ellipsoid, conservative for cone. \\
+Scalar/CSG & const, add, sub, mul, div, neg, abs, sqrt, exp, tanh, min, max, sign, clamp, offset, scale\_bias, union, intersect, subtract, smooth\_union, smooth\_intersect, smooth\_subtract, residual & Conservative error/Lipschitz propagation; smooth/affine combinations never claim exact SDF unless verified. \\
+Structural/poly & poly, gradient, repeat\_union, symmetry\_union & Poly and vector transforms propagate gradients; repeat/symmetry preserve zero set and use declared bounds; gradient node exposes an analytic vector output on CPU. \\
+Data-backed & rbf\_field, grid\_sampled, wavelet\_field, symbol\_field, tensor\_field, region\_field & Data metadata declares precision, dim/LOD, quantization/truncation/empirical bound; sampled/approximate semantics. \\ \bottomrule
+\end{tabular}
+}
+\end{table}
+
+USIR1 serializes a canonical JSON header plus aligned raw little-endian array blobs, with magic \code{USIR1}, schema version and CRC32. In our tests deterministic rebuilds produce identical bytes, roundtrips preserve hash and dead nodes, and corrupt/truncated payloads are rejected. The compiled asset container USC1 stores magic, version, target/profile, root contract summaries, validation metadata, module SHA-256, target payload, data payload, USIR1 body and CRC32. A compilation cache key hashes compiler version, module hash, target, canonical profile, options, error budget, precision and LOD; cached entries store SPIR-V, marshal data and metadata with SHA-256 payload checks.
+
+\section{Compiler Architecture}
+\label{sec:arch}
+Figure~\ref{fig:architecture} summarizes the pipeline. Front-ends lower analytical/CSG definitions, MESP DAGs, GLDCL warps, \code{sdf_grammar.Program}s and approximate/data families into USIR. The contract system validates formats, propagates metadata and rejects non-finite/malformed parameters. Bounded passes run on immutable USIR copies. The planner evaluates validation-split geometric metrics, filters by error budget and formal semantic contract, predicts target cost, and produces Pareto/decision records. Backends compile either the CPU vectorized reference or GLSL~450 compute kernels to SPIR-V; \code{glslc} and \code{spirv-val} are invoked, and SPIR-V instruction/word/memory/branch/loop/call statistics are extracted. Generated data-backed kernels bind a single float32 SSBO (\code{usir_data}, set 0 binding 2) for coalesced-ish data lookup instead of per-thread constant arrays; expression-only kernels use no data. A standalone C++ Vulkan runner creates instance/device/queue/pipeline/descriptors, uploads inputs and data, dispatch-groups by 128, and reports timestamp-query median/min/samples in JSON.
+
+The compiler does not assume one target is universal. The same module can be compiled to CPU reference (USIR payload, estimated live-register pressure from SSA liveness and instruction count), GLSL forward evaluation and GLSL fixed-camera ray marching, each with separate SPIR-V assets. Unsupported graph features (for example gradient roots on the forward raster target) are rejected explicitly with a diagnostic rather than approximated silently.
+
+\section{Optimization Algorithms}
+\label{sec:opt}
+All passes are deterministic, bounded and return a stats record; outputs preserve root metadata and validate after rewriting.
+\begin{enumerate}
+\item \textbf{Canonicalization:} composes/cancels translations, composes rotations via quaternion matrices, composes scale maps, removes identities, folds involution transforms, sorts commutative operands and hash-conses equal nodes. It reports rule counts and never reorders non-commutative arithmetic.
+\item \textbf{Algebraic/constant simplification:} folds constant binary/unary operations, removes add-zero/mul-one, idempotent min/max/union/intersection, double negation and exact algebraic identities while preserving contract metadata.
+\item \textbf{CSE/DCE:} rebuilds a hash-consed graph reachable from roots, merges duplicate subexpressions and removes dead nodes and unused data blocks. In the ablation, redundant repeated architecture shrinks from 87 to 63 nodes here.
+\item \textbf{Structural factoring/fusion:} restricts to hard union trees, flattens operands, groups translated copies of identical primitive signatures and emits \code{repeat_union} over sorted distinct offsets; also supports repeated coordinate-transform patterns and compositional warp fusion. This preserves exact values (tested to $1.1\times10^{-16}$) while reducing reachable operators (84$\to$33 combined with prior passes).
+\item \textbf{Error/Lipschitz propagation and derivative handling:} every rewrite keeps or recomputes declared error/Lipschitz/value bounds; the CPU evaluator propagates analytic gradients through all supported operations and the \code{gradient} node; the GPU forward path explicitly rejects gradients. No derivative optimization claim is made for the GLSL target.
+\item \textbf{Precision optimization:} per data block chooses the smallest allowed FP32/FP16/INT8 representation satisfying a quantization budget; records step, bit histogram, quant bound and updated error bound; falls back to highest allowed bits with honest bound when no candidate meets the budget.
+\item \textbf{Error-budget trimming:} collapses octree subtrees whose parent model training error is within a budget, remaps kept node indices, updates leaf count/LOD/error bounds and removes orphaned nodes.
+\item \textbf{Bounded e-graph saturation:} an immutable e-graph applies commutativity, identities, double negation, transform composition, fold idempotence, constant folding and selected algebraic rules under explicit iteration/node/class budgets; cost-based extraction selects minimal-node equivalent terms and reports class/enode/rule/budget stats. It is a bounded equality-saturation exploration, not a complete theorem prover.
+\end{enumerate}
+
+\section{Target-Specific Compilation}
+\label{sec:targets}
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Compilation targets, profiles and support boundaries.}
+\label{tab:targets}
+\begin{tabular}{@{}p{0.17\linewidth}p{0.25\linewidth}p{0.22\linewidth}p{0.28\linewidth}@{}}
+\toprule Target/profile & Representation & Assets & Limits / explicit diagnostics \\ \midrule
+CPU reference & NumPy vectorized evaluator, analytic forward/reverse-style gradient chain & USIR module + USC1 header; estimated SSA live registers & All implemented ops incl. gradient node; no GPU timing claim. \\
+Vulkan GLSL -O & GLSL 450 compute, eval + fixed-camera march, glslc -O, spirv-val & eval/march SPIR-V in USC1 + float32 SSBO data + USIR body & Gradient roots rejected; max reconstructed data floats enforced (\code{max_const_floats}); SPIR-V stats parsed. \\
+Vulkan GLSL -O0 & Same source with glslc -O0 & Larger SPIR-V, valid SPIR-V & Debug/ablation profile; actual GPU timings compared honestly. \\
+GLSL -O0 + spirv-opt -O & glslc -O0 then spirv-opt -O & Intermediate instruction counts & Separate profile to test cross-tool optimization. \\
+Unsupported tests & malformed modules, gradient root, oversized grid & explicit failure result & No silent fallback to approximate output. \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Generated GLSL and data layout.} Expression nodes become SSA scalars/vectors; functions are emitted once per root with helper caching for shared subgraphs; data-backed nodes allocate offsets in one \code{float usir_data[]} SSBO. Grid/wavelet/symbol/tensor/region layouts are explicitly indexed with $z$ slow and $x$ fast. Region selection scans leaf boxes with boundary-tie-breaking toward the lexicographically largest containing center, matching the CPU octree's positive-octant rule, and clamps queries to the root box to avoid arbitrary extrapolation outside the represented domain. Ray-march kernels use the fixed camera $\mathbf{o}=(0,0,2.4)$, target origin, $0.75$ field-of-view scale, 96-step bound, $t_{\max}=4$, $\epsilon=0.001$ and step factor $1/\max(L,1)$ from the root declared Lipschitz bound. The standalone runner reports median/min GPU milliseconds from Vulkan timestamp queries with explicit warmup/iterations and device/driver metadata.
+
+\section{Cost Model}
+\label{sec:cost}
+A cheap ranking prior uses static operation weights, but planning uses a calibrated linear/ridge surrogate fitted to actual Vulkan timestamp measurements. The feature vector contains log1p-transformed counts extracted from USIR, SPIR-V and data metadata:
+\begin{equation}
+\begin{aligned}
+\phi(f)=[&\log(1+n_{\text{IR}}),\log(1+n_{\text{SPIRV}}),\log(1+n_{\text{arith}}),\log(1+n_{\text{mem}}),\\
+&\log(1+n_{\text{branch+loop}}),\log(1+n_{\text{dynamic}}),\log(1+n_{\text{data floats}}),\log(1+n_{\text{ext}})] .
+\end{aligned}
+\label{eq:features}
+\end{equation}
+For standardized features, ridge regression with parameter $\lambda=0.5$ fits a linear surrogate to target $y$:
+\begin{equation}
+\hat y = \beta_0+\sum_{j=1}^{8}\beta_j\phi_j(f),
+\label{eq:ridge}
+\end{equation}
+with separate coefficient sets for evaluation nanoseconds per point and ray-march milliseconds at a fixed 160$\times$120 frame; march predictions scale linearly with pixel count from the calibration frame. Observed timings are never replaced by predictions in result tables. The calibration set has 28 actual Vulkan kernels across analytical, CSG, MESP/GLDCL/grammar adapters and approximate families, split deterministically sorted by id into 21 train and 7 held-out rows (every fourth row). Measurements use 65{,}536 sample points and 160$\times$120 ray marching, 15 timestamp iterations after 20 warmup iterations; the warmup choice was validated during development because short GPU kernels showed bimodal clock/power-state samples with only 2 warmups. Table~\ref{tab:coeffs} gives the fitted raw-feature coefficients.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Calibrated ridge coefficients (raw log-feature space; $\lambda=0.5$) and held-out validation. Intercepts: eval $-0.347$, march $-0.204$.}
+\label{tab:coeffs}
+\begin{tabular}{@{}lrr@{}}
+\toprule Feature & Eval weight & March weight \\ \midrule
+log1p IR nodes & $-0.004$ & $-0.014$ \\
+log1p SPIR-V instructions & $+0.071$ & $-0.022$ \\
+log1p arithmetic ops & $-0.006$ & $-0.087$ \\
+log1p memory ops & $+0.039$ & $-0.058$ \\
+log1p branch+loops & $+0.110$ & $+0.170$ \\
+log1p dynamic ops & $+0.004$ & $+0.127$ \\
+log1p data floats & $-0.004$ & $+0.000$ \\
+log1p external instructions & $-0.012$ & $+0.006$ \\ \midrule
+Train $R^2$ (21 rows) & $0.981$ & $0.942$ \\
+Held-out $R^2$ (7 rows) & $0.795$ & $0.954$ \\
+Held-out MAE & $0.038$ ns & $0.030$ ms \\
+Held-out MAPE & $8.7\%$ & $32.6\%$ \\
+All-row leave-one-out $R^2$ & $0.866$ & $0.866$ \\ \bottomrule
+\end{tabular}
+\end{table}
+
+The held-out evaluation fit is good ($R^2=0.795$, Pearson $r=0.967$) and march fit is strong on raw variance ($R^2=0.954$), but march MAPE ($32.6\%$) and leave-one-out MAPE are visibly weaker because tiny kernels (tens of microseconds) and data-dependent adaptive loops are hard for a linear static surrogate. The production calibration file \code{assets/calibration/current.json} reports $R^2_{\text{validation}}=0.983$ for its own instruction/load feature set and protocol; that is separate context, not merged with the USIR model. The prototype's static-only features cannot distinguish two kernels with identical SPIR-V counts but different data-dependent ray behavior; this limitation is explicit and motivates future data/loop features. Figure~\ref{fig:cost} shows measured vs predicted scatter, held-out residuals and coefficients.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_cost_model.png}
+\caption{Calibrated GPU cost model on 28 actual Vulkan kernels. Left/top: measured versus predicted evaluation and march costs with held-out rows marked; bottom: held-out relative residuals and raw ridge coefficients.}
+\label{fig:cost}
+\end{figure}
+
+\section{Error-Budget Strategy}
+\label{sec:budget}
+The planner enforces two orthogonal constraints. First, a candidate must satisfy the user field-error budget on the compiler-visible validation split, $\max_{p\in\mathcal{V}}|f(p)-f_{\text{ref}}(p)|\le B$, and pass module/backend validation. Second, the planner has an explicit semantic-contract policy: if any eligible candidate has a formal algebraic contract class (\code{exact}, \code{zero_set_exact} or \code{conservative}), the default strict policy restricts selection to those candidates; empirical/sampled models are marked \code{contract_compatible=false} and can only compete when the caller explicitly sets \code{allow_empirical_downgrade=true}. The planner records the contract mode, Pareto front (asset bytes, validation max error, predicted march time), rationale and all candidate measured/predicted values. This prevents a field-error budget from silently justifying a representation that loses topology or exact-distance semantics. For reference fields with no formal candidate (curved ripple, rabbit), empirical families compete under the error budget. A separate error-budget tree trimmer can trade region leaves against training error without changing the stored field family; precision optimization allocates per-block bit depth under a quantization amount.
+
+Budget allocation is not allowed to override honesty: validation splits constrain planning, but test splits are held out for reporting; declared empirical bounds are compared with measured test error and violations are reported. In the budget sweep, infeasible requests (0.03 on curved ripple and rabbit) are reported as infeasible and the planner falls back to the lowest-error valid candidate rather than claiming success.
+
+\section{Benchmark Methodology}
+\label{sec:method}
+All experiments use one deterministic dataset and identical protocols per family comparison, while production data is kept separate.
+\begin{itemize}
+\item \textbf{Objects and splits:} eight objects: sphere, torus, mechanical assembly (rounded bracket, four cylindrical bosses, hub and through-bore), aircraft assembly (swept wings, fuselage, canopy, tail, nacelles, winglets, sensor pod), repeated architecture (pavilion slabs, 3$\times$3 pillars, rafters, openings), thin concavity (thin plate with deep bores/slots, rib, torus/sphere detail), curved ripple reference field, and Stanford bunny reference field. Each object has 650 deterministic training points, disjoint validation split (320 uniform + 80 near-surface points) and test split (400 uniform + 100 near-surface points); exact split checks stored in raw JSON confirm zero overlap. Training/validation test seeds are deterministic.
+\item \textbf{Representation candidates:} analytical optimized exact/structural module (for six analytic objects), sampled grids (8/12/16), Walsh wavelet (8/16, keep 25\%, int16), adaptive polynomial region octrees (depth 2/3 and uniform depth 2), hybrid base+residual region, symbol dictionary (block 4, 12 symbols, int16), tensor train (dim 8, ranks 3/4), Gaussian RBF (32/48 centers), and neural-compiled MLP (hidden 8/12, 250 epochs, 300 samples). The budget sweep uses 11 families per object/budget; end-to-end uses 10 families per object.
+\item \textbf{CPU timings:} NumPy reference evaluation median of 3 runs after 1 warmup; direct existing-path comparisons use 4{,}096 fixed points and median of 3 runs.
+\item \textbf{GPU timings:} actual Vulkan timestamp measurements of generated SPIR-V kernels: evaluation at 65{,}536 points, ray march at 160$\times$120 with fixed camera, 20 warmup iterations and 15 measured iterations; ray-march validation uses 96$\times$72 with the same warmup/iteration policy. GPU--CPU differential compares actual GPU output against CPU evaluation on up to 256 points. No CPU timing is presented as a GPU claim.
+\item \textbf{Geometry/topology metrics:} field and surface RMSE/max, signed sign mismatch, normal mean/p95/max angular error vs central finite-difference reference, occupancy IoU and thin-band recall on a $14^3$ reference grid, 6-neighbour connected components and enclosed cavities, exact topology boolean, ray hit IoU/depth RMSE/max and mask agreement on fixed-camera GPU/CPU outputs, declared-bound satisfaction, LOD monotonicity and adjacent-level interpolation error.
+\item \textbf{Artifacts/figures:} raw measured JSON is \code{assets/prototypes/universal_compiler_results.json}; fitted model JSON is \code{assets/prototypes/universal_compiler_cost_model.json}; figures are generated under \code{docs/report/figures/prototypes/universal_*.png}. The prototype runtime for the full campaign is approximately 111~s on the stated CPU/GPU.
+\end{itemize}
+
+\section{Results}
+\label{sec:results}
+This section reports the ten controlled experiments A1--A10. Unless stated, all GPU numbers are measured Vulkan timestamps of generated kernels.
+
+\subsection{A1: Representation-family contract audit}
+Table~\ref{tab:a1} and Figure~\ref{fig:architecture} summarize 14 families. All 14 modules validate, roundtrip USIR1 with stable hash, compile to valid SPIR-V eval and ray-march kernels, and achieve GPU--CPU agreement within $1.81\times10^{-6}$. Semantics are explicit and diverse: exact SDF only where the primitive is exact; smooth CSG conservative/approximate; ellipsoid zero-set-only; data families sampled/approximate with empirical error class. Five of 14 families have an empirical declared bound that is under-cut on the 400-point audit set (sampled grid, wavelet, RBF, neural compiled and one composite), which is reported as a contract limitation rather than hidden. Audit error is not the same as test error; an exact analytic expression still has zero value error.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A1 family contract audit (400 fixed audit points; GPU timings actual Vulkan 160$\times$120 march and 65{,}536-point evaluation; errors vs each family reference; \emph{bound} is declared empirical/conservative error bound).}
+\label{tab:a1}
+\begin{tabular}{@{}l l l r r c r r@{}}
+\toprule Family & Semantics & Error class & Bound & Audit max & Bound holds & Eval ns/pt & March ms \\ \midrule
+analytical primitive & exact\_sdf & exact & 0.0000 & 0.0000 & yes & 0.239 & 0.0057 \\
+analytical CSG & approximate\_field & conservative & 0.0170 & 0.0000 & yes & 0.250 & 0.0175 \\
+repeated structural & approximate\_field & conservative & 0.0000 & 0.0000 & yes & 0.276 & 0.0180 \\
+MESP adapter & conservative\_sdf & conservative & 0.0150 & 0.0000 & yes & 0.246 & 0.0078 \\
+GLDCL adapter & exact\_sdf & exact & 0.0000 & 0.0000 & yes & 0.245 & 0.0082 \\
+structure grammar adapter & conservative\_sdf & conservative & 0.0075 & 0.0000 & yes & 0.240 & 0.0080 \\
+polynomial region & approximate\_field & empirical & 0.0786 & 0.0698 & yes & 0.566 & 0.4715 \\
+sampled grid & sampled\_field & empirical & 0.0578 & 0.1026 & no & 0.262 & 0.0222 \\
+spectral wavelet & sampled\_field & empirical & 0.0621 & 0.0917 & no & 0.287 & 0.0232 \\
+symbol dictionary & sampled\_field & empirical & 0.2033 & 0.1773 & yes & 0.261 & 0.0489 \\
+tensor train & sampled\_field & empirical & 0.4453 & 0.1364 & yes & 0.272 & 0.0158 \\
+RBF & approximate\_field & empirical & 0.1285 & 0.1683 & no & 0.361 & 0.6149 \\
+neural-compiled & approximate\_field & empirical & 0.1193 & 0.1234 & no & 0.270 & 0.0032 \\
+hybrid region & approximate\_field & empirical & 0.1694 & 0.0713 & yes & 0.668 & 0.5400 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{A2: Bounded pass ablation}
+On redundant repeated architecture, the bounded pipeline reduces nodes $87\to33$ (reachable $84\to33$), USIR1 bytes $38{,}915\to14{,}883$~B, and preserves exact equivalence (max difference $1.11\times10^{-16}$) across baseline, canonicalize, algebraic, CSE/DCE, structural factoring and e-graph extraction (Table~\ref{tab:a2}). Actual GPU evaluation time changes only slightly ($0.278\to0.265$~ns/point), while ray-march time drops from $0.149\to0.055$~ms; the drop is not monotone across intermediate stages (structural cse/DCE stage measures $0.205$~ms), showing that smaller IR/bytes are not a reliable proxy for GPU time. Across four CSG shapes, node/byte reductions are consistent (e.g.\ aircraft $90\to68$ nodes, $42{,}012\to32{,}138$~B), GPU evaluation is sometimes slightly slower or unchanged, and CPU evaluation is mixed (aircraft $1.016\to0.936~\mu$s/pt; repeated $1.404\to1.305$). Figure~\ref{fig:pass} plots the trajectory.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A2 incremental pass ablation on repeated architecture (actual GPU timings; exactness vs reference).}
+\label{tab:a2}
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule Stage & Nodes & Reachable & USIR1 B & Max error & Eval ns/pt & March ms \\ \midrule
+baseline & 87 & 84 & 38{,}915 & $1.11\times10^{-16}$ & 0.278 & 0.1489 \\
+canonicalize & 87 & 70 & 38{,}853 & $1.11\times10^{-16}$ & 0.269 & 0.1695 \\
+algebraic & 85 & 64 & 37{,}961 & $1.11\times10^{-16}$ & 0.264 & 0.1483 \\
+CSE/DCE & 63 & 63 & 28{,}094 & $1.11\times10^{-16}$ & 0.262 & 0.2052 \\
+structural & 57 & 33 & 25{,}697 & $1.11\times10^{-16}$ & 0.278 & 0.1476 \\
+e-graph & 33 & 33 & 14{,}883 & $1.11\times10^{-16}$ & 0.265 & 0.0545 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_pass_ablation.png}
+\caption{A2 bounded pass ablation: nodes, serialized bytes, SPIR-V instruction count and actual Vulkan evaluation/march times on the redundant repeated-architecture CSG.}
+\label{fig:pass}
+\end{figure}
+
+\subsection{A3: Target-specific CPU/GLSL/SPIR-V compilation}
+Six representative modules were compiled to CPU, optimized GLSL (\code{-O}), debug GLSL (\code{-O0}) and \code{-O0 + spirv-opt -O}. All SPIR-V variants pass \code{spirv-val}; max GPU--CPU difference is $3.16\times10^{-7}$ (Table~\ref{tab:a3}). O0 emits substantially more instructions/bytes (e.g.\ sphere $84/144/115$ instructions and $1332/2320/1884$~B across O/O0/spirv-opt); measured differences between O and O0 are small and mixed in this short-kernel regime, while compile times are 200--350~ms for both shader stages per module. Unsupported paths are explicitly rejected: gradient root on Vulkan, and reconstructed grid size exceeding a small constant budget. Figure~\ref{fig:target} visualizes compile time, SPIR-V bytes, actual GPU evaluation and CPU/GPU comparison.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A3 target compilation (O / O0 / spirv-opt: eval instructions, SPIR-V bytes, actual Vulkan eval ns/point).}
+\label{tab:a3}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l r r c c c r@{}}
+\toprule Module & CPU $\mu$s/pt & CPU asset B & Instr O/O0/opt & SPIR-V B O/O0/opt & GPU ns/pt O/O0/opt & Max GPU--CPU \\ \midrule
+sphere & 0.026 & 1{,}801 & 84/144/115 & 1{,}332/2{,}320/1{,}884 & 0.239/0.257/0.239 & $7.30\times10^{-8}$ \\
+mechanical opt. & 0.340 & 10{,}136 & 262/519/293 & 5{,}188/8{,}860/5{,}740 & 0.250/0.252/0.250 & $6.41\times10^{-8}$ \\
+repeated structural & 1.637 & 25{,}106 & 402/691/433 & 8{,}612/12{,}328/9{,}164 & 0.276/0.261/0.266 & $2.32\times10^{-8}$ \\
+grid12 & 0.258 & 15{,}996 & 162/311/182 & 2{,}924/5{,}304/3{,}308 & 0.262/0.260/0.263 & $1.48\times10^{-7}$ \\
+region d3 & 8.635 & 84{,}164 & 306/529/326 & 5{,}384/8{,}768/5{,}768 & 1.902/1.675/1.728 & $8.38\times10^{-8}$ \\
+neural12 & 1.437 & 56{,}832 & 256/895/287 & 4{,}576/14{,}140/5{,}128 & 0.254/0.275/0.264 & $3.16\times10^{-7}$ \\ \bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_target_compilation.png}
+\caption{A3 target compilation: compile time, SPIR-V size, actual Vulkan evaluation time and CPU/GPU comparison across modules and optimization profiles.}
+\label{fig:target}
+\end{figure}
+
+\subsection{A4: Cost-model calibration}
+Table~\ref{tab:coeffs} and Figure~\ref{fig:cost} report the fit. Held-out $R^2$ is $0.795$ for eval and $0.954$ for march (Pearson $r=0.967/0.977$); held-out MAE is $0.038$~ns/point and $0.030$~ms. All-row leave-one-out $R^2$ is $0.866/0.866$. The model is useful for ranking and planning but not a measurement replacement; march relative errors remain notably higher than eval relative errors. The separate production calibration context (\code{assets/calibration/current.json}) reports validation $R^2=0.983$ for its own feature/protocol, and the production 25-codec rabbit benchmark is retained separately with its own protocol.
+
+\subsection{A5: Planner error-budget sweep}
+Table~\ref{tab:a5} reports 12 runs over four objects and budgets $0.03/0.06/0.10$. Ten of twelve budgets are feasible. For the analytical objects (mechanical, thin) the strict formal contract selects the exact/structural module at every budget (validation max error 0) while the reference fields select empirical families. Requests below the achievable test max error (curved 0.03, rabbit 0.03) are explicitly reported infeasible; the planner returns the lowest-error valid fallback rather than claiming budget success. The selected candidate matches the measured-march oracle in 5/12 runs because the planner selects on a balanced normalized score using calibrated predictions, not an oracle measured-march sort; this is expected and reported. Figure~\ref{fig:budget} shows selected validation error and measured GPU march time versus budget.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A5 planner error-budget sweep (balanced objective; actual measured GPU march time; oracle = best measured-march eligible candidate).}
+\label{tab:a5}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l r l c r r r c@{}}
+\toprule Object & Budget & Selected & Feasible & Val max & Asset B & March ms & Oracle \\ \midrule
+mechanical & 0.03 & exact & yes & 0.0000 & 15{,}604 & 0.0596 & yes \\
+mechanical & 0.06 & exact & yes & 0.0000 & 15{,}604 & 0.0596 & no \\
+mechanical & 0.10 & exact & yes & 0.0000 & 15{,}604 & 0.0596 & no \\
+thin concavity & 0.03 & exact & yes & 0.0000 & 14{,}309 & 0.0410 & yes \\
+thin concavity & 0.06 & exact & yes & 0.0000 & 14{,}309 & 0.0410 & no \\
+thin concavity & 0.10 & exact & yes & 0.0000 & 14{,}309 & 0.0410 & no \\
+curved ripple & 0.03 & wavelet16 & no & 0.0544 & 38{,}376 & 0.0237 & -- \\
+curved ripple & 0.06 & wavelet16 & yes & 0.0544 & 38{,}376 & 0.0237 & no \\
+curved ripple & 0.10 & grid8 & yes & 0.0841 & 11{,}512 & 0.0166 & no \\
+rabbit & 0.03 & region d3 & no & 0.0308 & 127{,}452 & 2.2466 & -- \\
+rabbit & 0.06 & grid12 & yes & 0.0539 & 26{,}112 & 0.0647 & no \\
+rabbit & 0.10 & grid8 & yes & 0.0785 & 11{,}512 & 0.0749 & no \\ \bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_budget_selection.png}
+\caption{A5 planner budget sweep: selected validation maximum error versus requested budget and actual Vulkan march time for selected representations.}
+\label{fig:budget}
+\end{figure}
+
+\subsection{A6: Precision optimization}
+At a 0.01 quantization budget, precision allocation reduces logical payload by a mean $47.9\%$ across nine data modules (Table~\ref{tab:a6}); all optimized modules validate and roundtrip USIR1. Grids/symbols/regions select INT8; wavelet/tensor/RBF select FP16 or remain FP32 when the bound is not met; RBF48 stays FP32 because weight rounding exceeds the tight budget. Test field max changes by at most $+0.0019$ in these runs (often negligible), but declared empirical bounds still under-bound held-out points in several families with the same pre-existing training-bound limitation. Crucially, the prototype GLSL data path always loads float32 from the SSBO, so GPU data bytes and measured GPU times are unchanged (all nine rows report unchanged data bytes). We therefore claim a real logical payload reduction but \emph{not} GPU memory/time savings; packing FP16/INT8 in the shader ABI is future work (Figure~\ref{fig:precision}).
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A6 precision optimization under 0.01 quantization budget (logical payload bytes; bits histogram; test max error before$\to$after; measured GPU march before/after).}
+\label{tab:a6}
+\begin{tabular}{@{}l l r l r r r@{}}
+\toprule Object & Family & Bytes & Bits & Test max & Declared & March ms \\ \midrule
+curved & grid12 & 6912$\to$1728 & 8 & 0.0760$\to$0.0779 & 0.0606 & 0.0222/0.0222 \\
+curved & wavelet16 & 8192$\to$6144 & 16 & 0.0640$\to$0.0639 & 0.0621 & 0.0232/0.0232 \\
+curved & symbol12 & 3099$\to$795 & 8 & 0.2043$\to$0.2050 & 0.2055 & 0.0492/0.0492 \\
+curved & tensor8 & 1216$\to$304 & 16 & 0.0866$\to$0.0866 & 0.4456 & 0.0158/0.0158 \\
+curved & rbf48 & 768$\to$768 & 32 & 0.1417$\to$0.1417 & 0.1285 & 0.6149/0.6149 \\
+curved & region d2 & 4088$\to$1898 & 8 & 0.0600$\to$0.0602 & 0.0866 & 0.4715/0.4715 \\
+rabbit & grid12 & 6912$\to$1728 & 8 & 0.0509$\to$0.0508 & 0.0534 & 0.0221/0.0221 \\
+rabbit & region d2 & 4088$\to$1908 & 8/16 & 0.0630$\to$0.0632 & 0.1168 & 0.4814/0.4814 \\
+rabbit & rbf48 & 768$\to$768 & 32 & 0.1362$\to$0.1362 & 0.1338 & 0.6050/0.6050 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_precision.png}
+\caption{A6 precision optimization: logical payload reduction and held-out test error versus declared bounds. The prototype keeps a float32 SSBO so no GPU time improvement is claimed.}
+\label{fig:precision}
+\end{figure}
+
+\subsection{A7: Geometry, topology, normals and ray validation}
+The end-to-end selected representations are validated on the held-out test split in Table~\ref{tab:a7}. All six exact analytical selections have zero field/surface error, exact occupancy/topology and GPU ray hit IoU $1.000$; curved ripple selects wavelet16 (test max $0.0640$, normal mean $15.33^\circ$, occupancy IoU $0.962$, ray IoU $0.966$); rabbit selects grid12 (test max $0.0509$, normal $20.18^\circ$, occupancy IoU $0.891$, thin recall $0.912$, topology exact false, ray IoU $0.820$). Mean occupancy IoU is $0.982$, mean thin recall $0.982$, and mean ray hit IoU $0.973$. Normal errors for exact single primitives are $0^\circ$; smooth CSG exact-reference normals show 0.9--3.6$^\circ$ mean differences at edges because the reference comparison uses finite-difference normals at non-smooth boundaries, not gradient error (analytic vs FD random-point differences are $<4\times10^{-6}$). Empirical declared bounds are satisfied on 6/8 test selections; wavelet/grid training bounds under-cut test max by a few thousandths, which is an empirical-bound limitation rather than a hidden pass. Figures~\ref{fig:geo} and \ref{fig:ray} summarize metrics and actual GPU/CPU depth maps.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A7 held-out test metrics and GPU ray validation for selected representations. Normals in degrees vs finite-difference reference; topology = components+cavities exact on 14$^3$ grid; ray = GPU 96$\times$72 vs CPU reference.}
+\label{tab:a7}
+\begin{tabular}{@{}l l r r r r r c r r@{}}
+\toprule Object & Selected & Field max & Surf RMSE & Normal & IoU & Thin & Topo & Ray IoU & Depth RMSE \\ \midrule
+sphere & exact & 0.0000 & 0.0000 & 0.00 & 1.000 & 1.000 & yes & 1.000 & 0.0000 \\
+torus & exact & 0.0000 & 0.0000 & 0.00 & 1.000 & 1.000 & yes & 1.000 & 0.0000 \\
+mechanical & exact & 0.0000 & 0.0000 & 2.70 & 1.000 & 1.000 & yes & 1.000 & 0.0000 \\
+aircraft & exact & 0.0000 & 0.0000 & 0.90 & 1.000 & 1.000 & yes & 1.000 & 0.0000 \\
+repeated & exact & 0.0000 & 0.0000 & 2.69 & 1.000 & 1.000 & yes & 1.000 & 0.0000 \\
+thin & exact & 0.0000 & 0.0000 & 3.60 & 1.000 & 1.000 & yes & 1.000 & 0.0000 \\
+curved ripple & wavelet16 & 0.0640 & 0.0128 & 15.33 & 0.962 & 0.947 & yes & 0.966 & 0.0225 \\
+rabbit & grid12 & 0.0509 & 0.0140 & 20.18 & 0.891 & 0.912 & no & 0.820 & 0.0184 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_topology.png}
+\caption{A7 geometry, normal, occupancy/thin-feature/topology and GPU ray-march validation metrics on held-out test splits.}
+\label{fig:geo}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/prototypes/universal_ray_validation.png}
+\caption{A7 actual GPU selected ray-march depth maps versus CPU reference for four representative objects (96$\times$72 fixed camera).}
+\label{fig:ray}
+\end{figure}
+
+\subsection{A8: Progressive LOD and error-budget tree trimming}
+On curved ripple and rabbit region trees, trimming reduces active leaves from 470 to 1 and 316 to 1 across six budgets while test max error rises from ~0.06 to 0.24 (curved) and ~0.03 to 0.17 (rabbit); the bottom/top coarse training model error can be less than held-out error, again showing empirical-bound limitations. GPU evaluation becomes dramatically cheaper with fewer active boxes: curved $3.26\to0.247$~ns/point and rabbit $2.00\to0.247$~ns/point, with GPU march $3.29\to0.029$~ms and $2.24\to0.030$~ms (Table~\ref{tab:a8}). Progressive LOD cutoff levels 0--3 are monotone on test RMSE for both objects, and GPU evaluation/march cost increases with active boxes; LOD interpolation is finite and errors are stored in raw JSON. Figure~\ref{fig:lod} shows trimming and LOD trajectories plus cache timing.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A8 region trimming (selected budgets; active leaves, test max, declared bound, GPU eval/march) and progressive LOD cutoff (level, active boxes, test max, GPU eval/march).}
+\label{tab:a8}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule Object/mode & Budget/level & Leaves/boxes & Test max & Declared & Eval ns/pt & March ms \\ \midrule
+curved trim & 1.00 & 1 & 0.2439 & 0.2080 & 0.247 & 0.0285 \\
+curved trim & 0.09 & 22 & 0.0902 & 0.0886 & 0.316 & 0.2156 \\
+curved trim & 0.06 & 169 & 0.0600 & 0.0641 & 1.345 & 1.2026 \\
+curved trim & 0.03 & 470 & 0.0596 & 0.0641 & 3.263 & 3.2940 \\
+rabbit trim & 1.00 & 1 & 0.1682 & 0.1640 & 0.247 & 0.0296 \\
+rabbit trim & 0.09 & 71 & 0.0630 & 0.0896 & 0.616 & 0.5369 \\
+rabbit trim & 0.06 & 106 & 0.0574 & 0.0572 & 0.800 & 0.7787 \\
+rabbit trim & 0.03 & 316 & 0.0294 & 0.0395 & 2.000 & 2.2438 \\
+curved LOD & 0 / 1 / 2 / 3 & 1/8/64/470 & 0.2439/0.0902/0.0600/0.0596 & -- & 0.247/0.270/0.562/3.263 & 0.0285/0.0784/0.4814/3.2940 \\
+rabbit LOD & 0 / 1 / 2 / 3 & 1/8/64/316 & 0.1682/0.1319/0.0630/0.0294 & -- & 0.247/0.273/0.564/2.000 & 0.0296/0.0653/0.4871/2.2438 \\ \bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_lod_cache.png}
+\caption{A8 error-budget tree trimming and progressive LOD costs; A9 cache-hit timing and serialization/determinism checks.}
+\label{fig:lod}
+\end{figure}
+
+\subsection{A9: Serialization, cache and failure-mode audit}
+All 14 audit checks pass: deterministic USIR1 bytes, roundtrip hash/validation, CRC/truncation rejection, invalid parameter/op rejection, missing-root validation, UCS1 header/CRC, byte-identical cached SPIR-V, cache key sensitivity to budget/precision/LOD/profile, corruption invalidation/recompilation, graceful gradient-root and oversized-data rejection, SPIR-V validation, and actual GPU--CPU agreement ($1.59\times10^{-7}$ on a 512-point grid audit). First grid compile wall time was $362.9$~ms; a cache hit took $0.72$~ms (about $\times501$ wall-speedup in that run, dominated by avoiding glslc). Figure~\ref{fig:lod} shows the timing comparison.
+
+\subsection{A10: End-to-end planner and existing execution paths}
+At a common $0.08$ field-error budget, 8/8 objects meet budget; selected representations are exact/structural for the six analytic objects and wavelet16/grid12 for curved ripple/rabbit (Table~\ref{tab:a10}). Selected median actual GPU cost is $0.441$~ns/point evaluation and $0.0207$~ms march, with median compiled asset size $20{,}858$~B. Objective sensitivity on curved ripple changes selection from grid12 (min bytes, min predicted GPU, min measured GPU, balanced in earlier run) to wavelet16 for min error/balanced when measured costs are close; the planner records rationales and Pareto sets rather than a single hidden heuristic. The semantic-contract ablation is the most important negative result: allowing empirical downgrade on aircraft and repeated architecture selects grid12 (smaller/faster) but destroys topology (aircraft exact$\to$grid12: occupancy IoU $1.000\to0.692$, topology exact true$\to$false, test max $0\to0.072$; repeated: IoU $1.000\to0.089$, topology true$\to$false, test max $0\to0.058$). This quantitatively justifies the strict formal-contract default.
+
+Existing-path CPU comparisons (4{,}096 fixed points, same hardware) show USIR CPU evaluation is comparable and within $0.66$--$1.09\times$ of direct reference evaluators (Table~\ref{tab:paths}); it is faster on MESP and structure-program evaluators and slightly slower on aircraft. Actual GPU timings are provided for the USIR kernels; existing production benchmark timings are not merged because they use a different rabbit, renderer and protocol. For context only, the separate production 25-codec table reports, e.g., rabbit \code{none} finest ray $4.25$~ms / 8.39~MB, \code{uniform16} $4.02$~ms / 4.20~MB, \code{block_transform} $4.27$~ms / 0.52~MB, \code{tensor_train} $4.70$~ms / 0.59~MB, \code{hybrid} $11.9$~ms / 6.92~MB and \code{neural_evolutionary} $631.9$~ms / 0.48~MB (all on the production 640$\times$480 rabbit protocol; not comparable row-for-row with USIR's 160$\times$120 research fixed-camera runs).
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{A10 end-to-end selected representations at budget 0.08 (median planned GPU values actual Vulkan; ray IoU from separate 96$\times$72 validation).}
+\label{tab:a10}
+\begin{tabular}{@{}l l c r r r r r r@{}}
+\toprule Object & Selected & Budget & Val max & Test max & Asset B & Eval ns/pt & March ms & Ray IoU \\ \midrule
+sphere & exact & yes & 0.0000 & 0.0000 & 3{,}434 & 0.300 & 0.0253 & 1.000 \\
+torus & exact & yes & 0.0000 & 0.0000 & 3{,}575 & 0.306 & 0.0155 & 1.000 \\
+mechanical & exact & yes & 0.0000 & 0.0000 & 15{,}604 & 0.452 & 0.0175 & 1.000 \\
+aircraft & exact & yes & 0.0000 & 0.0000 & 45{,}699 & 1.074 & 0.0349 & 1.000 \\
+repeated & exact & yes & 0.0000 & 0.0000 & 33{,}998 & 0.627 & 0.0192 & 1.000 \\
+thin & exact & yes & 0.0000 & 0.0000 & 14{,}309 & 0.410 & 0.0093 & 1.000 \\
+curved ripple & wavelet16 & yes & 0.0544 & 0.0640 & 38{,}376 & 0.539 & 0.0233 & 0.966 \\
+rabbit & grid12 & yes & 0.0539 & 0.0509 & 26{,}112 & 0.430 & 0.0222 & 0.820 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Existing-path CPU comparison on 4{,}096 fixed points (ratio $<1$ means USIR faster) with actual USIR GPU timings.}
+\label{tab:paths}
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule Object & Existing $\mu$s/pt & USIR $\mu$s/pt & Ratio & GPU ns/pt & GPU march ms \\ \midrule
+mechanical & 0.187 & 0.175 & 0.93 & 0.250 & 0.0175 \\
+aircraft & 0.826 & 0.897 & 1.09 & 0.329 & 0.0347 \\
+repeated & 1.259 & 1.256 & 1.00 & 0.276 & 0.0180 \\
+thin concavity & 0.318 & 0.293 & 0.92 & 0.254 & 0.0092 \\
+MESP sphere+torus & 0.048 & 0.034 & 0.71 & 0.246 & 0.0078 \\
+GLDCL twisted box & 0.110 & 0.112 & 1.02 & 0.245 & 0.0082 \\
+structure grammar & 0.133 & 0.088 & 0.66 & 0.240 & 0.0080 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_representation_pareto.png}
+\caption{A10 representation portfolio: compiled asset bytes versus validation max field error for four objects, with marker size proportional to measured GPU march time and star marking the balanced planner pick.}
+\label{fig:pareto}
+\end{figure}
+
+Figure~\ref{fig:pareto} shows the representation trade-off space: no family dominates on all axes. Grids/wavelets offer inexpensive GPU lookup at moderate error; region fields have high CPU cost and can have high GPU cost for many active boxes; tensor trains compress strongly but have large truncation error on curved fields; RBF is compact but expensively divergent; neural-compiled expressions are cheap on GPU when small but achieve high error at the tested hidden width. The strict planner chooses analytic formal contracts for analytic objects, empirical grid/wavelet for reference fields, and reports measured Pareto fronts.
+
+\section{Ablation Studies}
+\label{sec:ablations}
+The ten experiments function as controlled ablations against identical objects, splits and measurement protocol within each comparison:
+\begin{itemize}
+\item \textbf{Bounded pass ablation (A2):} canonicalization + algebraic + CSE/DCE + structural factoring + bounded e-graph reduces IR/bytes with exact equivalence, but GPU time is mixed. The single largest march improvement occurs at e-graph extraction ($0.148\to0.055$~ms) while measured eval is slightly worse ($0.278\to0.265$~ns at baseline vs final; intermediate non-monotonicity visible). CPU/GPU time should never be inferred from node count alone.
+\item \textbf{Optimization-level ablation (A3):} glslc -O versus -O0 versus spirv-opt shows instruction/byte reduction as expected, but short-kernel GPU evaluation changes are small and sometimes noise-like; compile-time and device/driver are reported. The target layer rejects gradients and over-budget data explicitly instead of silently lowering incorrect code.
+\item \textbf{Cost-model calibration ablation (A4):} ridge regression with $\lambda=0.5$ gives held-out eval $R^2=0.795$/march $R^2=0.954$, but relative error on tiny march times is much weaker. Earlier unpaced GPU measurement (2 warmups) produced bimodal clock-state samples and poor held-out march $R^2$ ($-0.56$); adding warmup was a measurement-protocol correction and is reported honestly. Static features alone cannot resolve data-dependent ray divergence; no claim is made that the surrogate replaces measurements.
+\item \textbf{Error-budget / semantic-contract ablation (A5/A10):} strict contract policy prevents topology collapse on analytic CSG; loosening empirically improves bytes/measured march on some objects but can destroy topology (repeated occupancy IoU $1.000\to0.089$). Budgets below achievable error are infeasible and exposed.
+\item \textbf{Precision ablation (A6):} quantization reduces logical payload by mean $47.9\%$ with negligible test-error change under the tested budget, but because the prototype's data SSBO remains FP32, no GPU memory/time benefit is measured. This is a negative result for claiming runtime benefit from quantization alone.
+\item \textbf{LOD/trimming ablation (A8):} trimming and LOD provide large actual GPU cost reductions with expected error increases; training-derived declared bounds can under-bound held-out test error at coarse levels, so coarse LODs require independent validation before deployment.
+\item \textbf{Cache/serialization/failure ablation (A9):} deterministic USIR1/USC1 and content-addressed cache semantics pass all 14 checks; cache hits avoid glslc compile time compared with cold compile. Malformed/corrupted inputs and unsupported targets fail explicitly.
+\end{itemize}
+
+\section{Limitations}
+\label{sec:limitations}
+\begin{itemize}
+\item This is a Python/NumPy compiler prototype and standalone Vulkan compute runner, not an integrated production runtime. Production codecs, shaders, \code{.sdfc}/FLDD format, 25-codec benchmark and the preceding minimal SDF-IR prototype were not modified.
+\item Approximate-family declared error/Lipschitz bounds are empirical training/audit estimates; no global interval, Taylor or Bernstein certificate is produced for arbitrary data families. Held-out bound violations are measured and reported, not hidden.
+\item The GLSL backend supports forward evaluation and fixed-camera ray marching only; CPU analytic gradients are implemented and tested, but gradient nodes are explicitly rejected on Vulkan rather than compiled to shader derivatives. Nonuniform scale, folds, twists and all data families declare conservative/zero-set/approximate semantics rather than proving Euclidean distance.
+\item Data-backed kernels expand reconstructed grid coefficients into a single float32 SSBO and assume cubic grids/region layouts; precision quantization does not yet pack half/int formats in the GPU ABI, so logical payload savings do not translate to GPU bandwidth or memory savings in the prototype.
+\item Fixed-camera ray validation uses a 160$\times$120 timing frame and 96$\times$72 image validation with a declared-Lipschitz step factor; it does not model full renderer materials, multi-view perception, anti-aliasing, texture/LOD upload or production image quality. A single field-error budget does not encode topology or thin-feature preservation.
+\item The cost model uses eight static features and 28 actual kernels (21 train / 7 held-out); held-out evaluation fit is good but march MAPE is 32.6\% and static features cannot predict data-dependent traversal work. Production calibration/benchmark contexts have different protocols and are never merged.
+\item The e-graph pass is bounded and deterministic with a selected rewrite subset; it is not a complete equality-saturation proof engine. Region/tree and data-family adapters cover representative cases rather than every possible production asset or arbitrary non-cubic wavelet/dictionary settings.
+\item GPU timings depend on the AMD Radeon RADV device, power/clock state, driver and fixed batch/frame protocol; absolute numbers should not be extrapolated to other GPUs without recalibration. Actual timestamps are reported, not simulated estimates.
+\end{itemize}
+
+\section{Future Research}
+\label{sec:future}
+\begin{itemize}
+\item \textbf{Certified universal contracts:} integrate interval, Bernstein, Taylor-model and Lipschitz covering certificates for data families and smooth CSG so that declared bounds become sound proofs rather than training-empirical estimates; propagate certificates through precision and LOD trimming.
+\item \textbf{Derivative compilation and vector targets:} compile analytic gradients/normals and curvature to SPIR-V, validate against CPU gradients and central differences, and extend target profiles to compute shaders for glass/renderer materials with actual divergent branch/loop profiling.
+\item \textbf{Packed data precision in the ABI:} implement FP16/INT8 SSBO layouts, decode/unpack instructions and texture/sampler paths in GLSL so logical precision savings become measured bandwidth/runtime benefits; include actual GPU memory accounting.
+\item \textbf{Stronger calibrated cost models:} add data-dependent features (probe step counts, active leaf counts at LODs, divergence/working-set reuse, cache footprints), nonlinear/boosted surrogates and systematic cross-GPU calibration with held-out object families, always verifying predicted choices against measured timings.
+\item \textbf{Representation-aware planning:} include topology/normal/thin-feature and Lipschitz contracts as explicit optimizer constraints, support multi-objective Pareto queries (bytes, GPU eval, GPU march, compile time, error, topology), and test planner policies under strict versus explicit downgrade modes across more assets.
+\item \textbf{Production-compatible export:} define a clean lowering boundary to existing FLDD/type-14/type-15-compatible instructions or a versioned compiler-asset loader without breaking existing \code{.sdfc} compatibility; keep research containers separate until a production migration is justified.
+\item \textbf{Dynamic/on-demand and hybrid representations:} study paged/streamed execution of data-backed nodes, overlap of region boxes, anisotropic leaves, adaptive basis degree selection, multiple LODs with transition safety, and robust handling of thin/concave features.
+\end{itemize}
+
+\section{Conclusions}
+\label{sec:conclusions}
+We designed, implemented and measured a universal SDF representation compiler prototype with typed contract-bearing IR, deterministic serialization/caching, bounded optimization passes, CPU and GLSL/SPIR-V targets, a GPU-calibrated cost model, an error-budget planner and ten controlled experiments. The results support three concrete conclusions. First, one IR and compiler pipeline can compose analytical/CSG, MESP/GLDCL/structural, polynomial-region, sampled-grid, spectral, dictionary, tensor, RBF, neural-compiled and hybrid families while retaining explicit semantic classes and deterministic assets; 14/14 families validate, roundtrip and execute on Vulkan with GPU--CPU agreement $\le1.8\times10^{-6}$. Second, target-aware measurements matter: pass optimization can shrink bytes/nodes with exact equivalence while leaving or worsening measured GPU evaluation, and calibrated cost models can rank kernels but require honest held-out residuals and cannot replace measurements. Third, error budgets are insufficient without semantic contracts: empirical downgrades can achieve low scalar error and faster GPU march while collapsing topology (repeated IoU $1.000\to0.089$). Strict contract-preserving planning selects formal representations for analytic objects, achieves 8/8 budget feasibility and mean test occupancy IoU $0.982$ / ray IoU $0.973$, while clearly reporting empirical bound violations, precision non-benefits on the current float32 SSBO and cost-model uncertainty. The prototype preserves all production codecs and \code{.sdfc} compatibility and provides a reproducible research foundation for certified, derivative-aware, packed and production-integrated universal SDF compilation.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

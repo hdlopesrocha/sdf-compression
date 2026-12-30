@@ -1110,3 +1110,84 @@ Code/results: [`tools/report_prototypes/multiresolution/`](../tools/report_proto
 
 Code/results: [`tools/report_prototypes/evolution/`](../tools/report_prototypes/evolution/) · [`assets/prototypes/evolution_results.json`](../assets/prototypes/evolution_results.json)
 
+## USIR — Universal SDF Representation Compiler
+
+- **Report source:** [`universal_sdf_representation_compiler.tex`](report/universal_sdf_representation_compiler.tex)
+- **Algorithm:** Prompt 09 Universal SDF Representation Compiler (USIR): typed semantics-preserving IR, bounded optimization/e-graph passes, target-aware CPU/GLSL/SPIR-V compilation, calibrated GPU cost model, error-budget planner, deterministic cache and actual Vulkan measurements
+- **Status:** success
+- **Method:** Universal multi-family SDF representation compiler with explicit semantic/error/Lipschitz contracts, typed USIR DAG and data-backed families, bounded canonicalization/algebraic/CSE/DCE/factoring/fusion/precision/error-trim/e-graph optimization, CPU and GLSL/SPIR-V target compilation, calibrated GPU cost model, error-budget planner and ten controlled experiments/ablations.
+- Semantics are explicit and never silently merged: exact SDF, conservative SDF, zero-set-only implicit, approximate field and sampled field; each node/root also records distance/zero-set/sign class, error bound/class, Lipschitz bound/class, precision, LOD count, value bound, provenance and preservation flags.
+- All GPU numbers come from actual Vulkan timestamp queries of generated SPIR-V kernels on the machine listed above; CPU numbers are separate NumPy/reference timings and never substituted for GPU claims.
+- Approximate-family declared error bounds in this prototype are empirical training/valuation estimates, not global proofs; held-out test bound satisfaction and violations are reported explicitly.
+- Precision optimization reduces logical payload bytes; generated prototype shaders currently always read float32 data from the SSBO, so GPU memory/time improvements from lower precision are not claimed.
+- Existing production codecs, runtime, shaders and .sdfc/FLDD compatibility were not modified; production comparison data is context with a different protocol and is never merged into USIR experiment tables.
+- The preceding minimal SDF-IR prototype and its compiler_results.json are preserved unchanged; the new prototype lives alongside it as universal_*.py.
+- Intentional negative/mixed findings are retained: empirical bounds can under-bound on held-out points, GPU pass speedups vary with structural expansion/loops, planner selected candidates do not always match the measured-march oracle, and precision pass may leave GPU time statistically unchanged.
+
+| Metric | Value |
+|---|---:|
+| Families audited / GPU-supported | 14 / 14 |
+| Family audit max GPU–CPU diff | 1.806e-06 |
+| Pass ablation repeated nodes | 87 -> 33 (84 -> 33 reachable) |
+| Pass ablation USIR bytes | 38915 -> 14883 B |
+| Pass ablation GPU eval ns/pt | 0.278 -> 0.265 |
+| Target modules / variants valid | 6 / 3 (all SPIR-V valid=True) |
+| Cost-model kernels / held-out | 28 / 7 |
+| Cost-model held-out R² eval / march | 0.795 / 0.954 |
+| Planner budget-feasible runs | 10 / 12 |
+| Precision mean payload reduction (%) | 47.9161 |
+| Selected test topology exact | 7 / 8 |
+| Selected mean occupancy IoU / thin recall | 0.982 / 0.982 |
+| Selected mean GPU ray hit IoU | 0.9732 |
+| LOD trim / GPU LOD levels | 12 / 8 |
+| Serialization/cache checks | 14 / 14 passed |
+| Cache first vs hit wall (ms) | 362.9 vs 0.72 |
+| End-to-end budget met | 8 / 8 |
+| Selected median GPU eval / march | 0.441 ns/pt / 0.0207 ms |
+| Selected names | sphere=exact, torus=exact, mechanical_assembly=exact, aircraft_assembly=exact, repeated_architecture=exact, thin_concavity=exact, curved_ripple=wavelet16, rabbit=grid12 |
+| Total prototype runtime (s) | 110.8005 |
+
+![Universal SDF representation compiler architecture, semantic contract classes and the ten controlled experiments.](report/figures/prototypes/universal_compiler_architecture.png)
+
+*Universal SDF representation compiler architecture, semantic contract classes and the ten controlled experiments.*
+
+![A2 pass ablation: nodes, serialized bytes, SPIR-V instructions and actual Vulkan timings.](report/figures/prototypes/universal_pass_ablation.png)
+
+*A2 pass ablation: nodes, serialized bytes, SPIR-V instructions and actual Vulkan timings.*
+
+![A3 target compilation: compile time, SPIR-V size, actual GPU eval time and CPU/GPU comparison.](report/figures/prototypes/universal_target_compilation.png)
+
+*A3 target compilation: compile time, SPIR-V size, actual GPU eval time and CPU/GPU comparison.*
+
+![A4 GPU cost model: measured vs predicted evaluation/march costs, held-out residuals and ridge coefficients.](report/figures/prototypes/universal_cost_model.png)
+
+*A4 GPU cost model: measured vs predicted evaluation/march costs, held-out residuals and ridge coefficients.*
+
+![A10 representation portfolio: asset bytes versus validation field error, measured GPU march size and planner selection.](report/figures/prototypes/universal_representation_pareto.png)
+
+*A10 representation portfolio: asset bytes versus validation field error, measured GPU march size and planner selection.*
+
+![A5 planner budget sweep: selected validation error and actual GPU march time versus error budget.](report/figures/prototypes/universal_budget_selection.png)
+
+*A5 planner budget sweep: selected validation error and actual GPU march time versus error budget.*
+
+![A6 precision optimization: logical payload reduction and held-out test error / declared bounds.](report/figures/prototypes/universal_precision.png)
+
+*A6 precision optimization: logical payload reduction and held-out test error / declared bounds.*
+
+![A7 geometry/topology/ray validation of selected representations on held-out test splits.](report/figures/prototypes/universal_geometry_topology.png)
+
+*A7 geometry/topology/ray validation of selected representations on held-out test splits.*
+
+![A7 GPU selected ray-march depth maps versus CPU reference for four representative objects.](report/figures/prototypes/universal_ray_validation.png)
+
+*A7 GPU selected ray-march depth maps versus CPU reference for four representative objects.*
+
+![A8 error-budget tree trimming and progressive LOD GPU costs; A9 cache hit timing and determinism checks.](report/figures/prototypes/universal_lod_cache.png)
+
+*A8 error-budget tree trimming and progressive LOD GPU costs; A9 cache hit timing and determinism checks.*
+
+**Limitations / scope:** The prototype is a Python/NumPy compiler and standalone Vulkan compute research runner; it is not integrated into the production C++20 runtime or .sdfc format. Approximate fit bounds are empirical on training/audit points; no global interval/Taylor/Bernstein proof is produced for arbitrary data families in this prompt. The GLSL backend supports forward evaluation and ray marching only; gradient nodes are rejected explicitly rather than compiled to shader code. Data-family GLSL generation expands reconstructed grids into float32 SSBO data and assumes cubic grids. Generated shaders use a fixed 160x120/96x72 fixed-camera ray-march validation and a 65,536-point eval batch; results do not model a full renderer, materials, multi-view perception or production upload costs. Cost-model held-out errors and planner feasibility depend on the finite 29-kernel calibration set and the eight-shape dataset; evaluation used held-out rows/points but is not a proof of generalisation to arbitrary SDFs. Precision pass does not yet pack half/int formats in shader ABI; actual GPU memory reduction would require additional backend work. Ray-march validation compares a fixed camera and conservative step factor derived from declared Lipschitz metadata; approximate Lipschitz bounds can make steps small and do not certify image-level visual equivalence. The e-graph pass uses a bounded deterministic rewrite subset (commutativity, identities, transforms) with explicit node/iteration budgets; it is not a full equality-saturation theorem prover.
+
+Code/results: [`tools/report_prototypes/compiler/`](../tools/report_prototypes/compiler/) · [`assets/prototypes/universal_compiler_results.json`](../assets/prototypes/universal_compiler_results.json)
+

@@ -25,6 +25,7 @@ ORDER = [
     "certified", "mesp", "gldcl", "cpsr", "hrrc", "traversal",
     "perceptual", "compiler", "runtime", "self_refining", "topology",
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
+    "universal_compiler",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -65,6 +66,8 @@ META = {
                         "Procedural aircraft benchmark, scale-space probes, cross-scale prediction, anisotropic cells, adaptive representation selection, certification-aware allocation and progressive LOD"),
     "evolution": ("NSE", "Neural Structural Evolution", "neural_structural_evolution.tex",
                   "Evolutionary typed-SDF program synthesis with offline neural guidance, failure targeting, multi-fidelity evaluation, transfer, multi-resolution and GPU-calibrated selection (methods A-K)"),
+    "universal_compiler": ("USIR", "Universal SDF Representation Compiler", "universal_sdf_representation_compiler.tex",
+                           "Contract-preserving multi-family USIR, bounded optimization/e-graph passes, CPU/GLSL/SPIR-V targets, calibrated GPU cost model, error-budget planner and ten controlled experiments/ablations"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -146,6 +149,10 @@ PROTOTYPE_INFO = {
         "Evolutionary & neural synthesis", "Neural structural evolution",
         "Methods A-K and ablations: evolved typed SDF programs under one 15-shape protocol, mutation success, Pareto fronts, query savings and held-out accuracy/storage/GPU-surrogate trade-offs.",
     ),
+    "universal_compiler": (
+        "Certification & compiler", "Universal representation compilation",
+        "Multi-family USIR contracts, bounded passes/e-graph, CPU/GLSL/SPIR-V compilation, calibrated GPU cost model, strict semantic error-budget planning and ten controlled experiments.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -169,6 +176,7 @@ PREFERRED = {
     "structure": ["primitive", "symmetry", "repetition", "dictionary", "ablation", "lod", "neural", "residual", "bytes", "runtime"],
     "multiresolution": ["aircraft", "scale", "basis", "method", "ablation", "lod", "anisotropic", "certif", "bytes", "runtime"],
     "evolution": ["field", "combined", "surface", "bytes", "feasible", "pareto", "mutation", "query", "neural", "gpu", "runtime"],
+    "universal_compiler": ["families", "pass ablation", "cost-model", "planner", "precision", "topology", "lod", "cache", "end-to-end", "selected", "runtime"],
 }
 
 
@@ -719,6 +727,33 @@ def curate_metrics(slug, data):
         add("On-demand block nodes generated", "on_demand.surface_queries.final.block_nodes_generated")
         add("Full plan block node generations", "on_demand.full_lattice_node_generations")
         add("Lazy-vs-full max abs diff", "on_demand.max_lazy_vs_full_lattice_abs_diff")
+    elif slug == "universal_compiler":
+        mm = data.get("metrics", {})
+        keys = [
+            "Families audited / GPU-supported",
+            "Family audit max GPU–CPU diff",
+            "Pass ablation repeated nodes",
+            "Pass ablation USIR bytes",
+            "Pass ablation GPU eval ns/pt",
+            "Target modules / variants valid",
+            "Cost-model kernels / held-out",
+            "Cost-model held-out R² eval / march",
+            "Planner budget-feasible runs",
+            "Precision mean payload reduction (%)",
+            "Selected test topology exact",
+            "Selected mean occupancy IoU / thin recall",
+            "Selected mean GPU ray hit IoU",
+            "LOD trim / GPU LOD levels",
+            "Serialization/cache checks",
+            "Cache first vs hit wall (ms)",
+            "End-to-end budget met",
+            "Selected median GPU eval / march",
+            "Selected names",
+            "Total prototype runtime (s)",
+        ]
+        for k in keys:
+            if k in mm:
+                out.append((k, fmt_value(mm[k]) if not isinstance(mm[k], str) else mm[k]))
     else:
         allm = flatten_metrics(m)
         return select_metrics(slug, allm, 12)
@@ -1022,7 +1057,8 @@ def build_md(items):
         lim = to_list(data.get("limitations"))
         if lim:
             lines += ["**Limitations / scope:** " + " ".join(lim), ""]
-        lines += [f"Code/results: [`tools/report_prototypes/{slug}/`](../tools/report_prototypes/{slug}/) · [`assets/prototypes/{slug}_results.json`](../assets/prototypes/{slug}_results.json)", ""]
+        source_dir = "compiler" if slug == "universal_compiler" else slug
+        lines += [f"Code/results: [`tools/report_prototypes/{source_dir}/`](../tools/report_prototypes/{source_dir}/) · [`assets/prototypes/{slug}_results.json`](../assets/prototypes/{slug}_results.json)", ""]
     MD_OUT.write_text("\n".join(lines) + "\n")
     print(f"wrote {MD_OUT}")
 

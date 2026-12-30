@@ -72,6 +72,12 @@ function reportHref(p) {
   const rel = r.startsWith('../') ? `docs/${r.slice(3)}` : `docs/report/${r}`
   return `${REPO_BLOB}/${rel}`
 }
+function methodsHref(p) {
+  if (p.slug === 'universal_compiler') {
+    return `${REPO_BLOB}/tools/report_prototypes/compiler/UNIVERSAL_RESULTS.md`
+  }
+  return `${REPO_BLOB}/tools/report_prototypes/${p.slug}/RESULTS.md`
+}
 </script>
 
 <template>
@@ -129,7 +135,7 @@ function reportHref(p) {
           <div class="proto-links">
             <a :href="reportHref(activeProto)" target="_blank" rel="noopener noreferrer">report ↗</a>
             <a :href="`${REPO_BLOB}/assets/prototypes/${activeProto.slug}_results.json`" target="_blank" rel="noopener noreferrer">results JSON ↗</a>
-            <a :href="`${REPO_BLOB}/tools/report_prototypes/${activeProto.slug}/RESULTS.md`" target="_blank" rel="noopener noreferrer">methods ↗</a>
+            <a :href="methodsHref(activeProto)" target="_blank" rel="noopener noreferrer">methods ↗</a>
           </div>
         </div>
 

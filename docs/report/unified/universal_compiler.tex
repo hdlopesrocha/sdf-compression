@@ -1,0 +1,130 @@
+% Integrated section for the unified technical report; full standalone report:
+% docs/report/universal_sdf_representation_compiler.tex / .pdf; raw data:
+% assets/prototypes/universal_compiler_results.json and
+% assets/prototypes/universal_compiler_cost_model.json.
+\providecommand{\code}[1]{\texttt{\detokenize{#1}}}
+\section{Universal SDF Representation Compiler: Contract-Preserving Multi-Family IR and Error-Budget Planning}
+\label{sec:universal_compiler}
+
+Prompt~09 studies a universal SDF representation compiler that accepts heterogeneous
+mathematical SDF families, preserves explicit semantic/error/Lipschitz contracts, optimizes
+bounded typed programs, selects the cheapest valid executable representation for CPU and Vulkan
+targets and verifies it with real GPU measurements. The complete sixteen-section standalone
+report is \code{docs/report/universal_sdf_representation_compiler.tex} (PDF
+\code{docs/report/universal_sdf_representation_compiler.pdf}); reproducible sources live under
+\code{tools/report_prototypes/compiler/universal_*.py} and
+\code{universal_gpu_runner.cpp}, raw results in
+\code{assets/prototypes/universal_compiler_results.json} and
+\code{assets/prototypes/universal_compiler_cost_model.json}. No production codec, shader,
+\code{.sdfc}/FLDD compatibility path or the preceding Prompt-XX minimal SDF-IR prototype was
+modified.
+
+\paragraph{Universal IR and contract audit.} The typed USIR DAG plus data blocks cover analytical
+primitives, CSG/postfix smooth compositions, transforms/folds/twists, structural
+\code{repeat_union}/\code{symmetry_union} groups, polynomial octree regions, sampled grids,
+Walsh--Hadamard wavelets, symbol dictionaries, tensor trains, Gaussian RBF fields,
+neural-compiled explicit arithmetic/tanh expressions, hybrids and adapters for MESP, GLDCL and the
+\code{sdf_grammar.Program} structural language. Every node/root records semantics
+(\code{exact_sdf}, \code{conservative_sdf}, \code{zero_set_implicit},
+\code{approximate_field}, \code{sampled_field}), distance/zero-set/sign class, error bound and
+class, Lipschitz bound and class, gradient availability, value bound, precision, LOD count,
+provenance and preservation flags. Canonical deterministic USIR1 bytes (CRC32, aligned data
+blobs) and CRC32-protected USC1 compiled assets provide reproducible roundtrips; the structural
+hash includes dead nodes, while CSE/DCE explicitly removes them. All 14 audited families validate
+and compile to valid SPIR-V eval and ray-march kernels; maximum actual GPU--CPU difference is
+$1.81\times10^{-6}$. CPU analytic gradients over all operators and transforms match finite
+differences, while approximate-family declared bounds remain empirical training estimates and
+five of 14 families under-bound on an independent 400-point audit set, which is reported rather
+than hidden.
+
+\paragraph{Optimization and target compilation.} Bounded passes implement canonicalization
+(transform composition, commutative sorting), algebraic/constant simplification, CSE/DCE,
+structural repetition factoring into \code{repeat_union}, precision allocation, error-budget
+octree trimming and a bounded cost-extracting e-graph. On redundant repeated architecture,
+nodes shrink $87\to33$ and USIR1 bytes $38{,}915\to14{,}883$ with maximum exactness difference
+$1.11\times10^{-16}$; actual GPU evaluation changes from $0.278$ to $0.265$~ns/point while
+ray-march time drops from $0.149$ to $0.055$~ms, with non-monotone intermediate behaviour. CPU
+reference and GLSL/SPIR-V targets are compiled explicitly; six modules across \code{-O},
+\code{-O0} and \code{-O0 + spirv-opt -O} all pass \code{spirv-val} with max GPU--CPU diff
+$3.16\times10^{-7}$, while gradient roots and over-budget data are explicitly rejected. The
+standalone C++ Vulkan compute runner reports actual timestamp measurements on AMD Radeon Graphics
+(RADV REMBRANDT, timestamp period 10~ns) with explicit warmup/iterations and GPU memory/SSBO
+data binding.
+
+\paragraph{Calibrated GPU cost model and error-budget planner.} A ridge surrogate on eight
+static USIR/SPIR-V/data log features is calibrated on 28 actual Vulkan kernels (21 train / 7
+held-out) with 20 warmup and 15 timestamp iterations at 65{,}536 eval points and
+160$\times$120 march. Held-out $R^2$ is $0.795$ for evaluation nanosecond/point and $0.954$ for
+march milliseconds (MAE $0.038$~ns and $0.030$~ms; march MAPE 32.6\%); leave-one-out $R^2$ is
+$0.866/0.866$. Observed timings remain the reported comparisons; predictions are surrogate
+estimates only and are not substituted for measurements. The planner enforces validation field
+error budgets and, by default, prefers formal contract classes (\code{exact},
+\code{zero_set_exact}, \code{conservative}) over empirical/sampled models unless the caller
+explicitly allows empirical downgrade. The sweep over four objects and budgets $0.03/0.06/0.10$
+is feasible in 10/12 runs (below-achievable 0.03 requests on curved ripple and rabbit are
+reported infeasible). At a common 0.08 budget, 8/8 objects meet budget; all six analytical shapes
+select formal exact/structural representations and curved ripple/rabbit select wavelet16/grid12
+respectively. Selected median actual GPU cost is $0.441$~ns/point and $0.0207$~ms march with
+median compiled asset $20{,}858$~B. Held-out validation of selected objects yields topology exact
+for 7/8, mean occupancy IoU $0.982$, thin-feature recall $0.982$ and GPU ray-march hit IoU
+$0.973$; empirical bounds are satisfied on 6/8 test selections.
+
+\paragraph{Negative results and ablations.} Ten controlled experiments expose several
+non-benefits and safeguards. Precision optimization reduces logical data payload by a mean
+$47.9\%$ (INT8/FP16 selection under a 0.01 budget, max test error increase $+0.0019$), but
+because generated prototype shaders still use a float32 SSBO, GPU data bytes/timings are
+unchanged and no runtime saving is claimed. Allowing empirical downgrade on analytic CSG saves
+bytes/faster march on some modules but destroys topology: aircraft occupancy IoU falls
+$1.000\to0.692$ and repeated architecture $1.000\to0.089$ with exact topology changing
+true$\to$false; this quantitatively motivates the strict formal-contract default. Progressive
+LOD/octree trimming reduces region GPU eval $3.26\to0.247$~ns/point and march
+$3.29\to0.029$~ms at coarser error, with monotone LOD error trajectories, while training-derived
+coarse bounds can under-bound held-out error. Serialization/cache/failure checks pass 14/14,
+including byte-identical cached SPIR-V and corruption invalidation; a cold grid compile took
+$362.9$~ms versus $0.72$~ms cache hit. Existing-path CPU comparisons are within
+$0.66$--$1.09\times$ of direct reference evaluators, and all production benchmark numbers remain
+separate-protocol context.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_pass_ablation.png}
+\caption{Bounded pass ablation: IR nodes/bytes and actual Vulkan eval/march costs.}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_cost_model.png}
+\caption{GPU cost model calibrated on 28 actual Vulkan kernels with held-out rows.}
+\end{subfigure}
+\caption{Universal SDF representation compiler: optimization/GPU ablation and calibrated cost model.}
+\label{fig:universal_unified_cost}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_representation_pareto.png}
+\caption{Representation portfolio: bytes vs validation error and measured march size.}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/prototypes/universal_geometry_topology.png}
+\caption{Held-out geometry/topology/normal and GPU ray-march validation.}
+\end{subfigure}
+\caption{Universal compiler planner trade-offs and selected-representation validation.}
+\label{fig:universal_unified_pareto}
+\end{figure}
+
+\paragraph{Limitations and recommendation.} This is an isolated Python/NumPy compiler prototype
+with a standalone Vulkan compute runner, not a production runtime integration. Approximate
+bounds are empirical/valuation estimates rather than global certificates; GPU shaders support
+forward evaluation and fixed-camera ray march but reject gradient roots; precision packing is
+logical only; the cost model's static features cannot fully resolve data-dependent divergence
+and march MAPE is 32.6\%. The measured recommendation is to adopt the contract-bearing IR,
+deterministic serialization/cache semantics, explicit target diagnostics, strict semantic planner
+and measured cost calibration as a research foundation, while gating production promotion on
+certified bounds, derivative shader lowering, packed precision ABI, broader calibration and
+same-experiment production validation. All production codecs and existing compatibility remain
+intact.

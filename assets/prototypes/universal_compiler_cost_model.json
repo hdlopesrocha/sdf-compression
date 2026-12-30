@@ -1,0 +1,265 @@
+{
+  "schema": "usir-cost-model-v1",
+  "model": {
+    "calibrated": true,
+    "feature_names": [
+      "log1p_ir_nodes",
+      "log1p_spirv_instr",
+      "log1p_arith_ops",
+      "log1p_mem_ops",
+      "log1p_branch_loops",
+      "log1p_dynamic_ops",
+      "log1p_data_floats",
+      "log1p_ext_insts"
+    ],
+    "eval_weights": [
+      -0.00418572353088066,
+      0.07070668051754565,
+      -0.0055295071658905525,
+      0.03908223957260385,
+      0.11042795323166674,
+      0.003679448103507866,
+      -0.003559029345006896,
+      -0.011677196461124938
+    ],
+    "eval_intercept": -0.3465692771449494,
+    "march_weights": [
+      -0.01355537086103122,
+      -0.021978890745760676,
+      -0.0868302549405274,
+      -0.0578641150173318,
+      0.1704836824332207,
+      0.12667555372889644,
+      0.0003638119031786165,
+      0.006097002437292057
+    ],
+    "march_intercept": -0.2044037351703835,
+    "march_ref_width": 160,
+    "march_ref_height": 120,
+    "eval_train_metrics": {
+      "rows": 21,
+      "r2": 0.9760599846181031,
+      "mae": 0.01159663505226649,
+      "mape": 0.03297779524419323,
+      "pearson_r": 0.9880696674996255,
+      "median_abs_error": 0.00887213262846065
+    },
+    "eval_loo_metrics": {
+      "rows": 21,
+      "r2": 0.8917757039622274,
+      "mae": 0.02165949627220477,
+      "mape": 0.05875879938896657,
+      "pearson_r": 0.9465900711800861,
+      "median_abs_error": 0.012065164095812986
+    },
+    "march_train_metrics": {
+      "rows": 21,
+      "r2": 0.9416066008740883,
+      "mae": 0.03344811774557114,
+      "mape": 1.3707603140358577,
+      "pearson_r": 0.9712555821885734,
+      "median_abs_error": 0.02568390487466218
+    },
+    "march_loo_metrics": {
+      "rows": 21,
+      "r2": 0.5974095406022217,
+      "mae": 0.06727325353236935,
+      "mape": 2.208406793536012,
+      "pearson_r": 0.7791408291127989,
+      "median_abs_error": 0.051780983047198026
+    },
+    "calibration_meta": {
+      "rows": 21,
+      "feature_names": [
+        "log1p_ir_nodes",
+        "log1p_spirv_instr",
+        "log1p_arith_ops",
+        "log1p_mem_ops",
+        "log1p_branch_loops",
+        "log1p_dynamic_ops",
+        "log1p_data_floats",
+        "log1p_ext_insts"
+      ],
+      "target_eval": "gpu_ns_per_item (Vulkan timestamp, calibration protocol)",
+      "target_march": "gpu_march_ms at 160x120 fixed camera",
+      "regularization_lambda": 0.5,
+      "note": "Linear surrogate calibrated on actual generated-kernel Vulkan timestamps; LOO diagnostics reported; predictions are estimates, not measurements."
+    }
+  },
+  "protocol": {
+    "gpu_eval_points": 65536,
+    "gpu_march_width": 160,
+    "gpu_march_height": 120,
+    "gpu_iterations": 15,
+    "gpu_warmup": 20,
+    "target_eval": "gpu_ns_per_item",
+    "target_march": "gpu_march_ms",
+    "train_rows": 21,
+    "heldout_rows": 7,
+    "all_rows": 28,
+    "regularization_lambda": 0.5
+  },
+  "train_metrics": {
+    "eval": {
+      "rows": 21,
+      "r2": 0.9760599846181028,
+      "mae": 0.011596635052266532,
+      "mape": 0.03297779524419334,
+      "pearson_r": 0.9880696674996253,
+      "median_abs_error": 0.00887213262846076,
+      "rmse": 0.016409223165951656
+    },
+    "march": {
+      "rows": 21,
+      "r2": 0.9428951940637949,
+      "mae": 0.03198415334181991,
+      "mape": 1.138194587105024,
+      "pearson_r": 0.9722801461857333,
+      "median_abs_error": 0.01292838018096931,
+      "rmse": 0.04371890296079337
+    }
+  },
+  "heldout_metrics": {
+    "eval": {
+      "rows": 7,
+      "r2": 0.795399618915241,
+      "mae": 0.038139915027350715,
+      "mape": 0.08664486955682342,
+      "pearson_r": 0.9674040648345059,
+      "median_abs_error": 0.013821373702283923,
+      "rmse": 0.06589148050210189
+    },
+    "march": {
+      "rows": 7,
+      "r2": 0.9539263942008038,
+      "mae": 0.03035251073564956,
+      "mape": 0.32594971619732077,
+      "pearson_r": 0.9770992525256085,
+      "median_abs_error": 0.008652690481545804,
+      "rmse": 0.04602287276367945
+    }
+  },
+  "heldout_predictions": {
+    "eval_ns_per_item": {
+      "grammar_adapter": {
+        "measured": 0.240479,
+        "predicted": 0.2378731520468947
+      },
+      "grid8_curve": {
+        "measured": 0.255737,
+        "predicted": 0.2695583737022839
+      },
+      "mech_opt": {
+        "measured": 0.250244,
+        "predicted": 0.26112952625425473
+      },
+      "rbf32_curve": {
+        "measured": 0.297852,
+        "predicted": 0.34253340344137356
+      },
+      "region_d3_rabbit": {
+        "measured": 0.678101,
+        "predicted": 0.5124216760214679
+      },
+      "symbol12_curve": {
+        "measured": 0.26062,
+        "predicted": 0.2652727161116099
+      },
+      "wave16_curve": {
+        "measured": 0.286865,
+        "predicted": 0.26221178624970437
+      }
+    },
+    "march_ms": {
+      "grammar_adapter": {
+        "measured": 0.00796,
+        "predicted": 0.004909878175916288
+      },
+      "grid8_curve": {
+        "measured": 0.01644,
+        "predicted": 0.025092690481545804
+      },
+      "mech_opt": {
+        "measured": 0.01748,
+        "predicted": 0.024927556458033767
+      },
+      "rbf32_curve": {
+        "measured": 0.38084,
+        "predicted": 0.4563000824139476
+      },
+      "region_d3_rabbit": {
+        "measured": 0.58216,
+        "predicted": 0.4902957710931519
+      },
+      "symbol12_curve": {
+        "measured": 0.04892,
+        "predicted": 0.025530779941702247
+      },
+      "wave16_curve": {
+        "measured": 0.02324,
+        "predicted": 0.025843675006790245
+      }
+    }
+  },
+  "all_rows_loo": {
+    "eval": {
+      "rows": 28,
+      "r2": 0.8659939317463532,
+      "mae": 0.025356031877847535,
+      "mape": 0.06996444220980517,
+      "pearson_r": 0.9308887770228649,
+      "median_abs_error": 0.014425643618227832
+    },
+    "march": {
+      "rows": 28,
+      "r2": 0.866303554984855,
+      "mae": 0.048691318457542966,
+      "mape": 1.6681658729087074,
+      "pearson_r": 0.9309911878940924,
+      "median_abs_error": 0.025661826442381318
+    }
+  },
+  "train_ids": [
+    "aircraft_opt",
+    "gldcl_adapter",
+    "grid12_curve",
+    "grid12_rabbit",
+    "grid16_curve",
+    "grid8_mech",
+    "hybrid_curve",
+    "mech_baseline",
+    "mesp_adapter",
+    "neural12_curve",
+    "neural8_curve",
+    "rbf48_curve",
+    "region_d2_curve",
+    "region_d3_curve",
+    "repeated_baseline",
+    "repeated_opt",
+    "sphere_exact",
+    "tensor8_curve",
+    "thin_opt",
+    "torus_exact",
+    "wave8_curve"
+  ],
+  "heldout_ids": [
+    "grammar_adapter",
+    "grid8_curve",
+    "mech_opt",
+    "rbf32_curve",
+    "region_d3_rabbit",
+    "symbol12_curve",
+    "wave16_curve"
+  ],
+  "feature_names": [
+    "log1p_ir_nodes",
+    "log1p_spirv_instr",
+    "log1p_arith_ops",
+    "log1p_mem_ops",
+    "log1p_branch_loops",
+    "log1p_dynamic_ops",
+    "log1p_data_floats",
+    "log1p_ext_insts"
+  ],
+  "note": "Observed timings are actual Vulkan timestamps; predictions are surrogate estimates, never substituted for measured values in comparisons."
+}

@@ -103,6 +103,7 @@ const prototypeOrder = [
   'certified', 'mesp', 'gldcl', 'cpsr', 'hrrc', 'traversal',
   'perceptual', 'compiler', 'runtime', 'self_refining', 'topology',
   'temporal', 'xdf', 'basis', 'adaptive2', 'certtopo', 'structure', 'multiresolution', 'evolution',
+  'universal_compiler',
 ]
 const prototypeMeta = {
   certified: {
@@ -199,6 +200,11 @@ const prototypeMeta = {
     short: 'NSE', title: 'Neural Structural Evolution', report: 'neural_structural_evolution.tex',
     group: 'Evolutionary & neural synthesis', problemClass: 'Neural structural evolution',
     comparison: 'Methods A-K and ablations: evolved typed SDF programs under one 15-shape protocol, mutation success, Pareto fronts, query savings and held-out accuracy/storage/GPU-surrogate trade-offs.',
+  },
+  universal_compiler: {
+    short: 'USIR', title: 'Universal SDF Representation Compiler', report: 'universal_sdf_representation_compiler.tex',
+    group: 'Certification & compiler', problemClass: 'Universal representation compilation',
+    comparison: 'Multi-family USIR contracts, bounded passes/e-graph, CPU/GLSL/SPIR-V compilation, calibrated GPU cost model, strict semantic error-budget planning and ten controlled experiments.',
   },
 }
 
