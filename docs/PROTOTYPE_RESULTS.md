@@ -1817,3 +1817,66 @@ Code/results: [`tools/report_prototypes/procedural_discovery/`](../tools/report_
 
 Code/results: [`tools/report_prototypes/geometry_evolution/`](../tools/report_prototypes/geometry_evolution/) · [`assets/prototypes/geometry_evolution_results.json`](../assets/prototypes/geometry_evolution_results.json)
 
+## MCGR — Matched-Cost GPU Rendering Benchmark
+
+- **Report source:** [`matched_gpu_rendering_benchmark.tex`](report/matched_gpu_rendering_benchmark.tex)
+- **Algorithm:** Isolated matched-cost Vulkan rendering harness: hardware triangle-mesh rasterizer versus compute SDF ray-marchers (manual storage-buffer trilinear, hardware 3D-texture F16 trilinear, analytic torus) under identical camera and legacy shading.
+- **Status:** measured isolated benchmark prototype
+- **Method:** Matched-cost GPU rendering audit and benchmark design comparing original triangle meshes to uncompressed and executable SDF representations with actual Vulkan hardware timestamps, memory/upload accounting, image quality and RADV shader statistics.
+- Isolated matched protocol uses identical simplified legacy diagnostic shading for both mesh and SDF; production codec times from comparison.json are separate context with Material Lab shading.
+- Hardware mesh rasterization wins on the 69,674-triangle rabbit at 640x480 and 1280x720, while hardware-texture SDF execution is close and 5.77x faster than manual storage-buffer trilinear evaluation.
+- Analytic SDF execution is 5.45x faster than the 1,048,576-triangle torus mesh at 640x480 with 32 B parameters versus 18,892,812 B position+index storage; measured crossover is about 118k triangles at 640x480.
+- The software/execution representation matters more than persistent file size: production generic codecs span 4-3631 ms while specialized hardware-texture SDF runs in 0.105 ms for the same dense grid.
+- Full Material Lab PBR matched mesh rasterization and full 640x480 shaded execution of Prompt 16 evolved typed graphs remain unmeasured gaps.
+- No production codec, shader, runtime or .sdfc asset was modified; production inventory unchanged.
+
+| Metric | Value |
+|---|---:|
+| Rabbit mesh vertices / triangles | 35952 / 69674 |
+| Rabbit mesh raster 640x480 (ms) | 0.0828 |
+| Rabbit SDF buffer F32 640x480 (ms) | 0.6077 |
+| Rabbit SDF texture F16 640x480 (ms) | 0.1054 |
+| Texture vs buffer speedup | 5.77x |
+| Texture SDF vs mesh time ratio | 1.27x |
+| Rabbit OBJ file bytes | 2,408,417 B (2.30 MiB) |
+| Rabbit GPU mesh buffers | 1,698,936 B (1.62 MiB) |
+| Rabbit dense FP32 grid | 8,388,608 B (8.00 MiB) |
+| Rabbit F16 execution texture | 4,194,304 B (4.00 MiB) |
+| Rabbit texture upload / prep (ms) | 5.9627 |
+| Rabbit mesh vs texture PSNR / IoU | 34.48 dB / 0.9982 |
+| Rabbit buffer vs texture PSNR | 55.56 dB |
+| Torus 1.05M-triangle mesh raster 640x480 (ms) | 0.4115 |
+| Torus analytic SDF 640x480 (ms) | 0.0756 |
+| Torus SDF vs mesh speedup | 5.45x |
+| Torus 1.05M mesh storage (positions+indices) | 18,892,812 B (18.02 MiB) |
+| Analytic torus parameters | 32 B |
+| Torus 1M mesh vs analytic PSNR / IoU | 46.08 dB / 0.9990 |
+| Torus mesh/SDF crossover at 320 / 640 / 1280 px | 22k / 118k / 200k tris |
+| Torus 1.05M mesh upload prep (ms) | 27.34 |
+| RADV VGPRs texture / buffer / analytic | 32 / 48 / 24 |
+| Production inventory unchanged | true |
+
+![Production codec frontier and isolated matched-rendering points.](report/figures/prototypes/matched_rendering_frontier.png)
+
+*Production codec frontier and isolated matched-rendering points.*
+
+![Rabbit matched GPU timings across cameras and resolutions.](report/figures/prototypes/matched_rendering_rabbit_cameras.png)
+
+*Rabbit matched GPU timings across cameras and resolutions.*
+
+![Torus analytic SDF versus mesh raster triangle scaling and image agreement.](report/figures/prototypes/matched_rendering_torus_scaling.png)
+
+*Torus analytic SDF versus mesh raster triangle scaling and image agreement.*
+
+![Matched image comparison: rabbit mesh vs SDF texture and torus mesh vs analytic SDF, with 4x difference maps.](report/figures/prototypes/matched_rendering_quality.png)
+
+*Matched image comparison: rabbit mesh vs SDF texture and torus mesh vs analytic SDF, with 4x difference maps.*
+
+![Three-layer architecture and measured decision evidence.](report/figures/prototypes/matched_rendering_architecture.png)
+
+*Three-layer architecture and measured decision evidence.*
+
+**Limitations / scope:** Isolated benchmark uses identical simplified legacy diagnostic shading for mesh and SDF; full Material Lab PBR shading is not yet implemented in the mesh rasterizer, so production codec timings (from comparison.json) are context only and not directly time-comparable. RADV hardware counters for bandwidth/cache/occupancy/divergence are not exposed; RADV compiler register/code-size stats are captured instead. Torus analytic SDF is exact for the generated torus family; rabbit dense SDF uses the committed 128^3 FLDD grid and is not an exact analytical distance field. Resolution/camera timings are best-of-batches on one integrated AMD RADV GPU under shared-machine load; absolute sub-0.5 ms values have measurement noise (3-run medians and 5 batches used). Evolved Prompt 16 typed-graph candidates are not yet compiled into full 640x480 shaded shaders; only surrogate GPU costs and earlier 48x36 scalar/march checks exist. Mesh rasterization uses no culling and no shadows; this is a controlled baseline, not a production rasterizer.
+
+Code/results: [`tools/report_prototypes/matched_rendering/`](../tools/report_prototypes/matched_rendering/) · [`assets/prototypes/matched_rendering_results.json`](../assets/prototypes/matched_rendering_results.json)
+

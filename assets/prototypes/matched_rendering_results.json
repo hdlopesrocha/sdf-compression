@@ -1,0 +1,3159 @@
+{
+  "schema": "matched-rendering-results-v1",
+  "status": "measured isolated benchmark prototype",
+  "generated_utc": "2026-12-31T01:09:30Z",
+  "runtime_sec": 86.48938342600013,
+  "build": {
+    "shader_compiles": [
+      {
+        "shader": "bg.vert",
+        "source_bytes": 165,
+        "spv_bytes": 1156,
+        "compile_ms": 117.85238999436842
+      },
+      {
+        "shader": "bg.frag",
+        "source_bytes": 764,
+        "spv_bytes": 2792,
+        "compile_ms": 117.84992599859834
+      },
+      {
+        "shader": "mesh.vert",
+        "source_bytes": 777,
+        "spv_bytes": 2936,
+        "compile_ms": 118.69348599429941
+      },
+      {
+        "shader": "mesh.frag",
+        "source_bytes": 867,
+        "spv_bytes": 2856,
+        "compile_ms": 113.43923099775566
+      },
+      {
+        "shader": "sdf_buffer.comp",
+        "source_bytes": 3181,
+        "spv_bytes": 18572,
+        "compile_ms": 119.3294530021376
+      },
+      {
+        "shader": "sdf_texture.comp",
+        "source_bytes": 2313,
+        "spv_bytes": 14720,
+        "compile_ms": 117.38630599575117
+      },
+      {
+        "shader": "sdf_analytic.comp",
+        "source_bytes": 2396,
+        "spv_bytes": 14028,
+        "compile_ms": 118.8867279997794
+      },
+      {
+        "shader": "sdf_analytic.comp (ANALYTIC_NORMAL)",
+        "source_bytes": 2396,
+        "spv_bytes": 13692,
+        "compile_ms": 114.84676499821944
+      }
+    ],
+    "tool_build_ms": 2757.026423998468,
+    "spv_dir": "/home/hdlrocha/sdf-compression/build/matched_rendering/spv"
+  },
+  "radv_shader_stats": {
+    "available": true,
+    "capture_ms": 1518.3414880011696,
+    "shaders": {
+      "bg_vertex": {
+        "kind": "Vertex Shader as ESGS",
+        "sgprs": 128,
+        "vgprs": 24,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 1184
+      },
+      "bg_pixel": {
+        "kind": "Pixel Shader",
+        "sgprs": 128,
+        "vgprs": 8,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 184
+      },
+      "mesh_vertex": {
+        "kind": "Vertex Shader as ESGS",
+        "sgprs": 128,
+        "vgprs": 24,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 1344
+      },
+      "mesh_pixel": {
+        "kind": "Pixel Shader",
+        "sgprs": 128,
+        "vgprs": 16,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 364
+      },
+      "sdf_buffer": {
+        "kind": "Compute Shader",
+        "sgprs": 128,
+        "vgprs": 48,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 3068
+      },
+      "sdf_texture": {
+        "kind": "Compute Shader",
+        "sgprs": 128,
+        "vgprs": 32,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 1992
+      },
+      "sdf_analytic_fd": {
+        "kind": "Compute Shader",
+        "sgprs": 128,
+        "vgprs": 24,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 1652
+      },
+      "sdf_analytic_grad": {
+        "kind": "Compute Shader",
+        "sgprs": 128,
+        "vgprs": 24,
+        "spilled_sgprs": 0,
+        "spilled_vgprs": 0,
+        "code_size_bytes": 1468
+      }
+    },
+    "raw_block_count": 8
+  },
+  "protocol": {
+    "resolution_primary": [
+      640,
+      480
+    ],
+    "resolutions": [
+      [
+        320,
+        240
+      ],
+      [
+        640,
+        480
+      ],
+      [
+        1280,
+        720
+      ]
+    ],
+    "camera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "up": [
+        0,
+        1,
+        0
+      ],
+      "fov_deg": 45.0,
+      "views": {
+        "medium": [
+          35,
+          18,
+          2.2
+        ],
+        "close": [
+          35,
+          18,
+          1.45
+        ],
+        "distant": [
+          35,
+          18,
+          3.4
+        ],
+        "grazing": [
+          70,
+          5,
+          2.2
+        ],
+        "back": [
+          215,
+          18,
+          2.2
+        ]
+      }
+    },
+    "shading": "identical legacy production shading in both pipelines: Lambert 0.22+0.78*NdotL, leaf albedo (0.82,0.79,0.74), ray-dependent background, distance fog, gamma 1/2.2, RGBA8 output; simplified diagnostic shading, not the full Material Lab PBR path",
+    "sdf_march": "sphere tracing, max 192 steps, step scale 0.85, epsilon 0.00015, root box [-0.62,0.62]^3, tetrahedral 4-tap normals (e=0.03)",
+    "mesh_raster": "Vulkan hardware graphics pipeline, vertex+fragment shaders, indexed triangles, depth test, no culling, background full-screen pass, output RGBA8; GPU timestamps around repeated render passes (256-frame batches; fastest of 5 batches per run; median across process runs)",
+    "frames_per_batch": 256,
+    "runs_per_resolution": {
+      "320": 2,
+      "640": 3,
+      "1280": 2
+    },
+    "mesh_source": "rabbit.obj (normalized by existing Mesh loader; hole-closing adds 223 cap triangles? vertices 35952, triangles 69674 as loaded)"
+  },
+  "rabbit_by_resolution": {
+    "320": {
+      "rabbit": [
+        {
+          "name": "rabbit_medium",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.06969529999999999,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.145625,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0692708,
+            0.0701198
+          ],
+          "gpu_ms_median": 0.06969529999999999,
+          "gpu_ms_min": 0.0692708,
+          "gpu_ms_max": 0.0701198
+        },
+        {
+          "name": "rabbit_medium",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.4214365,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.145378,
+          "avg_ray_steps": 3.76803,
+          "avg_ray_steps_hit": 10.8569,
+          "avg_sdf_evals_hit": 14.8569,
+          "gpu_ms_runs": [
+            0.424166,
+            0.418707
+          ],
+          "gpu_ms_median": 0.4214365,
+          "gpu_ms_min": 0.418707,
+          "gpu_ms_max": 0.424166
+        },
+        {
+          "name": "rabbit_medium",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.06800325,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 5.77317,
+          "triangles": 0,
+          "hit_fraction": 0.145417,
+          "avg_ray_steps": 3.76553,
+          "avg_ray_steps_hit": 10.8683,
+          "avg_sdf_evals_hit": 14.8683,
+          "gpu_ms_runs": [
+            0.0676373,
+            0.0683692
+          ],
+          "gpu_ms_median": 0.06800325,
+          "gpu_ms_min": 0.0676373,
+          "gpu_ms_max": 0.0683692
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.08135490000000001,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.342305,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0804967,
+            0.0822131
+          ],
+          "gpu_ms_median": 0.08135490000000001,
+          "gpu_ms_min": 0.0804967,
+          "gpu_ms_max": 0.0822131
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.436198,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.34194,
+          "avg_ray_steps": 8.29991,
+          "avg_ray_steps_hit": 11.2454,
+          "avg_sdf_evals_hit": 15.2454,
+          "gpu_ms_runs": [
+            0.435252,
+            0.437144
+          ],
+          "gpu_ms_median": 0.436198,
+          "gpu_ms_min": 0.435252,
+          "gpu_ms_max": 0.437144
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.07158775,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.341953,
+          "avg_ray_steps": 8.29837,
+          "avg_ray_steps_hit": 11.2431,
+          "avg_sdf_evals_hit": 15.2431,
+          "gpu_ms_runs": [
+            0.0713772,
+            0.0717983
+          ],
+          "gpu_ms_median": 0.07158775,
+          "gpu_ms_min": 0.0713772,
+          "gpu_ms_max": 0.0717983
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.0528226,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.0601042,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0535836,
+            0.0520616
+          ],
+          "gpu_ms_median": 0.0528226,
+          "gpu_ms_min": 0.0520616,
+          "gpu_ms_max": 0.0535836
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.31881950000000003,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0600391,
+          "avg_ray_steps": 1.50701,
+          "avg_ray_steps_hit": 10.6528,
+          "avg_sdf_evals_hit": 14.6528,
+          "gpu_ms_runs": [
+            0.320127,
+            0.317512
+          ],
+          "gpu_ms_median": 0.31881950000000003,
+          "gpu_ms_min": 0.317512,
+          "gpu_ms_max": 0.320127
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.0670214,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0600391,
+          "avg_ray_steps": 1.50745,
+          "avg_ray_steps_hit": 10.6593,
+          "avg_sdf_evals_hit": 14.6593,
+          "gpu_ms_runs": [
+            0.0663564,
+            0.0676864
+          ],
+          "gpu_ms_median": 0.0670214,
+          "gpu_ms_min": 0.0663564,
+          "gpu_ms_max": 0.0676864
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.0663118,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.114271,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0660252,
+            0.0665984
+          ],
+          "gpu_ms_median": 0.0663118,
+          "gpu_ms_min": 0.0660252,
+          "gpu_ms_max": 0.0665984
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.516664,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.114141,
+          "avg_ray_steps": 3.95276,
+          "avg_ray_steps_hit": 13.4997,
+          "avg_sdf_evals_hit": 17.4997,
+          "gpu_ms_runs": [
+            0.517342,
+            0.515986
+          ],
+          "gpu_ms_median": 0.516664,
+          "gpu_ms_min": 0.515986,
+          "gpu_ms_max": 0.517342
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.0782228,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.114141,
+          "avg_ray_steps": 3.95079,
+          "avg_ray_steps_hit": 13.4809,
+          "avg_sdf_evals_hit": 17.4809,
+          "gpu_ms_runs": [
+            0.0791875,
+            0.0772581
+          ],
+          "gpu_ms_median": 0.0782228,
+          "gpu_ms_min": 0.0772581,
+          "gpu_ms_max": 0.0791875
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.06902900000000001,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.135065,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0686428,
+            0.0694152
+          ],
+          "gpu_ms_median": 0.06902900000000001,
+          "gpu_ms_min": 0.0686428,
+          "gpu_ms_max": 0.0694152
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.5820885,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.134531,
+          "avg_ray_steps": 3.93607,
+          "avg_ray_steps_hit": 12.5239,
+          "avg_sdf_evals_hit": 16.5239,
+          "gpu_ms_runs": [
+            0.588559,
+            0.575618
+          ],
+          "gpu_ms_median": 0.5820885,
+          "gpu_ms_min": 0.575618,
+          "gpu_ms_max": 0.588559
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.07759705,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.134531,
+          "avg_ray_steps": 3.93688,
+          "avg_ray_steps_hit": 12.5288,
+          "avg_sdf_evals_hit": 16.5288,
+          "gpu_ms_runs": [
+            0.0771997,
+            0.0779944
+          ],
+          "gpu_ms_median": 0.07759705,
+          "gpu_ms_min": 0.0771997,
+          "gpu_ms_max": 0.0779944
+        }
+      ],
+      "torus": [
+        {
+          "name": "torus_4096",
+          "representation": "mesh_raster",
+          "image": "torus_4096_mesh.png",
+          "gpu_ms": 0.017230799999999998,
+          "storage_bytes": 74892,
+          "upload_bytes": 100632,
+          "upload_prepare_ms": 0.511,
+          "triangles": 4096,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0155597,
+            0.0189019
+          ],
+          "gpu_ms_median": 0.017230799999999998,
+          "gpu_ms_min": 0.0155597,
+          "gpu_ms_max": 0.0189019
+        },
+        {
+          "name": "torus_16384",
+          "representation": "mesh_raster",
+          "image": "torus_16384_mesh.png",
+          "gpu_ms": 0.03083515,
+          "storage_bytes": 297228,
+          "upload_bytes": 397848,
+          "upload_prepare_ms": 0.834,
+          "triangles": 16384,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0268278,
+            0.0348425
+          ],
+          "gpu_ms_median": 0.03083515,
+          "gpu_ms_min": 0.0268278,
+          "gpu_ms_max": 0.0348425
+        },
+        {
+          "name": "torus_65536",
+          "representation": "mesh_raster",
+          "image": "torus_65536_mesh.png",
+          "gpu_ms": 0.0530529,
+          "storage_bytes": 1184268,
+          "upload_bytes": 1582104,
+          "upload_prepare_ms": 1.107,
+          "triangles": 65536,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0422481,
+            0.0638577
+          ],
+          "gpu_ms_median": 0.0530529,
+          "gpu_ms_min": 0.0422481,
+          "gpu_ms_max": 0.0638577
+        },
+        {
+          "name": "torus_262144",
+          "representation": "mesh_raster",
+          "image": "torus_262144_mesh.png",
+          "gpu_ms": 0.1164005,
+          "storage_bytes": 4727820,
+          "upload_bytes": 6309912,
+          "upload_prepare_ms": 4.113,
+          "triangles": 262144,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.114169,
+            0.118632
+          ],
+          "gpu_ms_median": 0.1164005,
+          "gpu_ms_min": 0.114169,
+          "gpu_ms_max": 0.118632
+        },
+        {
+          "name": "torus_1048576",
+          "representation": "mesh_raster",
+          "image": "torus_1048576_mesh.png",
+          "gpu_ms": 0.40521,
+          "storage_bytes": 18892812,
+          "upload_bytes": 25202712,
+          "upload_prepare_ms": 26.912,
+          "triangles": 1048576,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.404069,
+            0.406351
+          ],
+          "gpu_ms_median": 0.40521,
+          "gpu_ms_min": 0.404069,
+          "gpu_ms_max": 0.406351
+        },
+        {
+          "name": "torus_analytic",
+          "representation": "sdf_analytic_fd",
+          "image": "torus_sdf_analytic_fd.png",
+          "gpu_ms": 0.026297,
+          "storage_bytes": 32,
+          "upload_bytes": 0,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.100182,
+          "avg_ray_steps": 3.36081,
+          "avg_ray_steps_hit": 14.4667,
+          "avg_sdf_evals_hit": 18.4667,
+          "gpu_ms_runs": [
+            0.0262906,
+            0.0263034
+          ],
+          "gpu_ms_median": 0.026297,
+          "gpu_ms_min": 0.0262906,
+          "gpu_ms_max": 0.0263034
+        },
+        {
+          "name": "torus_analytic",
+          "representation": "sdf_analytic_grad",
+          "image": "torus_sdf_analytic_grad.png",
+          "gpu_ms": 0.0332406,
+          "storage_bytes": 32,
+          "upload_bytes": 0,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.100182,
+          "avg_ray_steps": 3.36081,
+          "avg_ray_steps_hit": 14.4667,
+          "avg_sdf_evals_hit": 18.4667,
+          "gpu_ms_runs": [
+            0.0292195,
+            0.0372617
+          ],
+          "gpu_ms_median": 0.0332406,
+          "gpu_ms_min": 0.0292195,
+          "gpu_ms_max": 0.0372617
+        }
+      ],
+      "prep_ms": {
+        "raster_init": 1.351,
+        "mesh_upload": 2.47499,
+        "sdf_buffer_init": 4.568175,
+        "texture_upload": 5.630365,
+        "sdf_texture_init": 0.146463,
+        "sdf_analytic_init": 0.30155200000000004
+      },
+      "texture_f16_upload_ms": 5.77317,
+      "grid_bytes_f32": 8388608,
+      "texture_f16_bytes": 4194304,
+      "mesh_gpu_bytes": 1698936,
+      "mesh_obj_bytes": 2408417
+    },
+    "640": {
+      "rabbit": [
+        {
+          "name": "rabbit_medium",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.0828442,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.145557,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0828442,
+            0.0883616,
+            0.0825014
+          ],
+          "gpu_ms_median": 0.0828442,
+          "gpu_ms_min": 0.0825014,
+          "gpu_ms_max": 0.0883616
+        },
+        {
+          "name": "rabbit_medium",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.607676,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.145387,
+          "avg_ray_steps": 3.7712,
+          "avg_ray_steps_hit": 10.8912,
+          "avg_sdf_evals_hit": 14.8912,
+          "gpu_ms_runs": [
+            0.607676,
+            0.609789,
+            0.606018
+          ],
+          "gpu_ms_median": 0.607676,
+          "gpu_ms_min": 0.606018,
+          "gpu_ms_max": 0.609789
+        },
+        {
+          "name": "rabbit_medium",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.105404,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 5.9627,
+          "triangles": 0,
+          "hit_fraction": 0.145407,
+          "avg_ray_steps": 3.7697,
+          "avg_ray_steps_hit": 10.8966,
+          "avg_sdf_evals_hit": 14.8966,
+          "gpu_ms_runs": [
+            0.105404,
+            0.105414,
+            0.103733
+          ],
+          "gpu_ms_median": 0.105404,
+          "gpu_ms_min": 0.103733,
+          "gpu_ms_max": 0.105414
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.128333,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.342236,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.128333,
+            0.135471,
+            0.122111
+          ],
+          "gpu_ms_median": 0.128333,
+          "gpu_ms_min": 0.122111,
+          "gpu_ms_max": 0.135471
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.649268,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.341807,
+          "avg_ray_steps": 8.30693,
+          "avg_ray_steps_hit": 11.2203,
+          "avg_sdf_evals_hit": 15.2203,
+          "gpu_ms_runs": [
+            0.649268,
+            0.648809,
+            0.64949
+          ],
+          "gpu_ms_median": 0.649268,
+          "gpu_ms_min": 0.648809,
+          "gpu_ms_max": 0.64949
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.160457,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.341839,
+          "avg_ray_steps": 8.30516,
+          "avg_ray_steps_hit": 11.2277,
+          "avg_sdf_evals_hit": 15.2277,
+          "gpu_ms_runs": [
+            0.160457,
+            0.164905,
+            0.159632
+          ],
+          "gpu_ms_median": 0.160457,
+          "gpu_ms_min": 0.159632,
+          "gpu_ms_max": 0.164905
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.0791489,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.0600749,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0791489,
+            0.0812169,
+            0.0741625
+          ],
+          "gpu_ms_median": 0.0791489,
+          "gpu_ms_min": 0.0741625,
+          "gpu_ms_max": 0.0812169
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.519381,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.06,
+          "avg_ray_steps": 1.51055,
+          "avg_ray_steps_hit": 10.6679,
+          "avg_sdf_evals_hit": 14.6679,
+          "gpu_ms_runs": [
+            0.519381,
+            0.521167,
+            0.517738
+          ],
+          "gpu_ms_median": 0.519381,
+          "gpu_ms_min": 0.517738,
+          "gpu_ms_max": 0.521167
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.0926995,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0599967,
+          "avg_ray_steps": 1.51108,
+          "avg_ray_steps_hit": 10.6695,
+          "avg_sdf_evals_hit": 14.6695,
+          "gpu_ms_runs": [
+            0.0926995,
+            0.0905058,
+            0.146709
+          ],
+          "gpu_ms_median": 0.0926995,
+          "gpu_ms_min": 0.0905058,
+          "gpu_ms_max": 0.146709
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.0854848,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.114342,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0847361,
+            0.0854848,
+            0.123423
+          ],
+          "gpu_ms_median": 0.0854848,
+          "gpu_ms_min": 0.0847361,
+          "gpu_ms_max": 0.123423
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.750062,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.114154,
+          "avg_ray_steps": 3.95382,
+          "avg_ray_steps_hit": 13.4809,
+          "avg_sdf_evals_hit": 17.4809,
+          "gpu_ms_runs": [
+            0.750062,
+            0.730696,
+            0.83982
+          ],
+          "gpu_ms_median": 0.750062,
+          "gpu_ms_min": 0.730696,
+          "gpu_ms_max": 0.83982
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.122888,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.114163,
+          "avg_ray_steps": 3.95303,
+          "avg_ray_steps_hit": 13.4809,
+          "avg_sdf_evals_hit": 17.4809,
+          "gpu_ms_runs": [
+            0.122888,
+            0.108938,
+            0.163087
+          ],
+          "gpu_ms_median": 0.122888,
+          "gpu_ms_min": 0.108938,
+          "gpu_ms_max": 0.163087
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.089165,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.135,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.089165,
+            0.0860334,
+            0.126408
+          ],
+          "gpu_ms_median": 0.089165,
+          "gpu_ms_min": 0.0860334,
+          "gpu_ms_max": 0.126408
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.845826,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.134554,
+          "avg_ray_steps": 3.93371,
+          "avg_ray_steps_hit": 12.5079,
+          "avg_sdf_evals_hit": 16.5079,
+          "gpu_ms_runs": [
+            0.845826,
+            0.845513,
+            0.922995
+          ],
+          "gpu_ms_median": 0.845826,
+          "gpu_ms_min": 0.845513,
+          "gpu_ms_max": 0.922995
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.112729,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.134557,
+          "avg_ray_steps": 3.93422,
+          "avg_ray_steps_hit": 12.5127,
+          "avg_sdf_evals_hit": 16.5127,
+          "gpu_ms_runs": [
+            0.112729,
+            0.104758,
+            0.140712
+          ],
+          "gpu_ms_median": 0.112729,
+          "gpu_ms_min": 0.104758,
+          "gpu_ms_max": 0.140712
+        }
+      ],
+      "torus": [
+        {
+          "name": "torus_4096",
+          "representation": "mesh_raster",
+          "image": "torus_4096_mesh.png",
+          "gpu_ms": 0.0403845,
+          "storage_bytes": 74892,
+          "upload_bytes": 100632,
+          "upload_prepare_ms": 1.428,
+          "triangles": 4096,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0292322,
+            0.0403845,
+            0.0436042
+          ],
+          "gpu_ms_median": 0.0403845,
+          "gpu_ms_min": 0.0292322,
+          "gpu_ms_max": 0.0436042
+        },
+        {
+          "name": "torus_16384",
+          "representation": "mesh_raster",
+          "image": "torus_16384_mesh.png",
+          "gpu_ms": 0.0354742,
+          "storage_bytes": 297228,
+          "upload_bytes": 397848,
+          "upload_prepare_ms": 1.336,
+          "triangles": 16384,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0329616,
+            0.0354742,
+            0.0469609
+          ],
+          "gpu_ms_median": 0.0354742,
+          "gpu_ms_min": 0.0329616,
+          "gpu_ms_max": 0.0469609
+        },
+        {
+          "name": "torus_65536",
+          "representation": "mesh_raster",
+          "image": "torus_65536_mesh.png",
+          "gpu_ms": 0.0558316,
+          "storage_bytes": 1184268,
+          "upload_bytes": 1582104,
+          "upload_prepare_ms": 1.986,
+          "triangles": 65536,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0558316,
+            0.0496395,
+            0.0754652
+          ],
+          "gpu_ms_median": 0.0558316,
+          "gpu_ms_min": 0.0496395,
+          "gpu_ms_max": 0.0754652
+        },
+        {
+          "name": "torus_262144",
+          "representation": "mesh_raster",
+          "image": "torus_262144_mesh.png",
+          "gpu_ms": 0.129657,
+          "storage_bytes": 4727820,
+          "upload_bytes": 6309912,
+          "upload_prepare_ms": 5.444,
+          "triangles": 262144,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.129657,
+            0.124517,
+            0.164588
+          ],
+          "gpu_ms_median": 0.129657,
+          "gpu_ms_min": 0.124517,
+          "gpu_ms_max": 0.164588
+        },
+        {
+          "name": "torus_1048576",
+          "representation": "mesh_raster",
+          "image": "torus_1048576_mesh.png",
+          "gpu_ms": 0.411518,
+          "storage_bytes": 18892812,
+          "upload_bytes": 25202712,
+          "upload_prepare_ms": 27.34,
+          "triangles": 1048576,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.411518,
+            0.399837,
+            0.439237
+          ],
+          "gpu_ms_median": 0.411518,
+          "gpu_ms_min": 0.399837,
+          "gpu_ms_max": 0.439237
+        },
+        {
+          "name": "torus_analytic",
+          "representation": "sdf_analytic_fd",
+          "image": "torus_sdf_analytic_fd.png",
+          "gpu_ms": 0.0750191,
+          "storage_bytes": 32,
+          "upload_bytes": 0,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.100208,
+          "avg_ray_steps": 3.35826,
+          "avg_ray_steps_hit": 14.4412,
+          "avg_sdf_evals_hit": 18.4412,
+          "gpu_ms_runs": [
+            0.0750191,
+            0.0700178,
+            0.087313
+          ],
+          "gpu_ms_median": 0.0750191,
+          "gpu_ms_min": 0.0700178,
+          "gpu_ms_max": 0.087313
+        },
+        {
+          "name": "torus_analytic",
+          "representation": "sdf_analytic_grad",
+          "image": "torus_sdf_analytic_grad.png",
+          "gpu_ms": 0.0755561,
+          "storage_bytes": 32,
+          "upload_bytes": 0,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.100208,
+          "avg_ray_steps": 3.35826,
+          "avg_ray_steps_hit": 14.4412,
+          "avg_sdf_evals_hit": 18.4412,
+          "gpu_ms_runs": [
+            0.0755561,
+            0.0688723,
+            0.0870805
+          ],
+          "gpu_ms_median": 0.0755561,
+          "gpu_ms_min": 0.0688723,
+          "gpu_ms_max": 0.0870805
+        }
+      ],
+      "prep_ms": {
+        "raster_init": 1.76182,
+        "mesh_upload": 2.44064,
+        "sdf_buffer_init": 3.24356,
+        "texture_upload": 5.9627,
+        "sdf_texture_init": 0.141659,
+        "sdf_analytic_init": 0.379962
+      },
+      "texture_f16_upload_ms": 5.9627,
+      "grid_bytes_f32": 8388608,
+      "texture_f16_bytes": 4194304,
+      "mesh_gpu_bytes": 1698936,
+      "mesh_obj_bytes": 2408417
+    },
+    "1280": {
+      "rabbit": [
+        {
+          "name": "rabbit_medium",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.15729949999999998,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.109149,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.162102,
+            0.152497
+          ],
+          "gpu_ms_median": 0.15729949999999998,
+          "gpu_ms_min": 0.152497,
+          "gpu_ms_max": 0.162102
+        },
+        {
+          "name": "rabbit_medium",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.951584,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.10901,
+          "avg_ray_steps": 2.82728,
+          "avg_ray_steps_hit": 10.8708,
+          "avg_sdf_evals_hit": 14.8708,
+          "gpu_ms_runs": [
+            0.960283,
+            0.942885
+          ],
+          "gpu_ms_median": 0.951584,
+          "gpu_ms_min": 0.942885,
+          "gpu_ms_max": 0.960283
+        },
+        {
+          "name": "rabbit_medium",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.307544,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 8.08586,
+          "triangles": 0,
+          "hit_fraction": 0.10902,
+          "avg_ray_steps": 2.82685,
+          "avg_ray_steps_hit": 10.8762,
+          "avg_sdf_evals_hit": 14.8762,
+          "gpu_ms_runs": [
+            0.2516,
+            0.363488
+          ],
+          "gpu_ms_median": 0.307544,
+          "gpu_ms_min": 0.2516,
+          "gpu_ms_max": 0.363488
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.2368245,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.256667,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.239983,
+            0.233666
+          ],
+          "gpu_ms_median": 0.2368245,
+          "gpu_ms_min": 0.233666,
+          "gpu_ms_max": 0.239983
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 1.0029585,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.256347,
+          "avg_ray_steps": 6.33943,
+          "avg_ray_steps_hit": 11.2222,
+          "avg_sdf_evals_hit": 15.2222,
+          "gpu_ms_runs": [
+            0.996417,
+            1.0095
+          ],
+          "gpu_ms_median": 1.0029585,
+          "gpu_ms_min": 0.996417,
+          "gpu_ms_max": 1.0095
+        },
+        {
+          "name": "rabbit_close",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.385007,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.256366,
+          "avg_ray_steps": 6.33857,
+          "avg_ray_steps_hit": 11.2269,
+          "avg_sdf_evals_hit": 15.2269,
+          "gpu_ms_runs": [
+            0.385339,
+            0.384675
+          ],
+          "gpu_ms_median": 0.385007,
+          "gpu_ms_min": 0.384675,
+          "gpu_ms_max": 0.385339
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.134901,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.0450738,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.136841,
+            0.132961
+          ],
+          "gpu_ms_median": 0.134901,
+          "gpu_ms_min": 0.132961,
+          "gpu_ms_max": 0.136841
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 0.734553,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0450065,
+          "avg_ray_steps": 1.13202,
+          "avg_ray_steps_hit": 10.6707,
+          "avg_sdf_evals_hit": 14.6707,
+          "gpu_ms_runs": [
+            0.734038,
+            0.735068
+          ],
+          "gpu_ms_median": 0.734553,
+          "gpu_ms_min": 0.734038,
+          "gpu_ms_max": 0.735068
+        },
+        {
+          "name": "rabbit_distant",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.1834425,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0450098,
+          "avg_ray_steps": 1.13199,
+          "avg_ray_steps_hit": 10.6776,
+          "avg_sdf_evals_hit": 14.6776,
+          "gpu_ms_runs": [
+            0.179715,
+            0.18717
+          ],
+          "gpu_ms_median": 0.1834425,
+          "gpu_ms_min": 0.179715,
+          "gpu_ms_max": 0.18717
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.16550199999999998,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.0857563,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.168873,
+            0.162131
+          ],
+          "gpu_ms_median": 0.16550199999999998,
+          "gpu_ms_min": 0.162131,
+          "gpu_ms_max": 0.168873
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 1.0010940000000002,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0856066,
+          "avg_ray_steps": 2.963,
+          "avg_ray_steps_hit": 13.4637,
+          "avg_sdf_evals_hit": 17.4637,
+          "gpu_ms_runs": [
+            1.00791,
+            0.994278
+          ],
+          "gpu_ms_median": 1.0010940000000002,
+          "gpu_ms_min": 0.994278,
+          "gpu_ms_max": 1.00791
+        },
+        {
+          "name": "rabbit_grazing",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.2831095,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0856174,
+          "avg_ray_steps": 2.96168,
+          "avg_ray_steps_hit": 13.4653,
+          "avg_sdf_evals_hit": 17.4653,
+          "gpu_ms_runs": [
+            0.280072,
+            0.286147
+          ],
+          "gpu_ms_median": 0.2831095,
+          "gpu_ms_min": 0.280072,
+          "gpu_ms_max": 0.286147
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "mesh_raster",
+          "gpu_ms": 0.184521,
+          "storage_bytes": 2408417,
+          "upload_bytes": 1698936,
+          "upload_prepare_ms": 0,
+          "triangles": 69674,
+          "hit_fraction": 0.101252,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.18849,
+            0.180552
+          ],
+          "gpu_ms_median": 0.184521,
+          "gpu_ms_min": 0.180552,
+          "gpu_ms_max": 0.18849
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "sdf_buffer_f32",
+          "gpu_ms": 1.0229949999999999,
+          "storage_bytes": 8388672,
+          "upload_bytes": 8388608,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.100924,
+          "avg_ray_steps": 2.94661,
+          "avg_ray_steps_hit": 12.5009,
+          "avg_sdf_evals_hit": 16.5009,
+          "gpu_ms_runs": [
+            1.02993,
+            1.01606
+          ],
+          "gpu_ms_median": 1.0229949999999999,
+          "gpu_ms_min": 1.01606,
+          "gpu_ms_max": 1.02993
+        },
+        {
+          "name": "rabbit_back",
+          "representation": "sdf_texture_f16",
+          "gpu_ms": 0.3064065,
+          "storage_bytes": 4194304,
+          "upload_bytes": 4194304,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.10093,
+          "avg_ray_steps": 2.94673,
+          "avg_ray_steps_hit": 12.5075,
+          "avg_sdf_evals_hit": 16.5075,
+          "gpu_ms_runs": [
+            0.250875,
+            0.361938
+          ],
+          "gpu_ms_median": 0.3064065,
+          "gpu_ms_min": 0.250875,
+          "gpu_ms_max": 0.361938
+        }
+      ],
+      "torus": [
+        {
+          "name": "torus_4096",
+          "representation": "mesh_raster",
+          "image": "torus_4096_mesh.png",
+          "gpu_ms": 0.0669439,
+          "storage_bytes": 74892,
+          "upload_bytes": 100632,
+          "upload_prepare_ms": 2.848,
+          "triangles": 4096,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0724339,
+            0.0614539
+          ],
+          "gpu_ms_median": 0.0669439,
+          "gpu_ms_min": 0.0614539,
+          "gpu_ms_max": 0.0724339
+        },
+        {
+          "name": "torus_16384",
+          "representation": "mesh_raster",
+          "image": "torus_16384_mesh.png",
+          "gpu_ms": 0.0751054,
+          "storage_bytes": 297228,
+          "upload_bytes": 397848,
+          "upload_prepare_ms": 1.396,
+          "triangles": 16384,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0745591,
+            0.0756517
+          ],
+          "gpu_ms_median": 0.0751054,
+          "gpu_ms_min": 0.0745591,
+          "gpu_ms_max": 0.0756517
+        },
+        {
+          "name": "torus_65536",
+          "representation": "mesh_raster",
+          "image": "torus_65536_mesh.png",
+          "gpu_ms": 0.0960521,
+          "storage_bytes": 1184268,
+          "upload_bytes": 1582104,
+          "upload_prepare_ms": 2.181,
+          "triangles": 65536,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.0964133,
+            0.0956909
+          ],
+          "gpu_ms_median": 0.0960521,
+          "gpu_ms_min": 0.0956909,
+          "gpu_ms_max": 0.0964133
+        },
+        {
+          "name": "torus_262144",
+          "representation": "mesh_raster",
+          "image": "torus_262144_mesh.png",
+          "gpu_ms": 0.2016905,
+          "storage_bytes": 4727820,
+          "upload_bytes": 6309912,
+          "upload_prepare_ms": 6.053,
+          "triangles": 262144,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.201455,
+            0.201926
+          ],
+          "gpu_ms_median": 0.2016905,
+          "gpu_ms_min": 0.201455,
+          "gpu_ms_max": 0.201926
+        },
+        {
+          "name": "torus_1048576",
+          "representation": "mesh_raster",
+          "image": "torus_1048576_mesh.png",
+          "gpu_ms": 0.472655,
+          "storage_bytes": 18892812,
+          "upload_bytes": 25202712,
+          "upload_prepare_ms": 27.323,
+          "triangles": 1048576,
+          "hit_fraction": 0,
+          "avg_ray_steps": 0,
+          "avg_ray_steps_hit": 0,
+          "avg_sdf_evals_hit": 0,
+          "gpu_ms_runs": [
+            0.470814,
+            0.474496
+          ],
+          "gpu_ms_median": 0.472655,
+          "gpu_ms_min": 0.470814,
+          "gpu_ms_max": 0.474496
+        },
+        {
+          "name": "torus_analytic",
+          "representation": "sdf_analytic_fd",
+          "image": "torus_sdf_analytic_fd.png",
+          "gpu_ms": 0.173318,
+          "storage_bytes": 32,
+          "upload_bytes": 0,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0751714,
+          "avg_ray_steps": 2.51819,
+          "avg_ray_steps_hit": 14.4466,
+          "avg_sdf_evals_hit": 18.4466,
+          "gpu_ms_runs": [
+            0.173948,
+            0.172688
+          ],
+          "gpu_ms_median": 0.173318,
+          "gpu_ms_min": 0.172688,
+          "gpu_ms_max": 0.173948
+        },
+        {
+          "name": "torus_analytic",
+          "representation": "sdf_analytic_grad",
+          "image": "torus_sdf_analytic_grad.png",
+          "gpu_ms": 0.168209,
+          "storage_bytes": 32,
+          "upload_bytes": 0,
+          "upload_prepare_ms": 0,
+          "triangles": 0,
+          "hit_fraction": 0.0751714,
+          "avg_ray_steps": 2.51819,
+          "avg_ray_steps_hit": 14.4466,
+          "avg_sdf_evals_hit": 18.4466,
+          "gpu_ms_runs": [
+            0.172433,
+            0.163985
+          ],
+          "gpu_ms_median": 0.168209,
+          "gpu_ms_min": 0.163985,
+          "gpu_ms_max": 0.172433
+        }
+      ],
+      "prep_ms": {
+        "raster_init": 2.64317,
+        "mesh_upload": 2.566005,
+        "sdf_buffer_init": 3.5058749999999996,
+        "texture_upload": 10.38958,
+        "sdf_texture_init": 0.233304,
+        "sdf_analytic_init": 0.4027765
+      },
+      "texture_f16_upload_ms": 8.08586,
+      "grid_bytes_f32": 8388608,
+      "texture_f16_bytes": 4194304,
+      "mesh_gpu_bytes": 1698936,
+      "mesh_obj_bytes": 2408417
+    }
+  },
+  "quality": {
+    "rabbit": {
+      "mesh_vs_sdf_buffer_f32": {
+        "mae_rgb": 1.1169802517361112,
+        "psnr_db": 34.47912672979663,
+        "silhouette_iou": 0.9981667784484686,
+        "hit_fraction_a": 0.145556640625,
+        "hit_fraction_b": 0.14538736979166667,
+        "alpha_diff_mean": 0.06806640625
+      },
+      "mesh_vs_sdf_texture_f16": {
+        "mae_rgb": 1.116599392361111,
+        "psnr_db": 34.480787156585755,
+        "silhouette_iou": 0.9982115711347581,
+        "hit_fraction_a": 0.145556640625,
+        "hit_fraction_b": 0.14540690104166668,
+        "alpha_diff_mean": 0.06640625
+      },
+      "sdf_buffer_vs_sdf_texture_f16": {
+        "mae_rgb": 0.0036382378472222224,
+        "psnr_db": 55.5557521599375,
+        "silhouette_iou": 0.9998656786585776,
+        "hit_fraction_a": 0.14538736979166667,
+        "hit_fraction_b": 0.14540690104166668,
+        "alpha_diff_mean": 0.00498046875
+      }
+    },
+    "torus": {
+      "mesh_1M_vs_mesh_4096": {
+        "mae_rgb": 0.06096245659722222,
+        "psnr_db": 41.67638154913373,
+        "silhouette_iou": 0.9966841130002275,
+        "hit_fraction_a": 0.10013346354166666,
+        "hit_fraction_b": 0.09980143229166667,
+        "alpha_diff_mean": 0.08466796875
+      },
+      "mesh_1M_vs_mesh_16384": {
+        "mae_rgb": 0.014190538194444444,
+        "psnr_db": 48.5110752024159,
+        "silhouette_iou": 0.9992197912941712,
+        "hit_fraction_a": 0.10013346354166666,
+        "hit_fraction_b": 0.10005533854166666,
+        "alpha_diff_mean": 0.019921875
+      },
+      "mesh_1M_vs_mesh_65536": {
+        "mae_rgb": 0.0043023003472222225,
+        "psnr_db": 52.5320982676082,
+        "silhouette_iou": 0.9997724391274666,
+        "hit_fraction_a": 0.10013346354166666,
+        "hit_fraction_b": 0.10011067708333334,
+        "alpha_diff_mean": 0.005810546875
+      },
+      "mesh_1M_vs_mesh_262144": {
+        "mae_rgb": 0.001408420138888889,
+        "psnr_db": 57.48182229401873,
+        "silhouette_iou": 0.9999024739117714,
+        "hit_fraction_a": 0.10013346354166666,
+        "hit_fraction_b": 0.10012369791666667,
+        "alpha_diff_mean": 0.002490234375
+      },
+      "mesh_1M_vs_mesh_1048576": {
+        "mae_rgb": 0.0,
+        "psnr_db": 99.0,
+        "silhouette_iou": 1.0,
+        "hit_fraction_a": 0.10013346354166666,
+        "hit_fraction_b": 0.10013346354166666,
+        "alpha_diff_mean": 0.0
+      },
+      "mesh_1M_vs_sdf_analytic_fd": {
+        "mae_rgb": 0.22386827256944444,
+        "psnr_db": 44.438614827011435,
+        "silhouette_iou": 0.9989931142003378,
+        "hit_fraction_a": 0.10013346354166666,
+        "hit_fraction_b": 0.10020833333333333,
+        "alpha_diff_mean": 0.025732421875
+      },
+      "mesh_1M_vs_sdf_analytic_grad": {
+        "mae_rgb": 0.03306532118055556,
+        "psnr_db": 46.076778511789634,
+        "silhouette_iou": 0.9989931142003378,
+        "hit_fraction_a": 0.10013346354166666,
+        "hit_fraction_b": 0.10020833333333333,
+        "alpha_diff_mean": 0.025732421875
+      }
+    }
+  },
+  "existing_production_codecs": {
+    "source": "assets/algorithms/comparison.json",
+    "protocol": "rabbit.obj, 640x480, camera distance 2.2, yaw 35/pitch 18, primary rays only, finest LOD; production Material Lab/default debugMode=1 shading; measured GPU timestamps previously committed",
+    "material_shading_warning": "These production codec timings include the full production Material Lab shading/branching and are NOT directly time-comparable to the isolated legacy-shaded mesh rasterizer; use for relative codec comparisons and persistent/runtime memory context only.",
+    "mesh_obj_bytes": 2408417,
+    "uncompressed_grid_bytes": 8388608,
+    "gpu": "AMD Radeon Graphics (RADV REMBRANDT)",
+    "rows": [
+      {
+        "name": "none",
+        "coreBytes": 8389696,
+        "fileBytes": 8776941,
+        "storedFieldBytes": 8388672,
+        "runtimeFieldBytes": 8388672,
+        "ratioVsGrid": 0.9999,
+        "ratioVsMesh": 0.2871,
+        "compressSec": 0.8112,
+        "surfaceRms": 0.0003003,
+        "surfaceMax": 0.0045897,
+        "normalMeanDeg": 4.4717,
+        "iou": 1.0,
+        "lods": 1,
+        "finestRayMs": 4.2486,
+        "autoRayMs": 2.501,
+        "avgSteps": 3.7712,
+        "loadUploadMs": 6.5724,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 8390212,
+        "glassMs": 14.5131
+      },
+      {
+        "name": "uniform16",
+        "coreBytes": 4195392,
+        "fileBytes": 4582639,
+        "storedFieldBytes": 4194368,
+        "runtimeFieldBytes": 4194368,
+        "ratioVsGrid": 1.9995,
+        "ratioVsMesh": 0.5741,
+        "compressSec": 0.8054,
+        "surfaceRms": 0.0003003,
+        "surfaceMax": 0.0045897,
+        "normalMeanDeg": 4.4717,
+        "iou": 1.0,
+        "lods": 1,
+        "finestRayMs": 4.0157,
+        "autoRayMs": 2.4286,
+        "avgSteps": 3.771,
+        "loadUploadMs": 4.6863,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 4195908,
+        "glassMs": 13.9752
+      },
+      {
+        "name": "deflate16",
+        "coreBytes": 3258850,
+        "fileBytes": 3646147,
+        "storedFieldBytes": 3257826,
+        "runtimeFieldBytes": 4194368,
+        "ratioVsGrid": 2.5741,
+        "ratioVsMesh": 0.739,
+        "compressSec": 1.1516,
+        "surfaceRms": 0.0003003,
+        "surfaceMax": 0.0045897,
+        "normalMeanDeg": 4.4717,
+        "iou": 1.0,
+        "lods": 1,
+        "finestRayMs": 3.9782,
+        "autoRayMs": 2.724,
+        "avgSteps": 3.771,
+        "loadUploadMs": 20.485,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 4195908,
+        "glassMs": 13.7921
+      },
+      {
+        "name": "narrowband",
+        "coreBytes": 2393240,
+        "fileBytes": 2780528,
+        "storedFieldBytes": 2392216,
+        "runtimeFieldBytes": 2392216,
+        "ratioVsGrid": 3.5051,
+        "ratioVsMesh": 1.0063,
+        "compressSec": 0.6924,
+        "surfaceRms": 0.0003003,
+        "surfaceMax": 0.0045897,
+        "normalMeanDeg": 4.4717,
+        "iou": 1.0,
+        "lods": 1,
+        "finestRayMs": 4.31,
+        "autoRayMs": 2.7869,
+        "avgSteps": 3.9387,
+        "loadUploadMs": 8.6488,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 2393756,
+        "glassMs": 15.7586
+      },
+      {
+        "name": "wavelet",
+        "coreBytes": 1956976,
+        "fileBytes": 2345908,
+        "storedFieldBytes": 1955952,
+        "runtimeFieldBytes": 1955952,
+        "ratioVsGrid": 4.2865,
+        "ratioVsMesh": 1.2307,
+        "compressSec": 0.8005,
+        "surfaceRms": 0.0010566,
+        "surfaceMax": 0.0064523,
+        "normalMeanDeg": 5.3474,
+        "iou": 0.99069,
+        "lods": 5,
+        "finestRayMs": 26.3975,
+        "autoRayMs": 16.7534,
+        "avgSteps": 3.7676,
+        "loadUploadMs": 7.9068,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 1957496,
+        "glassMs": 124.3883
+      },
+      {
+        "name": "recursive",
+        "coreBytes": 3656342,
+        "fileBytes": 4047135,
+        "storedFieldBytes": 1262652,
+        "runtimeFieldBytes": 1262652,
+        "ratioVsGrid": 2.2943,
+        "ratioVsMesh": 0.6587,
+        "compressSec": 6.3849,
+        "surfaceRms": 0.0011658,
+        "surfaceMax": 0.0060152,
+        "normalMeanDeg": 10.7489,
+        "iou": 0.98873,
+        "lods": 5,
+        "finestRayMs": 62.024,
+        "autoRayMs": 41.4381,
+        "avgSteps": 4.52,
+        "loadUploadMs": 6.3148,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 3831596,
+        "glassMs": 388.6716
+      },
+      {
+        "name": "self_optimizing",
+        "coreBytes": 4168450,
+        "fileBytes": 4559590,
+        "storedFieldBytes": 1732120,
+        "runtimeFieldBytes": 1732120,
+        "ratioVsGrid": 2.0124,
+        "ratioVsMesh": 0.5778,
+        "compressSec": 10.0313,
+        "surfaceRms": 0.0009216,
+        "surfaceMax": 0.0060152,
+        "normalMeanDeg": 8.6898,
+        "iou": 0.99298,
+        "lods": 5,
+        "finestRayMs": 133.4478,
+        "autoRayMs": 90.5297,
+        "avgSteps": 8.6603,
+        "loadUploadMs": 13.1102,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 4346824,
+        "glassMs": 577.9426
+      },
+      {
+        "name": "symbol",
+        "coreBytes": 666563,
+        "fileBytes": 1056737,
+        "storedFieldBytes": 358449,
+        "runtimeFieldBytes": 445552,
+        "ratioVsGrid": 12.5849,
+        "ratioVsMesh": 3.6132,
+        "compressSec": 4.5382,
+        "surfaceRms": 0.0015396,
+        "surfaceMax": 0.0083525,
+        "normalMeanDeg": 9.8679,
+        "iou": 0.98702,
+        "lods": 5,
+        "finestRayMs": 150.7441,
+        "autoRayMs": 114.6511,
+        "avgSteps": 17.1793,
+        "loadUploadMs": 3.0815,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 776556,
+        "glassMs": 396.7505
+      },
+      {
+        "name": "analytical",
+        "coreBytes": 2546,
+        "fileBytes": 391380,
+        "storedFieldBytes": 0,
+        "runtimeFieldBytes": 0,
+        "ratioVsGrid": 3294.8186,
+        "ratioVsMesh": 945.9611,
+        "compressSec": 0.6841,
+        "surfaceRms": 0.0287045,
+        "surfaceMax": 0.1231659,
+        "normalMeanDeg": 42.6002,
+        "iou": 0.69004,
+        "lods": 1,
+        "finestRayMs": 10.3268,
+        "autoRayMs": 6.4103,
+        "avgSteps": 4.1018,
+        "loadUploadMs": 3.4674,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 2936,
+        "glassMs": 52.2048
+      },
+      {
+        "name": "hybrid",
+        "coreBytes": 6915242,
+        "fileBytes": 7306146,
+        "storedFieldBytes": 0,
+        "runtimeFieldBytes": 0,
+        "ratioVsGrid": 1.2131,
+        "ratioVsMesh": 0.3483,
+        "compressSec": 0.9495,
+        "surfaceRms": 0.0015112,
+        "surfaceMax": 0.0130711,
+        "normalMeanDeg": 9.1256,
+        "iou": 0.98983,
+        "lods": 5,
+        "finestRayMs": 11.914,
+        "autoRayMs": 7.1195,
+        "avgSteps": 3.8032,
+        "loadUploadMs": 9.8045,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 7279408,
+        "glassMs": 93.9041
+      },
+      {
+        "name": "predictive",
+        "coreBytes": 3334760,
+        "fileBytes": 3722809,
+        "storedFieldBytes": 3333672,
+        "runtimeFieldBytes": 8388672,
+        "ratioVsGrid": 2.5155,
+        "ratioVsMesh": 0.7222,
+        "compressSec": 3.7871,
+        "surfaceRms": 0.0003003,
+        "surfaceMax": 0.0045899,
+        "normalMeanDeg": 4.4712,
+        "iou": 0.99991,
+        "lods": 2,
+        "finestRayMs": 4.5642,
+        "autoRayMs": 2.821,
+        "avgSteps": 3.7711,
+        "loadUploadMs": 8.2848,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 8390212,
+        "glassMs": 15.9579
+      },
+      {
+        "name": "block_transform",
+        "coreBytes": 517490,
+        "fileBytes": 905768,
+        "storedFieldBytes": 516396,
+        "runtimeFieldBytes": 12582976,
+        "ratioVsGrid": 16.2102,
+        "ratioVsMesh": 4.654,
+        "compressSec": 3.4243,
+        "surfaceRms": 0.0005262,
+        "surfaceMax": 0.0050664,
+        "normalMeanDeg": 6.0781,
+        "iou": 0.9964,
+        "lods": 3,
+        "finestRayMs": 4.27,
+        "autoRayMs": 2.5275,
+        "avgSteps": 3.7732,
+        "loadUploadMs": 8.6333,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 12584516,
+        "glassMs": 16.1155
+      },
+      {
+        "name": "gpu_texture",
+        "coreBytes": 1049722,
+        "fileBytes": 1437146,
+        "storedFieldBytes": 1048640,
+        "runtimeFieldBytes": 1048640,
+        "ratioVsGrid": 7.9913,
+        "ratioVsMesh": 2.2943,
+        "compressSec": 0.9614,
+        "surfaceRms": 0.0007401,
+        "surfaceMax": 0.0047487,
+        "normalMeanDeg": 9.2701,
+        "iou": 0.99418,
+        "lods": 1,
+        "finestRayMs": 6.0902,
+        "autoRayMs": 3.7301,
+        "avgSteps": 3.7368,
+        "loadUploadMs": 3.5875,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 1050180,
+        "glassMs": 30.6367
+      },
+      {
+        "name": "lifting_wavelet",
+        "coreBytes": 598226,
+        "fileBytes": 986712,
+        "storedFieldBytes": 597132,
+        "runtimeFieldBytes": 12582976,
+        "ratioVsGrid": 14.0225,
+        "ratioVsMesh": 4.0259,
+        "compressSec": 7.2529,
+        "surfaceRms": 0.0006704,
+        "surfaceMax": 0.0054647,
+        "normalMeanDeg": 6.7766,
+        "iou": 0.99546,
+        "lods": 3,
+        "finestRayMs": 4.5472,
+        "autoRayMs": 2.6806,
+        "avgSteps": 3.7645,
+        "loadUploadMs": 10.2544,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 12584516,
+        "glassMs": 16.1766
+      },
+      {
+        "name": "tensor_train",
+        "coreBytes": 593584,
+        "fileBytes": 981559,
+        "storedFieldBytes": 592496,
+        "runtimeFieldBytes": 8388672,
+        "ratioVsGrid": 14.1321,
+        "ratioVsMesh": 4.0574,
+        "compressSec": 0.8812,
+        "surfaceRms": 0.0004302,
+        "surfaceMax": 0.0051327,
+        "normalMeanDeg": 5.4449,
+        "iou": 0.99837,
+        "lods": 2,
+        "finestRayMs": 4.6987,
+        "autoRayMs": 2.8837,
+        "avgSteps": 3.7713,
+        "loadUploadMs": 7.6333,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 8390212,
+        "glassMs": 16.0168
+      },
+      {
+        "name": "adaptive",
+        "coreBytes": 610674,
+        "fileBytes": 1002138,
+        "storedFieldBytes": 361448,
+        "runtimeFieldBytes": 518936,
+        "ratioVsGrid": 13.7366,
+        "ratioVsMesh": 3.9439,
+        "compressSec": 10.668,
+        "surfaceRms": 0.0017348,
+        "surfaceMax": 0.0090429,
+        "normalMeanDeg": 8.8134,
+        "iou": 0.98257,
+        "lods": 5,
+        "finestRayMs": 67.5687,
+        "autoRayMs": 44.7698,
+        "avgSteps": 19.1446,
+        "loadUploadMs": 4.0109,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 786504,
+        "glassMs": 177.7439
+      },
+      {
+        "name": "neural_evolutionary",
+        "coreBytes": 482968,
+        "fileBytes": 873714,
+        "storedFieldBytes": 235456,
+        "runtimeFieldBytes": 235456,
+        "ratioVsGrid": 17.3689,
+        "ratioVsMesh": 4.9867,
+        "compressSec": 0.6808,
+        "surfaceRms": 0.0011208,
+        "surfaceMax": 0.0090304,
+        "normalMeanDeg": 9.4473,
+        "iou": 0.99103,
+        "lods": 6,
+        "finestRayMs": 631.9138,
+        "autoRayMs": 425.628,
+        "avgSteps": 36.1066,
+        "loadUploadMs": 4.1831,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 494592,
+        "glassMs": 1649.8799
+      },
+      {
+        "name": "neural_lod_mimic",
+        "coreBytes": 353388,
+        "fileBytes": 744121,
+        "storedFieldBytes": 172052,
+        "runtimeFieldBytes": 172052,
+        "ratioVsGrid": 23.7377,
+        "ratioVsMesh": 6.8152,
+        "compressSec": 0.8183,
+        "surfaceRms": 0.0016933,
+        "surfaceMax": 0.0083996,
+        "normalMeanDeg": 10.9157,
+        "iou": 0.98602,
+        "lods": 6,
+        "finestRayMs": 656.7823,
+        "autoRayMs": 442.7402,
+        "avgSteps": 31.2903,
+        "loadUploadMs": 3.563,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 362004,
+        "glassMs": 2062.9189
+      },
+      {
+        "name": "neural_lod_mimic_normal",
+        "coreBytes": 353388,
+        "fileBytes": 744158,
+        "storedFieldBytes": 172052,
+        "runtimeFieldBytes": 172052,
+        "ratioVsGrid": 23.7377,
+        "ratioVsMesh": 6.8152,
+        "compressSec": 0.8539,
+        "surfaceRms": 0.0014855,
+        "surfaceMax": 0.0089836,
+        "normalMeanDeg": 9.7862,
+        "iou": 0.9884,
+        "lods": 6,
+        "finestRayMs": 669.6891,
+        "autoRayMs": 454.8613,
+        "avgSteps": 31.3679,
+        "loadUploadMs": 3.6595,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 362004,
+        "glassMs": 2078.0413
+      },
+      {
+        "name": "neural_lod_mimic_lipschitz",
+        "coreBytes": 353388,
+        "fileBytes": 744145,
+        "storedFieldBytes": 172052,
+        "runtimeFieldBytes": 172052,
+        "ratioVsGrid": 23.7377,
+        "ratioVsMesh": 6.8152,
+        "compressSec": 1.103,
+        "surfaceRms": 0.0047647,
+        "surfaceMax": 0.0178723,
+        "normalMeanDeg": 11.3923,
+        "iou": 0.95524,
+        "lods": 6,
+        "finestRayMs": 695.693,
+        "autoRayMs": 460.3622,
+        "avgSteps": 14.6153,
+        "loadUploadMs": 3.2644,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 362004,
+        "glassMs": 3113.3044
+      },
+      {
+        "name": "neural_lod_mimic_lipschitz_interp",
+        "coreBytes": 353388,
+        "fileBytes": 744181,
+        "storedFieldBytes": 172052,
+        "runtimeFieldBytes": 172052,
+        "ratioVsGrid": 23.7377,
+        "ratioVsMesh": 6.8152,
+        "compressSec": 1.06,
+        "surfaceRms": 0.0015548,
+        "surfaceMax": 0.0079871,
+        "normalMeanDeg": 9.0926,
+        "iou": 0.9862,
+        "lods": 6,
+        "finestRayMs": 945.5715,
+        "autoRayMs": 628.1068,
+        "avgSteps": 20.1941,
+        "loadUploadMs": 2.9969,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 362004,
+        "glassMs": 3761.4248
+      },
+      {
+        "name": "neural_evolutionary_lod_mimic",
+        "coreBytes": 483448,
+        "fileBytes": 874216,
+        "storedFieldBytes": 235936,
+        "runtimeFieldBytes": 235936,
+        "ratioVsGrid": 17.3516,
+        "ratioVsMesh": 4.9818,
+        "compressSec": 0.9994,
+        "surfaceRms": 0.0012005,
+        "surfaceMax": 0.0070475,
+        "normalMeanDeg": 9.2172,
+        "iou": 0.9889,
+        "lods": 6,
+        "finestRayMs": 1947.1109,
+        "autoRayMs": 1300.503,
+        "avgSteps": 39.7125,
+        "loadUploadMs": 3.1558,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 495072,
+        "glassMs": 5487.4213
+      },
+      {
+        "name": "neural_evolutionary_mixed_lod_mimic",
+        "coreBytes": 484168,
+        "fileBytes": 874986,
+        "storedFieldBytes": 236656,
+        "runtimeFieldBytes": 236656,
+        "ratioVsGrid": 17.3258,
+        "ratioVsMesh": 4.9743,
+        "compressSec": 1.2909,
+        "surfaceRms": 0.0014441,
+        "surfaceMax": 0.0098496,
+        "normalMeanDeg": 10.5957,
+        "iou": 0.9878,
+        "lods": 6,
+        "finestRayMs": 2827.022,
+        "autoRayMs": 1888.8296,
+        "avgSteps": 26.231,
+        "loadUploadMs": 3.6256,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 495792,
+        "glassMs": 9842.2366
+      },
+      {
+        "name": "neural_evolutionary_skeleton_lod_mimic",
+        "coreBytes": 484808,
+        "fileBytes": 875640,
+        "storedFieldBytes": 237296,
+        "runtimeFieldBytes": 237296,
+        "ratioVsGrid": 17.3029,
+        "ratioVsMesh": 4.9678,
+        "compressSec": 1.613,
+        "surfaceRms": 0.0013177,
+        "surfaceMax": 0.0087066,
+        "normalMeanDeg": 9.8996,
+        "iou": 0.98899,
+        "lods": 6,
+        "finestRayMs": 3630.914,
+        "autoRayMs": 2450.1878,
+        "avgSteps": 23.017,
+        "loadUploadMs": 3.0561,
+        "fieldEvalsPerPixel": 0.0,
+        "gpuAssetBuffersBytes": 496432,
+        "glassMs": 14788.92
+      },
+      {
+        "name": "xdf",
+        "coreBytes": 2944060,
+        "fileBytes": 3334229,
+        "storedFieldBytes": 869072,
+        "runtimeFieldBytes": 869072,
+        "ratioVsGrid": 2.8493,
+        "ratioVsMesh": 0.8181,
+        "compressSec": 4.7214,
+        "surfaceRms": 0.0012736,
+        "surfaceMax": 0.0062831,
+        "normalMeanDeg": 9.5835,
+        "iou": 0.9889,
+        "lods": 4,
+        "finestRayMs": 32.6158,
+        "autoRayMs": 22.8253,
+        "avgSteps": 6.1624,
+        "loadUploadMs": 4.3155,
+        "fieldEvalsPerPixel": 6.3074,
+        "gpuAssetBuffersBytes": 3162792,
+        "glassMs": 131.4752
+      }
+    ]
+  },
+  "existing_evolved_prototypes": {
+    "available": true,
+    "finalists": [
+      {
+        "name": "evolved_general_best_bytes",
+        "kind": "evolved",
+        "ops": [
+          "source_grid",
+          "adaptive_quantize_grid"
+        ],
+        "mean_bytes": 3959.4,
+        "mean_surface_rms": 0.02261397703019473,
+        "mean_gpu_ms_surrogate": 0.02466823084795918,
+        "target_pass_count": 20,
+        "topology_exact_count": 18
+      },
+      {
+        "name": "evolved_general_best_error",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_grid",
+          "gpu_pack",
+          "residual_grid",
+          "entropy_codec",
+          "hierarchical_detail"
+        ],
+        "mean_bytes": 22355.76,
+        "mean_surface_rms": 0.0059701917474508995,
+        "mean_gpu_ms_surrogate": 0.09219853458520337,
+        "target_pass_count": 22,
+        "topology_exact_count": 20
+      },
+      {
+        "name": "evolved_general_pareto_1",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_rbf",
+          "hierarchical_detail",
+          "residual_sparse",
+          "entropy_codec"
+        ],
+        "mean_bytes": 4936.84,
+        "mean_surface_rms": 0.014783373072224684,
+        "mean_gpu_ms_surrogate": 0.07106332938266244,
+        "target_pass_count": 21,
+        "topology_exact_count": 18
+      },
+      {
+        "name": "evolved_general_pareto_2",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_rbf",
+          "hierarchical_detail",
+          "residual_grid"
+        ],
+        "mean_bytes": 5984.56,
+        "mean_surface_rms": 0.019631374937376708,
+        "mean_gpu_ms_surrogate": 0.08438506155738393,
+        "target_pass_count": 19,
+        "topology_exact_count": 17
+      },
+      {
+        "name": "evolved_specialized_primitives",
+        "kind": "evolved",
+        "ops": [
+          "source_structural"
+        ],
+        "mean_bytes": 375.92,
+        "mean_surface_rms": 0.032569645118179114,
+        "mean_gpu_ms_surrogate": 0.020392320000000002,
+        "target_pass_count": 10,
+        "topology_exact_count": 14
+      },
+      {
+        "name": "evolved_specialized_organic_scanned_vegetation",
+        "kind": "evolved",
+        "ops": [
+          "source_grid",
+          "quantize_grid",
+          "quantize_grid"
+        ],
+        "mean_bytes": 8955.56,
+        "mean_surface_rms": 0.00823974025311415,
+        "mean_gpu_ms_surrogate": 0.08208,
+        "target_pass_count": 23,
+        "topology_exact_count": 21
+      },
+      {
+        "name": "evolved_specialized_mechanical_aircraft",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_grid",
+          "adaptive_quantize_grid",
+          "local_residual_poly"
+        ],
+        "mean_bytes": 4336.4,
+        "mean_surface_rms": 0.010010069471089495,
+        "mean_gpu_ms_surrogate": 0.041996230847959184,
+        "target_pass_count": 20,
+        "topology_exact_count": 16
+      },
+      {
+        "name": "evolved_specialized_adversarial_high_frequency",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_poly",
+          "local_residual_poly"
+        ],
+        "mean_bytes": 924.28,
+        "mean_surface_rms": 0.0357228402935002,
+        "mean_gpu_ms_surrogate": 0.025937279999999997,
+        "target_pass_count": 5,
+        "topology_exact_count": 12
+      },
+      {
+        "name": "evolved_hybrid_fourier_plus_local_poly",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_fourier",
+          "local_residual_poly",
+          "entropy_codec"
+        ],
+        "mean_bytes": 836.48,
+        "mean_surface_rms": 0.04538431232014115,
+        "mean_gpu_ms_surrogate": 0.033069119999999994,
+        "target_pass_count": 4,
+        "topology_exact_count": 2
+      },
+      {
+        "name": "evolved_hybrid_double_residual_fourier",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_fourier",
+          "residual_grid",
+          "local_residual_poly",
+          "entropy_codec"
+        ],
+        "mean_bytes": 2885.0,
+        "mean_surface_rms": 0.01575422920318807,
+        "mean_gpu_ms_surrogate": 0.04785232215757933,
+        "target_pass_count": 18,
+        "topology_exact_count": 18
+      },
+      {
+        "name": "evolved_hypothesis_local_residual_poly_on_mechanical",
+        "kind": "evolved_hybrid",
+        "ops": [
+          "source_poly",
+          "local_residual_poly",
+          "entropy_codec"
+        ],
+        "mean_bytes": 717.16,
+        "mean_surface_rms": 0.0357228402935002,
+        "mean_gpu_ms_surrogate": 0.0254185344,
+        "target_pass_count": 5,
+        "topology_exact_count": 12
+      }
+    ],
+    "summary": {
+      "shapes": 25,
+      "typed_operations": 19,
+      "existing_baselines": 10,
+      "main_candidates_evaluated": 96,
+      "main_evolutions_generations": 8,
+      "main_pareto_archive_size": 48,
+      "main_feasible_archive_size": 64,
+      "main_qd_bins": 33,
+      "main_best_by_score": {
+        "signature": "f0b32553789aa97fa647",
+        "genome": {
+          "root": 1,
+          "nodes": [
+            {
+              "id": 0,
+              "op": "source_grid",
+              "inputs": [],
+              "params": {
+                "N": 16
+              }
+            },
+            {
+              "id": 1,
+              "op": "adaptive_quantize_grid",
+              "inputs": [
+                0
+              ],
+              "params": {
+                "min_bits": 4,
+                "max_bits": 8,
+                "block": 4
+              }
+            }
+          ],
+          "signature": "f0b32553789aa97fa647",
+          "meta": {
+            "origin": "seed",
+            "seed_name": "grid24_adaptive",
+            "mutation": "mathematical"
+          }
+        },
+        "ops": [
+          "source_grid",
+          "adaptive_quantize_grid"
+        ],
+        "bytes": 3880.8333333333335,
+        "zlib_bytes": 2382.5,
+        "compression_ratio": 0.0701828944830247,
+        "surface_rms": 0.01860280802446061,
+        "surface_max": 0.051948365846093914,
+        "sign_mismatch": 0.009436469962785752,
+        "field_rmse": 0.011801188338721182,
+        "decode_ms": 0.6829541659196062,
+        "cpu_query_us_per_point": 0.495175350402456,
+        "gpu_ms_surrogate": 0.024668230847959185,
+        "memory_bytes": 49152.0,
+        "complexity": 1.7,
+        "feasible": true,
+        "violation": 0.0,
+        "topology_exact_fraction": null,
+        "thin_feature_recall": null,
+        "normal_mean_deg": null,
+        "target_passed_shapes": 5,
+        "shape_count": 6
+      },
+      "main_best_by_bytes": {
+        "signature": "f0b32553789aa97fa647",
+        "genome": {
+          "root": 1,
+          "nodes": [
+            {
+              "id": 0,
+              "op": "source_grid",
+              "inputs": [],
+              "params": {
+                "N": 16
+              }
+            },
+            {
+              "id": 1,
+              "op": "adaptive_quantize_grid",
+              "inputs": [
+                0
+              ],
+              "params": {
+                "min_bits": 4,
+                "max_bits": 8,
+                "block": 4
+              }
+            }
+          ],
+          "signature": "f0b32553789aa97fa647",
+          "meta": {
+            "origin": "seed",
+            "seed_name": "grid24_adaptive",
+            "mutation": "mathematical"
+          }
+        },
+        "ops": [
+          "source_grid",
+          "adaptive_quantize_grid"
+        ],
+        "bytes": 3880.8333333333335,
+        "zlib_bytes": 2382.5,
+        "compression_ratio": 0.0701828944830247,
+        "surface_rms": 0.01860280802446061,
+        "surface_max": 0.051948365846093914,
+        "sign_mismatch": 0.009436469962785752,
+        "field_rmse": 0.011801188338721182,
+        "decode_ms": 0.6829541659196062,
+        "cpu_query_us_per_point": 0.495175350402456,
+        "gpu_ms_surrogate": 0.024668230847959185,
+        "memory_bytes": 49152.0,
+        "complexity": 1.7,
+        "feasible": true,
+        "violation": 0.0,
+        "topology_exact_fraction": null,
+        "thin_feature_recall": null,
+        "normal_mean_deg": null,
+        "target_passed_shapes": 5,
+        "shape_count": 6
+      },
+      "specialized_domains": 5,
+      "composition_combinations": 11,
+      "composition_meaningful_advantages": 3,
+      "composition_hybrid_dominates_base": 2,
+      "hypotheses_tested": 8,
+      "hypotheses_supported": 1,
+      "hypotheses_rejected": 7,
+      "followup_hypotheses": 3,
+      "cegis_rms_reduction": 0.02551226266546022,
+      "cegis_better_than_random": true,
+      "transfer_domains": 2,
+      "ablation_variants": 10,
+      "ablation_full_common_bytes": 3880.8333333333335,
+      "ablation_full_common_rms": 0.01860280802446061,
+      "ablation_average_best_common_rms": 0.020133542036688126,
+      "neural_pilot_records": 39,
+      "neural_test_corr": 0.6220579263997521,
+      "neural_selection_gain": 1.9614199261178145,
+      "final_evolved_algorithms_benchmarked": 11,
+      "final_benchmark_gpu_actual_rows": 21,
+      "gpu_surrogate_actual_correlation": 0.2926010126684165,
+      "promotion_gate_statuses": [
+        "blocked_automated_checks_failed",
+        "blocked_automated_checks_failed",
+        "pending_human_review"
+      ],
+      "algorithm_library_count": 11,
+      "algorithm_library_verified": true,
+      "production_inventory_unchanged": true,
+      "figures": 15
+    },
+    "warning": "Prompt 16 evolved candidates are Python/Vulkan research graphs on the 25-shape dataset; only finalist GPU scalar/march checks at 48x36 exist in ge_gpu.py. They are not yet compiled into production .sdfc shaders and are not included in the matched 640x480 mesh-vs-SDF comparison; runtime values shown are calibrated surrogates, not measurements.",
+    "gaps": [
+      "full 640x480 matched shading and ray quality for evolved typed graphs",
+      "persistent-to-execution conversion of compact codecs to a hardware 3D texture",
+      "full Material Lab PBR shading matched mesh rasterizer"
+    ]
+  },
+  "summary": {
+    "rabbit_medium_mesh_ms": 0.0828442,
+    "rabbit_medium_sdf_buffer_ms": 0.607676,
+    "rabbit_medium_sdf_texture_f16_ms": 0.105404,
+    "rabbit_texture_vs_buffer_speedup": 5.765208151493302,
+    "rabbit_texture_vs_mesh_ratio": 1.2723159859109026,
+    "rabbit_texture_upload_ms": 5.9627,
+    "rabbit_mesh_obj_bytes": 2408417,
+    "rabbit_mesh_gpu_bytes": 1698936,
+    "rabbit_dense_grid_bytes": 8388608,
+    "rabbit_texture_f16_bytes": 4194304,
+    "torus_1048576_mesh_ms": 0.411518,
+    "torus_analytic_grad_ms": 0.0755561,
+    "torus_1048576_mesh_storage_bytes": 18892812,
+    "torus_analytic_storage_bytes": 32,
+    "torus_1048576_speedup_sdf_vs_mesh": 5.446522517705387,
+    "torus_storage_ratio_mesh_over_sdf": 590400.375,
+    "torus_65536_mesh_ms": 0.0558316,
+    "torus_1M_mesh_prep_ms": 27.34,
+    "rabbit_mesh_triangles": 69674,
+    "rabbit_mesh_vertices": 35952,
+    "rabbit_texture_vs_mesh_psnr_db": 34.480787156585755,
+    "rabbit_texture_vs_mesh_iou": 0.9982115711347581,
+    "rabbit_buffer_vs_texture_psnr_db": 55.5557521599375,
+    "torus_1M_analytic_psnr_db": 46.076778511789634,
+    "torus_1M_analytic_iou": 0.9989931142003378,
+    "torus_crossover_triangles_320": 21705.541488224513,
+    "torus_crossover_triangles_640": 118065.27171407132,
+    "torus_crossover_triangles_1280": 199830.19411123227,
+    "rab_tex_shader_vgprs": 32,
+    "rab_buf_shader_vgprs": 48,
+    "rab_ana_shader_vgprs": 24
+  },
+  "figures": [
+    {
+      "path": "docs/report/figures/prototypes/matched_rendering_frontier.png",
+      "caption": "Production codec frontier and isolated matched-rendering points."
+    },
+    {
+      "path": "docs/report/figures/prototypes/matched_rendering_rabbit_cameras.png",
+      "caption": "Rabbit matched GPU timings across cameras and resolutions."
+    },
+    {
+      "path": "docs/report/figures/prototypes/matched_rendering_torus_scaling.png",
+      "caption": "Torus analytic SDF versus mesh raster triangle scaling and image agreement."
+    },
+    {
+      "path": "docs/report/figures/prototypes/matched_rendering_quality.png",
+      "caption": "Matched image comparison: rabbit mesh vs SDF texture and torus mesh vs analytic SDF, with 4x difference maps."
+    },
+    {
+      "path": "docs/report/figures/prototypes/matched_rendering_architecture.png",
+      "caption": "Three-layer architecture and measured decision evidence."
+    }
+  ],
+  "limitations": [
+    "Isolated benchmark uses identical simplified legacy diagnostic shading for mesh and SDF; full Material Lab PBR shading is not yet implemented in the mesh rasterizer, so production codec timings (from comparison.json) are context only and not directly time-comparable.",
+    "RADV hardware counters for bandwidth/cache/occupancy/divergence are not exposed; RADV compiler register/code-size stats are captured instead.",
+    "Torus analytic SDF is exact for the generated torus family; rabbit dense SDF uses the committed 128^3 FLDD grid and is not an exact analytical distance field.",
+    "Resolution/camera timings are best-of-batches on one integrated AMD RADV GPU under shared-machine load; absolute sub-0.5 ms values have measurement noise (3-run medians and 5 batches used).",
+    "Evolved Prompt 16 typed-graph candidates are not yet compiled into full 640x480 shaded shaders; only surrogate GPU costs and earlier 48x36 scalar/march checks exist.",
+    "Mesh rasterization uses no culling and no shadows; this is a controlled baseline, not a production rasterizer."
+  ],
+  "recommendations": [
+    "Separate persistent compression from GPU execution: decode compact codecs into a cache-friendly execution representation (e.g., hardware 3D texture for dense fields, specialized analytic shaders for CSG/analytic regions) with explicit conversion cost.",
+    "Use hardware trilinear filtering for sampled SDF grids instead of manual storage-buffer interpolation when available; measured speedup on dense grid is large and image error is small (PSNR > 55 dB vs manual FP32).",
+    "Choose mesh rasterization for low/medium-poly conventional assets at normal resolutions; use analytic/procedural SDF when source meshes are very dense or repetitive/constructive and quality matches.",
+    "Implement a full matched Material Lab shading mesh rasterizer and actual Vulkan execution of evolved typed graphs before claiming absolute production speedups.",
+    "Benchmark with multiple geometry classes, camera sequences, motion and temporal reuse; keep preparation/upload and cold-start costs separate from steady-state."
+  ],
+  "production_inventory_unchanged": true,
+  "rabbit": [
+    {
+      "name": "rabbit_medium",
+      "representation": "mesh_raster",
+      "gpu_ms": 0.0828442,
+      "storage_bytes": 2408417,
+      "upload_bytes": 1698936,
+      "upload_prepare_ms": 0,
+      "triangles": 69674,
+      "hit_fraction": 0.145557,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.0828442,
+        0.0883616,
+        0.0825014
+      ],
+      "gpu_ms_median": 0.0828442,
+      "gpu_ms_min": 0.0825014,
+      "gpu_ms_max": 0.0883616
+    },
+    {
+      "name": "rabbit_medium",
+      "representation": "sdf_buffer_f32",
+      "gpu_ms": 0.607676,
+      "storage_bytes": 8388672,
+      "upload_bytes": 8388608,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.145387,
+      "avg_ray_steps": 3.7712,
+      "avg_ray_steps_hit": 10.8912,
+      "avg_sdf_evals_hit": 14.8912,
+      "gpu_ms_runs": [
+        0.607676,
+        0.609789,
+        0.606018
+      ],
+      "gpu_ms_median": 0.607676,
+      "gpu_ms_min": 0.606018,
+      "gpu_ms_max": 0.609789
+    },
+    {
+      "name": "rabbit_medium",
+      "representation": "sdf_texture_f16",
+      "gpu_ms": 0.105404,
+      "storage_bytes": 4194304,
+      "upload_bytes": 4194304,
+      "upload_prepare_ms": 5.9627,
+      "triangles": 0,
+      "hit_fraction": 0.145407,
+      "avg_ray_steps": 3.7697,
+      "avg_ray_steps_hit": 10.8966,
+      "avg_sdf_evals_hit": 14.8966,
+      "gpu_ms_runs": [
+        0.105404,
+        0.105414,
+        0.103733
+      ],
+      "gpu_ms_median": 0.105404,
+      "gpu_ms_min": 0.103733,
+      "gpu_ms_max": 0.105414
+    },
+    {
+      "name": "rabbit_close",
+      "representation": "mesh_raster",
+      "gpu_ms": 0.128333,
+      "storage_bytes": 2408417,
+      "upload_bytes": 1698936,
+      "upload_prepare_ms": 0,
+      "triangles": 69674,
+      "hit_fraction": 0.342236,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.128333,
+        0.135471,
+        0.122111
+      ],
+      "gpu_ms_median": 0.128333,
+      "gpu_ms_min": 0.122111,
+      "gpu_ms_max": 0.135471
+    },
+    {
+      "name": "rabbit_close",
+      "representation": "sdf_buffer_f32",
+      "gpu_ms": 0.649268,
+      "storage_bytes": 8388672,
+      "upload_bytes": 8388608,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.341807,
+      "avg_ray_steps": 8.30693,
+      "avg_ray_steps_hit": 11.2203,
+      "avg_sdf_evals_hit": 15.2203,
+      "gpu_ms_runs": [
+        0.649268,
+        0.648809,
+        0.64949
+      ],
+      "gpu_ms_median": 0.649268,
+      "gpu_ms_min": 0.648809,
+      "gpu_ms_max": 0.64949
+    },
+    {
+      "name": "rabbit_close",
+      "representation": "sdf_texture_f16",
+      "gpu_ms": 0.160457,
+      "storage_bytes": 4194304,
+      "upload_bytes": 4194304,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.341839,
+      "avg_ray_steps": 8.30516,
+      "avg_ray_steps_hit": 11.2277,
+      "avg_sdf_evals_hit": 15.2277,
+      "gpu_ms_runs": [
+        0.160457,
+        0.164905,
+        0.159632
+      ],
+      "gpu_ms_median": 0.160457,
+      "gpu_ms_min": 0.159632,
+      "gpu_ms_max": 0.164905
+    },
+    {
+      "name": "rabbit_distant",
+      "representation": "mesh_raster",
+      "gpu_ms": 0.0791489,
+      "storage_bytes": 2408417,
+      "upload_bytes": 1698936,
+      "upload_prepare_ms": 0,
+      "triangles": 69674,
+      "hit_fraction": 0.0600749,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.0791489,
+        0.0812169,
+        0.0741625
+      ],
+      "gpu_ms_median": 0.0791489,
+      "gpu_ms_min": 0.0741625,
+      "gpu_ms_max": 0.0812169
+    },
+    {
+      "name": "rabbit_distant",
+      "representation": "sdf_buffer_f32",
+      "gpu_ms": 0.519381,
+      "storage_bytes": 8388672,
+      "upload_bytes": 8388608,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.06,
+      "avg_ray_steps": 1.51055,
+      "avg_ray_steps_hit": 10.6679,
+      "avg_sdf_evals_hit": 14.6679,
+      "gpu_ms_runs": [
+        0.519381,
+        0.521167,
+        0.517738
+      ],
+      "gpu_ms_median": 0.519381,
+      "gpu_ms_min": 0.517738,
+      "gpu_ms_max": 0.521167
+    },
+    {
+      "name": "rabbit_distant",
+      "representation": "sdf_texture_f16",
+      "gpu_ms": 0.0926995,
+      "storage_bytes": 4194304,
+      "upload_bytes": 4194304,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.0599967,
+      "avg_ray_steps": 1.51108,
+      "avg_ray_steps_hit": 10.6695,
+      "avg_sdf_evals_hit": 14.6695,
+      "gpu_ms_runs": [
+        0.0926995,
+        0.0905058,
+        0.146709
+      ],
+      "gpu_ms_median": 0.0926995,
+      "gpu_ms_min": 0.0905058,
+      "gpu_ms_max": 0.146709
+    },
+    {
+      "name": "rabbit_grazing",
+      "representation": "mesh_raster",
+      "gpu_ms": 0.0854848,
+      "storage_bytes": 2408417,
+      "upload_bytes": 1698936,
+      "upload_prepare_ms": 0,
+      "triangles": 69674,
+      "hit_fraction": 0.114342,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.0847361,
+        0.0854848,
+        0.123423
+      ],
+      "gpu_ms_median": 0.0854848,
+      "gpu_ms_min": 0.0847361,
+      "gpu_ms_max": 0.123423
+    },
+    {
+      "name": "rabbit_grazing",
+      "representation": "sdf_buffer_f32",
+      "gpu_ms": 0.750062,
+      "storage_bytes": 8388672,
+      "upload_bytes": 8388608,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.114154,
+      "avg_ray_steps": 3.95382,
+      "avg_ray_steps_hit": 13.4809,
+      "avg_sdf_evals_hit": 17.4809,
+      "gpu_ms_runs": [
+        0.750062,
+        0.730696,
+        0.83982
+      ],
+      "gpu_ms_median": 0.750062,
+      "gpu_ms_min": 0.730696,
+      "gpu_ms_max": 0.83982
+    },
+    {
+      "name": "rabbit_grazing",
+      "representation": "sdf_texture_f16",
+      "gpu_ms": 0.122888,
+      "storage_bytes": 4194304,
+      "upload_bytes": 4194304,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.114163,
+      "avg_ray_steps": 3.95303,
+      "avg_ray_steps_hit": 13.4809,
+      "avg_sdf_evals_hit": 17.4809,
+      "gpu_ms_runs": [
+        0.122888,
+        0.108938,
+        0.163087
+      ],
+      "gpu_ms_median": 0.122888,
+      "gpu_ms_min": 0.108938,
+      "gpu_ms_max": 0.163087
+    },
+    {
+      "name": "rabbit_back",
+      "representation": "mesh_raster",
+      "gpu_ms": 0.089165,
+      "storage_bytes": 2408417,
+      "upload_bytes": 1698936,
+      "upload_prepare_ms": 0,
+      "triangles": 69674,
+      "hit_fraction": 0.135,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.089165,
+        0.0860334,
+        0.126408
+      ],
+      "gpu_ms_median": 0.089165,
+      "gpu_ms_min": 0.0860334,
+      "gpu_ms_max": 0.126408
+    },
+    {
+      "name": "rabbit_back",
+      "representation": "sdf_buffer_f32",
+      "gpu_ms": 0.845826,
+      "storage_bytes": 8388672,
+      "upload_bytes": 8388608,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.134554,
+      "avg_ray_steps": 3.93371,
+      "avg_ray_steps_hit": 12.5079,
+      "avg_sdf_evals_hit": 16.5079,
+      "gpu_ms_runs": [
+        0.845826,
+        0.845513,
+        0.922995
+      ],
+      "gpu_ms_median": 0.845826,
+      "gpu_ms_min": 0.845513,
+      "gpu_ms_max": 0.922995
+    },
+    {
+      "name": "rabbit_back",
+      "representation": "sdf_texture_f16",
+      "gpu_ms": 0.112729,
+      "storage_bytes": 4194304,
+      "upload_bytes": 4194304,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.134557,
+      "avg_ray_steps": 3.93422,
+      "avg_ray_steps_hit": 12.5127,
+      "avg_sdf_evals_hit": 16.5127,
+      "gpu_ms_runs": [
+        0.112729,
+        0.104758,
+        0.140712
+      ],
+      "gpu_ms_median": 0.112729,
+      "gpu_ms_min": 0.104758,
+      "gpu_ms_max": 0.140712
+    }
+  ],
+  "torus": [
+    {
+      "name": "torus_4096",
+      "representation": "mesh_raster",
+      "image": "torus_4096_mesh.png",
+      "gpu_ms": 0.0403845,
+      "storage_bytes": 74892,
+      "upload_bytes": 100632,
+      "upload_prepare_ms": 1.428,
+      "triangles": 4096,
+      "hit_fraction": 0,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.0292322,
+        0.0403845,
+        0.0436042
+      ],
+      "gpu_ms_median": 0.0403845,
+      "gpu_ms_min": 0.0292322,
+      "gpu_ms_max": 0.0436042
+    },
+    {
+      "name": "torus_16384",
+      "representation": "mesh_raster",
+      "image": "torus_16384_mesh.png",
+      "gpu_ms": 0.0354742,
+      "storage_bytes": 297228,
+      "upload_bytes": 397848,
+      "upload_prepare_ms": 1.336,
+      "triangles": 16384,
+      "hit_fraction": 0,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.0329616,
+        0.0354742,
+        0.0469609
+      ],
+      "gpu_ms_median": 0.0354742,
+      "gpu_ms_min": 0.0329616,
+      "gpu_ms_max": 0.0469609
+    },
+    {
+      "name": "torus_65536",
+      "representation": "mesh_raster",
+      "image": "torus_65536_mesh.png",
+      "gpu_ms": 0.0558316,
+      "storage_bytes": 1184268,
+      "upload_bytes": 1582104,
+      "upload_prepare_ms": 1.986,
+      "triangles": 65536,
+      "hit_fraction": 0,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.0558316,
+        0.0496395,
+        0.0754652
+      ],
+      "gpu_ms_median": 0.0558316,
+      "gpu_ms_min": 0.0496395,
+      "gpu_ms_max": 0.0754652
+    },
+    {
+      "name": "torus_262144",
+      "representation": "mesh_raster",
+      "image": "torus_262144_mesh.png",
+      "gpu_ms": 0.129657,
+      "storage_bytes": 4727820,
+      "upload_bytes": 6309912,
+      "upload_prepare_ms": 5.444,
+      "triangles": 262144,
+      "hit_fraction": 0,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.129657,
+        0.124517,
+        0.164588
+      ],
+      "gpu_ms_median": 0.129657,
+      "gpu_ms_min": 0.124517,
+      "gpu_ms_max": 0.164588
+    },
+    {
+      "name": "torus_1048576",
+      "representation": "mesh_raster",
+      "image": "torus_1048576_mesh.png",
+      "gpu_ms": 0.411518,
+      "storage_bytes": 18892812,
+      "upload_bytes": 25202712,
+      "upload_prepare_ms": 27.34,
+      "triangles": 1048576,
+      "hit_fraction": 0,
+      "avg_ray_steps": 0,
+      "avg_ray_steps_hit": 0,
+      "avg_sdf_evals_hit": 0,
+      "gpu_ms_runs": [
+        0.411518,
+        0.399837,
+        0.439237
+      ],
+      "gpu_ms_median": 0.411518,
+      "gpu_ms_min": 0.399837,
+      "gpu_ms_max": 0.439237
+    },
+    {
+      "name": "torus_analytic",
+      "representation": "sdf_analytic_fd",
+      "image": "torus_sdf_analytic_fd.png",
+      "gpu_ms": 0.0750191,
+      "storage_bytes": 32,
+      "upload_bytes": 0,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.100208,
+      "avg_ray_steps": 3.35826,
+      "avg_ray_steps_hit": 14.4412,
+      "avg_sdf_evals_hit": 18.4412,
+      "gpu_ms_runs": [
+        0.0750191,
+        0.0700178,
+        0.087313
+      ],
+      "gpu_ms_median": 0.0750191,
+      "gpu_ms_min": 0.0700178,
+      "gpu_ms_max": 0.087313
+    },
+    {
+      "name": "torus_analytic",
+      "representation": "sdf_analytic_grad",
+      "image": "torus_sdf_analytic_grad.png",
+      "gpu_ms": 0.0755561,
+      "storage_bytes": 32,
+      "upload_bytes": 0,
+      "upload_prepare_ms": 0,
+      "triangles": 0,
+      "hit_fraction": 0.100208,
+      "avg_ray_steps": 3.35826,
+      "avg_ray_steps_hit": 14.4412,
+      "avg_sdf_evals_hit": 18.4412,
+      "gpu_ms_runs": [
+        0.0755561,
+        0.0688723,
+        0.0870805
+      ],
+      "gpu_ms_median": 0.0755561,
+      "gpu_ms_min": 0.0688723,
+      "gpu_ms_max": 0.0870805
+    }
+  ],
+  "texture_f16_upload_ms": 5.9627,
+  "prep_ms": {
+    "raster_init": 1.76182,
+    "mesh_upload": 2.44064,
+    "sdf_buffer_init": 3.24356,
+    "texture_upload": 5.9627,
+    "sdf_texture_init": 0.141659,
+    "sdf_analytic_init": 0.379962
+  },
+  "grid_bytes_f32": 8388608,
+  "texture_f16_bytes": 4194304,
+  "mesh_gpu_bytes": 1698936,
+  "mesh_obj_bytes": 2408417,
+  "mesh_vertices": 35952,
+  "mesh_triangles": 69674,
+  "grid_dim": 128,
+  "algorithm": "Isolated matched-cost Vulkan rendering harness: hardware triangle-mesh rasterizer versus compute SDF ray-marchers (manual storage-buffer trilinear, hardware 3D-texture F16 trilinear, analytic torus) under identical camera and legacy shading.",
+  "report": "matched_gpu_rendering_benchmark.tex",
+  "description": "Matched-cost GPU rendering audit and benchmark design comparing original triangle meshes to uncompressed and executable SDF representations with actual Vulkan hardware timestamps, memory/upload accounting, image quality and RADV shader statistics.",
+  "notes": [
+    "Isolated matched protocol uses identical simplified legacy diagnostic shading for both mesh and SDF; production codec times from comparison.json are separate context with Material Lab shading.",
+    "Hardware mesh rasterization wins on the 69,674-triangle rabbit at 640x480 and 1280x720, while hardware-texture SDF execution is close and 5.77x faster than manual storage-buffer trilinear evaluation.",
+    "Analytic SDF execution is 5.45x faster than the 1,048,576-triangle torus mesh at 640x480 with 32 B parameters versus 18,892,812 B position+index storage; measured crossover is about 118k triangles at 640x480.",
+    "The software/execution representation matters more than persistent file size: production generic codecs span 4-3631 ms while specialized hardware-texture SDF runs in 0.105 ms for the same dense grid.",
+    "Full Material Lab PBR matched mesh rasterization and full 640x480 shaded execution of Prompt 16 evolved typed graphs remain unmeasured gaps.",
+    "No production codec, shader, runtime or .sdfc asset was modified; production inventory unchanged."
+  ]
+}

@@ -17,6 +17,7 @@ const GROUP_ORDER = [
   'Traversal & runtime policy',
   'Perceptual & topology',
   'Temporal motion',
+  'Matched-cost rendering',
 ]
 const groups = computed(() => {
   const byGroup = new Map()

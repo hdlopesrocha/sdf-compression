@@ -27,6 +27,7 @@ ORDER = [
     "temporal", "xdf", "basis", "adaptive2", "certtopo", "structure", "multiresolution", "evolution",
     "universal_compiler", "runtime_scheduler", "autonomous_research", "universal_geometry",
     "universal_geometry_compiler", "information_theory", "procedural_discovery", "geometry_evolution",
+    "matched_rendering",
 ]
 META = {
     "certified": ("CASL", "Certificate-Aware SDF Layer", "certified_sdf_compression.tex",
@@ -83,6 +84,8 @@ META = {
                              "Typed executable procedural programs, automatic rule/symbolic/recursive/symmetry/repetition/hybrid discovery, DAG/e-graph optimization, cross-object library, offline neural guidance, Vulkan execution and validation-based procedural-vs-codec selection"),
     "geometry_evolution": ("GEA", "Universal Geometry Evolution & Self-Improving Representations", "universal_geometry_evolution_self_improving_representations.tex",
                            "Typed contract-bearing algorithm graphs, multiobjective/Pareto/novelty/QD evolution, geometry-conditioned specialization, knowledge transfer, hypothesis generation, CEGIS refinement, mathematical composition, resource-aware search, Vulkan validation and human-reviewed promotion gate"),
+    "matched_rendering": ("MCGR", "Matched-Cost GPU Rendering Benchmark", "matched_gpu_rendering_benchmark.tex",
+                          "Isolated Vulkan hardware triangle rasterizer versus dense SDF storage-buffer, hardware 3D-texture and analytic SDF execution under matched cameras, shading, resolution, GPU timestamping, memory/upload and image-quality metrics"),
 }
 
 # Problem-class organization and one-line comparison question for each prototype.
@@ -196,6 +199,10 @@ PROTOTYPE_INFO = {
         "Evolutionary & neural synthesis", "Self-improving representation evolution",
         "Typed algorithm-graph evolution under one deterministic 25-shape protocol: multiobjective/Pareto/novelty/QD search, domain specialization, knowledge transfer, hypotheses, CEGIS refinement, composition, resource-aware orchestration, actual Vulkan checks and human-reviewed promotion.",
     ),
+    "matched_rendering": (
+        "Matched-cost rendering", "Mesh vs executable SDF GPU rendering",
+        "Identical-camera/shading Vulkan timestamps for hardware mesh rasterization versus storage-buffer SDF, hardware-texture SDF and analytic SDF executions, with storage, upload, quality and RADV shader statistics.",
+    ),
 }
 
 # Curated metric keys per prototype (substring matches, first 10 unique leaves).
@@ -227,6 +234,7 @@ PREFERRED = {
     "information_theory": ["shapes", "conditional", "statistical", "baseline", "best practical", "MDL", "dictionary", "spatial", "adaptive", "sensitivity", "hierarchical", "rate-distortion", "GPU", "serialization"],
     "procedural_discovery": ["shapes", "operators", "primitive", "folding", "symmetry", "repetition", "symbolic", "recursive", "hybrid", "egraph", "library", "neural", "Vulkan", "selection", "GPU"],
     "geometry_evolution": ["shapes", "operations", "candidates", "Pareto", "QD", "composition", "hypotheses", "CEGIS", "transfer", "neural", "Vulkan", "promotion", "library", "Production"],
+    "matched_rendering": ["rabbit", "texture", "buffer", "torus", "mesh raster", "PSNR", "IoU", "crossover", "shader", "upload", "storage", "production"],
 }
 
 
@@ -359,7 +367,45 @@ def curate_metrics(slug, data):
             v = json.dumps(v)[:120]
         out.append((label, fmt_value(v) if fmt and not isinstance(v, str) else str(v)))
 
-    if slug == "certified":
+    if slug == "matched_rendering":
+        s = data.get("summary", {})
+        q = data.get("quality", {})
+        def bfmt(v):
+            try:
+                x = float(v)
+                return f"{int(round(x)):,} B ({x/1048576.0:.2f} MiB)"
+            except Exception:
+                return "-"
+        def f3(v):
+            try:
+                return f"{float(v):.3f}"
+            except Exception:
+                return "-"
+        add("Rabbit mesh vertices / triangles", lambda: f"{data.get('mesh_vertices')} / {data.get('mesh_triangles')}")
+        add("Rabbit mesh raster 640x480 (ms)", lambda: s.get("rabbit_medium_mesh_ms"))
+        add("Rabbit SDF buffer F32 640x480 (ms)", lambda: s.get("rabbit_medium_sdf_buffer_ms"))
+        add("Rabbit SDF texture F16 640x480 (ms)", lambda: s.get("rabbit_medium_sdf_texture_f16_ms"))
+        add("Texture vs buffer speedup", lambda: f"{float(s.get('rabbit_texture_vs_buffer_speedup', 0)):.2f}x")
+        add("Texture SDF vs mesh time ratio", lambda: f"{float(s.get('rabbit_texture_vs_mesh_ratio', 0)):.2f}x")
+        add("Rabbit OBJ file bytes", lambda: bfmt(s.get("rabbit_mesh_obj_bytes")))
+        add("Rabbit GPU mesh buffers", lambda: bfmt(s.get("rabbit_mesh_gpu_bytes")))
+        add("Rabbit dense FP32 grid", lambda: bfmt(s.get("rabbit_dense_grid_bytes")))
+        add("Rabbit F16 execution texture", lambda: bfmt(s.get("rabbit_texture_f16_bytes")))
+        add("Rabbit texture upload / prep (ms)", lambda: s.get("rabbit_texture_upload_ms"))
+        add("Rabbit mesh vs texture PSNR / IoU", lambda: f"{float(q.get('rabbit', {}).get('mesh_vs_sdf_texture_f16', {}).get('psnr_db', 0)):.2f} dB / {float(q.get('rabbit', {}).get('mesh_vs_sdf_texture_f16', {}).get('silhouette_iou', 0)):.4f}")
+        add("Rabbit buffer vs texture PSNR", lambda: f"{float(q.get('rabbit', {}).get('sdf_buffer_vs_sdf_texture_f16', {}).get('psnr_db', 0)):.2f} dB")
+        add("Torus 1.05M-triangle mesh raster 640x480 (ms)", lambda: s.get("torus_1048576_mesh_ms"))
+        add("Torus analytic SDF 640x480 (ms)", lambda: s.get("torus_analytic_grad_ms"))
+        add("Torus SDF vs mesh speedup", lambda: f"{float(s.get('torus_1048576_speedup_sdf_vs_mesh', 0)):.2f}x")
+        add("Torus 1.05M mesh storage (positions+indices)", lambda: bfmt(s.get("torus_1048576_mesh_storage_bytes")))
+        add("Analytic torus parameters", lambda: f"{s.get('torus_analytic_storage_bytes')} B")
+        add("Torus 1M mesh vs analytic PSNR / IoU", lambda: f"{float(q.get('torus', {}).get('mesh_1M_vs_sdf_analytic_grad', {}).get('psnr_db', 0)):.2f} dB / {float(q.get('torus', {}).get('mesh_1M_vs_sdf_analytic_grad', {}).get('silhouette_iou', 0)):.4f}")
+        add("Torus mesh/SDF crossover at 320 / 640 / 1280 px", lambda: f"{float(s.get('torus_crossover_triangles_320') or 0)/1000:.0f}k / {float(s.get('torus_crossover_triangles_640') or 0)/1000:.0f}k / {float(s.get('torus_crossover_triangles_1280') or 0)/1000:.0f}k tris")
+        add("Torus 1.05M mesh upload prep (ms)", lambda: s.get("torus_1M_mesh_prep_ms"))
+        add("RADV VGPRs texture / buffer / analytic", lambda: f"{s.get('rab_tex_shader_vgprs')} / {s.get('rab_buf_shader_vgprs')} / {s.get('rab_ana_shader_vgprs')}")
+        add("Production inventory unchanged", lambda: data.get("production_inventory_unchanged"))
+        return out[:24]
+    elif slug == "certified":
         add("Synthetic cells audited", "synthetic_methods.interval_subdiv.cells")
         add("Synthetic interval bound / dense error (median)", "synthetic_methods.interval_subdiv.ratio_bound_over_dense_actual.median")
         add("Synthetic corrected Lipschitz / dense (median)", "synthetic_methods.lipschitz_corrected.ratio_bound_over_dense_actual.median")
